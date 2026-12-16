@@ -1,0 +1,100 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    마블 챔피언스 — iOS 하이브리드 앱 (가로 화면 고정)
+
+    · 기존 PC판(MarvelChampionsPC/, WPF)과 완전히 분리된 프로젝트다. PC판 솔루션(MarvelChampionsPC.sln)은
+      이 프로젝트를 모르고, 이 프로젝트도 PC판 화면 코드를 참조하지 않는다.
+    · 게임 규칙·카드 데이터는 MarvelChampionsPC.Engine 을 그대로 참조한다(엔진은 순수 C#, Windows 의존 없음).
+    · 화면은 WKWebView 안의 index.html 이 그린다. C# 은 브릿지(Bridge/EngineBridge.cs)로
+      상태 JSON 을 밀어 주고, JS 가 보낸 명령 JSON 을 받아 엔진을 돌린다.
+    · 화면 자산 보호: Release 번들에는 평문 Resources/web 을 넣지 않는다. 대신
+      tools/pack_mobile_web.mjs 가 난독화·암호화해 만든 web.pak 을 EmbeddedResource 로 넣고,
+      Pack/PackSchemeHandler.cs 가 mc-app:// 스킴으로 복호화해 서빙한다.
+      평문 web 은 Debug 빌드에만 들어가며(팩 없을 때 파일 폴백용), 로컬 봇/미리보기
+      (tools/mobile_bot_e2e.py 등)는 소스의 Resources/web 을 직접 복사하므로 영향이 없다.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-ios</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>MarvelChampionsPC.Mobile</RootNamespace>
+    <AssemblyName>MarvelChampionsPC.Mobile</AssemblyName>
+    <ApplicationTitle>마블 챔피언스</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+  </PropertyGroup>
+
+  <!-- 기기(아이폰)용 기본 런타임. 시뮬레이터로 돌릴 때는 -p:RuntimeIdentifier=iossimulator-arm64 를 준다. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == ''">
+    <RuntimeIdentifier>ios-arm64</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <!-- AltStore/SideStore 로 넣을 미서명 .ipa 를 만들기 위한 기본값(서명이 필요하면 -p:EnableCodeSigning=true). -->
+  <PropertyGroup Condition="'$(EnableCodeSigning)' == ''">
+    <EnableCodeSigning>false</EnableCodeSigning>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MarvelChampionsPC.Engine\MarvelChampionsPC.Engine.csproj" />
+  </ItemGroup>
+
+  <!--
+    화면(HTML/CSS/JS)·배경·폰트 평문은 Debug 빌드에만 번들에 넣는다(팩 없을 때 파일 폴백용).
+    Release 에서는 아래 web.pak(난독화+AES-GCM 암호화, EmbeddedResource)만 들어간다.
+    cards/ portraits/ ui/ 링크는 구성과 무관하게 아래에서 그대로 넣는다.
+  -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <BundleResource Include="Resources\web\**\*.*"
+                    Exclude="Resources\web\cards\**;Resources\web\portraits\**;Resources\web\ui\**;Resources\web\sounds\**" />
+  </ItemGroup>
+
+  <!--
+    web.pak — tools/pack_mobile_web.mjs 산출물(생성 파일, 손으로 고치지 말 것).
+    CI(.github/workflows/ios-ipa.yml)가 빌드 전에 만들고, 로컬 Release 빌드 전에도
+    저장소 루트에서 `node tools/pack_mobile_web.mjs` 를 먼저 실행해야 한다.
+  -->
+  <ItemGroup>
+    <None Remove="web.pak" />
+    <EmbeddedResource Include="web.pak" Condition="Exists('web.pak')">
+      <LogicalName>web.pak</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <!-- Release 인데 팩이 없으면 평문도 팩도 없는 빈 앱이 나가므로 빌드를 멈춘다. -->
+  <Target Name="RequireMobileWebPak" BeforeTargets="BeforeBuild"
+          Condition="'$(Configuration)' == 'Release'">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)\web.pak')"
+           Text="web.pak 이 없습니다. Release 빌드 전에 저장소 루트에서 'node tools/pack_mobile_web.mjs' 를 실행하세요 (난독화+암호화된 화면 팩 생성)." />
+  </Target>
+
+  <!--
+    v3 — 그림 에셋은 복사하지 않고 PC판 Assets 를 **링크**해 번들 경로만 Resources/web/<폴더> 로 맞춘다.
+      · MarvelChampionsPC/Assets/Portraits/{code}.webp      → Resources/web/portraits/{code}.webp  (128×128 원형 초상화)
+      · MarvelChampionsPC/Assets/Cards_Mobile/{code}.webp   → Resources/web/cards/{code}.webp      (150×210 · 210×150 카드 앞면)
+      · MarvelChampionsPC/Assets/Ui_Mobile/{tokens,symbols,res}/*.png → Resources/web/ui/...    (64×64 토큰·심볼·자원)
+    화면(js/app.js)은 index.html 기준 상대 경로(cards/…, portraits/…, ui/…)로 읽는다.
+    팩 서빙(mc-app://local/index.html)에서도 같은 상대 경로가 핸들러로 와서 번들 파일을 연다.
+    그래서 로컬 Chromium 렌더(tools/mobile_shots.py)도 같은 상대 경로를 쓰도록 tools/mobile_web_prep.py 가
+    build/mobile_web/ 에 같은 이름의 링크를 만든다.
+  -->
+  <ItemGroup>
+    <BundleResource Include="..\MarvelChampionsPC\Assets\Cards_Mobile\**\*.webp">
+      <Link>Resources\web\cards\%(Filename)%(Extension)</Link>
+    </BundleResource>
+    <BundleResource Include="..\MarvelChampionsPC\Assets\Portraits\**\*.webp">
+      <Link>Resources\web\portraits\%(Filename)%(Extension)</Link>
+    </BundleResource>
+    <BundleResource Include="..\MarvelChampionsPC\Assets\Ui_Mobile\**\*.png">
+      <Link>Resources\web\ui\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </BundleResource>
+    <BundleResource Include="..\MarvelChampionsPC\Assets\Sounds\*.*">
+      <Link>Resources\web\sounds\%(Filename)%(Extension)</Link>
+    </BundleResource>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,36 @@
+26001a hero vision | Vision |q 1
+26002 upgr vision | Intangible |q 1
+26003 ally vision | Vivian |q 1
+26004 supp vision | 616 Hickory Branch Lane |q 1
+26005 upgr vision | Solar Gem |q 1
+26006 upgr vision | Vision's Cape |q 1
+26007 upgr vision | Density Control |q 2
+26008 even vision | Solar Beam |q 3
+26009 even vision | Superdense Strike |q 2
+26010 even vision | Just Passing Through |q 2
+26011 even vision | Phase Disruption |q 1
+26012 even vision | Mass Increase |q 1
+26013 ally - | Jocasta |q 1
+26014 ally - | Protector |q 1
+26015 ally - | Victor Mancha |q 1
+26016 upgr - | Flow Like Water |q 3
+26017 upgr - | Indomitable |q 2
+26018 even - | Defiance |q 3
+26019 even - | Side Step |q 3
+26020 even - | Get Behind Me! |q 2
+26021 reso - | Preservation |q 1
+26022 ally - | Machine Man |q 1
+26023 supp - | Avengers Mansion |q 1
+26024 even - | Reboot |q 3
+26025 reso - | Energy |q 1
+26026 reso - | Genius |q 1
+26027 reso - | Strength |q 1
+26028 obli vision | Corrupted Programming |q 1
+26029 mini vision_nemesis | Ultron |q 1
+26030 side vision_nemesis | Ultron Unleashed |q 1
+26031 envi vision_nemesis | Ultron Drones |q 1
+26032 trea vision_nemesis | Relentless Android |q 2
+26033 supp - | Assault Training |q 2
+26034 upgr - | Chance Encounter |q 3
+26035 even - | Joining Forces |q 3
+26036 even - | Meditation |q 3

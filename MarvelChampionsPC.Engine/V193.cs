@@ -1,0 +1,561 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace MarvelChampionsPC.Engine
+{
+    /// <summary>
+    /// v1.9.3 — 이번 판의 마무리 보강.
+    ///  · 기술 절도(12026): [[기술]] 플레이어 카드의 **인쇄된 본문 전체**를 없는 것으로 취급한다
+    ///    (상시 스탯·전환 반응·자동/반응/난입·클릭 능력·자원 생성 전부).
+    ///  · Wave 2 난입 카드의 자동 창: 사이드 스텝(14015) · 마법 방패(15008) · 현실 왜곡(15006) ·
+    ///    질서와 혼돈(14018·15018) · 최후의 저항(15029) · 전세 역전(15015) · 매복(13017).
+    ///  · 캉 2단계 '시간의 지배자(2B)' 카드를 화면 중앙에 크게 보여 준다.
+    /// </summary>
+    public sealed partial class Game
+    {
+        // ══════════════════════════════════════════════ 기술 절도 (12026)
+
+        /// <summary>기술 절도(12026)가 플레이 영역에 있는가.</summary>
+        public bool TechTheftInPlay
+        {
+            get
+            {
+                return SideSchemes.Any(s => s != null && s.Def != null && s.Def.Code == "12026");
+            }
+        }
+
+        /// <summary>
+        /// '플레이어 카드'이면서 [[기술]] 특성을 가진 카드인가.
+        /// 조우 덱 카드(빌런 장착·환경)는 플레이어 카드가 아니므로 대상이 아니다.
+        /// </summary>
+        public static bool IsTechPlayerCard(CardDef d)
+        {
+            if (d == null) return false;
+            if (d.Faction == Faction.Encounter) return false;
+            return TraitsContain(d.Traits, "Tech");
+        }
+
+        /// <summary>기술 절도로 본문이 무효가 되는 카드인가(정의 기준).</summary>
+        public bool IsTextBlanked(CardDef d)
+        {
+            return TechTheftInPlay && IsTechPlayerCard(d);
+        }
+
+        public bool IsTextBlanked(Card c)
+        {
+            if (c != null && VivianBlankedCards.Contains(c)) return true;   // v3.4 비비안(29024) — 복사본마다
+            if (W64IsBlankedMinion(c)) return true;              // v3.13 눈보라 — 하수인 본문 무효
+            if (Wave1IsBlankedThisPhase(c)) return true;         // v3.15.6 05028 에디슨의 거대 로봇 — 이번 단계 본문 무효
+            // 웨이브4 재검사 D — 전사한 전사(21153)·매혹(21178)으로 하수인이 된 동료는
+            // 본문이 없는 것으로 취급한다.
+            if (c != null && c.AsMinion) return true;
+            // 웨이브7 검수(44) — 44035 타불라 라사 16: 아이덴티티 인쇄 텍스트 무효(특성 제외).
+            if (c != null && c.Attachments.Any(a => a.Def != null && a.Def.Code == "44035")) return true;
+            // 웨이브5 재검사 C — 27127 거리의 공황: 장소·페르소나 서포트 인쇄 본문 무효.
+            if (c != null && SmTextBlankedSupport(c)) return true;
+            // 39061 가족 문제: 그 플레이어의 각 서포트 인쇄 본문 무효(특성 제외).
+            if (c != null && W66FamilyMattersBlanked(c)) return true;
+            // 웨이브7 검수 B — 억제 목걸이(40092): 아이덴티티 인쇄 본문 무효(특성 제외)
+            if (c != null && c.Attachments.Any(a => a.Def != null && a.Def.Code == "40092")) return true;
+            // v3.16.11 — 금속에 휘감기다(49007): 장착된 하수인의 인쇄 텍스트 상자를 없는 것으로 취급.
+            if (c != null && c.Attachments.Any(a => a.Def != null && a.Def.Code == "49007" && !IsTextBlanked(a.Def))) return true;
+            // 웨이브8 검수 A — 역병 강제 반응·역병과 전염병(45088): 아이덴티티 본문 무효(특성 제외).
+            if (c != null && Players.Any(p => p != null && p.W83IdentityBlank && p.Identity == c)) return true;
+            return c != null && IsTextBlanked(c.Def);
+        }
+
+        /// <summary>본문이 무효인 카드를 발동하려 할 때 보여 줄 한 줄(아니면 null).</summary>
+        public string TextBlankBlock(Card c)
+        {
+            if (c == null || c.Def == null) return null;
+            if (SmTextBlankedSupport(c))
+                return $"{c.Def.Ko}: 거리의 공황 때문에 이 서포트의 인쇄 본문이 무효입니다.";
+            if (W66FamilyMattersBlanked(c))
+                return $"{c.Def.Ko}: 가족 문제 때문에 이 서포트의 인쇄 본문이 무효입니다.";
+            if (!IsTextBlanked(c.Def)) return null;
+            return $"{c.Def.Ko}: 기술 절도로 카드의 본문이 무효입니다.";
+        }
+
+        // ══════════════════════════════════════════════ 피해 방지 난입 (14015 · 15008)
+
+        /// <summary>
+        /// 피해를 받으려 할 때의 v1.9.3 난입 목록 — 사이드 스텝(14015) · 마법 방패(15008).
+        /// Wave1B 목록과 같은 창에 모여 보이도록 ReactionOffer 로 만든다.
+        /// </summary>
+        public List<ReactionOffer> V193DamagePreventionOffers(int[] box, Card target)
+        {
+            var list = new List<ReactionOffer>();
+            if (box == null) return list;
+
+            // 사이드 스텝 (14015) — 내가 피해를 받으려 할 때, 피해 3 방지. 에너지로 지불했다면 적 하나에게 피해 1.
+            list.Add(new ReactionOffer
+            {
+                Name = "사이드 스텝",
+                Label = "피해 3 방지",
+                Detail = "사이드 스텝 (손패)",
+                Code = "14015",
+                Title = "사이드 스텝",
+                MessageOf = () => $"피해 {box[0]}점 중 3점을 방지할까요? (에너지 자원으로 지불하면 적 하나에게 피해 1)",
+                Available = () =>
+                {
+                    // 웨이브2 재검사(퀵실버) — <b>히어로 난입</b>이라 일상 형태에서는 쓸 수 없다.
+                    if (GameEnded || box[0] <= 0 || Form != Form.Hero) return false;
+                    if (target != null && target != Identity) return false;
+                    Card ev = HandLikeCards().FirstOrDefault(c => c.Def.Code == "14015");
+                    return ev != null && CanAfford(ComputeCost(ev.Def));
+                },
+                Use = () =>
+                {
+                    Card ev = HandLikeCards().FirstOrDefault(c => c.Def.Code == "14015");
+                    if (ev == null) return false;
+                    int cost = ComputeCost(ev.Def);
+                    bool energy = false;
+                    if (cost > 0)
+                    {
+                        var req = new PaymentRequest
+                        {
+                            Title = "사이드 스텝",
+                            CardKo = ev.Def.Ko,
+                            Message = $"비용 {cost}을(를) 지불하세요.",
+                            Card = ev.Def,
+                            PlayingCard = ev,
+                            Cost = cost
+                        };
+                        req.Options.AddRange(BuildPaymentOptions(ev));
+                        PaymentResult pay = Ui.Pay(req);
+                        if (pay == null || pay.Cancelled) return false;
+                        energy = pay.HasType("energy");
+                        ApplyPayment(pay, cost);
+                    }
+                    if (IsHandLike(ev)) DiscardFromHand(ev);
+                    box[0] = Math.Max(0, box[0] - 3);
+                    Say($"사이드 스텝: 피해 3 방지 (남은 피해 {box[0]})");
+                    Ui.Animate(AnimKind.Banner, null, "사이드 스텝!");
+                    if (energy && !GameEnded)
+                    {
+                        Card t = PickEnemy("사이드 스텝 — 피해 1", true, true, true);   // 피해 효과는 공격이 아니다
+                        if (t != null)
+                        {
+                            Say($"사이드 스텝: 에너지로 지불 → {t.Name}에게 피해 1");
+                            DealDamage(t, 1, false, "사이드 스텝");
+                        }
+                    }
+                    return true;
+                }
+            });
+
+            // 마법 방패 (15008) — 아군 캐릭터가 피해를 받으려 할 때, 버리고 피해 3 방지.
+            list.Add(new ReactionOffer
+            {
+                Name = "마법 방패",
+                Label = "피해 3 방지",
+                Detail = "마법 방패 (필드)",
+                Code = "15008",
+                Title = "마법 방패",
+                MessageOf = () =>
+                {
+                    string who = target != null ? target.Name : HeroName;
+                    return $"{who}이(가) 피해 {box[0]}점을 받으려 합니다. 마법 방패를 버리고 3점을 방지할까요?";
+                },
+                Available = () =>
+                {
+                    if (GameEnded || box[0] <= 0) return false;
+                    if (target != null && target != Identity && !AllPlay.Contains(target)) return false;
+                    // v3.15.22 항목 18 — "a friendly character"라 다른 플레이어 필드의
+                    //   마법 방패도 쓸 수 있다(Hero Interrupt라 소유자가 히어로 형태여야 함).
+                    return FindInterruptPlayCard("15008", true, out _) != null;
+                },
+                Use = () =>
+                {
+                    Card shield = FindInterruptPlayCard("15008", true, out PlayerState owner);
+                    if (shield == null) return false;
+                    using (As(owner)) DiscardFromPlay(shield, "마법 방패");
+                    box[0] = Math.Max(0, box[0] - 3);
+                    Say($"마법 방패: 피해 3 방지 (남은 피해 {box[0]})");
+                    Ui.Animate(AnimKind.Banner, null, "마법 방패!");
+                    return true;
+                }
+            });
+
+            return list;
+        }
+
+        // ══════════════════════════════════════════════ 조우 카드 공개 난입 (15006 · 14018 · 15018)
+
+        /// <summary>
+        /// 조우 카드가 공개되었을 때의 v1.9.3 난입.
+        ///  · 현실 왜곡(15006): 어떤 조우 카드든 모든 효과를 취소하고 버린 뒤, 그 카드의 부스트 아이콘 수만큼 조우 덱을 버린다.
+        ///  · 질서와 혼돈(14018·15018): 배반의 '공개될 때'를 취소하고 빌런에게 피해 2.
+        /// 하나라도 썼으면 true(공개 해결을 멈춘다).
+        /// v3.15.18 — 항목 E: 두 카드 모두 원문이 "Hero Interrupt: When an encounter/
+        /// treachery card is revealed..."라 공용 격발 큐에 Interrupt 등급으로 태그해 공개
+        /// 도중에 해결한다(RRG p.5 2단계 · p.38). 한 창에 합치면 난입 창의 다중 선택으로
+        /// 둘 다 쓸 수 있게 돼 취소가 겹치므로, 옛 순서대로 한 장씩 묻는다. 현실 왜곡을
+        /// 거절하면 질서와 혼돈을 묻고, 현실 왜곡을 골랐다가 지불을 취소하면 옛 동작처럼
+        /// 질서와 혼돈을 묻지 않고 끝낸다(attempted 플래그).
+        /// </summary>
+        public bool V193OfferEncounterCancel(Card revealed)
+        {
+            if (GameEnded || revealed == null) return false;
+
+            // 현실 왜곡 (15006) — 조우 카드 전체 취소. Hero Interrupt라 히어로 형태에서만.
+            // 웨이브2 확인 필요 52 — 경고(09021)와 비슷하게 2인에서는 전 플레이어 손패에서 찾는다.
+            Card reality = FindInterruptHandCard("15006", true, out PlayerState realityOwner);
+            if (reality != null)
+            {
+                int icons = revealed.Def.Boost;
+                bool attempted = false;
+                bool used = ResolveSingleOfferViaQueue(new ReactionOffer
+                {
+                    Label = "사용한다 — 효과 취소",
+                    Detail = reality.Name + " (손패)" + (PlayerCount > 1 ? $" — {realityOwner.Label}" : ""),
+                    Card = reality,
+                    Code = "15006",
+                    Title = "현실 왜곡",
+                    Message = $"'{revealed.Def.Ko}'의 모든 효과를 취소하고 버릴까요? (조우 덱 맨 위 {icons}장을 버립니다)",
+                    Available = () =>
+                    {
+                        using (As(realityOwner))
+                        {
+                            Card card = Hand.FirstOrDefault(c => c.Def.Code == "15006");
+                            return !GameEnded && Form == Form.Hero && card != null && CanAfford(ComputeCost(card.Def));
+                        }
+                    },
+                    Use = () =>
+                    {
+                      using (As(realityOwner))
+                      {
+                        attempted = true;
+                        Card card = Hand.FirstOrDefault(c => c.Def.Code == "15006");
+                        if (card == null) return false;
+                        int cost = ComputeCost(card.Def);
+                        if (cost > 0)
+                        {
+                            var req = new PaymentRequest
+                            {
+                                Title = "현실 왜곡",
+                                CardKo = card.Def.Ko,
+                                Message = $"비용 {cost}을(를) 지불하세요.",
+                                Card = card.Def,
+                                PlayingCard = card,
+                                Cost = cost
+                            };
+                            req.Options.AddRange(BuildPaymentOptions(card));
+                            PaymentResult pay = Ui.Pay(req);
+                            if (pay == null || pay.Cancelled) return false;
+                            ApplyPayment(pay, cost);
+                        }
+                        if (IsHandLike(card)) DiscardFromHand(card);
+                        ToEncounterDiscard(revealed);
+                        Say($"현실 왜곡: '{revealed.Def.Ko}'의 모든 효과를 취소하고 버립니다.");
+                        Ui.Animate(AnimKind.Banner, null, "현실 왜곡!");
+                        Ui.Sound(SoundKind.Thwart);
+                        for (int i = 0; i < icons && !GameEnded; i++)
+                        {
+                            Card top = TopEncounter();
+                            if (top == null) break;
+                            Say($"현실 왜곡: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다.");
+                            ToEncounterDiscard(top);
+                        }
+                        Ui.Refresh();
+                        return true;
+                      }
+                    }
+                }, "조우 카드가 공개될 때", TriggerKind.Interrupt);
+                if (used) return true;
+                if (attempted) return false;   // 골랐다가 지불 취소 — 옛 동작처럼 다음 카드를 묻지 않는다
+            }
+
+            // 질서와 혼돈 (14018 · 15018) — 배반의 '공개될 때' 취소 + 빌런에게 피해 2
+            if (revealed.Def.Kind == CardType.Treachery)
+            {
+                // Hero Interrupt + 팀업(퀵실버·스칼렛 위치가 모두 플레이 영역에 있어야 함).
+                // 웨이브2 확인 필요 43 — 2인에서는 전 플레이어 손패에서 찾는다(소유자 순서 우선).
+                Card chaos = null;
+                PlayerState chaosOwner = null;
+                if (W63TeamUpCharactersInPlay("15018"))
+                {
+                    foreach (PlayerState owner in InterruptOwnersInOrder())
+                    {
+                        if (owner.Form != Form.Hero) continue;
+                        Card found = HandLikeCards(owner).FirstOrDefault(c => c.Def.Code == "14018" || c.Def.Code == "15018");
+                        if (found == null) continue;
+                        using (As(owner)) { if (!CanAfford(ComputeCost(found.Def))) continue; }
+                        chaos = found; chaosOwner = owner; break;
+                    }
+                }
+                if (chaos != null)
+                {
+                    return ResolveSingleOfferViaQueue(new ReactionOffer
+                    {
+                        Label = "사용한다 — 효과 취소 + 피해 2",
+                        Detail = chaos.Name + " (손패)" + (PlayerCount > 1 ? $" — {chaosOwner.Label}" : ""),
+                        Card = chaos,
+                        Code = chaos.Def.Code,
+                        Title = "질서와 혼돈",
+                        Message = $"'{revealed.Def.Ko}'의 '공개될 때' 효과를 취소하고 {Villain?.Def.Ko}에게 피해 2를 줄까요?",
+                        Available = () =>
+                        {
+                            using (As(chaosOwner))
+                            {
+                                Card card = HandLikeCards().FirstOrDefault(c => c.Def.Code == "14018" || c.Def.Code == "15018");
+                                return !GameEnded && Form == Form.Hero && W63TeamUpCharactersInPlay("15018")
+                                    && card != null && CanAfford(ComputeCost(card.Def));
+                            }
+                        },
+                        Use = () =>
+                        {
+                          using (As(chaosOwner))
+                          {
+                            Card card = HandLikeCards().FirstOrDefault(c => c.Def.Code == "14018" || c.Def.Code == "15018");
+                            if (card == null) return false;
+                            int cost = ComputeCost(card.Def);
+                            if (cost > 0)
+                            {
+                                var req = new PaymentRequest
+                                {
+                                    Title = "질서와 혼돈",
+                                    CardKo = card.Def.Ko,
+                                    Message = $"비용 {cost}을(를) 지불하세요.",
+                                    Card = card.Def,
+                                    PlayingCard = card,
+                                    Cost = cost
+                                };
+                                req.Options.AddRange(BuildPaymentOptions(card));
+                                PaymentResult pay = Ui.Pay(req);
+                                if (pay == null || pay.Cancelled) return false;
+                                ApplyPayment(pay, cost);
+                            }
+                            if (IsHandLike(card)) DiscardFromHand(card);
+                            ToEncounterDiscard(revealed);
+                            Say($"질서와 혼돈: '{revealed.Def.Ko}'의 '공개될 때'를 취소합니다.");
+                            Ui.Animate(AnimKind.Banner, null, "질서와 혼돈!");
+                            if (!GameEnded && Villain != null)
+                            {
+                                Say($"질서와 혼돈: {Villain.Def.Ko}에게 피해 2");
+                                DealDamage(Villain, 2, false, "질서와 혼돈");
+                            }
+                            // 웨이브2 결정(51) — 취소하는 것은 '공개될 때' 효과뿐이다.
+                            //   쇄도는 키워드라 '공개될 때' 효과에 포함되지 않으므로 남는다.
+                            //   (현실 왜곡 15006은 "모든 효과" 취소라 쇄도까지 사라지는 현행 유지.)
+                            if (!GameEnded && revealed.Def.Surge)
+                                Surge(revealed.Name);
+                            Ui.Refresh();
+                            return true;
+                          }
+                        }
+                    }, "배반 카드가 공개될 때", TriggerKind.Interrupt);
+                }
+            }
+            return false;
+        }
+
+        // ══════════════════════════════════════════════ 동료 공격 난입 (15029) · 저지 반응 (15015)
+
+
+        /// <summary>최후의 저항(15029) — 조종 중인 동료가 공격할 때, +3 공격력. 공격이 끝나면 그 동료를 버린다.</summary>
+        public int V193OfferLastStand(Card ally)
+        {
+            V193LastStandUsed = false;
+            if (GameEnded || ally == null || Form != Form.Hero) return 0;
+            Card ev = Hand.FirstOrDefault(c => c.Def.Code == "15029");
+            if (ev == null || !CanAfford(ComputeCost(ev.Def))) return 0;
+            var p = new ChoicePrompt
+            {
+                Title = "최후의 저항",
+                Message = $"{ally.Name}의 공격에 공격 +3을 줄까요? (공격이 끝나면 그 동료를 버립니다)",
+                PreviewCode = "15029",
+                Mode = ChoiceMode.Interrupt,
+                CancelLabel = "넘어간다"
+            };
+            p.Add("사용한다 — 공격 +3", ev, ev.Name + " (손패)");
+            if (Choose(p) != 0) return 0;
+            if (!Hand.Contains(ev)) return 0;
+            int cost = ComputeCost(ev.Def);
+            if (cost > 0)
+            {
+                var req = new PaymentRequest
+                {
+                    Title = "최후의 저항",
+                    CardKo = ev.Def.Ko,
+                    Message = $"비용 {cost}을(를) 지불하세요.",
+                    Card = ev.Def,
+                    PlayingCard = ev,
+                    Cost = cost
+                };
+                req.Options.AddRange(BuildPaymentOptions(ev));
+                PaymentResult pay = Ui.Pay(req);
+                if (pay == null || pay.Cancelled) return 0;
+                ApplyPayment(pay, cost);
+            }
+            DiscardFromHand(ev);
+            V193LastStandUsed = true;
+            Say($"최후의 저항: {ally.Name}의 이번 공격 +3 (공격이 끝나면 버립니다)");
+            return 3;
+        }
+
+        /// <summary>최후의 저항 — 공격이 끝난 뒤 그 동료를 버린다.</summary>
+        public void V193AfterLastStand(Card ally)
+        {
+            if (!V193LastStandUsed) return;
+            V193LastStandUsed = false;
+            if (ally != null && Play.Contains(ally))
+            {
+                DiscardFromPlay(ally, "최후의 저항");
+                Say($"최후의 저항: {ally.Name}을(를) 버립니다.");
+            }
+        }
+
+        /// <summary>
+        /// 전세 역전(15015) — 내 히어로가 저지해 음모의 위협을 모두 제거한 뒤, 적 하나에게 피해 3.
+        /// </summary>
+        public void V193OfferTotalDomination(Card scheme)
+        {
+            if (GameEnded || scheme == null) return;
+            bool cleared = ReferenceEquals(scheme, MainScheme)
+                ? Threat <= 0
+                : scheme.Threat <= 0;
+            if (!cleared) return;
+            Card ev = Hand.FirstOrDefault(c => c.Def.Code == "15015");
+            if (ev == null || !CanAfford(ComputeCost(ev.Def))) return;
+            var p = new ChoicePrompt
+            {
+                Title = "전세 역전",
+                Message = $"'{scheme.Name}'의 위협을 모두 제거했습니다. 적 하나에게 피해 3을 줄까요?",
+                PreviewCode = "15015",
+                Mode = ChoiceMode.Interrupt,
+                CancelLabel = "넘어간다"
+            };
+            p.Add("사용한다 — 적 하나에게 피해 3", ev, ev.Name + " (손패)");
+            if (Choose(p) != 0) return;
+            if (!Hand.Contains(ev)) return;
+            int cost = ComputeCost(ev.Def);
+            if (cost > 0)
+            {
+                var req = new PaymentRequest
+                {
+                    Title = "전세 역전",
+                    CardKo = ev.Def.Ko,
+                    Message = $"비용 {cost}을(를) 지불하세요.",
+                    Card = ev.Def,
+                    PlayingCard = ev,
+                    Cost = cost
+                };
+                req.Options.AddRange(BuildPaymentOptions(ev));
+                PaymentResult pay = Ui.Pay(req);
+                if (pay == null || pay.Cancelled) return;
+                ApplyPayment(pay, cost);
+            }
+            DiscardFromHand(ev);
+            Card t = PickEnemy("전세 역전 — 피해 3");   // Response (attack) — 경호가 적용된다
+            if (t != null)
+            {
+                Say($"전세 역전: {t.Name}에게 피해 3");
+                Ui.Animate(AnimKind.HeroStrike, t.Uid, "3");
+                Ui.Pause(220);
+                DealDamage(t, 3, false, "전세 역전");
+            }
+            Ui.Refresh();
+        }
+
+        // ══════════════════════════════════════════════ 동료 저지 반응 (15010 · 15011)
+
+
+        /// <summary>스피드(15010) · 위칸(15011) — 동료가 저지한 뒤의 반응.</summary>
+        public void V193AfterAllyThwart(Card ally)
+        {
+            if (GameEnded || ally == null) return;
+            // v3.15.18 — Limit once per 공용 게이트로 이관(RRG p.26-27). 인스턴스별 한도라 스피드가
+            //   2장 플레이에 있어도 각각 1회씩 쓴다(옛 V193SpeedReadyUsed 공용 bool 은 함께 셌다). 쓰기는 호환용으로만 남긴다.
+            if (ally.Def.Code == "15010" && Play.Contains(ally) &&
+                LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("15010", "response"), ally, Active))
+            {
+                // 웨이브2 재검사 — Response는 선택이다. 거절하면 라운드 한도도 소모하지 않는다.
+                var p10 = new ChoicePrompt
+                {
+                    Title = "스피드",
+                    Message = "스피드가 저지했습니다. 스피드를 준비시킬까요? (라운드당 1회)",
+                    PreviewCode = "15010",
+                    Mode = ChoiceMode.Interrupt,
+                    CancelLabel = "넘어간다"
+                };
+                p10.Add("준비시킨다");
+                if (Choose(p10) != 0) return;
+                LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("15010", "response"), ally, Active);
+                ally.Exhausted = false;
+                V193SpeedReadyUsed = true;
+                Say("스피드: 저지한 뒤 준비됩니다. (라운드당 1회)");
+                Ui.Animate(AnimKind.Banner, null, "스피드 준비!");
+                return;
+            }
+            if (ally.Def.Code == "15011")
+            {
+                // 웨이브2 재검사 — Response는 선택이다.
+                var p11 = new ChoicePrompt
+                {
+                    Title = "위칸",
+                    Message = "위칸이 저지했습니다. 조우 덱 맨 위 카드를 버리고 그 부스트 아이콘만큼 적에게 피해를 줄까요?",
+                    PreviewCode = "15011",
+                    Mode = ChoiceMode.Interrupt,
+                    CancelLabel = "넘어간다"
+                };
+                p11.Add("사용한다");
+                if (Choose(p11) != 0) return;
+                Card top = TopEncounter();
+                if (top == null) return;
+                int icons = top.Def.Boost;
+                Say($"위칸: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다. (부스트 아이콘 {icons})");
+                ToEncounterDiscard(top);
+                if (icons <= 0) return;
+                Card t = PickEnemy($"위칸 — 피해 {icons}", true, true, true);   // 피해 효과는 공격이 아니다
+                if (t != null)
+                {
+                    Say($"위칸: {t.Name}에게 피해 {icons}");
+                    DealDamage(t, icons, false, "위칸", icons >= 5);
+                }
+            }
+        }
+
+        // ══════════════════════════════════════════════ 핌 입자 (12006 · 13007)
+
+        /// <summary>
+        /// 핌 입자(12006·13007) — 이 카드로 비용을 지불한 뒤, 자이언트면 피해 2 치료 / 타이니면 카드 1장.
+        /// (v1.9.2 에서 문구만 있고 처리기가 없었다.)
+        /// </summary>
+        public void V193OfferPymParticles()
+        {
+            if (GameEnded || !IsThreeForm || Form != Form.Hero) return;
+            if (!IsGiant && !IsTiny) return;
+            if (IsGiant && Identity.Damage <= 0) return;   // 치료할 피해가 없으면 묻지 않는다
+            var p = new ChoicePrompt
+            {
+                Title = "핌 입자",
+                Message = IsGiant ? "자이언트 형태입니다. 히어로의 피해 2를 치료할까요?" : "타이니 형태입니다. 카드 1장을 뽑을까요?",
+                PreviewCode = IsGiant ? "12006" : "13007",
+                Mode = ChoiceMode.Dialog,
+                CancelLabel = "넘어간다"
+            };
+            p.Add(IsGiant ? "피해 2 치료" : "카드 1장");
+            if (Choose(p) != 0) return;
+            if (IsGiant) { Say("핌 입자: 피해 2 치료"); Heal(Identity, 2); }
+            else { Say("핌 입자: 카드 1장"); DrawToHand(1); }
+        }
+
+        // ══════════════════════════════════════════════ 캉 2B 연출
+        /// <summary>
+        /// 캉 (I) 격파 뒤 — 2단계 '시간의 지배자(2B)' 카드를 화면 중앙에 크게 보여 준다.
+        /// (부가 설명 없이 카드 이름만 — 제목 원칙.)
+        /// </summary>
+        public void V193RevealKangTimeLord()
+        {
+            if (CardDatabase.All.ContainsKey("11008"))
+            {
+                Card card = NewCard("11008");
+                Ui.ShowBigCard(card, "시간의 지배자");
+                Ui.Pause(320);
+            }
+            Ui.Animate(AnimKind.BigBanner, null, "시간의 지배자!");
+        }
+    }
+}

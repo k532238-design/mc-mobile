@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0E1016">
+<link rel="icon" href="data:,">
+<title>마블 챔피언스</title>
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/menu.css">
+</head>
+<body>
+<!-- ═══════════════════════════════════════════════════════════════════════
+     아이콘 심볼 — 그림이 없는 자리(토큰·버튼)에만 쓴다.
+     카드·초상화는 실제 그림(cards/ · portraits/)을 쓰고, 토큰·심볼·자원은 ui/*.png 를 쓴다.
+     ═══════════════════════════════════════════════════════════════════════ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-skull" viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 0-7 7v3.2c0 1 .5 1.9 1.3 2.4l.7.4V20h10v-4l.7-.4c.8-.5 1.3-1.4 1.3-2.4V10a7 7 0 0 0-7-7z"/><circle cx="9.2" cy="11" r="1.3" fill="currentColor" stroke="none"/><circle cx="14.8" cy="11" r="1.3" fill="currentColor" stroke="none"/><path d="M10 20v-2.5M14 20v-2.5"/></symbol>
+<symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 2.5V11c0 5-3 8.5-7 10-4-1.5-7-5-7-10V5.5z"/><path d="M9 11.5l2 2 4-4"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5S4 15.5 4 9.8A4.6 4.6 0 0 1 12 6a4.6 4.6 0 0 1 8 3.8c0 5.7-8 10.7-8 10.7z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-flip" viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3M20 15a8 8 0 0 1-14 3"/><path d="M18.5 2.5v4h-4M5.5 21.5v-4h4"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4a2 2 0 0 1 2-2h12v18H7a2 2 0 0 0-2 2z"/><path d="M5 20a2 2 0 0 1 2-2h12"/></symbol>
+<symbol id="i-cards" viewBox="0 0 24 24"><rect x="7" y="4" width="12" height="16" rx="2" transform="rotate(8 13 12)"/><rect x="4" y="5" width="12" height="16" rx="2" transform="rotate(-7 10 13)"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4a3 3 0 0 0 3.4 4M17 5h3a3 3 0 0 1-3.4 4M12 14v3M8.5 20h7M10 17h4l.7 3H9.3z"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7"/><path d="M6 9.5V20h12V9.5"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+<symbol id="i-rotate" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3.5 9a9 9 0 0 1 4-4.5M20.5 15a9 9 0 0 1-4 4.5"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8z"/></symbol>
+<symbol id="i-fist" viewBox="0 0 24 24"><path d="M7 11V6.5a1.8 1.8 0 0 1 3.6 0V5a1.8 1.8 0 0 1 3.6 0v1.5a1.8 1.8 0 0 1 3.6 0V13a7 7 0 0 1-7 7h-.6A6.4 6.4 0 0 1 4 13.6V11a1.8 1.8 0 0 1 3 0z"/></symbol>
+</svg>
+
+<div class="stage">
+  <div class="rotate-hint"><svg class="ic"><use href="#i-rotate"/></svg><span>가로 화면용이에요. 폰을 가로로 돌리면 화면에 꽉 차게 보여요. (앱에서는 가로로 고정됩니다)</span></div>
+
+  <div class="phone" id="phone" aria-label="마블 챔피언스 모바일 화면">
+    <div class="board">
+
+      <!-- ── 인게임 보드: 빌런(맨 위·정중앙) → 하수인 → 동료 → 히어로(정중앙) ── -->
+      <div class="main">
+        <div class="vrow zone">
+          <div class="vcorner left">
+            <button class="hudpile" id="encounterChip" aria-label="조우 덱"><span class="back enc"></span><span class="t"><small>조우덱</small><b id="encounterCount">0</b></span></button>
+            <button class="chip victory" id="victoryBtn" aria-label="승리 영역 보기" style="display:none"><svg class="ic"><use href="#i-trophy"/></svg><span>승리</span><b id="victoryCount">0</b></button>
+          </div>
+          <div class="env-shelf" id="envShelf" aria-label="환경 카드" style="display:none"></div>
+          <button class="attach" id="attachPile" aria-label="빌런 장착 카드"><span class="cnt" id="attachCount">0</span></button>
+          <div class="char villain">
+            <div class="portwrap">
+              <button class="portrait villain-p" id="villainBtn" aria-label="빌런">
+                <img id="villainImg" alt="">
+              </button>
+              <svg class="hparc" viewBox="0 0 72 72" aria-hidden="true"><path class="track" d="M3.6 47.8 A34.5 34.5 0 0 0 68.4 47.8"/><path class="fill v" id="villainArc" d="M3.6 47.8 A34.5 34.5 0 0 0 68.4 47.8"/><path class="hptextpath" id="villainHpPath" d="M3.6 47.8 A34.5 34.5 0 0 0 68.4 47.8"/><text class="hptext"><textPath href="#villainHpPath" startOffset="50%" text-anchor="middle"><tspan id="villainHp">0 | 0</tspan></textPath></text></svg>
+            </div>
+            <div class="stats" id="villainStats"></div>
+          </div>
+          <button class="schemecard" id="mainSchemeBtn" aria-label="메인 음모">
+            <img id="schemeImg" alt="">
+            <span class="threatwrap"><span class="threat" id="threatLabel">0/0</span><span class="threatbar"><i id="threatBar"></i></span></span>
+            <span class="syms" id="schemeSyms"></span>
+          </button>
+          <div class="sidepile" id="sidePile" aria-label="부가 음모"></div>
+          <div class="multirow" id="multiRow" aria-label="다중 빌런" style="display:none"></div>
+          <div class="facedown-shelf" id="facedownShelf" aria-label="뒷면 조우 카드" style="display:none"></div>
+          <div class="vcorner right">
+            <button class="iconbtn" id="logBtn" aria-label="로그"><svg class="ic"><use href="#i-book"/></svg></button>
+            <button class="iconbtn" id="menuBtn" aria-label="메뉴"><svg class="ic"><use href="#i-gear"/></svg></button>
+          </div>
+        </div>
+
+        <div class="field zone" id="minionField">
+          <div class="cards-row" id="minionRow"></div>
+        </div>
+
+        <div class="divider zone"></div>
+
+        <div class="field zone" id="allyField">
+          <div class="cards-row" id="allyRow"></div>
+        </div>
+
+        <div class="hrow zone">
+          <div class="pilearea heropile left">
+            <button class="stack" id="upgradePile" aria-label="업그레이드 더미"></button>
+          </div>
+          <button class="disc flip" id="flipBtn" aria-label="형태 전환"><svg class="ic"><use href="#i-flip"/></svg></button>
+          <div class="char hero">
+            <div class="portwrap">
+              <button class="portrait hero-p" id="heroBtn" aria-label="히어로">
+                <img id="heroImg" alt="">
+              </button>
+              <svg class="hparc" viewBox="0 0 72 72" aria-hidden="true"><path class="track" d="M3.6 47.8 A34.5 34.5 0 0 0 68.4 47.8"/><path class="fill h" id="heroArc" d="M3.6 47.8 A34.5 34.5 0 0 0 68.4 47.8"/><path class="hptextpath" id="heroHpPath" d="M3.6 47.8 A34.5 34.5 0 0 0 68.4 47.8"/><text class="hptext"><textPath href="#heroHpPath" startOffset="50%" text-anchor="middle"><tspan id="heroHp">0 | 0</tspan></textPath></text></svg>
+            </div>
+            <div class="stats" id="heroStats"></div>
+          </div>
+          <button class="disc power" id="powerBtn" aria-label="영웅 능력"><svg class="ic"><use href="#i-bolt"/></svg></button>
+          <div class="special-pile" id="specialPile" aria-label="특수 덱" style="display:none"></div>
+          <div class="pilearea heropile right">
+            <button class="stack" id="supportPile" aria-label="서포트 더미"></button>
+          </div>
+        </div>
+
+        <div class="deckbtns">
+          <span class="simplebtn" id="deckChip" aria-label="내 덱 남은 장수"><small>내 덱</small><b id="deckCount">0</b></span>
+          <button class="simplebtn" id="discardChip" aria-label="버린 더미 보기"><small>버린 더미</small><b id="discardCount">0</b></button>
+        </div>
+        <div class="railfoot"><button class="endturn" id="endTurnBtn">턴 종료</button></div>
+      </div>
+
+      <!-- ── 손패: 화면 아래로 내려가 있다가 카드를 탭하면 올라온다 ────── -->
+      <div class="handdock" id="handDock">
+        <div class="dockcards" id="peekFan"></div>
+      </div>
+
+      <!-- ── 손패 올라온 모습(내려간 손패 카드를 탭하면 이 창이 올라온다) ── -->
+      <div class="handup" id="handUp" role="dialog" aria-label="손패">
+        <div class="handrow" id="fanRow"></div>
+      </div>
+
+      <!-- ── 겹친 카드 펼치기(업그레이드·서포트·장착·부가 음모) ────────── -->
+      <div class="fan-overlay" id="fanOverlay" role="dialog" aria-label="펼쳐진 카드">
+        <div class="fan-title" id="fanTitle"></div>
+        <div class="fan-cards" id="fanCards"></div>
+      </div>
+
+      <!-- ── 목록(로그·버린 더미·내 덱·승리 영역·메뉴) ──────────────── -->
+      <div class="scrim" id="scrim"></div>
+      <div class="list-sheet" id="listSheet" role="dialog" aria-label="목록">
+        <div class="sheet-head">
+          <h2 id="listTitle">목록</h2>
+          <button class="x" id="listClose" aria-label="닫기"><svg class="ic"><use href="#i-x"/></svg></button>
+        </div>
+        <p class="desc" id="listDesc"></p>
+        <div id="listBody"></div>
+      </div>
+
+      <!-- ── 카드 확대 ────────────────────────────────────────────── -->
+      <div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="카드">
+        <div class="box">
+          <div class="bigcard" id="bigCard"></div>
+          <div class="acts" id="modalActs"></div>
+        </div>
+      </div>
+
+      <!-- ── 큰 카드 공개(부스트·단계 전환·획득) ──────────────────── -->
+      <div class="reveal" id="reveal" role="dialog" aria-label="카드 공개">
+        <div class="cap" id="revealCap"></div>
+        <div class="stack" id="revealStack"></div>
+      </div>
+
+      <!-- ── 엔진 선택 창 ────────────────────────────────────────── -->
+      <div class="mcsheet" id="promptSheet" role="dialog" aria-modal="true">
+        <div class="mcbox">
+          <div class="top"><h3 id="prTitle"></h3><span class="badge" id="prBadge" style="display:none"></span></div>
+          <p class="msg" id="prMsg"></p>
+          <div class="opts" id="prOpts"></div>
+          <div class="acts">
+            <button class="mcb" id="prOk" style="display:none">확인</button>
+            <button class="mcl" id="prCancel">취소</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── 결제 창 ─────────────────────────────────────────────── -->
+      <div class="mcsheet" id="paySheet" role="dialog" aria-modal="true">
+        <div class="mcbox">
+          <div class="top"><h3 id="payTitle">비용 지불</h3><span class="badge" id="payBadge">0</span></div>
+          <p class="msg" id="payMsg"></p>
+          <div class="opts" id="payOpts"></div>
+          <div class="acts">
+            <button class="mcb" id="payOk">지불하기</button>
+            <button class="mcl" id="payAuto">자동 지불</button>
+            <button class="mcl" id="payCancel">취소</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── 멀리건(1P·2P 각각) ─────────────────────────────────── -->
+      <div class="mcsheet mull" id="mullSheet" role="dialog" aria-modal="true">
+        <div class="mcbox">
+          <div class="top"><h3>첫 손패</h3><span class="badge" id="mullBadge">0장 교체</span></div>
+          <p class="msg" id="mullMsg">교체할 카드를 골라 주세요. 고르지 않으면 그대로 시작합니다.</p>
+          <div class="mulltabs" id="mullTabs"></div>
+          <div class="opts" id="mullOpts"></div>
+          <div class="acts">
+            <button class="mcb" id="mullOk">이대로 시작</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── 게임 종료 ───────────────────────────────────────────── -->
+      <div class="over" id="overSheet">
+        <div class="in">
+          <h2 id="overTitle">승리!</h2>
+          <p id="overReason"></p>
+          <div class="acts">
+            <button class="again" id="overAgain">다시 시작</button>
+            <button class="again2" id="overMenu">시작 화면</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── 메뉴(타이틀 · 새 게임 설정 · 덱 빌더 · 옵션) — PC판 Ui/Menu.cs 흐름 -->
+      <div class="menu-root" id="menuRoot" aria-hidden="false">
+        <div class="menu-layer" id="menuLayer"></div>
+      </div>
+
+      <div class="hint" id="hint"><span id="hintText"></span><button class="hintx" id="hintCancel">취소</button></div>
+      <div class="cardpeek" id="cardPeek" aria-hidden="true"></div>
+      <div class="banner" id="banner"><div class="in"><h2 id="bannerTitle"></h2><p id="bannerSub"></p></div></div>
+      <div class="toast" id="toast" role="status"></div>
+    </div>
+  </div>
+
+  <!-- 브라우저 미리보기에서만 보이는 안내(앱에서는 숨김) -->
+  <aside class="panel">
+    <h1>마블 챔피언스 모바일 v3 — 실제 그림·PC판 기능 복원</h1>
+    <p class="lede">
+      초상화 411장 · 카드 4,651장 · 토큰·심볼·자원 13종을 모두 실제 그림으로 그립니다.
+      손패는 화면 아래로 내려가 있다가 <b>카드를 탭하면 올라오고</b>, 바깥을 탭하면 다시 내려갑니다.
+      위쪽은 <b>빌런 → 하수인 → 동료 → 히어로</b> 4단, 왼쪽 위는 조우덱, 오른쪽 위는 로그·메뉴입니다.
+      이 파일은 아이폰 앱(<code>MarvelChampionsPC.Mobile</code>) 안의 <code>WKWebView</code>에서 열리며,
+      그때는 C# 엔진(<code>MarvelChampionsPC.Engine</code>)과 실시간으로 연결됩니다.
+      브라우저에서 열면 <b>예시 상태</b>로 조작감만 확인할 수 있습니다.
+    </p>
+    <div class="row">
+      <button class="pbtn" id="zoneToggle" aria-pressed="false">구역 표시 켜기</button>
+      <button class="pbtn" id="panelHand">손패 올려보기</button>
+    </div>
+  </aside>
+</div>
+
+<script src="js/bridge.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/preview.js"></script>
+<script src="js/board_preview.js"></script>
+<script src="js/menu_preview.js"></script>
+<script src="js/menu.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

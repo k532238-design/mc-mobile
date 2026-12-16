@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MarvelChampionsPC (WPF) + MarvelChampionsPC.Engine Release 난독화 설정 (Obfuscar 2.2.38).
+
+  사용 방식
+  - 두 DLL 을 같은 폴더(InPath=".")에 두고 이 파일도 같은 폴더에 둔 뒤
+    `obfuscar.console obfuscar.xml` 을 실행하면 Obfuscated\ 아래에 난독화된 DLL 이 나온다.
+  - publish 시에는 MarvelChampionsPC.csproj 의 ObfuscateForPublish 타깃이
+    obj\...\obfuscate\ 스테이징 폴더에 두 DLL 과 이 파일을 복사해 자동 실행하고,
+    결과 DLL 을 단일 EXE 번들에 태운다. Debug 빌드/일반 build 에는 영향이 없다.
+  - 두 어셈블리는 반드시 한 번의 실행으로 함께 난독화해야 한다.
+    PC -> Engine 참조 이름이 양쪽에서 일관되게 바뀌어야 하기 때문이다.
+
+  예외(Skip)를 둔 이유
+  - JSON 저장 타입: progress.json / decks\*.json 은 수동 Utf8JsonWriter/JsonDocument 라
+    실제로는 프로퍼티 이름에 의존하지 않지만, 향후 직렬화 방식 변경과 외부 도구 호환을 위해
+    타입명·프로퍼티·필드를 그대로 둔다(메서드는 난독화된다).
+  - CardHandlerAttribute / I*Handler 인터페이스: CardSystem.BuildHandlerRegistry 가
+    Assembly.GetTypes() + GetCustomAttributes(CardHandlerAttribute) + Activator.CreateInstance 로
+    핸들러를 등록한다. 속성·인터페이스 이름과 멤버를 보존한다.
+  - Cards.Handlers 네임스페이스 타입명: 등록 순서가 Type.FullName 정렬이라
+    (같은 코드·시점·Order 인 핸들러가 실제로 존재함) 타입명을 바꾸면 실행 순서가 달라질 수 있다.
+    타입명만 보존하고 내부 멤버는 난독화한다.
+  - 문자열로 파싱되는 열거형(CardType/Faction/CardTrigger/SoundKind): cards.json /
+    card_effects.json 의 문자열을 Enum.Parse/TryParse 로 읽으므로 멤버명을 보존한다.
+  - Program.Main: WPF 진입점(StartupObject)이라 보존한다. XAML/BAML 은 없어
+    이름 기반 WPF 참조는 그 외에 없다.
+  - EmbeddedResource(cards.json / card_effects.json): Obfuscar 는 매니페스트 리소스명을
+    바꾸지 않으며, 코드는 EndsWith("cards.json") 식으로 찾으므로 그대로 동작한다(검증 완료).
+-->
+<Obfuscator>
+  <Var name="InPath" value="." />
+  <Var name="OutPath" value="./Obfuscated" />
+  <Var name="KeepPublicApi" value="false" />
+  <Var name="HidePrivateApi" value="true" />
+  <Var name="RenameFields" value="true" />
+  <Var name="RenameProperties" value="true" />
+  <Var name="RenameEvents" value="true" />
+  <Var name="ReuseNames" value="true" />
+  <Var name="UseUnicodeNames" value="false" />
+  <Var name="SuppressIldasm" value="true" />
+  <Var name="MarkedOnly" value="false" />
+  <Var name="OptimizeMethods" value="false" />
+  <!-- 매핑 파일은 스테이징(Obfuscated\)에만 남고 publish 산출물에는 들어가지 않는다.
+       크래시 스택을 되짚을 때 쓸 수 있으니 배포본과 함께 보관할 것. -->
+  <Var name="XmlMapping" value="true" />
+
+  <Module file="$(InPath)/MarvelChampionsPC.dll">
+    <!-- WPF 진입점 -->
+    <SkipType name="MarvelChampionsPC.Program" skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+  </Module>
+
+  <Module file="$(InPath)/MarvelChampionsPC.Engine.dll">
+    <!-- 핸들러 리플렉션 등록 -->
+    <SkipType name="MarvelChampionsPC.Engine.Cards.CardHandlerAttribute" skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.Cards.I*Handler" skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+    <!-- 등록 순서(FullName 정렬) 보존: 타입명만 유지 -->
+    <SkipType name="MarvelChampionsPC.Engine.Cards.Handlers.*" />
+
+    <!-- 문자열 파싱 열거형 -->
+    <SkipType name="MarvelChampionsPC.Engine.CardType" skipFields="true" />
+    <SkipType name="MarvelChampionsPC.Engine.Faction" skipFields="true" />
+    <SkipType name="MarvelChampionsPC.Engine.Cards.CardTrigger" skipFields="true" />
+    <SkipType name="MarvelChampionsPC.Engine.SoundKind" skipFields="true" />
+    <SkipType name="MarvelChampionsPC.Engine.CampaignRewardKind" skipFields="true" />
+
+    <!-- JSON 저장: 진행도(progress.json) -->
+    <SkipType name="MarvelChampionsPC.Engine.Progress" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.ProgressData" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.ProgressStore" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.ScenarioClearRecord" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.HeroProgress" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.VictoryReport" skipFields="true" skipProperties="true" skipEvents="true" />
+
+    <!-- JSON 저장: 캠페인 (레드 스컬 + 각 캠페인 팩) -->
+    <SkipType name="MarvelChampionsPC.Engine.CampaignSave" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.CampaignSnapshot" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.CampaignPlayerRecord" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.CampaignRollback" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.CampaignVictory" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.GmwCampaign" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.GmwSnapshot" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.GmwPlayerRecord" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.GmwVictory" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.MtsCampaign" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.MtsSnapshot" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.MtsVictory" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.SmCampaign" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.SmSnapshot" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.SmVictory" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.W6Campaign" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.W6Snapshot" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.W72Campaign" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.AoACampaign" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.AoSCampaign" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.FneCampaign" skipFields="true" skipProperties="true" skipEvents="true" />
+
+    <!-- JSON 저장: 덱(decks\*.json, MarvelCDB 불러오기) -->
+    <SkipType name="MarvelChampionsPC.Engine.DeckEntry" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.DeckDefinition" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.DeckStore" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.DeckCheck" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.SavedDeck" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.MarvelCdbDeck" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="MarvelChampionsPC.Engine.DeckImportResult" skipFields="true" skipProperties="true" skipEvents="true" />
+  </Module>
+</Obfuscator>

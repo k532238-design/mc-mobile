@@ -1,0 +1,10 @@
+{
+  "_doc": "카드 규칙 감사 베이스라인 — 이미 확인한 항목. 새 회귀만 테스트가 잡는다. 갱신: python3 tools/audit_card_rules.py --update-baseline",
+  "accepted": [
+    {
+      "rule": "R005",
+      "code": "32126b",
+      "reason": "맨션 어택 2B — 완료되면 승리 영역에 쌓이고 3장일 때 패배한다. 영문 원문의 \"players lose\"는 3장 조건 문구라 즉시 패배 플래그(lose)가 아니다. 엔진은 W6MansionMainCompleted 가 판정한다."
+    }
+  ]
+}

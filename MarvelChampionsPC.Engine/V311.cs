@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace MarvelChampionsPC.Engine
+{
+    /// <summary>
+    /// v3.11 — 원작 룰북 전수 보완 패치(1/3): 메인 음모 에스컬레이션 X · 빌런 단계 면 유지 ·
+    ///  가속 토큰 반응 · 렉킹 크루 활성 카운터 · 캠페인 패배 · 시나리오 밖 카드 효과 진입점.
+    /// </summary>
+    public sealed partial class Game
+    {
+        // ══════════════════════════════════════════════════════════════════
+        //  1. 메인 음모 에스컬레이션 X (원작 인쇄 '+X')
+        // ══════════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// 인쇄 에스컬레이션 '+X'의 X 값.
+        ///  · 돌연변이 화학식 2B(02018b): 플레이 영역의 [[고블린]] 적 수
+        ///  · 네뷸라 1B/2B(16091b·16092b): 네뷸라의 함선의 회피 카운터 수
+        /// </summary>
+        public int V311EscalationX(string code)
+        {
+            switch (code)
+            {
+                case "02018b": return GoblinEnemyCount;
+                case "16091b":
+                case "16092b": return GmwEvasionCounters;
+                case "60121b": return W113EscalationX();   // Wave 11 구간 C — 미술관 강도: X = 빌런의 미술품 수 + 1
+                case "50067b":   // v3.16.14 — 위도우의 거미줄: X는 블랙 위도우의 단계 숫자
+                    if (Villain == null || Villain.Def == null) return 0;
+                    return Villain.Def.Code == "50066" ? 3 : Villain.Def.Code == "50065" ? 2 : 1;
+                default: return 0;
+            }
+        }
+
+        /// <summary>메인 음모 단계의 실제 에스컬레이션 값 — 데이터가 -1('+X')이면 계산한다.</summary>
+        public int EscalationForStage(MainStageInfo st)
+        {
+            if (st == null) return 1;
+            if (st.Esc >= 0) return st.Esc;
+            return V311EscalationX(st.Code);
+        }
+
+        /// <summary>지금 메인 음모의 에스컬레이션(1인 기준).</summary>
+        public int CurrentEscalation => EscalationForStage(CurrentMainStage);
+
+        /// <summary>에스컬레이션 '+X'가 실시간으로 변하는 단계인가(화면 표시용).</summary>
+        public bool EscalationDynamic
+        {
+            get { return CurrentMainStage != null && CurrentMainStage.Esc < 0; }
+        }
+
+        /// <summary>화면 표시용 에스컬레이션 문구 — 동적이면 "+X(3)" 형태.</summary>
+        public string CurrentEscalationNote
+        {
+            get
+            {
+                if (!EscalationDynamic) return "";
+                int x = CurrentEscalation;
+                string why = CurrentMainStage.Code == "02018b" ? "고블린 " + x
+                    : CurrentMainStage.Code == "50067b" ? "블랙 위도우 단계 " + x : "회피 " + x;
+                return "+X(" + why + ")";
+            }
+        }
+
+        // ══════════════════════════════════════════════════════════════════
+        //  2. 메인 음모에 가속 토큰이 놓인 뒤 — 샌드맨 1B(27064)
+        // ══════════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// 메인 음모에 가속 토큰이 놓인 직후 부른다.
+        /// 원작 27064: "Forced Response: After an acceleration token is placed on this scheme,
+        /// deal 3 indirect damage to the first player."
+        /// </summary>
+        public void V311OnAccelerationPlacedOnMain(string reason)
+        {
+            if (GameEnded || MainScheme == null || MainScheme.Def == null) return;
+            if (MainScheme.Def.Code != "27064") return;
+            PlayerState first = FirstPlayerOrFirst();
+            if (first == null || first.Defeated) return;
+            Say($"모래성 (1B): 가속 토큰이 놓였습니다 — 선 플레이어 {first.Label}에게 간접 피해 3점.");
+            using (As(first)) AssignDamage(3, "모래성 (1B)");
+            Ui.Refresh();
+        }
+
+        // ══════════════════════════════════════════════════════════════════
+        //  3. 위험한 사업 — 격파된 빌런 단계와 같은 면으로 다음 단계
+        // ══════════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// 다음 빌런 단계 코드. 위험한 사업에서 지금 단계가 고블린 면(b)으로 격파되면
+        /// 다음 단계도 고블린 면(b)으로 등장한다(삽입물 p.4).
+        /// </summary>
+        public string V311NextVillainStageCode(string nextCode)
+        {
+            if (!IsRiskyBusiness || Villain == null || Villain.Def == null) return nextCode;
+            if (string.IsNullOrEmpty(nextCode)) return nextCode;
+            if (!Villain.Def.Code.EndsWith("b", StringComparison.Ordinal)) return nextCode;
+            string twin = TwinOf(nextCode);
+            return string.IsNullOrEmpty(twin) || !CardDatabase.All.ContainsKey(twin) ? nextCode : twin;
+        }
+
+        // ══════════════════════════════════════════════════════════════════
+        //  4. 캠페인 패배 — 원작 'If the players lose this game … lose the campaign'
+        // ══════════════════════════════════════════════════════════════════
+
+        /// <summary>이번 판의 패배가 캠페인 패배인가(익스퍼트 캠페인의 마지막 시나리오).</summary>
+        public void V311OnCampaignDefeat(string reason)
+        {
+            if (Progress == null || Scenario == null || Setup == null) return;
+            if (!IsExpertCampaignMode) return;   // v3.15.3 — 익스퍼트 캠페인 모드일 때만 캠페인 패배
+            string key = Scenario.CampaignKey;
+            if (string.IsNullOrEmpty(key)) return;
+            if (Scenario.CampaignOrder < 5) return;
+            switch (key)
+            {
+                // v3.16.11 — 사용자 요청: 어떤 캠페인에서 패배해도 캠페인을 잠그지 않고
+                //   패배한 그 시나리오부터 다시 도전할 수 있다. Failed 는 더 이상 세우지 않는다.
+                case "aoa":
+                    Say("캠페인 패배: 마지막 시나리오에 실패했습니다. 같은 시나리오부터 다시 도전할 수 있습니다.");
+                    break;
+                case "redskull":
+                    Say("캠페인 패배: 레드 스컬이 세계를 지배합니다. 같은 시나리오부터 다시 도전할 수 있습니다.");
+                    break;
+                case "gmw":
+                    Say("캠페인 패배: 고발자 로난이 파워 스톤을 차지합니다. 같은 시나리오부터 다시 도전할 수 있습니다.");
+                    break;
+                case "mts":
+                    Say("캠페인 패배: 로키가 온 우주를 지배합니다. 같은 시나리오부터 다시 도전할 수 있습니다.");
+                    break;
+                case "sm":
+                    Say("캠페인 패배: 베놈 고블린이 뉴욕을 장악합니다. 같은 시나리오부터 다시 도전할 수 있습니다.");
+                    break;
+                case "mut_gen":
+                    Say("캠페인 패배: 매그니토가 뮤턴트를 이끌고 인류를 멸망시킵니다. 같은 시나리오부터 다시 도전할 수 있습니다.");
+                    break;
+            }
+            Ui.Animate(AnimKind.BigBanner, null, "캠페인 패배");
+            if (Progress.AutoSave)
+            {
+                try { ProgressStore.Save(Progress); } catch { }
+            }
+        }
+
+        // ══════════════════════════════════════════════════════════════════
+        //  5. 공용 도우미
+        // ══════════════════════════════════════════════════════════════════
+
+        /// <summary>뒷면 조우 카드 1장(내부 공용).</summary>
+        public bool V311GiveFacedownEncounter(PlayerState p, string reason)
+        {
+            if (p == null || p.Defeated) return false;   // v3.11 — 승리 지시(게임 종료 뒤)에서도 쓴다
+            Card c = TopEncounter();
+            if (c == null) { Say($"{reason}: 조우 덱이 비어 뒷면 조우 카드를 받지 못합니다."); return false; }
+            c.Zone = Zone.SetAside;
+            c.FaceDown = true;
+            p.FacedownEncounters.Add(c);
+            Say($"{reason}: {p.Label}이(가) 뒷면 조우 카드 1장을 받습니다. (앞 뒷면 조우 {p.FacedownEncounters.Count}장)");
+            return true;
+        }
+
+        /// <summary>조우 덱에서 조건에 맞는 카드가 나올 때까지 버린다(못 찾으면 null).</summary>
+        private Card V311DiscardEncounterUntil(Func<Card, bool> match, string reason)
+        {
+            int guard = 0;
+            while (guard++ < 120)
+            {
+                Card c = TopEncounter();
+                if (c == null) return null;
+                if (match(c)) return c;
+                ToEncounterDiscard(c);
+                Say($"{reason}: {c.Name}을(를) 버립니다.");
+            }
+            return null;
+        }
+
+        /// <summary>영웅을 인쇄 체력까지 회복.</summary>
+        public void V311HealToFull(PlayerState p, string reason)
+        {
+            if (p == null || p.Identity == null) return;
+            p.Identity.Damage = 0;
+            Say($"{reason}: {p.Label}의 체력을 인쇄값까지 회복합니다. ({p.Identity.MaxHp}/{p.Identity.MaxHp})");
+        }
+    }
+}

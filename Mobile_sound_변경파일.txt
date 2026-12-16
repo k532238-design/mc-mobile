@@ -1,0 +1,15 @@
+모바일 사운드 패치 — 최종 합본(+EXE/PC UI 패치) 위에 덮어쓰세요.
+솔루션 폴더(MarvelChampionsPC.sln 있는 곳)에 그대로 풀면 됩니다. shots 스크린샷은 ZIP에 없습니다.
+
+변경 파일:
+MarvelChampionsPC.Mobile/MarvelChampionsPC.Mobile.csproj
+MarvelChampionsPC.Mobile/Pack/PackSchemeHandler.cs
+MarvelChampionsPC.Mobile/Resources/web/index.html
+MarvelChampionsPC.Mobile/Resources/web/js/sound.js
+MarvelChampionsPC.Mobile/Resources/web/js/app.js
+MarvelChampionsPC.Mobile/Resources/web/js/menu.js
+MarvelChampionsPC.Mobile/Resources/web/css/menu.css
+MarvelChampionsPC.Mobile/web.pak
+tools/pack_mobile_web.mjs
+tools/mobile_bot_e2e.py
+tools/mobile_web_prep.py

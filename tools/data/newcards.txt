@@ -1,0 +1,580 @@
+--------------------------------------------------------------------------------
+CODE 01019a | type hero | set she_hulk | name She-Hulk | sub None | cost None | a/t/d/h 3 1 2 15 | sch None | rec None | hand 4 | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone pNone mNone wNone
+  traits: Avenger. Gamma.
+  text: "Do You Even Lift?" — <b>Response</b>: After you change to this form, deal 2 damage to an enemy.
+  flavor: "I'm six foot seven and bright green! People are gonna stare no matter how I dress."
+  --- linked:
+    CODE 01019b | type alter_ego | set she_hulk | name Jennifer Walters | sub None | cost None | a/t/d/h None None None 15 | sch None | rec 5 | hand 6 | baseThreat None | boost None | qty 1 | deck_limit 1
+      res: eNone pNone mNone wNone
+      traits: Attorney. Gamma.
+      text: "I Object!" — <b>Interrupt</b>: When threat would be placed on a scheme, prevent 1 of that threat. (Limit once per round.)
+      flavor: "I can turn into a Hulk anytime I want. But just because you can do something doesn't always mean you should.
+--------------------------------------------------------------------------------
+CODE 01020 | type ally | set she_hulk | name Hellcat | sub Patsy Walker | cost 3 | a/t/d/h 1 2 None 3 | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone pNone mNone w1
+  traits: Avenger.
+  text: <b>Action</b>: Return Hellcat to your hand.
+  flavor: "Turn around gentlemen, and meet —the Hellcat!"
+--------------------------------------------------------------------------------
+CODE 01021 | type event | set she_hulk | name Gamma Slam | sub None | cost 4 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone pNone m1 wNone
+  traits: Attack. Superpower.
+  text: <b>Hero Action</b> <i>(attack)</i>: Deal X damage to an enemy (to a maximum of 15). X is the amount of damage you have sustained.
+  flavor: "You messed with the wrong woman!" —She-Hulk
+--------------------------------------------------------------------------------
+CODE 01022 | type event | set she_hulk | name Ground Stomp | sub None | cost 2 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 2 | deck_limit 2
+  res: eNone pNone m1 wNone
+  traits: Superpower.
+  text: <b>Hero Action</b>: Deal 1 damage to each enemy.
+  flavor: "These boots were made for stompin'." —She-Hulk
+--------------------------------------------------------------------------------
+CODE 01023 | type event | set she_hulk | name Legal Practice | sub None | cost 0 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 2 | deck_limit 2
+  res: eNone p1 mNone wNone
+  traits: Skill. Thwart.
+  text: <b>Alter-Ego Action</b> <i>(thwart)</i>: Choose and discard up to 5 cards from your hand → remove 1 threat from a scheme for each card discarded this way.
+  flavor: "That's the first time I've ever seen someone argue their way out of a fight." —Spider-Man
+--------------------------------------------------------------------------------
+CODE 01024 | type event | set she_hulk | name One-Two Punch | sub None | cost 1 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 3 | deck_limit 3
+  res: eNone p1 mNone wNone
+  traits: Skill.
+  text: <b>Response</b>: After you make a basic attack <i>(using your ATK)</i>, ready She-Hulk.
+  flavor: "I just don't care for men with fresh mouths." —Jennifer Walters
+--------------------------------------------------------------------------------
+CODE 01025 | type event | set she_hulk | name Split Personality | sub None | cost 3 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: e1 pNone mNone wNone
+  traits: None
+  text: <b>Action</b>: Change your form <i>(flip your identity card)</i>. Then, draw up to your printed hand size.
+  flavor: "I know a thing or two about rage. And that kind of fury... it's not going to pass without taking someone with it." —Jennifer Walters
+--------------------------------------------------------------------------------
+CODE 01026 | type support | set she_hulk | name Superhuman Law Division | sub None | cost 1 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone p1 mNone wNone
+  traits: Location.
+  text: <b>Alter-Ego Action</b>: Exhaust Superhuman Law Division and spend a [mental] resource → remove 2 threat from a scheme.
+  flavor: "I'll be sending you a bill. My time is valuable these days." —Jennifer Walters
+--------------------------------------------------------------------------------
+CODE 01027 | type upgrade | set she_hulk | name Focused Rage | sub None | cost 3 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 2 | deck_limit 2
+  res: e1 pNone mNone wNone
+  traits: Skill.
+  text: <b>Hero Action</b>: Exhaust Focused Rage and take 1 damage → draw 1 card.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01028 | type upgrade | set she_hulk | name Superhuman Strength | sub None | cost 2 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 2 | deck_limit 2
+  res: eNone pNone m1 wNone
+  traits: Superpower.
+  text: She-Hulk gets +2 ATK.
+<b>Forced Response</b>: After She-Hulk attacks, discard Superhuman Strength → stun the attacked enemy.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01029a | type hero | set iron_man | name Iron Man | sub None | cost None | a/t/d/h 1 2 1 9 | sch None | rec None | hand 1 | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone pNone mNone wNone
+  traits: Avenger.
+  text: You get +1 hand size for each [[Tech]] upgrade you control (to a maximum hand size of 7).
+  flavor: "I am Iron Man."
+  --- linked:
+    CODE 01029b | type alter_ego | set iron_man | name Tony Stark | sub None | cost None | a/t/d/h None None None 9 | sch None | rec 3 | hand 6 | baseThreat None | boost None | qty 1 | deck_limit 1
+      res: eNone pNone mNone wNone
+      traits: Genius.
+      text: Futurist — <b>Action</b>: Look at the top 3 cards of your deck. Add 1 to your hand and discard the others. (Limit once per round.)
+      flavor: "I'm obviously not doing this for the money..."
+--------------------------------------------------------------------------------
+CODE 01030 | type ally | set iron_man | name War Machine | sub James Rhodes | cost 4 | a/t/d/h 2 1 None 4 | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone pNone mNone w1
+  traits: S.H.I.E.L.D. Soldier.
+  text: <b>Action</b>: Exhaust War Machine and deal 2 damage to him → deal 1 damage to each enemy.
+  flavor: "Is this a private war —or can anyone join?"
+--------------------------------------------------------------------------------
+CODE 01031 | type event | set iron_man | name Repulsor Blast | sub None | cost 1 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 3 | deck_limit 3
+  res: eNone p1 mNone wNone
+  traits: Attack. Superpower.
+  text: <b>Hero Action</b> <i>(attack)</i>: Deal 1 damage to an enemy and discard the top 5 cards of your deck. For each printed [energy] resource discarded this way, deal 2 additional damage to that enemy.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01032 | type event | set iron_man | name Supersonic Punch | sub None | cost 2 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 2 | deck_limit 2
+  res: e1 pNone mNone wNone
+  traits: Attack.
+  text: <b>Hero Action</b> <i>(attack)</i>: Deal 4 damage to an enemy (8 damage instead if you have the [[Aerial]] trait).
+  flavor: "Nice technique. But if you do it like this... it hurts more." —Tony Stark
+--------------------------------------------------------------------------------
+CODE 01033 | type support | set iron_man | name Pepper Potts | sub None | cost 3 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone p1 mNone wNone
+  traits: Persona.
+  text: <b>Resource</b>: Exhaust Pepper Potts → generate the resources of the top card in your discard pile.
+  flavor: "Do your thing. I've got this."
+--------------------------------------------------------------------------------
+CODE 01034 | type support | set iron_man | name Stark Tower | sub None | cost 2 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone pNone m1 wNone
+  traits: Location.
+  text: <b>Alter-Ego Action</b>: Exhaust Stark Tower → choose a player. That player returns the topmost [[Tech]] upgrade in their discard pile to their hand.
+  flavor: "I was hoping for something a little bigger. But this will do." —Tony Stark
+--------------------------------------------------------------------------------
+CODE 01035 | type upgrade | set iron_man | name Arc Reactor | sub None | cost 2 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: e1 pNone mNone wNone
+  traits: Item. Tech.
+  text: <b>Hero Action</b>: Exhaust Arc Reactor → ready Iron Man.
+  flavor: "When I put on this armor, I took on more power than any human was ever intended to have... and maybe more responsibility than my heart can truly bear." —Tony Stark
+--------------------------------------------------------------------------------
+CODE 01036 | type upgrade | set iron_man | name Mark V Armor | sub None | cost 3 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone pNone m1 wNone
+  traits: Armor. Tech.
+  text: You get +6 hit points.
+  flavor: "Is that all you've got!" —Tony Stark
+--------------------------------------------------------------------------------
+CODE 01037 | type upgrade | set iron_man | name Mark V Helmet | sub None | cost 1 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone p1 mNone wNone
+  traits: Armor. Tech.
+  text: <b>Hero Action</b> <i>(thwart)</i>: Exhaust Mark V Helmet → remove 1 threat from a scheme (from each scheme instead if you have the [[Aerial]] trait).
+  flavor: "Tony, are you sure you want to do that!" —P.E.P.P.E.R.
+--------------------------------------------------------------------------------
+CODE 01038 | type upgrade | set iron_man | name Powered Gauntlets | sub None | cost 2 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 2 | deck_limit 2
+  res: e1 pNone mNone wNone
+  traits: Armor. Tech.
+  text: <b>Hero Action</b> <i>(attack)</i>: Exhaust Powered Gauntlets → deal 1 damage to an enemy (2 damage instead if you have the [[Aerial]] trait).
+  flavor: "Please, let me give you... a hand." —Tony Stark
+--------------------------------------------------------------------------------
+CODE 01039 | type upgrade | set iron_man | name Rocket Boots | sub None | cost 1 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 2 | deck_limit 2
+  res: eNone pNone m1 wNone
+  traits: Armor. Tech.
+  text: You get +1 hit point.
+<b>Hero Action</b>: Exhaust Rocket Boots and spend a [mental] resource → gain the [[Aerial]] trait until the end of the phase.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01040a | type hero | set black_panther | name Black Panther | sub None | cost None | a/t/d/h 2 2 2 11 | sch None | rec None | hand 5 | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone pNone mNone wNone
+  traits: Avenger. Wakanda.
+  text: Retaliate 1. <i>(After this character is attacked, deal 1 damage to the attacking character.)</i>
+  flavor: "To attack me is to attack Wakanda."
+  --- linked:
+    CODE 01040b | type alter_ego | set black_panther | name T'Challa | sub None | cost None | a/t/d/h None None None 11 | sch None | rec 4 | hand 6 | baseThreat None | boost None | qty 1 | deck_limit 1
+      res: eNone pNone mNone wNone
+      traits: King. Wakanda.
+      text: Foresight — <b>Setup</b>: Search your deck for a [[Black Panther]] upgrade and add it to your hand. Shuffle your deck.
+      flavor: 
+--------------------------------------------------------------------------------
+CODE 01041 | type ally | set black_panther | name Shuri | sub None | cost 2 | a/t/d/h 1 1 None 3 | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone p1 mNone wNone
+  traits: Genius. Wakanda.
+  text: <b>Response</b>: After Shuri enters play, search your deck for an upgrade and add it to your hand. Shuffle your deck.
+  flavor: "You would be lost without me, brother!"
+--------------------------------------------------------------------------------
+CODE 01042 | type event | set black_panther | name Ancestral Knowledge | sub None | cost 1 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone pNone m1 wNone
+  traits: None
+  text: <b>Alter-Ego Action</b>: Choose up to 3 different cards in your discard pile and shuffle them into your deck.
+  flavor: "In Wakanda, we draw strength from the knowledge of our ancestors." —T'Challa
+--------------------------------------------------------------------------------
+CODE 01043a | type event | set black_panther | name Wakanda Forever! | sub None | cost 1 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: e1 pNone mNone wNone
+  traits: Tactic.
+  text: <b>Hero Action</b>: Resolve the "<b>Special</b>" ability on each [[Black Panther]] upgrade you control in any order. <i>(Resolving each ability is a step in a sequence.)</i>
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01043b | type event | set black_panther | name Wakanda Forever! | sub None | cost 1 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone pNone m1 wNone
+  traits: Tactic.
+  text: <b>Hero Action</b>: Resolve the "<b>Special</b>" ability on each [[Black Panther]] upgrade you control in any order. <i>(Resolving each ability is a step in a sequence.)</i>
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01043c | type event | set black_panther | name Wakanda Forever! | sub None | cost 1 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone p1 mNone wNone
+  traits: Tactic.
+  text: <b>Hero Action</b>: Resolve the "<b>Special</b>" ability on each [[Black Panther]] upgrade you control in any order. <i>(Resolving each ability is a step in a sequence.)</i>
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01043d | type event | set black_panther | name Wakanda Forever! | sub None | cost 1 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 2 | deck_limit 2
+  res: eNone pNone mNone w1
+  traits: Tactic.
+  text: <b>Hero Action</b>: Resolve the "<b>Special</b>" ability on each [[Black Panther]] upgrade you control in any order. <i>(Resolving each ability is a step in a sequence.)</i>
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01044 | type resource | set black_panther | name Vibranium | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 3 | deck_limit 3
+  res: eNone pNone mNone w2
+  traits: None
+  text: None
+  flavor: "Since the time of Bashenga, we've controlled our destiny as few other nations have."
+--------------------------------------------------------------------------------
+CODE 01045 | type support | set black_panther | name The Golden City | sub None | cost 2 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: e1 pNone mNone wNone
+  traits: Location. Wakanda.
+  text: <b>Alter-Ego Action</b>: Exhaust The Golden City → draw 2 cards.
+  flavor: Wakanda's capital city is an unrivaled architectural and technological marvel.
+--------------------------------------------------------------------------------
+CODE 01046 | type upgrade | set black_panther | name Energy Daggers | sub None | cost 2 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone pNone m1 wNone
+  traits: Black Panther. Weapon.
+  text: <b>Special</b>: Choose a player. Deal 1 damage to the villain and to each enemy engaged with that player (2 damage instead if this is the final step of this sequence).
+<i>(Play the "Wakanda Forever!" event to use this ability.)</i>
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01047 | type upgrade | set black_panther | name Panther Claws | sub None | cost 2 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: e1 pNone mNone wNone
+  traits: Black Panther. Weapon.
+  text: <b>Special</b> <i>(attack)</i>: Deal 2 damage to an enemy (4 damage instead if this is the final step of this sequence).
+<i>(Play the "Wakanda Forever!" event to use this ability.)</i>
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01048 | type upgrade | set black_panther | name Tactical Genius | sub None | cost 2 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone p1 mNone wNone
+  traits: Black Panther. Skill.
+  text: <b>Special</b> <i>(thwart)</i>: Remove 1 threat from a scheme (2 threat instead if this is the final step of this sequence).
+<i>(Play the "Wakanda Forever!" event to use this ability.)</i>
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01049 | type upgrade | set black_panther | name Vibranium Suit | sub None | cost 2 | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit 1
+  res: eNone pNone m1 wNone
+  traits: Armor. Black Panther.
+  text: <b>Special</b> <i>(attack)</i>: Move 1 damage from your hero to an enemy (2 damage instead if this is the final step of this sequence).
+<i>(Play the "Wakanda Forever!" event to use this ability.)</i>
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01134 | type villain | set ultron | name Ultron | sub None | cost None | a/t/d/h 2 None None 17 | sch 1 | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Android.
+  text: [star] <b>Forced Response</b>: After Ultron attacks you, choose to either place 1 threat on the main scheme or put the top card of your deck into play facedown, engaged with you as a [[Drone]] minion.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01135 | type villain | set ultron | name Ultron | sub None | cost None | a/t/d/h 2 None None 22 | sch 2 | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Android.
+  text: [star] <b>Forced Interrupt</b>: When Ultron attacks you, put the top card of your deck into play facedown, engaged with you as a [[Drone]] minion. Until the end of his attack, Ultron gets +1 ATK for each [[Drone]] minion engaged with you.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01136 | type villain | set ultron | name Ultron | sub None | cost None | a/t/d/h 4 None None 27 | sch 2 | rec None | hand None | baseThreat 3 | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Android.
+  text: Each [[Drone]] minion gets +1 ATK and +1 hit point. Ultron cannot take damage while a [[Drone]] minion is in play.
+<b>When Revealed</b>: Search the encounter deck and discard pile for the Ultron's Imperative side scheme and reveal it. Then shuffle the encounter deck.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01137 | type main_scheme | set ultron | name The Crimson Cowl | sub None | cost None | a/t/d/h 3 None None None | sch 2 | rec None | hand None | baseThreat 0 | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Each player puts the top card of their deck into play facedown, engaged with them as a [[Drone]] minion.
+  flavor: Ultron is using the components Klaw delivered in order to build an army of Ultron drones.
+--------------------------------------------------------------------------------
+CODE 01137a | type main_scheme | set ultron | name The Crimson Cowl | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>Contents</b>: Ultron (I) and Ultron (II). <i>(Ultron (II) and Ultron (III) instead for expert mode.)</i> Ultron and Standard encounter sets. One modular encounter set <i>(recommended: Under Attack).</i>
+<b>Setup</b>: Put the Ultron Drones environment into play. Shuffle the encounter deck. Advanced to stage 1B.
+  flavor: Klaw's mysterious, red-hooded employer is really the genocidal android Ultron.
+  --- linked:
+    CODE 01137b | type main_scheme | set ultron | name The Crimson Cowl | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 0 | boost None | qty 1 | deck_limit None
+      res: eNone pNone mNone wNone
+      traits: None
+      text: <b>When Revealed</b>: Each player puts the top card of their deck into play facedown, engaged with them as a [[Drone]] minion.
+      flavor: Ultron is using the components Klaw delivered in order to build an army of Ultron drones.
+--------------------------------------------------------------------------------
+CODE 01138 | type main_scheme | set ultron | name Assault on NORAD | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 0 | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>Forced Response</b>: After placing threat here during step one of the villain phase, each player must choose to either place 2 threat here or put the top card of their deck into play facedown, engaged with them as a [[Drone]] minion.
+  flavor: If Ultron gains control of NORAD, he will have access to the United States' ballistic missile command!
+--------------------------------------------------------------------------------
+CODE 01138a | type main_scheme | set ultron | name Assault on NORAD | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Each player puts the top card of their deck into play facedown, engaged with them as a [[Drone]] minion. Advance to stage 2B.
+  flavor: As you pursue Ultron, you receive a distress call from the North American Aerospace Defense Command in Colorado. They are besieged by an army of Ultron drones!
+  --- linked:
+    CODE 01138b | type main_scheme | set ultron | name Assault on NORAD | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 0 | boost None | qty 1 | deck_limit None
+      res: eNone pNone mNone wNone
+      traits: None
+      text: <b>Forced Response</b>: After placing threat here during step one of the villain phase, each player must choose to either place 2 threat here or put the top card of their deck into play facedown, engaged with them as a [[Drone]] minion.
+      flavor: If Ultron gains control of NORAD, he will have access to the United States' ballistic missile command!
+--------------------------------------------------------------------------------
+CODE 01139 | type main_scheme | set ultron | name Countdown to Oblivion | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 0 | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: Threat cannot be removed from this scheme.
+<b>If this stage is completed, the players lose the game</b>
+  flavor: It's up to you to save the world from nuclear armageddon!
+--------------------------------------------------------------------------------
+CODE 01139a | type main_scheme | set ultron | name Countdown to Oblivion | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Each player puts the top card of their deck into play facedown, engaged with them as a [[Drone]] minion. Advance to stage 3B.
+  flavor: Ultron has seized control of NORAD. It's only a matter of time before he overcomes the command safeguards and launches the nuclear arsenal.
+  --- linked:
+    CODE 01139b | type main_scheme | set ultron | name Countdown to Oblivion | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 0 | boost None | qty 1 | deck_limit None
+      res: eNone pNone mNone wNone
+      traits: None
+      text: Threat cannot be removed from this scheme.
+<b>If this stage is completed, the players lose the game</b>
+      flavor: It's up to you to save the world from nuclear armageddon!
+--------------------------------------------------------------------------------
+CODE 01140 | type environment | set ultron | name Ultron Drones | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: Each facedown [[Drone]] minion engaged with a player has a base SCH of 1, a base ATK of 1, and a base hit points of 1.
+<b>Forced Response</b>: After a facedown [[Drone]] minion is defeated, place that card in it's owners discard pile.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01141 | type attachment | set ultron | name Program Transmitter | sub None | cost None | a/t/d/h None None None None | sch 1 | rec None | hand None | baseThreat None | boost 1 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Item. Tech.
+  text: Attach to Ultron.
+[star] <b>Forced Response</b>: After Ultron schemes, place 1 threat on each side scheme.
+<b>Hero Action</b>: Exhaust your hero and spend [mental] [mental] resources → discard this card.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01142 | type attachment | set ultron | name Upgraded Drones | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 2 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Condition.
+  text: Attach to the Ultron Drones environment.
+Each facedown [[Drone]] minion gets +1 ATK and +1 hit point.
+<b>Hero Action</b>: Spend [energy] [mental] [physical] resources → discard this card.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01143 | type minion | set ultron | name Advanced Ultron Drone | sub None | cost None | a/t/d/h 1 None None 4 | sch 1 | rec None | hand None | baseThreat None | boost 2 | qty 3 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Drone.
+  text: Guard.
+<b>Forced Interrupt</b>: When Advanced Ultron Drone is defeated, the engaged player puts the top card of their deck into play facedown, engaged with them as a [[Drone]] minion.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01144 | type treachery | set ultron | name Android Efficiency | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 3 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Each player puts the top card of their deck into play facedown, engaged with them as a [[Drone]] minion.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01144a | type treachery | set ultron | name Android Efficiency | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Each player puts the top card of their deck into play facedown, engaged with them as a [[Drone]] minion.
+<hr />
+[star] <b>Boost</b>: Choose to either spend a [energy] resource or put the top card of the deck into play facedown, engaged with you as a [[Drone]] minion.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01144b | type treachery | set ultron | name Android Efficiency | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Each player puts the top card of their deck into play facedown, engaged with them as a [[Drone]] minion.
+<hr />
+[star] <b>Boost</b>: Choose to either spend a [mental] resource or put the top card of the deck into play facedown, engaged with you as a [[Drone]] minion.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01144c | type treachery | set ultron | name Android Efficiency | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Each player puts the top card of their deck into play facedown, engaged with them as a [[Drone]] minion.
+<hr />
+[star] <b>Boost</b>: Choose to either spend a [physical] resource or put the top card of the deck into play facedown, engaged with you as a [[Drone]] minion.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01145 | type treachery | set ultron | name Rage of Ultron | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 2 | qty 2 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed (Alter-Ego)</b>: Ultron schemes. Discard the top card of your deck for each threat placed this way.
+<b>When Revealed (Hero)</b>: Ultron attacks you. Discard the top card of your deck for each damage dealt by this attack.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01146 | type treachery | set ultron | name Repair Sequence | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 1 | qty 2 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Ultron heals 2 damage for each [[Drone]] minion engaged with you. If no damage was healed this way, this card gains surge.
+<hr />
+[star] <b>Boost</b>: Ultron heals 1 damage for each [[Drone]] minion engaged with you.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01147 | type treachery | set ultron | name Swarm Attack | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 1 | qty 2 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Each [[Drone]] minion engaged with your hero attacks. If no attack was made this way, put the top card of your deck into play facedown, engaged with you as a [[Drone]] minion.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01148 | type side_scheme | set ultron | name Drone Factory | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 4 | boost 2 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Each player puts the top card of their deck into play facedown, engaged with them as a [[Drone]] minion. Place 1 threat here for each [[Drone]] minion in play.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01149 | type side_scheme | set ultron | name Invasive AI | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 3 | boost 3 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Each player discards the top 3 cards of their deck.
+  flavor: Ultron is hacking wireless networks around the world to create a global crisis.
+--------------------------------------------------------------------------------
+CODE 01150 | type side_scheme | set ultron | name Ultron's Imperative | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 2 | boost 3 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: The first player puts the top 2 cards of their deck into play facedown, engaged with them as [[Drone]] minions.
+  flavor: Ultron directs his drone army through hive circuitry.
+--------------------------------------------------------------------------------
+CODE 01151 | type side_scheme | set under_attack | name Under Attack | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 3 | boost 3 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Each player chooses to either place 2 threat here or deal 3 damage to their hero.
+  flavor: Civilians are under attack. They need your help fast!
+--------------------------------------------------------------------------------
+CODE 01152 | type attachment | set under_attack | name Vibranium Armor | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 1 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Armor.
+  text: Attach to the villain.
+<b>Forced Response</b>: After the villain take damage, give it a tough status card.
+<b>Hero Action</b>: Exhaust your hero and spend [physical] [physical] resources → discard this card.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01153 | type attachment | set under_attack | name Concussion Blasters | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 1 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Weapon.
+  text: Attach to the villain.
+The villain gains retaliate 1.
+<b>Hero Action</b>: Exhaust your hero and spend [energy] [energy] resources → discard this card.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01154 | type treachery | set under_attack | name Concussive Blast | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 2 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Deal 1 damage to each friendly character.
+<hr />
+[star] <b>Boost</b>: Deal 1 damage to each character you control.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01155 | type obligation | set black_panther | name Affairs of State | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 2 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b><i>Give to the T'Challa player.</i></b>
+You may flip to alter-ego form. Choose:
+• Exhaust T'Challa → remove Affairs of State from the game.
+• Choose and discard a [[Black Panther]] upgrade you control. Discard this obligation.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01156 | type side_scheme | set black_panther_nemesis | name Usurp The Throne | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 3 | boost 3 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: None
+  flavor: The renegade, Killmonger, is leading a coup to seize control of Wakanda.
+--------------------------------------------------------------------------------
+CODE 01157 | type minion | set black_panther_nemesis | name Killmonger | sub None | cost None | a/t/d/h 2 None None 5 | sch 2 | rec None | hand None | baseThreat None | boost 2 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Assassin. Elite. Mercenary.
+  text: Killmonger cannot take damage from [[Black Panther]] upgrades.
+  flavor: "That should be me on the throne!"
+--------------------------------------------------------------------------------
+CODE 01158 | type treachery | set black_panther_nemesis | name Heart-Shaped Herb | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 1 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: Surge <i>(After this card resolves, reveal 1 additional encounter card)</i>
+<b>When Revealed</b>: Give the villain and each minion engaged with you a tough status card.
+<hr />
+[star] <b>Boost</b>: Give the villain a tough status card.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01159 | type treachery | set black_panther_nemesis | name Ritual Combat | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 2 | qty 2 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Discard the top card of the encounter deck. Then, choose to either deal X damage to your hero or place X threat on the main scheme. X is 1 more than the number of boost icons on the discarded encounter card.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01160 | type obligation | set she_hulk | name Legal Work | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 2 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b><i>Give to the Jennifer Walters player.</i></b>
+You may flip to alter-ego form. Choose:
+• Exhaust Jennifer Walters → remove Legal Work from the game.
+• Give the main scheme 1 acceleration token. Discard this obligation.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01161 | type side_scheme | set she_hulk_nemesis | name Personal Challenge | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 3 | boost 3 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Place an additional 1 [per_hero] threat here.
+  flavor: Titania had held a grudge against She-Hulk for years. She won't rest until she settles the score.
+--------------------------------------------------------------------------------
+CODE 01162 | type minion | set she_hulk_nemesis | name Titania | sub None | cost None | a/t/d/h -1 None None 6 | sch 1 | rec None | hand None | baseThreat None | boost 2 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Brute. Elite.
+  text: X is equal to Titania's remaining hit points.
+  flavor: "Face it, Greenie. There's only room for one strongest woman... and it ain't you!"
+--------------------------------------------------------------------------------
+CODE 01163 | type attachment | set she_hulk_nemesis | name Genetically Enhanced | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 1 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Condition.
+  text: Attach to the minion with the highest printed hit points. If there are no minions in play, this card gains surge.
+Attached minion gets +3 hit points.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01164 | type treachery | set she_hulk_nemesis | name Titania's Fury | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 1 | qty 2 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Titania attacks your hero. If Titania did not attack, heal all damage from Titania and this card gains surge.
+<hr />
+[star] <b>Boost</b>: Give the villain 1 additional boost card for this activation.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01170 | type obligation | set iron_man | name Business Problems | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 2 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b><i>Give to the Tony Stark player.</i></b>
+You may flip to alter-ego form. Choose:
+• Exhaust Tony Stark → remove Business Problems from the game.
+• Exhaust each upgrade you control. Discard this obligation.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01171 | type side_scheme | set iron_man_nemesis | name Imminent Overload | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 3 | boost 3 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Place an additional 1 [per_hero] threat here.
+  flavor: Whiplash has seized control of a power plant, threatening to overload the transformers if his demands are not met.
+--------------------------------------------------------------------------------
+CODE 01172 | type minion | set iron_man_nemesis | name Whiplash | sub None | cost None | a/t/d/h 3 None None 4 | sch 2 | rec None | hand None | baseThreat None | boost 2 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: Retaliate 1 <i>(After this character is attacked, deal 1 damage to the attacking character.)</i>
+  flavor: "You started this, Tony. I will finish it."
+--------------------------------------------------------------------------------
+CODE 01173 | type treachery | set iron_man_nemesis | name Electric Whip Attack | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost None | qty 2 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Choose to either deal 1 damage to your hero for each upgrade you control or choose and discard an upgrade you control.
+<hr />
+[star] <b>Boost</b>: If the villain is making an undefended attack, choose and discard an upgrade you control.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01174 | type treachery | set iron_man_nemesis | name Electromagnetic Backlash | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 2 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: Each player discards the top 5 cards of their deck. For each printed [energy] resource a player discards this way, that player takes 1 damage.
+  flavor: Five, four, three, two...
+--------------------------------------------------------------------------------
+CODE 01180 | type side_scheme | set legions_of_hydra | name Legions of Hydra | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 3 | boost 3 | qty 2 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: If Madame Hydra is not in play, search the encounter deck and discard pile for Madame Hydra and put her into play engaged with you, then shuffle the encounter deck. Place 2 additional threat here for each [[Hydra]] enemy in play.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01181 | type minion | set legions_of_hydra | name Madame Hydra | sub None | cost None | a/t/d/h 2 None None 6 | sch 2 | rec None | hand None | baseThreat None | boost 2 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Elite. Hydra.
+  text: Madame Hydra cannot take damage while the Legions of Hydra side scheme is in play.
+[star] <b>Forced Response</b>: After Madame Hydra schemes or attacks, place 2 threat on the Legions of Hydra side scheme.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01182 | type minion | set legions_of_hydra | name Hydra Soldier | sub None | cost None | a/t/d/h 2 None None 4 | sch 1 | rec None | hand None | baseThreat None | boost 1 | qty 3 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Hydra.
+  text: Guard. <i>(While this minion is engaged with you, you cannot attack the villain.)</i>
+<b>When Defeated</b>: Deal the engaged player an encounter card.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01183 | type side_scheme | set the_doomsday_chair | name The Doomsday Chair | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat 8 | boost 3 | qty 2 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: None
+  text: <b>When Revealed</b>: If M.O.D.O.K. is not in play, search the encounter deck and discard pile for M.O.D.O.K. and put him into play engaged with you, then shuffle the encounter deck.
+  flavor: None
+--------------------------------------------------------------------------------
+CODE 01184 | type minion | set the_doomsday_chair | name M.O.D.O.K. | sub None | cost None | a/t/d/h 2 None None 8 | sch 2 | rec None | hand None | baseThreat None | boost 2 | qty 1 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Cyborg. Elite.
+  text: Retaliate 2. <i>(After this character is attacked, deal 2 damage to the attacking character.)</i>
+  flavor: "You should have stayed hidden under the rock you crawled out from!"
+--------------------------------------------------------------------------------
+CODE 01185 | type attachment | set the_doomsday_chair | name Biomechanical Upgrades | sub None | cost None | a/t/d/h None None None None | sch None | rec None | hand None | baseThreat None | boost 1 | qty 3 | deck_limit None
+  res: eNone pNone mNone wNone
+  traits: Tech.
+  text: Surge.
+Attach to the minion with the highest printed hit points and without another Biomechanical Upgrades attached.
+<b>Forced Interrupt</b>: When attached minion would be defeated, heal all damage from it instead, then discard this card.
+  flavor: None

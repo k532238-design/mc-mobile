@@ -1,0 +1,799 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Nodes;
+using MarvelChampionsPC.Engine;
+
+namespace MarvelChampionsPC.Mobile.Bridge
+{
+    /// <summary>
+    /// 엔진 상태를 모바일 화면(JS)이 바로 그릴 수 있는 한 덩어리 JSON 으로 만든다.
+    ///
+    /// 시안(가로 시안.html)의 카드 표현(이름·부제·종류·문구·수치·아이콘·색·소진)을 그대로 따르되,
+    /// 값은 전부 <see cref="Game"/> 의 실제 상태에서 읽는다. 화면 쪽은 이 JSON 만 알면 되고
+    /// 엔진 타입을 몰라도 된다(브릿지 경계를 여기서 자른다).
+    /// </summary>
+    public static class BoardSnapshot
+    {
+        // ─────────────────────────────────────────── 카드 하나
+
+        /// <summary>카드 한 장 → 화면용 JSON. role 은 hand / play / ally / upgrade / support / minion / scheme / main / villain / attachment / victory / deck.</summary>
+        public static JsonObject Card(Card c, Game g, string role, string noteOverride = null)
+        {
+            if (c == null) return null;
+            CardDef d = c.Def;
+            JsonObject o = new JsonObject();
+            o["uid"] = c.Uid;
+            o["code"] = d != null ? d.Code : "";
+            o["name"] = d != null ? d.Ko : "";
+            o["en"] = d != null ? d.En : "";
+            o["sub"] = SubOf(d);
+            o["type"] = d != null ? d.TypeName : "";
+            o["kind"] = d != null ? d.Kind.ToString() : "";
+            o["faction"] = d != null ? d.FactionName : "";
+            o["set"] = d != null ? d.Set : "";
+            o["text"] = d != null ? (d.Text ?? "") : "";
+            o["flavor"] = d != null ? (d.Flavor ?? "") : "";
+            o["traits"] = d != null ? (d.Traits ?? "") : "";
+            o["icon"] = IconOf(d);
+            o["color"] = ColorOf(d);
+            o["role"] = role;
+
+            o["cost"] = d != null ? d.Cost : -1;
+            o["atk"] = AtkOf(c, g);
+            o["thw"] = ThwOf(c, g);
+            o["def"] = d != null ? d.Def : 0;
+            o["sch"] = SchOf(c, g);
+            o["maxHp"] = c.MaxHp;
+            o["hp"] = c.MaxHp - c.Damage;
+            o["damage"] = c.Damage;
+            o["threat"] = c.Threat;
+            o["threatMax"] = d != null ? d.BaseThreat : 0;   // 부가 음모 위협 게이지 분모(시작 위협)
+            o["counters"] = c.Counters;
+            o["counterName"] = d != null ? (d.CounterName ?? "") : "";
+            o["exhausted"] = c.Exhausted;
+            o["ready"] = !c.Exhausted;
+            o["faceDown"] = c.FaceDown;
+            o["stunned"] = c.Stunned;
+            o["confused"] = c.Confused;
+            o["tough"] = c.Tough;
+            o["pendingStun"] = c.PendingStun;
+            o["pendingConfuse"] = c.PendingConfuse;
+            o["guard"] = d != null && d.Guard;
+            o["patrol"] = d != null && d.PatrolKeyword;
+            o["unique"] = d != null && d.Unique;
+            // v3 — 카드에 인쇄된 심볼(위기·가속·증폭·수렁). 화면은 ui/symbols/*.png 를 얹는다.
+            o["crisis"] = d != null && d.Crisis;
+            o["accel"] = d != null ? d.Accel : 0;
+            o["hazard"] = d != null ? d.Hazard : 0;
+            o["amplify"] = d != null ? d.Amplify : 0;
+            o["revealed"] = !c.FaceDown;
+            o["attachments"] = CardList(c.Attachments, g, "attachment");
+            o["note"] = noteOverride ?? NoteOf(c, d);
+
+            JsonArray stats = new JsonArray();
+            foreach (string s in StatsOf(c, g, role)) stats.Add(s);
+            o["stats"] = stats;
+            return o;
+        }
+
+        private static JsonArray CardList(List<Card> list, Game g, string role)
+        {
+            JsonArray a = new JsonArray();
+            if (list == null) return a;
+            for (int i = 0; i < list.Count; i++)
+            {
+                JsonObject o = Card(list[i], g, role);
+                if (o != null) a.Add(o);
+            }
+            return a;
+        }
+
+        private static string SubOf(CardDef d)
+        {
+            if (d == null) return "";
+            if (!string.IsNullOrEmpty(d.Subname)) return d.Subname;
+            if (!string.IsNullOrEmpty(d.Stage)) return d.Stage;
+            return d.TypeName;
+        }
+
+        /// <summary>표시용 한 줄 설명 — 시안의 카드 메모(카운터·소진) 자리에 들어간다.</summary>
+        private static string NoteOf(Card c, CardDef d)
+        {
+            if (c == null) return "";
+            if (c.FaceDown) return "뒷면";
+            if (c.Counters > 0 && d != null && !string.IsNullOrEmpty(d.CounterName)) return d.CounterName + " " + c.Counters;
+            if (c.Counters > 0) return "카운터 " + c.Counters;
+            if (c.Exhausted) return "소진됨";
+            return "준비됨";
+        }
+
+        /// <summary>수치 묶음(시안 카드 하단과 상세 창에 쓴다).</summary>
+        private static List<string> StatsOf(Card c, Game g, string role)
+        {
+            List<string> s = new List<string>();
+            CardDef d = c.Def;
+            if (d == null) return s;
+            switch (d.Kind)
+            {
+                case CardType.Villain:
+                    s.Add("음모 " + Val(g != null ? g.VillainScheme : d.Sch));
+                    s.Add("공격 " + Val(g != null ? g.VillainAtk : d.Atk));
+                    s.Add("체력 " + (c.MaxHp - c.Damage) + " / " + c.MaxHp);
+                    break;
+                case CardType.Minion:
+                    s.Add("음모 " + Val(d.Sch));
+                    s.Add("공격 " + Val(AtkOf(c, g)));
+                    s.Add("체력 " + (c.MaxHp - c.Damage) + " / " + c.MaxHp);
+                    break;
+                case CardType.Ally:
+                    s.Add("저지 " + Val(ThwOf(c, g)));
+                    s.Add("공격 " + Val(AtkOf(c, g)));
+                    s.Add("체력 " + (c.MaxHp - c.Damage) + " / " + c.MaxHp);
+                    if (d.AtkConseq > 0) s.Add("결과 피해 " + d.AtkConseq);
+                    break;
+                case CardType.Hero:
+                    s.Add("저지 " + Val(ThwOf(c, g)));
+                    s.Add("공격 " + Val(AtkOf(c, g)));
+                    s.Add("방어 " + Val(d.Def));
+                    s.Add("체력 " + (c.MaxHp - c.Damage) + " / " + c.MaxHp);
+                    break;
+                case CardType.AlterEgo:
+                    s.Add("회복 " + Val(d.Rec));
+                    s.Add("손패 " + Val(d.Hand));
+                    s.Add("체력 " + (c.MaxHp - c.Damage) + " / " + c.MaxHp);
+                    break;
+                case CardType.MainScheme:
+                    s.Add("위협 " + c.Threat + " / " + (g != null ? g.MainSchemeMax : d.BaseThreat));
+                    if (g != null && g.MainAccel > 0) s.Add("가속 " + g.MainAccel);
+                    break;
+                case CardType.SideScheme:
+                case CardType.PlayerSideScheme:
+                    s.Add("위협 " + c.Threat);
+                    break;
+                default:
+                    if (c.Counters > 0) s.Add((string.IsNullOrEmpty(d.CounterName) ? "카운터" : d.CounterName) + " " + c.Counters + (d.DefaultCounters > 0 ? " / " + d.DefaultCounters : ""));
+                    break;
+            }
+            if (c.Tough) s.Add("강인함");
+            if (c.Stunned) s.Add("기절");
+            if (c.Confused) s.Add("혼란");
+            return s;
+        }
+
+        private static string Val(int v) { return v.ToString(); }
+
+        private static int AtkOf(Card c, Game g)
+        {
+            if (c == null || c.Def == null) return 0;
+            if (c.Def.Kind == CardType.Villain && g != null)
+            {
+                try { return Math.Max(0, g.VillainAtk); } catch { }
+            }
+            if (c.Def.Kind == CardType.Ally && g != null)
+            {
+                try { return Math.Max(0, g.AllyAtk(c)); } catch { }
+            }
+            return Math.Max(0, c.Def.Atk + c.TempAtk);
+        }
+
+        /// <summary>암약 수치 — 빌런은 버프/디버프가 반영된 실시간 값, 하수인은 인쇄값.</summary>
+        private static int SchOf(Card c, Game g)
+        {
+            if (c == null || c.Def == null) return 0;
+            if (c.Def.Kind == CardType.Villain && g != null)
+            {
+                try { return Math.Max(0, g.VillainScheme); } catch { }
+            }
+            return Math.Max(0, c.Def.Sch);
+        }
+
+        private static int ThwOf(Card c, Game g)
+        {
+            if (c == null || c.Def == null) return 0;
+            if (c.Def.Kind == CardType.Ally && g != null)
+            {
+                try { return Math.Max(0, g.AllyThw(c)); } catch { }
+            }
+            return Math.Max(0, c.Def.Thw + c.TempThw);
+        }
+
+        /// <summary>시안의 아이콘 이름(SVG 심볼 id).</summary>
+        public static string IconOf(CardDef d)
+        {
+            if (d == null) return "i-cards";
+            switch (d.Kind)
+            {
+                case CardType.Villain: return "i-skull";
+                case CardType.Minion: return "i-skull";
+                case CardType.Ally: return "i-person";
+                case CardType.Hero: return d.Code != null && d.Code.StartsWith("01001") ? "i-spider" : "i-bolt";
+                case CardType.AlterEgo: return "i-person";
+                case CardType.MainScheme:
+                case CardType.SideScheme:
+                case CardType.PlayerSideScheme: return "i-target";
+                case CardType.Upgrade: return "i-gear";
+                case CardType.Support: return "i-home";
+                case CardType.Attachment: return "i-shield";
+                case CardType.Event: return "i-fist";
+                case CardType.Resource: return "i-bolt";
+                case CardType.Treachery: return "i-eye";
+                default: return "i-cards";
+            }
+        }
+
+        /// <summary>시안의 카드 아트 색(2D 플랫 톤). PC판 테마 색을 기본으로 쓴다.</summary>
+        public static string ColorOf(CardDef d)
+        {
+            if (d == null) return "linear-gradient(150deg,#2C3242,#171A23)";
+            switch (d.Kind)
+            {
+                case CardType.Villain: return "linear-gradient(150deg,#6b5b95,#33294f)";
+                case CardType.Minion: return "linear-gradient(150deg,#6b4fa1,#38255e)";
+                case CardType.Ally: return "linear-gradient(150deg,#2b6cb0,#1a365d)";
+                case CardType.Hero: return "linear-gradient(150deg,#E2545C,#7c1622)";
+                case CardType.AlterEgo: return "linear-gradient(150deg,#4EA3F2,#173a7c)";
+                case CardType.MainScheme: return "linear-gradient(150deg,#9b2226,#4a0e10)";
+                case CardType.SideScheme:
+                case CardType.PlayerSideScheme: return "linear-gradient(150deg,#b45309,#5c2b05)";
+                case CardType.Attachment: return "linear-gradient(150deg,#4a4266,#262038)";
+                default: return "linear-gradient(150deg," + FactionColor(d.Faction) + ",#171A23)";
+            }
+        }
+
+        private static string FactionColor(Faction f)
+        {
+            switch (f)
+            {
+                case Faction.Hero: return "#E2545C";
+                case Faction.Justice: return "#E9C349";
+                case Faction.Aggression: return "#E2545C";
+                case Faction.Leadership: return "#4EA3F2";
+                case Faction.Protection: return "#57BE8C";
+                case Faction.Basic: return "#98A0B3";
+                default: return "#2C3242";
+            }
+        }
+
+        // ─────────────────────────────────────────── 보드 전체
+
+        /// <summary>게임 상태 한 판 전체 → 화면용 JSON.</summary>
+        public static JsonObject Build(Game g, int pendingId, bool mulliganOpen)
+        {
+            JsonObject o = new JsonObject();
+            o["t"] = "snapshot";
+            if (g == null)
+            {
+                o["loaded"] = false;
+                return o;
+            }
+            o["loaded"] = true;
+            o["round"] = g.Round;
+            o["phase"] = g.Phase.ToString();
+            o["stage"] = g.StageLabel ?? "";
+            o["mulligan"] = mulliganOpen;
+            o["pendingId"] = pendingId;
+            o["gameOver"] = g.GameEnded;
+            o["win"] = g.PlayerWon;
+            o["endReason"] = g.EndReason ?? "";
+            o["activePlayer"] = g.ActiveIndex;
+            o["playerCount"] = g.PlayerCount;
+            o["scenario"] = g.Scenario != null ? g.Scenario.Ko : "";
+            o["scenarioKey"] = g.Setup != null ? g.Setup.ScenarioKey : "";
+            o["difficulty"] = g.Setup != null && g.Setup.Difficulty == Difficulty.Expert ? "expert" : "normal";
+
+            PlayerState p = g.Players != null && g.Players.Count > 0 ? g.Players[Math.Max(0, Math.Min(g.ActiveIndex, g.Players.Count - 1))] : null;
+
+            // 빌런
+            JsonObject villain = null;
+            if (g.Villain != null) villain = Card(g.Villain, g, "villain");
+            o["villain"] = villain;
+
+            // 메인 음모
+            JsonObject main = null;
+            if (g.MainScheme != null)
+            {
+                main = Card(g.MainScheme, g, "main");
+            }
+            o["mainScheme"] = main;
+            o["mainThreat"] = g.Threat;
+            o["mainMax"] = g.MainSchemeMax;
+            o["mainAccel"] = g.MainAccel;
+
+            // v6 — 뒷면 조우 카드(활성 플레이어 앞, PC판 MainWindow 메인 음모 아래 선반과 같은 원본)와
+            // 다중 빌런(렉킹 크루·타워 디펜스·시니스터 식스). 기존 단일 villain/mainScheme 필드는 그대로 둔다.
+            o["facedownEncounters"] = FacedownEncountersOf(g, p);
+            o["multiVillain"] = MultiVillainOf(g);
+
+            // 조우 영역
+            o["minions"] = CardList(g.Minions, g, "minion");
+            o["sideSchemes"] = CardList(g.SideSchemes, g, "scheme");
+            var envList = new List<Card>();
+            if (g.Play != null)
+                foreach (Card c in g.Play)
+                    if (c != null && c.Def != null && c.Def.Kind == CardType.Environment)
+                        envList.Add(c);
+            o["environments"] = CardList(envList, g, "env");
+            var spList = new List<Card>();
+            if (g.InvocationTop != null) spList.Add(g.InvocationTop);
+            if (g.OutOfDeckPlayerCards != null)
+                foreach (Card c in g.OutOfDeckPlayerCards)
+                    if (c != null) spList.Add(c);
+            o["specialCards"] = CardList(spList, g, "special");
+            o["invocationCount"] = p != null && p.InvocationDeck != null ? p.InvocationDeck.Count : 0;
+            o["encounterCount"] = g.EncounterDeck != null ? g.EncounterDeck.Count : 0;
+            o["encounterDiscard"] = g.EncounterDiscard != null ? g.EncounterDiscard.Count : 0;
+            o["victory"] = CardList(g.VictoryDisplay, g, "victory");
+            o["victoryCount"] = g.VictoryDisplay != null ? g.VictoryDisplay.Count : 0;
+
+            // 플레이어 영역
+            JsonObject hero = null;
+            JsonArray hand = new JsonArray();
+            JsonArray allies = new JsonArray();
+            JsonArray upgrades = new JsonArray();
+            JsonArray supports = new JsonArray();
+            JsonArray events = new JsonArray();
+            int deckCount = 0, discardCount = 0;
+            string heroName = "", alterName = "";
+            bool heroForm = true, exhausted = false;
+            int heroThw = 0, heroAtk = 0, heroDef = 0, heroRec = 0, handSize = 0;
+            if (p != null)
+            {
+                hero = p.Identity != null ? Card(p.Identity, g, "hero") : null;
+                heroName = p.HeroDef != null ? p.HeroDef.Ko : "";
+                alterName = p.AlterDef != null ? p.AlterDef.Ko : "";
+                heroForm = p.Form == Form.Hero;
+                exhausted = p.Identity != null && p.Identity.Exhausted;
+                try { heroThw = p.HeroThw; } catch { }
+                try { heroAtk = p.HeroAtk; } catch { }
+                try { heroDef = p.HeroDef_; } catch { }
+                try { heroRec = p.HeroRec; } catch { }
+                try { handSize = p.MaxHandSize; } catch { }
+                deckCount = p.Deck != null ? p.Deck.Count : 0;
+                discardCount = p.Discard != null ? p.Discard.Count : 0;
+                if (p.Hand != null)
+                    foreach (Card c in p.Hand)
+                    {
+                        JsonObject co = Card(c, g, "hand");
+                        if (co != null)
+                        {
+                            co["playable"] = PlayableOf(g, c);
+                            co["blockReason"] = SafePlayBlock(g, c);
+                            hand.Add(co);
+                        }
+                    }
+                if (p.Play != null)
+                    foreach (Card c in p.Play)
+                    {
+                        if (c.Def == null) continue;
+                        string role = "upgrade";
+                        if (c.Def.Kind == CardType.Ally) role = "ally";
+                        else if (c.Def.Kind == CardType.Support) role = "support";
+                        else if (c.Def.Kind == CardType.Event) role = "event";
+                        JsonObject co = Card(c, g, role);
+                        if (co == null) continue;
+                        co["activatable"] = ActivatableOf(g, c);
+                        co["blockReason"] = SafeAbilityBlock(g, c);
+                        if (role == "ally") allies.Add(co);
+                        else if (role == "support") supports.Add(co);
+                        else if (role == "event") events.Add(co);
+                        else upgrades.Add(co);
+                    }
+            }
+            o["hero"] = hero;
+            o["heroName"] = heroName;
+            o["alterName"] = alterName;
+            o["heroForm"] = heroForm;
+            o["heroExhausted"] = exhausted;
+            o["heroStats"] = new JsonObject
+            {
+                ["thw"] = heroThw,
+                ["atk"] = heroAtk,
+                ["def"] = heroDef,
+                ["rec"] = heroRec,
+                ["hand"] = handSize
+            };
+            o["hand"] = hand;
+            o["allies"] = allies;
+            o["upgrades"] = upgrades;
+            o["supports"] = supports;
+            o["events"] = events;
+            o["deckCount"] = deckCount;
+            o["discardCount"] = discardCount;
+            o["playerLabel"] = p != null ? p.Label : "";
+            o["playerDefeated"] = p != null && p.Defeated;
+
+            // 버린 더미는 누르면 목록을 본다. 내 덱은 목록을 싣지 않고 남은 장수(deckCount)만 보낸다.
+            JsonArray discard = new JsonArray();
+            if (p != null && p.Discard != null)
+            {
+                foreach (Card c in p.Discard)
+                {
+                    JsonObject co = Card(c, g, "discard");
+                    if (co != null) discard.Add(co);
+                }
+            }
+            o["discard"] = discard;
+            o["deckCards"] = new JsonArray();   // 내 덱 목록 보기 삭제 — 항상 비어 있다
+
+            // v3 — 듀오: 플레이어별 요약 + (멀리건 때) 두 사람의 첫 손패.
+            JsonArray players = new JsonArray();
+            JsonArray mulliganHands = new JsonArray();
+            if (g.Players != null)
+            {
+                for (int i = 0; i < g.Players.Count; i++)
+                {
+                    PlayerState q = g.Players[i];
+                    if (q == null) continue;
+                    JsonObject po = new JsonObject
+                    {
+                        ["i"] = i,
+                        ["label"] = q.Label ?? "",
+                        ["heroKo"] = q.HeroDef != null ? q.HeroDef.Ko : "",
+                        ["alterKo"] = q.AlterDef != null ? q.AlterDef.Ko : "",
+                        ["heroForm"] = q.Form == Form.Hero,
+                        ["hp"] = q.Identity != null ? q.Identity.MaxHp - q.Identity.Damage : 0,
+                        ["maxHp"] = q.Identity != null ? q.Identity.MaxHp : 0,
+                        ["handCount"] = q.Hand != null ? q.Hand.Count : 0,
+                        ["deckCount"] = q.Deck != null ? q.Deck.Count : 0,
+                        ["defeated"] = q.Defeated,
+                        ["active"] = i == g.ActiveIndex
+                    };
+                    players.Add(po);
+
+                    if (mulliganOpen && q.Hand != null)
+                    {
+                        JsonArray handCards = new JsonArray();
+                        foreach (Card c in q.Hand)
+                        {
+                            JsonObject co = Card(c, g, "hand");
+                            if (co != null) handCards.Add(co);
+                        }
+                        JsonObject mo = new JsonObject
+                        {
+                            ["i"] = i,
+                            ["label"] = q.Label ?? "",
+                            ["heroKo"] = q.HeroDef != null ? q.HeroDef.Ko : "",
+                            ["alterKo"] = q.AlterDef != null ? q.AlterDef.Ko : "",
+                            ["hand"] = handCards
+                        };
+                        mulliganHands.Add(mo);
+                    }
+                }
+            }
+            o["players"] = players;
+            o["mulliganHands"] = mulliganHands;
+
+            // 로그(최근 160줄 — PC판 LogShownLines와 동일)
+            JsonArray log = new JsonArray();
+            if (g.Log != null)
+            {
+                int from = Math.Max(0, g.Log.Count - 160);
+                for (int i = from; i < g.Log.Count; i++) log.Add(g.Log[i]);
+            }
+            o["log"] = log;
+            return o;
+        }
+
+        // ─────────────────────────────────────────── v6 뒷면 조우 · 다중 빌런
+
+        /// <summary>
+        /// 뒷면 조우 카드 — 원본은 플레이어별 <see cref="PlayerState.FacedownEncounters"/>
+        /// (PC판은 활성 플레이어 것만 메인 음모 아래 선반에 뒷면으로 그린다).
+        /// 뒷면이라 코드·이름은 내려주지 않는다(공개 전 정보 누출 방지). uid 로만 장수를 센다.
+        /// 구조: { count, totalCount, activePlayerIndex, cards[], players[{i,label,count,cards[]}] }
+        /// count/cards 는 활성 플레이어 것, players 는 전원(듀오 표시용).
+        /// </summary>
+        private static JsonObject FacedownEncountersOf(Game g, PlayerState active)
+        {
+            JsonArray players = new JsonArray();
+            int total = 0;
+            if (g.Players != null)
+            {
+                for (int i = 0; i < g.Players.Count; i++)
+                {
+                    PlayerState q = g.Players[i];
+                    JsonArray cards = FacedownCardsOf(q, i);
+                    total += cards.Count;
+                    players.Add(new JsonObject
+                    {
+                        ["i"] = i,
+                        ["label"] = q != null ? (q.Label ?? "") : "",
+                        ["count"] = cards.Count,
+                        ["cards"] = cards
+                    });
+                }
+            }
+            JsonArray activeCards = FacedownCardsOf(active, g.ActiveIndex);
+            return new JsonObject
+            {
+                ["count"] = activeCards.Count,
+                ["totalCount"] = total,
+                ["activePlayerIndex"] = g.ActiveIndex,
+                ["cards"] = activeCards,
+                ["players"] = players
+            };
+        }
+
+        private static JsonArray FacedownCardsOf(PlayerState p, int ownerIndex)
+        {
+            JsonArray a = new JsonArray();
+            if (p == null || p.FacedownEncounters == null) return a;
+            foreach (Card c in p.FacedownEncounters)
+            {
+                if (c == null) continue;
+                a.Add(new JsonObject
+                {
+                    ["uid"] = c.Uid,
+                    ["faceDown"] = true,
+                    ["role"] = "facedownEncounter",
+                    ["ownerIndex"] = ownerIndex,
+                    ["ownerLabel"] = p.Label ?? ""
+                });
+            }
+            return a;
+        }
+
+        /// <summary>
+        /// 다중 빌런 — 렉킹 크루(<see cref="Game.IsWreckingCrew"/>)/타워 디펜스
+        /// (<see cref="Game.IsTowerDefense"/>)/시니스터 식스(<see cref="Game.IsSinisterSix"/>).
+        /// 빌런 목록은 셋 모두 <see cref="Game.CrewVillains"/>, 활성 빌런은
+        /// <see cref="Game.ActiveCrewIndex"/>/<see cref="Game.ActiveCrewVillain"/>.
+        /// 연결 음모는 같은 인덱스: 렉킹 크루는 CrewSchemes(부가 음모), 타워 디펜스는
+        /// TdSchemes(메인 음모 2장), 시니스터 식스는 빌런별 음모가 없어 null.
+        /// 구조: { enabled, mode, isWreckingCrew, isTowerDefense, isSinisterSix,
+        ///         activeIndex(-1=없음), activeUid(null=없음), villains[] }
+        /// villains[i] 는 Card(role="villain") 전체 + index/active/portraitCode(=code)/
+        /// boost/boostText/facedownBoostCount/facedownBoosts[]/scheme(Card 또는 null).
+        /// scheme 은 Card 전체 + index/villainIndex/villainUid/baseThreat/mainAccel,
+        /// threat/threatMax 는 PC판 위협바 분모로 덮는다(크루 10, 타워 TdSchemeCap).
+        /// </summary>
+        private static JsonObject MultiVillainOf(Game g)
+        {
+            bool wrecking = SafeFlag(() => g.IsWreckingCrew);
+            bool tower = SafeFlag(() => g.IsTowerDefense);
+            bool sinister = SafeFlag(() => g.IsSinisterSix);
+            bool enabled = wrecking || tower || sinister;
+            string mode = wrecking ? "wreckingCrew" : tower ? "towerDefense" : sinister ? "sinisterSix" : "";
+
+            JsonArray villains = new JsonArray();
+            int activeIndex = -1;
+            JsonObject o = new JsonObject
+            {
+                ["enabled"] = enabled,
+                ["mode"] = mode,
+                ["isWreckingCrew"] = wrecking,
+                ["isTowerDefense"] = tower,
+                ["isSinisterSix"] = sinister
+            };
+            if (enabled && g.CrewVillains != null)
+            {
+                Card activeVillain = null;
+                try { activeVillain = g.ActiveCrewVillain; } catch { }
+                for (int i = 0; i < g.CrewVillains.Count; i++)
+                {
+                    Card v = g.CrewVillains[i];
+                    if (v == null) continue;
+                    bool isActive = activeVillain != null ? v == activeVillain : i == g.ActiveCrewIndex;
+                    if (isActive) activeIndex = i;
+                    JsonObject vo = Card(v, g, "villain");
+                    if (vo == null) continue;
+                    // Card() 의 atk/sch/stats 는 활성 빌런(g.Villain) 기준이라 빌런별로 다시 계산한다.
+                    int atk = CrewAtkOf(g, v, sinister);
+                    int sch = CrewSchOf(g, v, sinister);
+                    vo["atk"] = atk;
+                    vo["sch"] = sch;
+                    vo["stats"] = VillainStatsOf(v, atk, sch);
+                    vo["index"] = i;
+                    vo["active"] = isActive;
+                    vo["portraitCode"] = v.Def != null ? v.Def.Code : "";
+                    vo["boost"] = v.Def != null ? v.Def.Boost : 0;
+                    vo["boostText"] = v.Def != null ? (v.Def.BoostText ?? "") : "";
+                    JsonArray boosts = new JsonArray();
+                    if (v.FacedownBoosts != null)
+                        foreach (Card b in v.FacedownBoosts)
+                        {
+                            if (b == null) continue;
+                            boosts.Add(new JsonObject
+                            {
+                                ["uid"] = b.Uid,
+                                ["faceDown"] = true,
+                                ["role"] = "facedownBoost"
+                            });
+                        }
+                    vo["facedownBoostCount"] = boosts.Count;
+                    vo["facedownBoosts"] = boosts;
+                    vo["scheme"] = CrewSchemeOf(g, v, i, wrecking, tower);
+                    villains.Add(vo);
+                }
+            }
+            o["activeIndex"] = activeIndex;
+            o["activeUid"] = activeIndex >= 0 && g.CrewVillains != null && activeIndex < g.CrewVillains.Count
+                && g.CrewVillains[activeIndex] != null
+                ? JsonValue.Create(g.CrewVillains[activeIndex].Uid) : null;
+            o["villains"] = villains;
+            return o;
+        }
+
+        private static bool SafeFlag(Func<bool> f)
+        {
+            try { return f(); } catch { return false; }
+        }
+
+        /// <summary>빌런별 연결 음모(같은 인덱스). 시니스터 식스는 null.</summary>
+        private static JsonObject CrewSchemeOf(Game g, Card villain, int index, bool wrecking, bool tower)
+        {
+            Card scheme = null;
+            if (tower && g.TdSchemes != null && index < g.TdSchemes.Count) scheme = g.TdSchemes[index];
+            else if (wrecking && g.CrewSchemes != null && index < g.CrewSchemes.Count) scheme = g.CrewSchemes[index];
+            if (scheme == null) return null;
+            JsonObject so = Card(scheme, g, tower ? "main" : "scheme");
+            if (so == null) return null;
+            // PC판 위협바와 같은 값: 타워 1번째 음모 위협은 g.Threat, 분모는 TdSchemeCap.
+            // 크루 부가 음모 분모는 강타자 임계치(CrewHardHitterThreshold=10).
+            int threat = tower && index == 0 ? g.Threat : scheme.Threat;
+            int threatMax = tower ? SafeInt(() => g.TdSchemeCap) : Game.CrewHardHitterThreshold;
+            so["threat"] = threat;
+            so["threatMax"] = threatMax;
+            so["baseThreat"] = scheme.Def != null ? scheme.Def.BaseThreat : 0;
+            so["mainAccel"] = tower ? g.MainAccel : 0;
+            so["index"] = index;
+            so["villainIndex"] = index;
+            so["villainUid"] = villain != null ? villain.Uid : -1;
+            JsonArray stats = new JsonArray();
+            stats.Add("위협 " + threat + " / " + threatMax);
+            if (tower && g.MainAccel > 0) stats.Add("가속 " + g.MainAccel);
+            so["stats"] = stats;
+            return so;
+        }
+
+        private static int SafeInt(Func<int> f)
+        {
+            try { return f(); } catch { return 0; }
+        }
+
+        /// <summary>
+        /// 빌런 한 명의 공격. 지금 g.Villain 인 빌런은 엔진 실시간 값(VillainAtk, 각종 보정 포함),
+        /// 시니스터 식스의 나머지는 엔진 VillainAtkOfSm, 그 외는 인쇄값+임시 보정+장착 보정.
+        /// </summary>
+        private static int CrewAtkOf(Game g, Card v, bool sinister)
+        {
+            if (v == null || v.Def == null) return 0;
+            try
+            {
+                if (v == g.Villain) return Math.Max(0, g.VillainAtk);
+                if (sinister) return Math.Max(0, g.VillainAtkOfSm(v));
+            }
+            catch { }
+            int atk = v.Def.Atk + v.TempAtk;
+            if (v.Attachments != null)
+                foreach (Card a in v.Attachments)
+                {
+                    if (a == null || a.Def == null || a.Def.Kind != CardType.Attachment) continue;
+                    if (SafeFlag(() => g.IsTextBlanked(a))) continue;
+                    // 데이터 atk 가 인쇄 보정과 다른 두 장은 VillainAtk 와 같은 예외 처리.
+                    if (a.Def.Code == "39006" || a.Def.Code == "39027") { atk += 1; continue; }
+                    atk += a.Def.Atk;
+                }
+            return Math.Max(0, atk);
+        }
+
+        /// <summary>빌런 한 명의 암약. CrewAtkOf 와 같은 기준(VillainScheme/VillainSchOfSm/인쇄+장착).</summary>
+        private static int CrewSchOf(Game g, Card v, bool sinister)
+        {
+            if (v == null || v.Def == null) return 0;
+            try
+            {
+                if (v == g.Villain) return Math.Max(0, g.VillainScheme);
+                if (sinister) return Math.Max(0, g.VillainSchOfSm(v));
+            }
+            catch { }
+            int sch = v.Def.Sch;
+            if (v.Attachments != null)
+                foreach (Card a in v.Attachments)
+                {
+                    if (a == null || a.Def == null) continue;
+                    if (SafeFlag(() => g.IsTextBlanked(a))) continue;
+                    if (a.Def.Code == "39006" || a.Def.Code == "39027") { sch += 1; continue; }
+                    sch += a.Def.Sch;
+                }
+            return Math.Max(0, sch);
+        }
+
+        private static JsonArray VillainStatsOf(Card v, int atk, int sch)
+        {
+            JsonArray s = new JsonArray();
+            s.Add("음모 " + sch);
+            s.Add("공격 " + atk);
+            s.Add("체력 " + Math.Max(0, v.MaxHp - v.Damage) + " / " + v.MaxHp);
+            if (v.Tough) s.Add("강인함");
+            if (v.Stunned) s.Add("기절");
+            if (v.Confused) s.Add("혼란");
+            return s;
+        }
+
+        private static bool PlayableOf(Game g, Card c)
+        {
+            try { return string.IsNullOrEmpty(g.PlayBlockReason(c)); }
+            catch { return false; }
+        }
+
+        private static string SafePlayBlock(Game g, Card c)
+        {
+            try { return g.PlayBlockReason(c) ?? ""; }
+            catch { return ""; }
+        }
+
+        private static bool ActivatableOf(Game g, Card c)
+        {
+            try { return g.CanActivate(c) && string.IsNullOrEmpty(g.AbilityBlockReason(c)); }
+            catch { return false; }
+        }
+
+        private static string SafeAbilityBlock(Game g, Card c)
+        {
+            try { return g.AbilityBlockReason(c) ?? ""; }
+            catch { return ""; }
+        }
+
+        // ─────────────────────────────────────────── 카탈로그(시작 화면)
+
+        /// <summary>시작 화면용 시나리오·영웅·모듈러 목록.</summary>
+        public static JsonObject Catalog()
+        {
+            JsonObject o = new JsonObject();
+            o["t"] = "catalog";
+            JsonArray sc = new JsonArray();
+            try
+            {
+                foreach (ScenarioInfo s in CardDatabase.Scenarios)
+                {
+                    JsonObject so = new JsonObject
+                    {
+                        ["key"] = s.Key,
+                        ["ko"] = s.Ko,
+                        ["en"] = s.En,
+                        ["pack"] = s.Pack,
+                        ["recommend"] = s.Recommend,
+                        ["campaign"] = s.IsCampaign,
+                        ["order"] = s.CampaignOrder
+                    };
+                    sc.Add(so);
+                }
+            }
+            catch { }
+            o["scenarios"] = sc;
+
+            JsonArray heroes = new JsonArray();
+            try
+            {
+                foreach (HeroDeckInfo h in CardDatabase.HeroDecks)
+                {
+                    JsonObject ho = new JsonObject
+                    {
+                        ["key"] = h.Key,
+                        ["ko"] = h.Ko,
+                        ["sub"] = h.Sub,
+                        ["faction"] = h.Faction,
+                        ["pack"] = h.Pack
+                    };
+                    heroes.Add(ho);
+                }
+            }
+            catch { }
+            o["heroes"] = heroes;
+
+            JsonArray mods = new JsonArray();
+            try
+            {
+                foreach (ModuleInfo m in CardDatabase.Modules)
+                {
+                    JsonObject mo = new JsonObject { ["key"] = m.Key, ["ko"] = m.Ko };
+                    mods.Add(mo);
+                }
+            }
+            catch { }
+            o["modules"] = mods;
+            return o;
+        }
+    }
+}

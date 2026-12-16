@@ -1,0 +1,35 @@
+22001a hero nebu | Nebula |q 1
+22002 ally nebu | Gamora |q 1
+22003 supp nebu | Nebula's Ship |q 1
+22004 upgr nebu | Cutthroat Ambition |q 2
+22005 upgr nebu | Evasive Maneuvering |q 1
+22006 upgr nebu | Unyielding Persistence |q 1
+22007 upgr nebu | Weapons Master |q 2
+22008 upgr nebu | Wide Stance |q 2
+22009 even nebu | Combat Ready |q 2
+22010 even nebu | Lethal Intent |q 3
+22011 ally - | Eros |q 1
+22012 ally - | Wraith |q 1
+22013 ally - | Venom |q 1
+22014 upgr - | Justice Served |q 3
+22015 even - | One Way or Another |q 3
+22016 reso - | Determination |q 1
+22017 reso - | The Power of Justice |q 1
+22018 even - | Brains Over Brawn |q 3
+22019 upgr - | Heroic Intuition |q 2
+22020 ally - | Cosmo |q 1
+22021 supp - | Knowhere |q 1
+22022 even - | Daughters of Thanos |q 2
+22023 even - | First Aid |q 2
+22024 reso - | Energy |q 1
+22025 reso - | Genius |q 1
+22026 reso - | Strength |q 1
+22027 obli nebu | Inferiority Complex |q 1
+22028 mini nebu_nemesis | Gamora |q 1
+22029 side nebu_nemesis | Self-Preservation |q 1
+22030 atta nebu_nemesis | Lethal Weapon |q 1
+22031 trea nebu_nemesis | Old Rivals |q 2
+22032 upgr - | Energy Spear |q 3
+22033 supp - | Guardians of the Galaxy |q 3
+22034 supp - | Defensive Training |q 2
+22035 upgr - | Honorary Guardian |q 3

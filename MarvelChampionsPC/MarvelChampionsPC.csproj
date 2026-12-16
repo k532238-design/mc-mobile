@@ -1,0 +1,122 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>MarvelChampionsPC</RootNamespace>
+    <AssemblyName>MarvelChampionsPC</AssemblyName>
+    <StartupObject>MarvelChampionsPC.Program</StartupObject>
+    <ApplicationIcon />
+    <Version>3.13.3</Version>
+    <Product>마블 챔피언스 (영웅 17명 · 시나리오 12개 · 레드 스컬의 부상 캠페인) — v3.6(타워 디펜스 두 빌런 격파 · 메인 음모 시작 위협 · 2인 대납 · 매드 타이탄 뒷면 9장) · v2.0.0(듀오 모드 완성: 레드 스컬 2인 캠페인(1P 기준 저장) · 캉 시간대 분리/합류 · 렉킹 크루 2인 세부 · 타이틀 SOLO/DUO · 1P/2P 셋업 · ◀ P1 P2 ▶ 매트 전환 · 보고 있는 플레이어 기준 보드/흐린 핸드 · 턴 종료 자동 전환 · 반대편 반응 화살표 · 모든 화면 스크롤바 제거) · v1.9.14([per_hero] 위협 목록 정리·몰린 직원들 공개 효과·고용된 살인자 공개 효과·위험한 사업 악명 [per_hero]) · 덱 빌딩 · MarvelCDB · 테스트 모드 · v2.0.1(피드백 20건 패치: 매트 화살표 손패 양옆·Tab 전환·선턴 칸 정렬·부스트 전 매트 전환·난입 인라인 통일·중복 거절 선택지 제거·맨션/에너지 채널/쇄도 정정·로그 태그 오매칭·동료 카드 고정·빌런 장착 선반·헬리캐리어 행동 전용·덱 빌딩 복귀·재시작 잔존 창 정리·수렁 아이콘)</Product>
+    <AssemblyTitle>Marvel Champions Solo - 7 heroes vs Rhino / Klaw / Ultron / Green Goblin (deck builder, test mode)</AssemblyTitle>
+    <SatelliteResourceLanguages>ko;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MarvelChampionsPC.Engine\MarvelChampionsPC.Engine.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 카드 이미지 724장 + 효과음 WAV + 배경 음악 MP3 — 실행 파일 옆 Assets 폴더로 복사
+         v1.8.8 메모 — PreserveNewest 는 '원본 파일 시각이 bin 쪽보다 새로울 때'만 복사한다.
+         그래서 패치 zip 을 풀었을 때 원본 PNG 시각이 옛날이면 F5 로는 bin 의 예전 이미지가 그대로 남는다.
+         배포할 때는 zip 안 PNG 시각을 배포 시각으로 맞춰 둔다(2026-12-01 음모 이미지가 그대로 보이던 원인).
+         그래도 안 바뀌면 Visual Studio 메뉴 [빌드 → 솔루션 다시 빌드]. -->
+    <Content Include="Assets\Cards\*.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <!-- v1.9.5 — UI 리뉴얼 확정 에셋: Pretendard 폰트 + 패널/토큰/심볼/자원 PNG.
+         위와 같은 이유로 배포 zip 안의 파일 시각을 배포 시각으로 맞춰 둔다. -->
+    <Content Include="Assets\Fonts\*.ttf">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Ui\**\*.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Sounds\*.wav">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Sounds\*.mp3">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <!--
+    Release publish 난독화 (Obfuscar).
+    - publish 흐름에서만 동작한다(ComputeResolvedFilesToPublishList 직후, 단일 파일 번들 생성 전).
+      Debug 빌드와 일반 Release build(F5 등)에는 영향이 없다.
+    - MarvelChampionsPC.dll 과 MarvelChampionsPC.Engine.dll 을 한 번에 난독화해
+      ResolvedFileToPublish 항목을 난독화된 DLL 로 교체하므로, 단일 EXE 번들 안에
+      난독화된 어셈블리가 들어간다. 두 DLL 의 PDB 항목도 publish 목록에서 제거한다.
+    - 설정은 루트 obfuscar.xml, 도구 버전은 루트 .config/dotnet-tools.json 에 고정
+      (Obfuscar.GlobalTool 2.2.38 — 최신 3.0.2 는 패키징 오류로 설치가 안 됨을 확인).
+      처음 한 번은 루트에서 `dotnet tool restore` 가 필요하다(publish_pc.ps1 이 자동 실행).
+    - 끄려면: dotnet publish ... -p:Obfuscate=false
+  -->
+  <PropertyGroup>
+    <Obfuscate Condition="'$(Obfuscate)' == ''">true</Obfuscate>
+    <ObfuscarConfig Condition="'$(ObfuscarConfig)' == ''">$(MSBuildThisFileDirectory)..\obfuscar.xml</ObfuscarConfig>
+    <ObfuscarCommand Condition="'$(ObfuscarCommand)' == ''">dotnet obfuscar.console</ObfuscarCommand>
+  </PropertyGroup>
+
+  <Target Name="ObfuscateForPublish"
+          AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(Configuration)' == 'Release' and '$(Obfuscate)' != 'false'">
+    <PropertyGroup>
+      <_ObfStagingDir>$(IntermediateOutputPath)obfuscate\</_ObfStagingDir>
+      <_ObfOutDir>$(_ObfStagingDir)Obfuscated\</_ObfOutDir>
+    </PropertyGroup>
+
+    <Error Condition="!Exists('$(ObfuscarConfig)')"
+           Text="Obfuscar 설정 파일을 찾을 수 없습니다: $(ObfuscarConfig)" />
+
+    <ItemGroup>
+      <_ObfEngine Include="@(ReferenceCopyLocalPaths->WithMetadataValue('Filename', 'MarvelChampionsPC.Engine'))" />
+      <!-- Obfuscar 가 WPF 참조를 해석할 수 있게 참조 어셈블리를 스테이징에 함께 둔다(난독화 대상 아님). -->
+      <_ObfRef Include="@(ReferencePath->WithMetadataValue('Filename', 'PresentationFramework'))" />
+      <_ObfRef Include="@(ReferencePath->WithMetadataValue('Filename', 'PresentationCore'))" />
+      <_ObfRef Include="@(ReferencePath->WithMetadataValue('Filename', 'WindowsBase'))" />
+      <_ObfRef Include="@(ReferencePath->WithMetadataValue('Filename', 'System.Xaml'))" />
+    </ItemGroup>
+
+    <Error Condition="'@(_ObfEngine)' == ''"
+           Text="MarvelChampionsPC.Engine.dll 참조를 찾지 못해 난독화할 수 없습니다." />
+
+    <RemoveDir Directories="$(_ObfStagingDir)" />
+    <MakeDir Directories="$(_ObfStagingDir)" />
+    <Copy SourceFiles="@(IntermediateAssembly)" DestinationFolder="$(_ObfStagingDir)" />
+    <Copy SourceFiles="@(_ObfEngine)" DestinationFolder="$(_ObfStagingDir)" />
+    <Copy SourceFiles="@(_ObfRef)" DestinationFolder="$(_ObfStagingDir)" Condition="'@(_ObfRef)' != ''" />
+    <Copy SourceFiles="$(ObfuscarConfig)" DestinationFolder="$(_ObfStagingDir)" />
+
+    <!-- -s: Obfuscar 의 Rollbar 크래시 수집 opt-out -->
+    <Exec Command="$(ObfuscarCommand) -s obfuscar.xml" WorkingDirectory="$(_ObfStagingDir)" />
+
+    <Error Condition="!Exists('$(_ObfOutDir)MarvelChampionsPC.dll') or !Exists('$(_ObfOutDir)MarvelChampionsPC.Engine.dll')"
+           Text="Obfuscar 실행 후 난독화된 DLL 이 없습니다: $(_ObfOutDir) (루트에서 dotnet tool restore 를 먼저 실행했는지 확인하세요)" />
+
+    <ItemGroup>
+      <!-- 원래 DLL/PDB 항목을 빼고 난독화된 DLL 로 교체한다. -->
+      <_ObfOrig Include="@(ResolvedFileToPublish)"
+                Condition="'%(ResolvedFileToPublish.Filename)' == 'MarvelChampionsPC' or '%(ResolvedFileToPublish.Filename)' == 'MarvelChampionsPC.Engine'" />
+      <ResolvedFileToPublish Remove="@(_ObfOrig)" />
+      <ResolvedFileToPublish Include="$(_ObfOutDir)MarvelChampionsPC.dll">
+        <RelativePath>MarvelChampionsPC.dll</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+      <ResolvedFileToPublish Include="$(_ObfOutDir)MarvelChampionsPC.Engine.dll">
+        <RelativePath>MarvelChampionsPC.Engine.dll</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+
+    <Message Importance="high"
+             Text="Obfuscar: MarvelChampionsPC.dll + MarvelChampionsPC.Engine.dll 난독화 완료 (매핑: $(_ObfOutDir)Mapping.xml)" />
+  </Target>
+
+</Project>

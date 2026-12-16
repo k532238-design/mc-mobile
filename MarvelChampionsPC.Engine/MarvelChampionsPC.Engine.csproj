@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>MarvelChampionsPC.Engine</RootNamespace>
+    <AssemblyName>MarvelChampionsPC.Engine</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Data\cards.json" />
+    <!-- v2.1 — 새 카드 등록 시스템의 정형 효과 선언(단일 EXE 배포를 위해 포함 리소스로 넣는다). -->
+    <EmbeddedResource Include="Data\card_effects.json" />
+  </ItemGroup>
+
+</Project>

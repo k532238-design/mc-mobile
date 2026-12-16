@@ -1,0 +1,35 @@
+23001a hero warm | War Machine/ James Rhodes |q 1
+23002 ally warm | Iron Man |q 1
+23003 supp warm | Munitions Bunker |q 1
+23004 upgr warm | Upgraded Chassis |q 1
+23005 upgr warm | Gauntlet Gun |q 2
+23006 upgr warm | Missile Launcher |q 1
+23007 upgr warm | Shoulder Cannon |q 1
+23008 even warm | Repulsor Beam |q 2
+23009 even warm | Targeted Strike |q 2
+23010 even warm | Scorched Earth |q 2
+23011 even warm | Full Auto |q 2
+23012 ally - | Black Panther |q 1
+23013 ally - | Captain Marvel |q 1
+23014 ally - | Falcon |q 1
+23015 ally - | Goliath |q 1
+23016 supp - | Command Team |q 3
+23017 even - | Sneak Attack |q 3
+23018 even - | Save the Day |q 3
+23019 even - | Go Down Swinging |q 3
+23020 even - | Make the Call |q 2
+23021 reso - | Innovation |q 1
+23022 ally - | Mockingbird |q 1
+23023 supp - | Quincarrier |q 1
+23024 even - | Two Against the World |q 2
+23025 reso - | Energy |q 1
+23026 reso - | Genius |q 1
+23027 reso - | Strength |q 1
+23028 obli warm | Equipment Malfunction |q 1
+23029 mini warm_nemesis | Living Laser |q 1
+23030 side warm_nemesis | Deadly Light Show |q 1
+23031 trea warm_nemesis | Laser Strike |q 3
+23032 even - | As One! |q 3
+23033 supp - | Vigilante Training |q 2
+23034 even - | Stand Together |q 3
+23035 upgr - | Sidearm |q 3

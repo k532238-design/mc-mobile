@@ -1,0 +1,224 @@
+======================================================================
+PACK nova 15
+[28001a] 노바 / Nova | Hero | cost -1 | atk 1 thw 1 def 2 hp 10 rec 0 sch 0 | traits Champion. | res [] | qty 1 | counters None None
+    KO: <b>반응</b>: 당신이 노바의 기본 능력(저지·공격·방어) 중 하나를 사용한 뒤, 슈퍼노바 헬멧을 준비시킵니다.
+    EN: <b>Response</b>: After you use one of Nova's basic powers (THW, ATK, or DEF), ready Supernova Helmet.
+[28001b] 샘 알렉산더 / Sam Alexander | AlterEgo | cost -1 | atk 0 thw 0 def 0 hp 10 rec 3 sch 0 | traits Civilian. | res [] | qty 1 | counters None None
+    KO: <b>일상 행동</b>: 원하는 종류의 자원 1개를 소비 → 당신의 덱과 버린 카드 더미에서 슈퍼노바 헬멧을 찾아 손에 넣습니다. (이 능력의 비용을 [wild] 자원으로 지불했다면 대신 플레이 영역에 놓습니다.)
+    EN: <b>Alter-Ego Action</b>: Spend 1 resource of any type → search your deck and discard pile for Supernova Helmet. Add it to your hand (put it into play instead if you paid for this ability using a [wild] resource).
+[28002] 미즈 마블 / Ms. Marvel | Ally | cost 3 | atk 1 thw 1 def 0 hp 3 rec 0 sch 0 | traits Champion. Inhuman. | res ['physical'] | qty 1 | counters None None
+    KO: <b>히어로 반응</b>: 당신이 이벤트를 사용한 뒤, 미즈 마블을 소진하고 그녀에게 피해 1점을 줍니다 → 그 이벤트를 버린 카드 더미에서 당신의 손으로 되돌립니다.
+    EN: <b>Hero Response</b>: After you play an event, exhaust Ms. Marvel and deal 1 damage to her → return that event to your hand from your discard pile.
+[28003] 역장 투사 / Forcefield Projection | Event | cost 1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Superpower. | res ['physical'] | qty 2 | counters None None
+    KO: <b>히어로 난입</b>: 아군 캐릭터가 공격에서 피해를 받으려 할 때, 그 피해 3점을 방지합니다. 이 카드의 비용을 [wild] 자원으로 지불했다면 적 하나에게 피해 3점을 줍니다.
+    EN: <b>Hero Interrupt</b>: When a friendly character would take any amount of damage from an attack, prevent 3 of that damage. If you paid for this card using a [wild] resource, deal 3 damage to an enemy.
+[28004] 광속 비행 / Lightspeed Flight | Event | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Superpower. Thwart. | res ['mental'] | qty 3 | counters None None
+    KO: 이 카드의 비용을 지불하는 동안 생성되는 [wild] 자원 수를 두 배로 합니다. ⏎ <b>히어로 행동</b> <i>(저지)</i>: 음모 하나에서 위협 3을 제거합니다.
+    EN: Double the number of [wild] resources generated while paying for this card. ⏎ <b>Hero Action</b> <i>(thwart)</i>: Remove 3 threat from a scheme.
+[28005] 급조 사격 / Pot Shot | Event | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Attack. Superpower. | res ['energy'] | qty 3 | counters None None
+    KO: 이 카드의 비용을 지불하는 동안 생성되는 [wild] 자원 수를 두 배로 합니다. ⏎ <b>히어로 행동</b> <i>(공격)</i>: 적 하나에게 피해 4점을 줍니다.
+    EN: Double the number of [wild] resources generated while paying for this card. ⏎ <b>Hero Action</b> <i>(attack)</i>: Deal 4 damage to an enemy.
+[28006] 노바 포스 해방 / Unleash Nova Force | Event | cost 1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Superpower. | res ['energy'] | qty 2 | counters None None
+    KO: 라운드당 최대 1회. ⏎ <b>히어로 행동</b>: 이번 라운드가 끝날 때까지, 노바가 적을 격파하거나 음모에서 마지막 위협을 제거할 때마다 노바를 준비시키고 카드 1장을 뽑습니다.
+    EN: Max 1 per round. ⏎ <b>Hero Action</b>: Until the end of the round, each time Nova defeats an enemy or removes the last threat from a scheme, ready Nova and draw 1 card.
+[28007] 월드마인드와의 연결 / Connection to the Worldmind | Resource | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res ['wild'] | qty 2 | counters None None
+    KO: 월드마인드와의 연결은 당신의 손패 크기에 포함되지 않습니다.
+    EN: Connection to the Worldmind does not count toward your hand size.
+[28008] 제시 알렉산더 / Jesse Alexander | Support | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Persona. | res ['mental'] | qty 1 | counters None None
+    KO: <b>일상 행동</b>: 제시 알렉산더를 소진 → 당신의 버린 카드 더미에 있는 월드마인드와의 연결 1장을 덱에 섞어 넣습니다. 카드 1장을 뽑습니다.
+    EN: <b>Alter-Ego Action</b>: Exhaust Jesse Alexander → shuffle 1 copy of Connection to the Worldmind from your discard pile into your deck. Draw 1 card.
+[28009] 슈퍼노바 헬멧 / Supernova Helmet | Upgrade | cost 1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Armor. | res ['mental'] | qty 1 | counters None None
+    KO: 노바는 [[비행]] 특성을 얻습니다. ⏎ <b>히어로 자원</b>: 슈퍼노바 헬멧을 소진 → [wild] 자원 1개를 생성합니다.
+    EN: Nova gains the [[Aerial]] trait. ⏎ <b>Hero Resource</b>: Exhaust Supernova Helmet → generate a [wild] resource.
+[28021] 세상의 무게 / Weight of the World | Obligation | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 1 | counters None None
+    KO: <b>샘 알렉산더 플레이어에게 줍니다.</b> ⏎ 이 카드가 플레이 영역에 있는 동안 슈퍼노바 헬멧은 준비될 수 없습니다. ⏎ <b>일상 행동</b>: 샘 알렉산더를 소진 → 이 의무를 게임에서 제거합니다.
+    EN: <b>Give to the Sam Alexander player.</b> ⏎ While this card is in play, Supernova Helmet cannot ready. ⏎ <b>Alter-Ego Action</b>: Exhaust Sam Alexander → remove this obligation from the game.
+[28022] "전쟁을 불러라!" / "Bring the War!" | SideScheme | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 1 | counters None None
+    KO: 
+    EN: 
+[28023] 워브링어 / Warbringer | Minion | cost -1 | atk 3 thw 0 def 0 hp 5 rec 0 sch 1 | traits Brute. Chitauri. | res [] | qty 1 | counters None None
+    KO: [star] ⏎ <b>강제 난입</b>: 워브링어가 당신을 공격할 때, 당신의 손에 있는 기본 [wild] 자원 카드 1장마다 그 공격에서 워브링어가 공격 +1을 받습니다. 그 공격은 압살을 얻습니다. ⏎ <i></i>
+    EN: [star] <b>Forced Interrupt</b>: When Warbringer attacks you, he gets +1 ATK for that attack for each card with a printed [wild] resource in your hand. That attack gains overkill. ⏎ <i>(Nova's nemesis minion.)</i>
+[28024] 전쟁 배달 / War Delivery | Treachery | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 2 | counters None None
+    KO: <b>공개될 때</b>: 당신은 [wild] 자원 1개를 소비할 수 있습니다. 소비하지 않았다면 빌런과 워브링어가 각각 당신을 공격합니다. <i>(당신이 일상 형태여도 공격합니다.)</i>
+    EN: <b>When Revealed</b>: You may spend a [wild] resource. If you do not, the villain and Warbringer each attack you <i>(even if you are in alter-ego form)</i>.
+[28025] "전쟁은 불려 왔다" / "The War's Been Brought" | Treachery | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 1 | counters None None
+    KO: 쇄도. ⏎ <b>공개될 때</b>: 당신의 손, 당신이 조종하는 카드, 당신의 버린 카드 더미에 있는 기본 [wild] 자원의 총수만큼 조우 덱 맨 위에서 카드를 버립니다.
+    EN: Surge. ⏎ <b>When Revealed</b>: Discard X cards from the top of the encounter deck, where X is equal to the total number of printed [wild] resources on cards in your hand, cards under your control, and cards in your discard pile.
+======================================================================
+PACK ironheart 21
+[29001a] 아이언하트 (버전 1) / Ironheart | Hero | cost -1 | atk 2 thw 1 def 3 hp 10 rec 0 sch 0 | traits Champion. Version 1. | res [] | qty 1 | counters None None
+    KO: <i>레벨 업!</i> — <b>행동</b>: 아이언하트에서 진척 카운터 6개를 제거 → 그녀를 준비시키고 [[버전 2]] 아이언하트로 교체합니다.
+    EN: <i>Level Up!</i> — <b>Action</b>: Remove 6 progress counters from Ironheart → ready her and swap her with [[Version 2]] Ironheart.
+[29001b] 리리 윌리엄스 / Riri Williams | AlterEgo | cost -1 | atk 0 thw 0 def 0 hp 10 rec 3 sch 0 | traits Genius. | res [] | qty 1 | counters None None
+    KO: 이 카드로 게임을 시작합니다. 다른 아이덴티티는 따로 놓습니다. <i>(삽입 참조.)</i> ⏎ <i>어린 천재</i> — <b>행동</b>: [mental] 자원 1개를 소비 → 리리 윌리엄스에게 진척 카운터 1개를 놓습니다. (라운드당 1회 제한.)
+    EN: Begin the game with this card. Set your other identities aside. <i>(See insert.)</i><i>Child Prodigy</i> — <b>Action</b>: Spend a [mental] resource → place 1 progress counter on Riri Williams. (Limit once per round.)
+[29002a] 아이언하트 (버전 2) / Ironheart | Hero | cost -1 | atk 2 thw 2 def 3 hp 10 rec 0 sch 0 | traits Aerial. Champion. Version 2. | res [] | qty 1 | counters None None
+    KO: <i>레벨 업!</i> — <b>행동</b>: 아이언하트에서 진척 카운터 6개를 제거 → 그녀를 준비시키고 강인함 상태 카드를 주고, [[버전 3]] 아이언하트로 교체합니다.
+    EN: <i>Level Up!</i> — <b>Action</b>: Remove 6 progress counters from Ironheart → ready her, give her a tough status card, and swap her with [[Version 3]] Ironheart.
+[29002b] 리리 윌리엄스 / Riri Williams | AlterEgo | cost -1 | atk 0 thw 0 def 0 hp 10 rec 3 sch 0 | traits Genius. | res [] | qty 1 | counters None None
+    KO: <i>어린 천재</i> — <b>행동</b>: [mental] 자원 1개 또는 원하는 종류의 자원 2개를 소비 → 리리 윌리엄스에게 진척 카운터 1개를 놓습니다. (라운드당 1회 제한.)
+    EN: <i>Child Prodigy</i> — <b>Action</b>: Spend a [mental] resource or 2 resources of any type → place 1 progress counter on Riri Williams. (Limit once per round.)
+[29003a] 아이언하트 (버전 3) / Ironheart | Hero | cost -1 | atk 2 thw 3 def 3 hp 10 rec 0 sch 0 | traits Aerial. Champion. Version 3. | res [] | qty 1 | counters None None
+    KO: <i>최고 효율</i> — <b>히어로 행동</b>: 아이언하트에서 진척 카운터 1개를 제거 → 적 하나에게 피해 2점을 줍니다.
+    EN: <i>Maximum Efficiency</i> — <b>Hero Action</b>: Remove 1 progress counter from Ironheart → deal 2 damage to an enemy.
+[29003b] 리리 윌리엄스 / Riri Williams | AlterEgo | cost -1 | atk 0 thw 0 def 0 hp 10 rec 3 sch 0 | traits Genius. | res [] | qty 1 | counters None None
+    KO: <i>어린 천재</i> — <b>행동</b>: 원하는 종류의 자원 1개를 소비 → 리리 윌리엄스에게 진척 카운터 1개를 놓습니다. (라운드당 1회 제한.)
+    EN: <i>Child Prodigy</i> — <b>Action</b>: Spend 1 resource of any type → place 1 progress counter on Riri Williams. (Limit once per round.)
+[29004] 브론 / Brawn | Ally | cost 4 | atk 3 thw 2 def 0 hp 3 rec 0 sch 0 | traits Champion. Gamma. | res ['physical'] | qty 1 | counters None None
+    KO: 브론이 소진 상태인 동안 그는 다음을 얻습니다: "<b>자원</b>: [mental] 자원 1개를 생성합니다. (페이즈당 1회 제한.)"
+    EN: While Brawn is exhausted, he gains: "<b>Resource</b>: Generate a [mental] resource. (Limit once per phase.)"
+[29005] 상공 비행 / Fly Over | Event | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Thwart. | res ['mental'] | qty 2 | counters None None
+    KO: <b>히어로 행동</b> <i>(저지)</i>: 음모 하나에서 위협 3을 제거하고 아이언하트에게 진척 카운터 1개를 놓습니다. (이 저지로 그 음모에서 마지막 위협이 제거되었다면 진척 카운터 2개를 놓습니다.)
+    EN: <b>Hero Action</b> <i>(thwart)</i>: Remove 3 threat from a scheme and place 1 progress counter on Ironheart (2 progress counters instead if this thwart removes the last threat from that scheme).
+[29006] 광자 빔 / Photon Beam | Event | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Attack. | res ['energy'] | qty 3 | counters None None
+    KO: <b>히어로 행동</b> <i>(공격)</i>: 적 하나에게 피해 4점을 주고 아이언하트에게 진척 카운터 1개를 놓습니다. (이 공격으로 그 적을 격파했다면 진척 카운터 2개를 놓습니다.)
+    EN: <b>Hero Action</b> <i>(attack)</i>: Deal 4 damage to an enemy and place 1 progress counter on Ironheart (2 progress counters instead if this attack defeats that enemy).
+[29007] 새롭고 개선된 / New and Improved | Event | cost 3 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Skill. | res ['mental'] | qty 2 | counters None None
+    KO: <b>히어로 행동</b>: 아이언하트의 [[버전]] 수만큼 서로 다른 선택지를 정합니다: ⏎ • 당신의 덱에서 아이언하트 카드 1장을 찾아 손에 넣습니다. <i>(덱을 섞습니다.)</i> ⏎ • 아이언하트에게 강인함 상태 카드를 줍니다. ⏎ • 아이언하트를 준비시킵니다.
+    EN: <b>Hero Action</b>: Choose X different options, where X is equal to Ironheart's [[version]] number: ⏎ • Search your deck for an Ironheart card and add it to your hand. <i>(Shuffle.)</i> ⏎ • Give Ironheart a tough status card. ⏎ • Ready Ironheart.
+[29008] 구역 스캔 / Sector Scan | Event | cost 3 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res ['energy'] | qty 1 | counters None None
+    KO: 아이언하트의 [[버전]] 수만큼 구역 스캔의 플레이 비용을 줄입니다. ⏎ <b>히어로 행동</b>: 이번 라운드가 끝날 때까지, 언제든지 조우 덱 맨 위 카드를 볼 수 있습니다.
+    EN: Reduce the cost to play Sector Scan by X, where X is equal to Ironheart's [[version]] number. ⏎ <b>Hero Action</b>: Until the end of the round, you may look at the top card of the encounter deck at any time.
+[29009] 천재적 착상 / Stroke of Genius | Resource | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res ['mental'] | qty 2 | counters None None
+    KO: <b>반응</b>: 당신이 이 카드를 사용한 뒤, 당신의 아이덴티티에 진척 카운터 1개를 놓고 카드 1장을 뽑습니다.
+    EN: <b>Response</b>: After you spend this card, place 1 progress counter on your identity and draw 1 card.
+[29010] 로니 윌리엄스 / Ronnie Williams | Support | cost 1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Persona. | res ['wild'] | qty 1 | counters None None
+    KO: <b>일상 행동</b>: 로니 윌리엄스를 소진 → 하나를 선택합니다: ⏎ • 리리 윌리엄스의 피해 2점을 치료합니다. ⏎ • 리리 윌리엄스에게 진척 카운터 1개를 놓습니다.
+    EN: <b>Alter-Ego Action</b>: Exhaust Ronnie Williams → choose: ⏎ • Heal 2 damage from Riri Williams. ⏎ • Place 1 progress counter on Riri Williams.
+[29011] 토니 스타크 A.I. / Tony Stark A.I. | Support | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Persona. | res ['mental'] | qty 1 | counters None None
+    KO: <b>행동</b>: 토니 스타크 A.I.를 소진 → 당신의 덱 맨 위 카드 2장을 봅니다. 그중 1장을 손에 넣고 나머지 1장을 버립니다.
+    EN: <b>Action</b>: Exhaust Tony Stark A.I. → look at the top 2 cards of your deck. Add 1 to your hand and discard the other.
+[29012] 광자 블래스터 / Photon Blasters | Upgrade | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Tech. Weapon. | res ['mental'] | qty 1 | counters None None
+    KO: 당신은 체력 +2를 받습니다. ⏎ <b>히어로 행동</b>: 광자 블래스터를 소진 → 아이언하트의 [[버전]] 수만큼 적 하나에게 피해를 줍니다.
+    EN: You get +2 hit points. ⏎ <b>Hero Action</b>: Exhaust Photon Blasters → deal damage to an enemy equal to Ironheart's [[Version]] number.
+[29013] 추진 제트 / Propulsion Jets | Upgrade | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Tech. | res ['physical'] | qty 1 | counters None None
+    KO: 당신은 체력 +2를 받습니다. ⏎ <b>히어로 행동</b>: 추진 제트를 소진 → 아이언하트의 [[버전]] 수만큼 음모 하나에서 위협을 제거합니다.
+    EN: You get +2 hit points. ⏎ <b>Hero Action</b>: Exhaust Propulsion Jets → remove threat from a scheme equal to Ironheart's [[Version]] number.
+[29028] 사소한 차질 / A Minor Setback | Obligation | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 1 | counters None None
+    KO: <b>리리 윌리엄스 플레이어에게 줍니다.</b> ⏎ 당신의 아이덴티티에서 진척 카운터 1개를 제거하고 이 카드를 버립니다. 이렇게 진척 카운터가 제거되지 않았다면 자신에게 뒷면 조우 카드 1장을 주고 이 카드를 조우 덱에 섞어 넣습니다.
+    EN: <b>Give to the Riri Williams player.</b> ⏎ Remove 1 progress counter from your identity, then discard this card. If no progress counter was removed this way, deal yourself 1 facedown encounter card, then shuffle this card into the encounter deck.
+[29029] 무력 통치 / Rule by Force | SideScheme | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 1 | counters None None
+    KO: 루시아 폰 바르다스가 플레이 영역에 있는 동안 이 카드는 수렁 아이콘({{hazard}})을 얻습니다. 루시아 폰 바르다스가 플레이 영역에 없는 동안 이 카드는 가속 아이콘({{accel}})을 얻습니다.
+    EN: While Lucia von Bardas is in play, this card gains a hazard icon ([hazard]). While Lucia von Bardas is not in play, this card gains an acceleration icon ([acceleration]).
+[29030] 루시아 폰 바르다스 / Lucia von Bardas | Minion | cost -1 | atk 1 thw 0 def 0 hp 4 rec 0 sch 2 | traits Criminal. Cyborg. Elite. | res [] | qty 1 | counters None None
+    KO: 루시아 폰 바르다스가 강인함 상태 카드를 가진 동안 그녀는 암약 +1과 공격 +1을 받습니다. ⏎ <b>강제 반응</b>: 빌런 페이즈가 끝난 뒤, 루시아 폰 바르다스에게 강인함 상태 카드를 줍니다.
+    EN: While Lucia von Bardas has tough status card, she gets +1 SCH and +1 ATK. ⏎ <b>Forced Response</b>: After the villain phase ends, give Lucia von Bardas a tough status card.
+[29031] 사이보그 기술 / Cyborg Tech | Attachment | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Tech. | res [] | qty 1 | counters None None
+    KO: 특성이 가장 많은 하수인에게 장착합니다. 그렇게 할 수 없다면 이 카드는 쇄도를 얻습니다. ⏎ 장착된 하수인은 체력 +3과 보복 1을 얻습니다.
+    EN: Attach to the minion with the most traits. If you cannot, this card gains surge. ⏎ Attached minion gets +3 hit points and gains retaliate 1.
+[29032] 정치적 보복 / Political Retribution | Treachery | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 2 | counters None None
+    KO: <b>공개될 때</b>: 루시아 폰 바르다스가 플레이 영역에 있다면 그녀가 암약합니다. 무력 통치가 플레이 영역에 있다면 그 카드에 위협 3을 놓습니다. 둘 다 플레이 영역에 없다면 이 카드는 쇄도를 얻습니다.
+    EN: <b>When Revealed</b>: If Lucia von Bardas is in play, she schemes. If Rule by Force is in play, place 3 threat on it. If neither is in play, this card gains surge.
+======================================================================
+PACK spiderham 17
+[30001a] 스파이더햄 / Spider-Ham | Hero | cost -1 | atk 1 thw 2 def 1 hp 12 rec 0 sch 0 | traits Cartoon. Web-Warrior. | res [] | qty 1 | counters None None
+    KO: 스파이더햄에 있는 카툰 카운터 각각은 [wild] 자원처럼 소비할 수 있습니다. ⏎ <i>스파이더 넌센스</i> — <b>반응</b>: 스파이더햄이 피해를 받은 뒤, 그에게 카툰 카운터 1개를 놓습니다.
+    EN: Each toon counter on Spider-Ham can be spent as if it were a [wild] resource. ⏎ <i>Spider-Nonsense</i> — <b>Response</b>: After Spider-Ham takes any amount of damage, place 1 toon counter on him.
+[30001b] 피터 포커 / Peter Porker | AlterEgo | cost -1 | atk 0 thw 0 def 0 hp 12 rec 5 sch 0 | traits Cartoon. Civilian. | res [] | qty 1 | counters None None
+    KO: <i>카툰 파워</i> — <b>반응</b>: 당신이 기본 회복을 한 뒤, 피터 포커에게 카툰 카운터 1개를 놓습니다.
+    EN: <i>Cartoon Power</i> — <b>Response</b>: After you make a basic recovery, place 1 toon counter on Peter Porker.
+[30002] 캡틴 아메리캣 / Captain Americat | Ally | cost 3 | atk 2 thw 2 def 0 hp 3 rec 0 sch 0 | traits Cartoon. | res ['wild'] | qty 1 | counters None None
+    KO: <b>반응</b>: 캡틴 아메리캣이 플레이 영역에 들어온 뒤, 누군가와 하이파이브합니다. 당신의 아이덴티티에 카툰 카운터 1개를 놓고, 당신의 버린 카드 더미에 있는 스파이더햄 카드 1장을 덱에 섞어 넣습니다.
+    EN: <b>Response</b>: After Captain Americat enters play, give someone a high five. Place 1 toon counter on your identity and shuffle 1 Spider-Ham card from your discard pile into your deck.
+[30003] 햄 잇 업 / Ham It Up | Event | cost 0 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Cartoon. Thwart. | res ['mental'] | qty 2 | counters None None
+    KO: <b>히어로 행동</b> <i>(저지)</i>: 스파이더햄에 있는 카툰 카운터 1개마다 음모 하나에서 위협 1을 제거합니다.
+    EN: <b>Hero Action</b> <i>(thwart)</i>: Remove 1 threat from a scheme for each toon counter on Spider-Ham.
+[30004] 호그워시드 / Hogwashed | Event | cost 1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Cartoon. | res ['energy'] | qty 1 | counters None None
+    KO: <b>히어로 행동</b>: 스파이더햄에서 카툰 카운터 1개를 제거 → 이 카드의 플레이버 텍스트를 큰 소리로 읽습니다. 하수인 하나에게 피해 5점을 주거나 부가 음모 하나에서 위협 5를 제거하는 것 중 하나를 선택합니다.
+    EN: <b>Hero Action</b>: Remove 1 toon counter from Spider-Ham → loudly read this card's flavor text. Choose to either deal 5 damage to a minion or remove 5 threat from a side scheme.
+[30005] "그렇게는 안 돼!" / "I Don't Think So!" | Event | cost 1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Cartoon. | res ['energy'] | qty 1 | counters None None
+    KO: <b>히어로 난입</b>: 당신이 조우 덱에서 카드를 공개할 때, 스파이더햄에서 카툰 카운터 1개를 제거 → 최대한 스파이더햄 목소리로 "그렇게는 안 돼!"라고 말합니다. 그 카드의 효과를 취소하고 그 카드를 버립니다.
+    EN: <b>Hero Interrupt</b>: When you reveal a card from the encounter deck, remove 1 toon counter from Spider-Ham → say "I don't think so!" in your best Spider-Ham voice. Cancel the effects of that card and discard it.
+[30006] 심술궂은 돼지 / Petulant Pig | Event | cost 0 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Cartoon. | res ['mental'] | qty 2 | counters None None
+    KO: <b>히어로 행동</b>: 빌런에게 혀를 내밀어 놀립니다. 빌런이 당신을 공격합니다. 카드 3장을 뽑습니다.
+    EN: <b>Hero Action</b>: Stick your tongue out at the villain. The villain attacks you. Draw 3 cards.
+[30007] 스윙 웹 피그 / Swinging Web Pig | Event | cost 3 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Cartoon. Attack. | res ['energy'] | qty 3 | counters None None
+    KO: <b>히어로 행동</b> <i>(공격)</i>: 적 하나에게 피해 6점을 줍니다. 그 적을 혼란시킵니다.
+    EN: <b>Hero Action</b> <i>(attack)</i>: Deal 6 damage to an enemy. Confuse that enemy.
+[30008] 데일리 비글 / The Daily Beagle | Support | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Cartoon. Location. | res ['mental'] | qty 1 | counters None None
+    KO: <b>일상 행동</b>: 데일리 비글을 소진 → 피터 포커에게 카툰 카운터 1개를 놓습니다.
+    EN: <b>Alter-Ego Action</b>: Exhaust The Daily Beagle → place 1 toon counter on Peter Porker.
+[30009] 카툰 물리학 / Cartoon Physics | Upgrade | cost 1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Cartoon. Superpower. | res ['physical'] | qty 2 | counters None None
+    KO: <b>난입</b>: 당신의 아이덴티티가 피해를 받으려 할 때, 이 카드를 버립니다 → 몸을 흔들며 그 피해를 1점만 빼고 모두 방지합니다.
+    EN: <b>Interrupt</b>: When your identity would take any amount of damage, discard this card → wiggle your body and prevent all but 1 of that damage.
+[30010] 거대 나무 망치 / Huge Wooden Hammer | Upgrade | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Cartoon. Weapon. | res ['physical'] | qty 1 | counters None None
+    KO: 스파이더햄은 공격 +1을 받습니다. ⏎ <b>히어로 난입</b>: 스파이더햄이 기본 공격을 할 때, 거대 나무 망치를 소진하고 스파이더햄에서 카툰 카운터 1개를 제거 → 그 공격에서 스파이더햄은 공격 +2를 받습니다. 그 공격은 압살을 얻습니다.
+    EN: Spider-Ham gets +1 ATK. ⏎ <b>Hero Interrupt</b>: When Spider-Ham makes a basic attack, exhaust Huge Wooden Hammer and remove 1 toon counter from Spider-Ham → Spider-Ham gets +2 ATK for that attack. That attack gains overkill.
+[30011] 유기 거미줄 / Organic Webbing | Upgrade | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Cartoon. Superpower. | res ['mental'] | qty 1 | counters None None
+    KO: 스파이더햄은 저지 +1을 받습니다. ⏎ <b>히어로 행동</b>: 유기 거미줄을 소진하고 스파이더햄에서 카툰 카운터 1개를 제거 → 스파이더햄을 준비시킵니다. 그는 이번 페이즈가 끝날 때까지 [[비행]] 특성을 얻습니다.
+    EN: Spider-Ham gets +1 THW. ⏎ <b>Hero Action</b>: Exhaust Organic Webbing and remove 1 toon counter from Spider-Ham → ready Spider-Ham. He gains the [[Aerial]] trait until the end of the phase.
+[30024] "핫도그가 정말 먹고 싶어!" / "I Really Want a Hot Dog!" | Obligation | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 1 | counters None None
+    KO: <b>피터 포커 플레이어에게 줍니다.</b> ⏎ 당신은 일상 형태로 전환할 수 있습니다. 하나를 선택합니다: ⏎ • 피터 포커를 소진하고 그에게서 카툰 카운터 1개를 제거 → "핫도그가 정말 먹고 싶어!"를 게임에서 제거합니다. ⏎ • 당신은 기절 상태가 됩니다. 이미 기절 상태라면 이 카드는 쇄도를 얻습니다. 이 의무를 버립니다.
+    EN: <b>Give to the Peter Porker player.</b> ⏎ You may flip to alter-ego form. Choose: ⏎ • Exhaust Peter Porker and remove 1 toon counter from him → remove "I Really Want a Hot Dog!" from the game. ⏎ • You are stunned. If you are already stunned, this card gains surge. Discard this obligation.
+[30025] 사악한 함정 / Nefarious Trap | SideScheme | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 1 | counters None None
+    KO: <b>격파될 때</b>: 그린 고블러가 이 음모를 격파한 플레이어를 공격합니다. 그린 고블러가 플레이 영역에 없다면 조우 덱과 버린 카드 더미에서 그를 찾아 이 음모를 격파한 플레이어와 교전하는 상태로 플레이 영역에 놓습니다.
+    EN: <b>When Defeated</b>: The Green Gobbler attacks the player who defeated this scheme. If The Green Gobbler is not in play, search the encounter deck and discard pile for him and put him into play engaged with the player who defeated this scheme.
+[30026] 그린 고블러 / The Green Gobbler | Minion | cost -1 | atk 2 thw 0 def 0 hp 4 rec 0 sch 1 | traits Cartoon. Criminal. | res [] | qty 1 | counters None None
+    KO: <b>강제 반응</b>: 그린 고블러가 당신과 교전한 뒤, 당신이 조종하는 카드 각각에서 모든 카운터를 제거합니다. ⏎ <i></i>
+    EN: <b>Forced Response</b>: After The Green Gobbler engages you, discard all counters from each card you control. ⏎ <i>(Spider-Ham's nemesis minion.)</i>
+[30027] 고블러 글라이더 / Gobbler Glider | Attachment | cost -1 | atk 1 thw 0 def 0 hp 0 rec 0 sch 1 | traits  | res [] | qty 1 | counters None None
+    KO: 쇄도. ⏎ 그린 고블러에게 장착합니다. 그렇게 할 수 없다면 하수인 하나에게 장착합니다. ⏎ 장착된 하수인은 [[비행]] 특성을 얻습니다.
+    EN: Surge. ⏎ Attach to The Green Gobbler. If you cannot, attach to a minion. ⏎ Attached minion gains the [[Aerial]] trait.
+[30028] "이걸 먹어 봐!" / "Feast on This!" | Treachery | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 2 | counters None None
+    KO: <b>공개될 때</b>: 피해 2점을 받습니다. 당신은 혼란 상태가 됩니다. 이미 혼란 상태라면 이 카드는 쇄도를 얻습니다.
+    EN: <b>When Revealed</b>: Take 2 damage. You are confused. If you already confused, this card gains surge.
+======================================================================
+PACK spdr 19
+[31001a] SP//dr 슈트 / SP//dr Suit | Hero | cost -1 | atk 2 thw 2 def 2 hp 14 rec 0 sch 0 | traits Active. Web-Warrior. | res [] | qty 1 | counters None None
+    KO: <i>동기화율</i> — <b>자원</b>: 당신이 조종하는 [[인터페이스]] 업그레이드 1장을 소진 → 그 업그레이드의 자원을 생성합니다.
+    EN: <i>Sync Ratio</i> — <b>Resource</b>: Exhaust an [[Interface]] upgrade you control → generate that upgrade's resources.
+[31001b] SP//dr 슈트 / SP//dr Suit | Support | cost 0 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Inactive. Tech. | res [] | qty 1 | counters None None
+    KO: 영속. 이 카드의 기본 본문은 없는 것으로 취급할 수 없습니다. ⏎ <i>기지 귀환</i> — <b>강제 난입</b>: 당신이 이 면으로 뒤집힐 때, SP//dr를 페니 파커로 뒤집습니다. 페니 파커를 이 카드에서 분리하고, 이 카드의 카운터와 이 카드에 장착된 카드를 모두 그녀에게 옮깁니다.
+    EN: Permanent. This card's printed text box cannot be treated as if it were blank.<i>Return to Base</i> — <b>Forced Interrupt</b>: When you flip to this side, flip SP//dr to Peni Parker. Detach Peni Parker from here, moving all counters on this card and cards attached to this card to her.
+[31002a] 페니 파커 / Peni Parker | AlterEgo | cost -1 | atk 0 thw 0 def 0 hp 14 rec 4 sch 0 | traits Civilian. | res [] | qty 1 | counters None None
+    KO: <i>정신유전적 적합성</i> — <b>셋업</b>: SP//dr 슈트를 [[비활성]] 면이 위로 오게 플레이 영역에 놓습니다. ⏎ <i>정비</i> — <b>일상 행동</b>: SP//dr 슈트를 소진 → 카드 2장을 뽑습니다.
+    EN: <i>Psychogenetic Compatibility</i> — <b>Setup</b>: Put SP//dr Suit into play, [[Inactive]] side faceup. ⏎ <i>Maintenance</i> — <b>Alter-Ego Action</b>: Exhaust SP//dr Suit → draw 2 cards.
+[31002b] SP//dr / SP//dr | Upgrade | cost 0 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Interface. Pilot. | res [] | qty 1 | counters None None
+    KO: 영속. 이 카드의 기본 본문은 없는 것으로 취급할 수 없습니다. ⏎ <i>슈트 업!</i> — <b>강제 난입</b>: 당신이 이 면으로 뒤집힐 때, SP//dr 슈트를 [[활성]] 면으로 뒤집습니다. 이 카드를 SP//dr 슈트에 장착하고, 이 카드나 이 카드에 장착된 카드의 모든 카운터를 SP//dr 슈트로 옮깁니다.
+    EN: Permanent. This card's printed text box cannot be treated as if it were blank. ⏎ <i>Suit Up!</i> — <b>Forced Interrupt</b>: When you flip to this side, flip SP//dr Suit to its [[Active]] side. Attach this card to SP//dr Suit, moving all counters on this cards or cards attached to this card to SP//dr Suit.
+[31003] VEN#m / VEN#m | Ally | cost 4 | atk 1 thw 1 def 0 hp 3 rec 0 sch 0 | traits  | res ['energy'] | qty 1 | counters None None
+    KO: [star] ⏎ VEN#m은 자신에게 있는 심 카운터 1개마다 저지 +1과 공격 +1을 받습니다. ⏎ <b>히어로 반응</b>: VEN#m이 플레이 영역에 들어온 뒤, 그녀의 비용을 지불하기 위해 SP//dr 슈트의 <i>"동기화율"</i> 능력으로 생성한 자원 1개마다 그녀에게 심 카운터 1개를 놓습니다.
+    EN: [star] VEN#m gets +1 THW and +1 ATK for each sym counter on her. ⏎ <b>Hero Response</b>: After VEN#m enters play, place 1 sym counter on her for each resource generated by SP//dr Suit's <i>"Sync Ratio"</i> ability to pay for her.
+[31004] 모든 시스템 정상! / All Systems Go! | Event | cost 1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res ['energy'] | qty 3 | counters None None
+    KO: <b>히어로 행동</b>: 하나를 선택합니다: ⏎ • 당신이 조종하는 [[인터페이스]] 업그레이드 각각을 준비시킵니다. ⏎ • 당신의 덱과 버린 카드 더미에서 [[인터페이스]] 업그레이드 1장을 찾아 손에 넣습니다. <i>(덱을 섞습니다.)</i>
+    EN: <b>Hero Action</b>: Choose: ⏎ • Ready each [[Interface]] upgrade you control. ⏎ • Search your deck and discard pile for an [[Interface]] upgrade and add it to your hand. (Shuffle.)
+[31005] 신속 배치 / Rapid Deployment | Event | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Thwart. | res ['mental'] | qty 2 | counters None None
+    KO: <b>히어로 행동</b> <i>(저지)</i>: 음모 하나에서 위협 3을 제거합니다. 이 카드의 비용을 SP//dr 슈트의 <i>"동기화율"</i> 능력으로 생성한 자원으로 지불했다면, 음모 하나에서 위협 3을 제거합니다.
+    EN: <b>Hero Action</b> <i>(thwart)</i>: Remove 3 threat from a scheme. If you paid for this card using a resource generated by SP//dr Suit's <i>"Sync Ratio"</i> ability, remove 3 threat from a scheme.
+[31006] 웹 트랩 / Web-Trap | Event | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Attack. | res ['energy'] | qty 2 | counters None None
+    KO: <b>히어로 행동</b> <i>(공격)</i>: 적 하나에게 피해 5점을 줍니다. 이 카드의 비용을 SP//dr 슈트의 <i>"동기화율"</i> 능력으로 생성한 자원으로 지불했다면, 그 적을 기절시킵니다.
+    EN: <b>Hero Action</b> <i>(attack)</i>: Deal 5 damage to an enemy. If you paid for this card using a resource generated by SP//dr Suit's <i>"Sync Ratio"</i> ability, stun that enemy.
+[31007] 메이 숙모 & 벤 삼촌 / Aunt May & Uncle Ben | Support | cost 1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Persona. | res ['mental'] | qty 1 | counters None None
+    KO: <b>행동</b>: 메이 숙모 & 벤 삼촌을 소진하고 당신의 덱 맨 위에서 카드 2장을 버립니다. (일상 형태라면 카드 3장을 버립니다.) → 이렇게 버린 SP//dr 카드를 모두 손에 넣습니다.
+    EN: <b>Action</b>: Exhaust Aunt May & Uncle Ben and discard the top 2 cards of your deck (top 3 cards instead if you are in alter-ego form) → add each SP//dr card discarded this way to your hand.
+[31008] 탈출 프로토콜 / Ejection Protocol | Support | cost 0 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Tactic. | res ['physical'] | qty 1 | counters None None
+    KO: <b>히어로 행동</b>: 탈출 프로토콜을 버립니다 → 당신이 조종하는 [[인터페이스]] 업그레이드 각각을 소진하고, 당신의 체력 다이얼을 6으로 맞추고, 당신의 아이덴티티에 강인함 상태 카드를 주고, 일상 형태로 전환합니다.
+    EN: <b>Hero Action</b>: Discard Ejection Protocol → exhaust each [[Interface]] upgrade you control, set your hit point dial to 6, give your identity a tough status card, and flip to alter-ego form.
+[31009] SP//dr 지휘 / SP//dr Command | Support | cost 1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Location. | res ['mental'] | qty 1 | counters None None
+    KO: <b>히어로 행동</b>: SP//dr 지휘와 [[인터페이스]] 업그레이드 1장을 소진 → 카드 1장을 뽑습니다. ⏎ <b>히어로 행동</b>: SP//dr 지휘를 소진하고 당신의 손에서 카드 1장을 선택해 버립니다 → [[인터페이스]] 업그레이드 1장을 준비시킵니다.
+    EN: <b>Hero Action</b>: Exhaust SP//dr Command and an [[Interface]] upgrade → draw 1 card. ⏎ <b>Hero Action</b>: Exhaust SP//dr Command, choose and discard 1 card from your hand → ready an [[Interface]] upgrade.
+[31010] 호스트 스파이더 / Host Spider | Upgrade | cost 3 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Interface. Spider. | res ['wild'] | qty 1 | counters None None
+    KO: <b>히어로 행동</b>: 호스트 스파이더를 소진 → SP//dr 슈트를 준비시킵니다.
+    EN: <b>Hero Action</b>: Exhaust Host Spider → ready SP//dr Suit.
+[31011] 정신 연결 / Psychic Link | Upgrade | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Interface. Tech. | res ['mental'] | qty 1 | counters None None
+    KO: <b>히어로 난입</b>: SP//dr 슈트가 기본 저지를 할 때, 정신 연결을 소진 → 그 저지에서 SP//dr 슈트는 저지 +2를 받습니다.
+    EN: <b>Hero Interrupt</b>: When SP//dr Suit makes a basic thwart, exhaust Psychic Link → it gets +2 THW for that thwart.
+[31012] 스피드 메탈 합금 / Speed-Metal Alloy | Upgrade | cost 1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Interface. Tech. | res ['physical'] | qty 1 | counters None None
+    KO: <b>히어로 난입</b>: SP//dr 슈트가 공격을 방어할 때, 스피드 메탈 합금을 소진 → 그 방어에서 SP//dr 슈트는 방어 +2를 받습니다.
+    EN: <b>Hero Interrupt</b>: When SP//dr Suit defends against an attack, exhaust Speed-Metal Alloy → it gets +2 DEF for that defense.
+[31013] 웹 유체 압축기 / Web-Fluid Compressor | Upgrade | cost 2 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits Interface. Tech. | res ['energy'] | qty 1 | counters None None
+    KO: <b>히어로 난입</b>: SP//dr 슈트가 기본 공격을 할 때, 웹 유체 압축기를 소진 → 그 공격에서 SP//dr 슈트는 공격 +2를 받습니다.
+    EN: <b>Hero Interrupt</b>: When SP/dr Suit makes a basic attack, exhaust Web-Fluid Compressor → it gets +2 ATK for that attack.
+[31025] 물려받은 짐 / Inherited Burden | Obligation | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 1 | counters None None
+    KO: <b><i>페니 파커 플레이어에게 줍니다.</i></b> ⏎ 당신은 일상 형태로 전환할 수 있습니다. 하나를 선택합니다: ⏎ • 페니 파커를 소진 → 물려받은 짐을 게임에서 제거합니다. ⏎ • 당신이 조종하는 [[인터페이스]] 업그레이드 1장을 선택해 버립니다. 이 의무를 버립니다.
+    EN: <b><i>Give to the Peni Parker player.</i></b> ⏎ You may flip to alter-ego form. Choose: ⏎ • Exhaust Peni Parker → remove Inherited Burden from the game. ⏎ • Choose and discard 1 [[Interface]] upgrade you control. Discard this obligation.
+[31026] 거대 괴수 습격 / Giant Monster Attack | SideScheme | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 1 | counters None None
+    KO: 이 음모에 저지하기 위한 추가 비용으로 [energy] 자원 1개를 소비해야 합니다.
+    EN: As an additional cost to thwart this scheme, you must spend a [energy] resource.
+[31027] M.O.R.B.I.U.S. / M.O.R.B.I.U.S. | Minion | cost -1 | atk 2 thw 0 def 0 hp 6 rec 0 sch 2 | traits Creature. | res [] | qty 1 | counters None None
+    KO: <b>강제 반응</b>: 교전 중인 히어로가 자원을 생성한 뒤, 그 히어로에게 같은 양의 피해를 줍니다. ⏎ <i></i>
+    EN: <b>Forced Response</b>: After the engaged hero generates any number of resources, deal an equal amount of damage to that hero. ⏎ <i>(SP//dr's nemesis minion.)</i>
+[31028] 에너지 흡수 / Energy Drain | Treachery | cost -1 | atk 0 thw 0 def 0 hp 0 rec 0 sch 0 | traits  | res [] | qty 3 | counters None None
+    KO: <b>공개될 때 (일상)</b>: [energy] [energy] 자원을 소비하거나 당신의 아이덴티티를 소진하는 것 중 하나를 선택합니다. ⏎ <b>공개될 때 (히어로)</b>: [energy] [energy] 자원을 소비하거나 피해 3점을 받는 것 중 하나를 선택합니다.
+    EN: <b>When Revealed (Alter-Ego)</b>: Choose to either spend [energy][energy] resources or exhaust your identity. ⏎ <b>When Revealed (Hero)</b>: Choose to either spend [energy][energy] or take 3 damage.

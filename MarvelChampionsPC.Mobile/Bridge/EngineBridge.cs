@@ -1,0 +1,1667 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Text.Json.Nodes;
+using System.Threading;
+using MarvelChampionsPC.Engine;
+
+namespace MarvelChampionsPC.Mobile.Bridge
+{
+    /// <summary>
+    /// C# 엔진(<see cref="Game"/>)과 화면(WKWebVew 의 JS) 사이의 다리.
+    ///
+    /// 구조
+    ///  · 게임 하나 = <see cref="Session"/> 하나. 세션마다 자기 작업 스레드에서만 게임을 만진다.
+    ///  · 화면(JS)에서 온 명령은 <c>SendCommand</c> 로 들어와 그 세션의 큐에 쌓이고,
+    ///    세션 스레드가 하나씩 실행한다(엔진이 스레드에 안전하지 않기 때문).
+    ///  · 엔진이 <see cref="IUi.Choose"/>·<see cref="IUi.Pay"/> 로 물으면 세션 스레드는 답이 올 때까지
+    ///    기다린다. 답은 화면(메인 스레드)에서 <c>SubmitAnswer</c>·<c>SubmitPayment</c> 로 들어와
+    ///    기다리던 스레드를 깨운다. 그래서 UI 가 멈추지 않고 엔진은 '동기 호출' 그대로 쓸 수 있다.
+    ///  · 엔진이 그리는 모든 것(Refresh/Animate/Notify/…)은 JSON 메시지가 되어 화면으로 간다.
+    ///
+    /// 이 클래스는 iOS 타입을 하나도 쓰지 않는다 — 리눅스에서도 엔진 DLL 만 참조해 그대로 컴파일·실행해
+    /// 볼 수 있고(tools/mobile_bridge), 그래서 브릿지의 엔진 호출이 실제 시그니처와 맞는지 여기서 검증한다.
+    /// </summary>
+    public sealed class EngineBridge
+    {
+        private readonly IWebPresenter _web;
+        private readonly object _gate = new object();
+        private Session _session;
+        private int _catalogSent;
+
+        // ── 메뉴·덱 빌딩(게임 밖 화면) — 진행도와 편집 중인 덱을 여기서 들고 있다.
+        private Progress _progress;
+        private readonly object _menuLock = new object();
+        private DeckDefinition _deck;
+        private string _deckSavedPath = "";
+        private bool _unlockAll;
+
+        public EngineBridge(IWebPresenter web)
+        {
+            if (web == null) throw new ArgumentNullException("web");
+            _web = web;
+        }
+
+        /// <summary>엔진이 읽은 카드 수(데이터가 실제로 번들에 실렸는지 확인용).</summary>
+        public int CardCount
+        {
+            get
+            {
+                try { return CardDatabase.All.Count; }
+                catch { return -1; }
+            }
+        }
+
+        public bool Running
+        {
+            get { Session s = _session; return s != null && !s.Dead; }
+        }
+
+        /// <summary>지금 엔진이 화면의 답을 기다리고 있는가(선택 창·결제 창).</summary>
+        public bool WaitingForAnswer
+        {
+            get
+            {
+                Session s = _session;
+                if (s == null) return false;
+                return !string.IsNullOrEmpty(s.PendingKind);
+            }
+        }
+
+        /// <summary>세션 큐에 남은 명령 수(검증 하네스가 '쉬는 중'을 판단할 때 쓴다).</summary>
+        public int QueueCount
+        {
+            get
+            {
+                Session s = _session;
+                if (s == null) return 0;
+                try { return s.Queue.Count + Volatile.Read(ref s.Busy); } catch { return 0; }
+            }
+        }
+
+        // ─────────────────────────────────────────── 화면 → 엔진
+
+        /// <summary>화면(JS)이 보낸 명령 한 건. 어느 스레드에서 불러도 된다.</summary>
+        public void SendCommand(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return;
+            JsonObject o;
+            try { o = JsonNode.Parse(json) as JsonObject; }
+            catch { return; }
+            if (o == null) return;
+            string cmd = Str(o, "cmd");
+
+            // 시작 화면 명령은 세션이 없어도 된다.
+            if (cmd == "hello") { Hello(); return; }
+            if (cmd == "start") { StartGame(o); return; }
+            if (cmd == "restart") { StartGame(LastSetup ?? new JsonObject()); return; }
+
+            // 메뉴·덱 빌딩 — PC판 Ui/Menu.cs · Ui/DeckBuilder.cs 가 하는 일을 JSON 으로 옮긴 것.
+            if (cmd == "menu") { PostMenu(Str(o, "hero")); return; }
+            if (cmd == "scenarios") { PostScenarios(Str(o, "hero")); return; }
+            if (cmd == "campaign") { PostCampaign(Str(o, "hero"), Str(o, "scenario")); return; }
+            if (cmd == "deckList") { PostDecks(); return; }
+            if (cmd == "deckNew") { DeckNew(Str(o, "hero")); return; }
+            if (cmd == "deckOpen") { DeckOpen(Str(o, "path")); return; }
+            if (cmd == "deckSetHero") { DeckSetHero(Str(o, "hero")); return; }
+            if (cmd == "deckSetAspect") { DeckSetAspect(Str(o, "aspect")); return; }
+            if (cmd == "deckName") { DeckRename(Str(o, "name")); return; }
+            if (cmd == "deckAdd") { DeckAdd(Str(o, "code"), o); return; }
+            if (cmd == "deckRemove") { DeckRemove(Str(o, "code"), o); return; }
+            if (cmd == "deckSave") { DeckSave(); return; }
+            if (cmd == "deckDelete") { DeckDelete(Str(o, "path")); return; }
+            if (cmd == "deckImport") { DeckImportStart(Str(o, "input")); return; }
+            if (cmd == "deck") { PostDeck(o); return; }
+            if (cmd == "campaignBuy") { CampaignBuy(Str(o, "hero"), Str(o, "code"), Int(o, "player")); return; }
+            if (cmd == "campaignRole") { CampaignRole(Str(o, "hero"), Int(o, "player"), Str(o, "role")); return; }
+            if (cmd == "chooseHero") { ChooseHeroReward(Str(o, "pack"), Str(o, "hero")); return; }
+            if (cmd == "unlockAll") { UnlockAll(); return; }
+            if (cmd == "resetProgress") { ResetProgress(); return; }
+            if (cmd == "quit") { QuitToMenu(); return; }
+
+            Session s = _session;
+            if (s == null) return;
+
+            if (cmd == "answer") { SubmitAnswer(Int(o, "id"), Int(o, "index")); return; }
+            if (cmd == "answerMulti")
+            {
+                List<int> idx = new List<int>();
+                JsonArray a = o["indexes"] as JsonArray;
+                if (a != null) foreach (JsonNode n in a) { try { idx.Add((int)n); } catch { } }
+                SubmitAnswerMulti(Int(o, "id"), idx);
+                return;
+            }
+            if (cmd == "cancel") { SubmitAnswer(Int(o, "id"), -1); return; }
+            if (cmd == "pay") { SubmitPayment(Int(o, "id"), IntArray(o, "indexes")); return; }
+            if (cmd == "payAuto") { SubmitPaymentAuto(Int(o, "id")); return; }
+
+            // 나머지는 게임 스레드에서 실행한다(엔진은 스레드 안전하지 않다).
+            string uid = Str(o, "uid");
+            Enqueue(s, () =>
+            {
+                Game g = s.Game;
+                if (g == null) return;
+                switch (cmd)
+                {
+                    case "mulligan":
+                        if (o["picks"] is JsonArray picks) MulliganPerPlayer(g, s, picks);
+                        else Mulligan(g, s, IntArray(o, "indexes"), StrArray(o, "uids"));
+                        break;
+                    case "play": { Card c = FindCard(g, uid); if (c != null) g.PlayCard(c); break; }
+                    case "activate": { Card c = FindCard(g, uid); if (c != null) g.ActivateCard(c); break; }
+                    case "allyAttack": { Card c = FindCard(g, uid); if (c != null) g.AllyAttack(c); break; }
+                    case "allyThwart": { Card c = FindCard(g, uid); if (c != null) g.AllyThwart(c); break; }
+                    case "attack": g.HeroBasicAttack(); break;
+                    case "attackTarget": { Card c = FindCard(g, uid); if (c != null) g.HeroAttackTarget(c); break; }
+                    case "thwart": g.HeroBasicThwart(); break;
+                    case "thwartTarget": { Card c = FindCard(g, uid); if (c != null) g.HeroThwartTarget(c); break; }
+                    case "recover": g.Recover(); break;
+                    case "flip": g.FlipForm(); break;
+                    case "heroAbility": g.HeroSpecial(); break;
+                    case "alterAbility": g.AlterEgoSpecial(); break;
+                    case "endTurn": g.EndPlayerPhase(); break;
+                    case "pick": PickByUid(s, Int(o, "id"), uid); break;
+                    case "log": break;
+                    default: break;
+                }
+            });
+        }
+
+        private void Enqueue(Session s, Action a)
+        {
+            if (s == null || s.Dead) return;
+            try { s.Queue.Add(a); } catch (InvalidOperationException) { }
+        }
+
+        // ─────────────────────────────────────────── 시작
+
+        private JsonObject LastSetup;
+
+        private sealed class Session
+        {
+            public Game Game;
+            public readonly BlockingCollection<Action> Queue = new BlockingCollection<Action>();
+            public Thread Worker;
+            public volatile bool Dead;
+            public bool MulliganOpen;
+
+            public int Seq;
+            public int PendingId = -1;
+            public string PendingKind = "";       // "choice" / "pay"
+            public ChoicePrompt Prompt;
+            public PaymentRequest Pay;
+            public int ChoiceResult = -1;
+            public readonly List<int> Multi = new List<int>();
+            public PaymentResult PayResult;
+            public readonly ManualResetEventSlim Answer = new ManualResetEventSlim(false);
+            public readonly object AnswerLock = new object();
+            public int Busy;   // 지금 실행 중인 명령 수(0 = 쉬는 중)
+
+            public string LastSnapshot = "";
+        }
+
+        /// <summary>진행도(progress.json) — 처음 쓸 때 한 번 불러온다.</summary>
+        public Progress Progress
+        {
+            get
+            {
+                lock (_menuLock)
+                {
+                    if (_progress == null) _progress = MobileStore.LoadProgress();
+                    return _progress;
+                }
+            }
+        }
+
+        public void Hello()
+        {
+            JsonObject o = new JsonObject();
+            o["t"] = "ready";
+            o["engine"] = 1;
+            o["cardCount"] = CardCount;
+            _web.Post(o.ToJsonString());
+            TrySendCatalog();
+        }
+
+        private void TrySendCatalog()
+        {
+            if (Interlocked.Exchange(ref _catalogSent, 1) == 1) return;
+            try { _web.Post(BoardSnapshot.Catalog().ToJsonString()); }
+            catch (Exception ex) { PostError("카드 목록을 읽지 못했습니다: " + ex.Message); }
+        }
+
+        /// <summary>새 게임을 시작한다(진행 중인 판은 버린다).</summary>
+        public void StartGame(JsonObject req)
+        {
+            LastSetup = req;
+            // PC판의 시작 검사(잠긴 영웅·시나리오·캠페인 규칙·덱 검증)를 그대로 한다.
+            string problem = ValidateSetup(req);
+            if (!string.IsNullOrEmpty(problem))
+            {
+                JsonObject f = new JsonObject();
+                f["t"] = "startFail";
+                f["message"] = problem;
+                _web.Post(f.ToJsonString());
+                return;
+            }
+            KillSession();
+
+            GameSetup setup = BuildSetup(req);
+            Session s = new Session();
+            _session = s;
+            Thread t = new Thread(() => RunSession(s, setup));
+            t.IsBackground = true;
+            t.Name = "MarvelChampions.Engine";
+            s.Worker = t;
+            t.Start();
+        }
+
+        /// <summary>화면이 고른 설정 → 엔진 GameSetup. 저장된 덱(내 덱)이 있으면 그 카드 목록을 쓴다.</summary>
+        private GameSetup BuildSetup(JsonObject req)
+        {
+            GameSetup setup = new GameSetup();
+            setup.ScenarioKey = Str(req, "scenario");
+            if (string.IsNullOrEmpty(setup.ScenarioKey)) setup.ScenarioKey = "rhino";
+            setup.HeroKey = Str(req, "hero");
+            if (string.IsNullOrEmpty(setup.HeroKey)) setup.HeroKey = "spider-man";
+            setup.Difficulty = Str(req, "difficulty") == "expert" ? Difficulty.Expert : Difficulty.Normal;
+            setup.ModuleKey = Str(req, "module");
+
+            // v3 — 다중 모듈러(더 후드 7/9종 · 모조매니아 장르 모듈러 등). 화면이 여러 개를 보내면 그대로 셋업에 넣는다.
+            List<string> modules = StrArray(req, "modules");
+            ScenarioInfo scen = null;
+            try { scen = CardDatabase.Scenario(setup.ScenarioKey); } catch { }
+            if (modules != null && modules.Count > 0)
+            {
+                if (scen != null && scen.Pack == "hood") setup.HoodModules = new List<string>(modules);
+                else setup.MultiModules = new List<string>(modules);
+                if (string.IsNullOrEmpty(setup.ModuleKey) || !modules.Contains(setup.ModuleKey)) setup.ModuleKey = modules[0];
+            }
+            if (string.IsNullOrEmpty(setup.ModuleKey))
+            {
+                ScenarioInfo si = CardDatabase.Scenario(setup.ScenarioKey);
+                if (si != null) setup.ModuleKey = si.Recommend;
+            }
+            int players = Int(req, "players");
+            if (players >= 2)
+            {
+                setup.PlayerCount = 2;
+                setup.HeroKey2 = Str(req, "hero2");
+                if (string.IsNullOrEmpty(setup.HeroKey2)) setup.HeroKey2 = FirstOtherHero(setup.HeroKey);
+            }
+
+            // 내 덱(저장한 덱) — 없으면 추천 기본 덱.
+            List<string> deckPaths = StrArray(req, "decks");
+            for (int i = 0; i < 2; i++)
+            {
+                string path = deckPaths != null && deckPaths.Count > i ? deckPaths[i] : "";
+                if (string.IsNullOrEmpty(path)) continue;
+                SavedDeck sd = FindDeck(path);
+                if (sd == null || sd.Deck == null) continue;
+                if (i == 0)
+                {
+                    setup.HeroKey = sd.Deck.HeroKey;
+                    setup.CustomDeck = sd.Deck.Expand();
+                    setup.CustomDeckName = sd.Name;
+                }
+                else
+                {
+                    setup.HeroKey2 = sd.Deck.HeroKey;
+                    setup.CustomDeck2 = sd.Deck.Expand();
+                    setup.CustomDeck2Name = sd.Name;
+                }
+            }
+            return setup;
+        }
+
+        private string FirstOtherHero(string except)
+        {
+            Progress p = Progress;
+            foreach (HeroDeckInfo h in CardDatabase.HeroDecks)
+                if (h.Key != except && p.IsHeroUnlocked(h.Key)) return h.Key;
+            return except;
+        }
+
+        /// <summary>저장된 덱 찾기(경로 기준).</summary>
+        private static SavedDeck FindDeck(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            foreach (SavedDeck sd in MobileStore.Decks())
+                if (sd != null && string.Equals(sd.Path, path, StringComparison.Ordinal)) return sd;
+            return null;
+        }
+
+        /// <summary>
+        /// PC판이 [게임 시작]·[다음 →] 에서 확인하는 것을 그대로 확인한다:
+        /// 잠긴 영웅·시나리오·모듈러, 둘이 같은 영웅인 듀오, 캠페인 규칙(클리어한 캠페인·1인/듀오 충돌),
+        /// 그리고 고른 내 덱이 지금 플레이 가능한 덱인가.
+        /// </summary>
+        private string ValidateSetup(JsonObject req)
+        {
+            Progress p = Progress;
+            ScenarioInfo sc = null;
+            try { sc = CardDatabase.Scenario(Str(req, "scenario")); } catch { }
+            if (sc == null) return "시나리오를 고를 수 없습니다.";
+
+            string hero = Str(req, "hero");
+            HeroDeckInfo hd = MenuState.SafeHero(hero);
+            if (hd == null || hd.Key != hero) return "영웅을 골라 주세요.";
+            if (!p.IsHeroUnlocked(hero)) return "아직 열리지 않은 영웅입니다.";
+
+            int players = Int(req, "players");
+            bool duo = players >= 2;
+            string hero2 = Str(req, "hero2");
+            if (duo)
+            {
+                HeroDeckInfo hd2 = MenuState.SafeHero(hero2);
+                if (hd2 == null || hd2.Key != hero2) return "두 번째 플레이어의 영웅을 골라 주세요.";
+                if (hero2 == hero && string.IsNullOrEmpty(DeckPathOf(req, 1))) return "두 플레이어는 서로 다른 영웅을 골라 주세요.";
+                if (!p.IsHeroUnlocked(hero2)) return "아직 열리지 않은 영웅(2P)입니다.";
+            }
+
+            bool open;
+            if (sc.IsCampaign)
+            {
+                open = false;
+                try { open = p.IsCampaignScenarioOpen(hero, sc); } catch { }
+                if (!open) return "이 시나리오는 아직 열리지 않았습니다.\n" + MenuState.LockReason(p, hero, sc);
+                try { if (p.IsCampaignCompleted(hero, sc.CampaignKey)) return "이미 클리어한 캠페인입니다."; } catch { }
+                bool conflict = false;
+                try { conflict = p.CampaignModeConflict(hero, sc, duo); } catch { }
+                if (!conflict && duo && !string.IsNullOrEmpty(hero2))
+                {
+                    try { conflict = p.CampaignModeConflict(hero2, sc, true); } catch { }
+                }
+                if (conflict)
+                    return duo
+                        ? "이 영웅은 1인 캠페인을 진행 중입니다. 듀오 모드로는 이어서 할 수 없습니다."
+                        : "이 영웅은 듀오 캠페인을 진행 중입니다. 1인 모드로는 이어서 할 수 없습니다.";
+            }
+            else
+            {
+                open = false;
+                try { open = p.IsScenarioUnlocked(sc.Key); } catch { }
+                if (!open) return "아직 열리지 않은 시나리오입니다.\n" + SafeRequirement(p, sc.Key);
+            }
+
+            // 내 덱 검증
+            for (int i = 0; i < (duo ? 2 : 1); i++)
+            {
+                string path = DeckPathOf(req, i);
+                if (string.IsNullOrEmpty(path)) continue;
+                SavedDeck sd = FindDeck(path);
+                if (sd == null || sd.Deck == null) return "고른 덱을 읽을 수 없습니다.";
+                DeckCheck chk = null;
+                try { chk = DeckRules.Check(sd.Deck, p); } catch { }
+                if (chk == null || !chk.Valid)
+                    return (duo ? (i + 1) + "P " : "") + "'" + sd.Name + "'은(는) 지금 플레이할 수 없는 덱입니다.\n" +
+                           (chk != null ? chk.Summary : "");
+                string deckHero = sd.Deck.HeroKey;
+                string expect = i == 0 ? hero : hero2;
+                if (!string.IsNullOrEmpty(deckHero) && deckHero != expect)
+                    return "덱의 영웅과 고른 영웅이 다릅니다.";
+            }
+            return null;
+        }
+
+        private static string DeckPathOf(JsonObject req, int index)
+        {
+            List<string> list = StrArray(req, "decks");
+            return list != null && list.Count > index ? list[index] : "";
+        }
+
+        private static string SafeRequirement(Progress p, string scenarioKey)
+        {
+            try { return p.UnlockRequirementText(scenarioKey); } catch { return ""; }
+        }
+
+        // ─────────────────────────────────────────── 메뉴·덱(게임 밖 화면)
+
+        private void Post(JsonObject o)
+        {
+            if (o != null) _web.Post(o.ToJsonString());
+        }
+
+        private void SaveProgressNow()
+        {
+            try { MobileStore.SaveProgress(_progress); } catch { }
+        }
+
+        /// <summary>메인 메뉴·새 게임 화면 상태를 보낸다.</summary>
+        public void PostMenu(string heroKey)
+        {
+            lock (_menuLock)
+            {
+                Progress p = Progress;
+                JsonObject o;
+                try { o = MenuState.Menu(p, heroKey); }
+                catch (Exception ex)
+                {
+                    PostError("메뉴를 만들지 못했습니다: " + ex.Message);
+                    return;
+                }
+                o["unlockAll"] = _unlockAll;
+                Post(o);
+            }
+        }
+
+        /// <summary>영웅을 바꿨을 때 — 그 영웅 기준 시나리오 잠금 상태만 다시 보낸다.</summary>
+        private void PostScenarios(string heroKey)
+        {
+            lock (_menuLock)
+            {
+                JsonObject o = new JsonObject();
+                o["t"] = "scenarios";
+                try
+                {
+                    string hero = string.IsNullOrEmpty(heroKey) ? MenuState.FirstUnlockedHero(Progress) : heroKey;
+                    HeroDeckInfo hd = MenuState.SafeHero(hero);
+                    o["hero"] = hd != null ? hd.Key : hero;
+                    o["scenarios"] = MenuState.ScenariosFor(Progress, hero);
+                }
+                catch (Exception ex) { PostError("시나리오 목록을 만들지 못했습니다: " + ex.Message); return; }
+                Post(o);
+            }
+        }
+
+        private void PostCampaign(string heroKey, string scenarioKey)
+        {
+            lock (_menuLock)
+            {
+                try
+                {
+                    string hero2 = "";
+                    try
+                    {
+                        if (LastSetup != null && Int(LastSetup, "players") >= 2) hero2 = Str(LastSetup, "hero2");
+                    }
+                    catch { }
+                    Post(MenuState.Campaign(heroKey, scenarioKey, Progress, hero2));
+                }
+                catch (Exception ex) { PostError("캠페인 정보를 읽지 못했습니다: " + ex.Message); }
+            }
+        }
+
+        private void PostDecks()
+        {
+            lock (_menuLock)
+            {
+                JsonObject o = new JsonObject();
+                o["t"] = "decks";
+                try { o["items"] = MenuState.Decks(Progress); } catch { o["items"] = new JsonArray(); }
+                Post(o);
+            }
+        }
+
+        private void DeckNew(string heroKey)
+        {
+            lock (_menuLock)
+            {
+                _deck = new DeckDefinition { Name = "새 덱", HeroKey = heroKey ?? "" };
+                _deckSavedPath = "";
+                if (!string.IsNullOrEmpty(heroKey))
+                {
+                    HeroDeckInfo hd = MenuState.SafeHero(heroKey);
+                    if (hd != null && hd.Key == heroKey)
+                    {
+                        Faction f = DeckDefinition.AspectFromKey(AspectKeyFromKo(hd.Faction));
+                        _deck.AspectKey = "";
+                        PostDeckInternal(new MenuState.DeckFilter { Aspect = AspectKeyOf(f == Faction.Basic ? Faction.Justice : f) });
+                        return;
+                    }
+                }
+                PostDeckInternal(new MenuState.DeckFilter());
+            }
+        }
+
+        private static string AspectKeyFromKo(string ko)
+        {
+            switch ((ko ?? "").Trim())
+            {
+                case "정의": return "justice";
+                case "지휘": return "leadership";
+                case "공격": return "aggression";
+                case "보호": return "protection";
+                case "Pool": case "pool": return "pool";
+                default: return "";
+            }
+        }
+
+        private static string AspectKeyOf(Faction f) { return DeckDefinition.AspectKeyOf(f); }
+
+        private void DeckOpen(string path)
+        {
+            lock (_menuLock)
+            {
+                SavedDeck sd = FindDeck(path);
+                if (sd == null || sd.Deck == null) { PostError("덱을 읽을 수 없습니다."); return; }
+                _deck = sd.Deck;
+                _deckSavedPath = sd.Path;
+                Faction fac = Faction.Basic;
+                try { fac = sd.Deck.Aspect; } catch { }
+                PostDeckInternal(new MenuState.DeckFilter
+                {
+                    Aspect = AspectKeyOf(fac == Faction.Basic ? Faction.Justice : fac)
+                });
+            }
+        }
+
+        private void DeckSetHero(string heroKey)
+        {
+            lock (_menuLock)
+            {
+                EnsureDeck();
+                HeroDeckInfo hd = MenuState.SafeHero(heroKey);
+                if (hd == null || hd.Key != heroKey) { PostDeckInternal(null); return; }
+                _deck.HeroKey = heroKey;
+                if (_deck.Cards.Count == 0)
+                {
+                    _deck.AspectKey = "";
+                    Faction f = DeckDefinition.AspectFromKey(AspectKeyFromKo(hd.Faction));
+                    PostDeckInternal(new MenuState.DeckFilter { Aspect = AspectKeyOf(f == Faction.Basic ? Faction.Justice : f) });
+                    return;
+                }
+                PostDeckInternal(null);
+            }
+        }
+
+        private void DeckSetAspect(string aspectKey)
+        {
+            lock (_menuLock)
+            {
+                EnsureDeck();
+                Faction target = DeckDefinition.AspectFromKey(aspectKey);
+                if (target == Faction.Basic) { PostDeckInternal(new MenuState.DeckFilter { Aspect = "basic" }); return; }
+                var filter = new MenuState.DeckFilter { Aspect = AspectKeyOf(target) };
+                // PC판 — 성향을 바꾸면 기존 성향 카드는 덱에서 빠진다(공용 카드는 남는다).
+                List<string> sig = new List<string>();
+                try { foreach (DeckEntry e in DeckRules.Signature(_deck.HeroKey)) sig.Add(e.Code); } catch { }
+                List<DeckEntry> others = DeckRules.CardsOfOtherAspects(_deck, target);
+                foreach (DeckEntry e in new List<DeckEntry>(others))
+                {
+                    if (sig.Contains(e.Code)) continue;
+                    _deck.Set(e.Code, 0);
+                }
+                _deck.AspectKey = AspectKeyOf(target);
+                PostDeckInternal(filter);
+            }
+        }
+
+        private void DeckRename(string name)
+        {
+            lock (_menuLock)
+            {
+                EnsureDeck();
+                _deck.Name = string.IsNullOrWhiteSpace(name) ? "새 덱" : name.Trim();
+                PostDeckInternal(null);
+            }
+        }
+
+        private void DeckAdd(string code, JsonObject req)
+        {
+            lock (_menuLock)
+            {
+                EnsureDeck();
+                if (string.IsNullOrEmpty(_deck.HeroKey)) { PostDeckInternal(FilterOf(req)); return; }
+                code = CardDatabase.Canonical(code);
+                CardDef d = null;
+                try { d = CardDatabase.Get(code); } catch { }
+                if (d == null) { PostDeckInternal(FilterOf(req)); return; }
+                string block = null;
+                try { block = DeckRules.AddBlockReason(_deck, code); } catch { }
+                if (!string.IsNullOrEmpty(block))
+                {
+                    JsonObject o = new JsonObject();
+                    o["t"] = "deckBlock";
+                    o["message"] = block;
+                    o["code"] = code;
+                    o["faction"] = d.FactionName;
+                    o["factionKey"] = AspectKeyOf(d.Faction);
+                    o["canSwitch"] = block.Contains("성향을 바꿔야");
+                    Post(o);
+                    PostDeckInternal(FilterOf(req));
+                    return;
+                }
+                int limit = 99;
+                try { limit = DeckRules.LimitOf(d); } catch { }
+                int have = _deck.CountOf(code);
+                if (have >= limit) { PostDeckInternal(FilterOf(req)); return; }
+                _deck.Set(code, have + 1);
+                PostDeckInternal(FilterOf(req));
+            }
+        }
+
+        private void DeckRemove(string code, JsonObject req)
+        {
+            lock (_menuLock)
+            {
+                EnsureDeck();
+                code = CardDatabase.Canonical(code);
+                int have = _deck.CountOf(code);
+                if (have <= 0) { PostDeckInternal(FilterOf(req)); return; }
+                _deck.Set(code, have - 1);
+                PostDeckInternal(FilterOf(req));
+            }
+        }
+
+        private void DeckSave()
+        {
+            lock (_menuLock)
+            {
+                EnsureDeck();
+                HeroDeckInfo hd = MenuState.SafeHero(_deck.HeroKey);
+                if (hd == null || hd.Key != _deck.HeroKey)
+                {
+                    PostError("덱을 저장하려면 먼저 영웅을 골라 주세요.");
+                    return;
+                }
+                if (string.IsNullOrWhiteSpace(_deck.Name)) _deck.Name = "새 덱";
+                try
+                {
+                    _deckSavedPath = DeckStore.Save(_deck, MobileStore.DeckDir);
+                }
+                catch (Exception ex)
+                {
+                    PostError("덱을 저장하지 못했습니다: " + ex.Message);
+                    return;
+                }
+                JsonObject o = new JsonObject();
+                o["t"] = "deckSaved";
+                o["path"] = _deckSavedPath;
+                o["items"] = MenuState.Decks(Progress);
+                Post(o);
+                PostDeckInternal(null);
+            }
+        }
+
+        private void DeckDelete(string path)
+        {
+            lock (_menuLock)
+            {
+                try { if (!string.IsNullOrEmpty(path) && FileExists(path)) DeckStore.Delete(path); }
+                catch { }
+                if (string.Equals(path, _deckSavedPath, StringComparison.Ordinal)) _deckSavedPath = "";
+                PostDecks();
+            }
+        }
+
+        private static bool FileExists(string path)
+        {
+            try { return System.IO.File.Exists(path); } catch { return false; }
+        }
+
+        /// <summary>
+        /// MarvelCDB 덱 가져오기 — 주소/ID 면 API 에서 내려받고(백그라운드), 덱 텍스트면 바로 파싱한다.
+        /// 결과는 deck(편집 화면) + deckImport(안내문) 두 메시지로 돌려준다.
+        /// </summary>
+        private void DeckImportStart(string input)
+        {
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                PostImport(false, "덱 주소나 덱 텍스트를 넣어 주세요.", 0);
+                return;
+            }
+            string text = input.Trim();
+            bool url = DeckImport.LooksLikeUrl(text);
+            Thread t = new Thread(() =>
+            {
+                DeckImportResult result;
+                try
+                {
+                    Progress p = Progress;
+                    result = url ? DeckImport.FromUrl(text, p) : DeckImport.FromText(text, p);
+                }
+                catch (Exception ex)
+                {
+                    PostImport(false, "가져오지 못했습니다: " + ex.Message, 0);
+                    return;
+                }
+                if (result == null || !result.Ok || result.Deck == null)
+                {
+                    PostImport(false, result != null ? result.Message : "덱을 읽지 못했습니다.", 0);
+                    return;
+                }
+                lock (_menuLock)
+                {
+                    _deck = result.Deck;
+                    _deckSavedPath = "";
+                    PostImport(true, result.Message, result.Deck.Total);
+                    PostDeckInternal(null);
+                }
+            });
+            t.IsBackground = true;
+            t.Name = "MarvelCDB.Import";
+            t.Start();
+        }
+
+        private void PostImport(bool ok, string message, int total)
+        {
+            JsonObject o = new JsonObject();
+            o["t"] = "deckImport";
+            o["ok"] = ok;
+            o["message"] = message ?? "";
+            o["total"] = total;
+            Post(o);
+        }
+
+        /// <summary>가면의 캠페인 마켓 — 유닛을 써서 마켓 카드를 산다(PC판 GMW 마켓 창과 같은 엔진 호출).</summary>
+        private void CampaignBuy(string heroKey, string code, int player)
+        {
+            lock (_menuLock)
+            {
+                Progress p = Progress;
+                string hk = string.IsNullOrEmpty(heroKey) ? MenuState.FirstUnlockedHero(p) : heroKey;
+                string playerKey = null;
+                if (player >= 1)
+                {
+                    string h2 = LastSetup != null ? Str(LastSetup, "hero2") : "";
+                    playerKey = string.IsNullOrEmpty(h2) ? null : (h2 == hk ? h2 + "#2" : h2);
+                }
+                bool ok = false;
+                try { ok = p.GmwBuyMarket(hk, code, playerKey); } catch (Exception ex) { PostError("마켓에서 사지 못했습니다: " + ex.Message); }
+                if (ok) SaveProgressNow();
+                PostCampaign(hk, Str(LastSetup ?? new JsonObject(), "scenario"));
+            }
+        }
+
+        /// <summary>뮤턴트 제네시스 캠페인 — 플레이어 역할(브롤러·커맨더·디펜더·피스키퍼) 선택.</summary>
+        private void CampaignRole(string heroKey, int player, string role)
+        {
+            lock (_menuLock)
+            {
+                Progress p = Progress;
+                string hk = string.IsNullOrEmpty(heroKey) ? MenuState.FirstUnlockedHero(p) : heroKey;
+                try
+                {
+                    W6Campaign w6 = p.FindW6(hk);
+                    if (w6 != null && !string.IsNullOrEmpty(role))
+                    {
+                        w6.Roles[player] = role;
+                        SaveProgressNow();
+                    }
+                }
+                catch (Exception ex) { PostError("역할을 저장하지 못했습니다: " + ex.Message); }
+                PostCampaign(hk, Str(LastSetup ?? new JsonObject(), "scenario"));
+            }
+        }
+
+        private void EnsureDeck()
+        {
+            if (_deck == null) _deck = new DeckDefinition { Name = "새 덱", HeroKey = "" };
+        }
+
+        private void PostDeck(JsonObject req) { lock (_menuLock) PostDeckInternal(FilterOf(req)); }
+
+        private static MenuState.DeckFilter FilterOf(JsonObject req)
+        {
+            var f = new MenuState.DeckFilter();
+            if (req == null) return f;
+            f.Aspect = NonEmpty(Str(req, "aspect"), f.Aspect);
+            f.Type = NonEmpty(Str(req, "type"), f.Type);
+            f.Cost = NonEmpty(Str(req, "cost"), f.Cost);
+            f.Res = NonEmpty(Str(req, "res"), f.Res);
+            f.Wave = NonEmpty(Str(req, "wave"), f.Wave);
+            f.View = NonEmpty(Str(req, "view"), f.View);
+            JsonNode q = req["q"];
+            if (q != null) { try { f.Query = q.GetValue<string>() ?? ""; } catch { } }
+            return f;
+        }
+
+        private static string NonEmpty(string v, string fallback)
+        {
+            return string.IsNullOrEmpty(v) ? fallback : v;
+        }
+
+        private void PostDeckInternal(MenuState.DeckFilter filter)
+        {
+            if (filter == null)
+            {
+                // 지금 덱에 맞는 성향 탭을 유지한다.
+                Faction fac = Faction.Basic;
+                try { if (_deck != null) fac = _deck.Aspect; } catch { }
+                filter = new MenuState.DeckFilter
+                {
+                    Aspect = AspectKeyOf(fac == Faction.Basic ? Faction.Justice : fac)
+                };
+            }
+            EnsureDeck();
+            try { Post(MenuState.DeckState(_deck, _deckSavedPath, Progress, filter)); }
+            catch (Exception ex) { PostError("덱 화면을 만들지 못했습니다: " + ex.Message); }
+        }
+
+        /// <summary>영웅 해금 택1 보상 선택(PC판 '영웅 해금!' 팝업).</summary>
+        private void ChooseHeroReward(string pack, string heroKey)
+        {
+            lock (_menuLock)
+            {
+                bool ok = false;
+                try { ok = Progress.ChooseHero(pack, heroKey); } catch { }
+                if (ok) SaveProgressNow();
+                JsonObject o = new JsonObject();
+                o["t"] = "heroChoice";
+                o["ok"] = ok;
+                Post(o);
+                PostMenu(heroKey);
+            }
+        }
+
+        /// <summary>
+        /// 연습용 전체 해금 — 모바일 설정에서만 쓴다(PC판에는 없는 버튼).
+        /// 모든 영웅·시나리오를 열고, 택1 보상 횟수를 채워 다시 잠기지 않게 한다.
+        /// </summary>
+        private void UnlockAll()
+        {
+            lock (_menuLock)
+            {
+                Progress p = Progress;
+                try
+                {
+                    ProgressData d = p.Data;
+                    foreach (HeroDeckInfo h in CardDatabase.HeroDecks)
+                        if (!d.UnlockedHeroes.Contains(h.Key)) d.UnlockedHeroes.Add(h.Key);
+                    foreach (ScenarioInfo s in CardDatabase.Scenarios)
+                        if (!d.UnlockedScenarios.Contains(s.Key)) d.UnlockedScenarios.Add(s.Key);
+                    d.HeroChoices.Clear();   // 남은 택1 팝업은 띄우지 않는다
+                    d.Wave1ChoiceGrants = 99;
+                    d.Wave1bChoiceGrants = 99;
+                    d.Wave2ChoiceGrants = 99;
+                    d.Wave3ChoiceGrants = 99;
+                    d.Wave4ChoiceGrants = 99;
+                    d.Wave5ChoiceGrants = 99;
+                    d.Wave6ChoiceGrants = 99;
+                    d.Wave7ChoiceGrants = 99;
+                    d.Wave8ChoiceGrants = 99;
+                    d.Wave9ChoiceGrants = 99;
+                    d.Wave10ChoiceGrants = 99;
+                    d.Wave11ChoiceGrants = 99;
+                    d.PendingAutoPick = false;
+                    _unlockAll = true;
+                    SaveProgressNow();
+                }
+                catch (Exception ex) { PostError("해금하지 못했습니다: " + ex.Message); }
+                PostMenu("");
+            }
+        }
+
+        /// <summary>진행도 초기화 — 코어만 열린 최초 상태로 되돌린다(PC판 progress.json 삭제와 같다).</summary>
+        private void ResetProgress()
+        {
+            lock (_menuLock)
+            {
+                MobileStore.DeleteProgress();
+                _progress = Progress.CreateNew();
+                _progress.AutoSave = false;
+                _unlockAll = false;
+                SaveProgressNow();
+                PostMenu("");
+            }
+        }
+
+        /// <summary>인게임 메뉴 → 메인 메뉴. 진행 중인 판은 버린다(PC판 ShowMainMenu 와 같다).</summary>
+        private void QuitToMenu()
+        {
+            KillSession();
+            SaveProgressNow();
+            JsonObject o = new JsonObject();
+            o["t"] = "quit";
+            _web.Post(o.ToJsonString());
+            PostMenu("");
+        }
+
+        private void KillSession()
+        {
+            Session old = _session;
+            if (old == null) return;
+            // 진행 중이던 판: 답을 기다리는 엔진을 깨워 빠져나가게 하고, 세션을 죽인다.
+            old.Dead = true;
+            try { if (old.Game != null) old.Game.Abandoned = true; } catch { }
+            lock (old.AnswerLock) { old.Answer.Set(); }
+            try { old.Queue.CompleteAdding(); } catch { }
+            _session = null;
+        }
+
+        private void RunSession(Session s, GameSetup setup)
+        {
+            try
+            {
+                Game g = new Game(new SessionUi(this, s));
+                g.Progress = Progress;
+                s.Game = g;
+                g.NewGame(setup, true);              // 멀리건(15단계) 뒤에 셋업 능력(16단계)을 해결한다.
+                if (!s.Dead) g.SmApplyPendingSetupThreat();
+                s.MulliganOpen = !s.Dead && !g.GameEnded;
+                Refresh(s);
+            }
+            catch (Exception ex)
+            {
+                PostError("게임을 시작하지 못했습니다: " + ex.Message);
+                return;
+            }
+
+            try
+            {
+                foreach (Action a in s.Queue.GetConsumingEnumerable())
+                {
+                    if (s.Dead) break;
+                    Interlocked.Increment(ref s.Busy);
+                    try
+                    {
+                        a();
+                    }
+                    catch (GameAbandonedException)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        PostError("엔진 오류: " + ex.GetType().Name + " — " + ex.Message + "\n" + (ex.StackTrace ?? ""));
+                    }
+                    finally
+                    {
+                        Interlocked.Decrement(ref s.Busy);
+                    }
+                    if (!s.Dead) Refresh(s);
+                }
+            }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
+            s.Dead = true;
+        }
+
+        private void PostError(string message)
+        {
+            JsonObject o = new JsonObject();
+            o["t"] = "error";
+            o["message"] = message ?? "";
+            _web.Post(o.ToJsonString());
+        }
+
+        // ─────────────────────────────────────────── 답 전달(메인 스레드에서 불린다)
+
+        private void SubmitAnswer(int id, int index)
+        {
+            Session s = _session;
+            if (s == null) return;
+            lock (s.AnswerLock)
+            {
+                if (s.PendingKind != "choice" || s.PendingId != id) return;
+                s.ChoiceResult = index;
+                s.Answer.Set();
+            }
+        }
+
+        private void SubmitAnswerMulti(int id, List<int> indexes)
+        {
+            Session s = _session;
+            if (s == null) return;
+            lock (s.AnswerLock)
+            {
+                if (s.PendingKind != "choice" || s.PendingId != id) return;
+                s.Multi.Clear();
+                if (indexes != null) s.Multi.AddRange(indexes);
+                s.ChoiceResult = s.Multi.Count > 0 ? s.Multi[0] : -1;
+                s.Answer.Set();
+            }
+        }
+
+        private void SubmitPayment(int id, List<int> indexes)
+        {
+            Session s = _session;
+            if (s == null) return;
+            lock (s.AnswerLock)
+            {
+                if (s.PendingKind != "pay" || s.PendingId != id) return;
+                PaymentResult r = new PaymentResult();
+                if (indexes == null || indexes.Count == 0) r.Cancelled = true;
+                else
+                {
+                    foreach (int i in indexes)
+                    {
+                        if (s.Pay == null) continue;
+                        if (i < 0 || i >= s.Pay.Options.Count) continue;
+                        r.Used.Add(s.Pay.Options[i]);
+                    }
+                }
+                s.PayResult = r;
+                s.Answer.Set();
+            }
+        }
+
+        private void SubmitPaymentAuto(int id)
+        {
+            Session s = _session;
+            if (s == null) return;
+            lock (s.AnswerLock)
+            {
+                if (s.PendingKind != "pay" || s.PendingId != id) return;
+                s.PayResult = AutoPay(s.Pay);
+                s.Answer.Set();
+            }
+        }
+
+        // ─────────────────────────────────────────── 엔진 → 화면
+
+        private void Refresh(Session s)
+        {
+            if (s == null || s.Dead) return;
+            JsonObject o;
+            try { o = BoardSnapshot.Build(s.Game, s.PendingId, s.MulliganOpen); }
+            catch (Exception ex)
+            {
+                PostError("화면 상태를 만들지 못했습니다: " + ex.Message);
+                return;
+            }
+            string json = o.ToJsonString();
+            if (json == s.LastSnapshot) return;
+            s.LastSnapshot = json;
+            _web.Post(json);
+        }
+
+        private void RefreshNow()
+        {
+            Refresh(_session);
+        }
+
+        /// <summary>uid 로 아무 구역의 카드나 찾는다.</summary>
+        public static Card FindCard(Game g, string uid)
+        {
+            if (g == null || string.IsNullOrEmpty(uid)) return null;
+            foreach (PlayerState p in g.Players)
+            {
+                Card hit = SearchZones(uid, p.Hand, p.Deck, p.Discard, p.Play);
+                if (hit != null) return hit;
+                if (p.Identity != null && p.Identity.Uid == uid) return p.Identity;
+            }
+            Card v = SearchZones(uid, g.Minions, g.SideSchemes, g.EncounterDeck, g.EncounterDiscard, g.SetAside, g.VictoryDisplay);
+            if (v != null) return v;
+            if (g.Villain != null)
+            {
+                if (g.Villain.Uid == uid) return g.Villain;
+                Card a = SearchZones(uid, g.Villain.Attachments, g.Villain.FacedownBoosts);
+                if (a != null) return a;
+            }
+            if (g.MainScheme != null && g.MainScheme.Uid == uid) return g.MainScheme;
+            return null;
+        }
+
+        /// <summary>한 플레이어의 멀리건 교체 카드 — uid 목록(없으면 자리 번호).</summary>
+        private static List<Card> PicksOf(PlayerState p, List<string> uids, List<int> indexes)
+        {
+            List<Card> picks = new List<Card>();
+            if (p == null) return picks;
+            if (uids != null && uids.Count > 0)
+            {
+                foreach (string uid in uids)
+                    foreach (Card c in p.Hand)
+                        if (c.Uid == uid) { picks.Add(c); break; }
+            }
+            else if (indexes != null && indexes.Count > 0)
+            {
+                foreach (int i in indexes)
+                    if (i >= 0 && i < p.Hand.Count) picks.Add(p.Hand[i]);
+            }
+            return picks;
+        }
+
+        /// <summary>
+        /// 듀오 멀리건 — 플레이어마다 따로 교체한다(PC판은 각자 손패를 본다).
+        /// picks: [{ player:0, uids:[…] }, { player:1, uids:[…] }] — 빠진 플레이어는 그대로 유지.
+        /// </summary>
+        private void MulliganPerPlayer(Game g, Session s, JsonArray picks)
+        {
+            Dictionary<int, List<string>> want = new Dictionary<int, List<string>>();
+            if (picks != null)
+            {
+                foreach (JsonNode n in picks)
+                {
+                    JsonObject o = n as JsonObject;
+                    if (o == null) continue;
+                    int pi = Int(o, "player");
+                    want[pi] = StrArray(o, "uids");
+                }
+            }
+            if (want.Count == 0)
+            {
+                Mulligan(g, s, new List<int>(), new List<string>());
+                return;
+            }
+            for (int i = 0; i < g.PlayerCount; i++)
+            {
+                PlayerState q = g.Players[i];
+                if (q == null) continue;
+                List<string> uids;
+                List<Card> picks2 = want.TryGetValue(i, out uids) ? PicksOf(q, uids, null) : new List<Card>();
+                if (i == g.Players.IndexOf(g.Active))
+                    g.Mulligan(picks2.Count > 0 ? picks2 : null);
+                else
+                    g.MulliganFor(q, picks2.Count > 0 ? picks2 : null);
+            }
+            g.ResolvePlayerSetupAbilities();
+            g.SmApplyPendingSetupThreat();
+            s.MulliganOpen = false;
+            MobileStore.SaveProgress(Progress);
+            Refresh(s);
+        }
+
+        private static Card SearchZones(string uid, params List<Card>[] lists)
+        {
+            foreach (List<Card> list in lists)
+            {
+                if (list == null) continue;
+                foreach (Card c in list)
+                {
+                    if (c == null) continue;
+                    if (c.Uid == uid) return c;
+                    if (c.Attachments.Count > 0)
+                    {
+                        foreach (Card a in c.Attachments) if (a != null && a.Uid == uid) return a;
+                    }
+                }
+            }
+            return null;
+        }
+
+        /// <summary>보드에서 카드를 탭했을 때 — 지금 떠 있는 선택 창에서 그 카드의 선택지 번호를 찾아 답한다.</summary>
+        private void PickByUid(Session s, int id, string uid)
+        {
+            ChoicePrompt p = s.Prompt;
+            if (p == null || s.PendingId != id) return;
+            if (!string.IsNullOrEmpty(uid))
+            {
+                for (int i = 0; i < p.Options.Count; i++)
+                {
+                    Card c = p.Options[i].Tag as Card;
+                    if (c == null && p.Options[i].Data is Card dc) c = dc;
+                    if (c != null && c.Uid == uid)
+                    {
+                        SubmitAnswer(id, i);
+                        return;
+                    }
+                }
+            }
+            // 못 찾으면 보드 클릭을 UI 가 직접 넘긴 것으로 보고 엔진에 알린다(PickedCard).
+            Card picked = FindCard(s.Game, uid);
+            if (picked != null) p.PickedCard = picked;
+            SubmitAnswer(id, -1);
+        }
+
+        private void Mulligan(Game g, Session s, List<int> indexes, List<string> uids)
+        {
+            List<Card> picks = new List<Card>();
+            PlayerState p = g.Active;
+            if (p != null)
+            {
+                picks = PicksOf(p, uids, indexes);
+            }
+            g.Mulligan(picks.Count > 0 ? picks : null);
+            // 듀오 — 나머지 플레이어도 멀리건을 마쳐야 셋업 능력(16단계)으로 넘어간다.
+            //  (화면에는 지금 플레이어 손패만 보이므로, 다른 플레이어는 '그대로 유지'로 둔다.)
+            try
+            {
+                if (g.PlayerCount > 1)
+                {
+                    for (int i = 0; i < g.PlayerCount; i++)
+                    {
+                        PlayerState q = g.Players[i];
+                        if (q == null || q == p) continue;
+                        g.MulliganFor(q, null);
+                    }
+                }
+            }
+            catch { }
+            g.ResolvePlayerSetupAbilities();
+            g.SmApplyPendingSetupThreat();
+            s.MulliganOpen = false;
+            MobileStore.SaveProgress(Progress);
+            Refresh(s);
+        }
+
+        // ─────────────────────────────────────────── 자동 지불
+
+        /// <summary>
+        /// '자동 지불' — 요구 자원을 먼저 채우고 남은 비용을 채운다.
+        /// (수동 결제 화면을 쓰지 않을 때, 그리고 혼합 요구(RequireMix) 요청에서 안전한 길.)
+        /// </summary>
+        public static PaymentResult AutoPay(PaymentRequest req)
+        {
+            PaymentResult res = new PaymentResult();
+            if (req == null) { res.Cancelled = true; return res; }
+            List<ResourceOption> pool = new List<ResourceOption>();
+            foreach (ResourceOption o in req.Options) if (o != null && o.Value > 0) pool.Add(o);
+
+            Dictionary<ResourceOption, int> left = new Dictionary<ResourceOption, int>();
+            foreach (ResourceOption o in pool) left[o] = o.Value;
+
+            Action<ResourceOption> take = o =>
+            {
+                left[o] = left[o] - 1;
+                if (!res.Used.Contains(o)) res.Used.Add(o);
+            };
+            Func<string, ResourceOption> pickType = type =>
+            {
+                foreach (ResourceOption o in pool)
+                    if (o.Type == type && left[o] > 0) return o;
+                foreach (ResourceOption o in pool)
+                    if (o.Type == "wild" && left[o] > 0) return o;
+                return null;
+            };
+
+            if (req.RequireMix != null && req.RequireMix.Length > 0)
+            {
+                foreach (char ch in req.RequireMix)
+                {
+                    string type = ch == 'e' ? "energy" : ch == 'm' ? "mental" : "physical";
+                    ResourceOption o = pickType(type);
+                    if (o == null) { res.Cancelled = true; return res; }
+                    take(o);
+                }
+            }
+            if (req.RequirePhysical)
+            {
+                int need = req.PhysicalNeeded, have = 0;
+                foreach (ResourceOption o in res.Used)
+                    if (o.Type == "physical" || o.Type == "wild") have += o.Value;
+                foreach (ResourceOption o in pool)
+                {
+                    if (have >= need) break;
+                    if (left[o] <= 0) continue;
+                    if (o.Type != "physical" && o.Type != "wild") continue;
+                    int can = Math.Min(left[o], need - have);
+                    for (int i = 0; i < can; i++) take(o);
+                    have += can;
+                }
+                if (have < need) { res.Cancelled = true; return res; }
+            }
+            if (req.RequireEnergy)
+            {
+                if (!res.HasType("energy"))
+                {
+                    ResourceOption o = pickType("energy");
+                    if (o == null) { res.Cancelled = true; return res; }
+                    take(o);
+                }
+            }
+
+            int need2 = req.OpenAmount ? Math.Max(1, req.MinAmount) : req.Cost;
+            // 이미 낸 양(Value 합)을 센다 — 같은 카드의 여유 자원은 다시 쓰지 않는다.
+            int paid = 0;
+            foreach (KeyValuePair<ResourceOption, int> kv in left) paid += (kv.Key.Value - kv.Value);
+            // 혼합 요구는 요구 칸을 채운 것이 곧 지불이므로 총액 기준으로 모자란 만큼만 더 낸다.
+            foreach (ResourceOption o in pool)
+            {
+                if (paid >= need2) break;
+                if (left[o] <= 0) continue;
+                int can = Math.Min(left[o], need2 - paid);
+                for (int i = 0; i < can; i++) take(o);
+                paid += can;
+            }
+            if (paid < need2) { res.Cancelled = true; return res; }
+            if (req.DiscountAllowed && req.Discount > 0) res.Discount = req.Discount;
+            return res;
+        }
+
+        // ─────────────────────────────────────────── IUi 구현
+
+        private sealed class SessionUi : IUi, IBatchBoostUi
+        {
+            private readonly EngineBridge B;
+            private readonly Session S;
+
+            public SessionUi(EngineBridge b, Session s) { B = b; S = s; }
+
+            public int Choose(ChoicePrompt p)
+            {
+                if (S.Dead) return -1;
+                int id;
+                lock (S.AnswerLock)
+                {
+                    id = ++S.Seq;
+                    S.PendingId = id;
+                    S.PendingKind = "choice";
+                    S.Prompt = p;
+                    S.ChoiceResult = -1;
+                    S.Multi.Clear();
+                    S.Answer.Reset();
+                }
+                B.PostPrompt(id, p);
+                S.Answer.Wait();
+                lock (S.AnswerLock)
+                {
+                    S.PendingId = -1;
+                    S.PendingKind = "";
+                    S.Prompt = null;
+                    if (S.Multi.Count > 0 && p.AllowMulti)
+                    {
+                        p.MultiPicked.Clear();
+                        foreach (int k in S.Multi) p.MultiPicked.Add(k);
+                    }
+                    int r = S.ChoiceResult;
+                    S.Multi.Clear();
+                    return r;
+                }
+            }
+
+            public PaymentResult Pay(PaymentRequest r)
+            {
+                if (S.Dead) { PaymentResult c = new PaymentResult(); c.Cancelled = true; return c; }
+                int id;
+                lock (S.AnswerLock)
+                {
+                    id = ++S.Seq;
+                    S.PendingId = id;
+                    S.PendingKind = "pay";
+                    S.Pay = r;
+                    S.PayResult = null;
+                    S.Answer.Reset();
+                }
+                B.PostPay(id, r);
+                S.Answer.Wait();
+                lock (S.AnswerLock)
+                {
+                    S.PendingId = -1;
+                    S.PendingKind = "";
+                    S.Pay = null;
+                    PaymentResult res = S.PayResult;
+                    S.PayResult = null;
+                    if (res == null) { res = new PaymentResult(); res.Cancelled = true; }
+                    return res;
+                }
+            }
+
+            public void Refresh() { B.RefreshNow(); }
+
+            public void Animate(AnimKind kind, string targetUid, string text, string attackerUid = null)
+            {
+                if (S.Dead) return;
+                JsonObject o = new JsonObject();
+                o["t"] = "anim";
+                o["kind"] = kind.ToString();
+                o["target"] = targetUid ?? "";
+                o["text"] = text ?? "";
+                o["attacker"] = attackerUid ?? "";
+                B._web.Post(o.ToJsonString());
+            }
+
+            public void Sound(SoundKind kind)
+            {
+                if (S.Dead) return;
+                JsonObject o = new JsonObject();
+                o["t"] = "sfx";
+                o["kind"] = kind.ToString();
+                B._web.Post(o.ToJsonString());
+            }
+
+            public void GameOver(bool win, string reason)
+            {
+                if (S.Dead) return;
+                // 엔진이 승리를 진행도에 반영했으므로 여기서 파일로 저장한다(PC판 progress.json 과 같은 형식).
+                B.SaveProgressNow();
+                JsonObject o = new JsonObject();
+                o["t"] = "gameover";
+                o["win"] = win;
+                o["reason"] = reason ?? "";
+                B._web.Post(o.ToJsonString());
+                B.RefreshNow();
+            }
+
+            public void Pause(int milliseconds)
+            {
+                int ms = milliseconds;
+                if (ms > 900) ms = 900;      // 화면 연출을 기다려 주되 길게 붙잡지는 않는다
+                if (ms > 0 && !S.Dead)
+                {
+                    try { Thread.Sleep(ms); } catch { }
+                }
+            }
+
+            public void ShowBoost(Card boost, int icons, BoostKind kind, int baseValue, int totalIcons)
+            {
+                if (S.Dead || boost == null) return;
+                JsonObject o = new JsonObject();
+                o["t"] = "bigcard";
+                o["caption"] = (kind == BoostKind.Attack ? "공격 부스트" : "암약 부스트");
+                JsonObject c = BoardSnapshot.Card(boost, S.Game, "boost");
+                if (c != null)
+                {
+                    c["stats"] = new JsonArray
+                    {
+                        icons + " 아이콘 (기본 " + baseValue + " → " + totalIcons + ")"
+                    };
+                }
+                o["card"] = c;
+                B._web.Post(o.ToJsonString());
+            }
+
+            public void ShowPhaseChange(Card newVillain, IList<string> extraCodes, string caption)
+            {
+                if (S.Dead) return;
+                PostBigCard(newVillain, caption, extraCodes);
+            }
+
+            public void ShowSchemeAdvance(Card newScheme, string caption)
+            {
+                if (S.Dead) return;
+                PostBigCard(newScheme, caption, null);
+            }
+
+            public void ShowBigCard(Card card, string caption)
+            {
+                if (S.Dead) return;
+                PostBigCard(card, caption, null);
+            }
+
+            private void PostBigCard(Card card, string caption, IList<string> extraCodes)
+            {
+                JsonObject o = new JsonObject();
+                o["t"] = "bigcard";
+                o["caption"] = caption ?? "";
+                o["card"] = card != null ? BoardSnapshot.Card(card, S.Game, "reveal") : null;
+                if (extraCodes != null && extraCodes.Count > 0)
+                {
+                    JsonArray a = new JsonArray();
+                    foreach (string code in extraCodes)
+                    {
+                        CardDef d = null;
+                        try { d = CardDatabase.Get(code); } catch { }
+                        if (d == null) continue;
+                        JsonObject e = new JsonObject
+                        {
+                            ["code"] = d.Code,
+                            ["name"] = d.Ko,
+                            ["type"] = d.TypeName,
+                            ["icon"] = BoardSnapshot.IconOf(d),
+                            ["color"] = BoardSnapshot.ColorOf(d)
+                        };
+                        a.Add(e);
+                    }
+                    o["extra"] = a;
+                }
+                B._web.Post(o.ToJsonString());
+            }
+
+            public void Notify(string title, string message, string cardCode = null)
+            {
+                if (S.Dead) return;
+                JsonObject o = new JsonObject();
+                o["t"] = "notice";
+                o["title"] = title ?? "";
+                o["message"] = message ?? "";
+                o["code"] = cardCode ?? "";
+                B._web.Post(o.ToJsonString());
+            }
+
+            public void RevealTaken(IList<Card> cards, string caption = null)
+            {
+                if (S.Dead || cards == null || cards.Count == 0) return;
+                JsonObject o = new JsonObject();
+                o["t"] = "reveal";
+                o["caption"] = caption ?? "";
+                JsonArray a = new JsonArray();
+                foreach (Card c in cards)
+                {
+                    JsonObject co = BoardSnapshot.Card(c, S.Game, "reveal");
+                    if (co != null) a.Add(co);
+                }
+                o["cards"] = a;
+                B._web.Post(o.ToJsonString());
+            }
+
+            public void ShowVictoryProgress(VictoryReport report)
+            {
+                if (S.Dead || report == null) return;
+                JsonObject o = new JsonObject();
+                o["t"] = "victoryProgress";
+                o["hero"] = report.HeroKo ?? report.HeroKey ?? "";
+                o["scenario"] = report.ScenarioKo ?? report.ScenarioKey ?? "";
+                o["turns"] = report.Turns;
+                B._web.Post(o.ToJsonString());
+            }
+
+            public void ShowBoosts(IList<Card> boosts, BoostKind kind, int baseValue, int totalIcons)
+            {
+                if (S.Dead || boosts == null || boosts.Count == 0) return;
+                foreach (Card b in boosts) ShowBoost(b, 0, kind, baseValue, totalIcons);
+            }
+
+            public void FocusPlayer(int index) { }
+        }
+
+        private void PostPrompt(int id, ChoicePrompt p)
+        {
+            if (p == null) return;
+            JsonObject o = new JsonObject();
+            o["t"] = "prompt";
+            o["id"] = id;
+            o["mode"] = p.Mode.ToString();
+            o["title"] = p.Title ?? "";
+            o["message"] = p.Message ?? "";
+            o["cancelable"] = p.Cancelable;
+            o["cancelLabel"] = p.CancelLabel ?? "취소";
+            o["allowMulti"] = p.AllowMulti;
+            o["amount"] = p.Amount;
+            o["defense"] = p.Defense;
+            o["baseAmount"] = p.BaseAmount;
+            o["boostIcons"] = p.BoostIcons;
+            o["attackWord"] = p.AttackWord ?? "";
+            o["attackTitle"] = p.AttackTitle ?? "";
+            o["sourceName"] = p.SourceName ?? "";
+            o["playerIndex"] = p.PlayerIndex;
+            o["playerLabel"] = p.PlayerLabel ?? "";
+            o["encounterIndex"] = p.EncounterIndex;
+            o["encounterTotal"] = p.EncounterTotal;
+            o["afterGame"] = p.AfterGame;
+            // 조우 공개처럼 PreviewCode 가 비어 있어도 PickedCard 가 있으면 그 카드 그림을 보여 준다.
+            o["previewUid"] = !string.IsNullOrEmpty(p.PreviewCode) ? p.PreviewCode
+                : (p.PickedCard != null && p.PickedCard.Def != null ? p.PickedCard.Def.Code : "");
+            JsonArray opts = new JsonArray();
+            for (int i = 0; i < p.Options.Count; i++)
+            {
+                Choice ch = p.Options[i];
+                JsonObject co = new JsonObject();
+                co["i"] = i;
+                co["label"] = ch.Label ?? "";
+                co["detail"] = ch.Detail ?? "";
+                co["enabled"] = ch.Enabled;
+                co["playerIndex"] = ch.PlayerIndex;
+                Card tag = ch.Tag as Card;
+                co["uid"] = tag != null ? tag.Uid : "";
+                co["code"] = tag != null && tag.Def != null ? tag.Def.Code : (ch.CardCode ?? "");
+                co["name"] = tag != null && tag.Def != null ? tag.Def.Ko : "";
+                opts.Add(co);
+            }
+            o["options"] = opts;
+            JsonArray stars = new JsonArray();
+            foreach (BoostStarNote n in p.BoostStars)
+            {
+                if (n == null) continue;
+                stars.Add(new JsonObject { ["card"] = n.CardName ?? "", ["text"] = n.Text ?? "" });
+            }
+            o["boostStars"] = stars;
+            _web.Post(o.ToJsonString());
+        }
+
+        private void PostPay(int id, PaymentRequest r)
+        {
+            if (r == null) return;
+            JsonObject o = new JsonObject();
+            o["t"] = "pay";
+            o["id"] = id;
+            o["title"] = r.Title ?? "";
+            o["message"] = r.Message ?? "";
+            o["cardKo"] = r.CardKo ?? "";
+            o["cost"] = r.Cost;
+            o["discount"] = r.Discount;
+            o["openAmount"] = r.OpenAmount;
+            o["minAmount"] = r.MinAmount;
+            o["requirePhysical"] = r.RequirePhysical;
+            o["physicalNeeded"] = r.PhysicalNeeded;
+            o["requireEnergy"] = r.RequireEnergy;
+            o["energyNeeded"] = r.EnergyNeeded;
+            o["requireMix"] = r.RequireMix ?? "";
+            o["confirmLabel"] = r.ConfirmLabel ?? "지불하기";
+            o["cancelLabel"] = r.CancelLabel ?? "취소";
+            o["playingUid"] = r.PlayingCard != null ? r.PlayingCard.Uid : "";
+            JsonArray opts = new JsonArray();
+            for (int i = 0; i < r.Options.Count; i++)
+            {
+                ResourceOption ro = r.Options[i];
+                JsonObject co = new JsonObject();
+                co["i"] = i;
+                co["id"] = ro.Id ?? "";
+                co["label"] = ro.Label ?? "";
+                co["type"] = ro.Type ?? "wild";
+                co["value"] = ro.Value;
+                co["source"] = ro.Source ?? "hand";
+                co["uid"] = ro.Card != null ? ro.Card.Uid : "";
+                co["name"] = ro.Card != null && ro.Card.Def != null ? ro.Card.Def.Ko : "";
+                opts.Add(co);
+            }
+            o["options"] = opts;
+            _web.Post(o.ToJsonString());
+        }
+
+        // ─────────────────────────────────────────── JSON 도우미
+
+        private static string Str(JsonObject o, string key)
+        {
+            JsonNode n = o[key];
+            if (n == null) return "";
+            try { return n.GetValue<string>() ?? ""; }
+            catch { return n.ToString(); }
+        }
+
+        private static int Int(JsonObject o, string key)
+        {
+            JsonNode n = o[key];
+            if (n == null) return 0;
+            try { return n.GetValue<int>(); }
+            catch { int v; return int.TryParse(n.ToString(), out v) ? v : 0; }
+        }
+
+        private static List<int> IntArray(JsonObject o, string key)
+        {
+            List<int> list = new List<int>();
+            JsonArray a = o[key] as JsonArray;
+            if (a == null) return list;
+            foreach (JsonNode n in a)
+            {
+                if (n == null) continue;
+                try { list.Add(n.GetValue<int>()); } catch { }
+            }
+            return list;
+        }
+
+        private static List<string> StrArray(JsonObject o, string key)
+        {
+            List<string> list = new List<string>();
+            JsonArray a = o[key] as JsonArray;
+            if (a == null) return list;
+            foreach (JsonNode n in a)
+            {
+                if (n == null) continue;
+                try { list.Add(n.GetValue<string>()); } catch { }
+            }
+            return list;
+        }
+    }
+}

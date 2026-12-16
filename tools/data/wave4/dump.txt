@@ -1,0 +1,1007 @@
+### 21001a | hero | set=spectrum | faction=hero | attack=1 thwart=1 defense=1 health=11 hand_size=5 | res= | traits=Aerial. Avenger.
+<i>Energy Transformation</i> - <b>Forced Response:</b> After you change to this form, choose a facedown energy form upgrade → flip that card faceup to change to that energy form.
+  flavor: "The name is Monica, or Spectrum if you're nasty."
+### 21001b | alter_ego | set=spectrum | faction=hero | health=11 recover=3 hand_size=6 | res= | traits=Civilian.
+<p><b>Setup:</b> Put all 3 energy form upgrades into play, facedown.</p><p><i>Power Down</i> - <b>Forced Response:</b> After you change to this form, turn all your energy form upgrades facedown.</p>
+### 21002 | upgrade | set=spectrum | faction=hero |  | res=P | traits=None
+Energy form. Permanent. ⏎ Spectrum gets +2 ATK. ⏎ <b>Hero Response:</b> After you change to this form, deal 1 damage to an enemy.
+### 21003 | upgrade | set=spectrum | faction=hero |  | res=M | traits=None
+Energy form. Permanent. ⏎ Spectrum gets +2 THW. ⏎ <b>Hero Response:</b> After you change to this form, remove 1 threat from a scheme.
+### 21004 | upgrade | set=spectrum | faction=hero |  | res=E | traits=None
+Energy form. Permanent. ⏎ Spectrum gets +2 DEF. ⏎ <b>Hero Response:</b> After you change to this form, heal 1 damage from Spectrum.
+### 21005 | ally | set=spectrum | faction=hero | cost=3 attack=2 thwart=2 health=3 | res=W | traits=Aerial. Avenger.
+<b>Hero Response:</b> After Blue Marvel enters play, change energy forms
+  flavor: "I do whatever is right, whenever it needs to be done, and I don't care what anyone thinks."
+### 21006 | upgrade | set=spectrum | faction=hero | cost=2 | res=W | traits=Superpower.
+<b>Hero Resource:</b> Exhaust Energy Duplication → generate the printed resource on your faceup energy form upgrade.
+  flavor: "I can take the form of any type of energy I want."-Spectrum
+### 21007 | event | set=spectrum | faction=hero | cost=3 | res=P | traits=Attack. Superpower.
+<b>Hero Action</b> <i>(attack)</i>: Change to Gamma energy form and deal 7 damage to an enemy. If you were already in Gamma energy form, this attack gains overkill.
+  flavor: "I wouldn't make me angry either." —Spectrum
+### 21008 | event | set=spectrum | faction=hero | cost=2 | res=M | traits=Thwart. Superpower.
+<b>Hero Action</b> <i>(thwart)</i>: Change to Photon energy form and remove 4 threat from a scheme. If you were already in Photon energy form, ignore crisis icon for this thwart.
+  flavor: "Looking for these?" —Spectrum
+### 21009 | event | set=spectrum | faction=hero | cost=1 | res=E | traits=Defense. Superpower.
+<b>Hero Interrupt</b> <i>(defense)</i>: When Spectrum defends, change to Pulsar energy form and ready Spectrum. If you were already in Pulsar energy form, she gains retaliate 1 until the end of the phase.
+### 21010 | event | set=spectrum | faction=hero | cost=0 | res=W | traits=Superpower.
+<b>Hero Action:</b> Change energy forms and draw 1 card.
+  flavor: "Be there in a flash." —Spectrum
+### 21011 | ally | set=None | faction=leadership | cost=6 attack=2 thwart=2 health=4 | res=P | traits=Avenger.
+Toughness. ⏎ Reduce the cost to play Captain America by 1 for each [[avenger]] character you control.
+### 21012 | ally | set=None | faction=leadership | cost=3 attack=0 thwart=1 health=3 | res=M | traits=Avenger.
+Power Man enters play with 2 chi counters on him. ⏎ <b>Action</b>: Discard any number of chi counters from Power Man → he gets +2 ATK for each chi counter discarded this way until the end of the phase.
+### 21013 | ally | set=None | faction=leadership | cost=3 attack=2 thwart=2 health=2 | res=E | traits=Avenger.
+<b>Response</b>: After you play White Tiger from your hand, draw X cards (to a maximum of three), where X is equal to the villain's stage number. If the villain has no stage number, draw 1 card.
+### 21014 | ally | set=None | faction=leadership | cost=2 attack=1 thwart=1 health=2 | res=E | traits=Avenger. Mystic.
+<b>Response</b>: After Kaluu enters play, search the top 5 cards of your deck for an event → add that event to your hand. Shuffle your deck.
+### 21015 | support | set=None | faction=leadership | cost=3 | res=E | traits=Team.
+Play under any player's control. Max 1 Team per player. ⏎ If each of your characters has the [[Avenger]] trait, each ally you control gets +1 THW and +1 ATK.
+### 21016 | event | set=None | faction=leadership | cost=3 | res=P | traits=Attack.
+<b>Hero Action</b> <i>(attack)</i>: Exhaust 3 allies you control that share a [[Trait]] with your hero → deal X damage to an enemy, where X is the total ATK of those allies and your hero.
+  flavor: "All together now!" —Captain Marvel
+### 21017 | event | set=None | faction=leadership | cost=0 | res=M | traits=None
+<b>Hero Response:</b> After you change form, your hero gets +1 THW, +1 ATK, +1 DEF until the end of the round.
+  flavor: "If you mess with one of us, you mess with all of us!" Even if I'm the last one." —Nova
+### 21018 | resource | set=None | faction=leadership |  | res= | traits=None
+This card generates [wild] for each ally you control (to a maximum of 3)
+### 21019 | ally | set=None | faction=basic | cost=1 attack=2 thwart=1 health=3 | res=P | traits=Avenger. Vampire.
+[star] <b>Forced Response</b>: After Blade thwarts or attacks, choose to either spend a [physical] resource from your hand or discard Blade.
+### 21020 | support | set=None | faction=basic | cost=2 | res=M | traits=Avenger. Location.
+If each of your allies has the [[Avenger]] trait, increase your ally limit by 1. ⏎ <b>Action:</b> Exhaust Avengers Tower → reduce the cost of the next [[Avenger]] ally played this phase by 1.
+### 21021 | support | set=None | faction=basic | cost=4 | res=M | traits=Avenger. Location.
+Max 1 per player. ⏎ <b>Action</b>: Exhaust Avengers Mansion → choose a player. That player draws 1 card.
+  flavor: "Did you remember to turn off the stove?" —Janet Van Dyne
+### 21022 | upgrade | set=None | faction=basic | cost=1 | res=E | traits=Condition.
+Play under any player's control. Max 1 per player. ⏎ <b>Hero Response</b>: After you change form, discard this card → ready your hero.
+### 21023 | resource | set=None | faction=basic |  | res=EE | traits=None
+Max 1 per deck.
+### 21024 | resource | set=None | faction=basic |  | res=MM | traits=None
+Max 1 per deck.
+### 21025 | resource | set=None | faction=basic |  | res=PP | traits=None
+Max 1 per deck.
+### 21026 | obligation | set=spectrum | faction=encounter |  | res= | traits=None
+<b><i>Give to the Monica Rambeau player.</i></b> ⏎ You cannot change energy forms. ⏎ <b>Alter-Ego Action</b>: Exhaust Monica Rambeau → remove Loss of Control from the game.
+### 21027 | minion | set=spectrum_nemesis | faction=encounter | attack=1 health=6 scheme=1 | res= | traits=Elite. Genius.
+[star] <b>Forced Response</b>: After Radioactive Man activates against you, deal 1 damage to each character you control. ⏎ <hr /> ⏎ [star] <b>Boost</b>: <b>Boost</b>: Deal 1 damage to each character you control.
+### 21028 | side_scheme | set=spectrum_nemesis | faction=encounter | base_threat=2 | res= | traits=None
+<b>When Defeated</b>: Deal 1 damage to each friendly character in play.
+### 21029 | attachment | set=spectrum_nemesis | faction=encounter |  | res= | traits=None
+Attach to your identity. ⏎ <b>Forced Response</b>After your turn ends, take 1 damage. ⏎ <b>Alter-Ego Action</b>: Spend [energy][energy] resources → discard this card.
+### 21030 | treachery | set=spectrum_nemesis | faction=encounter |  | res= | traits=None
+<b>When Revealed (Alter-Ego)</b>: Place 2 threat on the main scheme. ⏎ <b>When Revealed (Hero)</b>: Take 2 damage.
+### 21031a | hero | set=warlock | faction=hero | attack=1 thwart=1 defense=2 health=11 hand_size=5 | res= | traits=Guardian. Mystic.
+<i>Battle Mage</i> - <b>Action</b>: Discard 1 card from your hand. Limit once per phase. If that card is: ⏎ - Aggression - Deal 2 damage to an enemy. ⏎ - Justice - Remove 2 threat from a scheme. ⏎ - Protection - Heal 1 damage from an ally. ⏎ - Leadership - Give a hero +1 THW, +1 ATK and +1 DEF this round.
+### 21031b | alter_ego | set=warlock | faction=hero | health=11 recover=3 hand_size=6 | res= | traits=Mystic.
+<p><i>Avatar of Life</i> - During deck-building, your deck must include an equal number of cards from all 4 aspects. You cannot include more than 1 copy of any non-Adam Warlock card.</p><p><b>Action</b>: Discard a card from your hand → remove a status card from Adam Warlock.</p>
+### 21032 | ally | set=warlock | faction=hero | cost=2 attack=1 thwart=1 health=2 | res=W | traits=Mystic.
+Toughness. ⏎ While Pip the Troll is in your hand, he gains "<b>Interrupt</b>: When a player is attacked, spend[energy][mental] resources → put Pip the Troll into play under that player's control."
+### 21033 | support | set=warlock | faction=hero | cost=1 | res=M | traits=Location.
+<b>Response</b>: After your deck runs out of cards, place 1 soul counter here. ⏎ <b>Alter-Ego Action</b>: Exhaust Soul World and remove 1 soul counter from it → heal all damage from your identity.
+### 21034 | upgrade | set=warlock | faction=hero | cost=2 | res=E | traits=Artifact. Item.
+<b>Resource</b>: Exhaust Karmic Staff → generate a [wild] resource
+### 21035 | upgrade | set=warlock | faction=hero | cost=2 | res=P | traits=Item.
+<b>Hero Response</b>: After you resolve Adam Warlock's "Battle Mage" ability, exhaust Warlock's Cape → ready Adam Warlock.
+### 21036 | upgrade | set=warlock | faction=hero | cost=1 | res=E | traits=Spell.
+<b>Forced Interrupt</b>: When you reveal a treachery card, cancel its "<b>When Revealed</b>" effects and discard it. Then, discard Cosmic Ward
+### 21037 | upgrade | set=warlock | faction=hero | cost=2 | res=M | traits=Condition. Superpower.
+<b>Hero Response</b>: After you resolve Adam Warlock's "Battle Mage" ability, draw 1 card.
+### 21038 | event | set=warlock | faction=hero | cost=2 | res=P | traits=Attack. Superpower.
+<b>Hero Action</b> <i>(attack)</i>: Deal 4 damage to an enemy and discard up to 4 cards from the top of your deck → deal 1 additional damage to that enemy for each different aspect discarded this way (Aggression, Justice, Leadership and Protection)
+### 21039 | event | set=warlock | faction=hero | cost=2 | res=M | traits=Thwart. Superpower.
+<b>Hero Action</b> <i>(thwart)</i>: Remove 3 threat from a scheme and discard up to 4 cards from the top of your deck → remove 1 additional threat from that scheme for each different aspect discarded this way (Aggression, Justice, Leadership and Protection)
+### 21040 | event | set=warlock | faction=hero | cost=1 | res=E | traits=Spell.
+<b>Action</b>: Choose a card in your discard pile → add that card to your hand
+### 21041 | ally | set=None | faction=aggression | cost=2 attack=2 thwart=0 health=2 | res=P | traits=Guardian. Kree.
+<b>Interrupt</b>: When Marvel Boy attacks, spend a [physics] resource → this attack gains piercing and ranged
+### 21042 | event | set=None | faction=aggression | cost=2 | res=M | traits=Cosmic Entity.
+<b>Action</b>: Shuffle this card into the encounter deck (without looking) ⏎ <b>When Revealed</b>: Deal 2 damage to the villain and remove this card from the game. This effect cannot be canceled.
+### 21043 | event | set=None | faction=aggression | cost=1 | res=P | traits=Attack. Spell.
+Play only if your identity has the [[Mystic]] trait. Max 1 per deck. ⏎ <b>Hero Action</b> <i>(attack)</i>: Choose an enemy and discard up to 5 cards from the top of your deck → deal 1 damage to that enemy for each card discarded this way.
+### 21044 | event | set=None | faction=aggression | cost=3 | res=P | traits=Attack.
+<b>Hero Action</b> <i>(attack)</i>: Deal 5 damage to an enemy.
+  flavor: SMACK!
+### 21045 | upgrade | set=None | faction=aggression | cost=2 | res=P | traits=Skill.
+Play under any player's control. Max 1 per player. ⏎ Your hero gets +1 ATK.
+  flavor: "Tony! She did it again!" —Janet Van Dyne
+### 21046 | resource | set=None | faction=aggression |  | res=W | traits=None
+Max 1 per deck. ⏎ <b>Hero Response</b>: After you spend this card, deal 1 damage to the villain.
+### 21047 | ally | set=None | faction=justice | cost=3 attack=2 thwart=1 health=3 | res=E | traits=Aerial. Guardian.
+<b>Response</b>: After Quasar enters play, remove 1 threat from each scheme in play.
+### 21048 | event | set=None | faction=justice | cost=2 | res=M | traits=Cosmic Entity.
+<b>Action</b>: Shuffle this card into the encounter deck (without looking) ⏎ <b>When Revealed</b>: Remove 2 threat from the main scheme and remove this card from the game. This effect cannot be canceled.
+### 21049 | event | set=None | faction=justice | cost=2 | res=E | traits=Thwart.
+<b>Hero Action</b> <i>(thwart)</i>: Remove 3 threat from a scheme (4 threat instead if you paid for this card using a [mental] resource).
+  flavor: "You lose. And you're going to answer for what you've done." —Captain America
+### 21050 | event | set=None | faction=justice | cost=1 | res=M | traits=Spell. Thwart.
+Play only if your identity has the [[Mystic]] trait. Max 1 per deck. ⏎ <b>Hero Action</b> <i>(thwart)</i>: Choose a scheme and discard up to 4 cards from the top of your deck → remove 1 threat from that scheme for each card discarded this way.
+### 21051 | upgrade | set=None | faction=justice | cost=2 | res=E | traits=Skill.
+Play under any player's control. Max 1 per player. ⏎ Your hero gets +1 THW.
+### 21052 | resource | set=None | faction=justice |  | res=W | traits=None
+Max 1 per deck. ⏎ <b>Hero Response</b>: After you spend this card, remove 1 threat from the main scheme.
+### 21053 | ally | set=None | faction=leadership | cost=2 attack=1 thwart=1 health=2 | res=M | traits=Guardian.
+<b>Interrupt</b>: When Major Victory is defeated, choose a friendly Guardian character → ready that character.
+### 21054 | event | set=None | faction=leadership | cost=2 | res=E | traits=Cosmic Entity.
+<b>Action</b>: Shuffle this card into the encounter deck (without looking) ⏎ <b>When Revealed</b>: Draw 1 card and remove this card from the game. This effect cannot be canceled.
+### 21055 | event | set=None | faction=leadership | cost=2 | res=M | traits=Spell.
+Play only if your identity has the [[Mystic]] trait. Max 1 per deck. ⏎ <b>Hero Action</b>: Discard cards from the top of your deck until you discard an ally → put that ally into play under your control.
+### 21056 | event | set=None | faction=leadership | cost=0 | res=M | traits=None
+<b>Action</b>: Pay the printed cost of an ally in any player's discard pile → put that ally into play under your control.
+  flavor: "This is a code red! All hands on deck!" —Maria Hill
+### 21057 | upgrade | set=None | faction=leadership | cost=1 | res=P | traits=Condition.
+Attach to an ally. Max 1 per ally. ⏎ Attached ally gets +1 THW and +1 ATK.
+  flavor: "I'm glad she's on our side." —Star-Lord
+### 21058 | resource | set=None | faction=leadership |  | res=W | traits=None
+Max 1 per deck. ⏎ <b>Hero Response</b>: After you spend this card, heal 1 damage from an ally you control.
+### 21059 | ally | set=None | faction=protection | cost=4 attack=1 thwart=1 health=4 | res=P | traits=Guardian.
+Retaliate 1. Toughness.
+### 21060 | event | set=None | faction=protection | cost=2 | res=P | traits=Cosmic Entity.
+<b>Action</b>: Shuffle this card into the encounter deck (without looking) ⏎ <b>When Revealed</b>: Heal 2 damage from your identity and remove this card from the game. This effect cannot be canceled.
+### 21061 | event | set=None | faction=protection | cost=0 | res=E | traits=Defense. Spell.
+Play only if your identity has the [[Mystic]] trait. Max 1 per deck. ⏎ <b>Hero Interrupt</b> <i>(defense)</i>: When you would take any amount of damage from an attack, discard that many cards from the top of your deck → prevent all damage from this attack.
+### 21062 | event | set=None | faction=protection | cost=0 | res=P | traits=Attack.
+<b>Response</b> <i>(attack)</i>: After your hero defends against an enemy attack, deal damage to that enemy equal to your hero's ATK.
+  flavor: "That's what you get!" —Iron Fist
+### 21063 | upgrade | set=None | faction=protection | cost=1 | res=M | traits=Armor.
+Play under any player's control. Max 1 per player. ⏎ Your hero gets +1 DEF.
+  flavor: Life-saving and stylish.
+### 21064 | resource | set=None | faction=protection |  | res=W | traits=None
+Max 1 per deck. ⏎ <b>Hero Response</b>: After you spend this card, heal 1 damage from your hero.
+### 21065 | ally | set=None | faction=basic | cost=3 attack=1 thwart=1 health=4 | res=E | traits=Guardian.
+Reduce the cost to play Martinex by 1 if your identity has the [[Guardian]] trait.
+### 21066 | obligation | set=warlock | faction=encounter |  | res= | traits=None
+<b><i>Give to Adam Warlock player.</i></b> ⏎ You may flip to alter-ego. Choose: ⏎ • Exhaust your alter-ego → remove this card from the game. ⏎ • Discard the top 5 cards of your deck. Place 1 threat on the main scheme for each different aspect cards discarded this way. Discard this obligation.
+### 21067 | minion | set=warlock_nemesis | faction=encounter | attack=2 health=5 scheme=2 | res= | traits=Elite. Mystic.
+Quickstrike. Toughness. ⏎ [star] <b>Forced Response</b>: After The Magus activates against you, discard the top 5 cards of your deck. ⏎ <i>(Adam Warlock's nemesis minion.)</i>
+### 21068 | side_scheme | set=warlock_nemesis | faction=encounter | base_threat=2 | res= | traits=None
+<b>Forced Response</b>: After a player resets their deck, exhaust that player identity and stun it. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Reveal this card.
+### 21069 | minion | set=warlock_nemesis | faction=encounter | attack=2 health=4 scheme=1 | res= | traits=Mystic.
+Threat cannot be removed from the Universal Church of Truth side scheme. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Put Zealot of Truth into play engaged with you.
+### 21070 | treachery | set=warlock_nemesis | faction=encounter |  | res= | traits=None
+Incite 2. ⏎ <b>When Revealed</b>: If the Universal Church of Truth side scheme is in play, discard the top 10 cards of your deck. Otherwise, search the encounter deck, discard pile, and set-aside area for Universal Church of Truth and reveal it. Shuffle the encounter deck.
+### 21071 | villain | set=ebony_maw | faction=encounter | attack=1 health=14 scheme=2 | res= | traits=Black Order. Mystic.
+[star] <b>Forced Interrupt</b>: When Ebony Maw activates against you, remove an invocation counter from each [[Spell]] card in your play area.
+  flavor: <b><i>"Your powers are quaint. Let me show you real magic."</i></b>
+### 21072 | villain | set=ebony_maw | faction=encounter | attack=2 health=18 scheme=2 | res= | traits=Black Order. Mystic.
+[star] <b>Forced Interrupt</b>: When Ebony Maw activates against you, remove an invocation counter from each [[Spell]] card in your play area. ⏎ <b>When Revealed</b>: Each player discards cards from the top of the encounter deck until they discard a [[Spell]] card and puts that card into play in their play area.
+### 21073 | villain | set=ebony_maw | faction=encounter | attack=2 health=23 scheme=3 | res= | traits=Black Order. Mystic.
+[star] <b>Forced Interrupt</b>: When Ebony Maw activates against you, remove an invocation counter from each [[Spell]] card in your play area. ⏎ <b>When Revealed</b>: Each player discards cards from the top of the encounter deck until they discard a [[Spell]] card and puts that card into play in their play area.
+### 21074 | main_scheme | set=ebony_maw | faction=encounter | base_threat=1 threat=6 | res= | traits=None
+<b>When Revealed:</b> Each player discards cards from the top of the encounter deck until they discard a [[Spell]] card and puts that card into play in their play area. Shuffle the encounter discard pile into the encounter deck.
+### 21074a | main_scheme | set=ebony_maw | faction=encounter |  | res= | traits=None
+<b>Contents</b>: Ebony Maw (I) and Ebony Maw (II). <i>(Ebony Maw (II) and Ebony Maw (III) instead for expert mode.)</i> Ebony Maw and Standard encounter sets. Two modular encounter set <i>(Armies of Titan and Black Order).</i>
+### 21074b | main_scheme | set=ebony_maw | faction=encounter | base_threat=1 threat=6 | res= | traits=None
+<p><b>When Revealed</b>: Each player discards cards from the top of the encounter deck until they discard a <b class="card-traits"><i>Spell</i></b> card and puts that card into play in their play area. Shuffle the encounter discard pile into the encounter deck.</p>
+### 21075 | main_scheme | set=ebony_maw | faction=encounter | base_threat=1 threat=9 | res= | traits=None
+<b>If this stage is completed, the players lose the game.</b>
+  flavor: <b>Ebony Maw uses his powerful magic to occupy you while his agents search for the Power Stone.</b>
+### 21075a | main_scheme | set=ebony_maw | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Shuffle the encounter discard pile into the encounter deck. Each player discards cards from the top of the encounter deck until they discard a [[Spell]] card and puts that card into play in their play area.
+### 21075b | main_scheme | set=ebony_maw | faction=encounter | base_threat=1 threat=9 | res= | traits=None
+<p><b>If this stage is completed, the players lose the game.</b></p>
+  flavor: <b>Ebony Maw uses his powerful magic to occupy you while his agents search for the Power Stone.</b>
+### 21076 | environment | set=ebony_maw | faction=encounter |  | res= | traits=Spell.
+Surge. ⏎ Enters play with 4 invocation counters on it. ⏎ <b>Forced Response</b>: After the last invocation counter is removed from Fireball, discard it → deal 4 damage to your identity.
+### 21077 | environment | set=ebony_maw | faction=encounter |  | res= | traits=Spell.
+Surge. ⏎ Enters play with 2 invocation counters on it. ⏎ <b>Forced Response</b>: After the last invocation counter is removed from Manipulation, discard it → discard 1 card at random from your hand. You are confused.
+### 21078 | environment | set=ebony_maw | faction=encounter |  | res= | traits=Spell.
+Surge. ⏎ Enters play with 3 invocation counters on it. ⏎ <b>Forced Response</b>: After the last invocation counter is removed from Pacification, discard it → exhaust each upgrade you control. You are stunned.
+### 21079 | environment | set=ebony_maw | faction=encounter |  | res= | traits=Spell.
+Surge. ⏎ Enters play with 3 invocation counters on it. ⏎ <b>Forced Response</b>: After the last invocation counter is removed from Rubblestorm, discard it → deal 2 damage to each character you control.
+### 21080 | treachery | set=ebony_maw | faction=encounter |  | res= | traits=None
+<b>When Revealed (Alter-Ego)</b>: Place 1 threat on the main scheme for each [[Spell]] environment in your play area. If you place no threat this way, this card gains surge. ⏎ <b>When Revealed (Hero)</b>: Deal 1 damage to your hero for each [[Spell]] environment in your play area. If you take no damage this way, this card gains surge.
+### 21081 | treachery | set=ebony_maw | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Remove 1 invocation counter from each [[Spell]] environment in your play area. If you have no [[Spell]] environments in your play area, discard cards from the top of the encounter deck until a [[Spell]] environment is discarded. Put that card into play in your play area.
+### 21082 | attachment | set=ebony_maw | faction=encounter |  | res= | traits=None
+Attach to Ebony Maw. ⏎ Prevent all damage to Ebony Maw. ⏎ <b>Forced Response</b>: After Abjuration prevents 2 or more damage from a single attack, discard it.
+### 21083 | attachment | set=ebony_maw | faction=encounter |  | res= | traits=None
+Attach to a friendly character with the highest ATK and exhaust it. ⏎ Attached character cannot ready. ⏎ <b>Hero Action</b>: Spend [energy][physical] resources → discard this card.
+  flavor: "Shh. That's enough from you." —Ebony Maw
+### 21084 | side_scheme | set=ebony_maw | faction=encounter | base_threat=3 | res= | traits=None
+<b>When Revealed</b>: Each player must choose to either take 2 damage or place 2 threat here.
+  flavor: <b><i>The Maw's troops have stormed Knowhere's engine room and set the station to overload.</i></b>
+### 21085 | minion | set=black_order | faction=encounter | attack=3 health=6 scheme=1 | res= | traits=Black Order. Elite.
+[star] Black Dwarf's attack gain overkill.
+### 21086 | minion | set=black_order | faction=encounter | attack=2 health=5 scheme=2 | res= | traits=Black Order. Elite.
+Quickstrike. ⏎ [star] <b>Forced Response</b>: After supergiant attacks and damages a character, that character is stunned.
+### 21087 | side_scheme | set=black_order | faction=encounter | base_threat=2 | res= | traits=None
+While a [[Black Order]] minion is in play, threat cannot be removed from this side scheme.
+### 21088 | treachery | set=black_order | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Each minion engaged with a player activates against that player. Each player who is not engaged with a minion searches the encounter deck and discard pile for a [[Black Order]] minion and puts it into play engaged with them. Shuffle the encounter deck.
+### 21089 | minion | set=armies_of_titan | faction=encounter | attack=2 health=4 scheme=1 | res= | traits=Black Order.
+Guard. ⏎ <b>When Defeated</b>: Give the villain a tough status card. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Give the villain a tough status card.
+### 21090 | minion | set=armies_of_titan | faction=encounter | attack=1 health=2 scheme=1 | res= | traits=Black Order.
+<b>When Revealed</b>: Discard 1 card at random from your hand. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Discard 1 card at random from your hand.
+### 21091 | side_scheme | set=armies_of_titan | faction=encounter | base_threat=2 | res= | traits=None
+<b>When Defeated</b>: Discard cards from the top of the encounter deck until a minion is discarded. Put that minion into play engaged with the player who defeated this scheme.
+### 21092 | villain | set=tower_defense | faction=encounter | attack=2 health=9 scheme=1 | res= | traits=Black Order.
+[star] <b>Forced Interrupt</b>: When Proxima Midnight attacks you, choose to either deal 1 damage to Avenger's Tower, or Proxima Midnight gets +2 ATK for this attack. ⏎ <b>Proxima Midnight cannot be defeated while Corvus Glaive has any hit points remaining.</b>
+### 21093 | villain | set=tower_defense | faction=encounter | attack=3 health=12 scheme=1 | res= | traits=Black Order.
+[star] <b>Forced Interrupt</b>: When Proxima Midnight attacks you, choose to either deal 1 damage to Avenger's Tower, or Proxima Midnight gets +2 ATK for this attack. ⏎ <b> Proxima Midnight cannot be defeated while Corvus Glaive has any hit points remaining </b>
+### 21094 | villain | set=tower_defense | faction=encounter | attack=3 health=15 scheme=2 | res= | traits=Black Order.
+[star] <b>Forced Interrupt</b>: When Proxima Midnight attacks you, choose to either deal 1 damage to Avenger's Tower, or Proxima Midnight gets +2 ATK for this attack. ⏎ <b> Proxima Midnight cannot be defeated while Corvus Glaive has any hit points remaining </b>
+### 21095 | villain | set=tower_defense | faction=encounter | attack=1 health=8 scheme=2 | res= | traits=Black Order.
+[star] <b>Forced Interrupt</b>: After Corvus Glaive makes an undefended attack, discard the top card of the encounter deck → deal 1 damage to Avenger's Tower for each boost icon ([boost]) on that card. ⏎ <b>Corvus Glaive cannot be defeated while Proxima Midnight has any hit points remaining.</b>
+### 21096 | villain | set=tower_defense | faction=encounter | attack=2 health=11 scheme=2 | res= | traits=Black Order.
+[star] <b>Forced Interrupt</b>: After Corvus Glaive makes an undefended attack, discard the top card of the encounter deck → deal 1 damage to Avenger's Tower for each boost icon [[boost]] on that card. ⏎ <b> Corvus Glaive cannot be defeated while Proxima Midnight has any hit points remaining </b>
+### 21097 | villain | set=tower_defense | faction=encounter | attack=2 health=14 scheme=3 | res= | traits=Black Order.
+[star] <b>Forced Interrupt</b>: After Corvus Glaive makes an undefended attack, discard the top card of the encounter deck → deal 1 damage to Avenger's Tower for each boost icon [[boost]] on that card. ⏎ <b> Corvus Glaive cannot be defeated while Proxima Midnight has any hit points remaining </b>
+### 21098 | main_scheme | set=tower_defense | faction=encounter | base_threat=1 threat=6 | res= | traits=None
+<b><i>Proxima Midnight's Scheme.</i></b> ⏎ <b>Forced Interrupt:</b> When this stage would be completed, remove all the threat from this stage instead. Then, deal 6[per_hero] damage to Avengers Tower.
+### 21098a | main_scheme | set=tower_defense | faction=encounter |  | res= | traits=None
+<b>Contents</b>: Proxima Midnight I and II <i>(stages (II) and (III) instead for expert mode)</i>. Corvus Glaive I and II <i>(stages (II) and (III) instead for expert mode)</i>. Tower Defense and Standard sets. One modular encounter set <i>(Armies of Titan)</i>. ⏎ <b>Setup</b>: Reveal stage 2A and put it into play next to this stage so there are two main schemes and two villains in play.
+### 21098b | main_scheme | set=tower_defense | faction=encounter | base_threat=1 threat=6 | res= | traits=None
+<p><b><i>Proxima Midnight's Scheme.</i></b></p><p><b>Forced Interrupt</b>: When this stage would be completed, remove all the threat from this stage instead. Then, deal 6<span class="icon-per_hero" title="Per-Hero"></span> damage to Avengers Tower.</p>
+### 21099 | main_scheme | set=tower_defense | faction=encounter | base_threat=1 threat=6 | res= | traits=None
+<b><i>Corvus Glaive's Scheme.</i></b> ⏎ <b>Forced Interrupt:</b> When this stage would be completed, remove all the threat from this stage instead. Then, deal each player 1 facedown encounter card.
+### 21099a | main_scheme | set=tower_defense | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Put the Avengers Tower environment into play, [[stronghold]] side faceup. Put the Focused Defense attachment into play attached to this stage. Each player searches the encounter deck for a copy of Black Order Besieger and puts it into play engaged with them. Shuffle the encounter deck.
+### 21099b | main_scheme | set=tower_defense | faction=encounter | base_threat=1 threat=6 | res= | traits=None
+<p><b><i>Corvus Glaive's Scheme.</i></b></p><p><b>Forced Interrupt</b>: When this stage would be completed, remove all the threat from this stage instead. Then, deal each player 1 facedown encounter card.</p>
+### 21100 | environment | set=tower_defense | faction=encounter |  | res= | traits=Damaged.
+<b>When Revealed:</b> Discard each other Avengers Tower from play. ⏎ <b>Forced Response:</b> After damage is placed here, if there is at least 9[per player] damage here, the players lose the game.
+### 21100a | environment | set=tower_defense | faction=encounter |  | res= | traits=Stronghold.
+The unique rule does not apply to Avengers Tower. ⏎ <b>Forced Response</b>: After damage is placed here, if there is at least 9[per_hero] damage here, remove all of it. Then flip Avengers Tower over.
+### 21100b | environment | set=tower_defense | faction=encounter |  | res= | traits=Damaged.
+<p><b>When Revealed</b>: Discard each other Avengers Tower from play.</p><p><b>Forced Response</b>: After damage is placed here, if there is at least 9<span class="icon-per_hero" title="Per-Hero"></span> damage here, the players lose the game.</p>
+### 21101 | attachment | set=tower_defense | faction=encounter |  | res= | traits=None
+Permanent. ⏎ The villain who matches the attached scheme is the active villain. ⏎ <b>Forced Response</b>: After the player phase ends, attach this card to the other main scheme.
+### 21102 | minion | set=tower_defense | faction=encounter | attack=2 health=3 scheme=1 | res= | traits=Black Order.
+<b>Forced Response</b>: After Black Order Besieger engages you, choose to either deal 1 damage to Avengers Tower or deal 2 damage to your identity.
+### 21103 | attachment | set=tower_defense | faction=encounter | attack=1 | res= | traits=Weapon.
+Attach to Proxima Midnight. ⏎ [star] Proxima Midnight's attacks gain overkill and piercing. ⏎ <b>Hero Action</b>: Take 1 damage and spend [energy] [mental] resources → discard this card.
+### 21104 | attachment | set=tower_defense | faction=encounter |  | res= | traits=Weapon.
+Attach to Corvus Glaive. ⏎ Corvus Glaive gains retaliate 1. ⏎ <b>Hero Action:</b> Take 1 damage and spend [energy] [physical] resources → discard this card.
+### 21105 | attachment | set=tower_defense | faction=encounter | attack=2 | res= | traits=Tactic.
+Attach to the villain who is not the active villain. ⏎ [star] <b>Forced Interrupt</b>: When attached villain attacks, the attack gains ranged. If that attack defeats an ally, deal 3 damage to Avengers Tower. At the end of that attack, discard Direct Assault.
+### 21106 | treachery | set=tower_defense | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Proxima Midnight activates against you. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Add the other villain's SCH and ATK to this villain's SCH and ATK for this activation.
+### 21107 | treachery | set=tower_defense | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Corvus Glaive activates against you. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Add the other villain's SCH and ATK to this villain's SCH and ATK for this activation.
+### 21108 | treachery | set=tower_defense | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Heal 2 damage from each villain. Give each villain a tough status card. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Heal 2 damage from the active villain and give it a tough status card.
+### 21109 | treachery | set=tower_defense | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Deal 3 damage to Avengers Tower. ⏎ <hr /> ⏎ [star] <b>Boost</b>: If damage from this attack defeats an ally, deal 3 damage to Avengers tower
+### 21110 | side_scheme | set=tower_defense | faction=encounter | base_threat=2 | res= | traits=None
+Hinder 1[per_hero]. ⏎ <b>When Defeated</b>: The player who defeated this scheme draws 1 card.
+### 21111 | villain | set=thanos | faction=encounter | attack=2 health=16 scheme=1 | res= | traits=Black Order. Titan.
+Stalwart. <i>(This character cannot be stunned or confused.)</i> ⏎ <b>Forced Response</b>: After the [[infinity stone]] deck runs out, give Thanos 1 facedown boost card.
+### 21112 | villain | set=thanos | faction=encounter | attack=3 health=23 scheme=2 | res= | traits=Black Order. Titan.
+Stalwart. Toughness. ⏎ <b>When Revealed</b>: Search the encounter deck and discard pile for Thanos's Helmet and reveal it. <i>(Shuffle.)</i> ⏎ <b>Forced Response</b>: After the [[infinity stone]] deck runs out, give Thanos 1 facedown boost card.
+### 21113 | villain | set=thanos | faction=encounter | attack=4 health=28 scheme=2 | res= | traits=Black Order. Titan.
+Stalwart. Toughness. ⏎ <b>When Revealed</b>: Search the encounter deck and discard pile for Thanos's Helmet and reveal it. <i>(Shuffle.)</i> ⏎ <b>Forced Response</b>: After the [[infinity stone]] deck runs out, give Thanos 1 facedown boost card.
+### 21114 | main_scheme | set=thanos | faction=encounter | base_threat=0 threat=12 | res= | traits=None
+<b>Contents:</b> Thanos I and Thanos II <i>(Thanos II and Thanos III for expert mode)</i>. Thanos, Infinity Gaultlet and Standard sets. Two modular sets <i>(Black Order and Children of Thanos)</i>. See rules insert for The Infinity Gauntlet rules.
+### 21114a | main_scheme | set=thanos | faction=encounter |  | res= | traits=None
+<b>Contents</b>: Thanos I and Thanos II <i>(Thanos II and Thanos III for expert mode)</i>. Thanos, Infinity Gaultlet and Standard sets. Two modular sets <i>(Black Order and Children of Thanos)</i>. See rules insert for The Infinity Gauntlet rules.
+### 21114b | main_scheme | set=thanos | faction=encounter | base_threat=0 threat=12 | res= | traits=None
+<p><b>When Revealed</b>: Put the top card of the <b class="card-traits"><i>infinity stone</i></b> deck into play. Search the encounter deck for the Sanctuary side scheme and reveal it. <i>(Shuffle the encounter deck.)</i></p>
+  flavor: Thanos has gathered all six infinity Stones into the Infinity Gauntlet. He has only to master its power in order to enact his genocidal plan.
+### 21115 | main_scheme | set=thanos | faction=encounter | base_threat=0 threat=12 | res= | traits=None
+<b>When Revealed:</b> Each player shuffles their discard pile into their deck. Each player removes the top half of their deck (rounded down) from the game.
+### 21115a | main_scheme | set=thanos | faction=encounter |  | res= | traits=None
+<b>If this stage is completed, the players lose the game.</b>
+### 21115b | main_scheme | set=thanos | faction=encounter | base_threat=0 threat=12 | res= | traits=None
+<p><b>When Revealed</b>: Each player shuffles their discard pile into their deck. Each player removes the top half of their deck (rounded down) from the game.</p>
+### 21116 | side_scheme | set=thanos | faction=encounter | base_threat=3 | res= | traits=None
+Hinder 1[per_hero]. Victory 1. ⏎ Thanos cannot take damage from player cards. ⏎ <b>When Defeated</b>: Each player may spend up to 3 [physical] resources from their hand. Deal 2 damage to Thanos for each [physical] resource spent this way. This damage ignores the tough status card.
+### 21117 | attachment | set=thanos | faction=encounter |  | res= | traits=Armor.
+Attach to Thanos. ⏎ <b>Forced Interrupt</b>: When Thanos would take any amount of damage, reduce that amount by 1. ⏎ <b>Hero Response</b>: After a hero makes a basic attack against Thanos, spend [energy] [physical] resources → discard this card.
+### 21118 | attachment | set=thanos | faction=encounter |  | res= | traits=Armor.
+Attach to Thanos. ⏎ Thanos gains retaliate 1. ⏎ <b>Hero Response</b>: After a hero makes a basic attack against Thanos, spend [mental][physical] resources → discard this card.
+### 21119 | attachment | set=thanos | faction=encounter | attack=1 scheme=1 | res= | traits=None
+Attach to Thanos. [star] <b>Forced Interrupt</b>: When Thanos activates, put the top card of the [[infinity stone]] deck into play. At the end of this activation, discard Master of the Stones.
+### 21120 | treachery | set=thanos | faction=encounter |  | res= | traits=None
+<b>When Revealed (Alter-Ego)</b>: Thanos schemes. ⏎ <b>When Revealed (Hero)</b>: Thanos attacks you. That attack gains overkill and piercing.
+### 21121 | treachery | set=thanos | faction=encounter |  | res= | traits=None
+Incite 1. ⏎ <b>When Revealed</b>: Give Thanos a tough status card. If you cannot, place 2 threat on the main scheme. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Give Thanos a tough status card.
+### 21122 | treachery | set=thanos | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>:Give Thanos 1 facedown boost card. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Discard the top card of the [[infinity stone]] deck. Apply its boost icons ([boost]) for this activation as if it were a boost card.
+### 21123 | treachery | set=thanos | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Put the top card of the infinity stone deck into play. ⏎ <hr /> ⏎ [star] <b>Boost</b>: If damage from this attack defeats an ally, put the top card of the infinity stone deck into play
+### 21124 | side_scheme | set=thanos | faction=encounter | base_threat=2 | res= | traits=None
+<b>When Revealed</b>: Choose and discard an [[infinity stone]] from play.
+### 21125 | minion | set=children_of_thanos | faction=encounter | attack=2 health=4 scheme=2 | res= | traits=Black Order. Elite.
+Retaliate 1. Toughness. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Discard an ally or support you control.
+### 21126 | minion | set=children_of_thanos | faction=encounter | attack=3 health=5 scheme=1 | res= | traits=Black Order. Elite.
+[star] Proxima Midnight's attacks gain piercing. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Discard an ally or upgrade you control.
+### 21127 | minion | set=children_of_thanos | faction=encounter | attack=1 health=6 scheme=1 | res= | traits=Black Order. Elite.
+Villainous. (When this minion activates, give it a boost card.) ⏎ <hr /> ⏎ [star] <b>Boost</b>: Give this enemy 1 additional boost card
+### 21128 | side_scheme | set=children_of_thanos | faction=encounter | base_threat=2 | res= | traits=None
+<b>When Defeated</b>: Deal the player who defeated this scheme a facedown encounter card
+### 21129 | attachment | set=infinity_gauntlet | faction=encounter | attack=1 scheme=1 | res= | traits=Artifact. Weapon.
+Permanent. Setup ⏎ [star] <b>Forced Response</b>: After attached villain activates against you, resolve the <b>Special</b> ability of each [[infinity stone]] in play. Otherwise, put the top card of the [[infinity stone]] deck into play.
+### 21130 | environment | set=infinity_gauntlet | faction=encounter |  | res= | traits=Infinity Stone.
+<b> Special: </b> You are confused. If you were already confused, discard 1 card at random from your hand. Place this card in the [[infinity stone]] deck discard pile.
+### 21131 | environment | set=infinity_gauntlet | faction=encounter |  | res= | traits=Infinity Stone.
+<b> Special: </b> You are stunned. If you were already stunned, take 3 damage. Place this card in the [[infinity stone]] deck discard pile.
+### 21132 | environment | set=infinity_gauntlet | faction=encounter |  | res= | traits=Infinity Stone.
+<b> Special: </b> Discard an ally, upgrade, or support you control. Place this card in the [[infinity stone]] deck discard pile.
+### 21133 | environment | set=infinity_gauntlet | faction=encounter |  | res= | traits=Infinity Stone.
+<b> Special: </b> Heal 3 damage from the villain and give it a facedown boost card. Place this card in the [[infinity stone]] deck discard pile.
+### 21134 | environment | set=infinity_gauntlet | faction=encounter |  | res= | traits=Infinity Stone.
+<b> Special: </b> Discard cards from the top of the encounter deck until a minion is discarded → put that minion into play engaged with your. Place this card in the [[infinity stone]] deck discard pile.
+### 21135 | environment | set=infinity_gauntlet | faction=encounter |  | res= | traits=Infinity Stone.
+<b> Special: </b> Discard the top 4 cards of your deck and place 1 threat on the main scheme for each different card type discarded this way. Place this card in the [[infinity stone]] deck discard pile.
+### 21136a | villain | set=hela | faction=encounter | attack=1 health=8 scheme=1 | res= | traits=Asgard. Mystic.
+[star] Hela gets +1 SCH, +1 ATK and +2[per_hero] hit points for each side scheme in victory display. ⏎ <b> When Hela is defeated, if Odin is not attached to the main scheme, you win the game </b>
+### 21136b | villain | set=hela | faction=encounter | attack=0 health=0 scheme=0 | res= | traits=Asgard. Wounded.
+<p>Hela cannot be defeated.</p><p><b>Forced Response</b>: After a side scheme is defeated, flip Hela to her <b class="card-traits"><i>mystic</i></b> side.</p>
+### 21137a | villain | set=hela | faction=encounter | attack=2 health=9 scheme=2 | res= | traits=Asgard. Mystic.
+[star] Hela gets +1 SCH, +1 ATK and +3[per_hero] hit points for each side scheme in victory display. ⏎ <b> When Hela is defeated, if Odin is not attached to the main scheme, you win the game </b>
+### 21137b | villain | set=hela | faction=encounter | attack=1 health=0 scheme=1 | res= | traits=Asgard. Wounded.
+<p>Hela cannot be defeated.</p><p><b>Forced Response</b>: After a side scheme is defeated, flip Hela to her <b class="card-traits"><i>mystic</i></b> side.</p>
+### 21138 | main_scheme | set=hela | faction=encounter | base_threat=1 threat=18 | res= | traits=None
+<b> Forced Interrupt: </b> When Hela would be defeated, if Odin is attached to this scheme, discard each attachment from Hela and flip her to her [[wounded]] side instead. ⏎ <b> If this scheme is completed, the players lose the game. </b>
+### 21138a | main_scheme | set=hela | faction=encounter |  | res= | traits=None
+<b> Contents: </b> Villain deck Hela A (Hela B instead for expert mode). Hela and standard sets. Two modular encounter sets (Legions of Hel and Frost Giants). ⏎ <b> Setup: </b> Attach Odin to the main scheme, [[captive]] side faceup. Reveal Gnipahellir and Garm. Set Gjallerbru, Skurge, Hall of Nastrond, and Nidhogg aside, out of play. Shuffle the encounter deck.
+### 21138b | main_scheme | set=hela | faction=encounter | base_threat=1 threat=18 | res= | traits=None
+<p><b> Forced Interrupt: </b> When Hela would be defeated, if Odin is attached to this scheme, discard each attachment from Hela and flip her to her <b class="card-traits"><i>wounded</i></b> side instead.</p><p><b> If this scheme is completed, the players lose the game. </b></p>
+### 21139a | ally | set=hela | faction=encounter | cost=0 attack=3 thwart=2 health=6 | res= | traits=Asgard. Captive.
+While Odin is not attached to the main scheme, he gains: "The first player gains control of Odin. Odin cannot have cards attached and does not count against ally limit." ⏎ <b>If Odin leaves play, the players lose the game.</b>
+### 21139b | ally | set=hela | faction=encounter | cost=0 attack=4 thwart=3 health=6 | res= | traits=Asgard. King.
+<p>The first player gains control of Odin.</p><p>Odin cannot have encounter cards attached and does not count against the ally limit.</p><p><b>Forced Interrupt</b>: When Odin leaves play, remove him from the game.</p>
+### 21140 | side_scheme | set=hela | faction=encounter | base_threat=2 | res= | traits=None
+Hinder 1[per_hero]. Victory 2. ⏎ <b> When Defeated: </b> The first player reveals Gjallerbru and Skurg, and puts them into play. Deal each other player 1 facedown encounter card.
+### 21141 | side_scheme | set=hela | faction=encounter | base_threat=4 | res= | traits=None
+Hinder 1[per_hero]. Victory 4. ⏎ <b> When Defeated: </b> The first player detaches Odin from the main scheme and takes control of him. Deal each player 1 facedown encounter card.
+### 21142 | side_scheme | set=hela | faction=encounter | base_threat=3 | res= | traits=None
+Hinder 1[per_hero]. Victory 3. ⏎ <b> When Defeated: </b> The first player reveals Hall of Nastrond and Nidhogg, and puts them into play. Deal each other player 1 facedown encounter card.
+### 21143 | minion | set=hela | faction=encounter | attack=2 health=4 scheme=1 | res= | traits=Creature. Elite.
+Toughness. Victory 2. ⏎ Garm engages the first player. ⏎ <b> Threat cannot be removed from Gnipahellir. </b>
+### 21144 | minion | set=hela | faction=encounter | attack=3 health=5 scheme=1 | res= | traits=Asgard. Elite.
+Toughness. Victory 3. ⏎ Skurge engages the first player. ⏎ [star] Skurge's attacks gain piercing. ⏎ <b>Threat cannot be removed from Gjallerbru.</b>
+### 21145 | minion | set=hela | faction=encounter | attack=4 health=6 scheme=1 | res= | traits=Creature. Elite.
+Toughness. Victory 4. ⏎ Nidhogg engages the first player. ⏎ [star] Nidhogg's attacks gain overkill. ⏎ <b>Threat cannot be removed from Hall of Nastrond.</b>
+### 21146 | attachment | set=hela | faction=encounter | attack=1 | res= | traits=Weapon.
+Attach to Hela. ⏎ [star] Hela's attacks gain piercing. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Attach Nightsword to Hela.
+### 21147 | attachment | set=hela | faction=encounter | scheme=1 | res= | traits=Item.
+Attach to Hela. ⏎ [star] <b>Forced Response<b>: After Hela schemes, give her a facedown boost card. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Attach Hela's Crown to Hela.
+### 21148 | attachment | set=hela | faction=encounter |  | res= | traits=Armor.
+Attach to Hela. ⏎ Hela gains stalwart. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Attach Hela's Cloak to Hela.
+### 21149 | treachery | set=hela | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Place 1 threat on the main scheme. Place 1 additional threat on the main scheme for each side scheme in the victory display. ⏎ <hr /> ⏎ [star] <b>Boost</b>: If damage from this attach defeats an ally, place 2 threat on the main scheme.
+### 21150 | treachery | set=hela | faction=encounter |  | res= | traits=None
+<b> When Revealed (Alter-Ego): </b> Hela schemes. Place 1 threat on each side scheme. ⏎ <b> When Revealed (Hero): </b> Hela attacks you. Place 1 threat on each side scheme.
+### 21151 | treachery | set=hela | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Take 1 indirect damage. Take 1 additional indirect damage for each side scheme in the victory display. ⏎ <hr /> ⏎ [star] <b>Boost</b>: This card gains boost icons ([boost]) equal to the number of side schemes in the victory display.
+### 21152 | minion | set=legions_of_hel | faction=encounter | attack=1 health=3 scheme=1 | res= | traits=Undead.
+Guard. ⏎ <b> When Revealed</b>: Choose to either take 1 damage or place 1 threat on the main scheme.
+### 21153 | attachment | set=legions_of_hel | faction=encounter |  | res= | traits=Condition.
+Treat attached ally as an [[Undead]] minion with a blank text box. Attached minions SCH is equal to its printed THW and it does not take consequential damage. ⏎ <b>When Revealed</b>: Discard cards from top of your deck until you discard an ally. Put that ally into play engaged with you with Fallen Warrior attached to it
+### 21154 | treachery | set=legions_of_hel | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Each player must choose to either discard the upgrade or support they control with the highest cost, or take damage equal to the total number of upgrades and supports they control.
+### 21155 | side_scheme | set=legions_of_hel | faction=encounter | base_threat=2 | res= | traits=None
+<b>When Revealed</b>: Place 2 additional threat here for each [[undead]] minion in play. If there are no [[undead]] minions in play, this card gains surge.
+### 21156 | minion | set=frost_giants | faction=encounter | attack=4 health=6 scheme=2 | res= | traits=Elite. Giant.
+Toughness. ⏎ [star] <b>Forced Response</b>: After Laufey attacks and damages a character, stun that character.
+### 21157 | minion | set=frost_giants | faction=encounter | attack=3 health=4 scheme=1 | res= | traits=Giant.
+Toughness. (This character enters play with a tough status card.) ⏎ <hr /> ⏎ [star] <b>Boost</b>: If the villain is attacking and this attack deals damage to a character, stun that character.
+### 21158 | attachment | set=frost_giants | faction=encounter |  | res= | traits=Condition.
+Attack to your identity ⏎ Attached identity cannot ready. ⏎ <b>Alter-Ego Action: </b> Spend [energy] [physical] resources → discard this card.
+### 21159 | side_scheme | set=frost_giants | faction=encounter | base_threat=2 | res= | traits=None
+Heroes and allies cannot be readied by player card effects. ⏎ <b> When Revealed</b>: Exhaust each ally in play.
+### 21160 | villain | set=loki | faction=encounter | attack=2 health=20 scheme=2 | res= | traits=Asgard. Mystic.
+Victory 1. ⏎ Loki cannot take damage while a side scheme is in play. ⏎ <b> When Defeated: </b> Discard cards from the top of the encounter deck until a side scheme is discarded. Reveal that side scheme.
+### 21161 | villain | set=loki | faction=encounter | attack=1 health=20 scheme=2 | res= | traits=Asgard. Mystic.
+Retaliate 1. Victory 1. ⏎ <b> When Defeated: </b> Discard cards from the top of the encounter deck until a side scheme is discarded. Reveal that side scheme.
+### 21162 | villain | set=loki | faction=encounter | attack=3 health=20 scheme=1 | res= | traits=Asgard. Mystic.
+Stalwart. Victory 1. ⏎ <b> When Defeated: </b> Discard cards from the top of the encounter deck until a side scheme is discarded. Reveal that side scheme.
+### 21163 | villain | set=loki | faction=encounter | attack=1 health=20 scheme=3 | res= | traits=Asgard. Mystic.
+Stalwart. Victory 1. ⏎ <b> When Defeated: </b> Discard cards from the top of the encounter deck until a side scheme is discarded. Reveal that side scheme.
+### 21164 | villain | set=loki | faction=encounter | attack=2 health=20 scheme=1 | res= | traits=Asgard. Mystic.
+Victory 1. ⏎ [star] Loki's attacks gain piercing. ⏎ <b> When Defeated: </b> Discard cards from the top of the encounter deck until a side scheme is discarded. Reveal that side scheme.
+### 21165 | main_scheme | set=loki | faction=encounter | base_threat=1 threat=12 | res= | traits=None
+<b>Forced Interrupt</b>: When Loki is defeated, advance to a random set-aside Loki villain. ⏎ <b> If the number of Lokis in the victory display is equal to the victory condition, the players win the game. (See rule insert.) If this stage is completed, the players lose the game.</b>
+### 21165a | main_scheme | set=loki | faction=encounter |  | res= | traits=None
+<b>Contents</b>: Loki, Infinity Gauntlet, and Standard encounter sets. Two modular encounter sets. <i>(Enchantress and Frost Giants).</i> ⏎ <b>Setup</b>: Set each copy of the Loki villain aside, out of play. Put the War in Asgard side scheme into play. Shuffle the encounter deck. Reveal 1 set-aside Loki villain at random. Reveal the top card of the [[infinity stone]] deck.
+### 21165b | main_scheme | set=loki | faction=encounter | base_threat=1 threat=12 | res= | traits=None
+<p><b>Forced Interrupt</b>: When Loki is defeated, advance to a random set-aside Loki villain.</p><p><b> If the number of Lokis in the victory display is equal to the victory condition, the players win the game. (See rule insert.) If this stage is completed, the players lose the game.</b></p>
+### 21166 | side_scheme | set=loki | faction=encounter | base_threat=4 | res= | traits=None
+Hinder 1[per_hero] ⏎ <b> When Defeated: </b> Reveal the top card of the [[infinity stone]] deck. Swap Loki with a random set-aside Loki villain.
+### 21167 | side_scheme | set=loki | faction=encounter | base_threat=6 | res= | traits=None
+Hinder 1[per_hero] ⏎ <b> When Defeated: </b> Reveal the top card of the [[infinity stone]] deck. Swap Loki with a random set-aside Loki villain.
+### 21168 | side_scheme | set=loki | faction=encounter | base_threat=5 | res= | traits=None
+Hinder 1[per_hero] ⏎ <b> When Defeated: </b> Reveal the top card of the [[infinity stone]] deck. Swap Loki with a random set-aside Loki villain.
+### 21169 | side_scheme | set=loki | faction=encounter | base_threat=3 | res= | traits=None
+Hinder 1[per_hero] ⏎ <b> When Defeated: </b> Reveal the top card of the [[infinity stone]] deck. Swap Loki with a random set-aside Loki villain.
+### 21170 | attachment | set=loki | faction=encounter | attack=1 | res= | traits=Weapon.
+Attach to Loki. ⏎ <b> Hero Response: </b> After you make a basic attack against Loki, spend [energy] [physical] resources → discard this card. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Attack this card to Loki.
+### 21171 | attachment | set=loki | faction=encounter | scheme=1 | res= | traits=Item.
+Attach to Loki. ⏎ <b> Hero Response: </b> After you make a basic attack against Loki, spend [mental] [physical] resources → discard this card. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Attach this card to Loki.
+### 21172 | attachment | set=loki | faction=encounter |  | res= | traits=Armor.
+Attach to Loki. ⏎ <b>Forced Response</b>: After Loki is swapped with a set-aside Loki villain, give him a tough status card. ⏎ <b> Hero Response: </b> After you make a basic attack against Loki, spend [energy] [mental] resources → discard this card.
+### 21173 | attachment | set=loki | faction=encounter |  | res= | traits=Condition.
+Attach to Loki. ⏎ <b>Forced Interrupt</b>: When Loki would take damage from an attack, discard the top card of the encounter deck. If that card is a treachery, prevent all damage from this attack and discard this card.
+### 21174 | treachery | set=loki | faction=encounter |  | res= | traits=None
+<b> When Revealed (Alter-Ego): </b> You are stunned. If you were already stunned, place 2 threat on the main scheme. ⏎ <b> When Revealed (Hero): </b> You are stunned. If you were already stunned, take 2 damage.
+### 21175 | treachery | set=loki | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Shuffle the [[infinity stone]] deck discard pile into the [[infinity stone]] deck and reveal the top card. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Discard the top card of the [[infinity stone]] deck. Apply it's boost icons [boost] for this activation as if it were a boost card.
+### 21176 | treachery | set=loki | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Swap Loki with a random set-aside Loki villain. Loki activates against you. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Give Loki an additional boost card and a tough status card.
+### 21177 | minion | set=enchantress | faction=encounter | attack=1 health=5 scheme=2 | res= | traits=Asgard. Elite.
+<b>When Revealed</b>: Search the encounter deck, discard pile, and set-aside area for a copy of Seduced and attach it to your identity. <i>(Shuffle.)</i>
+### 21178 | attachment | set=enchantress | faction=encounter |  | res= | traits=Condition.
+Treat attached ally as an [[Enthralled]] minion with a blank text box. Attached minion's SCH is equal to its printed THW and it does not take consequential damage. ⏎ <b>When Revealed</b>: Attach to the ally with the highest cost without Beguiled attached. Attached ally engages its controller. Otherwise, this card gains surge.
+### 21179 | attachment | set=enchantress | faction=encounter |  | res= | traits=Condition.
+Attach to your identity. ⏎ You cannot make basic attacks or play [[Attack]] events. ⏎ <b>Alter-Ego Action</b>: Spend [energy] [mental] resources → discard this card.
+### 21180a | side_scheme | set=mts_campaign | faction=campaign | base_threat=2 | res= | traits=None
+Hinder 1[per_hero]. ⏎ <b>When Defeated</b>: Flip this card over.
+  flavor: Cosmo and the Knowhere Corps do their best to prevent more Black Order forces from landing on the station, but they need help!
+### 21180b | ally | set=mts_campaign | faction=campaign | cost=0 attack=2 thwart=2 health=3 | res=M | traits=Guardian.
+<p>The first player gains control of Cosmo.</p><p>Cosmo does not count against the ally limit.</p><p><b>Forced Interrupt</b>: When Cosmo leaves play, remove him from the game.</p>
+### 21181 | side_scheme | set=mts_campaign | faction=campaign | base_threat=2 | res= | traits=None
+Hinder 2[per_hero]. Victory 2. ⏎ <b>When Revealed</b>: Each player places a random card from their hand facedown here. ⏎ <b>When Defeated</b>: Return each facedown card here to its owner's hand.
+### 21182a | side_scheme | set=mts_campaign | faction=campaign | base_threat=2 | res= | traits=None
+Hinder 1[per_hero]. ⏎ <b>When Defeated</b>: Each player shuffles 1 copy of Shawarma into their deck. Flip this card over.
+  flavor: Black Order soldiers run rampant through the city around Avengers Tower, threatening the heroes' favorite restaurant.
+### 21182b | minion | set=mts_campaign | faction=campaign | attack=2 health=4 scheme=2 | res= | traits=Black Order. Elite.
+<p>Toughness. Victory 2.</p><p>Black Swan engages the first player.</p><p><b>Forced Response</b>: After Black Swan engages you, discard 1 card from your hand.</p>
+  flavor: "Everything dies."
+### 21183 | resource | set=mts_campaign | faction=campaign |  | res=EMP | traits=None
+  flavor: "Have any of you ever tried shawarma?" —Tony Stark
+### 21184a | side_scheme | set=mts_campaign | faction=campaign | base_threat=2 | res= | traits=None
+Hinder 1[per_hero]. ⏎ <b>When Defeated</b>: Each player searches their deck and discard pile for 1 card, adds it to their hand, and shuffles their deck. Flip this card over.
+  flavor: In order to defeat Thanos, you must deactivate his ship's many defenses.
+### 21184b | side_scheme | set=mts_campaign | faction=campaign | base_threat=2 | res= | traits=None
+<p>Hinder 2<span class="icon-per_hero" title="Per-Hero"></span>. Victory 2.</p><p><b>Forced Interrupt</b>: When the player phase ends, place 1 crash counter here. If there are 2 crash counters here, each player adds 1 copy of the System Shock obligation card to their hand. Remove this card from the game.</p>
+  flavor: You've accidentally tripped Sanctuary's failsafe program!
+### 21185 | obligation | set=mts_campaign | faction=campaign |  | res= | traits=None
+You cannot choose to discard this card from your hand. ⏎ While this card is in your hand, it gains: "<b>Alter-Ego Action</b>: Spend a [mental] resource → remove this card from the game."
+### 21186a | side_scheme | set=mts_campaign | faction=campaign | base_threat=3 | res= | traits=None
+Threat cannot be removed from this scheme unless Hela has the [[Wounded]] trait. ⏎ <b>When Defeated</b>: Each player puts a copy of the Norn Stone upgrade into play under their control on its setup side. Flip this card over.
+### 21186b | side_scheme | set=mts_campaign | faction=campaign | base_threat=2 | res= | traits=None
+<p>Hinder 2<span class="icon-per_hero" title="Per-Hero"></span>. Victory 1.</p><p>Threat cannot be removed from this scheme unless the first player controls Odin.</p><p><b>When Defeated</b>: Heal all damage from Odin and flip him to his <b class="card-traits"><i>King</i></b> side.</p>
+  flavor: You've rescued Odin, but Hela still holds his armor in a secure vault.
+### 21187a | upgrade | set=mts_campaign | faction=campaign | cost=0 | res= | traits=Asgard. Artifact.
+Permanent. Setup. ⏎ Your hero gets +1 THW, +1 ATK, and +1 DEF. ⏎ <b>Hero Action</b>: Ready your hero. Flip this card over.
+### 21187b | upgrade | set=mts_campaign | faction=campaign | cost=0 | res= | traits=Asgard. Artifact.
+<p>Permanent.</p><p>Your hero gets +1 THW, +1 ATK, and +1 DEF.</p><p><b>Alter-Ego Action</b>: Exhaust Norn Stone to heal 1 damage from your identity.</p>
+### 21188 | treachery | set=mts_campaign | faction=campaign |  | res= | traits=None
+Peril. Surge. ⏎ <b>When Revealed</b>: Search the encounter deck, discard pile, and set-aside area for your nemesis minion and put it into play engaged with you. Shuffle the encounter deck.
+### 21189a | side_scheme | set=mts_campaign | faction=campaign | base_threat=3 | res= | traits=None
+<b>When Defeated</b>: Each player chooses 1 [[Captive]] ally from the campaign set and puts it into play under their control. Flip this card over.
+  flavor: Sif and the Warriors Three have been imprisoned by the usurper, Loki. They would be valuable allies if rescued!
+### 21189b | attachment | set=mts_campaign | faction=campaign |  | res= | traits=Dragon.
+<p>Attach to Loki.</p><p>Loki gets +4<span class="icon-per_hero" title="Per-Hero"></span> hit points.</p><p><b>Forced Interrupt</b>: When Loki is defeated, remove this card from the game.</p>
+### 21190 | ally | set=mts_campaign | faction=campaign | cost=0 attack=2 thwart=2 health=3 | res=W | traits=Asgard. Captive.
+<b>Action</b>: Spend a [physical] resource → ready Lady Sif.
+  flavor: "Was ever a maiden faced with a problem such as this?"
+### 21191 | ally | set=mts_campaign | faction=campaign | cost=0 attack=1 thwart=3 health=3 | res=W | traits=Asgard. Captive.
+[star] When Fandral uses his basic THW, ignore any crisis icons ([crisis]) in play.
+  flavor: "Though I hold life most dear, I will answer Loki for what he has done."
+### 21192 | ally | set=mts_campaign | faction=campaign | cost=0 attack=3 thwart=1 health=3 | res=W | traits=Asgard. Captive.
+[star] Hogun's attacks gain piercing.
+  flavor: "Loki has gone too far this time. He must be ended."
+### 21193 | ally | set=mts_campaign | faction=campaign | cost=0 attack=1 thwart=1 health=5 | res=W | traits=Asgard. Captive.
+Retaliate 1. <i>(After this character is attacked, deal 1 damage to the attacking character.)</i>  ⏎ Toughness. <i>(This character enters play with a tough status card.)</i>
+  flavor: "The mighty Volstagg will right these wrongs!"
+### 22001a | hero | set=nebu | faction=hero | attack=2 thwart=2 defense=2 health=9 hand_size=5 | res= | traits=Guardian.
+<i>Combat Protocols</i> - <b>Forced Response</b>: After your turn begins, resolve the "Special" ability on each [[technique]] upgrade you control, then discard each [[technique]] upgrade resolved this way.
+### 22001b | alter_ego | set=nebu | faction=hero | health=9 recover=3 hand_size=6 | res= | traits=Outlaw.
+<p><i>Cybernetic Upgrades</i> - <b>Response</b>: After you play a <b class="card-traits"><i>technique</i></b> upgrade, draw 2 cards. (Limit once per round.)</p>
+  flavor: "Thanos built me for one purpose: To kill. In time, he will regret that."
+### 22002 | ally | set=nebu | faction=hero | cost=3 attack=2 thwart=2 health=3 | res=W | traits=Guardian.
+<b>Response:</b> After you play Gamora, choose a [[technique]] upgrade you control, then resolve its "Special" ability.
+  flavor: "Thanos trained us both for the same purpose."
+### 22003 | support | set=nebu | faction=hero | cost=2 | res=E | traits=Vehicle.
+<b>Resource</b>: Exhaust Nebula's Ship → generate a [wild] resource.
+  flavor: "I liked it better when I was the one targeting your ship." —Gamora
+### 22004 | upgrade | set=nebu | faction=hero | cost=1 | res=M | traits=Technique.
+While Nebula is in hero form, her attacks gain piercing and overkill. ⏎ <b>Special</b> <i>(thwart)</i>: Remove 3 threat from a scheme.
+  flavor: "I am every bit the warrior you are!" —Nebula
+### 22005 | upgrade | set=nebu | faction=hero | cost=1 | res=E | traits=Technique.
+While in hero form, Nebula ignores the guard keyword, the patrol keyword, and the crisis icon. ⏎ <b>Special</b> : Choose to either stun or confuse an enemy.
+### 22006 | upgrade | set=nebu | faction=hero | cost=1 | res=M | traits=Technique.
+While in hero form, Nebula gets +1 THW, +1 ATK, and gains stalwart. ⏎ <b>Special</b> : Give Nebula a tough status card.
+### 22007 | upgrade | set=nebu | faction=hero | cost=1 | res=P | traits=Technique.
+While in hero form, Nebula gains retaliate 1. ⏎ <b>Special</b> <i>(attack)</i>: Deal 4 damage to an enemy.
+### 22008 | upgrade | set=nebu | faction=hero | cost=1 | res=E | traits=Technique.
+While Nebula is in hero form, reduce the amount of damage she takes from each attack by 1. ⏎ <b>Special</b> : Look at the top 3 cards of the encounter deck. Discard 1 and put the others back in any order.
+### 22009 | event | set=nebu | faction=hero | cost=0 | res=P | traits=Skill.
+<b>Alter-Ego Action</b>: Choose one: ⏎ Shuffle up to 2 [[technique]] upgrades from your discard pile into your deck. ⏎ Discard cards from the top of your deck until you discard a [[technique]] upgrade. Put that upgrade into play, then resolve its "Special" ability.
+### 22010 | event | set=nebu | faction=hero | cost=-1 | res=M | traits=
+<b>Hero Action</b>: Choose up to X [[technique]] upgrades you control. Resolve each of their "Special" abilities (in the order of your choice).
+  flavor: "The Guardians were wise to fear me, and even smarter to hire me on." —Nebula
+### 22011 | ally | set=None | faction=justice | cost=2 attack=1 thwart=2 health=2 | res=M | traits=Guardian.
+<b>Response:</b> After you play Eros from your hand, confuse a minion for each [mental] resource you used to pay for him.
+  flavor: "This will not be easy, but we will save this universe...we will guard this galaxy."
+### 22012 | ally | set=None | faction=justice | cost=3 attack=3 thwart=1 health=3 | res=P | traits=Guardian.
+<b>Hero Interrupt:</b> When a boost card is turned faceup, exhaust Wraith and deal 1 damage to him → cancel that card's "Boost" effect.
+  flavor: "Do not despair: Destiny makes slaves of us all."
+### 22013 | ally | set=None | faction=justice | cost=4 attack=3 thwart=2 health=4 | res=E | traits=Guardian.
+While there is no threat on the main scheme, reduce all consequential damage Venom takes by 1.
+  flavor: "So much for doing this the easy way."
+### 22014 | upgrade | set=None | faction=justice | cost=1 | res=M | traits=
+Play under any player's control. Max 1 per player. ⏎ <b>Hero Response</b>: After you thwart and remove the last threat from a scheme, discard Justice Served → ready your hero.
+### 22015 | event | set=None | faction=justice | cost=0 | res=M | traits=
+Max 1 per round. ⏎ <b>Hero Action</b>: Search the encounter deck for a side scheme. Reveal that side scheme → draw 3 cards (shuffle the encounter deck).
+### 22016 | resource | set=None | faction=justice |  | res=W | traits=None
+Max 1 per deck. ⏎ <b>Hero Response</b>: After you spend this card, remove 1 threat from the main scheme.
+### 22017 | resource | set=None | faction=justice |  | res=W | traits=None
+Max 2 per deck. ⏎ Double the number of resources this card generates while paying for a Justice <i>(yellow)</i> card.
+### 22018 | event | set=None | faction=justice | cost=2 | res=P | traits=Attack.
+<b>Hero Response</b> <i>(attack)</i>: After your hero makes a basic thwart, deal damage to an enemy equal to your hero's THW.
+  flavor: Despite his incredible strength, Spider-Man often triumphs by outwitting his foes.
+### 22019 | upgrade | set=None | faction=justice | cost=2 | res=E | traits=Skill.
+Play under any player's control. Max 1 per player. ⏎ Your hero gets +1 THW.
+### 22020 | ally | set=None | faction=basic | cost=2 attack=1 thwart=1 health=2 | res=M | traits=Guardian.
+<b>Interrupt</b>: When Cosmo attacks or thwarts, name a card type, then discard the top card of a player deck or the encounter deck. If that card is of the named type, Cosmo does not take consequential damage for this use.
+### 22021 | support | set=None | faction=basic | cost=2 | res=E | traits=Location.
+Play only if your identity has the [[guardian]] trait. ⏎ Increase your ally limit by 1. ⏎ <b>Response</b>: After a player plays a [[guardian]] ally, exhaust Knowhere → that player draws 1 card.
+### 22022 | event | set=None | faction=basic | cost=1 | res=W | traits=
+Team-Up (Gamora and Nebula). Max 1 per deck. ⏎ <b>Hero Action</b>: Draw 3 cards.
+  flavor: "Thanos pitted us against each other as children, but now we are sisters. United at last." —Gamora
+### 22023 | event | set=None | faction=basic | cost=1 | res=M | traits=None
+<b>Action</b>: Heal 2 damage from any character.
+  flavor: "Does it still qualify as first aid if it's your second day in the hospital?" —Clint Barton
+### 22024 | resource | set=None | faction=basic |  | res=EE | traits=None
+Max 1 per deck.
+### 22025 | resource | set=None | faction=basic |  | res=MM | traits=None
+Max 1 per deck.
+### 22026 | resource | set=None | faction=basic |  | res=PP | traits=None
+Max 1 per deck.
+### 22027 | obligation | set=nebu | faction=encounter |  | res= | traits=None
+<b><i>Give to Nebula player.</i></b> ⏎ You may flip to alter-ego form. Choose: ⏎ • Exhaust your alter-ego → remove Inferiority Complex from the game. ⏎ • Choose and discard 2 [[Technique]] upgrades you control. If no upgrade was discarded this way, this card gains surge. Discard this obligation.
+### 22028 | minion | set=nebu_nemesis | faction=encounter | attack=2 health=6 scheme=2 | res= | traits=Elite. Outlaw.
+<b>Forced Interrupt</b>: When this minion would enter play, discard the Gamora ally from play. ⏎ [star] <b>Forced Response</b>: After Gamora attacks and damages you, choose and discard an upgrade you control. ⏎ <i>(Nebula's nemesis minion.)</i>
+### 22029 | side_scheme | set=nebu_nemesis | faction=encounter | base_threat=2 | res= | traits=None
+Nebula gets -1 THW, -1 ATK, and -1 DEF. ⏎ Gamora gets +1 ATK and her attacks gain piercing.
+  flavor: "We both did what we had to in order to survive. Why won't you let it go?" —Gamora
+### 22030 | attachment | set=nebu_nemesis | faction=encounter |  | res= | traits=Weapon.
+Attach to Gamora. If you cannot, attach to the villain. ⏎ <b>Hero Action:</b> Discard an upgrade you control → discard this attachment.
+  flavor: "There's only one 'Most Dangerous Woman in the Galaxy', and that's me!" —Gamora
+### 22031 | treachery | set=nebu_nemesis | faction=encounter |  | res= | traits=None
+<b>When Revealed:</b> Gamora attacks you. If the Gamora hero or ally is in play, she attacks you <i>(resolve her ATK against you without exhausting her)</i>. If no attack was made this way, this card gains surge.
+  flavor: "This was a mistake." —Gamora
+### 22032 | upgrade | set=None | faction=aggression | cost=1 | res=E | traits=Weapon.
+Attach to a [[guardian]] ally. Max 1 per ally. ⏎ Attached ally gets +2 ATK and gains piercing.
+### 22033 | support | set=None | faction=leadership | cost=2 | res=M | traits=Team.
+Play under any player's control. Max 1 [[team]] card per player. ⏎ If each of your characters has the [[guardian]] trait, this card gains: "<b>Response</b>: After you play an upgrade on an ally, draw 1 card."
+### 22034 | support | set=None | faction=protection | cost=1 | res=M | traits=Condition.
+Max 2 per deck. Uses (2 training counters). ⏎ <b>Alter-Ego Action</b>: Exhaust this card and remove 1 training counter from this → choose a Protection (green) event in your discard pile and shuffle it into your deck.
+### 22035 | upgrade | set=None | faction=basic | cost=0 | res=E | traits=Title.
+Play only if your identity has the [[guardian]] trait. ⏎ Attach to a friendly character. Max 1 per character. ⏎ Attached character gets +1 hit point and gains the [[guardian]] trait.
+### 23001a | hero | set=warm | faction=hero | attack=2 thwart=1 defense=2 health=10 hand_size=5 | res= | traits=Avenger. Soldier.
+<i>Locked and Loaded</i> - <b>Response</b>: After you change to this form, place 5 ammo counters on War Machine.
+  flavor: "Boom! Looking for this?" —James Rhodes
+### 23001b | alter_ego | set=warm | faction=hero | health=10 recover=3 hand_size=6 | res= | traits=S.H.I.E.L.D. Soldier.
+<p><b>Action</b>: Choose a War Machine card in your discard pile and shuffle it into your deck. (Limit once per phase.)</p><p><b>Forced Response</b>: After you change to this form, discard each ammo counter from your identity.</p>
+### 23002 | ally | set=warm | faction=hero | cost=3 attack=2 thwart=2 health=3 | res=P | traits=Avenger.
+<b>Response:</b> After Iron Man enters play, search your deck and discard pile for a [[tech]] upgrade and add it to your hand. Shuffle your deck.
+  flavor: "What did you do to my suit, Rhodey?"
+### 23003 | support | set=warm | faction=hero | cost=2 | res=P | traits=Location. S.H.I.E.L.D.
+<b>Alter-Ego Action</b>: Exhaust Munitions Bunker → Place 2 ammo counters here. ⏎ <b>Hero Action</b>: Exhaust Munitions Bunker → move each ammo counter here to War Machine.
+### 23004 | upgrade | set=warm | faction=hero | cost=3 | res=M | traits=Armor. Tech.
+War Machine gains the [[aerial]] trait. ⏎ <b>Hero Response</b>: After you change to hero form, exhaust Upgraded Chassis → give War Machine a tough status card.
+### 23005 | upgrade | set=warm | faction=hero | cost=2 | res=P | traits=Tech. Weapon.
+<b>Resource</b>: Exhaust Gauntlet Gun → generate a [wild] resource for a War Machine event and place 1 ammo counter on War Machine.
+  flavor: "Time to see what these babies can do." —James Rhodes
+### 23006 | upgrade | set=warm | faction=hero | cost=1 | res=M | traits=Tech. Weapon.
+<b>Hero Action</b> <i>(attack)</i>: Exhaust Missile Launcher and remove 1 ammo counter from War Machine → deal 2 damage to an enemy. This attack gains ranged.
+### 23007 | upgrade | set=warm | faction=hero | cost=2 | res=E | traits=Tech. Weapon.
+<b>Hero Action</b> <i>(attack)</i>: Exhaust Shoulder Cannon → deal 1 damage to an enemy. You may remove 1 ammo from War Machine to ready shoulder cannon.
+  flavor: RATATATATAT!
+### 23008 | event | set=warm | faction=hero | cost=1 | res=E | traits=Attack.
+<b>Hero Action</b> <i>(attack)</i>: Remove 1 ammo counter from War Machine → deal 4 damage to an enemy.
+  flavor: "Oh, you want some too?" —James Rhodes
+### 23009 | event | set=warm | faction=hero | cost=1 | res=E | traits=Thwart.
+<b>Hero Action</b> <i>(thwart)</i>: Remove 1 ammo counter from War Machine → remove 3 threat from a scheme.
+  flavor: "This is the part where you surrender!" —James Rhodes
+### 23010 | event | set=warm | faction=hero | cost=3 | res=M | traits=Tactic.
+<b>Hero Action</b>: Remove 3 ammo counters from War Machine → deal 3 damage to each enemy in play.
+  flavor: "I say we lift off and strafe the site from the air. It's the only way to be sure." —James Rhodes
+### 23011 | event | set=warm | faction=hero | cost=2 | res=P | traits=Attack.
+<b>Hero Action</b> <i>(attack)</i>: Remove 4 ammo counters from War Machine and choose an enemy → deal 8 damage to that enemy. This attack gains overkill.
+  flavor: "Hey, Tony! Let me see your Mark V do this!" —James Rhodes
+### 23012 | ally | set=None | faction=leadership | cost=4 attack=2 thwart=2 health=4 | res=M | traits=Avenger. Wakanda.
+You may play the event attached to Black Panther as if it were in your hand. ⏎ <b>Response:</b> After Black Panther enters play, choose a leadership (blue) event in your discard pile and attach it to him facedown.
+### 23013 | ally | set=None | faction=leadership | cost=5 attack=3 thwart=2 health=4 | res=E | traits=Aerial. Avenger.
+<b>Response:</b> After Captain Marvel enters play, discard the top 4 cards of your deck. If you discard a printed [energy] resource, deal 3 damage to an enemy. If you discard more than one printed [energy] resource, also stun that enemy.
+### 23014 | ally | set=None | faction=leadership | cost=4 attack=2 thwart=2 health=3 | res=P | traits=Aerial. Avenger.
+<b>Response</b>: After Falcon enters play, look at the top 3 cards of the encounter deck. For each treachery looked at this way, remove 1 threat from a scheme.
+### 23015 | ally | set=None | faction=leadership | cost=4 attack=1 thwart=2 health=4 | res=M | traits=Avenger.
+<b>Action</b>: Goliath gets +4 ATK until the end of the phase. At the end of the phase, discard Goliath. (Max once per phase.)
+  flavor: "Sometimes being a gentleman means holding the door, and the rest of the building."
+### 23016 | support | set=None | faction=leadership | cost=2 | res=E | traits=S.H.I.E.L.D.
+Uses (3 command counters). ⏎ <b>Action</b>: Exhaust Command Team and remove 1 command counter from it → ready an ally.
+### 23017 | event | set=None | faction=leadership | cost=1 | res=P | traits=Tactic.
+<b>Action</b>: Choose an ally in your hand that shares a [[trait]] with your identity → put that ally into play. If that ally is still in play at the end of the phase, discard it.
+  flavor: "Surprise!" —Star-Lord
+### 23018 | event | set=None | faction=leadership | cost=1 | res=M | traits=Tactic.
+<b>Hero Action</b>: Discard an ally your control → remove threat from a scheme equal to that ally's printed cost.
+  flavor: "There are days, and boy, is this ever one of those days!" —Spider-Man
+### 23019 | event | set=None | faction=leadership | cost=0 | res=P | traits=Tactic.
+<b>Hero Action</b>: Discard an ally your control → deal damage to an enemy equal to that ally's printed cost.
+  flavor: "Spider-Man's banter can get on your nerves, but I tell you what - that kid never quits." —Captain America
+### 23020 | event | set=None | faction=leadership | cost=0 | res=M | traits=None
+<b>Action</b>: Pay the printed cost of an ally in any player's discard pile → put that ally into play under your control.
+  flavor: "This is a code red! All hands on deck!" —Maria Hill
+### 23021 | resource | set=None | faction=leadership |  | res=W | traits=None
+Max 1 per deck. ⏎ <b>Hero Response</b>: After you spend this card, heal 1 damage from an ally you control.
+### 23022 | ally | set=None | faction=basic | cost=3 attack=1 thwart=1 health=3 | res=P | traits=S.H.I.E.L.D. Spy.
+<b>Response</b>: After Mockingbird enters play, stun an enemy.
+### 23023 | support | set=None | faction=basic | cost=3 | res=M | traits=Avenger. Vehicle.
+Play only if your identity has the [[Avenger]] trait. ⏎ <b>Resource</b>: Exhaust Quincarrier → generate a [wild] resource.
+  flavor: "Too bad we could only get one of these." —Hawkeye
+### 23024 | event | set=None | faction=basic | cost=3 | res=E | traits=
+Team-Up (Iron Man and War Machine). Max 1 per deck. ⏎ <b>Hero Action</b>: Search your deck for a [[tech]] upgrade and put it into play. Shuffle your deck. Ready Iron Man and War Machine.
+### 23025 | resource | set=None | faction=basic |  | res=EE | traits=None
+Max 1 per deck.
+### 23026 | resource | set=None | faction=basic |  | res=MM | traits=None
+Max 1 per deck.
+### 23027 | resource | set=None | faction=basic |  | res=PP | traits=None
+Max 1 per deck.
+### 23028 | obligation | set=warm | faction=encounter |  | res= | traits=None
+<b><i>Give to the James Rhodes player.</i></b> ⏎ You may flip to your alter-ego form. Choose: ⏎ • Exhaust James Rhodes → remove Equipment Malfunction from the game. ⏎ • Remove all ammo counters from your identity. If 2 or fewer ammo counters were removed this way, this card gains surge. Discard this obligation.
+### 23029 | minion | set=warm_nemesis | faction=encounter | attack=2 health=4 scheme=1 | res= | traits=Criminal.
+Quickstrike. ⏎ [star] Living Laser's attacks gain piercing. ⏎ <i>(War Machine's nemesis minion.)</i>
+  flavor: "You and Stark - you both have it coming!"
+### 23030 | side_scheme | set=warm_nemesis | faction=encounter | base_threat=3 | res= | traits=None
+Hinder 1[per_hero] ⏎ <b>When Defeated:</b> Deal 1 damage to each identity.
+  flavor: <b><i>Living Laser is attacking a government office. The employees inside need help!</i></b>
+### 23031 | treachery | set=warm_nemesis | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Discard an upgrade you control. If you cannot, this card gains surge. ⏎ <hr /> ⏎ [star] <b>Boost</b>: If this resolves during an undefended attack, discard an upgrade you control.
+### 23032 | event | set=None | faction=aggression | cost=2 | res=P | traits=Attack.
+Alliance. ⏎ <b>Hero Action</b> <i>(attack)</i>: Exhaust an [[avenger]] character and a [[guardian]] character → deal X damage to an enemy, where X is the combined ATK of those characters. This attack gains overkill.
+### 23033 | support | set=None | faction=justice | cost=1 | res=M | traits=Condition.
+Max 2 per deck. Uses (2 training counters). ⏎ <b>Alter-Ego Action</b>: Exhaust this card and remove 1 training counter from it → choose a justice (yellow) event in your discard pile and shuffle it into your deck.
+### 23034 | event | set=None | faction=protection | cost=4 | res=E | traits=Tactic.
+Alliance. ⏎ <b>Hero Interrupt</b>: When a friendly character would take any amount of damage from an attack, exhaust an [[avenger]] character and a [[guardian]] character → prevent all of that damage. Deal that much damage to the attacking enemy.
+### 23035 | upgrade | set=None | faction=basic | cost=1 | res=P | traits=Weapon.
+Attach to an ally. Max 1 per ally. ⏎ Attached ally gets +1 ATK and its attacks gain ranged.
+  flavor: "Wow! Cool costume, mister!" —Kid
+### 24001 | villain | set=the_hood | faction=encounter | attack=1 health=14 scheme=1 | res= | traits=Criminal.
+<i>Foul Play</i> - <b>Special</b>: Discard the top card of the encounter deck. If that card does not belong to The Hood encounter set, deal it to yourself as a facedown encounter card.
+  flavor: "If you're not with me, you're on your own"
+### 24002 | villain | set=the_hood | faction=encounter | attack=1 health=16 scheme=2 | res= | traits=Criminal.
+<b>When Revealed</b>: Choose 1 set-aside modular encounter set at random, then shuffle it into the encounter deck. ⏎ <i>Foul Play</i> - <b>Special</b>: Discard the top 2 cards of the encounter deck. Deal the first card discarded this way that does not belong to The Hood encounter set to yourself as a facedown encounter card.
+### 24003 | villain | set=the_hood | faction=encounter | attack=2 health=18 scheme=3 | res= | traits=Criminal.
+<b>When Revealed</b>: Choose 1 set-aside modular encounter set at random, then shuffle it into the encounter deck. ⏎ <i>Foul Play</i> - <b>Special</b>: Discard the top 2 cards of the encounter deck. Deal each card discarded this way that does not belong to The Hood encounter set to yourself as a facedown encounter card.
+### 24004 | main_scheme | set=the_hood | faction=encounter | base_threat=1 threat=5 | res= | traits=None
+<b>When Revealed:</b> Each player must resolve The Hood's "Foul Play" ability in player order.
+  flavor: The Hood is recruiting an army, convincing various villains that they are stronger together than they are apart.
+### 24004a | main_scheme | set=the_hood | faction=encounter |  | res= | traits=None
+<b>Contents</b>: The Hood (I) and The Hood (II). <i>(The Hood (II) and The Hood(III) instead for expert mode.)</i> The Hood and Standard encounter sets. ⏎ <b>Setup</b>: Choose 7 modular encounter sets and set them aside (you may choose randomly). Choose 1 of those sets at random, then shuffle it intro the encounter deck.
+### 24004b | main_scheme | set=the_hood | faction=encounter | base_threat=1 threat=5 | res= | traits=None
+<p><b>When Revealed</b>: Each player must resolve The Hood's "Foul Play" ability in player order.</p>
+  flavor: The Hood is recruiting an army, convincing various villains that they are stronger together than they are apart.
+### 24005 | main_scheme | set=the_hood | faction=encounter | base_threat=2 threat=8 | res= | traits=None
+<b>When Revealed:</b> Each player must resolve The Hood's "Foul Play" ability in player order. For each player who was not dealt at least 1 facedown encounter card this way, place 2 threat here.
+### 24005a | main_scheme | set=the_hood | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Choose 1 set-aside modular encounter set at random, then shuffle it into the encounter deck. Place 1 acceleration token on the main scheme.
+  flavor: Through hard work, determination, and a lot of illegal activity, the Hood has expanded his empire, gathering a formidable force that threatens the safety of every citizen in New York City.
+### 24005b | main_scheme | set=the_hood | faction=encounter | base_threat=2 threat=8 | res= | traits=None
+<p><b>When Revealed</b>: Each player must resolve The Hood's "Foul Play" ability in player order. For each player who was not dealt at least 1 facedown encounter card this way, place 2 threat here.</p>
+### 24006 | main_scheme | set=the_hood | faction=encounter | base_threat=3 threat=10 | res= | traits=None
+[star] <b>Forced Response</b>: After resolving step one of the villain phase, each player must resolve The Hood's <i>"Foul Play"</i> ability in player order. ⏎ <b>If this stage is completed, the players lose the game.</b>
+### 24006a | main_scheme | set=the_hood | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Choose 1 set-aside modular encounter set at random, then shuffle it into the encounter deck. Place 1 acceleration token on the main scheme. Each player must resolve The Hood's "Foul Play" ability in player order.
+  flavor: With a legion of villains at his side, the Hood has established a domain of depravity that even the strongest heroes would be wise to fear.
+### 24006b | main_scheme | set=the_hood | faction=encounter | base_threat=3 threat=10 | res= | traits=None
+<p><span class="icon-star" title="Star"></span> <b>Forced Response</b>: After resolving step one of the villain phase, each player must resolve The Hood's <i>"Foul Play"</i> ability in player order.</p><p><b>If this stage is completed, the players lose the game.</b></p>
+### 24007 | attachment | set=the_hood | faction=encounter |  | res= | traits=None
+Attach to your identity. ⏎ <b>Forced Response</b>: After The Hood activates against you, resolve his "Foul Play" ability ⏎ <b>Alter-Ego Action</b>: Exhaust your identity and place 2 threat on the main scheme → discard this card.
+### 24008 | attachment | set=the_hood | faction=encounter |  | res= | traits=Armor.
+Attach to The Hood. ⏎ The Hood gains retaliate 1 and steady. <i>(Steady characters require 2 status cards of the same type to be stunned or confused.)</i> ⏎ <b>Hero Action</b>: Spend [energy][mental][physical] resources → discard this card.
+### 24009 | attachment | set=the_hood | faction=encounter | attack=1 scheme=1 | res= | traits=Weapon.
+Attach to The Hood. ⏎ <b>Hero Action</b>: Spend [mental][physical] resources → discard this card. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Reveal this card.
+### 24010 | minion | set=the_hood | faction=encounter | attack=2 health=4 scheme=1 | res= | traits=Criminal. Masters of Evil.
+Guard. ⏎ <b>When Revealed</b>: Resolve The Hood's "Foul Play" ability. ⏎ <b>When Defeated</b>: The defeating player must resolve The Hood's "Foul Play" ability.
+### 24011 | side_scheme | set=the_hood | faction=encounter | base_threat=2 | res= | traits=None
+Hinder 2[per_hero]. <i>(When revealed, place 2[per_hero] threat here.)</i> ⏎ <b>Forced Interrupt</b>: When the villain phase begins, each player must resolve The Hood's "Foul Play" ability in player order.
+### 24012 | treachery | set=the_hood | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Choose 1 set-aside modular encounter set at random, then shuffle it into the encounter deck. Resolve The Hood's <i>"Foul Play"</i> ability. Remove this card from the game. ⏎ <hr /> ⏎ [star] <b>Boost</b>: After this activation ends, resolve The Hood's "Foul Play" ability.
+### 24013 | treachery | set=the_hood | faction=encounter |  | res= | traits=None
+<b>When Revealed (Alter-Ego)</b>: The Hood schemes. Resolve The Hood's "Foul Play" ability. ⏎ <b>When Revealed (Hero)</b>: The Hood attacks you. Resolve The Hood's "Foul Play" ability.
+### 24014 | side_scheme | set=beasty_boys | faction=encounter | base_threat=3 | res= | traits=None
+<b>Forced Interrupt</b>: When a stunned or confused friendly character would take any amount of damage, increase that amount by 1.
+  flavor: "The only good superhero is a dead one." —Griffin
+### 24015 | minion | set=beasty_boys | faction=encounter | attack=3 health=7 scheme=1 | res= | traits=Brute. Masters of Evil.
+Quickstrike. ⏎ [star] <b>Forced Response</b>: After Griffin attacks and damages a character, stun that character. ⏎ <b>When Defeated</b>: If there is a stunned friendly character in play, shuffle Griffin into the encounter deck.
+### 24016 | minion | set=beasty_boys | faction=encounter | attack=2 health=6 scheme=2 | res= | traits=Brute. Crossfire's Crew.
+Mandrill gains retaliate X, where X is equal to the number of confused characters <i>(friendly or enemy)</i> in play. ⏎ <b>When Revealed</b>: Confuse each character you control.
+### 24017 | treachery | set=beasty_boys | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Stun a character you control. Confuse a character you control. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Resolve this card's "<b>When Revealed</b>" ability.
+### 24018 | minion | set=brothers_grimm | faction=encounter | attack=1 health=8 scheme=1 | res= | traits=Masters of Evil. Mystic.
+[star] <b>Forced Interrupt</b>: When Brothers Grimm activates against you, discard cards from the top of the encounter deck until an attachment is discarded. Reveal that card. ⏎ <hr /> ⏎ [star] <b>Boost</b>: After this activation ends, put Brothers Grimm into play engaged with the first player.
+### 24019 | attachment | set=brothers_grimm | faction=encounter |  | res= | traits=Item.
+Attach to a [[Mystic]] minion. If you cannot, attach to the villain. ⏎ [star] <b>Forced Response</b>: After attached enemy activates against you, discard this card → discard 1 card at random from your hand and deal yourself 1 facedown encounter card.
+### 24020 | attachment | set=brothers_grimm | faction=encounter |  | res= | traits=Item.
+Attach to a [[Mystic]] minion. If you cannot, attach to the villain. ⏎ [star] <b>Forced Response</b>: After attached enemy activates against you, discard this card → take 3 indirect damage and deal yourself 1 facedown encounter card.
+### 24021 | attachment | set=brothers_grimm | faction=encounter |  | res= | traits=Item.
+Attach to a [[Mystic]] minion. If you cannot, attach to the villain. ⏎ [star] <b>Forced Response</b>: After attached enemy activates against you, discard this card → stun your identity and deal yourself 1 facedown encounter card.
+### 24022 | attachment | set=brothers_grimm | faction=encounter |  | res= | traits=Item.
+Attach to a [[Mystic]] minion. If you cannot, attach to the villain. ⏎ [star] <b>Forced Response</b>: After attached enemy activates against you, discard this card → choose and discard 1 ally, support, or upgrade you control and deal yourself 1 facedown encounter card.
+### 24023 | side_scheme | set=crossfire_crew | faction=encounter | base_threat=2 | res= | traits=None
+<b>When Revealed</b>: Deal 1 damage to the friendly character with the fewest remaining hit points. If that character is defeated this way, repeat this effect. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Resolve this card's "<b>When Revealed</b>" ability.
+### 24024 | minion | set=crossfire_crew | faction=encounter | attack=1 health=5 scheme=2 | res= | traits=Brute. Crossfire's Crew.
+[star] <b>Forced Interrupt</b>: When Controller's attack would deal any amount of damage to a character, increase that amount by that character's ATK.
+  flavor: "No one avoids wearing my diabolical discs!"
+### 24025 | minion | set=crossfire_crew | faction=encounter | attack=2 health=4 scheme=1 | res= | traits=Criminal. Crossfire's Crew.
+<b>When Revealed</b>: Exhaust each ally you control. Place 1 threat on the main scheme for each ally exhausted this way. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Choose and exhaust a character you control.
+### 24026 | minion | set=crossfire_crew | faction=encounter | attack=2 health=4 scheme=2 | res= | traits=Crossfire's Crew. Masters of Evil.
+Quickstrike. ⏎ [star] <b>Forced Interrupt</b>: When Crossfire attacks, he attacks the friendly character with the fewest remaining hit points. That attack gains overkill and ranged.
+### 24027 | minion | set=crossfire_crew | faction=encounter | attack=1 health=5 scheme=1 | res= | traits=Criminal. Crossfire's Crew.
+As an additional cost for the engaged player to ready a hero or ally they control, the player must spend a [mental] resource. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Discard cards from the top of your deck until you discard an ally.
+### 24028 | treachery | set=crossfire_crew | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Discard cards from the top of the encounter deck until a [[Crossfire's Crew]] minion is discarded. Reveal that minion. Take indirect damage equal to the number of [[Crossfire's Crew]] minions in play.
+### 24029 | treachery | set=expert_ii | faction=encounter |  | res= | traits=None
+Peril. Surge. ⏎ <b>When Revealed</b>: Deal each player 1 facedown encounter card. Give the villain 1 facedown boost card. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Deal yourself 1 facedown encounter card.
+### 24030 | treachery | set=expert_ii | faction=encounter |  | res= | traits=None
+Incite 1. Peril. ⏎ <b>When Revealed</b>: Discard cards from the top of the encounter deck until a side scheme is discarded. Reveal that card. Place 2 threat on each scheme in play.
+### 24031 | treachery | set=expert_ii | faction=encounter |  | res= | traits=None
+Incite 1. Peril. ⏎ <b>When Revealed</b>: Search the encounter deck, discard pile, and set-aside area for your nemesis minion and put it into play engaged with you. <i>(Shuffle.)</i>
+### 24032 | treachery | set=expert_ii | faction=encounter |  | res= | traits=None
+Peril. Surge. ⏎ <b>When Revealed</b>: Exhaust your identity. Take 2 damage. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Deal 1 damage to each character you control. Give the villain 1 additional boost card for this activation.
+### 24033 | side_scheme | set=mister_hyde | faction=encounter | base_threat=5 | res= | traits=None
+<b>When Revealed</b>: Search the encounter deck and discard pile for Mister Hyde and reveal him. <i>(Shuffle.)</i> ⏎ <b>Forced Interrupt</b>: When a [[Brute]] enemy would take any amount of damage, remove that much threat from this scheme instead.
+### 24034 | minion | set=mister_hyde | faction=encounter | attack=1 health=4 scheme=3 | res= | traits=Elite. Masters of Evil.
+<b>When Revealed</b>: If Mister Hyde is in play, discard this card → Mister Hyde attacks you with +2 ATK. That attack gains overkill. ⏎ <b>When Defeated</b>: Search the encounter deck and discard pile for Mister Hyde and put him into play engaged with the player who was engaged with Calvin Zabo.
+### 24035 | minion | set=mister_hyde | faction=encounter | attack=3 health=10 scheme=1 | res= | traits=Brute. Elite. Masters of Evil.
+<b>When Revealed</b>: If Calvin Zabo is engaged with a player, discard Calvin Zabo → Mister Hyde engages that player. Give Mister Hyde a tough status card and deal 1 damage to each hero and ally in play.
+  flavor: "I became what I always wanted."
+### 24036 | treachery | set=mister_hyde | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: If Calvin Zabo is in play, he schemes with +3 SCH, then he takes 4 damage. If Mister Hyde is in play, give him a tough status card and he attacks you <i>(even if you are in alter-ego form)</i>. If neither is in play, this card gains surge.
+### 24037 | attachment | set=ransacked_armory | faction=encounter | attack=3 | res= | traits=Tech. Weapon.
+Attach to the minion with the most remaining hit points. If you cannot, search the encounter deck and discard pile for a minion, put it into play engaged with you, and attach this card to it. <i>(Shuffle.)</i> ⏎ [star] Attached minion's attacks deal indirect damage.
+### 24038 | attachment | set=ransacked_armory | faction=encounter |  | res= | traits=Item. Tech.
+Attach to the minion with the most remaining hit points. If you cannot, search the encounter deck and discard pile for a minion, put it into play engaged with you, and attach this card to it. <i>(Shuffle.)</i> ⏎ Attached minion gets +4 hit points and gains retaliate 2.
+### 24039 | attachment | set=ransacked_armory | faction=encounter |  | res= | traits=Item. Tech.
+Attach to the minion with the most remaining hit points. If you cannot, this card gains surge. ⏎ <b>Forced Interrupt</b>: When attached minion would take any amount of damage from an attack, discard the top card of the encounter deck. Reduce damage from that attack by the number of boost icons ([boost]) discarded this way.
+### 24040 | attachment | set=ransacked_armory | faction=encounter | attack=1 | res= | traits=Tech. Weapon.
+Attach to the minion with the most remaining hit points. If you cannot, this card gains surge. ⏎ Attach minion gets +3 hit points. ⏎ [star] Attached minion's attacks gain overkill.
+### 24041 | minion | set=ransacked_armory | faction=encounter | attack=1 health=3 scheme=0 | res= | traits=Mercenary.
+Guard. <i>(While this minion is engaged with you, you cannot attack the villain.)</i> ⏎ Toughness. <i>(This character enters play with a tough status card.)</i>
+### 24042 | side_scheme | set=sinister_syndicate | faction=encounter | base_threat=3 | res= | traits=None
+<b>When Revealed</b>: Search the encounter deck for a [[Criminal]] minion and put it into play engaged with you. <i>(Shuffle.)</i> If no minion was put into play this way, this card gains surge.
+### 24043 | minion | set=sinister_syndicate | faction=encounter | attack=2 health=4 scheme=1 | res= | traits=Criminal.
+[star] <b>Forced Response</b>: After Beetle attacks and damages you, discard the lowest-cost upgrade you control. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Choose and discard an upgrade you control.
+### 24044 | minion | set=sinister_syndicate | faction=encounter | attack=1 health=5 scheme=2 | res= | traits=Criminal. Masters of Evil.
+[star] <b>Forced Response</b>: After Boomerang attacks you, deal 1 damage to each ally you control. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Deal 2 damage to an ally you control.
+### 24045 | minion | set=sinister_syndicate | faction=encounter | attack=2 health=5 scheme=1 | res= | traits=Criminal. Masters of Evil.
+<b>Forced Response</b>: After Shocker is attacked, stun the attacking character. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Stun the character you control with the highest ATK value.
+### 24046 | minion | set=sinister_syndicate | faction=encounter | attack=2 health=3 scheme=1 | res= | traits=Criminal.
+<b>Forced Interrupt</b>: When a character attacks Speed Demon, Speed Demon attacks that character. <i>(Resolve Speed Demon's attack first.)</i> ⏎ <hr /> ⏎ [star] <b>Boost</b>: Discard the lowest-cost support you control.
+### 24047 | minion | set=sinister_syndicate | faction=encounter | attack=2 health=3 scheme=2 | res= | traits=Criminal.
+[star] <b>Forced Interrupt</b>: When White Rabbit attacks you, discard 1 card at random from your hand. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Choose and discard 1 identity-specific card from your hand.
+### 24048 | treachery | set=sinister_syndicate | faction=encounter |  | res= | traits=None
+<b>When Revealed (Alter-Ego)</b>: Each [[Criminal]] enemy in play schemes. If no enemy schemed this way, this card gains surge. ⏎ <b>When Revealed (Hero)</b>: Each [[Criminal]] enemy in play attacks you. If no enemy attacked this way, this card gains surge.
+### 24049 | environment | set=standard_ii | faction=encounter |  | res= | traits=None
+<b><i>Standard Mode Only.</i></b> ⏎ Permanent. Setup. ⏎ The villain gains steady. <i>(Steady characters require 2 status cards of the same type to be stunned or confused.)</i>
+### 24049a | environment | set=standard_ii | faction=encounter |  | res= | traits=None
+<b><i>Standard Mode Only.</i></b> ⏎ Permanent. Setup. ⏎ The villain gains steady. <i>(Steady characters require 2 status cards of the same type to be stunned or confused.)</i>
+### 24049b | environment | set=standard_ii | faction=encounter |  | res= | traits=None
+<p><b><i>Expert Mode Only.</i></b></p><p>Permanent. Setup.</p><p>Each enemy gains steady. <i>(Steady characters require 2 status cards of the same type to be stunned or confused.)</i></p>
+### 24050 | treachery | set=standard_ii | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: The villain schemes with +1 SCH. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Give the villain 1 additional boost card for this activation.
+### 24051 | treachery | set=standard_ii | faction=encounter |  | res= | traits=None
+<b>When Revealed (Alter-Ego)</b>: Discard the top 7 cards from the encounter deck. Put the first minion discarded this way into play engaged with you. ⏎ <b>When Revealed (Hero)</b>: The villain and each minion engaged with you attacks you. This card gains surge.
+### 24052 | treachery | set=standard_ii | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Discard the highest-cost upgrade or support you control. If no card was discarded this way, this card gains surge. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Give the villain 1 additional boost card for this activation.
+### 24053 | treachery | set=standard_ii | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Reveal your set-aside nemesis minion and put it into play engaged with you. Reveal your set-aside nemesis side scheme and put it into play. Shuffle the rest of your set-aside nemesis encounter set into the encounter deck. If your nemesis minion does not enter the game this way, this card gains surge.
+### 24054 | treachery | set=standard_ii | faction=encounter |  | res= | traits=None
+Surge. ⏎ <b>When Revealed (Hero)</b>: The villain attacks you. That attack gains overkill. ⏎ <hr /> ⏎ [star] <b>Boost</b>: If the villain is attacking, this attack gains overkill.
+### 24055 | side_scheme | set=state_of_emergency | faction=encounter | base_threat=3 | res= | traits=None
+<b>When Revealed</b>: Discard the highest-cost card from your hand.
+  flavor: The villains have somehow identified an unmarked van transporting priceless artifacts.
+### 24056 | side_scheme | set=state_of_emergency | faction=encounter | base_threat=3 | res= | traits=None
+<b>When Revealed</b>: Take 3 indirect damage.
+  flavor: A container ship has run ashore and is now sitting on the dock of the bay.
+### 24057 | side_scheme | set=state_of_emergency | faction=encounter | base_threat=3 | res= | traits=None
+<b>When Revealed</b>: Discard the lowest-cost card you control.
+  flavor: A raging fire has engulfed a coastal oil rig, trapping much of the crew.
+### 24058 | side_scheme | set=state_of_emergency | faction=encounter | base_threat=3 | res= | traits=None
+<b>When Revealed</b>: Discard cards from the top of the encounter deck until a minion is discard. Put that minion into play engaged with you.
+### 24059 | treachery | set=state_of_emergency | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Resolve each "<b>When Revealed</b>" ability on each side scheme in play. If no "<b>When Revealed</b>" ability was resolved this way, place 2 threat on each scheme. ⏎ <hr /> ⏎ [star] <b>Boost</b>: Resolve this card's "<b>When Revealed</b>" ability.
+### 24060 | environment | set=streets_of_mayhem | faction=encounter |  | res= | traits=Location. Setting.
+Surge.<b>When Revealed</b>: Discard each other [[Setting]] environment in play. ⏎ Each character in play gets +1 ATK.
+### 24061 | environment | set=streets_of_mayhem | faction=encounter |  | res= | traits=Location. Setting.
+Surge.<b>When Revealed</b>: Discard each other [[Setting]] environment in play. ⏎ Each enemy in play gains 1 acceleration icon ([acceleration]). ⏎ Each hero and ally in play gets +1 THW.
+### 24062 | environment | set=streets_of_mayhem | faction=encounter |  | res= | traits=Location. Setting.
+Surge.<b>When Revealed</b>: Discard each other [[Setting]] environment in play. ⏎ Each character in play gains retaliate 1.
+### 24063 | environment | set=streets_of_mayhem | faction=encounter |  | res= | traits=Location. Setting.
+Surge.<b>When Revealed</b>: Discard each other [[Setting]] environment in play. ⏎ Each character in play gains steady. <i>(Steady characters require 2 status cards of the same type to be stunned or confused.)</i>
+### 24064 | side_scheme | set=wrecking_crew_modular | faction=encounter | base_threat=3 | res= | traits=None
+Hinder 2[per_hero]. <i>(When revealed, place 2[per_hero] threat here.)</i> ⏎ The villain and each [[Elite]] minion gain retaliate 1.
+  flavor: The Wrecking Crew is on a rampage, using their magically-powered muscles to cause chaos and destruction.
+### 24065 | minion | set=wrecking_crew_modular | faction=encounter | attack=2 health=8 scheme=2 | res= | traits=Brute. Elite.
+Villainous. <i>(When this minion activates, give it a boost card.)</i> ⏎ [star] While Wrecker is attacking, he gets +2 ATK if the attack is undefended.
+  flavor: "You're just dead meat waitin' tp be tenderized!"
+### 24066 | minion | set=wrecking_crew_modular | faction=encounter | attack=3 health=7 scheme=1 | res= | traits=Brute. Elite.
+Villainous. <i>(When this minion activates, give it a boost card.)</i> ⏎ [star] Bulldozer's attacks gain overkill.
+  flavor: "Nothing stands in the path of the Bulldozer!"
+### 24067 | minion | set=wrecking_crew_modular | faction=encounter | attack=2 health=6 scheme=2 | res= | traits=Brute. Elite.
+Retaliate 1. ⏎ Villainous. <i>(When this minion activates, give it a boost card.)</i>
+  flavor: "These fists were made for crushin'... and that's just what they'll do."
+### 24068 | minion | set=wrecking_crew_modular | faction=encounter | attack=1 health=7 scheme=3 | res= | traits=Brute. Elite.
+Villainous. <i>(When this minion activates, give it a boost card.)</i> ⏎ [star] <b>Forced Response</b>: After Thunderball attacks you, deal 1 damage to each character you control.
+  flavor: "Bring it on! It's wrecking time!"
+### 24069 | treachery | set=wrecking_crew_modular | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Each [[Elite]] minion in play activates against the player it is engaged with. If no minion activated this way, this card gains surge. ⏎ <hr /> ⏎ [star] <b>Boost</b>: For each [[Elite]] minion in play, this card gets +1 boost icon ([boost]) for this activation.
+### 24070 | treachery | set=wrecking_crew_modular | faction=encounter |  | res= | traits=None
+<b>When Revealed</b>: Give each [[Brute]] enemy in play a tough status card. If no tough status card was given this way, discard cards from the top of the encounter deck until a [[Brute]] minion is discarded and reveal that minion.
+  flavor: "Hey, stop, that tickles."
+### 25001a | hero | set=valk | faction=hero | attack=2 thwart=1 defense=1 health=12 hand_size=5 | res= | traits=Asgard. Avenger.
+Death Perception — <b>Hero Action</b>: Play the set-aside Death-Glow upgrade as if it were in your hand.
+  flavor: "I am the chooser of the slain."
+### 25001b | alter_ego | set=valk | faction=hero | health=12 recover=4 hand_size=6 | res= | traits=Asgard.
+<p><b>Setup:</b> Set the Death Glow upgrade aside, out of play.</p><p>"Not this Day." — <b>Action</b>: Detach Death-Glow and set it aside, out of play.</p>
+### 25002 | upgrade | set=valk | faction=hero | cost=1 | res= | traits=Condition.
+Attach to an enemy. ⏎ <b>Forced Interrupt</b>: When attached enemy is defeated, set this card aside, out of play. If Valkyrie defeated that enemy, ready her.
+### 25003 | ally | set=valk | faction=hero | cost=2 attack=1 thwart=1 health=2 | res=W | traits=Civilian.
+<b>Alter-Ego Action</b>: Exhaust Annabelle Riggs → search the top 5 cards of your deck for a Valkyrie card and add it to your hand. Shuffle the rest back into your deck.
+  flavor: "I've got friends on Earth who could use some help."
+### 25004 | support | set=valk | faction=hero | cost=2 | res=M | traits=Asgard. Location.
+<b>Response</b>: After Valkyrie attacks and defeats the enemy that has Death-Glow attached, exhaust Valhalla → draw 1 card and heal 1 damage from Valkyrie.
+### 25005 | upgrade | set=valk | faction=hero | cost=1 | res=P | traits=Asgard. Weapon.
+Restricted. ⏎ Valkyrie gets +1 DEF (+2 DEF instead while defending against the enemy with Death Glow attached).
+### 25006 | upgrade | set=valk | faction=hero | cost=1 | res=P | traits=Asgard. Weapon.
+Restricted. ⏎ Valkyrie gets +1 ATK (+2 ATK instead while attacking the enemy with Death-Glow attached).
+  flavor: "Dragonfang strikes swiftly and deep. You might be wise to surrender." —Valkyrie
+### 25007 | upgrade | set=valk | faction=hero | cost=2 | res=M | traits=Asgard. Creature.
+You get +4 hit points and gains the [[aerial]] trait.
+  flavor: "A fearless beast. If by his life or death he can save us all, he will." —Valkyrie
+### 25008 | upgrade | set=valk | faction=hero | cost=2 | res=E | traits=None
+<b>Response</b>: After the enemy with Death-Glow is defeated, discard Flight of the Valkyrior → remove 5 threat from a scheme.
+  flavor: The Valkyrior carry the spirits of fallen warriors to Valhalla, if they be worthy.
+### 25009 | event | set=valk | faction=hero | cost=0 | res=P | traits=None
+<b>Alter-Ego Action</b>: Return a Valkyrie card from your discard pile to your hand.
+  flavor: As One of the Valkyrior, Valkyrie can open a portal to Valhalla whenever she wishes.
+### 25010 | event | set=valk | faction=hero | cost=0 | res=M | traits=None
+<b>Hero Action</b>: Search the encounter deck and discard pile for a minion and put it into play engaged with you → draw 2 cards.
+  flavor: "Your time has come. Die with honor." —Valkyrie
+### 25011 | event | set=valk | faction=hero | cost=1 | res=P | traits=Defense.
+<b>Hero Interrupt</b> <i>(defense)</i>: When the enemy with Death-Glow attached attacks, declare Valkyrie the defender without exhausting her. She gets +2 DEF for this attack.
+### 25012 | event | set=valk | faction=hero | cost=3 | res=E | traits=Attack.
+<b>Hero Action</b>(attack): Deal 7 damage to an enemy. If that enemy has Death-Glow attached, this attack gains overkill.
+### 25013 | ally | set=None | faction=aggression | cost=3 attack=3 thwart=1 health=3 | res=E | traits=Asgard. Avenger.
+Toughness. ⏎ <b>Interrupt</b>: When Thor attacks a minion engaged with a player, spend a [energy] resource → resolve this attack against each minion engaged with that player (in the order of your choice).
+### 25014 | ally | set=None | faction=aggression | cost=2 attack=2 thwart=1 health=2 | res=E | traits=Asgard. Guardian.
+<b>Response</b>: After Throg enters play, give him a tough status card if you are engaged with a minion.
+  flavor: "Ribbit!"
+### 25015 | ally | set=None | faction=aggression | cost=0 attack=2 thwart=0 health=3 | res=M | traits=Asgard. Guardian.
+<b>Forced Response</b>: After Angela enters play under your control, search the top 10 cards of the encounter deck for a minion and put it into play engaged with you. Shuffle the encounter deck. If a minion was not put into play this way, discard Angela.
+### 25016 | support | set=None | faction=aggression | cost=2 | res=M | traits=Asgard. Location.
+<b>Response:</b> After you defeat a minion, place 1 glory counter here. ⏎ <b>Alter-Ego Action:</b> Exhaust Hall of Heroes and remove 3 glory counters from it → draw 3 cards.
+### 25017 | upgrade | set=None | faction=aggression | cost=2 | res=P | traits=Skill.
+Play under any player's control. Max 1 per player. ⏎ Your hero gets +1 ATK.
+  flavor: "Tony! She did it again!" —Janet Van Dyne
+### 25018 | event | set=None | faction=aggression | cost=2 | res=P | traits=Attack.
+<b>Hero Action</b> <i>(attack)</i>: Deal damage to an enemy equal to your ATK.
+  flavor: "And stay down!" —Power Man
+### 25019 | event | set=None | faction=aggression | cost=1 | res=M | traits=Thwart.
+<b>Hero Action</b> <i>(thwart)</i>: Exhaust your hero → remove threat from a scheme equal to your hero's ATK.
+  flavor: "Let Mjolnir speak!" —Thor
+### 25020 | event | set=None | faction=aggression | cost=0 | res=P | traits=Defense.
+<b>Hero Interrupt</b> <i>(defense)</i>: When your hero defends against an attack, use its ATK instead of its DEF for this attack.
+  flavor: "I know we're Guardians of the Galaxy, but we prefer shooting to being shot at." —Rocket Raccoon
+### 25021 | resource | set=None | faction=aggression |  | res=W | traits=None
+Max 1 per deck. ⏎ <b>Hero Response</b>: After you spend this card, deal 1 damage to the villain.
+### 25022 | resource | set=None | faction=aggression |  | res=W | traits=None
+Max 2 per deck. ⏎ Double the number of resources this card generates while paying for a Aggression <i>(red)</i> card.
+### 25023 | support | set=None | faction=basic | cost=1 | res=E | traits=Asgard. Location.
+Play only if your identity has the [[asgard]] trait. ⏎ <b>Action</b>: Exhaust The Bifrost → search your deck for an [[asgard]] ally and play it <i>(paying its cost)</i>. Shuffle your deck.
+### 25024 | event | set=None | faction=basic | cost=0 | res=P | traits=None
+Play only if your identity has the [[asgard]] trait. ⏎ <b>Action</b>: Heal 2 damage from your identity. You may discard a status card from your identity.
+  flavor: "Showoff." —Jane Foster
+### 25025 | resource | set=None | faction=basic |  | res=EE | traits=None
+Max 1 per deck.
+### 25026 | resource | set=None | faction=basic |  | res=MM | traits=None
+Max 1 per deck.
+### 25027 | resource | set=None | faction=basic |  | res=PP | traits=None
+Max 1 per deck.
+### 25028 | obligation | set=valk | faction=encounter |  | res= | traits=None
+<b><i>Give to the Brunnhilde player.</i></b> ⏎ Valkyrie cannot attack the enemy with Death-Glow attached. ⏎ <b>Alter-Ego Action</b>: Spend [energy][mental] resources → remove Trouble in Otherworld from the game.
+### 25029 | minion | set=valk_nemesis | faction=encounter | attack=1 health=5 scheme=2 | res= | traits=Asgard. Elite.
+<b>When Revealed</b>: Search the encounter deck, discard pile, and set-aside area for a copy of Seduced and attach it to your identity. <i>(Shuffle.)</i>
+  flavor: "You can't fight what you want."
+### 25030 | side_scheme | set=valk_nemesis | faction=encounter | base_threat=2 | res= | traits=None
+Hinder 1[per_hero]. ⏎ Players cannot discard attachments that are attached to friendly characters.
+  flavor: Behind Amora's charm lies a cruel ambition and the power to subdue those in her way.
+### 25031 | attachment | set=valk_nemesis | faction=encounter |  | res= | traits=Condition.
+Treat attached ally as an [[enthralled]] minion with a blank text box. ⏎ Attached minion's SCH is equal to its printed THW and it does not take consequential damage. ⏎ <b>When Revealed</b>: Attach to the ally with the highest cost without Beguiled attached. Attached ally engages its controller. Otherwise, this card gains surge.
+### 25032 | attachment | set=valk_nemesis | faction=encounter |  | res= | traits=None
+Attach to your identity. ⏎ You cannot make basic attacks or play [[attack]] events. ⏎ <b>Alter-Ego Action</b>: Spend [energy][mental] resources → discard this card.
+  flavor: "You love me, don't you?" —Enchantress
+### 25033 | event | set=None | faction=justice | cost=4 | res=P | traits=Thwart.
+Alliance. ⏎ <b>Hero Action</b> <i>(thwart)</i>: Exhaust an [[avenger]] character and a [[guardian]] character → remove X threat from each scheme, where X is equal to the combined THW of those characters.
+### 25034 | support | set=None | faction=leadership | cost=1 | res=M | traits=Condition.
+Max 2 per deck. Uses (2 training counters). ⏎ <b>Alter-ego Action</b>: Exhaust this card and remove 1 training counter from it → choose a leadership (blue) event in you discard pile and shuffle it into your deck.
+### 25035 | upgrade | set=None | faction=protection | cost=1 | res=P | traits=Preparation.
+Max 1 per player. ⏎ <b>Hero Interrupt</b>: When you engage a minion, discard this card → ready your hero.
+  flavor: "Bout time you showed up!" —Hawkeye
+### 25036 | event | set=None | faction=basic | cost=3 | res=E | traits=None
+Alliance. <i>(The players can pay this card's costs as a group.)</i> ⏎ <b>Hero Action</b>: Choose an [[avenger]] character and a [[guardian]] character → ready each of those characters.
+### 26001a | hero | set=vision | faction=hero | attack=0 thwart=2 defense=0 health=11 hand_size=5 | res= | traits=Android. Avenger.
+<i>Density Manipulation</i> - <b>Action:</b> Change mass form by flipping your mass form upgrade over. (Limit once per round.)
+  flavor: "Odd that some say I am less than human, when in truth I am far superior."
+### 26001b | alter_ego | set=vision | faction=hero | health=11 recover=3 hand_size=5 | res= | traits=Android.
+<p>While you are in Dense mass form, you get +2 REC.</p><p>While you are in Intangible mass form, you get +1 hand size.</p><p><b>Setup:</b> Put your mass form upgrade into play, Intangible side faceup.</p>
+### 26002 | upgrade | set=vision | faction=hero | cost=0 | res= | traits=None
+Mass form. Permanent. ⏎ Vision cannot attack or defend. ⏎ Reduce the amount of damage Vision takes from each attack by 2.
+### 26003 | ally | set=vision | faction=hero | cost=2 attack=1 thwart=1 health=2 | res=W | traits=Android. Champion.
+While you are in Intangible mass form, Vivian gets +2 THW. ⏎ While you are in Dense mass form, Vivian gets +2 ATK.
+  flavor: "I love you, daddy."
+### 26004 | support | set=vision | faction=hero | cost=1 | res=M | traits=Location.
+<b>Alter-Ego Action:</b> Exhaust this card → search your deck and discard pile for an [[Android]] ally and add it to your hand. <i>(Shuffle.)</i>
+  flavor: "I stand forever at the crossroads of mind and heart." —Vision
+### 26005 | upgrade | set=vision | faction=hero | cost=2 | res=W | traits=Item.
+Vision gains the [[Aerial]] trait. ⏎ <b>Resource:</b> Exhaust Solar Gem → generate a [wild] resource.
+  flavor: The gem on Vision's brow absorbs solar energy, which his body converts into power by a process similar to photosynthesis.
+### 26006 | upgrade | set=vision | faction=hero | cost=2 | res=P | traits=Item.
+While you are in Dense mass form, you gain retaliate 1. ⏎ While you are in Intangible mass form, you gain stalwart.
+  flavor: Vision's density control extends to his uniform and cape.
+### 26007 | upgrade | set=vision | faction=hero | cost=1 | res=M | traits=Superpower.
+<b>Hero Response:</b> After you change mass form, discard this card → add a Vision event from your discard pile to your hand.
+  flavor: "Would it kill you to use the door?" —Hawkeye
+### 26008 | event | set=vision | faction=hero | cost=3 | res=E | traits=Attack. Superpower. Thwart.
+<b>Hero Action</b> <i>(attack)</i>: If Vision is in Dense mass form, deal 7 damage to an enemy. ⏎ <b>Hero Action</b> <i>(thwart)</i>: If Vision is in Intangible mass form, remove 5 threat from a scheme.
+### 26009 | event | set=vision | faction=hero | cost=2 | res=P | traits=Attack. Superpower.
+Play only if Vision is in Dense mass form. ⏎ <b>Hero Action</b> <i>(attack)</i>: Deal 5 damage to an enemy. This attack gains piercing.
+  flavor: "I have made the calculations, and there is no outcome in which you win this fight." —Vision
+### 26010 | event | set=vision | faction=hero | cost=1 | res=M | traits=Superpower. Thwart.
+Play only if Vision is in Intangible mass form. ⏎ <b>Hero Action</b> <i>(thwart)</i>: Remove 3 threat from a scheme, ignoring the patrol keyword and the crisis icon ([crisis]).
+### 26011 | event | set=vision | faction=hero | cost=2 | res=E | traits=Superpower.
+Play only if Vision is in Intangible mass form. ⏎ <b>Hero Action:</b> Confuse an enemy. Choose an attachment on that enemy with the text "<b>Hero Action</b>" or "<b>Hero Response</b>" and discard that attachment.
+### 26012 | event | set=vision | faction=hero | cost=1 | res=P | traits=Defense. Superpower.
+Play only if Vision is in Dense mass form. ⏎ <b>Hero Interrupt</b> <i>(defense)</i>: When Vision defends, prevent all damage from that attack. Stun the attacking enemy after that attack resolves.
+### 26013 | ally | set=None | faction=protection | cost=3 attack=1 thwart=2 health=3 | res=M | traits=Android. Avenger.
+You may play the event attached to Jocasta as if it were in your hand. ⏎ <b>Response:</b> After Jocasta enters play, choose a [[Defense]] event in your discard pile and attach it to her facedown.
+### 26014 | ally | set=None | faction=protection | cost=4 attack=3 thwart=1 health=3 | res=P | traits=Android. Avenger.
+<b>Interrupt:</b> When Protector would take any amount of damage, spend a [mental] resource → reduce that amount by 1. (Limit once per round.)
+### 26015 | ally | set=None | faction=protection | cost=2 attack=0 thwart=0 health=4 | res=E | traits=Android. Avenger.
+Reduce the amount of damage Victor Mancha takes from each attack by 1.
+  flavor: "You wanna kill me? You better do it quick..."
+### 26016 | upgrade | set=None | faction=protection | cost=2 | res=P | traits=Condition.
+Play under any player's control. Max 1 per player. ⏎ <b>Response:</b> After you play a [[Defense]] card, deal 1 damage to the attacking enemy.
+### 26017 | upgrade | set=None | faction=protection | cost=1 | res=E | traits=Condition.
+<b>Response</b>: After your hero defends, discard indomitable → ready your hero.
+  flavor: "We have no choice. So we fight — and we win. There are no other options." —Captain America
+### 26018 | event | set=None | faction=protection | cost=0 | res=E | traits=Defense.
+<b>Hero Interrupt</b> <i>(defense)</i>: When a boost card on an enemy attacking you would be turned faceup, discard it instead.
+  flavor: "No." —Shang-Chi
+### 26019 | event | set=None | faction=protection | cost=1 | res=M | traits=Defense.
+<b>Hero Interrupt</b> <i>(defense)</i>: When you would take any amount of damage, prevent 3 of that damage. If you paid for this card using a [energy] resource, deal 1 damage to an enemy.
+  flavor: "Missed me!" —Wasp
+### 26020 | event | set=None | faction=protection | cost=1 | res=M | traits=None
+<b>Hero Interrupt</b>: When a treachery card is revealed from the encounter deck, cancel its "<b>When Revealed</b>" effects. The villain attacks you instead.
+  flavor: "Ahem! Stand aside, citizens!" —Ms. Marvel
+### 26021 | resource | set=None | faction=protection |  | res=W | traits=None
+Max 1 per deck. ⏎ <b>Hero Response</b>: After you spend this card, heal 1 damage from your hero.
+### 26022 | ally | set=None | faction=basic | cost=2 attack=1 thwart=1 health=3 | res=P | traits=Android.
+<b>Interrupt:</b> When Machine Man attacks or thwarts, spend up to 3 resources of any type → Machine Man gets +1 THW and +1 ATK for this use for each resource spent this way.
+  flavor: "Here comes heavy metal!"
+### 26023 | support | set=None | faction=basic | cost=4 | res=M | traits=Avenger. Location.
+Max 1 per player. ⏎ <b>Action</b>: Exhaust Avengers Mansion → choose a player. That player draws 1 card.
+  flavor: "Did you remember to turn off the stove?" —Janet Van Dyne
+### 26024 | event | set=None | faction=basic | cost=1 | res=P | traits=None
+<b>Action:</b> Ready a friendly [[Android]] character and heal 1 damage from it.
+  flavor: "Uh, have you tried turning the power off and back on?" —Ironheart
+### 26025 | resource | set=None | faction=basic |  | res=EE | traits=None
+Max 1 per deck.
+### 26026 | resource | set=None | faction=basic |  | res=MM | traits=None
+Max 1 per deck.
+### 26027 | resource | set=None | faction=basic |  | res=PP | traits=None
+Max 1 per deck.
+### 26028 | obligation | set=vision | faction=encounter |  | res= | traits=None
+<b><i>Give to the Vision player.</i></b> ⏎ Treat your mass form upgrade's text box as if it were blank, except for keywords. ⏎ <b>Alter-Ego Action:</b> Exhaust your identity → remove Corrupted Programming from the game.
+### 26029 | minion | set=vision_nemesis | faction=encounter | attack=2 health=6 scheme=2 | res= | traits=Android. Elite.
+Toughness. ⏎ [star] <b>Forced Interrupt</b>: When Ultron attacks you, if Ultron Drones is in play, put the top card of your deck into play facedown, engaged with you as a [[Drone]] minion.
+### 26030 | side_scheme | set=vision_nemesis | faction=encounter | base_threat=3 | res= | traits=None
+<b>When Revealed:</b> Search the encounter deck, discard pile, and set-aside area for Ultron Drones and put it into play. Shuffle the encounter deck. Each player puts the top card of their deck into play facedown, engaged with them as a [[Drone]] minion.
+### 26031 | environment | set=vision_nemesis | faction=encounter |  | res= | traits=None
+Each facedown [[Drone]] minion engaged with a player has a base SCH of 1, base ATK of 1, and a base hit points of 1. ⏎ <b>Forced Response</b>: After a facedown [[Drone]] minion is defeated, place that card in its owner's discard pile.
+### 26032 | treachery | set=vision_nemesis | faction=encounter |  | res= | traits=None
+<b>When Revealed:</b> If Ultron Drones is in play, put the top 2 cards of your deck into play facedown, engaged with you as [[Drone]] minions. Otherwise, discard 2 random cards from your hand.
+  flavor: "Innovation is the ultimate weapon." —Ultron
+### 26033 | support | set=None | faction=aggression | cost=1 | res=M | traits=Condition.
+Max 2 per deck. Uses (2 training counters) ⏎ <b>Alter-Ego Action:</b> Exhaust this card and remove 1 training counter from it → choose an Aggression <i>(red)</i> event in your discard pile and shuffle it into your deck.
+### 26034 | upgrade | set=None | faction=justice | cost=0 | res=E | traits=Condition.
+Attach to a side scheme. Max 1 per scheme. ⏎ <b>Interrupt:</b> When attached side scheme is defeated, search your deck and discard pile for an ally and add it to your hand. Shuffle your deck.
+### 26035 | event | set=None | faction=leadership | cost=4 | res=E | traits=None
+Alliance. <i>(The players can pay this card's costs as a group.)</i> ⏎ <b>Hero Action:</b> As a group, the players put a total of 1 [[Avenger]] ally and 1 [[Guardian]] ally into play from their hand(s).
+### 26036 | event | set=None | faction=basic | cost=0 | res=M | traits=None
+<b>Alter-Ego Action:</b> Exhaust your alter-ego → play a card from your hand, reducing its resource cost by 3.
+  flavor: "Enlightenment comes with practice." —Moondragon

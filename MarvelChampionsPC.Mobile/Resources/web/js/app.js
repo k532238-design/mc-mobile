@@ -1,0 +1,2028 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   마블 챔피언스 모바일 보드 — v3 (실제 그림 · 4단 보드 · 내려간 손패)
+
+   배치(아이폰 가로 852×393) — HUD 바 없음, 빌런·히어로는 화면 가로 정중앙
+     ┌ 조우덱·승리 │ 장착·빌런·메인음모·부가음모 │ 로그·메뉴 ┐
+     │                    하수인 (필드)                    │
+     │  ────────────────────────────────────────────────  │
+     │                    동료 (필드)                      │
+     │ 내덱·버린더미 │ 업그레이드·히어로·서포트 │ 턴 종료  │
+     └ 화면 아래로 내려간 손패(탭하면 올라옴) ┘
+     단계 문구는 상시 표시하지 않고, 단계가 바뀔 때만 가운데 배너로 잠깐 띄운다.
+     손패·필드 카드를 꾹 누르면(롱프레스) 포인터 우상단에 카드 상세가 뜨고 떼면 사라진다.
+
+   그림
+     · 초상화 portraits/{code}.webp · 카드 cards/{code}.webp · 토큰/심볼/자원 ui/*.png
+     · 그림이 없는 카드(01137a~01139a 3장)는 그림 자리에 색 타일+이름으로 대신한다.
+   ═══════════════════════════════════════════════════════════════════════════ */
+(function () {
+  "use strict";
+
+  // ── 도우미 ────────────────────────────────────────────────────────────────
+  function $(s) { return document.querySelector(s); }
+  function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
+  function icon(id) { return '<svg class="ic"><use href="#' + id + '"/></svg>'; }
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function num(v) { return (typeof v === "number" && isFinite(v)) ? v : 0; }
+  function plainText(v) {
+    return String(v == null ? "" : v).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function richText(v) {
+    var t = esc(v);
+    t = t.replace(/&lt;(\/?)(b|i|u|em|strong|small|sup|sub)&gt;/gi, "<$1$2>");
+    t = t.replace(/&lt;br\s*\/?&gt;/gi, "<br/>");
+    t = t.replace(/&lt;hr\s*\/?&gt;/gi, "<hr/>");
+    var map = {
+      energy: { src: uiSrc("res/res_energy"), alt: "에너지" },
+      mental: { src: uiSrc("res/res_mental"), alt: "정신" },
+      physical: { src: uiSrc("res/res_physical"), alt: "육체" },
+      wild: { src: uiSrc("res/res_wild"), alt: "만능" },
+      crisis: { src: uiSrc("symbols/sym_crisis"), alt: "위기" },
+      acceleration: { src: uiSrc("symbols/sym_acceleration"), alt: "가속" },
+      amplify: { src: uiSrc("symbols/sym_amplify"), alt: "증폭" },
+      hazard: { src: uiSrc("symbols/sym_quagmire"), alt: "수렁" },
+      quagmire: { src: uiSrc("symbols/sym_quagmire"), alt: "수렁" }
+    };
+    function sub(key) {
+      var k = String(key || "").toLowerCase();
+      if (map[k]) return '<img class="inline-ico" src="' + map[k].src + '" alt="' + map[k].alt + '">';
+      if (k === "per_player" || k === "player") return "👤";
+      return "";
+    }
+    t = t.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, function (_, k) { return sub(k) || ("[" + k + "]"); });
+    t = t.replace(/\[(energy|mental|physical|wild|crisis|acceleration|amplify|hazard|quagmire|per_player|player)\]/gi, function (_, k) { return sub(k); });
+    return t;
+  }
+  function pct(a, b) { return b > 0 ? Math.max(0, Math.min(1, a / b)) : 0; }
+  // 부가 음모 위협 표시(v8): 숫자는 현재 위협 분자만, 게이지는 역대 최대치 기준.
+  // peak = max(기존 peak, 시작 위협(baseThreat/threatMax), 현재 threat). 저지로 줄어도 peak 유지.
+  // 다중 빌런 음모는 임계치(threatMax)가 게이지 바닥이라 floorMax=true 로 넘긴다.
+  function sideThreatView(c, floorMax) {
+    var threat = num(c && c.threat);
+    var base = floorMax
+      ? Math.max(num(c && c.baseThreat), num(c && c.threatMax))
+      : (num(c && c.baseThreat) || num(c && c.threatMax));
+    var key = c && (c.uid || c.code);
+    var peak = Math.max(num(key && peakThreatByUid[key]), base, threat);
+    if (key) peakThreatByUid[key] = peak;
+    return { label: String(threat), width: peak > 0 ? pct(threat, peak) * 100 : (threat > 0 ? 100 : 0), peak: peak };
+  }
+  // 지금 판에 없는 부가 음모의 peak 기록은 지운다(새 게임에서 uid가 재사용돼도 옛 최대치가 남지 않게).
+  function prunePeakThreat() {
+    var alive = {};
+    (ST.sideSchemes || []).forEach(function (c) { if (c && c.uid) alive[c.uid] = true; });
+    multiVillains().forEach(function (v) { if (v.scheme && v.scheme.uid) alive[v.scheme.uid] = true; });
+    Object.keys(peakThreatByUid).forEach(function (k) { if (!alive[k]) delete peakThreatByUid[k]; });
+  }
+
+  // ── 그림 경로(번들: Resources/web/ 아래 같은 이름) ───────────────────────
+  var IMG = { card: "cards/", portrait: "portraits/", ui: "ui/" };
+  function cardSrc(code) { return code ? IMG.card + code + ".webp" : ""; }
+  function portSrc(code) { return code ? IMG.portrait + code + ".webp" : ""; }
+  function uiSrc(name) { return IMG.ui + name + ".png"; }
+
+  /* 색 타일(그림이 없을 때 뒤에 깔린다) + 그 위에 실제 카드 그림.
+     crop 은 PC판 CardView.cs CardCrop 규격 그대로다(원본 300×419 기준):
+       hand   — 손패·하수인·동료: 상단 0~65.87%(276/419)와 맨 아래 자원 줄
+                88.54%~100%(371/419~)만 이어 붙이고 중간 효과 칸을 자른다.
+       tight  — 서포트·업그레이드·장착: 상단 0~58.5%만 남긴다.
+       scheme — 음모: 0~90.0%까지만 남기고 하단 푸터를 자른다.
+       (없음) — 확대 상세(Full): 자르지 않고 원본 전체. */
+  function art(c, opt) {
+    opt = opt || {};
+    var crop = opt.crop || "";
+    var cls = "art " + (opt.cls || "") + (crop ? " crop-" + crop : "");
+    var code = c && c.code ? c.code : "";
+    function img() {
+      return code ? '<img src="' + esc(cardSrc(code)) + '" alt=""' + (opt.eager ? "" : ' loading="lazy"') +
+        ' onerror="this.remove()">' : "";
+    }
+    var pic = crop === "hand"
+      ? '<span class="cropseg top">' + img() + '</span><span class="cropseg bot">' + img() + "</span>"
+      : img();
+    return '<span class="' + cls + '" style="background:' + ((c && c.color) || "#2C3242") + '">' +
+      '<span class="ico">' + icon((c && c.icon) || "i-cards") + '</span>' + pic +
+      (opt.name !== false ? '<span class="nm">' + esc((c && c.name) || "") + '</span>' : "") +
+      '</span>';
+  }
+  function isSchemeKind(c) {
+    return !!c && (c.kind === "MainScheme" || c.kind === "SideScheme" || c.kind === "PlayerSideScheme");
+  }
+
+  function tokenRow(c) {
+    var h = "";
+    if (!c) return h;
+    if (c.tough) h += '<img class="tok" src="' + uiSrc("tokens/tok_tough") + '" alt="강인함" title="강인함">';
+    if (c.stunned) h += '<img class="tok" src="' + uiSrc("tokens/tok_stun") + '" alt="기절" title="기절">';
+    if (c.confused) h += '<img class="tok" src="' + uiSrc("tokens/tok_confuse") + '" alt="혼란" title="혼란">';
+    if (c.guard) h += '<img class="tok" src="' + uiSrc("tokens/tok_guard") + '" alt="경호" title="경호">';
+    if (num(c.counters) > 0) {
+      h += '<span class="tokn"><img src="' + uiSrc("tokens/tok_counter") + '" alt="카운터"><b>' + num(c.counters) + '</b></span>';
+    }
+    return h ? '<span class="toks">' + h + '</span>' : "";
+  }
+
+  function symRow(c) {
+    if (!c) return "";
+    var h = "";
+    if (num(c.hazard) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_quagmire") + '" alt="수렁" title="수렁 ' + num(c.hazard) + '">';
+    if (c.crisis) h += '<img class="sym" src="' + uiSrc("symbols/sym_crisis") + '" alt="위기" title="위기">';
+    if (num(c.accel) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_acceleration") + '" alt="가속" title="가속 ' + num(c.accel) + '">';
+    if (num(c.amplify) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_amplify") + '" alt="증폭" title="증폭 ' + num(c.amplify) + '">';
+    return h ? '<span class="syms">' + h + '</span>' : "";
+  }
+
+  // ── 상태 ──────────────────────────────────────────────────────────────────
+  var ST = emptyState();
+  var targeting = null;
+  var prompt = null;
+  var payReq = null;
+  var aim = null;
+  var handUp = false;
+  var mulliganSel = [{}, {}];
+  var mulliganTab = 0;
+  var mulliganOpen = false;
+  var engineCardCount = 0;
+  var prevStage = null;   // 단계 전환 때만 배너를 띄우기 위한 직전 단계
+  var peakThreatByUid = {};   // 부가 음모 uid별 역대 최대 위협(게이지 분모, v8)
+
+  function emptyState() {
+    return {
+      loaded: false, round: 1, phase: "Setup", stage: "준비", mulligan: false, pendingId: null,
+      gameOver: false, win: false, endReason: "",
+      villain: null, mainScheme: null, mainThreat: 0, mainMax: 0, mainAccel: 0,
+      minions: [], sideSchemes: [], environments: [], specialCards: [], victory: [], encounterCount: 0, victoryCount: 0,
+      hero: null, heroName: "", alterName: "", heroForm: false, heroExhausted: false,
+      heroStats: { thw: 0, atk: 0, def: 0, rec: 0, hand: 0 },
+      hand: [], allies: [], upgrades: [], supports: [], events: [],
+      deckCount: 0, discardCount: 0, discard: [], deckCards: [], players: [], mulliganHands: [], log: []
+    };
+  }
+  window.MCState = function () { return ST; };
+
+  // ── 엔진/예시 공통 API ────────────────────────────────────────────────────
+  function cmd(name, extra) {
+    var o = { cmd: name };
+    if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) o[k] = extra[k];
+    return MCBridge.send(o);
+  }
+
+  var engineApi = {
+    play: function (u) { cmd("play", { uid: u }); },
+    activate: function (u) { cmd("activate", { uid: u }); },
+    allyAttack: function (u) { cmd("allyAttack", { uid: u }); },
+    allyThwart: function (u) { cmd("allyThwart", { uid: u }); },
+    attack: function () { cmd("attack"); },
+    attackTarget: function (u) { cmd("attackTarget", { uid: u }); },
+    thwart: function () { cmd("thwart"); },
+    thwartTarget: function (u) { cmd("thwartTarget", { uid: u }); },
+    recover: function () { cmd("recover"); },
+    flip: function () { cmd("flip"); },
+    heroAbility: function () { cmd("heroAbility"); },
+    alterAbility: function () { cmd("alterAbility"); },
+    endTurn: function () { cmd("endTurn"); },
+    answer: function (id, i) { cmd("answer", { id: id, index: i }); },
+    answerMulti: function (id, idx) { cmd("answerMulti", { id: id, indexes: idx }); },
+    cancel: function (id) { cmd("cancel", { id: id }); },
+    pay: function (id, idx) { cmd("pay", { id: id, indexes: idx }); },
+    payAuto: function (id) { cmd("payAuto", { id: id }); },
+    mulligan: function (picks) { cmd("mulligan", { picks: picks }); },
+    start: function (o) { cmd("start", o); },
+    restart: function () { cmd("restart"); },
+    quit: function () { cmd("quit"); }
+  };
+
+  // 브라우저 미리보기용 — 규칙 흉내만 낸다.
+  var previewApi = {
+    play: function (u) {
+      var c = byUid(u), i = indexOfHand(u);
+      if (!c) return;
+      if (i >= 0) ST.hand.splice(i, 1);
+      log("'" + c.name + "'을(를) 사용했습니다. (예시)");
+      toast(c.name + " 사용 (예시 화면)");
+      renderAll();
+    },
+    activate: function (u) {
+      var c = byUid(u);
+      if (!c) return;
+      if (!c.activatable) { toast(c.blockReason || "지금은 사용할 수 없어요."); return; }
+      c.exhausted = true;
+      log(c.name + " 능력을 사용했습니다. (예시)");
+      toast(c.name + " — 능력 사용 (예시)");
+      renderAll();
+    },
+    allyAttack: function (u) {
+      var a = byUid(u);
+      if (!a) return;
+      if (a.exhausted) { toast(a.name + "은(는) 이미 소진됐어요."); return; }
+      a.exhausted = true;
+      damageVillain(num(a.atk), a.name + "이(가) 공격했습니다.");
+    },
+    allyThwart: function (u) {
+      var a = byUid(u);
+      if (!a) return;
+      if (a.exhausted) { toast(a.name + "은(는) 이미 소진됐어요."); return; }
+      a.exhausted = true;
+      thwartScheme(ST.mainScheme, num(a.thw), a.name + "이(가) 저지했습니다.");
+    },
+    attack: function () { startAim(); },
+    thwart: function () { startAim(); },
+    attackTarget: function (u) {
+      if (!ST.heroForm || ST.heroExhausted) { toast("지금은 공격할 수 없어요."); return; }
+      ST.heroExhausted = true;
+      var c = byUid(u);
+      if (!c) return;
+      if (c.role === "villain" || c.kind === "Villain") damageVillain(num(ST.heroStats.atk), "기본 공격 — " + c.name + "에게 피해 " + num(ST.heroStats.atk) + "!");
+      else damageMinion(c, num(ST.heroStats.atk));
+    },
+    thwartTarget: function (u) {
+      if (!ST.heroForm || ST.heroExhausted) { toast("지금은 저지할 수 없어요."); return; }
+      ST.heroExhausted = true;
+      var c = byUid(u);
+      if (!c) return;
+      thwartScheme(c, num(ST.heroStats.thw), "저지 — " + c.name);
+    },
+    recover: function () {
+      if (ST.heroForm) { toast("일상 형태에서만 회복할 수 있어요."); return; }
+      if (ST.heroExhausted) { toast("이미 소진됐어요."); return; }
+      ST.hero.damage = Math.max(0, num(ST.hero.damage) - num(ST.heroStats.rec));
+      ST.hero.hp = num(ST.hero.maxHp) - num(ST.hero.damage);
+      ST.heroExhausted = true;
+      log("회복 — " + ST.alterName + " (예시)");
+      toast("회복 — 체력 " + ST.hero.hp);
+      renderAll();
+    },
+    flip: function () {
+      ST.heroForm = !ST.heroForm;
+      ST.heroExhausted = false;
+      log((ST.heroForm ? ST.heroName : ST.alterName) + "으로 형태를 전환했습니다. (예시)");
+      toast(ST.heroForm ? ST.heroName + "으로 변신!" : ST.alterName + "로 변신!");
+      renderAll();
+    },
+    heroAbility: function () { toast("영웅 능력은 엔진이 처리합니다(예시 화면)."); },
+    alterAbility: function () { toast("일상 능력은 엔진이 처리합니다(예시 화면)."); },
+    endTurn: function () {
+      banner("빌런 단계", (ST.villain ? ST.villain.name : "빌런") + "이(가) 움직입니다…");
+      setTimeout(function () {
+        ST.mainThreat = Math.min(num(ST.mainMax), num(ST.mainThreat) + 1);
+        ST.round = num(ST.round) + 1;
+        ST.heroExhausted = false;
+        (ST.allies || []).forEach(function (c) { c.exhausted = false; });
+        (ST.upgrades || []).forEach(function (c) { c.exhausted = false; });
+        (ST.supports || []).forEach(function (c) { c.exhausted = false; });
+        log("빌런 단계 — 메인 음모에 위협 1개. 라운드 " + ST.round + " 시작 (예시)");
+        banner("빌런 단계", "카드를 준비하고 손패를 다시 뽑았어요");
+        renderAll();
+        setTimeout(function () { hideBanner(); }, 1100);
+      }, 900);
+    },
+    answer: function (id, i) { closeSheet("#promptSheet"); prompt = null; },
+    answerMulti: function (id, idx) { closeSheet("#promptSheet"); prompt = null; },
+    cancel: function (id) { closeSheet("#promptSheet"); prompt = null; },
+    pay: function (id, idx) { closeSheet("#paySheet"); payReq = null; toast("비용을 지불했어요. (예시)"); },
+    payAuto: function (id) { closeSheet("#paySheet"); payReq = null; toast("자동 지불했어요. (예시)"); },
+    mulligan: function (picks) {
+      closeMulligan();
+      var n = 0;
+      (picks || []).forEach(function (p) { n += (p.uids || []).length; });
+      toast(n ? n + "장을 교체했어요. (예시)" : "이대로 시작합니다. (예시)");
+    },
+    start: function () { if (window.MCMenu) MCMenu.hide(); },
+    quit: function () { if (window.MCMenu) MCMenu.open(); },
+    restart: function () { }
+  };
+
+  var API = MCBridge.live ? engineApi : previewApi;
+
+  // ── 예시 상태(브라우저 미리보기) ──────────────────────────────────────────
+  function g150() { return "linear-gradient(150deg,"; }
+  function card(o) {
+    return {
+      uid: o.uid, code: o.code || "", name: o.name, sub: o.sub || "", type: o.type || "",
+      kind: o.kind || "", text: o.text || "", flavor: o.flavor || "",
+      icon: o.icon || "i-cards", color: o.color || (g150() + "#2C3242,#171A23)"),
+      cost: typeof o.cost === "number" ? o.cost : -1,
+      sch: num(o.sch), atk: num(o.atk), thw: num(o.thw), def: num(o.def),
+      hp: num(o.hp), maxHp: num(o.maxHp || o.hp), damage: num(o.damage),
+      threat: num(o.threat), counters: num(o.counters), counterName: o.counterName || "",
+      exhausted: !!o.exhausted, ready: !o.exhausted, guard: !!o.guard, tough: !!o.tough,
+      stunned: !!o.stunned, confused: !!o.confused, role: o.role || "", note: o.note || "",
+      stats: o.stats || [], playable: o.playable !== false, activatable: !!o.activatable,
+      blockReason: o.blockReason || "", attachments: o.attachments || [],
+      crisis: !!o.crisis, accel: num(o.accel), hazard: num(o.hazard), amplify: num(o.amplify)
+    };
+  }
+
+  function damageVillain(n, msg) {
+    if (!ST.villain || !n) return;
+    ST.villain.damage = num(ST.villain.damage) + n;
+    ST.villain.hp = Math.max(0, num(ST.villain.maxHp) - num(ST.villain.damage));
+    log(msg || ("빌런에게 피해 " + n));
+    toast(msg || ("피해 " + n));
+    if (ST.villain.hp <= 0) { showOver(true, ST.villain.name + " 격파! (예시 화면)"); }
+    renderAll();
+  }
+  function damageMinion(c, n) {
+    if (!c || !n) return;
+    c.damage = num(c.damage) + n;
+    c.hp = Math.max(0, num(c.maxHp) - num(c.damage));
+    log(c.name + "에게 피해 " + n + " — 남은 체력 " + c.hp);
+    toast(c.name + "에게 피해 " + n);
+    if (c.hp <= 0) {
+      ST.minions = (ST.minions || []).filter(function (m) { return m.uid !== c.uid; });
+      toast(c.name + " 격파!");
+    }
+    renderAll();
+  }
+  function thwartScheme(c, n, msg) {
+    if (!c || !n) return;
+    if (c.role === "main" || c.kind === "MainScheme") ST.mainThreat = Math.max(0, num(ST.mainThreat) - n);
+    else {
+      c.threat = Math.max(0, num(c.threat) - n);
+      if (c.threat <= 0) {
+        ST.sideSchemes = (ST.sideSchemes || []).filter(function (s) { return s.uid !== c.uid; });
+        toast(c.name + " 격파!");
+      }
+    }
+    log(msg || ("위협 -" + n));
+    toast(msg || ("위협 -" + n));
+    renderAll();
+  }
+
+  function loadPreview() {
+    // 브라우저 미리보기 — 실제 엔진 스냅샷(js/board_preview.js)이 있으면 그것을, 없으면 예시 상태를 쓴다.
+    var P = window.MC_PREVIEW_BOARD || window.MC_PREVIEW;
+    ST = P ? JSON.parse(JSON.stringify(P)) : emptyState();
+    ST.loaded = true;
+    if (!ST.discard) ST.discard = [];
+    ST.deckCards = [];   // 내 덱 목록은 보여 주지 않는다(남은 장수만)
+    peakThreatByUid = {};
+    prevStage = ST.stage || null;
+    window.MCState = function () { return ST; };
+    if (window.MCMenu) MCMenu.hide();
+    renderAll();
+    toast("예시 화면이에요 — 실제 규칙은 아이폰 앱에서 엔진과 함께 동작합니다.");
+  }
+
+  // ── 카드 찾기 ─────────────────────────────────────────────────────────────
+  function allCards() {
+    var list = [];
+    function add(arr) { if (arr) for (var i = 0; i < arr.length; i++) list.push(arr[i]); }
+    add(ST.hand); add(ST.allies); add(ST.upgrades); add(ST.supports); add(ST.events);
+    add(ST.minions); add(ST.sideSchemes); add(ST.environments); add(ST.specialCards); add(ST.victory); add(ST.discard); add(ST.deckCards);
+    (ST.minions || []).forEach(function (m) { if (m) add(m.attachments); });
+    (ST.allies || []).forEach(function (a) { if (a) add(a.attachments); });
+    if (ST.hero) { list.push(ST.hero); add(ST.hero.attachments); }
+    if (ST.villain) { list.push(ST.villain); add(ST.villain.attachments); }
+    if (ST.mainScheme) list.push(ST.mainScheme);
+    multiVillains().forEach(function (v) {
+      list.push(v); add(v.attachments);
+      if (v.scheme) { list.push(v.scheme); add(v.scheme.attachments); }
+    });
+    return list;
+  }
+  function byUid(uid) {
+    if (!uid) return null;
+    var list = allCards();
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].uid === uid) return list[i];
+    return null;
+  }
+  function indexOfHand(uid) {
+    for (var i = 0; i < ST.hand.length; i++) if (ST.hand[i].uid === uid) return i;
+    return -1;
+  }
+
+  // ── 엔진 메시지 ───────────────────────────────────────────────────────────
+  MCBridge.onMessage = function (m) {
+    switch (m.t) {
+      case "ready":
+        engineCardCount = num(m.cardCount);
+        break;
+      case "catalog":
+        break;   // 메뉴는 'menu' 명령으로 진행도까지 함께 받는다.
+      case "snapshot":
+        applySnapshot(m);
+        break;
+      case "prompt":
+        applyPrompt(m);
+        break;
+      case "pay":
+        applyPay(m);
+        break;
+      case "bigcard":
+        showReveal([m.card], m.caption, m.extra);
+        break;
+      case "reveal":
+        showReveal(m.cards || [], m.caption);
+        break;
+      case "notice":
+        toast((m.title ? m.title + " — " : "") + (m.message || ""));
+        log((m.title ? m.title + ": " : "") + (m.message || ""));
+        break;
+      case "anim":
+        playAnim(m);
+        break;
+      case "gameover":
+        showOver(m.win, m.reason);
+        break;
+      case "victoryProgress":
+        toast("승리 기록 — " + (m.hero || "") + " · " + (m.scenario || ""));
+        break;
+      case "error":
+        showError(m.message);
+        break;
+      case "menu":
+      case "scenarios":
+      case "decks":
+      case "deck":
+      case "deckSaved":
+      case "deckBlock":
+      case "deckImport":
+      case "campaign":
+      case "heroChoice":
+      case "startFail":
+      case "quit":
+        if (window.MCMenu) MCMenu.onMessage(m);
+        break;
+      case "sfx":
+        if (window.MCSound) MCSound.play(m.kind);
+        break;
+    }
+  };
+
+  function applySnapshot(m) {
+    var wasMulligan = ST.mulligan;
+    ST = m;
+    window.MCState = function () { return ST; };
+    if (!ST.discard) ST.discard = [];
+    ST.deckCards = [];   // 내 덱 목록은 보여 주지 않는다(남은 장수만)
+    if (m.loaded && m.stage && prevStage && m.stage !== prevStage) {
+      banner(m.stage, "");
+      setTimeout(hideBanner, 1200);
+    }
+    if (m.stage) prevStage = m.stage;
+    prunePeakThreat();
+    if (!ST.players) ST.players = [];
+    if (!ST.mulliganHands) ST.mulliganHands = [];
+    if (m.loaded && window.MCMenu) MCMenu.hide();
+    if (m.mulligan) openMulligan(); else if (wasMulligan || mulliganOpen) closeMulligan();
+    if (m.gameOver) showOver(m.win, m.endReason); else hideOver();
+    if (prompt && m.pendingId !== prompt.id) { prompt = null; closeSheet("#promptSheet"); }
+    if (payReq && m.pendingId !== payReq.id) { payReq = null; closePayUi(); }
+    renderAll();
+  }
+
+  // ── 렌더 ──────────────────────────────────────────────────────────────────
+  function renderAll() {
+    renderHud();
+    renderVillain();
+    renderMulti();
+    renderMainScheme();
+    renderFacedown();
+    renderEnvShelf();
+    renderSpecialPile();
+    renderMinions();
+    renderAllies();
+    renderHero();
+    renderPiles();
+    renderDock();
+    if (handUp) renderHandUp();
+    markTargets();
+    markPayCards();
+  }
+
+  function renderHud() {
+    $("#encounterCount").textContent = num(ST.encounterCount);
+    $("#victoryCount").textContent = num(ST.victoryCount);
+    // 승리는 승점이 0보다 클 때만 보인다.
+    $("#victoryBtn").style.display = num(ST.victoryCount) > 0 ? "" : "none";
+    $("#deckCount").textContent = num(ST.deckCount);
+    $("#discardCount").textContent = num(ST.discardCount);
+  }
+
+
+  // ── 다중 빌런 · 뒷면 조우 (v6) ──────────────────────────────────────────
+  function multiVillains() {
+    var mv = ST.multiVillain;
+    return (mv && mv.enabled && mv.villains && mv.villains.length) ? mv.villains : [];
+  }
+  function multiSchemeUids() {
+    var set = {};
+    multiVillains().forEach(function (v) { if (v.scheme) set[v.scheme.uid] = true; });
+    return set;
+  }
+  function renderMulti() {
+    var vs = multiVillains();
+    var row = $("#multiRow");
+    var single = document.querySelector(".vrow .char.villain");
+    if (!vs.length) {
+      row.style.display = "none"; row.innerHTML = "";
+      document.querySelector(".vrow").classList.remove("multi");
+      if (single) single.style.display = "";
+      $("#attachPile").style.display = (ST.villain && ST.villain.attachments && ST.villain.attachments.length) ? "" : "none";
+      return;
+    }
+    if (single) single.style.display = "none";
+    $("#attachPile").style.display = "none";
+    row.style.display = "";
+    document.querySelector(".vrow").classList.add("multi");
+    row.className = "multirow n" + vs.length + (ST.mainScheme && !multiSchemeUids()[ST.mainScheme.uid] ? " withmain" : "");
+    row.innerHTML = vs.map(function (v, vi) {
+      var atts = (v.attachments || []).map(function (a, i) {
+        return '<span class="mini' + (a.exhausted ? " exhausted" : "") + '" data-uid="' + esc(a.uid) + '" style="--i:' + i + '">' +
+          art(a, { cls: "art mini-art", name: false, crop: "tight" }) + tokenRow(a) + "</span>";
+      }).join("");
+      var sch = "";
+      if (v.scheme) {
+        var tv = sideThreatView(v.scheme, true);
+        var label = tv.label;
+        var w = tv.width;
+        var fdHtml = "";
+        if (v.active && ST.facedownEncounters && num(ST.facedownEncounters.count) > 0) {
+          for (var fi = 0; fi < num(ST.facedownEncounters.count); fi++)
+            fdHtml += '<span class="fd-card"><img src="' + esc(cardSrc("back_encounter")) + '" alt="" onerror="this.remove()"></span>';
+          fdHtml = '<span class="mv-fd-shelf">' + fdHtml + '</span>';
+        }
+        sch = '<button class="mv-scheme" data-uid="' + esc(v.scheme.uid) + '" aria-label="음모 ' + esc(v.scheme.name) + '">' +
+          art(v.scheme, { cls: "art mini-art", name: false, crop: "scheme" }) + symRow(v.scheme) + tokenRow(v.scheme) +
+          '<span class="threatwrap"><span class="threat">' + label + '</span>' +
+          '<span class="threatbar"><i style="width:' + w + '%"></i></span></span></button>' + fdHtml;
+      }
+      var boosts = "";
+      for (var i = 0; i < num(v.facedownBoostCount); i++)
+        boosts += '<span class="mv-boost"><img src="' + esc(cardSrc("back_encounter")) + '" alt="" onerror="this.remove()"></span>';
+      // 단일 빌런·영웅과 동일: 원형 테두리 곡선 게이지(hparc) + 중앙 위 숫자(v7, 직선 바 삭제)
+      var arcLen = pct(num(v.hp), num(v.maxHp)) * 84.19;
+      var arcOff = 0;   // v8: 왼쪽 끝 고정, 오른쪽부터 줄어든다(양쪽 줄어듦 금지)
+      return '<div class="mv-unit' + (v.active ? " active" : "") + '">' +
+        '<span class="mv-portwrap">' +
+          '<button class="mv-port' + (v.exhausted ? " exhausted" : "") + '" data-uid="' + esc(v.uid) + '" aria-label="빌런 ' + esc(v.name) + '">' +
+            (v.code ? '<img src="' + esc(portSrc(v.portraitCode || v.code)) + '" alt="" onerror="this.remove()">' : "") +
+            boosts +
+          "</button>" +
+          '<svg class="hparc mv-arc" viewBox="0 0 72 72" aria-hidden="true">' +
+            '<path class="track" d="M3.6 47.8 A34.5 34.5 0 0 0 68.4 47.8"/>' +
+            '<path class="fill v" d="M3.6 47.8 A34.5 34.5 0 0 0 68.4 47.8" style="stroke-dasharray:' + arcLen + ' 84.19;stroke-dashoffset:' + arcOff + '"/>' +
+            '<path class="hptextpath" id="mvHpPath' + vi + '" d="M3.6 47.8 A34.5 34.5 0 0 0 68.4 47.8"/>' +
+            '<text class="hptext"><textPath href="#mvHpPath' + vi + '" startOffset="50%" text-anchor="middle">' + num(v.hp) + " | " + num(v.maxHp) + "</textPath></text>" +
+          "</svg>" +
+        "</span>" +
+        '<span class="stats mv-stats"><span class="st atk">' + num(v.atk) + '</span><span class="st sch">' + num(v.sch) + "</span>" + tokenRow(v) + "</span>" +
+        (atts ? '<span class="mv-atts">' + atts + "</span>" : "") +
+        sch +
+      "</div>";
+    }).join("");
+  }
+  function renderFacedown() {
+    var fd = ST.facedownEncounters;
+    var n = fd ? num(fd.count) : 0;
+    var shelf = $("#facedownShelf");
+    var hasActiveMultiScheme = multiVillains().some(function (v) { return v.active && v.scheme; });
+    if (!n || hasActiveMultiScheme) { shelf.style.display = "none"; shelf.innerHTML = ""; return; }
+    var html = "";
+    for (var i = 0; i < n; i++)
+      html += '<span class="fd-card"><img src="' + esc(cardSrc("back_encounter")) + '" alt="" onerror="this.remove()"></span>';
+    shelf.innerHTML = html;
+    shelf.style.display = "";
+    var mainVisible = ST.mainScheme && !multiSchemeUids()[ST.mainScheme.uid];
+    shelf.classList.toggle("spare", !mainVisible);
+  }
+  function renderEnvShelf() {
+    var el = $("#envShelf");
+    if (!el) return;
+    var list = ST.environments || [];
+    if (!list.length) { el.style.display = "none"; el.innerHTML = ""; return; }
+    el.style.display = "";
+    el.innerHTML = list.map(function (c) {
+      return '<button class="env-card' + (c.exhausted ? " exhausted" : "") + '" data-uid="' + esc(c.uid) + '" aria-label="환경 ' + esc(c.name) + '">' +
+        art(c, { cls: "art", name: false, crop: "scheme" }) + tokenRow(c) + "</button>";
+    }).join("");
+  }
+  function renderSpecialPile() {
+    var el = $("#specialPile");
+    if (!el) return;
+    var list = ST.specialCards || [];
+    document.body.classList.toggle("has-special", list.length > 0);
+    if (!list.length) { el.style.display = "none"; el.innerHTML = ""; return; }
+    el.style.display = "";
+    el.innerHTML = list.map(function (c) {
+      return '<button class="sp-card' + (c.exhausted ? " exhausted" : "") + '" data-uid="' + esc(c.uid) + '" aria-label="특수 ' + esc(c.name) + '">' +
+        art(c, { cls: "art", name: false, crop: "tight" }) + tokenRow(c) + "</button>";
+    }).join("");
+  }
+
+  function renderVillain() {
+    var v = ST.villain;
+    var btn = $("#villainBtn");
+    $("#villainHp").textContent = v ? num(v.hp) + " | " + num(v.maxHp) : "0 | 0";
+    var img = $("#villainImg");
+    if (v && v.code) {
+      img.src = portSrc(v.code);
+      img.style.display = "";
+    } else img.style.display = "none";
+    btn.setAttribute("aria-label", "빌런 " + (v ? v.name : ""));
+    if (v) { btn.dataset.uid = v.uid; } else { delete btn.dataset.uid; }
+    btn.classList.toggle("exhausted", !!(v && v.exhausted));
+    var va = v ? pct(num(v.hp), num(v.maxHp)) * 84.19 : 0; $("#villainArc").style.strokeDasharray = va + " 84.19"; $("#villainArc").style.strokeDashoffset = 0;   // v8: 왼쪽 고정
+    $("#villainStats").innerHTML = v
+      ? '<span class="st atk" title="공격">' + num(v.atk) + '</span>' +
+        '<span class="st sch" title="암약">' + num(v.sch) + '</span>' +
+        tokenRow(v)
+      : "";
+
+    // 빌런 장착 카드(겹침)
+    var pile = $("#attachPile");
+    var atts = (v && v.attachments) ? v.attachments : [];
+    var html = '<span class="cnt">' + atts.length + '</span>';
+    for (var i = 0; i < atts.length; i++) {
+      html += '<span class="mini' + (atts[i].exhausted ? " exhausted" : "") + '" data-uid="' + esc(atts[i].uid) + '" style="--i:' + i + '">' + art(atts[i], { cls: "art mini-art", name: false, crop: "tight" }) + tokenRow(atts[i]) + "</span>";
+    }
+    pile.innerHTML = html;
+    pile.style.setProperty("--n", atts.length);
+    pile.style.display = atts.length ? "" : "none";
+  }
+
+  function renderMainScheme() {
+    var m = ST.mainScheme;
+    var schemeUids = multiSchemeUids();
+    var mainIsMulti = !!(m && schemeUids[m.uid]);
+    $("#mainSchemeBtn").style.display = (m && !mainIsMulti) ? "" : "none";
+    $("#threatLabel").textContent = num(ST.mainThreat) + "/" + num(ST.mainMax);
+    $("#threatBar").style.width = (pct(num(ST.mainThreat), num(ST.mainMax)) * 100) + "%";
+    var img = $("#schemeImg");
+    if (m && m.code) { img.src = cardSrc(m.code); img.style.display = ""; } else img.style.display = "none";
+    var btn = $("#mainSchemeBtn");
+    if (m) { btn.dataset.uid = m.uid; btn.setAttribute("aria-label", "메인 음모 " + m.name); }
+    else { delete btn.dataset.uid; }
+    // 메인 음모의 심볼 — 위기/가속/수렁/증폭(엔진 값)
+    var syms = document.createElement("span");
+    var h = "";
+    if (num(ST.mainAccel) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_acceleration") + '" alt="가속" title="가속 ' + num(ST.mainAccel) + '">';
+    if (m) {
+      if (m.crisis) h += '<img class="sym" src="' + uiSrc("symbols/sym_crisis") + '" alt="위기" title="위기">';
+      if (num(m.hazard) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_quagmire") + '" alt="수렁" title="수렁">';
+      if (num(m.amplify) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_amplify") + '" alt="증폭" title="증폭">';
+    }
+    $("#schemeSyms").innerHTML = h;
+
+    var side = $("#sidePile");
+    var hs = "";
+    var sideList = (ST.sideSchemes || []).filter(function (c) { return !schemeUids[c.uid]; });
+    for (var i = 0; i < sideList.length; i++) {
+      var c = sideList[i];
+      var tv = sideThreatView(c);
+      var label = tv.label;
+      var w = tv.width;
+      hs += '<span class="mini scheme" data-uid="' + esc(c.uid) + '" style="--i:' + i + ";z-index:" + (20 - i) + '">' +
+        art(c, { cls: "art mini-art", name: false, crop: "scheme" }) + symRow(c) +
+        '<span class="threatwrap"><span class="threat">' + label + '</span>' +
+        '<span class="threatbar"><i style="width:' + w + '%"></i></span></span></span>';
+    }
+    if (!sideList.length) { side.innerHTML = ""; side.style.display = "none"; return; }
+    side.innerHTML = hs;
+    side.style.display = "";
+  }
+
+  function battlefieldCard(c, kind) {
+    var cls = "fcard " + kind + (c.exhausted ? " exhausted" : "");
+    var atts = (c.attachments && c.attachments.length) ? c.attachments : [];
+    var attHtml = atts.length
+      ? '<span class="fatt-pile" data-owner-uid="' + esc(c.uid) + '">' +
+          (atts.length > 1 ? '<span class="cnt">' + atts.length + '</span>' : '') +
+          atts.map(function (a, i) {
+            return '<span class="fatt' + (a.exhausted ? " exhausted" : "") + '" data-uid="' + esc(a.uid) + '" style="--ai:' + i + '" aria-label="' + esc(a.name) + '">' +
+              art(a, { cls: "art", name: false, crop: "tight" }) + tokenRow(a) + '</span>';
+          }).join("") +
+        '</span>'
+      : '';
+    return '<span class="funit">' +
+      '<button class="' + cls + '" data-uid="' + esc(c.uid) + '" aria-label="' + esc(c.name) + '">' +
+        art(c, { cls: "fart", name: false, crop: "hand" }) +
+        tokenRow(c) + symRow(c) +
+        '<span class="fb">' +
+          '<span class="hpwrap">' +
+            '<span class="hpbar"><i style="width:' + (pct(num(c.hp), num(c.maxHp)) * 100) + '%"></i></span>' +
+            '<span class="hp">' + num(c.hp) + "/" + num(c.maxHp) + '</span>' +
+          '</span>' +
+        '</span></button>' + attHtml + '</span>';
+  }
+
+  function renderMinions() {
+    var row = $("#minionRow");
+    row.innerHTML = (ST.minions || []).map(function (c) { return battlefieldCard(c, "minion"); }).join("");
+    $("#minionField").classList.toggle("empty", !(ST.minions || []).length);
+  }
+
+  function renderAllies() {
+    var row = $("#allyRow");
+    row.innerHTML = (ST.allies || []).map(function (c) { return battlefieldCard(c, "ally"); }).join("");
+    $("#allyField").classList.toggle("empty", !(ST.allies || []).length);
+  }
+
+  function renderHero() {
+    var h = ST.hero;
+    var btn = $("#heroBtn");
+    $("#heroHp").textContent = h ? num(h.hp) + " | " + num(h.maxHp) : "0 | 0";
+    var img = $("#heroImg");
+    if (h && h.code) { img.src = portSrc(h.code); img.style.display = ""; } else img.style.display = "none";
+    btn.classList.toggle("alter", !ST.heroForm);
+    btn.classList.toggle("exhausted", !!ST.heroExhausted);
+    btn.classList.toggle("armed", aim === "hero");
+    btn.setAttribute("aria-label", (ST.heroForm ? ST.heroName : ST.alterName) || "히어로");
+    if (h) btn.dataset.uid = h.uid; else delete btn.dataset.uid;
+
+    var ha = h ? pct(num(h.hp), num(h.maxHp)) * 84.19 : 0; $("#heroArc").style.strokeDasharray = ha + " 84.19"; $("#heroArc").style.strokeDashoffset = 0;   // v8: 왼쪽 고정
+    var s = ST.heroStats || {};
+
+    // 일상 형태에서는 회복만, 히어로 형태에서는 공격·저지·방어
+    $("#heroStats").innerHTML = ST.heroForm
+      ? '<span class="st atk" title="공격">' + num(s.atk) + '</span>' +
+        '<span class="st thw" title="저지">' + num(s.thw) + '</span>' +
+        '<span class="st def" title="방어">' + num(s.def) + '</span>' + tokenRow(h || {})
+      : '<span class="st rec" title="회복">' + num(s.rec) + '</span>' + tokenRow(h || {});
+    $("#powerBtn").setAttribute("aria-label", ST.heroForm ? "영웅 능력" : "일상 능력");
+    var flipOff = (ST.canFlip === false) || !!ST.flippedThisTurn;
+    var powerOff = !!ST.heroExhausted || (ST.canPower === false);
+    $("#flipBtn").classList.toggle("used", flipOff);
+    $("#flipBtn").disabled = flipOff;
+    $("#powerBtn").classList.toggle("used", powerOff);
+    $("#powerBtn").disabled = powerOff;
+  }
+
+  function renderPiles() {
+    renderStack($("#upgradePile"), ST.upgrades || []);
+    renderStack($("#supportPile"), ST.supports || []);
+    // 카드가 없으면 더미 자체를 감춘다(빈 자리만 남기지 않는다).
+    $("#upgradePile").closest(".pilearea").classList.toggle("empty", !(ST.upgrades || []).length);
+    $("#supportPile").closest(".pilearea").classList.toggle("empty", !(ST.supports || []).length);
+  }
+
+  function renderStack(el, items) {
+    if (!el) return;
+    el.innerHTML = "";
+    el.style.setProperty("--n", items.length);
+    // v9 동적 겹침: 할당 폭 252(더미 안쪽 끝~화면 가장자리) 안에서
+    // 카드 폭 76 + 간격 6이면 안 겹치고, 넘치면 간격을 줄여 겹친다(최소 14).
+    var n = items.length;
+    var step = n <= 1 ? 0 : Math.max(14, Math.min(82, (252 - 76) / (n - 1)));
+    el.style.setProperty("--step", step);
+    el.style.width = "calc(var(--u)*" + (n ? 76 + step * (n - 1) : 76) + ")";
+    for (var i = 0; i < items.length; i++) {
+      var c = items[i];
+      var d = document.createElement("span");
+      d.className = "stackcard" + (c.exhausted ? " exhausted" : "");
+      d.dataset.uid = c.uid;
+      d.style.setProperty("--i", i);
+      d.style.zIndex = i + 1;
+      d.innerHTML = art(c, { cls: "art", name: false, crop: "tight" }) + tokenRow(c);
+      el.appendChild(d);
+    }
+    el.style.display = items.length ? "" : "none";
+  }
+
+  // ── 손패(아래에 걸쳐 있다가 탭하면 올라온다) ──────────────────────────────
+  function dockStep(n, w, gapMin, overlap) {
+    if (n <= 1) return 0;
+    var avail = Math.max(320, window.innerWidth - 32);
+    var step = (avail - w) / (n - 1);
+    return Math.max(gapMin, Math.min(w * (overlap || 0.62), step));
+  }
+
+  // 난입 가능 손패 — 스냅샷에 전용 필드는 없고, 엔진 프롬프트(방어/난입·반응 창)의
+  // 선택지에 실린 카드 uid 가 손패와 일치하는 카드가 난입 가능 카드다.
+  // (스냅샷에 interrupt 류 필드가 생기면 그것도 함께 인정한다.)
+  function interruptUids() {
+    var set = {};
+    (ST.hand || []).forEach(function (c) {
+      if (c && (c.interrupt || c.interruptible || c.canInterrupt)) set[c.uid] = true;
+    });
+    if (prompt && (prompt.mode === "Defense" ||
+        /난입|반응|interrupt|response/i.test((prompt.title || "") + " " + (prompt.message || "")))) {
+      var handUids = {};
+      (ST.hand || []).forEach(function (c) { if (c) handUids[c.uid] = true; });
+      (prompt.options || []).forEach(function (o) {
+        if (o && o.enabled && o.uid && handUids[o.uid]) set[o.uid] = true;
+      });
+    }
+    return set;
+  }
+  function refreshHand() {
+    renderDock();
+    if (handUp) renderHandUp();
+  }
+
+  function renderDock() {
+    var fan = $("#peekFan");
+    fan.innerHTML = "";
+    var n = ST.hand ? ST.hand.length : 0;
+    if (!n) { $("#handDock").classList.add("empty"); return; }
+    $("#handDock").classList.remove("empty");
+    var step = dockStep(n, 72, 22);
+    var intr = interruptUids();
+    fan.style.width = (72 + step * (n - 1)) + "px";
+    for (var i = 0; i < n; i++) {
+      var c = ST.hand[i];
+      var b = document.createElement("button");
+      b.className = "dockcard" + (c.playable === false ? " unplayable" : "") + (intr[c.uid] ? " interrupt" : "");
+      b.dataset.uid = esc(c.uid);
+      b.style.marginLeft = i === 0 ? "0" : (step - 72) + "px";
+      b.style.zIndex = i + 1;
+      b.setAttribute("aria-label", "손패 " + c.name + " — 탭하면 손패를 폅니다");
+      b.innerHTML = art(c, { cls: "art", name: false, crop: "hand" }) +
+        (intr[c.uid] ? '<span class="intrbadge">난입 가능</span>' : "");
+      fan.appendChild(b);
+    }
+  }
+
+  function renderHandUp() {
+    var row = $("#fanRow");
+    row.innerHTML = "";
+    var n = ST.hand ? ST.hand.length : 0;
+    if (!n) { $("#handUp").classList.add("empty"); row.innerHTML = '<p class="hintline">손패가 비었어요. 턴 종료 때 다시 뽑습니다.</p>'; return; }
+    $("#handUp").classList.remove("empty");
+    var w = 99, h = 138;
+    // 올라온 손패는 겹침을 줄여 카드 문구가 읽히게 하고, 양옆이 화면 밖으로 잘리지 않게 폭을 계산한다.
+    var step = dockStep(n, w, 55, 0.82);
+    var intr = interruptUids();
+    row.style.width = (w + step * (n - 1)) + "px";
+    for (var i = 0; i < n; i++) {
+      var c = ST.hand[i];
+      var b = document.createElement("button");
+      b.className = "hcard" + (c.exhausted ? " exhausted" : "") + (c.playable === false ? " unplayable" : "") + (intr[c.uid] ? " interrupt" : "");
+      b.dataset.uid = esc(c.uid);
+      b.style.marginLeft = i === 0 ? "0" : (step - w) + "px";
+      b.style.zIndex = i + 1;
+      b.setAttribute("aria-label", "손패 " + c.name);
+      b.innerHTML = art(c, { cls: "art", name: false, crop: "hand" }) +
+        (intr[c.uid] ? '<span class="intrbadge">난입 가능</span>' : "");
+      row.appendChild(b);
+    }
+  }
+
+  function raiseHand() {
+    handUp = true;
+    $("#handUp").classList.add("on");
+    $("#handDock").classList.add("down");
+    renderHandUp();
+    markTargets();
+    markPayCards();
+  }
+  function lowerHand() {
+    handUp = false;
+    $("#handUp").classList.remove("on");
+    $("#handDock").classList.remove("down");
+  }
+
+  function markTargets() {
+    $$(".targetable,.defendable").forEach(function (el) { el.classList.remove("targetable", "defendable"); });
+    if (!targeting) return;
+    var cls = targeting.mode === "Defense" ? "defendable" : "targetable";
+    Object.keys(targeting.uids).forEach(function (uid) {
+      $$('[data-uid="' + uid.replace(/"/g, '\\"') + '"]').forEach(function (el) {
+        el.classList.add(cls);
+      });
+    });
+  }
+
+  // ── 카드 탭 & 빈 공간 취소 ────────────────────────────────────────────────
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest ? e.target.closest("[data-uid]") : null;
+    if (!el) {
+      if ($("#fanOverlay").classList.contains("on")) return;
+      if (handUp && !e.target.closest("#fanRow") && !e.target.closest("#payBar") &&
+          !e.target.closest("#upgradePile") && !e.target.closest("#supportPile")) {
+        lowerHand();
+        return;
+      }
+      if (payReq && !e.target.closest("button") && !e.target.closest("#payBar") &&
+          !e.target.closest("#upgradePile") && !e.target.closest("#supportPile") &&
+          !e.target.closest(".sheet") && !e.target.closest("#modal")) {
+        cancelPay();
+        return;
+      }
+      if ((aim || (targeting && targeting.cancelable)) &&
+          !e.target.closest("button") && !e.target.closest(".sheet") && !e.target.closest("#modal")) {
+        cancelAim();
+      }
+      return;
+    }
+    if (el.disabled) return;
+    if (el.closest("#mullOpts")) return;      // 멀리건 카드는 그 시트가 직접 처리한다
+    if (el.closest("#attachPile")) return;
+    var fp = el.closest(".fatt-pile");
+    if (fp) {
+      var owner = byUid(fp.dataset.ownerUid);
+      var atts = (owner && owner.attachments) ? owner.attachments : [];
+      if (atts.length > 1) {
+        openFan("", atts.map(function (a) { return { card: a }; }));
+        return;
+      }
+    }
+    if ((el.closest("#upgradePile") || el.closest("#supportPile")) && !(payReq && el.classList.contains("payable"))) return;  // 겹침 더미는 펼치기가 처리(지불 튀어나온 카드는 바로 탭)
+    if (el.closest("#handDock")) { raiseHand(); return; }   // 내려간 손패를 탭 → 올라온다
+    onCardTap(el.dataset.uid, el);
+  });
+
+  function onCardTap(uid, el) {
+    var c = byUid(uid);
+    if (!c) return;
+
+    if (payReq) {
+      togglePayByUid(uid);
+      return;
+    }
+
+    if (targeting) {
+      if (targeting.uids[uid]) {
+        var t = targeting;
+        var idx = optionIndexForUid(t.id, uid);
+        clearTargeting();
+        prompt = null;
+        API.answer(t.id, idx);
+      } else {
+        toast("지금은 이 카드를 고를 수 없어요.");
+      }
+      return;
+    }
+    if (aim) {
+      if (isEnemy(c)) { aim = null; clearHint(); API.attackTarget(uid); return; }
+      if (isSchemeCard(c)) { aim = null; clearHint(); API.thwartTarget(uid); return; }
+      toast("적을 탭하면 공격, 음모를 탭하면 저지해요.");
+      return;
+    }
+    openCardModal(c);
+  }
+
+  // ── 롱프레스 카드 상세 ────────────────────────────────────────────────────
+  // 손패·필드 카드를 꾹 누르면 포인터의 우상단과 상세 창의 좌하단이 맞닿는
+  // 위치에 상세를 띄운다(화면 밖이면 경계 안쪽으로만 보정). 움직여도 고정되고,
+  // 떼면(pointerup/pointercancel) 즉시 사라진다. 롱프레스 뒤의 클릭은 억제한다.
+  var LONGPRESS_MS = 350;
+  var press = null;          // {uid, x, y, id, timer, shown}
+  var suppressClickUntil = 0;
+
+  function showCardPeek(c, clientX, clientY) {
+    var board = $(".board");
+    var peek = $("#cardPeek");
+    var pcls = "pimg" + (isSchemeKind(c) ? " scheme" : "");
+    var image = c.code
+      ? '<span class="' + pcls + '"><img src="' + esc(cardSrc(c.code)) + '" alt="" onerror="this.remove()"></span>'
+      : '<span class="' + pcls + '"><span class="ico">' + icon(c.icon || "i-cards") + '</span></span>';
+    peek.innerHTML = image +
+      '<span class="pinfo"><b>' + esc(c.name || "") + "</b>" +
+      (c.type ? '<span class="ptype">' + esc(c.type + (c.faction ? " · " + c.faction : "")) + "</span>" : "") +
+      (c.text ? '<span class="ptext">' + richText(c.text) + "</span>" : "") +
+      "</span>";
+    peek.classList.add("on");
+    peek.setAttribute("aria-hidden", "false");
+    // 기본: 포인터 우상단 = 상세 좌하단. 화면 밖으로 나가면 맞닿는 모서리를 반전시킨다.
+    var r = board.getBoundingClientRect();
+    var x = clientX - r.left, y = clientY - r.top;
+    var w = peek.offsetWidth, h = peek.offsetHeight;
+    var left = (x + w > r.width - 4) ? Math.max(4, x - w) : Math.max(4, x);
+    var top = (y - h < 4) ? Math.min(r.height - h - 4, Math.max(4, y)) : (y - h);
+    peek.style.left = left + "px";
+    peek.style.top = top + "px";
+  }
+  function hideCardPeek() {
+    var peek = $("#cardPeek");
+    peek.classList.remove("on");
+    peek.setAttribute("aria-hidden", "true");
+  }
+  function endPress() {
+    if (!press) return;
+    clearTimeout(press.timer);
+    if (press.shown) { hideCardPeek(); suppressClickUntil = Date.now() + 600; }
+    press = null;
+  }
+  document.addEventListener("pointerdown", function (e) {
+    if (e.button != null && e.button !== 0) return;
+    var el = e.target.closest ? e.target.closest("[data-uid]") : null;
+    if (!el || el.disabled) return;
+    if (el.closest("#mullOpts")) return;   // 멀리건은 그 시트 조작 그대로
+    var c = byUid(el.dataset.uid);
+    if (!c) return;
+    endPress();
+    suppressClickUntil = 0;
+    var p = { uid: c.uid, x: e.clientX, y: e.clientY, id: e.pointerId, shown: false, timer: null };
+    p.timer = setTimeout(function () {
+      if (press !== p) return;
+      p.shown = true;
+      showCardPeek(c, p.x, p.y);
+    }, LONGPRESS_MS);
+    press = p;
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!press || e.pointerId !== press.id || press.shown) return;   // 뜬 뒤에는 움직여도 고정
+    if (Math.abs(e.clientX - press.x) > 10 || Math.abs(e.clientY - press.y) > 10) endPress();
+  });
+  document.addEventListener("pointerup", function (e) {
+    if (press && e.pointerId === press.id) endPress();
+  });
+  document.addEventListener("pointercancel", function (e) {
+    if (press && e.pointerId === press.id) endPress();
+  });
+  // 롱프레스로 상세를 본 뒤 떼면서 생기는 클릭이 카드 탭으로 이어지지 않게 막는다.
+  document.addEventListener("click", function (e) {
+    if (Date.now() > suppressClickUntil) return;
+    suppressClickUntil = 0;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  document.addEventListener("contextmenu", function (e) {
+    if (e.target.closest && e.target.closest("[data-uid]")) e.preventDefault();
+  });
+
+  var targetingOptions = [];
+  function optionIndexForUid(id, uid) {
+    for (var i = 0; i < targetingOptions.length; i++) {
+      if (targetingOptions[i].uid === uid) return targetingOptions[i].i;
+    }
+    return -1;
+  }
+
+  // ── 카드 확대 창 — 실제 카드 그림 + 문구 + 행동 ─────────────────────────
+  function openCardModal(c) {
+    var big = $("#bigCard");
+    big.classList.toggle("scheme", isSchemeKind(c));
+    var image = c.code
+      ? '<span class="bimg' + (isSchemeKind(c) ? " scheme" : "") + '"><img src="' + esc(cardSrc(c.code)) + '" alt="" onerror="this.remove()"></span>'
+      : '<span class="bimg' + (isSchemeKind(c) ? " scheme" : "") + '"><span class="ico">' + icon(c.icon || "i-cards") + '</span></span>';
+    big.innerHTML = image +
+      "<div class=\"binfo\"><h3>" + esc(c.name) + "</h3>" +
+      (c.sub && c.sub !== c.type ? '<div class="sub">' + esc(c.sub) + "</div>" : "") +
+      '<div class="btype">' + esc((c.type || "") + (c.faction ? " · " + c.faction : "")) + "</div>" +
+      '<p class="btext">' + richText(c.text || "문구가 없습니다.") + "</p>" +
+      (c.flavor ? '<div class="flavor">' + esc(c.flavor) + "</div>" : "") +
+      "</div>";
+
+    var acts = $("#modalActs");
+    acts.innerHTML = "";
+
+    function addAct(label, enabled, fn, ghost) {
+      var b = document.createElement("button");
+      b.className = ghost ? "ghost" : "primary";
+      b.textContent = label;
+      b.disabled = !enabled;
+      b.addEventListener("click", fn);
+      acts.appendChild(b);
+    }
+
+    if (c.role === "hand") {
+      addAct(c.playable ? "사용하기" : (c.blockReason || "지금은 낼 수 없음"), !!c.playable, function () { closeModal(); API.play(c.uid); });
+    } else if (c.role === "ally") {
+      addAct("공격", !c.exhausted, function () { closeModal(); API.allyAttack(c.uid); });
+      addAct(c.exhausted ? "저지 (소진)" : "저지", !c.exhausted, function () { closeModal(); API.allyThwart(c.uid); }, true);
+    } else if (c.role === "upgrade" || c.role === "support") {
+      addAct(c.activatable ? "능력 사용" : (c.blockReason || "지금은 사용할 수 없음"), !!c.activatable, function () { closeModal(); API.activate(c.uid); });
+    }
+    addAct("닫기", true, closeModal, true);
+    openSheet("#modal");
+  }
+  function closeModal() { closeSheet("#modal"); }
+
+  // ── 겹친 카드 펼치기 ──────────────────────────────────────────────────────
+  function openFan(title, items) {
+    var ft = $("#fanTitle");
+    ft.innerHTML = title ? title + " <em>" + items.length + "</em>" : "";
+    ft.style.display = title ? "" : "none";
+    var wrap = $("#fanCards");
+    wrap.innerHTML = "";
+    var n = items.length;
+    var w = (n && isSchemeKind(items[0].card)) ? 210 : 150;
+    var step = n > 1 ? Math.min(w * 0.7, (Math.max(360, window.innerWidth - 80) - w) / (n - 1)) : 0;
+    wrap.style.width = (w + step * (n - 1)) + "px";
+    for (var i = 0; i < n; i++) {
+      var it = items[i], c = it.card;
+      var b = document.createElement("button");
+      b.className = "fan-card" + (c.exhausted ? " exhausted" : "") + (isSchemeKind(c) ? " scheme" : "");
+      b.style.marginLeft = i === 0 ? "0" : (step - w) + "px";
+      b.style.zIndex = n - i;   // 가장 앞 카드는 무조건 왼쪽
+      b.dataset.uid = esc(c.uid);
+      var fanExtra = tokenRow(c);
+      if (isSchemeKind(c)) {
+        var tlabel, tw;
+        if (c.kind === "MainScheme" || c.role === "main") {
+          var mx = num(c.threatMax) || num(ST.mainMax);
+          var mt = num(c.threat) || num(ST.mainThreat);
+          tlabel = mx > 0 ? mt + "/" + mx : String(mt);
+          tw = mx > 0 ? pct(mt, mx) * 100 : (mt > 0 ? 100 : 0);
+        } else {
+          var ftv = sideThreatView(c);
+          tlabel = ftv.label; tw = ftv.width;
+        }
+        fanExtra += '<span class="threatwrap"><span class="threat">' + tlabel + '</span>' +
+          '<span class="threatbar"><i style="width:' + tw + '%"></i></span></span>';
+      }
+      b.innerHTML = art(c, { cls: "art", name: false, crop: isSchemeKind(c) ? "scheme" : "tight" }) + fanExtra;
+      wrap.appendChild(b);
+    }
+    openSheet("#fanOverlay");
+    markPayCards();
+  }
+  function closeFan() { closeSheet("#fanOverlay"); }
+
+  // ── 시트 공통 ─────────────────────────────────────────────────────────────
+  function openSheet(sel) {
+    if (sel === "#listSheet" || sel === "#modal" || sel === "#paySheet" || sel === "#promptSheet" || sel === "#gameMenuModal" || sel === "#logModal") { $("#scrim").classList.add("on"); }
+    else if (sel === "#fanOverlay") { $("#scrim").classList.add("on", "clear"); }
+    $(sel).classList.add("on");
+  }
+  function closeSheet(sel) {
+    $(sel).classList.remove("on");
+    var gm = $("#gameMenuModal"), lm = $("#logModal");
+    if (!$("#listSheet").classList.contains("on") && !$("#fanOverlay").classList.contains("on") &&
+        !$("#modal").classList.contains("on") && !$("#paySheet").classList.contains("on") && !$("#promptSheet").classList.contains("on") &&
+        !(gm && gm.classList.contains("on")) && !(lm && lm.classList.contains("on"))) {
+      $("#scrim").classList.remove("on", "clear");
+    }
+  }
+  function closeAllSheets() {
+    if ($("#fanOverlay").classList.contains("on")) { closeFan(); return; }
+    if (payReq) { cancelPay(); return; }
+    if (prompt && prompt.cancelable) {
+      var pid = prompt.id; prompt = null; closeSheet("#promptSheet"); API.cancel(pid); return;
+    }
+    ["#listSheet", "#fanOverlay", "#modal", "#gameMenuModal", "#logModal"].forEach(function (s) {
+      var el = $(s);
+      if (el) el.classList.remove("on");
+    });
+    $("#scrim").classList.remove("on", "clear");
+    lowerHand();
+  }
+  $("#scrim").addEventListener("click", function () { closeAllSheets(); });
+  $("#listClose").addEventListener("click", function () { closeAllSheets(); });
+  $("#fanOverlay").addEventListener("click", function (e) {
+    if (!(e.target.closest && e.target.closest(".fan-card"))) closeFan();
+  });
+  $("#modal").addEventListener("click", function (e) { if (e.target === this) closeModal(); });
+
+  // ── 손패 열기/닫기 ────────────────────────────────────────────────────────
+  $("#handUp").addEventListener("click", function (e) {
+    if (e.target === this || e.target.id === "fanRow") lowerHand();
+  });
+
+  // ── 더미/칩 ───────────────────────────────────────────────────────────────
+  $("#upgradePile").addEventListener("click", function (e) {
+    if (payReq && e.target && e.target.closest && e.target.closest(".stackcard.payable")) return;
+    var items = (ST.upgrades || []).map(function (c) { return { card: c }; });
+    if (!items.length) { toast("업그레이드가 없어요."); return; }
+    openFan("", items);
+  });
+  $("#supportPile").addEventListener("click", function (e) {
+    if (payReq && e.target && e.target.closest && e.target.closest(".stackcard.payable")) return;
+    var items = (ST.supports || []).map(function (c) { return { card: c }; });
+    if (!items.length) { toast("서포트가 없어요."); return; }
+    openFan("", items);
+  });
+  $("#attachPile").addEventListener("click", function () {
+    var atts = (ST.villain && ST.villain.attachments) ? ST.villain.attachments : [];
+    if (!atts.length) { toast("빌런에 붙은 카드가 없어요."); return; }
+    openFan("", atts.map(function (c) { return { card: c }; }));
+  });
+  $("#sidePile").addEventListener("click", function (e) {
+    var el = e.target.closest ? e.target.closest("[data-uid]") : null;
+    if (el) return;   // 카드 자체 탭은 위임 처리로
+    if (!ST.sideSchemes.length) { toast("부가 음모가 없어요."); return; }
+    openFan("부가 음모", ST.sideSchemes.map(function (c) { return { card: c }; }));
+  });
+
+  // 버린 더미만 누르면 목록을 본다. 내 덱은 남은 장수 숫자만 표시한다(목록 보기 없음).
+  function pileList(title, cards, desc) {
+    var items = (cards || []).map(function (c) { return { card: c, note: (c.type || "") + (c.cost >= 0 ? " · 비용 " + c.cost : "") }; });
+    openList(title, desc, items);
+  }
+  $("#discardChip").addEventListener("click", function () {
+    pileList("버린 더미 " + num(ST.discardCount) + "장", ST.discard, "사용·버림으로 버린 더미에 간 카드입니다.");
+  });
+  $("#encounterChip").addEventListener("click", function () {
+    openList("조우 덱", "남은 조우 카드 " + num(ST.encounterCount) + "장 · 버린 조우 " + num(ST.encounterDiscard || 0) + "장", []);
+  });
+  $("#victoryBtn").addEventListener("click", function () {
+    var items = (ST.victory || []).map(function (c) { return { card: c, note: c.type }; });
+    openList("승리 영역 " + items.length + "장", "격파되어 승리 영역으로 간 카드입니다.", items);
+  });
+
+  // ── 목록 시트 ─────────────────────────────────────────────────────────────
+  function openList(title, desc, items, actions) {
+    $("#listTitle").textContent = title;
+    $("#listDesc").textContent = desc || "";
+    var body = $("#listBody");
+    body.innerHTML = "";
+    (actions || []).forEach(function (a) {
+      var b = document.createElement("button");
+      b.className = "litem";
+      b.innerHTML = '<span class="lic" style="background:' + (a.color || "#2C3242") + '">' + icon(a.icon || "i-chev") + "</span>" +
+        "<span><b>" + esc(a.name) + "</b><span>" + esc(a.note || "") + "</span></span>" + icon("i-chev");
+      b.addEventListener("click", function () { closeAllSheets(); a.fn(); });
+      body.appendChild(b);
+    });
+    (items || []).forEach(function (it) {
+      if (it.log) {
+        var d = document.createElement("div");
+        d.className = "logline";
+        d.innerHTML = "<span>" + esc(it.log) + "</span>";
+        body.appendChild(d);
+        return;
+      }
+      var b = document.createElement("button");
+      b.className = "litem withart";
+      b.innerHTML = '<span class="lic art" style="background:' + (it.card.color || "#2C3242") + '">' +
+        (it.card.code ? '<img src="' + esc(cardSrc(it.card.code)) + '" alt="" onerror="this.remove()">' : '') +
+        '<span class="ico">' + icon(it.card.icon || "i-cards") + '</span></span>' +
+        "<span><b>" + esc(it.card.name) + "</b><span>" + esc(it.note || it.card.type) + "</span></span>" + icon("i-chev");
+      b.addEventListener("click", function () { openCardModal(it.card); });
+      body.appendChild(b);
+    });
+    if (!body.children.length) body.innerHTML = '<p style="color:var(--mut);font-size:13px;line-height:1.6">표시할 항목이 없습니다.</p>';
+    openSheet("#listSheet");
+  }
+
+  // ── 로그/메뉴 (PC판과 동일한 가운데 모달) ────────────────────────────────
+  function ensureGameMenuModal() {
+    var m = $("#gameMenuModal");
+    if (m) return m;
+    m = document.createElement("div");
+    m.id = "gameMenuModal";
+    m.className = "center-modal gmenu-modal";
+    m.innerHTML =
+      '<div class="gmenu-box">' +
+        '<button class="gmenu-btn blue" data-act="restart">처음부터</button>' +
+        '<button class="gmenu-btn slate" data-act="options">설정</button>' +
+        '<button class="gmenu-btn gold" data-act="main">메인 메뉴</button>' +
+      '</div>';
+    m.addEventListener("click", function (e) {
+      if (e.target === m) { closeAllSheets(); return; }
+      var b = e.target.closest("[data-act]");
+      if (!b) return;
+      var act = b.getAttribute("data-act");
+      closeAllSheets();
+      if (act === "restart") API.restart();
+      else if (act === "options") { if (window.MCMenu && MCMenu.openOptions) MCMenu.openOptions(); }
+      else if (act === "main") { API.quit(); if (window.MCMenu) MCMenu.open(); }
+    });
+    document.body.appendChild(m);
+    return m;
+  }
+
+  function formatLogLine(line, cardMap) {
+    if (!line) return "";
+    var names = Object.keys(cardMap);
+    if (!names.length) return esc(line);
+    var out = "";
+    var pos = 0;
+    while (pos < line.length) {
+      var bestIdx = -1, bestName = "";
+      for (var i = 0; i < names.length; i++) {
+        var n = names[i];
+        var idx = line.indexOf(n, pos);
+        if (idx >= 0 && (bestIdx < 0 || idx < bestIdx || (idx === bestIdx && n.length > bestName.length))) {
+          bestIdx = idx; bestName = n;
+        }
+      }
+      if (bestIdx < 0) { out += esc(line.slice(pos)); break; }
+      if (bestIdx > pos) out += esc(line.slice(pos, bestIdx));
+      out += '<button type="button" class="log-card-link" data-cname="' + esc(bestName) + '">' + esc(bestName) + '</button>';
+      pos = bestIdx + bestName.length;
+    }
+    return out;
+  }
+
+  function ensureLogModal() {
+    var m = $("#logModal");
+    if (m) return m;
+    m = document.createElement("div");
+    m.id = "logModal";
+    m.className = "center-modal log-modal";
+    m.innerHTML =
+      '<div class="log-box">' +
+        '<div class="log-head">' +
+          '<b>전투 로그</b>' +
+          '<button type="button" class="iconbtn log-close" aria-label="닫기">' + icon("i-x") + '</button>' +
+        '</div>' +
+        '<div class="log-body" id="logBody"></div>' +
+      '</div>';
+    m.addEventListener("click", function (e) {
+      if (e.target === m || e.target.closest(".log-close")) { closeAllSheets(); return; }
+      var lk = e.target.closest(".log-card-link");
+      if (lk) {
+        var cname = lk.getAttribute("data-cname");
+        var found = allCards().find(function (x) { return x && x.name === cname; });
+        if (found) openCardModal(found);
+      }
+    });
+    document.body.appendChild(m);
+    return m;
+  }
+
+  $("#logBtn").addEventListener("click", function () {
+    ensureLogModal();
+    var cardMap = {};
+    allCards().forEach(function (c) {
+      if (c && c.name && c.name.length >= 2) cardMap[c.name] = c;
+    });
+    var body = $("#logBody");
+    var raw = ST.log || [];
+    if (!raw.length) {
+      body.innerHTML = '<p style="color:var(--mut);font-size:12px;margin:0">아직 기록이 없습니다.</p>';
+    } else {
+      body.innerHTML = raw.map(function (line) {
+        var isSep = line && line.indexOf("──") === 0;
+        return '<div class="pclog-line' + (isSep ? " sep" : "") + '">' + formatLogLine(line, cardMap) + '</div>';
+      }).join("");
+    }
+    openSheet("#logModal");
+    body.scrollTop = body.scrollHeight;
+  });
+
+  $("#menuBtn").addEventListener("click", function () {
+    ensureGameMenuModal();
+    openSheet("#gameMenuModal");
+  });
+
+  // ── 영웅 기본 행동 ───────────────────────────────────────────────────────
+  function startAim() {
+    if (!ST.heroForm) { toast("일상 형태에서는 회복만 됩니다. 형태를 바꿔 주세요."); return; }
+    if (ST.heroExhausted) { toast("이미 소진됐어요. 다음 라운드에 준비됩니다."); return; }
+    aim = "hero";
+    renderHero();
+    var guard = (ST.minions || []).some(function (m) { return m.guard; });
+    showHint(guard ? "경호 하수인이 있어요 — 하수인을 먼저 탭하세요" : "적을 탭하면 공격, 음모를 탭하면 저지합니다", true);
+    markAimTargets();
+  }
+  function markAimTargets() {
+    if (!aim) return;
+    var guard = (ST.minions || []).some(function (m) { return m.guard; });
+    (ST.minions || []).forEach(markUid);
+    if (!guard && ST.villain) markUid(ST.villain);
+    if (ST.mainScheme) markUid(ST.mainScheme);
+    (ST.sideSchemes || []).forEach(markUid);
+  }
+  function markUid(c) {
+    if (!c || !c.uid) return;
+    $$('[data-uid="' + String(c.uid).replace(/"/g, '\\"') + '"]').forEach(function (el) {
+      el.classList.add("targetable");
+    });
+  }
+  function isEnemy(c) {
+    return !!c && (c.role === "villain" || c.role === "minion" || c.kind === "Villain" || c.kind === "Minion");
+  }
+  function isSchemeCard(c) {
+    return !!c && (c.role === "main" || c.role === "scheme" || c.kind === "MainScheme" || c.kind === "SideScheme");
+  }
+  function cancelAim() {
+    if (targeting) { var t = targeting; clearTargeting(); API.cancel(t.id); return; }
+    if (aim) { aim = null; clearHint(); renderAll(); }
+  }
+
+  function ensureDefendBar() {
+    var bar = $("#defendBar");
+    if (bar) return bar;
+    bar = document.createElement("div");
+    bar.id = "defendBar";
+    bar.className = "pay-bar defendbar";
+    bar.innerHTML =
+      '<span class="pb-title" id="dbTitle">방어 선택</span>' +
+      '<span class="pb-cnt" id="dbMath"></span>' +
+      '<div class="db-kws" id="dbKws"></div>' +
+      '<div class="db-stars" id="dbStars"></div>' +
+      '<span class="pb-extras" id="dbBtns"></span>';
+    document.body.appendChild(bar);
+    return bar;
+  }
+  function kwColor(kw) {
+    if (kw.indexOf("관통") >= 0) return "#FF6B6B";
+    if (kw.indexOf("압살") >= 0) return "#F7931E";
+    if (kw.indexOf("원거리") >= 0) return "#F2C14E";
+    return "#9FC3F5";
+  }
+  function setTargeting(p) {
+    var uids = {};
+    targetingOptions = [];
+    (p.options || []).forEach(function (o) {
+      if ((o.enabled !== false) && o.uid) { uids[o.uid] = true; targetingOptions.push(o); }
+    });
+    var isDef = p.mode === "Defense";
+    if (!isDef && !Object.keys(uids).length) return false;
+    targeting = { id: p.id, mode: p.mode, title: p.title, uids: uids, cancelable: p.cancelable };
+    $("#hint").classList.remove("on");
+    if (isDef) {
+      var bar = ensureDefendBar();
+      $("#dbTitle").textContent = p.title || "방어 선택";
+      var math = (p.attackWord && p.amount != null)
+        ? (p.attackWord + " " + num(p.baseAmount) + (num(p.boostIcons) > 0 ? " + 부스트 " + num(p.boostIcons) : "") + " = " + num(p.amount))
+        : "";
+      $("#dbMath").textContent = math;
+      $("#dbMath").style.display = math ? "" : "none";
+      var kws = (p.message || "").split(" · ").map(function (s) { return s.trim(); }).filter(Boolean);
+      var kwBox = $("#dbKws");
+      if (kws.length) {
+        kwBox.innerHTML = kws.map(function (k) {
+          return '<span style="color:' + kwColor(k) + ';font-weight:900">' + esc(k) + '</span>';
+        }).join('<span style="color:#8B95A8"> · </span>');
+        kwBox.style.display = "";
+      } else { kwBox.innerHTML = ""; kwBox.style.display = "none"; }
+      var stars = (p.boostStars || []).filter(function (s) { return s && (s.card || s.text); });
+      var starBox = $("#dbStars");
+      if (stars.length) {
+        starBox.innerHTML = stars.map(function (s) {
+          return '<div class="db-star-head">★ 부스트 — ' + esc(s.card || "") + '</div>' +
+            (s.text ? '<div class="db-star-body">' + richText(s.text) + '</div>' : '');
+        }).join("");
+        starBox.style.display = "";
+      } else { starBox.innerHTML = ""; starBox.style.display = "none"; }
+      var btns = $("#dbBtns");
+      var nonUid = (p.options || []).filter(function (o) { return (o.enabled !== false) && !o.uid; });
+      btns.innerHTML = nonUid.map(function (o) {
+        return '<button type="button" class="pb-ok db-pass" data-i="' + o.i + '">' + esc(o.label || "방어 안 함") + '</button>';
+      }).join("");
+      btns.querySelectorAll("button").forEach(function (b) {
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          var id = targeting ? targeting.id : p.id;
+          clearTargeting();
+          API.choose(id, parseInt(b.dataset.i, 10));
+        });
+      });
+      bar.classList.add("on");
+    }
+    renderAll();
+    return true;
+  }
+  function hintTextFor(p) {
+    if (p.mode === "TargetEnemy") return (p.title || "대상") + " — 적을 탭하세요";
+    if (p.mode === "TargetScheme") return (p.title || "대상") + " — 음모를 탭하세요";
+    if (p.mode === "TargetCharacter") return (p.title || "대상") + " — 캐릭터를 탭하세요";
+    if (p.mode === "TargetHand") return (p.title || "카드") + " — 손패에서 고르세요";
+    return p.title || "대상을 고르세요";
+  }
+  function clearTargeting() {
+    targeting = null;
+    targetingOptions = [];
+    $("#hint").classList.remove("on");
+    var db = $("#defendBar");
+    if (db) db.classList.remove("on");
+    $$(".targetable,.defendable").forEach(function (el) { el.classList.remove("targetable", "defendable"); });
+  }
+
+  function showHint(text, cancelable) {
+    $("#hint").classList.remove("on");
+  }
+  function clearHint() { $("#hint").classList.remove("on"); }
+  $("#hintCancel").addEventListener("click", cancelAim);
+
+  // ── 엔진 선택 창 ──────────────────────────────────────────────────────────
+  function applyPrompt(p) {
+    prompt = p;
+    var targetMode = (p.mode === "Defense" || p.mode === "TargetEnemy" || p.mode === "TargetScheme" || p.mode === "TargetCharacter" || p.mode === "TargetHand");
+    if (targetMode && !p.allowMulti) {
+      if (setTargeting(p)) { prompt = null; closeSheet("#promptSheet"); return; }
+    }
+    clearTargeting();
+    renderPromptSheet(p);
+    refreshHand();
+  }
+
+  function renderPromptSheet(p) {
+    $("#prTitle").textContent = p.title || "선택";
+    var badge = $("#prBadge");
+    var attackTitle = p.attackTitle || "";
+    var useBadge = (p.mode === "Defense" && num(p.amount) > 0) || attackTitle;
+    if (useBadge) {
+      badge.style.display = "";
+      badge.textContent = attackTitle || ("공격 " + num(p.amount));
+    } else {
+      badge.style.display = "none";
+    }
+    var msg = p.message || "";
+    if (p.sourceName) msg = p.sourceName + (msg ? " — " + msg : "");
+    if (p.mode === "Defense" && num(p.amount) > 0) {
+      var line = "공격 " + num(p.amount);
+      if (num(p.boostIcons) > 0) line = p.attackWord + " " + num(p.baseAmount) + " + 부스트 " + num(p.boostIcons) + " = " + num(p.amount);
+      msg = (msg ? msg + "\n" : "") + line;
+      if (p.defense) msg += "\n내 방어력 " + num(p.defense);
+      if (p.boostStars && p.boostStars.length) {
+        msg += "\n" + p.boostStars.map(function (b) { return "★ " + b.card + ": " + b.text; }).join("\n");
+      }
+    }
+    $("#prMsg").textContent = msg;
+    $("#prMsg").style.display = msg ? "" : "none";
+
+    var opts = $("#prOpts");
+    opts.innerHTML = (p.options || []).map(function (o) {
+      return '<button class="mcopt" data-i="' + o.i + '"' + (o.enabled ? "" : " disabled") +
+        (p.allowMulti ? ' aria-pressed="false"' : "") + ">" +
+        "<span>" + esc(o.label) + (o.detail ? '<span class="d">' + esc(o.detail) + "</span>" : "") + "</span>" +
+        (o.playerIndex >= 0 && o.playerIndex > 0 ? '<span class="k">P' + (o.playerIndex + 1) + "</span>" : "") +
+        "</button>";
+    }).join("");
+    var noOpts = !(p.options || []).length;
+    $("#prOk").style.display = (p.allowMulti || noOpts) ? "" : "none";
+    $("#prOk").textContent = "확인";
+    $("#prCancel").style.display = p.cancelable ? "" : "none";
+    $("#prCancel").textContent = p.cancelLabel || "취소";
+    if (p.previewUid) {
+      opts.innerHTML = '<img src="' + esc(cardSrc(p.previewUid)) + '" alt="" style="display:block;margin:0 auto calc(var(--u)*6);max-height:calc(var(--u)*170);border-radius:calc(var(--u)*8)" onerror="this.remove()">' + opts.innerHTML;
+    }
+    openSheet("#promptSheet");
+  }
+
+  $("#prOpts").addEventListener("click", function (e) {
+    var b = e.target.closest(".mcopt");
+    if (!b || b.disabled || !prompt) return;
+    var i = parseInt(b.dataset.i, 10);
+    if (prompt.allowMulti) {
+      var on = b.getAttribute("aria-pressed") === "true";
+      b.setAttribute("aria-pressed", on ? "false" : "true");
+      return;
+    }
+    var id = prompt.id;
+    prompt = null;
+    closeSheet("#promptSheet");
+    refreshHand();
+    API.answer(id, i);
+  });
+  $("#prOk").addEventListener("click", function () {
+    if (!prompt) return;
+    var sel = [];
+    $$("#prOpts .mcopt[aria-pressed='true']").forEach(function (b) { sel.push(parseInt(b.dataset.i, 10)); });
+    var id = prompt.id;
+    var multi = prompt.allowMulti;
+    prompt = null;
+    closeSheet("#promptSheet");
+    refreshHand();
+    if (multi) API.answerMulti(id, sel); else API.answer(id, -1);
+  });
+  $("#prCancel").addEventListener("click", function () {
+    if (!prompt) return;
+    var id = prompt.id;
+    prompt = null;
+    closeSheet("#promptSheet");
+    refreshHand();
+    API.cancel(id);
+  });
+
+  // ── 결제 창 — 자원 아이콘은 ui/res/*.png ─────────────────────────────────
+  function resIcon(t) {
+    var name = t === "energy" ? "res_energy" : t === "mental" ? "res_mental" : t === "physical" ? "res_physical" : "res_wild";
+    return '<img class="res" src="' + uiSrc("res/" + name) + '" alt="' + resName(t) + '">';
+  }
+  function ensurePayBar() {
+    var bar = $("#payBar");
+    if (bar) return bar;
+    bar = document.createElement("div");
+    bar.id = "payBar";
+    bar.className = "pay-bar";
+    bar.innerHTML =
+      '<span class="pb-title" id="pbTitle"></span>' +
+      '<span class="pb-cnt" id="pbCnt">0 / 0</span>' +
+      '<span class="pb-extras" id="pbExtras"></span>' +
+      '<button type="button" class="pb-ok" id="pbOk" disabled>지불</button>';
+    $(".board").appendChild(bar);
+    $("#pbOk").addEventListener("click", function () {
+      if (!payReq) return;
+      var id = payReq.id, sel = paySelected();
+      payReq = null;
+      closePayUi();
+      API.pay(id, sel);
+    });
+    return bar;
+  }
+  function closePayUi() {
+    closeSheet("#paySheet");
+    var bar = $("#payBar");
+    if (bar) bar.classList.remove("on");
+    document.body.classList.remove("paying");
+    markPayCards();
+  }
+  function cancelPay() {
+    if (!payReq) return;
+    var id = payReq.id;
+    payReq = null;
+    closePayUi();
+    API.cancel(id);
+  }
+  function togglePayByUid(uid) {
+    if (!payReq || !uid) return;
+    var opts = payReq.options || [];
+    var matched = null;
+    for (var i = 0; i < opts.length; i++) {
+      if (opts[i].uid === uid) { matched = opts[i]; break; }
+    }
+    if (!matched) return;
+    var b = document.querySelector('#payOpts .mcopt[data-i="' + matched.i + '"]');
+    if (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    }
+    updatePayTotal();
+    markPayCards();
+  }
+  function markPayCards() {
+    $$(".payable").forEach(function (el) { el.classList.remove("payable"); });
+    $$(".pay-selected").forEach(function (el) { el.classList.remove("pay-selected"); });
+    $$(".pay-playing").forEach(function (el) { el.classList.remove("pay-playing"); });
+    $$(".pay-pop").forEach(function (el) {
+      el.classList.remove("pay-pop");
+      el.style.removeProperty("--pi");
+    });
+    if (!payReq) return;
+    if (payReq.playingUid) {
+      var pq = '[data-uid="' + String(payReq.playingUid).replace(/"/g, '\\"') + '"]';
+      $$(pq).forEach(function (el) { el.classList.add("pay-playing"); });
+    }
+    var selMap = {};
+    paySelected().forEach(function (i) { selMap[i] = true; });
+    var payableUids = {}, selectedUids = {};
+    (payReq.options || []).forEach(function (o) {
+      if (!o.uid) return;
+      payableUids[o.uid] = true;
+      if (selMap[o.i]) selectedUids[o.uid] = true;
+    });
+    Object.keys(payableUids).forEach(function (uid) {
+      var q = '[data-uid="' + String(uid).replace(/"/g, '\\"') + '"]';
+      $$(q).forEach(function (el) {
+        el.classList.add("payable");
+        if (selectedUids[uid]) el.classList.add("pay-selected");
+      });
+    });
+    ["#upgradePile", "#supportPile"].forEach(function (pileSel) {
+      var pops = $$(pileSel + " .stackcard.payable");
+      for (var i = 0; i < pops.length; i++) {
+        pops[i].classList.add("pay-pop");
+        pops[i].style.setProperty("--pi", i);
+      }
+    });
+  }
+  function applyPay(r) {
+    payReq = r;
+    clearTargeting();
+    clearHint();
+    $("#payOpts").innerHTML = (r.options || []).map(function (o) {
+      var label = o.name || o.label || "자원";
+      return '<button class="mcopt" data-i="' + o.i + '" aria-pressed="false">' + resIcon(o.type) +
+        '<span>' + esc(label) + '<span class="d">' + esc(resName(o.type) + " · " + o.value + " · " + srcName(o.source)) + "</span></span>" +
+        '<span class="k">' + esc(resName(o.type)) + "</span></button>";
+    }).join("");
+    var bar = ensurePayBar();
+    var need = payNeed(r);
+    $("#pbTitle").textContent = (r.cardKo ? r.cardKo : (r.title || "비용 지불"));
+    $("#pbOk").textContent = r.confirmLabel || "지불";
+    var extras = (r.options || []).filter(function (o) { return !o.uid; });
+    $("#pbExtras").innerHTML = extras.map(function (o) {
+      return '<button type="button" class="pb-extra" data-i="' + o.i + '">' + esc(o.name || o.label || resName(o.type)) + "</button>";
+    }).join("");
+    $$("#pbExtras .pb-extra").forEach(function (eb) {
+      eb.addEventListener("click", function () {
+        var b = document.querySelector('#payOpts .mcopt[data-i="' + eb.dataset.i + '"]');
+        if (b) {
+          var next = b.getAttribute("aria-pressed") !== "true";
+          b.setAttribute("aria-pressed", next ? "true" : "false");
+          eb.classList.toggle("on", next);
+        }
+        updatePayTotal();
+      });
+    });
+    updatePayTotal();
+    bar.classList.add("on");
+    document.body.classList.add("paying");
+    if ((r.options || []).some(function (o) { return o.source === "hand"; })) raiseHand();
+    markPayCards();
+  }
+  function payNeed(r) {
+    if (r.openAmount) return Math.max(1, num(r.minAmount));
+    return Math.max(0, num(r.cost) - num(r.discount));
+  }
+  function mixText(mix) {
+    var out = [];
+    for (var i = 0; i < mix.length; i++) out.push(mix[i] === "e" ? "에너지" : mix[i] === "m" ? "정신" : "육체");
+    return out.join(" + ");
+  }
+  function resName(t) {
+    return t === "energy" ? "에너지" : t === "mental" ? "정신" : t === "physical" ? "육체" : t === "wild" ? "만능" : (t || "자원");
+  }
+  function srcName(s) {
+    return s === "hand" ? "손패" : s === "webshooter" ? "웹슈터" : s === "scientist" ? "과학자" : s === "help" ? "대납" : (s || "손패");
+  }
+  function paySelected() {
+    var list = [];
+    $$("#payOpts .mcopt[aria-pressed='true']").forEach(function (b) { list.push(parseInt(b.dataset.i, 10)); });
+    return list;
+  }
+  function updatePayTotal() {
+    if (!payReq) return;
+    var sel = paySelected(), total = 0;
+    sel.forEach(function (i) {
+      var o = (payReq.options || [])[i];
+      if (o) total += num(o.value);
+    });
+    var need = payNeed(payReq);
+    $("#payBadge").textContent = total + " / " + need;
+    $("#payOk").disabled = (total < need);
+    var cnt = $("#pbCnt"), ok = $("#pbOk");
+    if (cnt) cnt.textContent = total + " / " + need;
+    if (ok) ok.disabled = (total < need);
+  }
+  $("#payOpts").addEventListener("click", function (e) {
+    var b = e.target.closest(".mcopt");
+    if (!b || b.disabled || !payReq) return;
+    b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    updatePayTotal();
+  });
+  $("#payOk").addEventListener("click", function () {
+    if (!payReq) return;
+    var id = payReq.id, sel = paySelected();
+    payReq = null;
+    closeSheet("#paySheet");
+    API.pay(id, sel);
+  });
+  $("#payAuto").addEventListener("click", function () {
+    if (!payReq) return;
+    var id = payReq.id;
+    payReq = null;
+    closeSheet("#paySheet");
+    API.payAuto(id);
+  });
+  $("#payCancel").addEventListener("click", function () {
+    if (!payReq) return;
+    var id = payReq.id;
+    payReq = null;
+    closeSheet("#paySheet");
+    API.cancel(id);
+  });
+
+  // ── 멀리건(1P·2P 각각) ───────────────────────────────────────────────────
+  function mullHands() {
+    if (ST.mulliganHands && ST.mulliganHands.length) return ST.mulliganHands;
+    return [{ i: 0, label: "1P", heroKo: ST.heroName || "", hand: ST.hand || [] }];
+  }
+  function openMulligan() {
+    if (mulliganOpen) return;
+    mulliganOpen = true;
+    mulliganSel = [{}, {}];
+    mulliganTab = 0;
+    renderMulligan();
+    openSheet("#mullSheet");
+  }
+  function renderMulligan() {
+    var hands = mullHands();
+    $("#mullTabs").innerHTML = hands.length > 1 ? hands.map(function (h, k) {
+      return '<button class="' + (mulliganTab === k ? "on" : "") + '" data-mull="' + k + '">' +
+        esc((h.label || ((k + 1) + "P"))) + " " + esc(h.heroKo || "") + "</button>";
+    }).join("") : "";
+    var cur = hands[Math.min(mulliganTab, hands.length - 1)] || hands[0];
+    var sel = mulliganSel[mulliganTab] || (mulliganSel[mulliganTab] = {});
+    $("#mullOpts").innerHTML = (cur.hand || []).map(function (c) {
+      var on = !!sel[c.uid];
+      return '<button class="mcard" data-uid="' + esc(c.uid) + '" aria-pressed="' + on + '">' +
+        '<span class="art">' + (c.code ? '<img src="' + esc(cardSrc(c.code)) + '" alt="" onerror="this.remove()">' : "") +
+        '<span class="ico">' + icon(c.icon || "i-cards") + '</span></span>' +
+        '<span class="mt">' + esc(c.name) + "</span>" +
+        '<span class="mx">' + esc((c.type || "") + (c.cost >= 0 ? " · 비용 " + c.cost : "")) + "</span></button>";
+    }).join("");
+    var n = totalMulligan();
+    $("#mullBadge").textContent = n + "장 교체";
+    $("#mullOk").textContent = n ? n + "장 교체하고 시작" : "이대로 시작";
+    $("#mullMsg").textContent = hands.length > 1
+      ? "플레이어마다 손패를 따로 봅니다. 위에서 플레이어를 골라 교체할 카드를 누르세요."
+      : "교체할 카드를 골라 주세요. 고르지 않으면 그대로 시작합니다.";
+  }
+  function totalMulligan() {
+    var n = 0;
+    mulliganSel.forEach(function (m) { n += Object.keys(m).length; });
+    return n;
+  }
+  function closeMulligan() {
+    if (!mulliganOpen) return;
+    mulliganOpen = false;
+    closeSheet("#mullSheet");
+  }
+  $("#mullTabs").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-mull]");
+    if (!b) return;
+    mulliganTab = parseInt(b.getAttribute("data-mull"), 10) || 0;
+    renderMulligan();
+  });
+  $("#mullOpts").addEventListener("click", function (e) {
+    var b = e.target.closest(".mcard");
+    if (!b) return;
+    var uid = b.dataset.uid;
+    var sel = mulliganSel[mulliganTab] || (mulliganSel[mulliganTab] = {});
+    if (sel[uid]) delete sel[uid]; else sel[uid] = true;
+    b.setAttribute("aria-pressed", sel[uid] ? "true" : "false");
+    var n = totalMulligan();
+    $("#mullBadge").textContent = n + "장 교체";
+    $("#mullOk").textContent = n ? n + "장 교체하고 시작" : "이대로 시작";
+  });
+  $("#mullOk").addEventListener("click", function () {
+    var picks = [];
+    var hands = mullHands();
+    for (var i = 0; i < hands.length; i++) {
+      var sel = mulliganSel[i] || {};
+      picks.push({ player: hands[i].i != null ? hands[i].i : i, uids: Object.keys(sel) });
+    }
+    mulliganOpen = false;
+    closeSheet("#mullSheet");
+    API.mulligan(picks);
+  });
+
+  // ── 큰 카드 공개 ──────────────────────────────────────────────────────────
+  var revealTimer = null;
+  function showReveal(cards, caption, extra) {
+    var stack = $("#revealStack");
+    var list = (cards || []).filter(function (c) { return !!c; });
+    if (!list.length && !(extra && extra.length)) return;
+    if (list.length === 1 && !(extra && extra.length)) {
+      var c = list[0];
+      var isAtk = (caption || "").indexOf("공격") >= 0;
+      var isSch = (caption || "").indexOf("암약") >= 0;
+      var capCls = isAtk ? "atk" : isSch ? "sch" : "enc";
+      $("#revealCap").textContent = "";
+      stack.innerHTML =
+        '<div class="reveal-pc ' + capCls + '">' +
+          '<div class="reveal-left' + (isSchemeKind(c) ? " scheme" : "") + '">' + art(c, { cls: "art", name: false, crop: "full" }) + '</div>' +
+          '<div class="reveal-right">' +
+            (caption ? '<div class="rv-cap ' + capCls + '">' + esc(caption) + '</div>' : '') +
+            '<div class="rv-name">' + esc(c.name) + '</div>' +
+            (c.text ? '<div class="rv-text">' + richText(c.text) + '</div>' : '') +
+          '</div>' +
+        '</div>';
+    } else {
+      $("#revealCap").textContent = caption || "";
+      stack.innerHTML = list.map(function (c) {
+        return '<div class="revealcard full' + (isSchemeKind(c) ? " scheme" : "") + '">' + art(c, { cls: "art", name: false, crop: "full" }) + '</div>';
+      }).join("");
+      if (extra && extra.length) {
+        stack.innerHTML += extra.map(function (e) {
+          return '<div class="revealcard mini2"><span class="art" style="background:' + e.color + '">' +
+            '<span class="ico">' + icon(e.icon) + "</span>" +
+            (e.code ? '<img src="' + esc(cardSrc(e.code)) + '" alt="" onerror="this.remove()">' : "") +
+            '</span><span class="rc-name">' + esc(e.name) + "</span></div>";
+        }).join("");
+      }
+    }
+    openSheet("#reveal");
+    clearTimeout(revealTimer);
+    revealTimer = setTimeout(function () { closeSheet("#reveal"); }, 2600);
+  }
+  $("#reveal").addEventListener("click", function () { closeSheet("#reveal"); });
+
+  // ── 연출 ──────────────────────────────────────────────────────────────────
+  function playAnim(m) {
+    var kind = m.kind || "";
+    if (kind === "Banner" || kind === "BigBanner" || kind === "PhaseChange") {
+      banner(m.text || kind, "");
+      setTimeout(hideBanner, 1200);
+      return;
+    }
+    if (kind === "Damage" || kind === "ToughBreak" || kind === "Defeat" || kind === "Status") {
+      flash(m.target, m.text);
+      return;
+    }
+    if (kind === "Strike" || kind === "HeroStrike" || kind === "Charge") flash(m.target, "");
+  }
+  function flash(uid, text) {
+    var el = uid ? document.querySelector('[data-uid="' + uid.replace(/"/g, '\\"') + '"]') : null;
+    if (!el) {
+      if (text) toast(text);
+      return;
+    }
+    el.style.transition = "filter .12s";
+    el.style.filter = "brightness(1.8)";
+    setTimeout(function () { el.style.filter = ""; }, 160);
+    if (text) {
+      var t = document.createElement("span");
+      t.className = "dmg";
+      t.textContent = text;
+      el.appendChild(t);
+      setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 700);
+    }
+  }
+
+  // ── 배너/토스트 ───────────────────────────────────────────────────────────
+  var toastTimer = null;
+  function toast(msg) {
+    if (!msg) return;
+    var t = $("#toast");
+    t.textContent = msg;
+    t.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("on"); }, 2800);
+  }
+  function log(msg) {
+    if (!msg) return;
+    ST.log = ST.log || [];
+    ST.log.push(msg);
+    if (ST.log.length > 200) ST.log.shift();
+  }
+  function banner(title, sub) {
+    $("#bannerTitle").textContent = title || "";
+    $("#bannerSub").textContent = sub || "";
+    $("#banner").classList.add("on");
+  }
+  function hideBanner() { $("#banner").classList.remove("on"); }
+
+  // ── 게임 종료 ─────────────────────────────────────────────────────────────
+  function showOver(win, reason) {
+    $("#overTitle").textContent = win ? "승리!" : "패배";
+    $("#overTitle").style.color = win ? "#F2C14E" : "#E2545C";
+    $("#overReason").textContent = reason || "";
+    $("#overSheet").classList.add("on");
+  }
+  function hideOver() { $("#overSheet").classList.remove("on"); }
+  $("#overAgain").addEventListener("click", function () {
+    hideOver();
+    if (MCBridge.live) API.restart(); else { loadPreview(); }
+  });
+  $("#overMenu").addEventListener("click", function () {
+    hideOver();
+    if (window.MCMenu) MCMenu.open();
+  });
+
+  function showError(message) {
+    if (window.console) console.error("[MC]", message);
+    var m = String(message || "").split("\n")[0];
+    toast("오류: " + (m.length > 90 ? m.slice(0, 90) + "…" : m));
+  }
+
+  // ── 메뉴 ──────────────────────────────────────────────────────────────────
+  window.MCPreviewStart = function () { if (!MCBridge.live) loadPreview(); };
+
+  // ── 구역 표시 ─────────────────────────────────────────────────────────────
+  function setZones(on) {
+    document.body.classList.toggle("show-zones", on);
+    var zt = $("#zoneToggle");
+    if (zt) { zt.setAttribute("aria-pressed", on); zt.textContent = on ? "구역 표시 끄기" : "구역 표시 켜기"; }
+  }
+  window.MCToggleZones = function () { setZones(!document.body.classList.contains("show-zones")); };
+  var zt2 = $("#zoneToggle");
+  if (zt2) zt2.addEventListener("click", function () { setZones(!document.body.classList.contains("show-zones")); });
+  var ph = $("#panelHand");
+  if (ph) ph.addEventListener("click", function () { raiseHand(); });
+
+  // ── 형태 전환 / 능력 ──────────────────────────────────────────────────────
+  $("#flipBtn").addEventListener("click", function () {
+    if (aim) { aim = null; clearHint(); }
+    API.flip();
+  });
+  $("#powerBtn").addEventListener("click", function () {
+    if (ST.heroExhausted) { toast("이미 소진됐어요. 다음 라운드에 준비됩니다."); return; }
+    if (ST.heroForm) API.heroAbility(); else API.alterAbility();
+  });
+
+  // ── 턴 종료 ───────────────────────────────────────────────────────────────
+  $("#endTurnBtn").addEventListener("click", function () {
+    if (targeting || prompt || payReq) { toast("먼저 선택을 끝내 주세요."); return; }
+    if (aim) { aim = null; clearHint(); }
+    if (handUp) lowerHand();
+    API.endTurn();
+  });
+
+  // ── 영웅 본체 탭 ──────────────────────────────────────────────────────────
+  $("#heroBtn").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (payReq) {
+      var hUid = ST.hero && ST.hero.uid;
+      if (hUid && (payReq.options || []).some(function (o) { return o.uid === hUid; })) {
+        togglePayByUid(hUid);
+      } else {
+        var sci = (payReq.options || []).filter(function (o) { return !o.uid && o.source === "scientist"; })[0];
+        if (sci) {
+          var b = document.querySelector('#payOpts .mcopt[data-i="' + sci.i + '"]');
+          if (b) b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+          updatePayTotal();
+          markPayCards();
+        }
+      }
+      return;
+    }
+    if (targeting) { var t = targeting; clearTargeting(); API.cancel(t.id); return; }
+    if (aim) { cancelAim(); return; }
+    if (!ST.heroForm) {
+      if (ST.heroExhausted) { toast("이미 소진됐어요. 다음 라운드에 준비됩니다."); return; }
+      API.recover();
+      return;
+    }
+    if (ST.heroExhausted) { toast("이미 소진됐어요. 다음 라운드에 준비됩니다."); return; }
+    startAim();
+  });
+  $("#heroBtn").addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+  // ── 키보드(데스크톱 확인용) ───────────────────────────────────────────────
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { closeAllSheets(); cancelAim(); }
+  });
+
+  // ── 시작 ──────────────────────────────────────────────────────────────────
+  document.body.classList.toggle("in-app", MCBridge.live);
+  if (MCBridge.live) {
+    MCBridge.send({ cmd: "hello" });
+    if (window.MCMenu) MCMenu.open();
+  } else {
+    loadPreview();
+    if (window.MCMenu) MCMenu.open();
+  }
+})();

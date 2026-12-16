@@ -1,0 +1,930 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using MarvelChampionsPC.Engine.Cards;
+
+namespace MarvelChampionsPC.Engine
+{
+    /// <summary>
+    /// v3.12 (Wave 6-3) — 사이클롭스 · 피닉스 영웅 팩의 카드 밖 규칙.
+    ///  · 사이클롭스: 옵틱 블래스트(라운드 1회) · 끊임없는 훈련 · 성향 무관 [[엑스맨]] 동료 ·
+    ///    적 장착 전술(임시) · 야전 사령관(플레이어 페이즈 첫 턴)
+    ///  · 피닉스: 피닉스 포스(억제 ↔ 해방 양면 · 파워 카운터) · 사이오닉 유대 · 해방 시 저지 -2/공격 +2
+    ///  · 공용: 유토피아 동료 한도 · 데인저 룸/유토피아 등장 반응 · 팀워크 · 팀업 · 정신 지배
+    /// 카드별 효과문은 `Cards/Handlers/Wave63*.cs` 가 맡는다.
+    ///
+    /// 원작 근거(FFG mc33/mc34 룰 인서트 · RRG 1.8):
+    ///  · Team-Up — 두 캐릭터 중 한 명이 아이덴티티여야 덱에 넣을 수 있고, 둘 다 플레이에 있어야 사용할 수 있다.
+    ///  · Temporary — 라운드가 끝나면 플레이 영역에서 버린다(야전 사령관이 있으면 하수인 장착은 예외).
+    ///  · Field Commander — 사이클롭스가 플레이어 페이즈의 첫 턴을 진행한다. 선 플레이어 토큰은 그대로다.
+    /// </summary>
+    public sealed partial class Game
+    {
+        // ══════════════════════════════════════════════════════ 신원 판정
+
+        public bool IsCyclops => HeroDef != null && HeroDef.Code == "33001a";
+        public bool IsPhoenix => HeroDef != null && HeroDef.Code == "34001a";
+
+        /// <summary>피닉스 포스 업그레이드(억제 34002a · 해방 34002b)인가.</summary>
+        public static bool IsPhoenixForceCard(string code) => code == "34002a" || code == "34002b";
+
+        /// <summary>지금 앞면인 피닉스 포스(없으면 null).</summary>
+        public Card W63ForceFront =>
+            Play.FirstOrDefault(c => c.Def != null && IsPhoenixForceCard(c.Def.Code) && !c.FaceDown);
+
+        /// <summary>지금 [[억제]] 상태인가 — 피닉스 포스가 억제 면이다.</summary>
+        public bool W63Restrained => IsPhoenix && W63ForceFront != null && W63ForceFront.Def.Code == "34002a";
+
+        /// <summary>지금 [[해방]] 상태인가 — 피닉스 포스가 해방 면이다.</summary>
+        public bool W63Unleashed => IsPhoenix && W63ForceFront != null && W63ForceFront.Def.Code == "34002b";
+
+        /// <summary>이 카드가 텍스트가 비워진 [[지배됨]] 동료인가(정신 지배).</summary>
+        public static bool W63IsControlledAlly(Card c) => c != null && c.OriginalDef != null;
+
+        // ══════════════════════════════════════════════════════ 셋업
+
+        /// <summary>영웅별 셋업 — RunScenarioSetup 의 플레이어 루프에서 부른다.</summary>
+        public void W63HeroSetup(PlayerState p)
+        {
+            if (p == null || p.HeroDef == null) return;
+            if (p.HeroDef.Code != "34001a") return;
+            using (As(p))
+            {
+                if (Play.Any(c => c.Def != null && IsPhoenixForceCard(c.Def.Code))) return;
+                // 진 그레이 — 셋업: 피닉스 포스를 '억제' 면이 위로 오게 놓고 파워 카운터 4개.
+                Card restrained = NewCard("34002a");
+                restrained.Zone = Zone.Play;
+                restrained.FaceDown = false;
+                restrained.Counters = 4;
+                restrained.MaxHp = 0;
+                Play.Add(restrained);
+                Card unleashed = NewCard("34002b");
+                unleashed.Zone = Zone.Play;
+                unleashed.FaceDown = true;
+                unleashed.MaxHp = 0;
+                Play.Add(unleashed);
+                Say("셋업: 피닉스 포스를 '억제' 면이 위로 오게 놓고 파워 카운터 4개를 놓습니다.");
+                RecalcIdentity();
+                Ui.Refresh();
+            }
+        }
+
+        // ══════════════════════════════════════════════════════ 피닉스 포스 카운터
+
+        /// <summary>피닉스 포스에 파워 카운터 n개를 놓는다.</summary>
+        public void W63PlacePower(int n)
+        {
+            if (n <= 0) return;
+            Card f = W63ForceFront;
+            if (f == null)
+            {
+                Say("피닉스 포스가 플레이 영역에 없어 파워 카운터를 놓지 않습니다.");
+                return;
+            }
+            f.Counters += n;
+            Say($"피닉스 포스: 파워 카운터 +{n} (총 {f.Counters})");
+            // 34002b 강제 반응 — 카운터가 놓인 뒤 4개 이상이면 억제 면으로 뒤집는다.
+            if (f.Def.Code == "34002b" && f.Counters >= 4) W63FlipForce(false, "파워 카운터 4개 이상");
+            Ui.Refresh();
+        }
+
+        /// <summary>피닉스 포스에서 파워 카운터 n개를 제거한다. 실제로 제거한 수를 돌려준다.</summary>
+        public int W63RemovePower(int n)
+        {
+            Card f = W63ForceFront;
+            if (f == null || n <= 0) return 0;
+            int real = Math.Min(Math.Max(0, f.Counters), n);
+            if (real <= 0)
+            {
+                Say("피닉스 포스에 제거할 파워 카운터가 없습니다.");
+                return 0;
+            }
+            f.Counters -= real;
+            Say($"피닉스 포스: 파워 카운터 -{real} (남은 {f.Counters})");
+            // 34002a 강제 반응 — 마지막 파워 카운터가 제거되면 해방 면으로 뒤집는다.
+            if (f.Def.Code == "34002a" && f.Counters <= 0) W63FlipForce(true, "마지막 파워 카운터 제거");
+            Ui.Refresh();
+            return real;
+        }
+
+        /// <summary>피닉스 포스를 뒤집는다(양면 중 앞면만 바꾼다).</summary>
+        public void W63FlipForce(bool toUnleashed, string reason)
+        {
+            var forms = Play.Where(c => c.Def != null && IsPhoenixForceCard(c.Def.Code)).ToList();
+            if (forms.Count == 0) return;
+            Card front = forms.FirstOrDefault(c => !c.FaceDown);
+            int counters = front != null ? front.Counters : 0;
+            foreach (Card c in forms)
+            {
+                c.FaceDown = (c.Def.Code == "34002b") != toUnleashed;
+                c.Counters = 0;
+            }
+            Card now = forms.FirstOrDefault(c => !c.FaceDown);
+            if (now != null) now.Counters = counters;
+            Say($"피닉스 포스 → {(toUnleashed ? "해방" : "억제")} ({reason})");
+            Ui.Animate(AnimKind.Banner, null, toUnleashed ? "해방!" : "억제");
+            Ui.Sound(SoundKind.Transform);
+            RefreshGrantedTraits();
+            RecalcIdentity();
+            Ui.Refresh();
+        }
+
+        /// <summary>추가로 받은 [[억제]]/[[해방]] 특성 — RefreshGrantedTraitsCore 가 붙인다.</summary>
+        public string W63ForceTrait()
+        {
+            if (!IsPhoenix || Identity == null) return "";
+            if (W63Unleashed) return "Unleashed";
+            if (W63Restrained) return "Restrained";
+            return "";
+        }
+
+        // ══════════════════════════════════════════════════════ 수치 보정
+
+        /// <summary>해방 상태의 피닉스 — 저지 -2.</summary>
+        public int W63HeroThwBonus()
+        {
+            if (!W63Unleashed) return 0;
+            return -2;
+        }
+
+        /// <summary>해방 상태의 피닉스 — 공격 +2.</summary>
+        public int W63HeroAtkBonus()
+        {
+            if (!W63Unleashed) return 0;
+            return 2;
+        }
+
+        /// <summary>휴식 시간(34024) — 일상 형태 회복 +2. 플레이어당 최대 1장.</summary>
+        public int W63AlterEgoRecBonus()
+        {
+            int n = Play.Count(c => c.Def != null && c.Def.Code == "34024" && !IsTextBlanked(c));
+            return n * 2;
+        }
+
+        /// <summary>피닉스 슈트(34005) — 해방 상태에서 보복 1.</summary>
+        public int W63HeroRetaliateBonus()
+        {
+            if (!IsPhoenix || !W63Unleashed) return 0;
+            return Play.Any(c => c.Def != null && c.Def.Code == "34005" && !IsTextBlanked(c)) ? 1 : 0;
+        }
+
+        /// <summary>피닉스 슈트(34005) — 비행.</summary>
+        public bool W63HeroAerial()
+        {
+            return IsPhoenix && Form == Form.Hero &&
+                   Play.Any(c => c.Def != null && c.Def.Code == "34005" && !IsTextBlanked(c));
+        }
+
+        /// <summary>피닉스 슈트(34005) — 억제 상태에서 침착.</summary>
+        public bool W63IsSteady(Card c)
+        {
+            if (c == null || c != Identity || !IsPhoenix || !W63Restrained) return false;
+            return Play.Any(x => x.Def != null && x.Def.Code == "34005" && !IsTextBlanked(x));
+        }
+
+        /// <summary>유토피아(33020) — 모든 동료가 [[엑스맨]]이면 동료 한도 +1.</summary>
+        public int W63AllyLimitBonus()
+        {
+            if (!Play.Any(c => c.Def != null && (c.Def.Code == "33020" || c.Def.Code == "36024") && !IsTextBlanked(c))) return 0;
+            var allies = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
+            // 웨이브6 검수 — 동료가 없어도 "각 동료가 [[엑스맨]]" 조건은 충족된다.
+            return allies.All(a => HasTrait(a, "X-Men")) ? 1 : 0;
+        }
+
+        /// <summary>
+        /// 동료 최대 체력 보정 — 데인저 룸 훈련(33015 +1) · 임무 훈련(34016 +2) · 명예 엑스맨(33035 +1).
+        /// (RefreshGrantedTraitsCore 가 부른다.)
+        /// </summary>
+        internal int W63AllyHpBonus(Card ally)
+        {
+            if (ally == null || ally.Def == null) return 0;
+            int v = 0;
+            if (ally.Attachments.Any(a => a.Def != null && a.Def.Code == "33015" && !IsTextBlanked(a))) v += 1;
+            if (ally.Attachments.Any(a => a.Def != null && a.Def.Code == "34016" && !IsTextBlanked(a))) v += 2;
+            if (ally.Attachments.Any(a => a.Def != null && a.Def.Code == "33035" && !IsTextBlanked(a))) v += 1;
+            return v;
+        }
+
+        /// <summary>명예 엑스맨(33035)이 붙은 캐릭터인가 — 특성 부여 판정.</summary>
+        public static bool W63HasHonoraryXMen(Card c) =>
+            c != null && c.Attachments.Any(a => a.Def != null && a.Def.Code == "33035");
+
+        // ══════════════════════════════════════════════════════ 결제 (사이오닉 유대 · 루비 쿼츠 바이저)
+
+        /// <summary>페이즈당 1회 자원(사이오닉 유대)을 이미 썼는가.</summary>
+        public bool W63PsionicBondUsedThisPhase
+        {
+            get { return Active != null && Active.W63PsionicBondUsed; }
+            set { if (Active != null) Active.W63PsionicBondUsed = value; }
+        }
+
+        /// <summary>사이오닉 유대 — 결제 후보를 추가한다(페이즈당 1회).</summary>
+        public void W63AddResourceOptions(List<ResourceOption> opts)
+        {
+            if (opts == null || !IsPhoenix || Form != Form.Hero) return;
+            Card f = W63ForceFront;
+            if (f == null || f.Counters <= 0) return;
+            // v3.15.17 — Limit once per 공용 게이트로 이관(RRG p.26-27). W63PsionicBondUsedThisPhase 쓰기는 호환용으로만 남긴다.
+            if (!LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("34001a", "psionic-bond"), f, Active)) return;
+            opts.Add(new ResourceOption
+            {
+                Id = "w63bond:" + f.Uid,
+                Label = "사이오닉 유대 (만능 1, 파워 " + f.Counters + ")",
+                Type = "wild",
+                Value = 1,
+                Card = f,
+                Source = "w63bond"
+            });
+        }
+
+        // ══════════════════════════════════════════════════════ 영웅 고유 행동
+
+        /// <summary>사이클롭스의 턴 — 옵틱 블래스트(라운드당 1회).</summary>
+        public bool W63OpticBlastUsed
+        {
+            get { return Active != null && Active.W63OpticBlastUsed; }
+            set { if (Active != null) Active.W63OpticBlastUsed = value; }
+        }
+
+        /// <summary>사이클롭스의 히어로 고유 행동 — 옵틱 블래스트.</summary>
+        public bool W63HeroSpecial()
+        {
+            if (!IsCyclops) return false;
+            if (!RequirePlayerPhase()) return true;
+            if (Form != Form.Hero)
+            {
+                Say("옵틱 블래스트는 히어로 형태에서만 사용할 수 있습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return true;
+            }
+            // v3.15.18 — Limit once per 공용 게이트로 이관(RRG p.26-27). W63OpticBlastUsed 쓰기는 골든·테스트 호환용으로만 남긴다.
+            if (!LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("33001a", "optic-blast"), Identity, Active))
+            {
+                Say("옵틱 블래스트는 라운드당 1회만 사용할 수 있습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return true;
+            }
+            if (W63CannotAttack)
+            {
+                Say("잃어버린 바이저: 사이클롭스는 공격할 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return true;
+            }
+            var targets = Enemies.Where(e => e != null && e.Def != null &&
+                e.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade)).ToList();
+            if (targets.Count == 0)
+            {
+                Say("옵틱 블래스트: 업그레이드가 장착된 적이 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return true;
+            }
+            // 웨이브6 검수 — 업그레이드가 장착된 적만 후보로 보여 준다(경호 중이면 빌런 제외).
+            var pickable = targets.Where(e => !(GuardMinionInPlay && e == Villain)).ToList();
+            if (pickable.Count == 0)
+            {
+                Say("옵틱 블래스트: 경호 때문에 공격할 수 있는 대상이 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return true;
+            }
+            Card target = pickable.Count == 1 ? pickable[0] : PickCharacter("옵틱 블래스트 — 업그레이드가 장착된 적", pickable);
+            if (target == null) return true;
+            // 비용 — 원하는 종류의 자원 1개. 루비 쿼츠 바이저를 소진해 에너지를 만들 수 있다.
+            var opts = BuildPaymentOptions(null);
+            Card visor = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "33003" && !c.Exhausted && !IsTextBlanked(c));
+            if (visor != null)
+            {
+                opts.Add(new ResourceOption
+                {
+                    Id = "w63visor:" + visor.Uid,
+                    Label = visor.Name + " (에너지 1 · 관통·원거리)",
+                    Type = "energy",
+                    Value = 1,
+                    Card = visor,
+                    Source = "w63visor"
+                });
+            }
+            var req = new PaymentRequest
+            {
+                Title = "옵틱 블래스트",
+                CardKo = "옵틱 블래스트",
+                Card = HeroDef,
+                Message = "원하는 종류의 자원 1개를 소모합니다.",
+                Cost = 1
+            };
+            req.Options.AddRange(opts);
+            PaymentResult pay = Ui.Pay(req);
+            if (pay == null || pay.Cancelled)
+            {
+                Say("옵틱 블래스트: 취소합니다.");
+                return true;
+            }
+            ApplyPayment(pay, 1);
+            bool visorUsed = pay.Used.Any(o => o.Source == "w63visor");
+            LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("33001a", "optic-blast"), Identity, Active);
+            W63OpticBlastUsed = true;
+
+            // 풀 블래스트(33008) — 히어로 난입: 사이클롭스를 소진하면 피해 +8 · 압살.
+            int damage = 3;
+            bool overkill = false;
+            Card full = Hand.FirstOrDefault(c => c.Def != null && c.Def.Code == "33008");
+            if (full != null && Identity != null && !Identity.Exhausted && CanAfford(ComputeCost(full.Def)))
+            {
+                var p = new ChoicePrompt
+                {
+                    Title = full.Name,
+                    Message = "옵틱 블래스트입니다. 사이클롭스를 소진해 피해 8점을 더 주고 압살을 얻을까요?",
+                    PreviewCode = "33008",
+                    Mode = ChoiceMode.Interrupt,
+                    CancelLabel = "넘어간다"
+                };
+                p.Add("사용한다 — 피해 +8 · 압살", full);
+                if (Choose(p) == 0)
+                {
+                    int c = ComputeCost(full.Def);
+                    if (c <= 0 || MtsPayAndDiscard(full, "풀 블래스트", c))
+                    {
+                        if (c <= 0 && Hand.Contains(full)) DiscardFromHand(full);
+                        Identity.Exhausted = true;
+                        damage += 8;
+                        overkill = true;
+                        Say("풀 블래스트! 피해 +8 · 압살");
+                    }
+                }
+            }
+            if (visorUsed)
+            {
+                Say("루비 쿼츠 바이저: 이 공격은 관통과 원거리를 얻습니다.");
+                // v3.15.17 — 벗기기는 StrikeAndRetaliate 안에서 피해 직전에 한다
+                //   (0피해면 강인함을 남겨야 한다 — RRG Piercing p.32).
+            }
+            Say($"옵틱 블래스트: {target.Name}에게 피해 {damage}점");
+            Ui.Animate(AnimKind.HeroStrike, target.Uid, damage.ToString());
+            W63RangedOnce = visorUsed;
+            StrikeAndRetaliate(Identity, target, damage, "옵틱 블래스트", false, overkill, visorUsed);
+            W63RangedOnce = false;
+            Ui.Refresh();
+            return true;
+        }
+
+        /// <summary>옵틱 블래스트(원거리) — 이번 공격만 보복을 무시한다.</summary>
+        public bool W63RangedOnce { get; set; }
+
+        /// <summary>스콧 서머스의 일상 고유 행동 — 끊임없는 훈련(라운드당 1회).</summary>
+        public bool W63TrainingUsed
+        {
+            get { return Active != null && Active.W63TrainingUsed; }
+            set { if (Active != null) Active.W63TrainingUsed = value; }
+        }
+
+        public bool W63AlterEgoSpecial()
+        {
+            if (!IsCyclops) return false;
+            if (!RequirePlayerPhase()) return true;
+            if (Form != Form.AlterEgo)
+            {
+                Say("끊임없는 훈련은 일상 형태에서만 사용할 수 있습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return true;
+            }
+            // v3.15.18 — Limit once per 공용 게이트로 이관(RRG p.26-27). W63TrainingUsed 쓰기는 골든·테스트 호환용으로만 남긴다.
+            if (!LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("33001b", "constant-training"), Identity, Active))
+            {
+                Say("끊임없는 훈련은 라운드당 1회만 사용할 수 있습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return true;
+            }
+            // 웨이브6 검수 — 찾을 [[전술]] 업그레이드는 플레이어가 고른다.
+            var tacticPool = Deck.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Tactic")).ToList();
+            Card found = tacticPool.Count == 0 ? null
+                : tacticPool.Count == 1 ? tacticPool[0]
+                : PickCharacter("끊임없는 훈련 — 찾을 [[전술]] 업그레이드", tacticPool);
+            if (found == null)
+            {
+                Say("끊임없는 훈련: 덱에서 [[전술]] 업그레이드를 찾지 못했습니다.");
+                Shuffle(Deck);
+                LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("33001b", "constant-training"), Identity, Active);
+                W63TrainingUsed = true;
+                Ui.Refresh();
+                return true;
+            }
+            Deck.Remove(found);
+            ResetCard(found);
+            found.Zone = Zone.Hand;
+            Hand.Add(found);
+            Shuffle(Deck);
+            LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("33001b", "constant-training"), Identity, Active);
+            W63TrainingUsed = true;
+            Say($"끊임없는 훈련: 덱에서 '{found.Name}'을(를) 찾아 손에 넣습니다.");
+            Ui.Refresh();
+            return true;
+        }
+
+        /// <summary>잃어버린 바이저(33027) — 사이클롭스는 공격할 수 없다.</summary>
+        /// <summary>엔젤(33019) · 스톰(34021) — [[뮤턴트]] 또는 [[엑스맨]] 아이덴티티면 비용 -1.</summary>
+        public int W63CostReduction(CardDef def)
+        {
+            if (def == null) return 0;
+            if (def.Code != "33019" && def.Code != "34021") return 0;
+            if (Identity == null) return 0;
+            return (HasTrait(Identity, "Mutant") || HasTrait(Identity, "X-Men")) ? 1 : 0;
+        }
+
+        public bool W63CannotAttack =>
+            // 웨이브6 검수 — 의무는 아이덴티티에 장착되지 않고 플레이 영역에 놓인다.
+            IsCyclops && Play.Any(c => c.Def != null && c.Def.Code == "33027");
+
+        // ══════════════════════════════════════════════════════ 라운드 종료 · 턴 순서
+
+        /// <summary>임시(Temporary) 업그레이드를 버린다 — 라운드 종료. 야전 사령관이 있으면 하수인 장착은 예외.</summary>
+        public void W63DiscardTemporary()
+        {
+            if (GameEnded) return;
+            // 2인 — 야전 사령관은 다른 플레이어의 플레이 영역에 있을 수 있다.
+            bool fieldCommander = false;
+            foreach (PlayerState p in Players)
+            {
+                if (p == null || p.Play == null) continue;
+                if (p.Play.Any(c => c.Def != null && c.Def.Code == "33004" && !IsTextBlanked(c))) { fieldCommander = true; break; }
+            }
+            foreach (Card enemy in Enemies.ToList())
+            {
+                if (enemy == null) continue;
+                foreach (Card a in enemy.Attachments.Where(x => x.Def != null && x.Def.Temporary).ToList())
+                {
+                    if (fieldCommander && enemy.Def != null && enemy.Def.Kind == CardType.Minion &&
+                        a.Def.Set == "cyclops")   // 웨이브6 검수 — 사이클롭스 업그레이드만 임시를 잃는다
+                    {
+                        Say($"야전 사령관: {enemy.Name}에게 장착된 '{a.Name}'은(는) 임시를 잃어 남습니다.");
+                        continue;
+                    }
+                    enemy.Attachments.Remove(a);
+                    a.Host = null;
+                    CardDef orig = a.Def;
+                    ResetCard(a);
+                    a.Zone = Zone.Discard;
+                    var owner = a.Owner ?? Active;
+                    owner.Discard.Add(a);
+                    Say($"임시: '{orig.Ko}'을(를) 버립니다.");
+                }
+            }
+            Ui.Refresh();
+        }
+
+        /// <summary>
+        /// 야전 사령관(33004) — 플레이어 페이즈의 첫 턴을 그 카드의 조종자가 진행한다.
+        /// 선 플레이어 토큰은 그대로이고, 그 뒤에는 첫 번째 플레이어부터 순서대로 진행한다.
+        /// </summary>
+        public int W63FirstTurnIndex()
+        {
+            if (PlayerCount <= 1) return FirstPlayerIndex;
+            foreach (PlayerState p in Players)
+            {
+                if (p == null || p.Defeated || p.Play == null) continue;
+                if (p.Play.Any(c => c.Def != null && c.Def.Code == "33004" && !IsTextBlanked(c))) return p.Index;
+            }
+            return FirstPlayerIndex;
+        }
+
+        // ══════════════════════════════════════════════════════ 동료 등장 반응 · 팀워크
+
+        /// <summary>[[엑스맨]] 동료가 등장한 뒤의 반응 — 유토피아(33020) · 데인저 룸(33021).</summary>
+        public void W63AfterXMenAllyEnter(Card ally)
+        {
+            if (GameEnded || ally == null || ally.Def == null) return;
+            if (!HasTrait(ally, "X-Men")) return;
+            // 유토피아 — 소진 → [[엑스맨]] 캐릭터 하나를 준비시킨다.
+            // 웨이브6 검수 — 다른 플레이어의 유토피아도 반응한다. 준비 대상도 전 플레이어 [[엑스맨]] 캐릭터.
+            Card utopia = AllPlay.FirstOrDefault(c => c.Def != null && (c.Def.Code == "33020" || c.Def.Code == "36024") && !c.Exhausted && !IsTextBlanked(c));
+            if (utopia != null)
+            {
+                var chars = new List<Card>();
+                foreach (PlayerState pl in Players)
+                {
+                    if (pl == null || pl.Defeated) continue;
+                    if (pl.Identity != null && HasTrait(pl.Identity, "X-Men")) chars.Add(pl.Identity);
+                    chars.AddRange(pl.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && HasTrait(c, "X-Men")));
+                }
+                if (chars.Count > 0)
+                {
+                    var p = new ChoicePrompt
+                    {
+                        Title = utopia.Name,
+                        Message = "[[엑스맨]] 동료가 등장했습니다. 유토피아를 소진해 [[엑스맨]] 캐릭터 하나를 준비시킬까요?",
+                        PreviewCode = "33020",
+                        CancelLabel = "넘어간다"
+                    };
+                    p.Add("소진하고 준비시킨다");
+                    if (Choose(p) == 0)
+                    {
+                        Card t = chars.Count == 1 ? chars[0] : PickCharacter("유토피아 — 준비시킬 캐릭터", chars);
+                        if (t != null)
+                        {
+                            utopia.Exhausted = true;
+                            TryReady(t, "유토피아");
+                            Say($"유토피아: {t.Name}을(를) 준비시킵니다.");
+                            Ui.Refresh();
+                        }
+                    }
+                }
+            }
+            if (GameEnded) return;
+            // 데인저 룸 — 일상 반응. 일상 형태가 [[뮤턴트]]인 플레이어가 발동한다.
+            Card room = AllPlay.FirstOrDefault(c => c.Def != null && c.Def.Code == "33021" && !c.Exhausted && !IsTextBlanked(c));
+            if (room == null) return;
+            // 웨이브6 검수 — 일상 형태가 [[뮤턴트]]인 어느 플레이어든 발동할 수 있다.
+            //   탐색은 발동한 플레이어의 덱·버린 더미에서 한다.
+            PlayerState trigger = Players.FirstOrDefault(pl => pl != null && !pl.Defeated &&
+                pl.Form == Form.AlterEgo && pl.AlterDef != null && HasTrait(pl.AlterDef, "Mutant"));
+            if (trigger == null) return;
+            var candidates = new List<Card>();
+            candidates.AddRange(trigger.Deck.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Training")));
+            candidates.AddRange(trigger.Discard.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Training")));
+            candidates = candidates.Where(c => !ally.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade && HasTrait(a, "Training"))).ToList();
+            if (candidates.Count == 0) return;
+            var pr = new ChoicePrompt
+            {
+                Title = room.Name,
+                Message = "[[엑스맨]] 동료가 등장했습니다. 데인저 룸을 소진해 [[훈련]] 업그레이드를 그 동료에게 장착할까요?",
+                PreviewCode = "33021",
+                CancelLabel = "넘어간다"
+            };
+            pr.Add("소진하고 장착한다");
+            if (Choose(pr) != 0) return;
+            Card up = candidates.Count == 1 ? candidates[0] : PickCharacter("데인저 룸 — 장착할 훈련", candidates);
+            if (up == null) { Shuffle(trigger.Deck); return; }   // v3.15.18 — 33021 탐색(RRG p.39)
+            trigger.Deck.Remove(up);
+            trigger.Discard.Remove(up);
+            ResetCard(up);
+            room.Exhausted = true;
+            up.Zone = Zone.Play;
+            up.Host = ally;
+            ally.Attachments.Add(up);
+            Say($"데인저 룸: '{up.Name}'을(를) {ally.Name}에게 장착합니다.");
+            Shuffle(trigger.Deck);
+            RefreshGrantedTraits();
+            Ui.Refresh();
+        }
+
+        /// <summary>조종 중인 [[엑스맨]] 캐릭터(아이덴티티 포함).</summary>
+        public List<Card> W63XMenCharacters()
+        {
+            var list = new List<Card>();
+            if (Identity != null && HasTrait(Identity, "X-Men")) list.Add(Identity);
+            list.AddRange(Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && HasTrait(c, "X-Men")));
+            return list;
+        }
+
+        /// <summary>
+        /// 팀워크(33017) — 기본 공격·저지 능력을 사용할 때 동료를 소진해 같은 능력치를 더한다.
+        /// value 에 더한 값을 돌려준다.
+        /// </summary>
+        public int W63OfferTeamwork(int value, bool attack)
+        {
+            if (GameEnded || Form != Form.Hero) return value;
+            // 팀워크(06032·33017)는 장수 제한이 없어 같은 기본 능력에 여러 장을 각각 쓸 수 있다.
+            while (!GameEnded)
+            {
+            Card tw = Hand.FirstOrDefault(c => c.Def != null && c.Def.Code == "33017");
+            // v3.14.3 — 토르의 팀워크(06032)는 기본 저지에서도 같은 효과를 낸다.
+            //   (공격 쪽은 OfferWave1BAttackInterrupts 가 이미 맡으므로 여기서는 저지만 처리한다.)
+            if (tw == null && !attack) tw = Hand.FirstOrDefault(c => c.Def != null && c.Def.Code == "06032");
+            if (tw == null || !CanAfford(ComputeCost(tw.Def))) return value;
+            var allies = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted).ToList();
+            if (allies.Count == 0) return value;
+            var p = new ChoicePrompt
+            {
+                Title = tw.Name,
+                Message = attack
+                    ? "팀워크: 동료 1명을 소진해 그 동료의 공격력을 이번 기본 공격에 더할까요?"
+                    : "팀워크: 동료 1명을 소진해 그 동료의 저지를 이번 기본 저지에 더할까요?",
+                PreviewCode = tw.Def.Code,
+                Mode = ChoiceMode.Interrupt,
+                CancelLabel = "넘어간다"
+            };
+            p.Add("사용한다 — 동료 1명 소진", tw);
+            if (Choose(p) != 0) return value;
+            Card ally = allies.Count == 1 ? allies[0] : PickCharacter("팀워크 — 소진할 동료", allies);
+            if (ally == null) return value;
+            int add = attack ? AllyAtk(ally) : AllyThw(ally);
+            int cost = ComputeCost(tw.Def);
+            if (cost > 0 && !MtsPayAndDiscard(tw, "팀워크", cost)) return value;
+            if (cost <= 0 && Hand.Contains(tw)) DiscardFromHand(tw);
+            ally.Exhausted = true;
+            Say($"팀워크: {ally.Name} 소진 → {(attack ? "공격" : "저지")} +{add} ({(attack ? "공격력" : "저지")} {value} → {value + add})");
+            Ui.Refresh();
+            value += add;
+            }
+            return value;
+        }
+
+        // ══════════════════════════════════════════════════════ 팀업
+
+        /// <summary>팀업 카드의 두 캐릭터가 모두 플레이에 있는가(아이덴티티 또는 동료).</summary>
+        public bool W63TeamUpCharactersInPlay(string code)
+        {
+            switch (code)
+            {
+                case "14018":
+                case "15018":
+                    // 웨이브2 재검사 — 질서와 혼돈 팀업(퀵실버와 스칼렛 위치).
+                    return W63CharacterInPlay("14001a", "15002") && W63CharacterInPlay("15001a", "14002");
+                case "32021":
+                case "32050":
+                    return W63CharacterInPlay("32001a", "32048") && W63CharacterInPlay("32030a", "32002");
+                case "33023":
+                case "34023":
+                    return W63CharacterInPlay("33001a", "34003") && W63CharacterInPlay("34001a", "33002");
+                case "34035":
+                    return W63CharacterInPlay("34001a", null) && W63CharacterInPlay(null, "34021");
+                case "35023":
+                    // v3.13 패스트볼 스페셜 — 콜로서스와 울버린(아이덴티티 또는 동료).
+                    return (W63CharacterInPlay("32001a", "32048") || W63CharacterInPlay(null, "35021")) &&
+                           (W63CharacterInPlay("35001a", "32041"));
+                case "40026":
+                case "44031":
+                    // 웨이브7 검수·감사 B — 프레너미 팀업(케이블 40001a/동료 44002 · 데드풀 44001a/동료 40024).
+                    return W63CharacterInPlay("40001a", "44002") && W63CharacterInPlay("44001a", "40024");
+                case "47022":
+                    // 주빌리 팩 검수 — 뜻밖의 콤비 팀업(주빌리 47001a/동료 35003 · 울버린 35001a/동료 47002·32041).
+                    return (W63CharacterInPlay("47001a", "35003")) &&
+                           (W63CharacterInPlay("35001a", "47002") || W63CharacterInPlay(null, "32041"));
+                case "52024":
+                    // Wave 9 — 탐사 보도 팀업(신디 문 52001a · 피터 파커 01001a/동료 27049·52022).
+                    return W63CharacterInPlay("52001a", null) &&
+                           (W63CharacterInPlay("01001a", "27049") || W63CharacterInPlay(null, "52022"));
+                case "54022":
+                    // Wave 9 — 슈퍼 솔저스(캡틴 아메리카 03001a/동료 54012·21011 · 윈터 솔저 54001a/동료 08002).
+                    return (W63CharacterInPlay("03001a", "54012") || W63CharacterInPlay(null, "21011")) &&
+                           W63CharacterInPlay("54001a", "08002");
+                case "54023":
+                    // Wave 9 — 겨울, 과부, 병사, 스파이(블랙 위도우 08001a/동료 54003·01075 · 윈터 솔저 54001a/동료 08002).
+                    return (W63CharacterInPlay("08001a", "54003") || W63CharacterInPlay(null, "01075")) &&
+                           W63CharacterInPlay("54001a", "08002");
+                case "62023":
+                case "64024":
+                    // Wave 11 구간 E·G — 파워 맨과 아이언 피스트(아이언 피스트 64001a/동료 64014·09014 · 루크 케이지 62001a/동료 64022·01076·61003).
+                    return (W63CharacterInPlay("64001a", "64014") || W63CharacterInPlay(null, "09014")) &&
+                           (W63CharacterInPlay("62001a", "64022") || W63CharacterInPlay(null, "01076") || W63CharacterInPlay(null, "61003"));
+                default:
+                    return true;
+            }
+        }
+
+        /// <summary>그 캐릭터가 플레이에 있는가 — 아이덴티티 코드 또는 동료 코드.</summary>
+        private bool W63CharacterInPlay(string heroCode, string allyCode)
+        {
+            if (!string.IsNullOrEmpty(heroCode) && HeroDef != null && HeroDef.Code == heroCode) return true;
+            if (!string.IsNullOrEmpty(allyCode) && Play.Any(c => c.Def != null && c.Def.Code == allyCode)) return true;
+            // 2인 — 다른 플레이어의 아이덴티티·동료도 센다.
+            if (PlayerCount > 1)
+            {
+                foreach (PlayerState p in Players)
+                {
+                    if (p == Active || p.Defeated) continue;
+                    if (!string.IsNullOrEmpty(heroCode) && p.HeroDef != null && p.HeroDef.Code == heroCode) return true;
+                    if (!string.IsNullOrEmpty(allyCode) && p.Play != null && p.Play.Any(c => c.Def != null && c.Def.Code == allyCode)) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>팀업 카드의 플레이 제한 안내(없으면 null).</summary>
+        public string W63TeamUpPlayBlock(CardDef def)
+        {
+            if (def == null) return null;
+            string names = DeckRules.TeamUpNames(def.Code);
+            if (string.IsNullOrEmpty(names)) return null;
+            if (!W63TeamUpCharactersInPlay(def.Code))
+                return $"{def.Ko}: 팀업 — {names}이(가) 모두 플레이 영역에 있어야 합니다.";
+            return null;
+        }
+
+        // ══════════════════════════════════════════════════════ 피해 보정 · 방어
+
+        /// <summary>약점 공략(33005) — 장착된 적이 공격으로 받는 피해 +1.</summary>
+        public int W63ExploitWeaknessBonus(Card target)
+        {
+            if (target == null) return 0;
+            return target.Attachments.Any(a => a.Def != null && a.Def.Code == "33005" && !IsTextBlanked(a)) ? 1 : 0;
+        }
+
+        /// <summary>제압(33034) -2 · 숙련된 방어(33006) -1 — 장착된 적의 공격력 감소.</summary>
+        public int W63MinionAtkBonus(Card minion)
+        {
+            if (minion == null) return 0;
+            int v = 0;
+            if (minion.Attachments.Any(a => a.Def != null && a.Def.Code == "33034" && !IsTextBlanked(a))) v -= 2;
+            // 웨이브6 검수 — 숙련된 방어(-1 ATK)가 미구현이었다.
+            if (minion.Attachments.Any(a => a.Def != null && a.Def.Code == "33006" && !IsTextBlanked(a))) v -= 1;
+            return v;
+        }
+
+        /// <summary>협공(33016) — 장착된 하수인을 공격하는 동료의 결과 피해 -1.</summary>
+        public int W63AllyConseqReduction(Card ally, Card target)
+        {
+            if (target == null) return 0;
+            return target.Attachments.Any(a => a.Def != null && a.Def.Code == "33016" && !IsTextBlanked(a)) ? 1 : 0;
+        }
+
+        /// <summary>
+        /// 염동 방패(34007) — 적의 공격 피해를 대신 받는다. 처리했으면 true.
+        /// (DealDamage 맨 앞에서 부른다 — 적 공격 중에만.)
+        /// </summary>
+        public bool W63TryTelekineticShield(Card target, int amount)
+        {
+            if (target == null || amount <= 0 || !W6InEnemyAttack) return false;
+            if (target.Tough) return false;   // 강인함이 대신 받기보다 먼저 막는다
+            Card shield = target.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "34007" && !IsTextBlanked(a));
+            if (shield == null) return false;
+            shield.Damage += amount;
+            Say($"염동 방패: 피해 {amount}점을 대신 받습니다. ({shield.Damage}/5)");
+            Ui.Animate(AnimKind.Flash, shield.Uid, null);
+            if (shield.Damage >= 5)
+            {
+                target.Attachments.Remove(shield);
+                shield.Host = null;
+                var owner = shield.Owner ?? Active;
+                CardDef orig = shield.Def;
+                ResetCard(shield);
+                shield.Zone = Zone.Discard;
+                owner.Discard.Add(shield);
+                Say($"염동 방패: 피해 5점 이상을 받아 버립니다. ({orig.Ko})");
+                Ui.Animate(AnimKind.Destroy, null, orig.Code);
+            }
+            Ui.Refresh();
+            return true;
+        }
+
+        /// <summary>잿더미에서의 부활(34006) — 패배 대신 되살아난다. 처리했으면 true.</summary>
+        public bool W63TryRiseFromTheAshes()
+        {
+            if (GameEnded) return false;
+            Card rise = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "34006" && !IsTextBlanked(c));
+            if (rise == null) return false;
+            // 웨이브6 재검사(34) — 강제 난입이 아니라 선택 난입이다.
+            var pr = new ChoicePrompt
+            {
+                Title = rise.Name,
+                Message = "패배하는 대신 잿더미에서의 부활을 게임에서 제거하고 인쇄된 체력으로 돌아올까요?",
+                PreviewCode = "34006",
+                CancelLabel = "쓰지 않는다"
+            };
+            pr.Add("난입 사용 — 부활한다");
+            if (Choose(pr) != 0) return false;
+            Play.Remove(rise);
+            rise.Host = null;
+            CardDef orig = rise.Def;
+            ResetCard(rise);
+            rise.Zone = Zone.Removed;
+            RemovedFromGame.Add(rise);
+            if (Identity != null)
+            {
+                Identity.Damage = 0;
+                Identity.Exhausted = false;
+            }
+            // 피닉스 포스의 파워 카운터를 모두 제거한다(0이 되면 해방으로 뒤집힌다 — 카드 지시대로).
+            Card f = W63ForceFront;
+            if (f != null)
+            {
+                int n = f.Counters;
+                if (n > 0) W63RemovePower(n);
+            }
+            Say($"잿더미에서의 부활: 패배 대신 {HeroName}이(가) 인쇄된 체력으로 돌아옵니다. ({orig.Ko})");
+            Ui.Animate(AnimKind.BigBanner, null, "잿더미에서의 부활!");
+            Ui.Sound(SoundKind.Transform);
+            RecalcIdentity();
+            Ui.Refresh();
+            return true;
+        }
+
+        // ══════════════════════════════════════════════════════ 적 활성화 보조
+
+        /// <summary>유전자 치료(33030)가 장착된 적인가 — 공격이 압살·관통을 얻는다.</summary>
+        public bool W63HasGeneTherapy(Card enemy) =>
+            enemy != null && enemy.Attachments.Any(a => a.Def != null && a.Def.Code == "33030");
+
+        /// <summary>유전자 치료 — 공격이 끝나면 버린다.</summary>
+        public void W63AfterEnemyAttackGeneTherapy(Card enemy)
+        {
+            if (enemy == null) return;
+            Card gt = enemy.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "33030");
+            if (gt == null) return;
+            enemy.Attachments.Remove(gt);
+            gt.Host = null;
+            ResetCard(gt);
+            ToEncounterDiscard(gt);
+            Say("유전자 치료: 공격이 끝나 카드를 버립니다.");
+        }
+
+        /// <summary>정신 마비(34008) — 장착된 하수인은 활성화할 수 없다.</summary>
+        public bool W63CannotActivate(Card minion) =>
+            minion != null && minion.Attachments.Any(a => a.Def != null && a.Def.Code == "34008" && !IsTextBlanked(a));
+
+        // ══════════════════════════════════════════════════════ 형태 전환 반응
+
+        /// <summary>형태가 바뀐 뒤 — 정신 마비(34008)를 버린다(일상으로 전환했을 때).</summary>
+        public void W63AfterFormChanged()
+        {
+            if (GameEnded || Form != Form.AlterEgo || !IsPhoenix) return;   // 웨이브6 재검사(34) — 피닉스가 일상으로 바꿀 때만
+            foreach (Card m in Minions.ToList())
+            {
+                Card mp = m.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "34008");
+                if (mp == null) continue;
+                m.Attachments.Remove(mp);
+                mp.Host = null;
+                var owner = mp.Owner ?? Active;
+                CardDef orig = mp.Def;
+                ResetCard(mp);
+                mp.Zone = Zone.Discard;
+                owner.Discard.Add(mp);
+                Say($"정신 마비: 일상 형태로 전환해 '{orig.Ko}'을(를) 버립니다.");
+            }
+        }
+
+        /// <summary>기본 회복을 한 뒤 — 진 그레이의 [star] 반응(파워 카운터 +1).</summary>
+        public void W63AfterBasicRecover()
+        {
+            if (GameEnded || !IsPhoenix) return;
+            if (W63ForceFront == null) return;
+            // 웨이브6 재검사(34) — 선택 반응이다.
+            var pr2 = new ChoicePrompt
+            {
+                Title = "진 그레이",
+                Message = "기본 회복을 했습니다. 피닉스 포스에 파워 카운터 1개를 놓을까요?",
+                PreviewCode = "34001b",
+                CancelLabel = "넘어간다"
+            };
+            pr2.Add("반응 사용 — 파워 카운터 1개");
+            if (Choose(pr2) != 0) return;
+            Say("진 그레이: 기본 회복을 해 피닉스 포스에 파워 카운터 1개를 놓습니다.");
+            W63PlacePower(1);
+        }
+
+        // ══════════════════════════════════════════════════════ 정신 지배 (34009)
+
+        /// <summary>
+        /// 정신 지배 — 하수인을 텍스트가 비어 있는 [[지배됨]] 동료로 만든다.
+        /// 저지는 인쇄된 암약 수치, 공격·저지 뒤 결과 피해 1.
+        /// </summary>
+        public Card W63ConvertMinionToAlly(Card minion)
+        {
+            if (minion == null || minion.Def == null) return null;
+            CardDef orig = minion.Def;
+            var allyDef = new CardDef
+            {
+                Code = orig.Code,
+                Ko = orig.Ko,
+                En = orig.En,
+                Set = orig.Set,
+                Kind = CardType.Ally,
+                Faction = orig.Faction,
+                Cost = orig.Cost,
+                Atk = orig.Atk,
+                Thw = orig.Sch,
+                Def = 0,
+                Hp = orig.Hp,
+                Rec = 0,
+                Sch = 0,
+                Text = "",
+                TextEn = "",
+                Traits = (orig.Traits ?? "").Trim(),
+                AtkConseq = 1,
+                ThwConseq = 1,
+                DeckLimit = 1,
+                RuntimeOnly = true
+            };
+            minion.OriginalDef = orig;
+            minion.Def = allyDef;
+            minion.MaxHp = orig.Hp;
+            minion.Damage = Math.Min(minion.Damage, minion.MaxHp);
+            minion.EngagedWith = null;
+            minion.FaceDown = false;
+            Minions.Remove(minion);
+            minion.Zone = Zone.Play;
+            minion.Owner = Active;
+            Play.Add(minion);
+            if (!minion.GrantedTraits.Contains("Controlled")) minion.GrantedTraits.Add("Controlled");
+            Say($"정신 지배: {orig.Ko}의 조종권을 얻습니다. (텍스트 없는 [[지배됨]] 동료 · 저지 {orig.Sch})");
+            EnforceAllyLimitAfterPlay(minion);   // 웨이브6 재검사(34) — 지배한 동료도 동료 한도를 센다
+            RefreshGrantedTraits();
+            Ui.Refresh();
+            return minion;
+        }
+
+        /// <summary>지배된 동료가 격파·버려졌을 때 조우 버린 더미로 보낸다.
+        /// 부착물(정신 지배 자체 포함)은 먼저 버린다 — 안 그러면 ResetCard가
+        /// Attachments를 비워 증발한다(봇 검수).</summary>
+        public void W63DiscardControlledAlly(Card ally)
+        {
+            if (ally == null) return;
+            CardDef orig = ally.Def;
+            DiscardAttachmentsOf(ally, "정신 지배");
+            RemoveCardFromAllZones(ally);
+            ResetCard(ally);
+            ally.FaceDown = false;
+            ally.Zone = Zone.EncounterDiscard;
+            EncounterDiscard.Add(ally);
+            Say($"'{orig.Ko}'은(는) 조우 버린 카드 더미로 갑니다.");
+        }
+    }
+}

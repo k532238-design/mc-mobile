@@ -1,0 +1,202 @@
+21001a hero spectrum | Spectrum/ Monica Rambeau |q 1
+21002 upgr spectrum | Gamma |q 1
+21003 upgr spectrum | Photon |q 1
+21004 upgr spectrum | Pulsar |q 1
+21005 ally spectrum | Blue Marvel |q 1
+21006 upgr spectrum | Energy Duplication |q 2
+21007 even spectrum | Gamma Blast |q 3
+21008 even spectrum | Photon Speed |q 3
+21009 even spectrum | Pulsar Shield |q 3
+21010 even spectrum | Speed of Light |q 3
+21011 ally - | Captain America |q 1
+21012 ally - | Power Man |q 1
+21013 ally - | White Tiger |q 1
+21014 ally - | Kaluu |q 1
+21015 supp - | Mighty Avengers |q 3
+21016 even - | Mass Attack |q 3
+21017 even - | Moxie |q 3
+21018 reso - | Band Together |q 3
+21019 ally - | Blade |q 1
+21020 supp - | Avengers Tower |q 1
+21021 supp - | Avengers Mansion |q 1
+21022 upgr - | Ready to Rumble |q 3
+21023 reso - | Energy |q 1
+21024 reso - | Genius |q 1
+21025 reso - | Strength |q 1
+21026 obli spectrum | Loss of Control |q 1
+21027 mini spectrum_nemesis | Radioactive Man |q 1
+21028 side spectrum_nemesis | Reactor Meltdown |q 1
+21029 atta spectrum_nemesis | Sap Power |q 2
+21030 trea spectrum_nemesis | Radioactive Blast |q 1
+21031a hero warlock | Adam Warlock |q 1
+21032 ally warlock | Pip the Troll |q 1
+21033 supp warlock | Soul World |q 1
+21034 upgr warlock | Karmic Staff |q 1
+21035 upgr warlock | Warlock's Cape |q 1
+21036 upgr warlock | Cosmic Ward |q 2
+21037 upgr warlock | Mystic Senses |q 2
+21038 even warlock | Karmic Blast |q 3
+21039 even warlock | Cosmic Awareness |q 2
+21040 even warlock | Quantum Magic |q 2
+21041 ally - | Marvel Boy |q 1
+21042 even - | In-Betweener |q 1
+21043 even - | Magic Attack |q 1
+21044 even - | Uppercut |q 1
+21045 upgr - | Combat Training |q 1
+21046 reso - | Audacity |q 1
+21047 ally - | Quasar |q 1
+21048 even - | Living Tribunal |q 1
+21049 even - | For Justice! |q 1
+21050 even - | Zone of Silence |q 1
+21051 upgr - | Heroic Intuition |q 1
+21052 reso - | Determination |q 1
+21053 ally - | Major Victory |q 1
+21054 even - | Eternity |q 1
+21055 even - | Summoning Spell |q 1
+21056 even - | Make the Call |q 1
+21057 upgr - | Inspired |q 1
+21058 reso - | Innovation |q 1
+21059 ally - | Charlie-27 |q 1
+21060 even - | The Gardener |q 1
+21061 even - | Shield Spell |q 1
+21062 even - | Counter-Punch |q 1
+21063 upgr - | Armored Vest |q 1
+21064 reso - | Preservation |q 1
+21065 ally - | Martinex |q 1
+21066 obli warlock | Regeneration Cycle |q 1
+21067 mini warlock_nemesis | The Magus |q 1
+21068 side warlock_nemesis | Universal Church of Truth |q 1
+21069 mini warlock_nemesis | Zealot of Truth |q 2
+21070 trea warlock_nemesis | Cosmic Inquisition |q 1
+21071 vill ebony_maw | Ebony Maw |q 1
+21072 vill ebony_maw | Ebony Maw |q 1
+21073 vill ebony_maw | Ebony Maw |q 1
+21074 main ebony_maw | Attack on Knowhere |q 1
+21074a main ebony_maw | Attack on Knowhere |q 1
+21075 main ebony_maw | The Power Stone |q 1
+21075a main ebony_maw | The Power Stone |q 1
+21076 envi ebony_maw | Fireball |q 2
+21077 envi ebony_maw | Manipulation |q 2
+21078 envi ebony_maw | Pacification |q 2
+21079 envi ebony_maw | Rubblestorm |q 2
+21080 trea ebony_maw | Agent of Thanos |q 2
+21081 trea ebony_maw | Channeling Trance |q 3
+21082 atta ebony_maw | Abjuration |q 1
+21083 atta ebony_maw | Restrained |q 1
+21084 side ebony_maw | Reactor Overload |q 2
+21085 mini black_order | Black Dwarf |q 1
+21086 mini black_order | Supergiant |q 1
+21087 side black_order | The Black Order |q 1
+21088 trea black_order | Blood to Spare |q 1
+21089 mini armies_of_titan | Black Order Infantry |q 2
+21090 mini armies_of_titan | Outrider |q 2
+21091 side armies_of_titan | Landing Craft |q 2
+21092 vill tower_defense | Proxima Midnight |q 1
+21093 vill tower_defense | Proxima Midnight |q 1
+21094 vill tower_defense | Proxima Midnight |q 1
+21095 vill tower_defense | Corvus Glaive |q 1
+21096 vill tower_defense | Corvus Glaive |q 1
+21097 vill tower_defense | Corvus Glaive |q 1
+21098 main tower_defense | Under Siege |q 1
+21098a main tower_defense | Under Siege |q 1
+21099 main tower_defense | The Armies of Thanos |q 1
+21099a main tower_defense | The Armies of Thanos |q 1
+21100 envi tower_defense | Avengers Tower |q 1
+21100a envi tower_defense | Avengers Tower |q 1
+21101 atta tower_defense | Focused Defense |q 1
+21102 mini tower_defense | Black Order Besieger |q 4
+21103 atta tower_defense | Proxima's Spear |q 1
+21104 atta tower_defense | Corvus's Glaive |q 1
+21105 atta tower_defense | Direct Assault |q 2
+21106 trea tower_defense | Proxima's Power |q 2
+21107 trea tower_defense | Corvus's Cunning |q 2
+21108 trea tower_defense | Bound by Blood |q 1
+21109 trea tower_defense | Rain Fire |q 2
+21110 side tower_defense | City Under Attack |q 2
+21111 vill thanos | Thanos |q 1
+21112 vill thanos | Thanos |q 1
+21113 vill thanos | Thanos |q 1
+21114 main thanos | The Infinity Stones |q 1
+21114a main thanos | The Infinity Stones |q 1
+21115 main thanos | Balance the Scales |q 1
+21115a main thanos | Balance the Scales |q 1
+21116 side thanos | Sanctuary |q 1
+21117 atta thanos | Thanos's Armor |q 1
+21118 atta thanos | Thanos's Helmet |q 1
+21119 atta thanos | Master of the Stones |q 2
+21120 trea thanos | Avatar of Death |q 2
+21121 trea thanos | Deviant Syndrome |q 2
+21122 trea thanos | "I Am Inevitable" |q 2
+21123 trea thanos | The Mad Titan |q 2
+21124 side thanos | The Titan's Throne |q 1
+21125 mini children_of_thanos | Corvus Glaive |q 1
+21126 mini children_of_thanos | Proxima Midnight |q 1
+21127 mini children_of_thanos | Ebony Maw |q 1
+21128 side children_of_thanos | Tribute |q 2
+21129 atta infinity_gauntlet | Infinity Gauntlet |q 1
+21130 envi infinity_gauntlet | Mind Stone |q 1
+21131 envi infinity_gauntlet | Power Stone |q 1
+21132 envi infinity_gauntlet | Reality Stone |q 1
+21133 envi infinity_gauntlet | Soul Stone |q 1
+21134 envi infinity_gauntlet | Space Stone |q 1
+21135 envi infinity_gauntlet | Time Stone |q 1
+21136a vill hela | Hela |q 1
+21137a vill hela | Hela |q 1
+21138 main hela | Odin's Torment |q 1
+21138a main hela | Odin's Torment |q 1
+21139a ally hela | Odin |q 1
+21140 side hela | Gnipahellir |q 1
+21141 side hela | Hall of Nastrond |q 1
+21142 side hela | Gjallerbru |q 1
+21143 mini hela | Garm |q 1
+21144 mini hela | Skurge |q 1
+21145 mini hela | Nidhogg |q 1
+21146 atta hela | Nightsword |q 1
+21147 atta hela | Hela's Crown |q 1
+21148 atta hela | Hela's Cloak |q 1
+21149 trea hela | Hela's Domain |q 2
+21150 trea hela | The Queen of Hel |q 2
+21151 trea hela | The Wastes of Niffleheim |q 2
+21152 mini legions_of_hel | Draugr |q 2
+21153 atta legions_of_hel | Fallen Warrior |q 2
+21154 trea legions_of_hel | No Place for the Living |q 1
+21155 side legions_of_hel | Legions of Hel |q 2
+21156 mini frost_giants | Laufey |q 1
+21157 mini frost_giants | Frost Giant |q 2
+21158 atta frost_giants | Frozen |q 2
+21159 side frost_giants | Unnatural Storm |q 1
+21160 vill loki | Loki |q 1
+21161 vill loki | Loki |q 1
+21162 vill loki | Loki |q 1
+21163 vill loki | Loki |q 1
+21164 vill loki | Loki |q 1
+21165 main loki | All Hail King Loki |q 1
+21165a main loki | All Hail King Loki |q 1
+21166 side loki | Casket of Ancient Winters |q 1
+21167 side loki | War in Asgard |q 1
+21168 side loki | Madness on Midgard |q 1
+21169 side loki | Open the Bifrost |q 1
+21170 atta loki | Loki's Staff |q 1
+21171 atta loki | Loki's Crown |q 1
+21172 atta loki | Loki's Cape |q 1
+21173 atta loki | Master of Illusions |q 1
+21174 trea loki | Devious Sorcery |q 2
+21175 trea loki | Infinite Mischief |q 2
+21176 trea loki | The Trickster |q 3
+21177 mini enchantress | Enchantress |q 1
+21178 atta enchantress | Beguiled |q 2
+21179 atta enchantress | Seduced |q 2
+21180a side mts_campaign | Secure the Landing Pad/ Cosmo |q 1
+21181 side mts_campaign | Security Breach |q 1
+21182a side mts_campaign | Save the Shawarma Place/ Black Swan |q 1
+21183 reso mts_campaign | Shawarma |q 4
+21184a side mts_campaign | Hack Sanctuary's Computer/ Defensive Protocols |q 1
+21185 obli mts_campaign | System Shock |q 4
+21186a side mts_campaign | Find the Norn Stones/ Retrieve Odin's Armor |q 1
+21187a upgr mts_campaign | Norn Stone |q 4
+21188 trea mts_campaign | Summoned Back |q 1
+21189a side mts_campaign | Open the Dungeons/ Jormungand |q 1
+21190 ally mts_campaign | Lady Sif |q 1
+21191 ally mts_campaign | Fandral |q 1
+21192 ally mts_campaign | Hogun |q 1
+21193 ally mts_campaign | Volstagg |q 1

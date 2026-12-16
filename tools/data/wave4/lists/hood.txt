@@ -1,0 +1,74 @@
+24001 vill the_hood | The Hood |q 1
+24002 vill the_hood | The Hood |q 1
+24003 vill the_hood | The Hood |q 1
+24004 main the_hood | Making Connections |q 1
+24004a main the_hood | Making Connections |q 1
+24005 main the_hood | Promised Prosperity |q 1
+24005a main the_hood | Promised Prosperity |q 1
+24006 main the_hood | Crime State |q 1
+24006a main the_hood | Crime State |q 1
+24007 atta the_hood | Established Dominance |q 1
+24008 atta the_hood | The Hood's Mantle |q 1
+24009 atta the_hood | The Hood's Pistol |q 2
+24010 mini the_hood | Madame Masque |q 1
+24011 side the_hood | Unbridled Ambition |q 1
+24012 trea the_hood | Field Recruitment |q 1
+24013 trea the_hood | Upper Hand |q 3
+24014 side beasty_boys | Beast Mode |q 1
+24015 mini beasty_boys | Griffin |q 1
+24016 mini beasty_boys | Mandrill |q 1
+24017 trea beasty_boys | Double Trouble |q 1
+24018 mini brothers_grimm | Brothers Grimm |q 1
+24019 atta brothers_grimm | Blackbird Pellets |q 1
+24020 atta brothers_grimm | Corrosive Egg Bomb |q 1
+24021 atta brothers_grimm | Paralytic Stardust |q 1
+24022 atta brothers_grimm | Unbreakable Thread |q 1
+24023 side crossfire_crew | Out for Blood |q 1
+24024 mini crossfire_crew | Controller |q 1
+24025 mini crossfire_crew | Corruptor |q 1
+24026 mini crossfire_crew | Crossfire |q 1
+24027 mini crossfire_crew | Mister Fear |q 1
+24028 trea crossfire_crew | Caught in the Crossfire |q 1
+24029 trea expert_ii | Cruel Intentions |q 1
+24030 trea expert_ii | Ruination |q 1
+24031 trea expert_ii | Seek and Destroy |q 1
+24032 trea expert_ii | Slug It Out |q 1
+24033 side mister_hyde | Self-Experimentation |q 1
+24034 mini mister_hyde | Calvin Zabo |q 1
+24035 mini mister_hyde | Mister Hyde |q 1
+24036 trea mister_hyde | Hyde Formula |q 1
+24037 atta ransacked_armory | Flamethrower |q 1
+24038 atta ransacked_armory | Holoshield Generator |q 1
+24039 atta ransacked_armory | Jetpack |q 1
+24040 atta ransacked_armory | Tech Gauntlets |q 2
+24041 mini ransacked_armory | Armored Guard |q 2
+24042 side sinister_syndicate | Crime Pays |q 1
+24043 mini sinister_syndicate | Beetle |q 1
+24044 mini sinister_syndicate | Boomerang |q 1
+24045 mini sinister_syndicate | Shocker |q 1
+24046 mini sinister_syndicate | Speed Demon |q 1
+24047 mini sinister_syndicate | White Rabbit |q 1
+24048 trea sinister_syndicate | Sinister Onslaught |q 1
+24049 envi standard_ii | Formidable Foe |q 1
+24049a envi standard_ii | Formidable Foe |q 1
+24050 trea standard_ii | Dark Dealings |q 2
+24051 trea standard_ii | Mob Mentality |q 1
+24052 trea standard_ii | Overwhelming Force |q 1
+24053 trea standard_ii | Shadow of the Past |q 1
+24054 trea standard_ii | Total Annihilation |q 2
+24055 side state_of_emergency | Feisty Heist |q 1
+24056 side state_of_emergency | Disaster at the Docks |q 1
+24057 side state_of_emergency | Offshore Inferno |q 1
+24058 side state_of_emergency | Hot Pursuit |q 1
+24059 trea state_of_emergency | Citywide Crisis |q 2
+24060 envi streets_of_mayhem | Back-Alley Enclave |q 1
+24061 envi streets_of_mayhem | Secret Lair |q 1
+24062 envi streets_of_mayhem | Sewer Tunnels |q 1
+24063 envi streets_of_mayhem | Warehouse District |q 1
+24064 side wrecking_crew_modular | Top Talent |q 1
+24065 mini wrecking_crew_modular | Wrecker |q 1
+24066 mini wrecking_crew_modular | Bulldozer |q 1
+24067 mini wrecking_crew_modular | Piledriver |q 1
+24068 mini wrecking_crew_modular | Thunderball |q 1
+24069 trea wrecking_crew_modular | Combined Effort |q 1
+24070 trea wrecking_crew_modular | Magic Muscle |q 1

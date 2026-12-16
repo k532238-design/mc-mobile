@@ -1,0 +1,568 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   메뉴 화면(타이틀 · 새 게임 설정 · 덱 선택 · 덱 빌더 · 옵션)
+   — PC판 Ui/Menu.cs · Ui/DeckBuilder.cs 의 구조를 폰 가로(852×393)에 맞춰 옮긴 것.
+   — 색·모따기·폰트는 PC판 Theme.cs 그대로(theme.css 의 변수를 쓴다).
+   — 스크롤바는 어디에도 보이지 않게 한다(PC판과 같은 규칙).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.menu-root{
+  position:absolute; inset:0; z-index:60; display:none;
+  background:var(--bg); color:var(--ink);
+  font-family:"Pretendard",-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;
+  container-type:inline-size;
+}
+.menu-root.on{display:block}
+.menu-layer{position:absolute; inset:0; display:flex; flex-direction:column}
+.menu-root *{scrollbar-width:none}
+.menu-root *::-webkit-scrollbar{display:none}
+
+/* 공통 글자 */
+.mu{font-size:calc(var(--u)*12.5); font-weight:700}
+.mu-sm{font-size:calc(var(--u)*10.5); color:var(--mut); font-weight:600}
+.mu-gold{color:var(--gold)}
+.mu-dim{color:var(--dim)}
+.mu-red{color:var(--red2)}
+.mu-num{font-variant-numeric:tabular-nums}
+
+/* 8각 모따기(PC판 ChamferButton 모양) — clip-path 로 잘라 낸다 */
+.chamfer{
+  clip-path:polygon(calc(var(--u)*7) 0,100% 0,100% calc(100% - calc(var(--u)*7)),
+                    calc(100% - calc(var(--u)*7)) 100%,0 100%,0 calc(var(--u)*7));
+}
+
+/* ── 타이틀 ─────────────────────────────────────────────────────────────── */
+.title{position:absolute; inset:0; display:flex; align-items:center; justify-content:center}
+.title .bg{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:.92}
+.title .veil{position:absolute; inset:0; background:
+   radial-gradient(60% 55% at 50% 46%,rgba(8,10,16,.10),rgba(8,10,16,.72) 70%,rgba(8,10,16,.92) 100%)}
+.title .col{position:relative; display:flex; flex-direction:column; align-items:center; gap:calc(var(--u)*4)}
+.title .logo{width:calc(var(--u)*262); height:auto; filter:drop-shadow(0 calc(var(--u)*8) calc(var(--u)*18) rgba(0,0,0,.7));
+   margin-bottom:calc(var(--u)*10)}
+.title .row{position:relative; display:flex; align-items:center; justify-content:center; gap:calc(var(--u)*8)}
+.titem{
+  display:block; padding:calc(var(--u)*6) calc(var(--u)*22); border:0; background:none;
+  color:#E0DCD2; font-size:calc(var(--u)*18); font-weight:900; letter-spacing:.06em;
+  text-shadow:0 calc(var(--u)*2) calc(var(--u)*8) rgba(0,0,0,.9);
+}
+.titem.primary{color:#FFF3D6; font-size:calc(var(--u)*22); padding:calc(var(--u)*5) calc(var(--u)*26)}
+.titem:active,.titem:hover{color:#FFF8E2; text-shadow:0 0 calc(var(--u)*14) rgba(242,193,78,.85)}
+.titem[disabled]{opacity:.4}
+.tmodes{display:flex; flex-direction:column; gap:calc(var(--u)*2); opacity:0; transform:translateX(calc(var(--u)*-8));
+   pointer-events:none; transition:opacity .13s, transform .15s}
+.tmodes.on{opacity:1; transform:none; pointer-events:auto}
+.tmodes .titem{font-size:calc(var(--u)*13); padding:calc(var(--u)*2) calc(var(--u)*10); letter-spacing:.08em}
+.title .meta{position:absolute; left:calc(var(--u)*14); bottom:calc(var(--u)*10); display:flex; gap:calc(var(--u)*8);
+   align-items:center}
+.title .meta span{font-size:calc(var(--u)*10); color:#B9C0CE; background:rgba(12,15,22,.72); border:1px solid var(--line);
+   border-radius:99px; padding:calc(var(--u)*2) calc(var(--u)*8); font-weight:700}
+.title .badgePending{position:absolute; right:calc(var(--u)*14); top:calc(var(--u)*12); border-color:var(--gold);
+   color:var(--gold); background:rgba(12,15,22,.8); border:1px solid var(--gold); border-radius:99px;
+   padding:calc(var(--u)*3) calc(var(--u)*10); font-size:calc(var(--u)*10.5); font-weight:900}
+
+/* ── 화면 틀(상단 바 / 본문 / 발걸음) ───────────────────────────────────── */
+.screen{position:absolute; inset:0; display:flex; flex-direction:column; padding:calc(var(--u)*7) calc(var(--u)*11)}
+.screen .bg{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; filter:saturate(.65) brightness(.62)}
+.screen .bgveil{position:absolute; inset:0; background:linear-gradient(180deg,rgba(10,12,18,.72),rgba(10,12,18,.9))}
+.topbar{position:relative; display:flex; align-items:center; gap:calc(var(--u)*8); height:calc(var(--u)*30); flex:none}
+.topbar .back{
+  display:inline-flex; align-items:center; gap:calc(var(--u)*4); height:calc(var(--u)*26);
+  padding:0 calc(var(--u)*11); border:1px solid var(--gold); border-radius:calc(var(--u)*7);
+  color:var(--gold); font-size:calc(var(--u)*11.5); font-weight:900; background:rgba(20,24,34,.75)
+}
+.topbar .ttl{font-size:calc(var(--u)*15); font-weight:900; color:var(--gold); letter-spacing:.08em}
+.topbar .who{margin-left:auto; display:flex; align-items:center; gap:calc(var(--u)*6)}
+.topbar .who b{font-size:calc(var(--u)*12); font-weight:900}
+.topbar .who span{font-size:calc(var(--u)*10.5); color:var(--mut); font-weight:700}
+.barbtn{
+  height:calc(var(--u)*26); padding:0 calc(var(--u)*11); border-radius:calc(var(--u)*7);
+  border:1px solid var(--line); background:rgba(20,24,34,.8); color:var(--ink);
+  font-size:calc(var(--u)*11.5); font-weight:900
+}
+.barbtn.gold{border-color:var(--gold); color:var(--gold)}
+.barbtn.blue{border-color:var(--blue); color:#9FC3F5}
+.barbtn.sky{border-color:#5EC8E8; color:#A9E4F5}
+.barbtn:disabled{opacity:.35}
+
+.body{position:relative; flex:1; min-height:0; display:flex; gap:calc(var(--u)*8); margin-top:calc(var(--u)*7)}
+.col-panel{
+  position:relative; display:flex; flex-direction:column; min-height:0; min-width:0;
+  background:linear-gradient(180deg,rgba(30,34,48,.92),rgba(18,21,30,.94));
+  border:1px solid var(--line); border-radius:calc(var(--u)*10);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 calc(var(--u)*8) calc(var(--u)*18) rgba(0,0,0,.35);
+}
+.col-panel .head{display:flex; align-items:center; gap:calc(var(--u)*6); padding:calc(var(--u)*7) calc(var(--u)*9) calc(var(--u)*4);
+  flex:none; font-size:calc(var(--u)*10.5); font-weight:900; letter-spacing:.1em; color:var(--mut)}
+.col-panel .scroll{flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:0 calc(var(--u)*8) calc(var(--u)*8)}
+
+.foot{position:relative; display:flex; align-items:center; gap:calc(var(--u)*8); height:calc(var(--u)*38); flex:none;
+  margin-top:calc(var(--u)*6)}
+.foot .sp{flex:1}
+.go{
+  height:calc(var(--u)*32); min-width:calc(var(--u)*150); padding:0 calc(var(--u)*22); border:1px solid var(--gold);
+  border-radius:calc(var(--u)*8); background:linear-gradient(180deg,rgba(242,193,78,.22),rgba(242,193,78,.08));
+  color:#FFF3D6; font-size:calc(var(--u)*14); font-weight:900
+}
+.go.blue{border-color:var(--blue); background:linear-gradient(180deg,rgba(44,123,229,.28),rgba(44,123,229,.08)); color:#DCEBFF}
+.go:disabled{opacity:.4}
+.note{font-size:calc(var(--u)*10.5); color:var(--mut); font-weight:700; line-height:1.35}
+.note.warn{color:var(--red2)}
+
+/* ── 영웅 칸 ─────────────────────────────────────────────────────────────── */
+.hero-tabs{display:flex; gap:calc(var(--u)*5); padding:0 calc(var(--u)*8) calc(var(--u)*6); flex:none}
+.hero-tabs button{
+  flex:1; display:flex; align-items:center; justify-content:center; gap:calc(var(--u)*4); height:calc(var(--u)*24);
+  border:1px solid var(--line); border-radius:calc(var(--u)*6); background:rgba(20,24,34,.8);
+  font-size:calc(var(--u)*10.5); font-weight:900; color:var(--dim)
+}
+.hero-tabs button.on{border-color:var(--gold); color:var(--text,#E8EBF2); background:rgba(242,193,78,.14)}
+.hero-tabs b{color:var(--gold)}
+.hero-grid{display:grid; grid-template-columns:1fr 1fr; gap:calc(var(--u)*5)}
+.hero-tile{
+  position:relative; display:flex; flex-direction:column; justify-content:flex-end; gap:calc(var(--u)*1);
+  height:calc(var(--u)*40); padding:calc(var(--u)*4) calc(var(--u)*6); text-align:left;
+  border:1px solid var(--line); border-radius:calc(var(--u)*7); overflow:hidden;
+  background:linear-gradient(150deg,#2A3040,#171A23)
+}
+.hero-tile b{font-size:calc(var(--u)*9.5); font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;letter-spacing:-.02em}
+.hero-tile .txt span{font-size:calc(var(--u)*8); color:var(--mut); font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.hero-tile.on{border-color:var(--gold); box-shadow:0 0 calc(var(--u)*10) rgba(242,193,78,.45), inset 0 0 0 1px rgba(242,193,78,.5)}
+.hero-tile.on b{color:var(--gold)}
+.hero-tile .ptag{position:absolute; top:calc(var(--u)*2); right:calc(var(--u)*3); font-size:calc(var(--u)*8);
+  font-weight:900; color:#9FC3F5; border:1px solid var(--blue); border-radius:calc(var(--u)*4); padding:0 calc(var(--u)*3)}
+
+/* ── 시나리오 ────────────────────────────────────────────────────────────── */
+.diffrow{display:flex; align-items:center; gap:calc(var(--u)*5); padding:calc(var(--u)*7) calc(var(--u)*9) calc(var(--u)*3); flex:none}
+.diffrow button{
+  height:calc(var(--u)*25); padding:0 calc(var(--u)*13); border:1px solid var(--line); border-radius:calc(var(--u)*7);
+  background:rgba(20,24,34,.8); font-size:calc(var(--u)*10.5); font-weight:900; color:var(--mut); letter-spacing:.06em
+}
+.diffrow button.on{border-color:var(--gold); color:#FFF3D6; background:rgba(242,193,78,.2)}
+.diffrow button:disabled{opacity:.35}
+.diffrow .lock{font-size:calc(var(--u)*9); color:var(--gold); font-weight:800}
+.packlabel{
+  display:flex; align-items:center; gap:calc(var(--u)*5); margin:calc(var(--u)*8) 0 calc(var(--u)*4);
+  font-size:calc(var(--u)*11); font-weight:900; color:#9FC3F5
+}
+.packlabel::after{content:""; flex:1; height:1px; background:var(--line)}
+.scen{
+  display:flex; align-items:center; gap:calc(var(--u)*6); width:100%; text-align:left;
+  padding:calc(var(--u)*5) calc(var(--u)*7); margin-bottom:calc(var(--u)*3);
+  border:1px solid var(--line); border-radius:calc(var(--u)*7); background:rgba(22,26,36,.85)
+}
+.scen b{font-size:calc(var(--u)*11); font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.scen .st{display:flex; gap:calc(var(--u)*3); margin-left:auto; flex:none}
+.scen .st i{font-style:normal; font-size:calc(var(--u)*8.5); font-weight:900; padding:0 calc(var(--u)*4);
+  border-radius:calc(var(--u)*4); border:1px solid var(--green); color:var(--green)}
+.scen .st i.e{border-color:var(--red2); color:var(--red2)}
+.scen.on{border-color:var(--gold); background:rgba(242,193,78,.14)}
+.scen.on b{color:var(--gold)}
+.scen.locked{opacity:.55}
+.scen .lk{font-size:calc(var(--u)*9.5); color:var(--red2)}
+
+/* ── 모듈러 ──────────────────────────────────────────────────────────────── */
+.modgrid{display:grid; grid-template-columns:1fr 1fr; gap:calc(var(--u)*4)}
+.mod{
+  position:relative; display:flex; flex-direction:column; justify-content:center; gap:calc(var(--u)*2);
+  min-height:calc(var(--u)*46); padding:calc(var(--u)*5) calc(var(--u)*6); text-align:left;
+  border:1px solid var(--line); border-radius:calc(var(--u)*7); background:linear-gradient(150deg,#33302A,#1B1E27)
+}
+.mod b{font-size:calc(var(--u)*10.5); font-weight:900; line-height:1.2}
+.mod span{font-size:calc(var(--u)*8.5); color:var(--mut); font-weight:700}
+.mod.on{border-color:var(--gold); background:rgba(242,193,78,.16)}
+.mod.on b{color:var(--gold)}
+.mod .star{position:absolute; top:calc(var(--u)*3); right:calc(var(--u)*3); color:var(--gold); font-size:calc(var(--u)*9)}
+.fixednote{font-size:calc(var(--u)*10.5); color:var(--gold); font-weight:800; line-height:1.4}
+
+/* ── 덱 선택 타일 ────────────────────────────────────────────────────────── */
+.deckrow{display:flex; gap:calc(var(--u)*8); flex-wrap:wrap}
+.decktile{
+  position:relative; width:calc(var(--u)*128); display:flex; flex-direction:column; gap:calc(var(--u)*2);
+  padding:calc(var(--u)*8); text-align:left; border:1px solid var(--line); border-radius:calc(var(--u)*9);
+  background:linear-gradient(150deg,rgba(38,43,58,.95),rgba(20,23,32,.95))
+}
+.decktile .art{height:calc(var(--u)*52); border-radius:calc(var(--u)*6); display:grid; place-items:center;
+  font-size:calc(var(--u)*20); color:#fff; background:linear-gradient(150deg,#E2545C,#7c1622)}
+.decktile b{font-size:calc(var(--u)*11.5); font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.decktile span{font-size:calc(var(--u)*9.5); color:var(--mut); font-weight:700}
+.decktile.on{border-color:var(--gold); box-shadow:0 0 calc(var(--u)*10) rgba(242,193,78,.4)}
+.decktile.on b{color:var(--gold)}
+.decktile.empty{align-items:center; justify-content:center; border-style:dashed}
+.decktile.empty b{color:var(--dim)}
+.decktile .del{position:absolute; top:calc(var(--u)*4); right:calc(var(--u)*4); width:calc(var(--u)*20); height:calc(var(--u)*20);
+  border-radius:calc(var(--u)*5); border:1px solid rgba(226,84,92,.8); background:rgba(12,15,22,.9);
+  color:var(--red2); font-size:calc(var(--u)*11); font-weight:900; display:grid; place-items:center}
+
+/* ── 덱 빌더 ─────────────────────────────────────────────────────────────── */
+.builder{display:flex; gap:calc(var(--u)*8); flex:1; min-height:0; margin-top:calc(var(--u)*6)}
+.builder .pool-col{flex:1; min-width:0}
+.builder .deck-col{width:calc(var(--u)*280); flex:none}
+.aspects{display:flex; gap:calc(var(--u)*4); padding:calc(var(--u)*6) calc(var(--u)*8) calc(var(--u)*4); flex:none; overflow-x:auto}
+.aspects button{
+  flex:none; height:calc(var(--u)*23); padding:0 calc(var(--u)*10); border-radius:calc(var(--u)*6);
+  border:1px solid var(--line); background:rgba(20,24,34,.8); font-size:calc(var(--u)*10.5); font-weight:900; color:var(--dim)
+}
+.aspects button.on{color:#fff}
+.filters{display:flex; align-items:center; flex-wrap:wrap; row-gap:calc(var(--u)*3); gap:calc(var(--u)*4);
+  padding:0 calc(var(--u)*8) calc(var(--u)*4); flex:none}
+.filters:first-of-type{padding-bottom:calc(var(--u)*3)}
+.filters .grp{display:flex; align-items:center; gap:calc(var(--u)*3); flex:none}
+.filters .grp i{font-style:normal; font-size:calc(var(--u)*9); color:var(--dim); font-weight:800; margin-right:calc(var(--u)*2)}
+.fchip{
+  flex:none; height:calc(var(--u)*20); padding:0 calc(var(--u)*7); border-radius:calc(var(--u)*5);
+  border:1px solid var(--line); background:rgba(20,24,34,.7); font-size:calc(var(--u)*9.5); font-weight:800; color:var(--mut)
+}
+.fchip.on{border-color:var(--blue); color:#CFE2FF; background:rgba(44,123,229,.22)}
+.filters .grp.wavegrp{flex-wrap:wrap; row-gap:calc(var(--u)*3)}
+.filters .grp.wavegrp .fchip{padding:0 calc(var(--u)*5)}
+.filters input{
+  flex:none; width:calc(var(--u)*88); height:calc(var(--u)*20); margin-left:auto; padding:0 calc(var(--u)*7);
+  border:1px solid var(--line); border-radius:calc(var(--u)*5); background:rgba(10,13,20,.8);
+  color:var(--ink); font-size:calc(var(--u)*10); font-family:inherit
+}
+.prow{
+  display:flex; align-items:center; gap:calc(var(--u)*5); width:100%; text-align:left;
+  height:calc(var(--u)*26); padding:0 calc(var(--u)*5); margin-bottom:calc(var(--u)*2);
+  border:1px solid transparent; border-radius:calc(var(--u)*5); background:rgba(255,255,255,.035)
+}
+.prow .cost{
+  width:calc(var(--u)*17); height:calc(var(--u)*17); flex:none; display:grid; place-items:center;
+  border-radius:50%; background:#0E1016; border:1px solid var(--line); font-size:calc(var(--u)*9.5); font-weight:900
+}
+.prow b{font-size:calc(var(--u)*10.5); font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.prow .ty{font-size:calc(var(--u)*9); color:var(--dim); font-weight:700; margin-left:auto; flex:none}
+.prow .n{width:calc(var(--u)*20); text-align:right; font-size:calc(var(--u)*10); font-weight:900; color:var(--gold); flex:none}
+.prow:active{background:rgba(242,193,78,.16)}
+.prow.sig{background:rgba(226,84,92,.1)}
+.prow.sig .cost{border-color:rgba(226,84,92,.6); color:#F5B6BA}
+
+.decksum{padding:calc(var(--u)*7) calc(var(--u)*9) calc(var(--u)*4); flex:none; border-bottom:1px solid var(--line)}
+.decksum .nm{display:flex; align-items:center; gap:calc(var(--u)*5)}
+.decksum .nm b{font-size:calc(var(--u)*12.5); font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.decksum .nm input{
+  width:100%; min-width:0; border:0; border-bottom:1px dashed var(--line); background:none; color:var(--ink);
+  font-size:calc(var(--u)*12.5); font-weight:900; font-family:inherit; padding:0 0 calc(var(--u)*1)
+}
+.decksum .sub{display:flex; align-items:center; flex-wrap:wrap; gap:calc(var(--u)*4); margin-top:calc(var(--u)*3);
+  font-size:calc(var(--u)*9.5); color:var(--mut); font-weight:700}
+.decksum .sub .v{margin-left:auto; text-align:right}
+.decksum .ok{color:var(--green)}
+.decksum .bad{color:var(--red2)}
+.drow{display:flex; align-items:center; gap:calc(var(--u)*5); width:100%; text-align:left; height:calc(var(--u)*23);
+  padding:0 calc(var(--u)*5); border-radius:calc(var(--u)*5); background:rgba(255,255,255,.03); margin-bottom:calc(var(--u)*2)}
+.drow b{font-size:calc(var(--u)*10); font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.drow .n{margin-left:auto; font-size:calc(var(--u)*10); font-weight:900; color:var(--gold); flex:none}
+.drow:active{background:rgba(226,84,92,.16)}
+
+/* ── 옵션·모달 ───────────────────────────────────────────────────────────── */
+.optrow{display:flex; align-items:center; gap:calc(var(--u)*8); padding:calc(var(--u)*6) 0; border-bottom:1px solid rgba(44,50,66,.7)}
+.optrow b{font-size:calc(var(--u)*12); font-weight:900}
+.optrow span{display:block; font-size:calc(var(--u)*10); color:var(--mut); font-weight:700; margin-top:calc(var(--u)*1)}
+.optrow .sp{flex:1}
+.toggle{width:calc(var(--u)*42); height:calc(var(--u)*23); border-radius:99px; border:1px solid var(--line);
+  background:rgba(12,15,22,.9); position:relative; flex:none}
+.toggle::after{content:""; position:absolute; top:calc(var(--u)*2); left:calc(var(--u)*2); width:calc(var(--u)*17);
+  height:calc(var(--u)*17); border-radius:50%; background:var(--dim); transition:.15s}
+.toggle.on{border-color:var(--gold); background:rgba(242,193,78,.22)}
+.toggle.on::after{left:calc(100% - calc(var(--u)*19)); background:var(--gold)}
+.modal{
+  position:absolute; inset:0; z-index:5; display:none; align-items:center; justify-content:center;
+  background:rgba(6,8,12,.82); padding:calc(var(--u)*18)
+}
+.modal.on{display:flex}
+.modal .box{
+  width:min(100%,calc(var(--u)*560)); max-height:100%; display:flex; flex-direction:column;
+  background:linear-gradient(180deg,#20242F,#141821); border:1px solid var(--gold); border-radius:calc(var(--u)*12);
+  box-shadow:0 0 calc(var(--u)*30) rgba(242,193,78,.28); padding:calc(var(--u)*12) calc(var(--u)*14)
+}
+.modal .box h3{margin:0; font-size:calc(var(--u)*14); font-weight:900; color:var(--gold)}
+.modal .box p{margin:calc(var(--u)*5) 0 0; font-size:calc(var(--u)*11); color:var(--ink); line-height:1.5; white-space:pre-wrap}
+.modal .box .list{overflow-y:auto; min-height:0; margin-top:calc(var(--u)*7)}
+.modal .box .acts{display:flex; gap:calc(var(--u)*7); justify-content:flex-end; margin-top:calc(var(--u)*9); flex:none}
+.modal .box .acts button{height:calc(var(--u)*28); padding:0 calc(var(--u)*16); border-radius:calc(var(--u)*7);
+  border:1px solid var(--line); background:rgba(20,24,34,.9); font-size:calc(var(--u)*11.5); font-weight:900}
+.modal .box .acts .ok{border-color:var(--gold); color:var(--gold)}
+.modal .box .acts .danger{border-color:var(--red2); color:var(--red2)}
+.stage-row{display:flex; align-items:center; gap:calc(var(--u)*6); padding:calc(var(--u)*4) 0; border-bottom:1px solid rgba(44,50,66,.6);
+  font-size:calc(var(--u)*11); font-weight:800}
+.stage-row .st{margin-left:auto; font-size:calc(var(--u)*9.5); color:var(--mut); font-weight:800}
+.hero-pick{display:grid; grid-template-columns:repeat(3,1fr); gap:calc(var(--u)*6)}
+.hero-pick button{height:calc(var(--u)*40); border:1px solid var(--line); border-radius:calc(var(--u)*7);
+  background:linear-gradient(150deg,#2A3040,#171A23); text-align:left; padding:calc(var(--u)*4) calc(var(--u)*6);
+  font-size:calc(var(--u)*11); font-weight:900}
+
+/* 알림 토스트(메뉴 전용) */
+.mtoast{
+  position:absolute; left:50%; bottom:calc(var(--u)*46); transform:translateX(-50%) translateY(calc(var(--u)*8));
+  max-width:80%; padding:calc(var(--u)*6) calc(var(--u)*14); border-radius:99px;
+  background:rgba(12,15,22,.95); border:1px solid var(--line); color:var(--ink);
+  font-size:calc(var(--u)*11); font-weight:800; opacity:0; pointer-events:none; transition:.18s; white-space:pre-line; z-index:9
+}
+.mtoast.on{opacity:1; transform:translateX(-50%)}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v3 — 실제 그림(영웅·시나리오·모듈러·카드) + 덱 빌더 차트 + MarvelCDB + 캠페인
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 그림 공통 ──────────────────────────────────────────────────────────── */
+.hero-tile .face{position:absolute;left:calc(var(--u)*4);top:50%;transform:translateY(-50%);
+  width:calc(var(--u)*26);height:calc(var(--u)*26);border-radius:50%;overflow:hidden;background:#232838;flex:none}
+.hero-tile .face .pt{width:100%;height:100%;object-fit:cover;display:block}
+.hero-tile .txt{display:flex;flex-direction:column;gap:calc(var(--u)*1);padding-left:calc(var(--u)*32);min-width:0}
+.hero-tile{height:calc(var(--u)*46);justify-content:center}
+.hero-tile.on{border-color:var(--gold)}
+
+.scen .face{width:calc(var(--u)*26);height:calc(var(--u)*34);border-radius:calc(var(--u)*4);overflow:hidden;flex:none;background:#232838}
+.scen .face .pt{width:100%;height:100%;object-fit:cover;display:block}
+.scen{padding:calc(var(--u)*3) calc(var(--u)*5)}
+
+.modhead{display:flex;align-items:center;gap:calc(var(--u)*5);margin:0 0 calc(var(--u)*5)}
+.modhead .mu-gold{font-size:calc(var(--u)*10);font-weight:900}
+.modhead .barbtn{margin-left:auto;height:calc(var(--u)*22);font-size:calc(var(--u)*10)}
+.mod{min-height:calc(var(--u)*56);padding:calc(var(--u)*4);gap:calc(var(--u)*2);position:relative;overflow:hidden}
+.mod .face{display:block;width:100%;height:calc(var(--u)*30);border-radius:calc(var(--u)*4);overflow:hidden;background:#232838;flex:none}
+.mod .face .ct{width:100%;height:100%;object-fit:cover;display:block}
+.mod b{font-size:calc(var(--u)*10);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mod span{font-size:calc(var(--u)*8);line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mod .ord{position:absolute;right:calc(var(--u)*3);top:calc(var(--u)*3);min-width:calc(var(--u)*14);height:calc(var(--u)*14);
+  border-radius:99px;background:var(--gold);color:#231A02;font-size:calc(var(--u)*9);font-weight:900;
+  display:grid;place-items:center;padding:0 calc(var(--u)*3)}
+.mod.on{border-color:var(--gold);background:rgba(242,193,78,.14)}
+
+/* ── 덱 빌더: 카드 썸네일 행 ─────────────────────────────────────────────── */
+.prow{height:calc(var(--u)*30);padding:0 calc(var(--u)*3);background:rgba(255,255,255,.035);border-radius:calc(var(--u)*5);
+  display:grid;grid-template-columns:calc(var(--u)*24) calc(var(--u)*16) minmax(0,1fr) auto auto calc(var(--u)*22);
+  align-items:center;gap:calc(var(--u)*4);cursor:pointer}
+.prow .thumb{width:calc(var(--u)*24);height:calc(var(--u)*30);border-radius:calc(var(--u)*3);overflow:hidden;flex:none;
+  background:#232838;border:1px solid #0004;padding:0;position:relative}
+.prow .thumb .ct,.drow .thumb .ct{width:100%;height:100%;object-fit:cover;display:block}
+.prow .main{display:none}
+.prow .cost{width:calc(var(--u)*15);height:calc(var(--u)*15);font-size:calc(var(--u)*9)}
+.prow b{font-size:calc(var(--u)*10);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.prow .ty{font-size:calc(var(--u)*8.5);color:var(--dim);white-space:nowrap}
+.prow .rs{display:inline-flex;gap:calc(var(--u)*1);flex:none}
+.prow .rs .ri,.resrow .ri,.peekinfo .ri,.rp .ri{width:calc(var(--u)*11);height:calc(var(--u)*11);object-fit:contain;vertical-align:middle}
+.prow .n{font-size:calc(var(--u)*10);font-weight:900;color:var(--gold);text-align:right}
+.prow.sig{background:rgba(226,84,92,.12)}
+.drow{height:calc(var(--u)*26);padding:0 calc(var(--u)*3);gap:calc(var(--u)*4);background:rgba(255,255,255,.03);border-radius:calc(var(--u)*4);
+  display:grid;grid-template-columns:calc(var(--u)*20) minmax(0,1fr) calc(var(--u)*20);align-items:center;cursor:pointer}
+.drow .thumb{width:calc(var(--u)*20);height:calc(var(--u)*26);border-radius:calc(var(--u)*3);overflow:hidden;flex:none;background:#232838;border:1px solid #0004;padding:0}
+.drow .main{display:none}
+.drow b{font-size:calc(var(--u)*10);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.drow .n{font-size:calc(var(--u)*10);font-weight:900;color:var(--gold);text-align:right}
+.drow.sig{opacity:.78}
+.drow.sig b{color:#F5B6BA}
+
+/* ── 마나커브 · 자원 분포 ──────────────────────────────────────────────── */
+.charts{display:flex;gap:calc(var(--u)*8);margin-top:calc(var(--u)*6)}
+.curve{flex:0 0 calc(var(--u)*120)}
+.resrow{flex:1;min-width:0}
+.ch{display:flex;align-items:baseline;gap:calc(var(--u)*4);margin-bottom:calc(var(--u)*2)}
+.ch b{font-size:calc(var(--u)*9);font-weight:900;color:var(--mut);letter-spacing:.06em}
+.ch span{font-size:calc(var(--u)*8.5);color:var(--dim);margin-left:auto}
+.cbars{display:flex;align-items:flex-end;gap:calc(var(--u)*3);height:calc(var(--u)*46)}
+.cbars .cb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:calc(var(--u)*1);min-width:0}
+.cbars .cb i{display:block;width:100%;border-radius:calc(var(--u)*2) calc(var(--u)*2) 0 0;background:linear-gradient(180deg,#4EA3F2,#2C7BE5)}
+.cbars .cb:nth-child(2) i{background:linear-gradient(180deg,#6FE3A8,#2F9E6E)}
+.cbars .cb em{font-style:normal;font-size:calc(var(--u)*8.5);font-weight:900;color:var(--ink);line-height:1}
+.cbars .cb small{font-size:calc(var(--u)*8);color:var(--dim);line-height:1}
+.rcells{display:flex;gap:calc(var(--u)*4)}
+.rcells .rp{flex:1;display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*1);background:rgba(255,255,255,.05);
+  border:1px solid var(--line);border-radius:calc(var(--u)*5);padding:calc(var(--u)*2) 0}
+.rcells .rp b{font-size:calc(var(--u)*10);font-weight:900}
+.rcells .rp em{font-style:normal;font-size:calc(var(--u)*8);color:var(--dim)}
+.rbar{display:flex;height:calc(var(--u)*4);border-radius:99px;overflow:hidden;margin-top:calc(var(--u)*3);background:#2C3242}
+.rbar i{display:block;height:100%}
+.rbar i.energy{background:#E9C349}.rbar i.mental{background:#8FB8FF}.rbar i.physical{background:#FF9A8A}.rbar i.wild{background:#C9A6FF}
+
+/* ── MarvelCDB 불러오기 ────────────────────────────────────────────────── */
+.modal .box textarea{
+  width:100%;height:calc(var(--u)*120);margin-top:calc(var(--u)*6);padding:calc(var(--u)*7);
+  background:rgba(10,13,20,.85);border:1px solid var(--line);border-radius:calc(var(--u)*6);
+  color:var(--ink);font-size:calc(var(--u)*11);font-family:inherit;line-height:1.5;resize:none;
+}
+.modal .box .mcdbStatus{color:var(--gold);font-size:calc(var(--u)*10);white-space:pre-line;max-height:calc(var(--u)*70);overflow:auto}
+.barbtn.mcdb{font-weight:900}
+
+/* ── 카드 미리보기 ─────────────────────────────────────────────────────── */
+.peekwrap{display:flex;gap:calc(var(--u)*10);margin-top:calc(var(--u)*7)}
+.peekwrap .bigart{width:calc(var(--u)*150);height:calc(var(--u)*210);border-radius:calc(var(--u)*8);overflow:hidden;
+  background:#232838;flex:none;border:1px solid #0005;position:relative}
+.peekwrap .bigart .ct{width:100%;height:100%;object-fit:cover;display:block}
+.peekinfo{display:flex;flex-direction:column;gap:calc(var(--u)*3);min-width:0}
+.peekinfo b{font-size:calc(var(--u)*13);font-weight:900}
+.peektext{font-size:calc(var(--u)*10.5);line-height:1.5;color:#D7DCEA;margin:calc(var(--u)*3) 0 0;overflow:auto;max-height:calc(var(--u)*96)}
+
+/* ── 캠페인 상세 ─────────────────────────────────────────────────────── */
+.campmeta{display:flex;flex-wrap:wrap;gap:calc(var(--u)*5);margin:calc(var(--u)*5) 0}
+.campmeta span{font-size:calc(var(--u)*9.5);color:var(--mut);background:rgba(255,255,255,.06);border:1px solid var(--line);
+  border-radius:99px;padding:calc(var(--u)*1) calc(var(--u)*8)}
+.campmeta b{color:var(--gold)}
+.campsec{margin-top:calc(var(--u)*8);border-top:1px solid rgba(44,50,66,.8);padding-top:calc(var(--u)*6)}
+.campsec h4{margin:0 0 calc(var(--u)*4);font-size:calc(var(--u)*11);font-weight:900;color:var(--gold)}
+.campsec h4 span,.campsec h4 em{font-style:normal;font-size:calc(var(--u)*9);color:var(--mut);font-weight:800;margin-left:calc(var(--u)*5)}
+.seats{display:flex;flex-direction:column;gap:calc(var(--u)*3)}
+.seat{display:flex;flex-wrap:wrap;align-items:center;gap:calc(var(--u)*5);font-size:calc(var(--u)*10)}
+.seat b{font-weight:900}
+.seat .units em{font-style:normal;color:var(--gold);font-weight:900}
+.seat .own{color:var(--mut);font-size:calc(var(--u)*9.5)}
+.market{display:flex;flex-wrap:wrap;gap:calc(var(--u)*4);margin-top:calc(var(--u)*5)}
+.market .mkt{display:flex;flex-direction:column;gap:0;align-items:flex-start;border:1px solid var(--green);
+  border-radius:calc(var(--u)*5);background:rgba(87,190,140,.12);padding:calc(var(--u)*3) calc(var(--u)*7);font-size:calc(var(--u)*9.5)}
+.market .mkt b{font-size:calc(var(--u)*10)}
+.market .mkt span{color:var(--mut);font-size:calc(var(--u)*8.5)}
+.market .mkt:disabled{opacity:.4;border-color:var(--line);background:rgba(255,255,255,.04)}
+.rolerow{display:flex;align-items:center;gap:calc(var(--u)*5);margin-bottom:calc(var(--u)*4);flex-wrap:wrap}
+.rolerow b{font-size:calc(var(--u)*10)}
+.rolerow .cur{font-size:calc(var(--u)*9.5);color:var(--gold);font-weight:900}
+.ropts{display:flex;gap:calc(var(--u)*3);flex-wrap:wrap}
+.ropts .role{height:calc(var(--u)*22);padding:0 calc(var(--u)*8);border-radius:calc(var(--u)*5);border:1px solid var(--line);
+  background:rgba(20,24,34,.9);font-size:calc(var(--u)*9.5);font-weight:900}
+.ropts .role.on{border-color:var(--gold);color:var(--gold);background:rgba(242,193,78,.16)}
+.ropts .role:disabled{opacity:.35}
+
+/* ── DUO 영웅 선택: 1P 금색 · 2P 파랑 (탭 없이 누를 때마다 번갈아) ────────── */
+.hero-tile.p1{border-color:var(--gold);box-shadow:0 0 calc(var(--u)*10) rgba(242,193,78,.45),inset 0 0 0 1px rgba(242,193,78,.5)}
+.hero-tile.p2{border-color:#4EA3F2;box-shadow:0 0 calc(var(--u)*10) rgba(78,163,242,.45),inset 0 0 0 1px rgba(78,163,242,.55)}
+.hero-tile.p1.p2{border-color:#8FC7FF;box-shadow:0 0 calc(var(--u)*10) rgba(143,199,255,.5),inset 0 0 0 1px rgba(143,199,255,.6)}
+.hero-tile.p1 b{color:var(--gold)}
+.hero-tile.p2 b{color:#9FCBF7}
+.hero-tile .ptag.p1{color:#231A02;background:var(--gold);border-color:var(--gold)}
+.hero-tile .ptag.p2{color:#06121F;background:#4EA3F2;border-color:#4EA3F2;left:auto;right:calc(var(--u)*3);top:calc(var(--u)*2)}
+.hero-tile .ptag{font-size:calc(var(--u)*8);font-weight:900;border-radius:calc(var(--u)*4);padding:0 calc(var(--u)*4);border:1px solid}
+.hero-tile.on .ptag{display:none}
+
+/* 덱 타일 그림 — 영웅 초상화를 배경처럼 */
+.decktile .art{position:relative;overflow:hidden}
+.decktile .art .pt{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:calc(var(--u)*46);height:calc(var(--u)*46);border-radius:50%;object-fit:cover;opacity:.95}
+.decktile .art .ic{position:relative;opacity:.18;font-size:calc(var(--u)*22)}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v4 — 시나리오 팩 가로 행 · 덱 빌더(카드 모양 풀 / 이름 목록 / 차트 세로)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 시나리오: 같은 팩은 가로로 쭉 나열(넘치면 가로 스크롤) ─────────────── */
+.scenrow{display:flex;gap:calc(var(--u)*5);overflow-x:auto;overflow-y:hidden;padding-bottom:calc(var(--u)*2)}
+.scen{
+  flex:none;width:calc(var(--u)*76);flex-direction:column;align-items:stretch;gap:calc(var(--u)*3);
+  margin-bottom:0;padding:calc(var(--u)*4);text-align:left
+}
+.scen .face{position:relative;width:100%;height:calc(var(--u)*44);border-radius:calc(var(--u)*5)}
+.scen b{
+  font-size:calc(var(--u)*10);line-height:1.2;white-space:normal;min-height:calc(var(--u)*24);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden
+}
+.scen .st{margin-left:0;margin-top:auto;flex-wrap:wrap}
+.scen .campord{
+  position:absolute;left:calc(var(--u)*3);top:calc(var(--u)*3);min-width:calc(var(--u)*14);height:calc(var(--u)*14);
+  border-radius:99px;background:var(--gold);color:#231A02;font-size:calc(var(--u)*9);font-weight:900;
+  display:grid;place-items:center;padding:0 calc(var(--u)*3)
+}
+.scen .lk{position:absolute;right:calc(var(--u)*3);top:calc(var(--u)*2);font-size:calc(var(--u)*10)}
+
+/* ── 덱 빌더 좌측: 카드 이름 없이 카드 모양(검은 테두리 커팅)만 그리드 ───── */
+.builder .deck-col{width:calc(var(--u)*288)}
+.poolgrid{
+  display:grid;grid-template-columns:repeat(auto-fill,calc(var(--u)*60));
+  gap:calc(var(--u)*5);justify-content:start
+}
+.pcard{
+  position:relative;width:calc(var(--u)*60);height:calc(var(--u)*84);
+  border-radius:calc(var(--u)*6);overflow:hidden;background:#232838;
+  border:1px solid #0006;cursor:pointer;touch-action:pan-y;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent
+}
+.pcard .ct{width:100%;height:100%;object-fit:cover;display:block;transform:scale(1.07);pointer-events:none}
+.pcard:active{transform:scale(.97)}
+.pcard.sig{opacity:.8}
+.pcard .n{
+  position:absolute;right:calc(var(--u)*3);bottom:calc(var(--u)*3);
+  min-width:calc(var(--u)*18);height:calc(var(--u)*16);padding:0 calc(var(--u)*4);
+  border-radius:99px;background:rgba(12,15,22,.9);border:1px solid var(--gold);
+  color:var(--gold);font-size:calc(var(--u)*9.5);font-weight:900;display:grid;place-items:center
+}
+
+/* ── 덱 빌더 우측: 이름·수량 목록만 ─────────────────────────────────────── */
+.drow{
+  grid-template-columns:minmax(0,1fr) calc(var(--u)*20);height:calc(var(--u)*23);
+  touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none
+}
+
+/* ── 영웅 초상화·선택창(왼쪽) + 마나커브·자원분포 세로 컴팩트(오른쪽) ─────── */
+.decksum{padding:calc(var(--u)*6) calc(var(--u)*9) calc(var(--u)*5)}
+.deckhead{display:flex;gap:calc(var(--u)*8);margin-top:calc(var(--u)*6);align-items:flex-start}
+.herobox{flex:none;width:calc(var(--u)*84);display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*4)}
+.herobox .face{
+  width:calc(var(--u)*50);height:calc(var(--u)*50);border-radius:50%;overflow:hidden;
+  background:#232838;border:2px solid var(--line);flex:none
+}
+.herobox .face .pt{width:100%;height:100%;object-fit:cover;display:block}
+.herobox select{
+  width:100%;height:calc(var(--u)*23);padding:0 calc(var(--u)*4);
+  border:1px solid var(--line);border-radius:calc(var(--u)*6);
+  background:rgba(20,24,34,.9);color:var(--ink);
+  font-size:calc(var(--u)*10.5);font-weight:900;font-family:inherit
+}
+.charts{flex:1;min-width:0;flex-direction:column;gap:calc(var(--u)*5);margin-top:0}
+.curve{flex:none}
+.cbars{height:calc(var(--u)*32);gap:calc(var(--u)*4)}
+.cbars .cb em{font-size:calc(var(--u)*8.5)}
+.cbars .cb small{font-size:calc(var(--u)*7.5)}
+.rcells{gap:calc(var(--u)*4)}
+.rcells .rp{flex-direction:row;justify-content:center;gap:calc(var(--u)*3);padding:calc(var(--u)*2) 0}
+.rcells .rp b{font-size:calc(var(--u)*10)}
+.rbar{height:calc(var(--u)*3);margin-top:calc(var(--u)*2)}
+.decksum .sub{margin-top:calc(var(--u)*5)}
+
+/* ── 롱프레스 카드 상세(포인터 우상단 ↔ 상세창 좌하단, 떼면 사라짐) ──────── */
+.lpdetail{
+  position:fixed;z-index:80;display:flex;gap:calc(var(--u)*10);
+  width:min(calc(var(--u)*322),calc(100vw - 12px));max-height:calc(100vh - 12px);
+  padding:calc(var(--u)*10);border:1px solid var(--gold);border-radius:calc(var(--u)*12);
+  background:linear-gradient(180deg,#20242F,#141821);
+  box-shadow:0 calc(var(--u)*10) calc(var(--u)*28) rgba(0,0,0,.65);
+  pointer-events:none;opacity:0;transition:opacity .08s
+}
+.lpdetail.on{opacity:1}
+.lpdetail .bigart{
+  width:calc(var(--u)*118);height:calc(var(--u)*165);border-radius:calc(var(--u)*8);
+  overflow:hidden;background:#232838;flex:none;border:1px solid #0005
+}
+.lpdetail .bigart .ct{width:100%;height:100%;object-fit:cover;display:block;transform:scale(1.06)}
+.lpdetail .peektext{
+  max-height:none;display:-webkit-box;-webkit-line-clamp:10;-webkit-box-orient:vertical;overflow:hidden
+}
+
+/* CardCrop.Hand(카드 풀) — 원본 300×419 중 상단 0~276(65.87%)과
+   하단 371~419(88.54%~100%)만 이어 붙인다. 이어붙인 높이 = 324/419,
+   타일 비율 = 300:324. 상단 몫 276/324=85.19%, 하단 몫 48/324=14.81%. */
+.pcard{height:calc(var(--u)*64.8)}
+.pcard .crop{display:flex;flex-direction:column;width:100%;height:100%}
+.pcard .ctop{flex:0 0 85.19%;position:relative;overflow:hidden}
+.pcard .cbot{flex:1;position:relative;overflow:hidden}
+.pcard .ctop .ct,.pcard .cbot .ct{
+  position:absolute;left:0;width:100%;object-fit:fill;transform:none;pointer-events:none
+}
+/* 상단 창 높이의 419/276배로 원본을 펴서 위 65.87%만 보이게 */
+.pcard .ctop .ct{top:0;height:151.81%}
+/* 하단 창 높이의 419/48배로 원본을 펴서 아래 11.46%만 보이게 */
+.pcard .cbot .ct{bottom:0;height:872.92%}
+
+/* CardCrop.Full(롱프레스 상세) — 자르지 않고 원본 전체 */
+.lpdetail .bigart .ct{object-fit:contain;transform:none}
+.peekwrap .bigart .ct{object-fit:contain}
+/* v5 보정: 웨이브 칩 12개가 한 줄에 들어가게 */
+.filters .grp.wavegrp{flex-wrap:nowrap;flex:1;min-width:0}
+.filters .grp.wavegrp .fchip{padding:0 calc(var(--u)*4);font-size:calc(var(--u)*10)}
+.filters .grp.wavegrp{gap:calc(var(--u)*2)}
+.filters .grp.wavegrp .fchip{padding:0 calc(var(--u)*3);font-size:calc(var(--u)*9.5);letter-spacing:-.02em}
+.filters .grp.wavegrp i{white-space:nowrap}
+
+/* 옵션 볼륨 슬라이더 */
+.optrow .vol-slider{width:calc(var(--u)*140); accent-color:var(--gold); cursor:pointer}
+.optrow .vol-val{display:inline-block; min-width:calc(var(--u)*34); margin-top:0;
+  text-align:right; color:var(--gold); font-size:calc(var(--u)*11); font-weight:800}
+
+/* 옵션: 볼륨 한 줄만 */
+.options-panel{flex:none; align-self:center; width:min(calc(var(--u)*420),100%); margin:auto}
+.options-panel .optrow{padding:calc(var(--u)*4) calc(var(--u)*9) calc(var(--u)*9)}

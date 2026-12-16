@@ -1,0 +1,337 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using Foundation;
+using WebKit;
+
+namespace MarvelChampionsPC.Mobile.Pack
+{
+    /// <summary>
+    /// 화면 자산 팩(web.pak) — 난독화·압축된 HTML/JS/CSS + 폰트 + 배경 이미지를
+    /// AES-256-GCM 으로 암호화한 단일 바이너리. 앱 어셈블리에 EmbeddedResource 로 들어간다.
+    ///
+    ///  · 만드는 쪽: tools/pack_mobile_web.mjs (javascript-obfuscator 난독화 → gzip → AES-GCM)
+    ///  · 읽는 쪽:   이 파일의 <see cref="WebPak.TryLoad"/> → <see cref="PackSchemeHandler"/>
+    ///               가 mc-app://local/... 요청에 복호화된 바이트를 MIME 과 함께 응답한다.
+    ///  · cards/ · portraits/ · ui/ 그림은 팩에 넣지 않는다. 기존처럼 번들 파일
+    ///    (BundleResource 링크)로 두고 이 핸들러가 파일에서 스트리밍한다.
+    ///
+    /// 키 공유 방식과 한계:
+    ///  · 키는 이 파일의 Enc*/Mask* 조각으로만 존재한다. 팩 스크립트가 이 파일을 파싱해
+    ///    같은 키를 재구성하므로, 키를 바꿀 때는 이 파일만 고치고 팩을 다시 만들면 된다.
+    ///    (스크립트·CI·저장소 어디에도 평문 키를 따로 두지 않는다.)
+    ///  · 그래도 하드코딩 키인 이상, 앱 바이너리(AOT 네이티브 코드)나 소스를 가진 사람은
+    ///    결국 키를 꺼내 팩을 풀 수 있다. 이 팩의 목적은 "ipa 를 풀면 HTML/JS 가 그대로
+    ///    보이는" 상태를 없애는 것이지, 완전한 DRM 이 아니다. C# 쪽은 난독화하지 않는다
+    ///    (iOS AOT 와 충돌) — 네이티브 코드가 된 뒤의 역공학 난이도에 기댄다.
+    ///
+    /// 팩 형식 v1 (전부 리틀엔디언):
+    ///   [0..8)   매직 "MCPAK001"
+    ///   [8]      버전 = 1
+    ///   [9..21)  AES-GCM nonce (12바이트, 팩 만들 때마다 무작위)
+    ///   [21..37) AES-GCM 인증 태그 (16바이트) — 무결성 검증 겸용
+    ///   [37..41) 암호문 길이 (uint32)
+    ///   [41..)   암호문. 평문은 gzip(페이로드), AAD = 매직+버전(9바이트)
+    ///   페이로드: uint32 항목 수, 항목마다 uint16 경로 길이 + 경로(UTF-8, "js/app.js" 꼴)
+    ///             + uint32 데이터 길이 + 데이터
+    /// </summary>
+    internal static class WebPak
+    {
+        // ── 키 조각 (Enc[i] ^ Mask[i] = AES-256 키). tools/pack_mobile_web.mjs 가
+        //    이 배열들을 이름(Enc0..3/Mask0..3) 순서로 파싱한다. 이름을 바꾸면 스크립트도 고칠 것.
+        private static readonly byte[] Enc0  = { 0x13, 0xD0, 0xCF, 0x25, 0x8B, 0xB1, 0x88, 0xBF };
+        private static readonly byte[] Mask0 = { 0x93, 0x7F, 0x01, 0xE4, 0x14, 0x53, 0xE1, 0x5C };
+        private static readonly byte[] Enc1  = { 0x2B, 0x01, 0xD7, 0xBC, 0x03, 0x22, 0x8C, 0x32 };
+        private static readonly byte[] Mask1 = { 0x6E, 0x16, 0xDC, 0x09, 0x50, 0x55, 0x0A, 0xDA };
+        private static readonly byte[] Enc2  = { 0xD3, 0x09, 0xA7, 0x46, 0x4A, 0x80, 0xD8, 0xAC };
+        private static readonly byte[] Mask2 = { 0xD8, 0x8C, 0xD0, 0x27, 0x8B, 0xD9, 0x2C, 0x11 };
+        private static readonly byte[] Enc3  = { 0xB4, 0x5B, 0xE0, 0x9F, 0x2F, 0x4C, 0x0F, 0xEA };
+        private static readonly byte[] Mask3 = { 0xF5, 0x8B, 0x0D, 0x63, 0xC0, 0x48, 0x64, 0x34 };
+
+        private static byte[] AssembleKey()
+        {
+            byte[][] enc = { Enc0, Enc1, Enc2, Enc3 };
+            byte[][] mask = { Mask0, Mask1, Mask2, Mask3 };
+            byte[] key = new byte[32];
+            int at = 0;
+            for (int part = 0; part < enc.Length; part++)
+                for (int i = 0; i < enc[part].Length; i++)
+                    key[at++] = (byte)(enc[part][i] ^ mask[part][i]);
+            return key;
+        }
+
+        private static Dictionary<string, byte[]> _cache;
+        private static string _cacheError;
+
+        /// <summary>임베디드 web.pak 을 복호화해 경로→바이트 사전으로 돌려준다(한 번만 읽는다).</summary>
+        public static bool TryLoad(out Dictionary<string, byte[]> entries, out string error)
+        {
+            if (_cache != null || _cacheError != null)
+            {
+                entries = _cache;
+                error = _cacheError;
+                return _cache != null;
+            }
+            try
+            {
+                byte[] pak = ReadEmbeddedPak();
+                if (pak == null)
+                {
+                    entries = null;
+                    error = _cacheError = "임베디드 web.pak 이 없습니다 (tools/pack_mobile_web.mjs 실행 필요)";
+                    return false;
+                }
+                entries = _cache = Decode(pak);
+                error = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                entries = null;
+                error = _cacheError = "web.pak 복호화 실패: " + ex.Message;
+                return false;
+            }
+        }
+
+        private static byte[] ReadEmbeddedPak()
+        {
+            Assembly asm = typeof(WebPak).Assembly;
+            Stream stream = asm.GetManifestResourceStream("web.pak");
+            if (stream == null)
+            {
+                // LogicalName 이 바뀌어도 이름 끝으로 찾는다.
+                foreach (string name in asm.GetManifestResourceNames())
+                {
+                    if (name.EndsWith("web.pak", StringComparison.Ordinal))
+                    {
+                        stream = asm.GetManifestResourceStream(name);
+                        break;
+                    }
+                }
+            }
+            if (stream == null) return null;
+            using (stream)
+            using (MemoryStream ms = new MemoryStream())
+            {
+                stream.CopyTo(ms);
+                return ms.ToArray();
+            }
+        }
+
+        private static Dictionary<string, byte[]> Decode(byte[] pak)
+        {
+            const int headerLen = 41;
+            if (pak.Length < headerLen) throw new InvalidDataException("팩이 너무 짧습니다");
+            string magic = Encoding.ASCII.GetString(pak, 0, 8);
+            if (magic != "MCPAK001") throw new InvalidDataException("매직 불일치: " + magic);
+            if (pak[8] != 1) throw new InvalidDataException("지원하지 않는 팩 버전: " + pak[8]);
+
+            byte[] nonce = Slice(pak, 9, 12);
+            byte[] tag = Slice(pak, 21, 16);
+            uint cipherLen = ReadU32(pak, 37);
+            if (headerLen + cipherLen != pak.Length)
+                throw new InvalidDataException("암호문 길이 불일치");
+            byte[] cipher = Slice(pak, headerLen, (int)cipherLen);
+            byte[] aad = Slice(pak, 0, 9);
+
+            byte[] gz = new byte[cipher.Length];
+            using (AesGcm aes = new AesGcm(AssembleKey(), 16))
+                aes.Decrypt(nonce, cipher, tag, gz, aad);   // 태그 불일치면 예외 → 변조 감지
+
+            byte[] payload;
+            using (MemoryStream input = new MemoryStream(gz))
+            using (GZipStream unzip = new GZipStream(input, CompressionMode.Decompress))
+            using (MemoryStream output = new MemoryStream())
+            {
+                unzip.CopyTo(output);
+                payload = output.ToArray();
+            }
+
+            Dictionary<string, byte[]> entries = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            int at = 0;
+            uint count = ReadU32(payload, at); at += 4;
+            for (uint i = 0; i < count; i++)
+            {
+                int pathLen = payload[at] | (payload[at + 1] << 8); at += 2;
+                string path = Encoding.UTF8.GetString(payload, at, pathLen); at += pathLen;
+                uint dataLen = ReadU32(payload, at); at += 4;
+                entries[path] = Slice(payload, at, (int)dataLen); at += (int)dataLen;
+            }
+            if (at != payload.Length) throw new InvalidDataException("페이로드 끝 위치 불일치");
+            if (!entries.ContainsKey("index.html")) throw new InvalidDataException("팩에 index.html 이 없습니다");
+            return entries;
+        }
+
+        private static byte[] Slice(byte[] src, int offset, int length)
+        {
+            byte[] dst = new byte[length];
+            Array.Copy(src, offset, dst, 0, length);
+            return dst;
+        }
+
+        private static uint ReadU32(byte[] src, int offset)
+        {
+            return (uint)(src[offset] | (src[offset + 1] << 8) | (src[offset + 2] << 16) | (src[offset + 3] << 24));
+        }
+    }
+
+    /// <summary>
+    /// mc-app://local/... 요청 처리기.
+    ///  · 팩 안 경로(index.html, js/, css/, fonts/, img/) → 복호화된 바이트 응답
+    ///  · cards/ · portraits/ · ui/ → 앱 번들의 Resources/web/ 아래 파일 스트리밍
+    ///  · 그 외 → 404 (JS 의 이미지 onerror 가 그대로 동작하게 실패 대신 404 본문을 준다)
+    /// </summary>
+    internal sealed class PackSchemeHandler : NSObject, IWKUrlSchemeHandler
+    {
+        public const string Scheme = "mc-app";
+        public const string StartUrl = "mc-app://local/index.html";
+
+        private readonly Dictionary<string, byte[]> _entries;
+        private readonly string[] _bundleWebRoots;   // .../Resources/web 후보들 (cards 등이 있는 곳)
+
+        public PackSchemeHandler(Dictionary<string, byte[]> entries, string[] bundleWebRoots)
+        {
+            _entries = entries;
+            _bundleWebRoots = bundleWebRoots ?? new string[0];
+        }
+
+        public void StartUrlSchemeTask(WKWebView webView, IWKUrlSchemeTask urlSchemeTask)
+        {
+            try
+            {
+                NSUrl url = urlSchemeTask.Request != null ? urlSchemeTask.Request.Url : null;
+                string path = NormalizePath(url);
+                byte[] data;
+                if (path != null && _entries.TryGetValue(path, out data))
+                {
+                    Respond(urlSchemeTask, url, 200, MimeFor(path), data);
+                    return;
+                }
+                string file = path != null ? FindBundleFile(path) : null;
+                if (file != null)
+                {
+                    RespondFile(urlSchemeTask, url, MimeFor(path), file);
+                    return;
+                }
+                Respond(urlSchemeTask, url, 404, "text/plain; charset=utf-8",
+                        Encoding.UTF8.GetBytes("not found: " + (path ?? "?")));
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[MC] mc-app 요청 처리 실패: " + ex.Message);
+                try
+                {
+                    urlSchemeTask.DidFailWithError(new NSError(new NSString("mc-app"), 500, null));
+                }
+                catch { /* 이미 끝난 작업이면 무시 */ }
+            }
+        }
+
+        public void StopUrlSchemeTask(WKWebView webView, IWKUrlSchemeTask urlSchemeTask)
+        {
+            // 응답을 동기적으로 끝내므로 중단할 것이 없다.
+        }
+
+        private static string NormalizePath(NSUrl url)
+        {
+            if (url == null) return null;
+            string path = url.Path != null ? url.Path.ToString() : "";
+            try { path = Uri.UnescapeDataString(path); } catch { }
+            path = path.TrimStart('/');
+            if (path.Length == 0) path = "index.html";
+            // 번들 밖으로 나가는 경로는 받지 않는다.
+            if (path.Contains("..") || path.Contains("\\") || path.Contains(":"))
+                return null;
+            return path;
+        }
+
+        private string FindBundleFile(string path)
+        {
+            if (!path.StartsWith("cards/", StringComparison.Ordinal) &&
+                !path.StartsWith("portraits/", StringComparison.Ordinal) &&
+                !path.StartsWith("ui/", StringComparison.Ordinal) &&
+                !path.StartsWith("sounds/", StringComparison.Ordinal))
+                return null;
+            foreach (string root in _bundleWebRoots)
+            {
+                string candidate = Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
+                try { if (File.Exists(candidate)) return candidate; }
+                catch { }
+            }
+            return null;
+        }
+
+        private static void Respond(IWKUrlSchemeTask task, NSUrl url, int status, string mime, byte[] data)
+        {
+            task.DidReceiveResponse(MakeResponse(url, status, mime, data.Length));
+            const int chunk = 64 * 1024;
+            for (int at = 0; at < data.Length; at += chunk)
+            {
+                int len = Math.Min(chunk, data.Length - at);
+                using (NSData part = NSData.FromArray(Slice(data, at, len)))
+                    task.DidReceiveData(part);
+            }
+            task.DidFinish();
+        }
+
+        private static void RespondFile(IWKUrlSchemeTask task, NSUrl url, string mime, string file)
+        {
+            using (FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                task.DidReceiveResponse(MakeResponse(url, 200, mime, fs.Length));
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = fs.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    using (NSData part = NSData.FromArray(Slice(buffer, 0, read)))
+                        task.DidReceiveData(part);
+                }
+            }
+            task.DidFinish();
+        }
+
+        private static NSHttpUrlResponse MakeResponse(NSUrl url, int status, string mime, long length)
+        {
+            NSMutableDictionary headers = new NSMutableDictionary();
+            headers[new NSString("Content-Type")] = new NSString(mime);
+            headers[new NSString("Content-Length")] = new NSString(length.ToString());
+            headers[new NSString("Cache-Control")] = new NSString("no-store");
+            return new NSHttpUrlResponse(url, status, "HTTP/1.1", headers);
+        }
+
+        private static byte[] Slice(byte[] src, int offset, int length)
+        {
+            byte[] dst = new byte[length];
+            Array.Copy(src, offset, dst, 0, length);
+            return dst;
+        }
+
+        internal static string MimeFor(string path)
+        {
+            string ext = Path.GetExtension(path ?? "").ToLowerInvariant();
+            switch (ext)
+            {
+                case ".html": return "text/html; charset=utf-8";
+                case ".css": return "text/css; charset=utf-8";
+                case ".js": return "text/javascript; charset=utf-8";
+                case ".json": return "application/json; charset=utf-8";
+                case ".png": return "image/png";
+                case ".jpg":
+                case ".jpeg": return "image/jpeg";
+                case ".webp": return "image/webp";
+                case ".gif": return "image/gif";
+                case ".svg": return "image/svg+xml";
+                case ".ico": return "image/x-icon";
+                case ".woff2": return "font/woff2";
+                case ".woff": return "font/woff";
+                case ".mp3": return "audio/mpeg";
+                case ".wav": return "audio/wav";
+                default: return "application/octet-stream";
+            }
+        }
+    }
+}

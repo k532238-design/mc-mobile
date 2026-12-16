@@ -1,0 +1,36 @@
+25001a hero valk | Valkyrie/ Brunnhilde |q 1
+25002 upgr valk | Death-Glow |q 1
+25003 ally valk | Annabelle Riggs |q 1
+25004 supp valk | Valhalla |q 1
+25005 upgr valk | Valkyrie's Spear |q 1
+25006 upgr valk | Dragonfang |q 1
+25007 upgr valk | Aragorn |q 1
+25008 upgr valk | Flight of the Valkyrior |q 2
+25009 even valk | Visit Valhalla |q 1
+25010 even valk | Chooser of the Slain |q 2
+25011 even valk | Shieldmaiden |q 2
+25012 even valk | Have at Thee! |q 3
+25013 ally - | Thor |q 1
+25014 ally - | Throg |q 1
+25015 ally - | Angela |q 1
+25016 supp - | Hall of Heroes |q 1
+25017 upgr - | Combat Training |q 2
+25018 even - | Quick Strike |q 3
+25019 even - | Smash the Problem |q 3
+25020 even - | The Best Defense… |q 3
+25021 reso - | Audacity |q 1
+25022 reso - | The Power of Aggression |q 2
+25023 supp - | The Bifrost |q 1
+25024 even - | Godlike Stamina |q 3
+25025 reso - | Energy |q 1
+25026 reso - | Genius |q 1
+25027 reso - | Strength |q 1
+25028 obli valk | Trouble in Otherworld |q 1
+25029 mini valk_nemesis | Enchantress |q 1
+25030 side valk_nemesis | Powerful Enchantments |q 1
+25031 atta valk_nemesis | Beguiled |q 1
+25032 atta valk_nemesis | Seduced |q 2
+25033 even - | Problem Solvers |q 3
+25034 supp - | Leadership Training |q 2
+25035 upgr - | Anticipation |q 3
+25036 even - | Cosmic Alliance |q 3
