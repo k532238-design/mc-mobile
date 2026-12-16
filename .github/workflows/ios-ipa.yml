@@ -37,6 +37,9 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Pin .NET 8 for CI
+        run: echo '{"sdk":{"version":"8.0.100","rollForward":"latestFeature"}}' > global.json
+
       # net8.0-ios 워크로드는 Xcode 16.1 짝이다. macos-15 기본값(16.4)이나
       # macos-latest(Xcode 26)를 쓰면 SDK 8로 고정해도 Xcode 검증에서 또 실패한다.
       - name: Select Xcode 16.1
@@ -68,7 +71,7 @@ jobs:
           ls -lh MarvelChampionsPC.Mobile/web.pak
 
       - name: Restore
-        run: dotnet restore MarvelChampionsPC.Mobile/MarvelChampionsPC.Mobile.csproj
+        run: dotnet restore MarvelChampionsPC.Mobile/MarvelChampionsPC.Mobile.csproj -p:CheckEolWorkloads=false
 
       - name: Build (unsigned)
         run: |
@@ -77,6 +80,7 @@ jobs:
             -f net8.0-ios \
             -p:RuntimeIdentifier=ios-arm64 \
             -p:EnableCodeSigning=false \
+            -p:CheckEolWorkloads=false \
             --no-restore
 
       - name: Package .ipa
