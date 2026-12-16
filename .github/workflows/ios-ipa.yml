@@ -24,7 +24,7 @@ on:
 jobs:
   build-ipa:
     name: build .ipa (ios-arm64, unsigned)
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 90
 
     steps:
