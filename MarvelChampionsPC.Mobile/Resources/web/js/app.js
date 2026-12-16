@@ -912,6 +912,7 @@
     }
     if (el.disabled) return;
     if (el.closest("#mullOpts")) return;      // 멀리건 카드는 그 시트가 직접 처리한다
+    if (el.closest("#prOpts")) return;        // 선택 창 카드(손패 버림 등)는 그 시트가 직접 처리한다
     if (el.closest("#attachPile")) return;
     var fp = el.closest(".fatt-pile");
     if (fp) {
@@ -1513,7 +1514,22 @@
     $("#prMsg").style.display = msg ? "" : "none";
 
     var opts = $("#prOpts");
+    // 손패 버림은 이름 목록이 아니라 손패에 있는 카드 모양 그대로 — 손패와 같은
+    // 잘라내기(crop-hand)·같은 비율(300:324)로 모든 카드를 통일한다.
+    var handCards = !!p.handCards && (p.options || []).length &&
+      (p.options || []).every(function (o) { return o.code; });
+    opts.classList.toggle("handcards", handCards);
+    $("#promptSheet").classList.toggle("handdiscard", handCards);
     opts.innerHTML = (p.options || []).map(function (o) {
+      if (handCards) {
+        return '<button class="mcopt pr-handcard" data-i="' + o.i + '"' +
+          (o.uid ? ' data-uid="' + esc(o.uid) + '"' : "") +
+          (o.enabled ? "" : " disabled") +
+          (p.allowMulti ? ' aria-pressed="false"' : "") +
+          ' aria-label="' + esc(o.label + (o.detail ? " " + o.detail : "")) + '">' +
+          art({ code: o.code, name: o.label }, { cls: "art", name: false, crop: "hand" }) +
+          "</button>";
+      }
       return '<button class="mcopt" data-i="' + o.i + '"' + (o.enabled ? "" : " disabled") +
         (p.allowMulti ? ' aria-pressed="false"' : "") + ">" +
         "<span>" + esc(o.label) + (o.detail ? '<span class="d">' + esc(o.detail) + "</span>" : "") + "</span>" +
@@ -1521,9 +1537,12 @@
         "</button>";
     }).join("");
     var noOpts = !(p.options || []).length;
+    // 손패 버림 — 버튼 하나: 고른 카드가 있으면 [버린다], 없으면 [넘기기]. 취소 버튼은 없다.
+    var handMulti = handCards && p.allowMulti;
     $("#prOk").style.display = (p.allowMulti || noOpts) ? "" : "none";
-    $("#prOk").textContent = "확인";
-    $("#prCancel").style.display = p.cancelable ? "" : "none";
+    $("#prOk").textContent = handMulti ? (p.emptyConfirmLabel || "넘기기") : "확인";
+    $("#prOk").disabled = handMulti && num(p.multiMinPick) > 0;
+    $("#prCancel").style.display = (!handMulti && p.cancelable) ? "" : "none";
     $("#prCancel").textContent = p.cancelLabel || "취소";
     if (p.previewUid) {
       opts.innerHTML = '<img src="' + esc(cardSrc(p.previewUid)) + '" alt="" style="display:block;margin:0 auto calc(var(--u)*6);max-height:calc(var(--u)*170);border-radius:calc(var(--u)*8)" onerror="this.remove()">' + opts.innerHTML;
@@ -1538,6 +1557,11 @@
     if (prompt.allowMulti) {
       var on = b.getAttribute("aria-pressed") === "true";
       b.setAttribute("aria-pressed", on ? "false" : "true");
+      if (prompt.handCards) {
+        var selCount = $$("#prOpts .mcopt[aria-pressed='true']").length;
+        $("#prOk").textContent = selCount > 0 ? (prompt.confirmLabel || "버린다") : (prompt.emptyConfirmLabel || "넘기기");
+        $("#prOk").disabled = selCount < num(prompt.multiMinPick);
+      }
       return;
     }
     var id = prompt.id;
@@ -1547,7 +1571,7 @@
     API.answer(id, i);
   });
   $("#prOk").addEventListener("click", function () {
-    if (!prompt) return;
+    if (!prompt || $("#prOk").disabled) return;
     var sel = [];
     $$("#prOpts .mcopt[aria-pressed='true']").forEach(function (b) { sel.push(parseInt(b.dataset.i, 10)); });
     var id = prompt.id;

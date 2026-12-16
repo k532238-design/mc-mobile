@@ -1,31 +1,13 @@
-적용 기준: 최종 합본(exe-work) 폴더(MarvelChampionsPC.sln 있는 폴더)에 풀어 덮어쓰기
+모바일 손패 버림 버튼 축소 패치 (누적)
+적용: 최종 합본 폴더(MarvelChampionsPC.sln 있는 폴더)에 새 폴더 만들지 말고 덮어쓰기
 
-1. 전투 로그 멀리건 태그 오매칭 수정
-   - MarvelChampionsPC.Engine/LogCardNames.cs
-     '멀리건'은 셋업 용어이면서 데드풀 이벤트(44048) 이름이라, 셋업 로그
-     ("멀리건을 고르세요", "멀리건 없이 시작합니다", "멀리건: ○○을(를) 버립니다",
-     "추가 멀리건을 합니다")에는 태그를 달지 않는다.
-     실제 카드가 나온 문맥(효과 줄 "멀리건: 손패를 버리고 새로 뽑습니다",
-     플레이 불가 줄, 자원으로 버린 줄, '멀리건 카드', 따옴표, 코드 명시)만 44048로 태그.
-     셋업 멀리건으로 멀리건 카드 자체를 버린 줄은 뒤쪽 이름만 태그.
-   - MarvelChampionsPC.Engine.Tests/LogCardNameTests.cs (위 판정 테스트 8건 추가)
+변경 내용
+- 모바일 손패 버림 버튼: 창 너비를 다 차지하던 것을 PC판처럼 오른쪽에 붙은 고정 크기
+  (116x34, 카드 폭 96 기준 PC 버튼 180/카드 150 비율)로 축소. 글자 14→13.
+- 이 패치는 누적본이다. 스파이더우먼 전환+기습 영능, 턴 종료 손패 버림,
+  손패 카드 모양 통일, 문구(손패 버림/버린다/넘기기) 수정까지 전부 포함하므로
+  누적 v2 패치를 적용한 상태라면 이 패치 하나만 덮으면 된다.
+  (중간 패치 3개: spiderwoman / endphase_handcards / handdiscard_wording 은 따로 적용할 필요 없음)
+- 모바일 web.pak은 제외했다. GitHub Actions iOS 빌드가 CI에서 팩을 새로 만든다.
 
-2. PC 옵션 창
-   - MarvelChampionsPC/Ui/Menu.cs: 창모드/전체화면 버튼 위, 닫기 버튼 아래 세로 배치.
-     프레임 VerticalAlignment=Center 유지.
-   - MarvelChampionsPC/Ui/Chrome.cs: 옵션 창이 길게 늘어나던 진짜 원인 수정.
-     board_panel 배경(3594x1974)이 패널 높이를 결정하고 있어, 배경을 Canvas에 넣어
-     측정에서 빼고 실제 패널 크기에만 맞춘다. 내용 높이에 맞게 줄어든다.
-
-3. 단일 EXE 세이브 위치
-   - MarvelChampionsPC.Engine/Progress.cs, Deck.cs
-     progress.json과 decks 폴더를 Environment.ProcessPath 기준(EXE 옆 폴더)으로 읽고 쓴다.
-     단일 EXE를 어디에 두든 같은 폴더의 세이브를 쓴다.
-     옛 추출 폴더에 남은 progress.json이 있으면 한 번 읽어 와 EXE 옆으로 이어받는다.
-
-4. publish_pc.ps1 한글 깨짐
-   - UTF-8 BOM 추가(윈도우 PowerShell 5.1에서 한글 정상 표시), 세이브 위치 안내 문구 갱신.
-
-검증: WPF 컴파일 오류 0(기존 엔진 경고 4개), 엔진 테스트 7037 통과/1 실패
-(실패 1건은 이번 변경과 무관한 기존 규칙 감사 2건: 50104b lose 플래그, 01136 hazard).
-윈도우 화면·실행 확인은 미실행.
+변경 파일 13개 + 이 파일

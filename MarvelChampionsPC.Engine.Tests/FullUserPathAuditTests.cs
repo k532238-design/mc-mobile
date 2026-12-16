@@ -103,6 +103,7 @@ namespace MarvelChampionsPC.EngineTests
             private int Choose(ChoicePrompt p)
             {
                 if (p == null) return -1;
+                if (p.Title == "손패 버림") return -1;   // 선택 버림은 감사 경로에서 건너뜀
                 Lane.Prompts++;
                 _choices++;
 

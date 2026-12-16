@@ -162,8 +162,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             W64ClearPhaseEffects();   // v3.13 주빌리 표적 해제
-            // v3.15.15 — RRG End of Player Phase 1단계: 손패가 손 크기보다 많으면 초과분을 버린다.
-            //   (전에는 버림 단계가 없어 손패가 손 크기보다 많은 채로 빌런 페이즈에 들어갔다.)
+            // RRG End of Player Phase 1단계: 각 플레이어가 원하는 만큼 버리고, 초과분은 반드시 버린다.
             //   RRG 순서(버림 → 드로우)에 맞춰 DrawToMaxHand 전에, 선 플레이어부터 플레이어 순서대로 처리한다.
             foreach (PlayerState p in LivingPlayersFromFirst())
             {
@@ -236,41 +235,67 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// v3.15.15 — RRG End of Player Phase 1단계 / Hand Size: 플레이어 페이즈 종료 시 손패가
-        /// 손 크기(MaxHandSize — 형태별, 계엄령·바이퍼 등 수정 포함)를 초과하면 초과분을 버린다.
-        /// 플레이어가 직접 고른다(자동 버림 없음). 취소할 수 없는 창을 초과분이 없어질 때까지 반복한다.
+        /// RRG End of Player Phase 1단계 — 플레이어 순서대로 각 플레이어는 손패에서
+        /// 원하는 만큼 버릴 수 있고(may discard any number), 손 크기(MaxHandSize)를
+        /// 초과하면 초과분은 반드시 버린다. 버린 뒤 2단계에서 손 크기까지 뽑는다.
+        /// 2026-12-16 — 전에는 초과분 강제 버림만 있어 원하는 카드를 갈아낼 수 없었다.
+        /// 한 창에서 버릴 카드를 토글해 고르고 [버린다]로 확정한다. 아무것도 고르지 않으면
+        /// 버튼이 [넘기기]가 된다. 초과 상태에서는 초과분만큼 골라야 확정할 수 있다.
         /// (손패 수 세기는 DrawToMaxHand와 같은 기준 — 노바 28007 월드마인드와의 연결은 제외.)
         /// </summary>
         public void DiscardDownToHandSize()
         {
-            if (GameEnded) return;
+            if (GameEnded || Hand.Count == 0) return;
             int guard = 0;
-            while (!GameEnded && guard++ < 50)
+            while (!GameEnded && Hand.Count > 0 && guard++ < 50)
             {
                 int counted = Hand.Count;
                 counted -= Hand.Count(c => c.Def.Code == "28007");   // 웨이브5 재검사 — 소지자와 무관하게 손패 크기에 안 들어간다
                 int max = MaxHandSize;
                 int excess = counted - max;
-                if (excess <= 0) return;
+                bool must = excess > 0;
                 var p = new ChoicePrompt
                 {
-                    Title = "손패 초과 버림",
-                    Message = $"손패가 손 크기({max}장)를 {excess}장 초과했습니다. 버릴 카드를 고르세요. (남은 초과 {excess}장)",
-                    Mode = ChoiceMode.TargetCharacter,
-                    Cancelable = false,
+                    Title = must ? "손패 초과 버림" : "손패 버림",
+                    // 선택 버림은 안내문 없이 제목·카드·버튼만. 초과일 때만 몇 장을
+                    // 버려야 하는지 알려 준다(안 그러면 확정 버튼이 왜 안 눌리는지 모른다).
+                    Message = must
+                        ? $"손패가 손 크기({max}장)를 {excess}장 초과했습니다. 버릴 카드를 고르세요. (남은 초과 {excess}장)"
+                        : "",
+                    Cancelable = !must,
+                    CancelLabel = "넘기기",
+                    AllowMulti = true,          // 토글해 고르고 한 번에 버린다
+                    ConfirmLabel = "버린다",    // 고른 카드가 있을 때
+                    EmptyConfirmLabel = "넘기기", // 아무것도 고르지 않았을 때
+                    MultiMinPick = must ? excess : 0,
+                    HandCards = true,   // 손패 카드 모양 그대로(동료·기타 카드 크기 통일)
                     PlayerIndex = ActiveIndex
                 };
                 foreach (Card c in Hand.ToList())
                     p.Add(c.Name, c, c.Def.TypeName);
                 int i = Choose(p);
-                if (i < 0 || i >= p.Options.Count || !(p.Options[i].Tag is Card drop) || !Hand.Contains(drop))
+                // 다중 선택이 기본, 단일 선택만 돌아오는 UI(테스트 스텁 등)는 그 한 장으로 본다.
+                var picks = new List<int>();
+                if (p.HasMultiPick) picks.AddRange(p.MultiPicked);
+                else if (i >= 0) picks.Add(i);
+                var drops = new List<Card>();
+                foreach (int k in picks)
                 {
-                    // 취소 불가 창이라 정상 경로에서는 올 수 없다. 무효 선택이 돌아오면
-                    // 무한 루프를 막기 위해 버림을 중단하고(손패 초과 상태 유지) 로그만 남긴다.
+                    if (k < 0 || k >= p.Options.Count) continue;
+                    if (p.Options[k].Tag is Card drop && Hand.Contains(drop) && !drops.Contains(drop))
+                        drops.Add(drop);
+                }
+                if (drops.Count == 0)
+                {
+                    if (!must) return;   // 넘기기 — 안 버리기로 함
+                    // 초과분만큼 골라야 확정되는 창이라 정상 경로에서는 올 수 없다.
+                    // 무효 선택이 돌아오면 무한 루프를 막기 위해 중단하고 로그만 남긴다.
                     Say("손패 초과 버림: 버릴 카드를 고르지 않아 중단합니다.");
                     return;
                 }
-                DiscardFromHand(drop, "손패 초과");
+                foreach (Card drop in drops)
+                    DiscardFromHand(drop, must ? "손패 초과" : "손패 버림");
+                if (!must) return;   // 선택 버림은 한 창에서 끝난다(다시 묻지 않는다)
             }
             if (Hand.Count > MaxHandSize) Say("손패 초과 버림: 반복 상한에 걸려 일부가 남았습니다.");
         }

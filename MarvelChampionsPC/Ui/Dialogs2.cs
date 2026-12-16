@@ -775,7 +775,8 @@ namespace MarvelChampionsPC.Ui
             col.Children.Add(title);
 
             // 강제 반응 창은 효과 내용을 함께 보여 준다.
-            if (IsForcedReactionPrompt(prompt))
+            // 손패 버림 창은 안내문 없이 제목·카드·버튼만(초과 버림만 메시지 있음).
+            if ((IsForcedReactionPrompt(prompt) || prompt.HandCards) && !string.IsNullOrEmpty(prompt.Message))
             {
                 var effect = Theme.Txt(prompt.Message, 15, Theme.Text);
                 effect.HorizontalAlignment = HorizontalAlignment.Center;
@@ -807,6 +808,35 @@ namespace MarvelChampionsPC.Ui
                 col.Children.Add(prog);
             }
 
+            // 다중 선택(손패 버림) — 카드를 토글해 고르고 아래 버튼 한 번으로 확정한다.
+            // 고른 카드가 있으면 [버린다], 없으면 [넘기기]. 초과 버림은 최소 장수를 채워야 눌린다.
+            var picked = new List<int>();
+            var cells = new Dictionary<int, Border>();
+            var checks = new Dictionary<int, Border>();
+            Border confirmBtn = null;
+            Action refreshPicked = () =>
+            {
+                foreach (KeyValuePair<int, Border> kv in cells)
+                {
+                    bool on = picked.Contains(kv.Key);
+                    kv.Value.BorderBrush = on ? Theme.Gold : Brushes.Transparent;
+                    kv.Value.Background = on ? Theme.Alpha(Theme.Gold, 0.14) : Brushes.Transparent;
+                    Border check;
+                    if (checks.TryGetValue(kv.Key, out check)) check.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                }
+                if (confirmBtn != null)
+                {
+                    var label = confirmBtn.Child as TextBlock;
+                    if (label != null)
+                        label.Text = picked.Count > 0
+                            ? (string.IsNullOrEmpty(prompt.ConfirmLabel) ? "확인" : prompt.ConfirmLabel)
+                            : (string.IsNullOrEmpty(prompt.EmptyConfirmLabel)
+                                ? (string.IsNullOrEmpty(prompt.ConfirmLabel) ? "확인" : prompt.ConfirmLabel)
+                                : prompt.EmptyConfirmLabel);
+                    Theme.Enable(confirmBtn, picked.Count >= prompt.MultiMinPick);
+                }
+            };
+
             var wrap = new WrapPanel { Margin = new Thickness(0, 16, 0, 0), MaxWidth = 1440, HorizontalAlignment = HorizontalAlignment.Center };
             for (int i = 0; i < prompt.Options.Count; i++)
             {
@@ -816,7 +846,12 @@ namespace MarvelChampionsPC.Ui
                     : (!string.IsNullOrEmpty(opt.CardCode) && CardDatabase.All.ContainsKey(opt.CardCode) ? CardDatabase.Get(opt.CardCode) : null);
                 if (def == null) continue;
                 int idx = i;
-                var cv = new CardView(new Card(def), 168, false, true, def.Hp > 0 || def.Kind == CardType.Minion ? CardCrop.Hand : CardCrop.Tight)
+                // 손패 버림은 손패에 있는 카드 모양 그대로 — 손패와 같은 폭(150)·같은 잘라내기(Hand)로
+                // 통일한다. 예전에는 동료(체력 있음)만 Hand 라 길고, 나머지 카드는 Tight 라 짧아
+                // 같은 창 안에서 카드 크기가 서로 달랐다.
+                var cv = new CardView(new Card(def), prompt.HandCards ? 150 : 168, false, true,
+                    prompt.HandCards ? CardCrop.Hand
+                    : def.Hp > 0 || def.Kind == CardType.Minion ? CardCrop.Hand : CardCrop.Tight)
                 {
                     Margin = new Thickness(5),
                     OverlayZoom = true,
@@ -832,12 +867,60 @@ namespace MarvelChampionsPC.Ui
                 cv.Clicked += v =>
                 {
                     if (!opt.Enabled) return;
+                    if (prompt.AllowMulti)
+                    {
+                        Audio.Play(SoundKind.Click);
+                        if (picked.Contains(idx)) picked.Remove(idx);
+                        else picked.Add(idx);
+                        refreshPicked();
+                        return;
+                    }
                     result = idx;
                     _choiceResult = idx;
                     CloseModal((Grid)dim.Parent);
                     Release();
                 };
-                wrap.Children.Add(cv);
+                if (prompt.AllowMulti)
+                {
+                    var check = new Border
+                    {
+                        Width = 26,
+                        Height = 26,
+                        CornerRadius = new CornerRadius(13),
+                        Background = Theme.Alpha(Theme.Gold, 0.95),
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        Margin = new Thickness(0, 6, 6, 0),
+                        Visibility = Visibility.Collapsed,
+                        IsHitTestVisible = false,
+                        Child = Theme.Txt("✓", 15, Theme.Ink, true)
+                    };
+                    var checkLabel = check.Child as TextBlock;
+                    if (checkLabel != null)
+                    {
+                        checkLabel.HorizontalAlignment = HorizontalAlignment.Center;
+                        checkLabel.TextAlignment = TextAlignment.Center;
+                    }
+                    var body = new Grid();
+                    body.Children.Add(cv);
+                    body.Children.Add(check);
+                    var cell = new Border
+                    {
+                        BorderBrush = Brushes.Transparent,
+                        BorderThickness = new Thickness(3),
+                        CornerRadius = new CornerRadius(12),
+                        Padding = new Thickness(3),
+                        Margin = new Thickness(2),
+                        Child = body
+                    };
+                    cells[idx] = cell;
+                    checks[idx] = check;
+                    wrap.Children.Add(cell);
+                }
+                else
+                {
+                    wrap.Children.Add(cv);
+                }
             }
             col.Children.Add(new ScrollViewer
             {
@@ -847,7 +930,26 @@ namespace MarvelChampionsPC.Ui
                 Content = wrap
             });
 
-            if (ChoiceUi.ShowCancel(prompt))
+            if (prompt.AllowMulti)
+            {
+                confirmBtn = Theme.BigButton(
+                    string.IsNullOrEmpty(prompt.EmptyConfirmLabel) ? "넘기기" : prompt.EmptyConfirmLabel, () =>
+                {
+                    if (picked.Count < prompt.MultiMinPick) return;
+                    prompt.MultiPicked.Clear();
+                    foreach (int idx in picked) prompt.MultiPicked.Add(idx);
+                    result = picked.Count > 0 ? picked[0] : -1;
+                    _choiceResult = result;
+                    CloseModal((Grid)dim.Parent);
+                    Release();
+                }, Theme.Gold, 17);
+                confirmBtn.HorizontalAlignment = HorizontalAlignment.Right;
+                confirmBtn.Margin = new Thickness(0, 14, 0, 0);
+                confirmBtn.MinWidth = 180;
+                col.Children.Add(confirmBtn);
+                refreshPicked();
+            }
+            else if (ChoiceUi.ShowCancel(prompt))
             {
                 Border cancel = Theme.BigButton(string.IsNullOrEmpty(prompt.CancelLabel) ? "취소" : prompt.CancelLabel, () =>
                 {

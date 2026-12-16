@@ -1538,6 +1538,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["cancelable"] = p.Cancelable;
             o["cancelLabel"] = p.CancelLabel ?? "취소";
             o["allowMulti"] = p.AllowMulti;
+            o["handCards"] = p.HandCards;
+            o["confirmLabel"] = p.ConfirmLabel ?? "";
+            o["emptyConfirmLabel"] = p.EmptyConfirmLabel ?? "";
+            o["multiMinPick"] = p.MultiMinPick;
             o["amount"] = p.Amount;
             o["defense"] = p.Defense;
             o["baseAmount"] = p.BaseAmount;

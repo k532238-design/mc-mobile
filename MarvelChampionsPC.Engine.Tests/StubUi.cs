@@ -16,6 +16,8 @@ namespace MarvelChampionsPC.EngineTests
         public readonly List<string> PhaseChanges = new List<string>();
         public readonly List<SoundKind> Sounds = new List<SoundKind>();
         public Func<ChoicePrompt, int> Chooser = p => 0;
+        /// <summary>턴 종료 선택 손패 버림 전용 응답. null이면 버리지 않는다(기존 테스트의 Chooser=0이 손패를 비우지 않게).</summary>
+        public Func<ChoicePrompt, int> OptionalDiscardChooser;
         /// <summary>
         /// v1.9.9 — 난입! 창에서 여러 장을 고르는 테스트용 훅.
         /// null 이면 예전처럼 Chooser 의 단일 선택만 쓴다. 빈 목록을 돌려주면 '안 쓰고 넘어가기'.
@@ -29,7 +31,9 @@ namespace MarvelChampionsPC.EngineTests
         {
             Prompts.Add(p);
             Events.Add("choice:" + p.Title);
-            int i = Chooser(p);
+            int i = p.Title == "손패 버림"
+                ? (OptionalDiscardChooser != null ? OptionalDiscardChooser(p) : -1)
+                : Chooser(p);
             // v1.9.9 — 난입 창의 다중 선택을 흉내 낸다(엔진은 MultiPicked 가 채워지면 그쪽을 쓴다).
             if (p.AllowMulti && MultiChooser != null)
             {

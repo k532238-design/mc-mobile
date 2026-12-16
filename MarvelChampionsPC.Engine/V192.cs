@@ -343,10 +343,25 @@ namespace MarvelChampionsPC.Engine
                 ResolveOffersViaQueue(offers, "형태를 바꾼 뒤", TriggerKind.Response, "형태 전환");
         }
 
+        /// <summary>
+        /// 2026-12-16 제보 — 형태 전환 뒤 기습(13014, 공격 성향)을 내도 스파이더우먼
+        /// 초인적 민첩이 안 떴다. 이 결제 경로만 '카드 플레이' 공용 훅을 안 타고 있었다.
+        /// PayThenDiscard(Reactions.cs)와 같은 훅을 태운다. 효과가 취소됐으면 false.
+        /// </summary>
+        private bool V192AfterPaidCardPlayed(Card ev, PaymentResult pay)
+        {
+            if (pay != null) W6OnEventPayment(ev, pay);
+            Wave3OnCardPlayed(ev);
+            SmAfterCardPlayed(ev);
+            Wave2OnAspectCardPlayed(ev);   // 스파이더우먼 초인적 민첩
+            return !Wave1BEventPlayedSideEffects(ev);
+        }
+
         /// <summary>비용을 지불하고 그 카드를 버린다(반응 카드 공용). 취소하면 false.</summary>
         private bool V192PayAndPlay(Card ev)
         {
             int cost = ComputeCost(ev.Def);
+            PaymentResult paid = null;
             if (cost > 0)
             {
                 var req = new PaymentRequest
@@ -362,9 +377,10 @@ namespace MarvelChampionsPC.Engine
                 PaymentResult pay = Ui.Pay(req);
                 if (pay == null || pay.Cancelled) return false;
                 ApplyPayment(pay, cost);
+                paid = pay;
             }
             DiscardFromHand(ev);
-            return true;
+            return V192AfterPaidCardPlayed(ev, paid);
         }
 
         /// <summary>반응 카드를 지불하고 버린 뒤 결제 결과를 돌려준다(취소하면 null).</summary>
@@ -389,7 +405,7 @@ namespace MarvelChampionsPC.Engine
                 ApplyPayment(pay, cost);
             }
             DiscardFromHand(ev);
-            return pay;
+            return V192AfterPaidCardPlayed(ev, pay) ? pay : null;
         }
 
         // ══════════════════════════════════════════════ 기본 능력 뒤 반응

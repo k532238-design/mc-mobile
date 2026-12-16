@@ -474,6 +474,7 @@ namespace MarvelChampionsPC.EngineTests
             for (int i = 0; i < p.Options.Count; i++)
                 if (p.Options[i].Enabled) enabled.Add(i);
             if (enabled.Count == 0) return p.Options.Count > 0 ? 0 : -1;
+            if (p.Title == "손패 버림") return -1;   // 선택 버림은 봇이 하지 않는다(손패 유지)
 
             if (p.Title == "방어 선택" || p.Mode == ChoiceMode.Defense)
             {

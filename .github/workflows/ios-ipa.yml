@@ -1,7 +1,8 @@
 # 마블 챔피언스 iOS 앱 — 미서명 .ipa 빌드 (GitHub Actions, 무료)
 #
 # 아이폰은 맥(Xcode)에서만 빌드할 수 있어서, 윈도우 PC에서는 이 워크플로로 .ipa 를 받는다.
-#  · macOS 러너(macos-14)에 .NET 8 + ios 워크로드를 설치하고
+#  · macOS 러너(macos-15, Xcode 16.1 선택)에 .NET 8 + ios 워크로드를 설치하고
+#    (macos-14는 2026-11-02 종료, macos-latest는 Xcode 26이라 net8.0-ios와 안 맞음)
 #  · 화면 자산(HTML/JS/CSS)은 javascript-obfuscator 로 난독화해 web.pak 으로 암호화해 넣고
 #    (평문 Resources/web 은 Release 번들에 들어가지 않는다)
 #  · MarvelChampionsPC.Mobile(아이폰 앱)을 ios-arm64 로 빌드한 뒤
@@ -24,7 +25,7 @@ on:
 jobs:
   build-ipa:
     name: build .ipa (ios-arm64, unsigned)
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 90
 
     steps:
@@ -36,10 +37,16 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Show Xcode version
+      # net8.0-ios 워크로드는 Xcode 16.1 짝이다. macos-15 기본값(16.4)이나
+      # macos-latest(Xcode 26)를 쓰면 SDK 8로 고정해도 Xcode 검증에서 또 실패한다.
+      - name: Select Xcode 16.1
         run: |
+          set -e
+          ls -d /Applications/Xcode_16*.app
+          sudo xcode-select -s /Applications/Xcode_16.1.app
           xcodebuild -version
           sw_vers
+          dotnet --version
 
       - name: Install iOS workload
         run: dotnet workload install ios --skip-sign-check

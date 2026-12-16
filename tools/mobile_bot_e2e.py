@@ -593,6 +593,20 @@ class Game:
 
         # 선택 창
         if self.sheet_on("#promptSheet"):
+            pr_title = (self.page.text_content("#prTitle") or "").strip()
+            if pr_title == "손패 버림":
+                return self.click("#prOk")   # 아무것도 고르지 않은 [넘기기] — 선택 버림은 봇이 하지 않는다
+            if pr_title == "손패 초과 버림":
+                # 초과분만큼 골라야 [버린다]가 눌린다
+                for o in self.page.query_selector_all("#prOpts .mcopt:not([disabled])"):
+                    if self.page.evaluate("() => !document.querySelector('#prOk').disabled"):
+                        break
+                    try:
+                        o.click(timeout=1000)
+                    except Exception:
+                        pass
+                    self.pump(60)
+                return self.click("#prOk")
             opts = self.page.query_selector_all("#prOpts .mcopt:not([disabled])")
             multi = self.visible("#prOk")
             if opts:

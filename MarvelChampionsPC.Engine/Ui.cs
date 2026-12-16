@@ -78,6 +78,13 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public bool ForceCardChoice { get; set; }
 
+        /// <summary>
+        /// 선택지가 손패 카드다(턴 종료 손패 버림 등) — UI 는 손패에 있는 카드 모양 그대로
+        /// 보여 준다. 동료(체력 있음)만 길고 나머지 카드는 짧게 잘리던 카드 선택 창 양식과 달리,
+        /// 모든 카드를 손패와 같은 크기·같은 잘라내기로 통일한다.
+        /// </summary>
+        public bool HandCards { get; set; }
+
         /// <summary>취소 버튼 문구(예: 난입 안 함).</summary>
         public string CancelLabel { get; set; } = "취소";
 
@@ -154,6 +161,15 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>여러 장을 고른 상태인가(비어 있으면 예전처럼 단일 선택 결과를 쓴다).</summary>
         public bool HasMultiPick => MultiPicked != null && MultiPicked.Count > 0;
+
+        /// <summary>다중 선택 확정 버튼 문구(예: 손패 버림의 '버린다'). 비면 UI 기본값.</summary>
+        public string ConfirmLabel { get; set; } = "";
+
+        /// <summary>아무것도 고르지 않았을 때 확정 버튼 문구(예: '넘기기'). 비면 ConfirmLabel 을 그대로 쓴다.</summary>
+        public string EmptyConfirmLabel { get; set; } = "";
+
+        /// <summary>다중 선택에서 확정하려면 최소 몇 장을 골라야 하는가(손패 초과 버림의 초과분). 0이면 제한 없음.</summary>
+        public int MultiMinPick { get; set; }
 
         public ChoicePrompt Add(string label, object tag = null, string detail = null, bool enabled = true, int playerIndex = -1)
         {

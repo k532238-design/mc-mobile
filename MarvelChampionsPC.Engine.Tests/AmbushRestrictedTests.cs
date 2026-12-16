@@ -144,5 +144,86 @@ namespace MarvelChampionsPC.EngineTests
                 "되치기: 반응 창에서 고르면 실제로 피해가 들어간다",
                 "damage=" + g3.Villain.Damage);
         }
+        /// <summary>
+        /// 2026-12-16 제보 — 스파이더우먼 영웅 전환 뒤 기습(13014) 초인적 민첩 미발동,
+        /// 플레이어 페이즈 종료 시 원하는 만큼 손패 버리기(RRG End of Player Phase 1단계).
+        /// </summary>
+        private static void SpiderWomanSurpriseAndEndPhaseDiscard(StubUi ui)
+        {
+            Section("스파이더우먼 전환+기습 초인적 민첩 · 턴 종료 선택 손패 버림");
+
+            Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-woman");
+            g.Form = Form.AlterEgo;
+            g.Hand.Clear();
+            Card surprise = g.NewCard("13014");      // 기습 — 공격 성향, 형태를 바꾼 뒤 히어로 반응
+            surprise.Zone = Zone.Hand; g.Hand.Add(surprise);
+            Card strength = g.NewCard("01090");      // 힘 — 육체 자원
+            strength.Zone = Zone.Hand; g.Hand.Add(strength);
+            g.Minions.Clear();
+            int villainDamage0 = g.Villain.Damage;
+            ui.Chooser = p => 0;
+            g.FlipForm();
+            Check(g.Form == Form.Hero, "스파이더우먼 영웅 형태로 전환");
+            Check(!g.Hand.Contains(surprise) && g.Discard.Contains(surprise),
+                "기습(13014)이 실제로 플레이된다");
+            Check(g.Villain.Damage == villainDamage0 + 4,
+                "기습 피해 4(육체 자원 지불)", "damage=" + g.Villain.Damage);
+            Check(g.Identity.TempAtk == 1 && g.Identity.TempThw == 1 && g.Identity.TempDef == 1,
+                "초인적 민첩: 전환 뒤 낸 공격 성향 카드로 +1/+1/+1",
+                $"atk={g.Identity.TempAtk} thw={g.Identity.TempThw} def={g.Identity.TempDef} log=" + string.Join(" / ", g.Log.TakeLast(12)));
+
+            // 선택 버림 — 손 크기 이하에서도 원하는 만큼 버리고 그만둘 수 있다.
+            Game g2 = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-man");
+            g2.Form = Form.Hero;
+            g2.Hand.Clear();
+            Card drop = g2.NewCard("01088"); drop.Zone = Zone.Hand; g2.Hand.Add(drop);
+            Card keep = g2.NewCard("01089"); keep.Zone = Zone.Hand; g2.Hand.Add(keep);
+            int optionalPrompts = 0;
+            ui.Prompts.Clear();
+            ui.OptionalDiscardChooser = p =>
+            {
+                optionalPrompts++;
+                return 0;   // 한 창에서 1장 골라 버린다(다시 묻지 않는다)
+            };
+            g2.DiscardDownToHandSize();
+            Check(g2.Discard.Contains(drop) && g2.Hand.Contains(keep) && optionalPrompts == 1,
+                "턴 종료: 원하는 1장만 버리고 끝난다",
+                $"hand={g2.Hand.Count} prompts={optionalPrompts}");
+            Check(ui.Prompts.Any(p => p.Title == "손패 버림" && p.Message == "" && p.AllowMulti
+                    && p.ConfirmLabel == "버린다" && p.EmptyConfirmLabel == "넘기기" && p.MultiMinPick == 0),
+                "손패 버림 창: 안내문 없이 제목만, 고르면 버린다·안 고르면 넘기기");
+            Check(ui.Prompts.Any(p => p.Title == "손패 버림" && p.HandCards),
+                "손패 버림 창은 손패 카드 모양(HandCards)으로 표시한다");
+
+            // 초과분은 반드시 버리고, 손 크기에 닿으면 선택 버림으로 넘어간다.
+            Game g3 = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-man");
+            g3.Form = Form.Hero;
+            g3.Hand.Clear();
+            for (int i = 0; i < g3.MaxHandSize + 2; i++) { Card c = g3.NewCard("01088"); c.Zone = Zone.Hand; g3.Hand.Add(c); }
+            ui.Prompts.Clear();
+            ui.OptionalDiscardChooser = null; ui.Chooser = p => 0;
+            g3.DiscardDownToHandSize();
+            Check(g3.Hand.Count == g3.MaxHandSize,
+                "턴 종료: 초과분 2장은 반드시 버려 손 크기가 된다", "hand=" + g3.Hand.Count);
+            Check(ui.Prompts.Count(p => p.Title == "손패 초과 버림" && !p.Cancelable) == 2,
+                "초과 버림 창은 취소할 수 없다");
+            Check(ui.Prompts.Any(p => p.Title == "손패 초과 버림" && p.AllowMulti && p.MultiMinPick == 2
+                    && p.ConfirmLabel == "버린다"),
+                "초과 버림 창은 초과분만큼 골라야 확정된다");
+
+            // 페이즈 종료 통합 — 버린 만큼 다시 뽑아 손 크기를 채운다.
+            Game g4 = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-man");
+            g4.Form = Form.Hero;
+            g4.Hand.Clear();
+            Card cycle = g4.NewCard("01088"); cycle.Zone = Zone.Hand; g4.Hand.Add(cycle);
+            while (g4.Hand.Count < g4.MaxHandSize) { Card c = g4.NewCard("01089"); c.Zone = Zone.Hand; g4.Hand.Add(c); }
+            ui.OptionalDiscardChooser = p => 0;
+            g4.EndOfPlayerPhase();
+            Check(g4.Discard.Contains(cycle) && g4.Hand.Count == g4.MaxHandSize,
+                "페이즈 종료: 선택 버림 뒤 손 크기까지 다시 뽑는다",
+                $"hand={g4.Hand.Count} max={g4.MaxHandSize}");
+            ui.OptionalDiscardChooser = null;
+        }
+
     }
 }

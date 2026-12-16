@@ -4275,6 +4275,7 @@ namespace MarvelChampionsPC.EngineTests
             LogCardName(ui);               // 로그 카드명 태그 — 동명 카드(히어로/동료/하수인) 구분
             AmbushRestricted(ui);
             HeroResponseAudit(ui);          // 기습(44051) 장착·난입 · 제한 카드 세 번째 선택 버리기
+            SpiderWomanSurpriseAndEndPhaseDiscard(ui);   // 스파이더우먼 전환+기습 · 턴 종료 선택 손패 버림
             FirstPlayerAction(ui);         // 첫 번째 플레이어 행동 — 압제의 함대 카드 자체 클릭(솔로)
             BoostDiscardRouting(ui);       // 부스트 카드 조우 버린 더미행 정리 — 우회 경로 증발 방지
             ComplexUntestedWave13(ui); // 복잡 카드 구간 1 — 웨이브 1~3 테스트 없던 30장(코드 01~20)
