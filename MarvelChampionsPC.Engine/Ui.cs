@@ -297,7 +297,11 @@ namespace MarvelChampionsPC.Engine
         /// <summary>강인함이 피해를 막은 순간 — 방패 깨짐 연출 + "0". text 는 막은 피해량.</summary>
         ToughBreak,
         /// <summary>격파된 순간 — 카드가 부서지며 사라지는 연출(버리기 페이드와 구분). text 는 카드 코드.</summary>
-        Defeat
+        Defeat,
+        /// <summary>플레이어 덱 재셔플 연출.</summary>
+        PlayerShuffle,
+        /// <summary>조우 덱 재셔플 연출.</summary>
+        EncounterShuffle
     }
 
     /// <summary>엔진이 UI에 요구하는 것들.</summary>
@@ -399,6 +403,8 @@ namespace MarvelChampionsPC.Engine
         /// <summary>덱에 카드를 담을 때(v1.8.2).</summary>
         DeckAdd,
         /// <summary>덱에서 카드를 뺄 때(v1.8.2).</summary>
-        DeckRemove
+        DeckRemove,
+        /// <summary>덱을 다시 섞을 때.</summary>
+        Shuffle
     }
 }

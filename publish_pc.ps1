@@ -60,13 +60,15 @@ if (-not $NoObfuscate) {
     if ($LASTEXITCODE -ne 0) { throw "dotnet tool restore 실패 (exit $LASTEXITCODE)" }
 }
 
+# --- clean (이전 패치 캐시 방지) ---
+dotnet clean MarvelChampionsPC\MarvelChampionsPC.csproj -c Release -r win-x64
+
 # --- publish ---
 $publishArgs = @(
     "publish", "MarvelChampionsPC\MarvelChampionsPC.csproj",
     "-c", "Release",
     "-r", "win-x64",
     "--self-contained", "true",
-    "--no-incremental",
     "-p:PublishSingleFile=true",
     "-p:IncludeNativeLibrariesForSelfExtract=true",
     "-p:IncludeAllContentForSelfExtract=true",

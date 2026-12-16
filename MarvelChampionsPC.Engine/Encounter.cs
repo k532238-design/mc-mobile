@@ -286,8 +286,14 @@ namespace MarvelChampionsPC.Engine
             foreach (Card c in EncounterDiscard) { EncounterDeck.Add(c); c.Zone = Zone.EncounterDeck; }
             EncounterDiscard.Clear();
             Shuffle(EncounterDeck);
+            Ui.Animate(AnimKind.EncounterShuffle, null, "");
+            Ui.Sound(SoundKind.Shuffle);
+            Ui.Pause(550);
             MainAccel += 1;
             Say($"조우 덱을 다시 섞습니다. — 메인 음모에 가속 토큰 1개 (가속 {MainAccel})");
+            Ui.Animate(AnimKind.Banner, null, "가속!");
+            Ui.Sound(SoundKind.Bad);
+            Ui.Pause(600);
             V311OnAccelerationPlacedOnMain("조우 덱 재섞기");
             if (IsMojoMania) W66OnEncounterDeckReset();
         }

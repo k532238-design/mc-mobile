@@ -71,6 +71,7 @@ namespace MarvelChampionsPC.Ui
                 case SoundKind.Impact: return "phase_slam.wav";
                 case SoundKind.DeckAdd: return "deck_add.wav";
                 case SoundKind.DeckRemove: return "deck_remove.wav";
+                case SoundKind.Shuffle: return "shuffle.wav";
                 default: return "click.wav";
             }
         }

@@ -1120,9 +1120,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card c in Discard) { ResetCard(c); Deck.Add(c); c.Zone = Zone.Deck; }
                 Discard.Clear();
                 Shuffle(Deck);
-                Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
-                Wave3GiveFacedownEncounter(Active, "덱 재순환");
-                MtsAfterDeckReset(Active);
+                NotifyPlayerDeckReshuffled();
                 if (Deck.Count > 0) { origin = Deck[0]; Deck.RemoveAt(0); }
             }
             if (origin == null) { Say("드론으로 놓을 카드가 없습니다."); return null; }
@@ -1837,6 +1835,19 @@ namespace MarvelChampionsPC.Engine
         /// 웨이브2 결정 29·31 — 플레이어 덱이 비었으면 버린 더미를 섞어 새 덱을 만들고
         /// 뒷면 조우 카드 1장을 받는다(RRG PLAYER DECK). 덱이 모자란 효과 전반에 쓴다.
         /// </summary>
+        private void NotifyPlayerDeckReshuffled()
+        {
+            Ui.Animate(AnimKind.PlayerShuffle, null, "");
+            Ui.Sound(SoundKind.Shuffle);
+            Ui.Pause(550);
+            Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
+            Wave3GiveFacedownEncounter(Active, "덱 재순환");
+            MtsAfterDeckReset(Active);
+            Ui.Animate(AnimKind.Banner, null, "조우 뒷면 추가!");
+            Ui.Sound(SoundKind.Bad);
+            Ui.Pause(600);
+        }
+
         public bool RefillPlayerDeckIfEmpty()
         {
             if (Deck.Count > 0) return true;
@@ -1844,9 +1855,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card c in Discard) { ResetCard(c); Deck.Add(c); c.Zone = Zone.Deck; }
             Discard.Clear();
             Shuffle(Deck);
-            Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
-            Wave3GiveFacedownEncounter(Active, "덱 재순환");
-            MtsAfterDeckReset(Active);
+            NotifyPlayerDeckReshuffled();
             return Deck.Count > 0;
         }
 
@@ -1896,11 +1905,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card c in Discard) { ResetCard(c); Deck.Add(c); c.Zone = Zone.Deck; }
                 Discard.Clear();
                 Shuffle(Deck);
-                // v3.13.3 — 원작 RRG: 플레이어 덱이 비면 즉시 버린 더미를 섞어 새 덱을 만들고
-                //  그 플레이어 앞에 뒷면 조우 카드 1장을 놓는다(공개 아님).
-                Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
-                Wave3GiveFacedownEncounter(Active, "덱 재순환");
-                MtsAfterDeckReset(Active);
+                NotifyPlayerDeckReshuffled();
             }
             Card card = Deck[0];
             Deck.RemoveAt(0);
@@ -3856,9 +3861,6 @@ namespace MarvelChampionsPC.Engine
             // v3.16 — 플레이어 부가 음모는 조우 흐름(장작 반환·조우 버린 더미)을 타지 않는다.
             if (scheme.Def != null && scheme.Def.Kind == CardType.PlayerSideScheme)
             {
-                // 2026-12-16 — 기습(44051)은 플레이어 부가 음모에도 장착할 수 있어
-                // 그 음모가 격파될 때도 난입을 묻는다(전에는 이 분기에서 빠져 안 떴다).
-                W74AmbushOnSchemeDefeated(scheme);
                 W71CompletePlayerSideScheme(scheme, schemeDefeatCredit);
                 // 웨이브7 검수(40010) — 강제 기억상실은 격파 처리가 끝난 뒤의 히어로 반응이다.
                 W71ForcedAmnesia(scheme);

@@ -48,9 +48,12 @@
     Release 에서는 아래 web.pak(난독화+AES-GCM 암호화, EmbeddedResource)만 들어간다.
     cards/ portraits/ ui/ 링크는 구성과 무관하게 아래에서 그대로 넣는다.
   -->
+  <ItemGroup>
+    <BundleResource Remove="Resources\web\**\*.*" />
+  </ItemGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
     <BundleResource Include="Resources\web\**\*.*"
-                    Exclude="Resources\web\cards\**;Resources\web\portraits\**;Resources\web\ui\**;Resources\web\sounds\**" />
+                    Exclude="Resources\web\cards\**;Resources\web\portraits\**;Resources\web\ui\**" />
   </ItemGroup>
 
   <!--
@@ -91,9 +94,6 @@
     </BundleResource>
     <BundleResource Include="..\MarvelChampionsPC\Assets\Ui_Mobile\**\*.png">
       <Link>Resources\web\ui\%(RecursiveDir)%(Filename)%(Extension)</Link>
-    </BundleResource>
-    <BundleResource Include="..\MarvelChampionsPC\Assets\Sounds\*.*">
-      <Link>Resources\web\sounds\%(Filename)%(Extension)</Link>
     </BundleResource>
   </ItemGroup>
 

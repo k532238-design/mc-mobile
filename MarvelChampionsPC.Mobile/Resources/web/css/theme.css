@@ -512,6 +512,13 @@ html,body{font-family:"Pretendard",-apple-system,"Apple SD Gothic Neo","Malgun G
 .toast{background:#1E2230;color:#E8EBF2;border:1px solid #2C3242;box-shadow:0 16px 34px #000b}
 .banner{background:radial-gradient(circle at 50% 50%,rgba(14,16,22,.72),rgba(5,7,13,.92))}
 .banner h2{color:#F2C14E;letter-spacing:.02em}
+.accel-num{font-size:calc(var(--u)*10);font-weight:900;color:#F2C14E;margin-left:1px;text-shadow:0 1px 3px #000}
+.shuffle-fx{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:85;pointer-events:none}
+.shuffle-card{position:absolute;width:48px !important;height:67px !important;border-radius:4px;box-shadow:0 8px 20px #000c;object-fit:cover}
+.shuffle-card.left{animation:shufL .54s ease-in-out forwards}
+.shuffle-card.right{animation:shufR .54s ease-in-out forwards}
+@keyframes shufL{0%{opacity:0;transform:translateX(0) rotate(0)}15%{opacity:1}35%{transform:translateX(-48%) rotate(-11deg)}70%{transform:translateX(14%) rotate(4deg)}88%{opacity:1;transform:translateX(0) rotate(0)}100%{opacity:0;transform:scale(.94)}}
+@keyframes shufR{0%{opacity:0;transform:translateX(0) rotate(0)}15%{opacity:1}35%{transform:translateX(48%) rotate(11deg)}70%{transform:translateX(-14%) rotate(-4deg)}88%{opacity:1;transform:translateX(0) rotate(0)}100%{opacity:0;transform:scale(.94)}}
 
 /* ── 새 UI: 상태 띠 ─────────────────────────────────────────────────────── */
 .hint{

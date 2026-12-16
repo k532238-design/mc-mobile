@@ -661,7 +661,12 @@
     // 메인 음모의 심볼 — 위기/가속/수렁/증폭(엔진 값)
     var syms = document.createElement("span");
     var h = "";
-    if (num(ST.mainAccel) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_acceleration") + '" alt="가속" title="가속 ' + num(ST.mainAccel) + '">';
+    if (num(ST.mainAccel) > 0) {
+      var ac = num(ST.mainAccel);
+      var show = ac <= 4 ? ac : 1;
+      for (var ai = 0; ai < show; ai++) h += '<img class="sym" src="' + uiSrc("symbols/sym_acceleration") + '" alt="가속" title="가속 ' + ac + '">';
+      if (ac > 4) h += '<span class="accel-num">×' + ac + '</span>';
+    }
     if (m) {
       if (m.crisis) h += '<img class="sym" src="' + uiSrc("symbols/sym_crisis") + '" alt="위기" title="위기">';
       if (num(m.hazard) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_quagmire") + '" alt="수렁" title="수렁">';
@@ -1902,12 +1907,31 @@
       setTimeout(hideBanner, 1200);
       return;
     }
+    if (kind === "PlayerShuffle" || kind === "EncounterShuffle") {
+      showShuffleFx(kind === "EncounterShuffle");
+      return;
+    }
     if (kind === "Damage" || kind === "ToughBreak" || kind === "Defeat" || kind === "Status") {
       flash(m.target, m.text);
       return;
     }
     if (kind === "Strike" || kind === "HeroStrike" || kind === "Charge") flash(m.target, "");
   }
+  function showShuffleFx(isEncounter) {
+    var board = $("#board") || document.body;
+    var old = document.getElementById("shuffleFx");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var fx = document.createElement("div");
+    fx.id = "shuffleFx";
+    fx.className = "shuffle-fx";
+    var src = cardSrc(isEncounter ? "back_encounter" : "back_player");
+    fx.innerHTML =
+      '<img class="shuffle-card left" src="' + src + '" alt="셔플">' +
+      '<img class="shuffle-card right" src="' + src + '" alt="셔플">';
+    board.appendChild(fx);
+    setTimeout(function () { if (fx.parentNode) fx.parentNode.removeChild(fx); }, 580);
+  }
+
   function flash(uid, text) {
     var el = uid ? document.querySelector('[data-uid="' + uid.replace(/"/g, '\\"') + '"]') : null;
     if (!el) {
