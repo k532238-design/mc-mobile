@@ -56,7 +56,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (c == null) break;
                 revealed.Add(c);
             }
-            g.Ui.RevealTaken(revealed);
+            g.Ui.RevealTaken(revealed, "블랙 캣 — 반응!");
             foreach (Card c in revealed)
             {
                 if (c.Def.Res.Contains("mental"))
@@ -853,7 +853,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 dropped.Add(top);
                 energy += top.Def.Res.Count(r => r == "energy");
             }
-            if (dropped.Count > 0) g.Ui.RevealTaken(dropped);   // 덱에서 버린 카드 확인
+            if (dropped.Count > 0) g.Ui.RevealTaken(dropped, "리펄서 블래스트 — 행동!");   // 덱에서 버린 카드 확인
             int dmg = 1 + energy * 2;
             g.Say($"리펄서 블래스트: 버린 카드 {string.Join(", ", dropped.Select(c => c.Name))} — [energy] {energy}개 → 피해 {dmg}");
             g.Ui.Animate(AnimKind.HeroStrike, target.Uid, dmg.ToString());

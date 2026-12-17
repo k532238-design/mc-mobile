@@ -270,14 +270,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card minion = null;
             if (revealed.Any(c => c.Def != null && c.Def.Kind == CardType.Minion))
             {
-                var p = new ChoicePrompt { Title = "안젤라", PreviewCode = ally.Def.Code, Cancelable = false };
+                var p = new ChoicePrompt { Title = "안젤라 — 강제 반응!", PreviewCode = ally.Def.Code, SourceName = "안젤라", Cancelable = false };
                 foreach (Card c in revealed) p.Add(c.Name, c, null, c.Def != null && c.Def.Kind == CardType.Minion);
                 int idx = rt.Choose(p);
                 if (idx >= 0 && idx < p.Options.Count) minion = p.Options[idx].Tag as Card;
             }
             else if (revealed.Count > 0)
             {
-                rt.Game.Ui.RevealTaken(revealed);
+                rt.Game.Ui.RevealTaken(revealed, "안젤라 — 강제 반응!");
             }
             foreach (Card c in revealed)
             {

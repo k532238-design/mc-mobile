@@ -312,7 +312,8 @@ namespace MarvelChampionsPC.Engine
                     Message = message != null ? message() : "",
                     Mode = ChoiceMode.Interrupt,
                     CancelLabel = cancelLabel,
-                    PreviewCode = usable[0].Code,
+                    PreviewCode = usable[0].Code ?? (usable[0].Card != null && usable[0].Card.Def != null ? usable[0].Card.Def.Code : null),
+                    SourceName = usable[0].Name,
                     // v1.9.9 — 난입은 여러 장을 한 번에. (반응 창은 예전 그대로 한 장씩)
                     AllowMulti = interrupt
                 };
@@ -595,7 +596,8 @@ namespace MarvelChampionsPC.Engine
             {
                 Title = string.IsNullOrEmpty(offer.Title) ? StageLabel + " 반응!" : offer.Title,
                 Message = offer.CurrentMessage() ?? "",
-                PreviewCode = offer.Code,
+                PreviewCode = offer.Code ?? (offer.Card != null && offer.Card.Def != null ? offer.Card.Def.Code : null),
+                SourceName = offer.Name,
                 Mode = ChoiceMode.Interrupt,
                 CancelLabel = "넘어간다"
             };

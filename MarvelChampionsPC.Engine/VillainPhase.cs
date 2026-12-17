@@ -3233,6 +3233,7 @@ namespace MarvelChampionsPC.Engine
                     // Wave 11 중앙 검수 — 전량 방지(real 0)여도 강화된 턱(62031)은 발동한다.
                     if (real <= 0 && !GameEnded) W115AugmentedJaws(src, brazenTarget);
                     int actualBrazen = real > 0 && !GameEnded ? StrikeTarget(brazenTarget, real, source, stunOnDamage, false, src) : 0;
+                    if (real <= 0 && !GameEnded) AnimateEnemyStrike(brazenTarget, src, 0);
                     W117AfterHeroDefended(src, -1, -1, actualBrazen);   // 톤파 보복 지급(정확 방어 아님)
                     if (stunOnDamage && actualBrazen > 0) AddStatus(brazenTarget, Status.Stunned, "기절");
                     AfterVillainDamagedCharacter(brazenTarget, actualBrazen, src);
@@ -3288,6 +3289,7 @@ namespace MarvelChampionsPC.Engine
                 Ui.Animate(AnimKind.Banner, null, "코스믹 플라이트!");
                 if (real <= 0 && !GameEnded) W115AugmentedJaws(src, Identity);   // Wave 11 중앙 검수 — 강화된 턱 전량 방지 시에도
                 int actualFlight = real > 0 ? StrikeTarget(Identity, real, source, stunOnDamage, false, src) : 0;
+                if (real <= 0) AnimateEnemyStrike(Identity, src, 0);
                 W117AfterHeroDefended(src, -1, -1, actualFlight);   // 톤파 보복 지급
                 if (stunOnDamage && actualFlight > 0) AddStatus(Identity, Status.Stunned, "기절");
                 AfterVillainDamagedCharacter(Identity, actualFlight, src);   // v3.15.1 — 실제 피해 기준(강인함 0피해면 반응 없음)
@@ -3929,9 +3931,24 @@ namespace MarvelChampionsPC.Engine
         /// v3.15.1 — 반환값은 **실제로 입힌 피해**(강인함·피해 방지로 0이면 0).
         ///  음파 변환기(01118) 같은 "피해를 입힌 뒤" 반응은 이 값을 써야 한다.
         /// </summary>
+        private void AnimateEnemyStrike(Card target, Card attacker, int damage)
+        {
+            if (target == null) return;
+            Ui.Animate(AnimKind.Strike, target.Uid, Math.Max(0, damage).ToString(), attacker != null ? attacker.Uid : null);
+            Ui.Sound(damage >= 5 ? SoundKind.HitHeavy : SoundKind.Phase);
+            Ui.Pause(damage >= 5 ? 330 : 260);
+        }
         private int StrikeTarget(Card target, int damage, string source, bool heavy = false, bool offerFlight = false, Card attacker = null)
         {
             if (target == null) return 0;
+            bool strikeAnimated = false;
+            void AnimateOnce()
+            {
+                if (strikeAnimated) return;
+                strikeAnimated = true;
+                // 방어로 최종 피해가 0이어도 공격 모션은 재생한다.
+                AnimateEnemyStrike(target, attacker, damage);
+            }
             W115AugmentedJaws(attacker, target);   // Wave 11 구간 E — 강화된 턱(62031) 강제 난입
             // Wave 11 구간 D — 마지못한 비행(61013)·에코(61038): 피해 확정 직전 난입/감소
             if (damage > 0 && attacker != null && attacker.Def != null &&
@@ -3941,12 +3958,12 @@ namespace MarvelChampionsPC.Engine
                     damage = W114OfferReluctantFlier(damage, attacker);
                 else
                     damage = W114EchoReduction(target, damage);
-                if (damage <= 0) { Ui.Refresh(); return 0; }
+                if (damage <= 0) { AnimateOnce(); Ui.Refresh(); return 0; }
             }
             // Wave 11 구간 F — 은신 숙련(63014) 강제 난입: 공격받을 때 피해 ±3(피해 확정 직전).
             // Wave 11 중앙 검수 — 0피해 공격도 강제 난입이라 +3 선택이 가능해야 한다(게이트 제거).
             damage = W116StealthModifyEnemy(damage, target, attacker);
-            if (damage <= 0) { Ui.Refresh(); return 0; }
+            if (damage <= 0) { AnimateOnce(); Ui.Refresh(); return 0; }
             // 웨이브5 재검사 D — 27183: 적 공격으로 히어로가 받는 피해만 줄인다(동료 방어에는 적용 없음).
             if (target == Identity && attacker != null && attacker.Def != null &&
                 (attacker.Def.Kind == CardType.Villain || attacker.Def.Kind == CardType.Minion) && damage > 0)
@@ -3957,23 +3974,23 @@ namespace MarvelChampionsPC.Engine
                     Say("충격 흡수 슈트: 이번 공격 피해 -1");
                 }
                 if (damage > 0) damage = SmPreventAttackDamage(damage);
-                if (damage <= 0) { Ui.Refresh(); return 0; }
+                if (damage <= 0) { AnimateOnce(); Ui.Refresh(); return 0; }
             }
             // 종탑(울림) 강제 난입 — 베놈의 공격이 아이덴티티에게 줄 피해를 종소리 카운터로 방지.
             if (target == Identity && IsVenomScenario && attacker != null && attacker == Villain && damage > 0)
             {
                 damage = SmBellTowerPreventAttackDamage(damage);
-                if (damage <= 0) { Ui.Refresh(); return 0; }
+                if (damage <= 0) { AnimateOnce(); Ui.Refresh(); return 0; }
             }
             if (offerFlight) damage = ApplyCosmicFlight(damage, source);
             damage = V192PreventDamage(damage, target, source);
-            if (damage <= 0) { Ui.Refresh(); return 0; }
+            if (damage <= 0) { AnimateOnce(); Ui.Refresh(); return 0; }
             // v3.1 — 투과·넓은 자세(피해 감소) · 야수 모드 · 컨트롤러 · 제트팩
             damage = Wave4ModifyAttackDamage(damage, target, attacker, source);
             damage = W93AerialDogfightReduce(attacker, target, damage, false);   // v3.16.14 — 공중전(50159)
-            if (damage <= 0) { Ui.Refresh(); return 0; }
+            if (damage <= 0) { AnimateOnce(); Ui.Refresh(); return 0; }
             damage = W82ApplyEnergyConversionCap(target, attacker, damage);   // 웨이브8 검수 — 비숍만 상한 3
-            if (damage <= 0) { Ui.Refresh(); return 0; }
+            if (damage <= 0) { AnimateOnce(); Ui.Refresh(); return 0; }
             // v3.16.14 — 라이프 모델 디코이(50010)·전자기 방패(50042): 적 공격 피해 전부 방지.
             if (target != null && attacker != null && attacker.Def != null &&
                 (attacker.Def.Kind == CardType.Villain || attacker.Def.Kind == CardType.Minion))
@@ -3982,7 +3999,7 @@ namespace MarvelChampionsPC.Engine
                 if (w91Owner != null)
                 {
                     damage = W91PreventAttackDamage(w91Owner, attacker, damage);
-                    if (damage <= 0) { Ui.Refresh(); return 0; }
+                    if (damage <= 0) { AnimateOnce(); Ui.Refresh(); return 0; }
                 }
             }
             // v3.15.15 — RRG Piercing: 관통 공격이 실제로 피해를 줄 때만(최종 피해 > 0) 대상의
@@ -4000,6 +4017,7 @@ namespace MarvelChampionsPC.Engine
             }
             bool hard = heavy || damage >= 5;
             // 공격한 카드를 함께 넘겨 화면에서 그 카드가 실제로 날아가 때리게 한다(하수인 포함).
+            strikeAnimated = true;
             Ui.Animate(AnimKind.Strike, target.Uid, damage.ToString(), attacker != null ? attacker.Uid : null);
             Ui.Sound(hard ? SoundKind.HitHeavy : SoundKind.Phase);
             Ui.Pause(hard ? 330 : 260);  // 돌진 시간과 맞춤 — 충돌 후 멈춤 없음

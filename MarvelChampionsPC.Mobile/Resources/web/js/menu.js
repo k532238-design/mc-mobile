@@ -317,7 +317,7 @@
     var out = "";
     packs.forEach(function (pk) {
       var list = M.data.scenarios.filter(function (s) { return s.pack === pk.key; });
-      if (!list.length) return;
+      if (!list.length || !list.some(function (s) { return s.open; })) return; // 열린 시나리오 없는 팩은 숨김
       out += '<div class="packlabel">' + esc(pk.name) + '</div><div class="scenrow">';
       list.forEach(function (s) {
         var sel = s.key === M.scenario;
@@ -919,7 +919,15 @@
   }
 
 
-  function plainText(t) { return esc(String(t || "").replace(/<[^>]*>/g, " ")); }
+  function plainText(t) {
+    var s = esc(String(t || "").replace(/<(?!\/?(b|i|hr)\b)[^>]+>/gi, " "));
+    return s.replace(/\[star\]/g, "★").replace(/\[boost\]/g, "✦")
+      .replace(/\[per_hero\]|\[per_player\]/g, "인당")
+      .replace(/\[energy\]/g, "에너지").replace(/\[mental\]/g, "정신")
+      .replace(/\[physical\]/g, "육체").replace(/\[wild\]/g, "만능")
+      .replace(/\{\{accel\}\}/g, "가속").replace(/\{\{hazard\}\}/g, "위험")
+      .replace(/\{\{crisis\}\}/g, "위기").replace(/\{\{amplify\}\}/g, "증폭");
+  }
 
   // 영웅 상세 — 인게임이 아니므로 일상·히어로 두 면 모두 활성(밝은 헤더/텍스트)으로 표시한다.
   function heroDetailHtml(h) {

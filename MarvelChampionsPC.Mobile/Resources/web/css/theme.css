@@ -2000,3 +2000,19 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 #promptSheet.encounter .enc-img.wide{width:calc(var(--u)*230);height:calc(var(--u)*164)}
 #promptSheet.tap-advance .acts{display:none}
 #promptSheet.tap-advance{cursor:pointer}
+
+/* ── UX 3차: 모달 초콤팩트 · 상세 최상위 · 소진 어둡게 ─────────────────── */
+.cardpeek{z-index:400!important}
+.mcbox{width:fit-content;min-width:min(calc(var(--u)*300),94%);max-width:96%;padding:calc(var(--u)*10) calc(var(--u)*12)}
+#promptSheet.reaction .mcbox,#promptSheet.encounter .mcbox{min-width:0}
+.modal .box{width:fit-content;min-width:min(calc(var(--u)*320),94%);max-width:96%;padding:calc(var(--u)*10) calc(var(--u)*12)}
+.reveal{padding:calc(var(--u)*8)}
+.reveal .stack{width:fit-content;max-width:97%}
+.reaction-layout{display:flex;gap:calc(var(--u)*10);align-items:stretch}
+.reaction-opts{display:flex;flex-direction:column;justify-content:center;gap:calc(var(--u)*6);min-width:calc(var(--u)*170)}
+.reaction-cancel{background:#0F121A!important;color:#E8EBF2!important}
+.enc-layout{display:flex;gap:calc(var(--u)*10);align-items:flex-start}
+.enc-text{max-width:calc(var(--u)*300);font-size:calc(var(--u)*12);line-height:1.55;color:#D7DCEA;white-space:pre-wrap}
+.enc-text b{color:#FFE7A8}
+#heroBtn.exhausted,.fcard.exhausted,.heropile.stackcard.exhausted,.fan-card.exhausted{filter:brightness(.48)!important}
+.fan-card.exhausted .art{filter:brightness(.48)!important}

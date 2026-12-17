@@ -126,7 +126,7 @@ namespace MarvelChampionsPC.Engine
                     Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
                     Wave3GiveFacedownEncounter(Active, "덱 재순환");
                 }
-                if (discardedList.Count > 0) Ui.RevealTaken(discardedList);
+                if (discardedList.Count > 0) Ui.RevealTaken(discardedList, "십 대의 기운 — 반응!");
                 if (found == null) Say("십 대의 기운: 미즈 마블 카드를 찾지 못했습니다.");
                 Ui.Refresh();
                 return true;

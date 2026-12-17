@@ -32,6 +32,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["faction"] = d != null ? d.FactionName : "";
             o["set"] = d != null ? d.Set : "";
             o["text"] = d != null ? (d.Text ?? "") : "";
+            o["boostText"] = d != null ? (d.BoostText ?? "") : "";
             o["flavor"] = d != null ? (d.Flavor ?? "") : "";
             o["traits"] = d != null ? (d.Traits ?? "") : "";
             o["icon"] = IconOf(d);

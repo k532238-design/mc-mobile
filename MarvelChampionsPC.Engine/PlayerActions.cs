@@ -4106,7 +4106,7 @@ namespace MarvelChampionsPC.Engine
                 : $"{AlterName}(으)로 돌아갑니다 (일상 형태, 손패 {MaxHandSize})");
             // v3.15 — 모조 1B: 아이덴티티가 뒤집히면 그 위협을 메인 음모로 옮긴다.
             if (IsMojoScenario) W66MoveCharacterThreat(Identity);
-            Ui.Animate(AnimKind.Banner, null, Form == Form.Hero ? "변신!" : AlterName);
+            Ui.Animate(AnimKind.Transform, null, Form == Form.Hero ? "변신!" : AlterName);
             Ui.Sound(SoundKind.Transform);
             Ui.Refresh();
 

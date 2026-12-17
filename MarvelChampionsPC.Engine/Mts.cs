@@ -232,7 +232,7 @@ namespace MarvelChampionsPC.Engine
             if (!p.SpectrumFormsSeen.Contains(code)) p.SpectrumFormsSeen.Add(code);
             // 추가 형태 전환은 '턴 1회 변신 한도'에 포함되지 않는다(원작 Additional Forms).
             Say($"에너지 형태 → {MtsFormName(code)}" + (string.IsNullOrEmpty(reason) ? "" : $" ({reason})"));
-            Ui.Animate(AnimKind.Banner, null, MtsFormName(code) + "!");
+            Ui.Animate(AnimKind.Transform, null, MtsFormName(code) + "!");
             Ui.Sound(SoundKind.PlayCard);
             RecalcIdentity();
             Ui.Refresh();

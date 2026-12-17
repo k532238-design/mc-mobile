@@ -216,7 +216,7 @@ namespace MarvelChampionsPC.Engine
             Say(Form == Form.Hero
                 ? $"변신! {HeroName} (히어로 형태, 손패 {MaxHandSize})"
                 : $"{AlterName}(으)로 돌아갑니다 (일상 형태, 손패 {MaxHandSize})");
-            Ui.Animate(AnimKind.Banner, null, Form == Form.Hero ? "슈트 업!" : "기지 귀환");
+            Ui.Animate(AnimKind.Transform, null, Form == Form.Hero ? "슈트 업!" : "기지 귀환");
             Ui.Sound(SoundKind.Transform);
             RecalcIdentity();
             Ui.Refresh();

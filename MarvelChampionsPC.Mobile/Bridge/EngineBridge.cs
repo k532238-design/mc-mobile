@@ -1427,10 +1427,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 JsonObject c = BoardSnapshot.Card(boost, S.Game, "boost");
                 if (c != null)
                 {
-                    c["stats"] = new JsonArray
-                    {
-                        icons + " 아이콘 (기본 " + baseValue + " → " + totalIcons + ")"
-                    };
+                    c["stats"] = new JsonArray { icons + " 아이콘" };
+                    // 부스트 창에는 ★ 부스트 효과만 — 일반 본문은 보여 주지 않는다.
+                    c["text"] = boost.Def != null ? (boost.Def.BoostText ?? "") : "";
+                    c["boostText"] = c["text"].DeepClone();
                 }
                 o["card"] = c;
                 B._web.Post(o.ToJsonString());
@@ -1559,8 +1559,16 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["encounterTotal"] = p.EncounterTotal;
             o["afterGame"] = p.AfterGame;
             // 조우 공개처럼 PreviewCode 가 비어 있어도 PickedCard 가 있으면 그 카드 그림을 보여 준다.
-            o["previewUid"] = !string.IsNullOrEmpty(p.PreviewCode) ? p.PreviewCode
+            string previewCode = !string.IsNullOrEmpty(p.PreviewCode) ? p.PreviewCode
                 : (p.PickedCard != null && p.PickedCard.Def != null ? p.PickedCard.Def.Code : "");
+            o["previewUid"] = previewCode;
+            CardDef previewDef = null;
+            if (!string.IsNullOrEmpty(previewCode)) { try { previewDef = CardDatabase.Get(previewCode); } catch { } }
+            if (previewDef == null && p.PickedCard != null) previewDef = p.PickedCard.Def;
+            o["previewName"] = previewDef != null ? (previewDef.Ko ?? "") : "";
+            o["previewType"] = previewDef != null ? (previewDef.TypeName ?? "") : "";
+            o["previewText"] = previewDef != null ? (previewDef.Text ?? "") : "";
+            o["previewBoostText"] = previewDef != null ? (previewDef.BoostText ?? "") : "";
             JsonArray opts = new JsonArray();
             for (int i = 0; i < p.Options.Count; i++)
             {

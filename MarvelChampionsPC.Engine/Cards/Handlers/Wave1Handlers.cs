@@ -499,7 +499,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int treach = peek.Count(c => c.Def.Kind == CardType.Treachery);
             g.Say("팔콘: 조우 덱 맨 위 3장 — " + string.Join(", ", peek.Select(p => p.Name)));
             // v1.8.5 — 본 카드를 창으로 보여 주고 클릭하면 넘어간다(부가 설명 없이 카드만).
-            if (peek.Count > 0) g.Ui.RevealTaken(peek);
+            if (peek.Count > 0) g.Ui.RevealTaken(peek, "팔콘 — 반응!");
             for (int i = 0; i < treach; i++)
             {
                 Card sch = g.PickSchemeForThreatRemoval(1);

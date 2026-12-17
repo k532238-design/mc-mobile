@@ -1,43 +1,100 @@
-2026-12-17 UX 2차 누적 패치 (사용자 최신 코드 전체 기준, web.pak 제외)
-
-적용 기준
-- 보내주신 MarvelChampionsPC_20261217_최신코드전체.zip 을 풀어둔 폴더
-  (MarvelChampionsPC.sln 있는 폴더)에 새 폴더 만들지 말고 덮으세요.
-- 앞의 지시서 패치와 UX 1차 패치까지 모두 포함된 누적본이라
-  중간 패치를 따로 적용할 필요 없습니다.
-- web.pak은 뺐습니다. GitHub Actions 빌드가 CI에서 새로 만듭니다.
-  (로컬에서 node tools/pack_mobile_web.mjs 실행 검증은 통과했습니다.)
-- 덮은 뒤 git add . -> git commit -m "패치" -> git push 하시면
-  Actions가 web.pak을 새로 만들어 빌드합니다.
-- 셔플 연출, 가속 아이콘 개수 표시 등 보내주신 코드에만 있던 수정은 보존했습니다.
-
-UX 2차 포함 내용
-1. 덱 빌더: 오른쪽 패널 공용 장수 줄 위에 고유 카드 보기 / 숙적 세트 보기 버튼
-   (PC DeckBuilder 구조). 기본 목록에 고유 카드 자동 표시 안 함.
-   시나리오 목록: 미해금 시나리오도 같은 팩 안에 흑백 잠금으로 표시.
-2. 멀리건 제목 변경, 배경 화면 전체 가로 꽉 채움,
-   플레이매트 업그레이드/서포트 선명 표시 + 소수일 때 탭 즉시 사용,
-   선택 창에는 사용 가능한 카드만, 전반 반응 속도 개선, 자원 부족! 알람.
-3. 공격 애니메이션 0.3초 대기 -> 빠른 타격 -> 느린 복귀,
-   타격 파티클 + 피해량 비례 화면 흔들림, 꽈광! 텍스트 삭제 후
-   강한 파티클/섬광/흔들림, 상태 토큰 초상화 위 표시로 스탯 위치 고정.
-4. 반응 창 왼쪽 영웅 카드(꾹 누르면 상세) + 오른쪽 선택지,
-   난입 가능 카드 밝은 색 복구, 부스트 괄호 설명 제거,
-   조우 알람 콤팩트 + 빨간 조우! (1/1) + 터치로 진행,
-   확인만 있는 알람 터치 진행 통일, 카드 버림 알람 제거.
-5. cards.json <alter>/<hero> 태그 19장 표기 통일 + 렌더러 방어 처리.
-   거미줄 날아차기+헬리캐리어 비용 이중 차감 수정
-   (원인: 엔진이 할인 반영한 최종 비용과 Discount를 함께 보내 모바일이 또 뺌).
-   비용 감소 카드 전수 점검, 어벤져스 타워 할인 누적,
-   팀 빌딩 훈련 후 헬리캐리어 보너스 부활 방지 포함.
-
-검증 (사용자 최신 코드 + 이 누적 패치 합본 기준)
-- 엔진 테스트 7,159 통과 / 1 실패
-  (실패 1건은 기존 규칙 감사 항목 50104b·01136, 이번 수정과 무관)
-- WPF 컴파일 오류 0 (기존 경고 4)
-- 모바일 JS 문법 검사 통과, 852x393 헤드리스 스모크 JS 예외 0
-- node tools/pack_mobile_web.mjs 자체 검증 통과 (web.pak은 패치에서 제외)
-- 미실행: 윈도우 실플레이, iOS 실기기 확인, 모바일 C# 프로젝트 컴파일
-  (net8.0-ios라 이 환경에서 빌드 불가)
-
-변경 파일 목록은 zip 안 파일 그대로입니다.
+UX 3차 누적 패치 (지시서 패치+UX1차+UX2차+UX3차, web.pak 제외 — GitHub Actions가 재빌드)
+적용: MarvelChampionsPC.sln 있는 폴더에 새 폴더 만들지 말고 덮어쓰기
+변경 파일 97개:
+MarvelChampionsPC.Engine.Tests/EncounterAttachmentDiscardRoutingTests.cs
+MarvelChampionsPC.Engine.Tests/GmwExpertSetupOrderTests.cs
+MarvelChampionsPC.Engine.Tests/NewGameHeroSelectionTests.cs
+MarvelChampionsPC.Engine.Tests/ObligationAuditTests.cs
+MarvelChampionsPC.Engine.Tests/PermanentDiscardCandidateTests.cs
+MarvelChampionsPC.Engine.Tests/Program.cs
+MarvelChampionsPC.Engine.Tests/Ux2Section5Tests.cs
+MarvelChampionsPC.Engine.Tests/V27GmwTests.cs
+MarvelChampionsPC.Engine.Tests/VillainAttachmentStatBonusTests.cs
+MarvelChampionsPC.Engine.Tests/VillainPhaseMinionActivationTests.cs
+MarvelChampionsPC.Engine/CardText.cs
+MarvelChampionsPC.Engine/Cards/CardEffectInterpreter.cs
+MarvelChampionsPC.Engine/Cards/Handlers/CoreEncounterHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/CoreHeroHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/KangHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/V192Handlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave1BHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave1EncounterHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave1Handlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave2Handlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave3GamoraHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave4BBoostHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave4BPlayerHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave4HeroHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave4HoodHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave5FinalEncounterHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave5SpiderHamHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave72Handlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave84Handlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/WreckingCrewHandlers.cs
+MarvelChampionsPC.Engine/Data/DATA_FIXES.md
+MarvelChampionsPC.Engine/Data/cards.json
+MarvelChampionsPC.Engine/Encounter.cs
+MarvelChampionsPC.Engine/Game.cs
+MarvelChampionsPC.Engine/Gmw.cs
+MarvelChampionsPC.Engine/GmwCampaign.cs
+MarvelChampionsPC.Engine/Hood.cs
+MarvelChampionsPC.Engine/Mts.cs
+MarvelChampionsPC.Engine/MtsScenarios.cs
+MarvelChampionsPC.Engine/PlayerActions.cs
+MarvelChampionsPC.Engine/Players.cs
+MarvelChampionsPC.Engine/Reactions.cs
+MarvelChampionsPC.Engine/Sm.cs
+MarvelChampionsPC.Engine/SmScenarios.cs
+MarvelChampionsPC.Engine/Ui.cs
+MarvelChampionsPC.Engine/V311Campaign.cs
+MarvelChampionsPC.Engine/V311Cards.cs
+MarvelChampionsPC.Engine/VillainPhase.cs
+MarvelChampionsPC.Engine/Wave1.cs
+MarvelChampionsPC.Engine/Wave101.cs
+MarvelChampionsPC.Engine/Wave102Cards.cs
+MarvelChampionsPC.Engine/Wave103Cards.cs
+MarvelChampionsPC.Engine/Wave104Cards.cs
+MarvelChampionsPC.Engine/Wave105.cs
+MarvelChampionsPC.Engine/Wave111Cards.cs
+MarvelChampionsPC.Engine/Wave112Cards.cs
+MarvelChampionsPC.Engine/Wave114Cards.cs
+MarvelChampionsPC.Engine/Wave5Final.cs
+MarvelChampionsPC.Engine/Wave64.cs
+MarvelChampionsPC.Engine/Wave651.cs
+MarvelChampionsPC.Engine/Wave66Cards.cs
+MarvelChampionsPC.Engine/Wave6Cards.cs
+MarvelChampionsPC.Engine/Wave6Responses.cs
+MarvelChampionsPC.Engine/Wave71.cs
+MarvelChampionsPC.Engine/Wave72Cards.cs
+MarvelChampionsPC.Engine/Wave73.cs
+MarvelChampionsPC.Engine/Wave74Cards.cs
+MarvelChampionsPC.Engine/Wave83.cs
+MarvelChampionsPC.Engine/Wave83Cards.cs
+MarvelChampionsPC.Engine/Wave84Cards.cs
+MarvelChampionsPC.Engine/Wave91Cards.cs
+MarvelChampionsPC.Engine/Wave92Cards.cs
+MarvelChampionsPC.Engine/Wave93Cards.cs
+MarvelChampionsPC.Engine/Wave94Cards.cs
+MarvelChampionsPC.Engine/Wave96.cs
+MarvelChampionsPC.Engine/Wave99Cards.cs
+MarvelChampionsPC.Engine/WreckingCrew.cs
+MarvelChampionsPC.Mobile/Bridge/BoardSnapshot.cs
+MarvelChampionsPC.Mobile/Bridge/EngineBridge.cs
+MarvelChampionsPC.Mobile/Bridge/MenuState.cs
+MarvelChampionsPC.Mobile/MarvelChampionsPC.Mobile.csproj
+MarvelChampionsPC.Mobile/Resources/web/css/menu.css
+MarvelChampionsPC.Mobile/Resources/web/css/theme.css
+MarvelChampionsPC.Mobile/Resources/web/index.html
+MarvelChampionsPC.Mobile/Resources/web/js/app.js
+MarvelChampionsPC.Mobile/Resources/web/js/menu.js
+MarvelChampionsPC/Ui/CardHover.cs
+MarvelChampionsPC/Ui/DeckBuilder.cs
+MarvelChampionsPC/Ui/Dialogs2.cs
+MarvelChampionsPC/Ui/MainWindow.cs
+MarvelChampionsPC/Ui/Menu.cs
+MarvelChampionsPC/Ui/RichText.cs
+build/FULL_USER_PATH_AUDIT.md
+build/RULE_AUDIT_REPORT.md
+build/rule_audit.json
+tools/ko_wave3_gmw_enc.py
+변경파일.txt

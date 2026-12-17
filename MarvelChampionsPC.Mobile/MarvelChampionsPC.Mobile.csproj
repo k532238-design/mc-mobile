@@ -53,7 +53,7 @@
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
     <BundleResource Include="Resources\web\**\*.*"
-                    Exclude="Resources\web\cards\**;Resources\web\portraits\**;Resources\web\ui\**" />
+                    Exclude="Resources\web\cards\**;Resources\web\portraits\**;Resources\web\ui\**;Resources\web\sounds\**" />
   </ItemGroup>
 
   <!--
@@ -94,6 +94,10 @@
     </BundleResource>
     <BundleResource Include="..\MarvelChampionsPC\Assets\Ui_Mobile\**\*.png">
       <Link>Resources\web\ui\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </BundleResource>
+    <!-- BGM·효과음: PC판 Assets/Sounds 를 링크해 Resources/web/sounds/ 로 번들 -->
+    <BundleResource Include="..\MarvelChampionsPC\Assets\Sounds\*.*">
+      <Link>Resources\web\sounds\%(Filename)%(Extension)</Link>
     </BundleResource>
   </ItemGroup>
 
