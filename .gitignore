@@ -1,4 +1,6 @@
 bin/
 obj/
 publish/
+build/
 MarvelChampionsPC/Assets/Cards/
+
