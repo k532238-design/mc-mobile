@@ -83,6 +83,7 @@ namespace MarvelChampionsPC.Mobile
                               " 번들: " + NSBundle.MainBundle.BundlePath);
             web.LoadHtmlString(new NSString(ErrorHtml(
                 "화면 팩(web.pak)을 열지 못했습니다.<br/>" +
+                System.Net.WebUtility.HtmlEncode(pakError ?? "원인 미상") + "<br/>" +
                 "빌드 전에 저장소 루트에서 <b>node tools/pack_mobile_web.mjs</b> 를 실행했는지 확인하세요.")), null);
         }
 

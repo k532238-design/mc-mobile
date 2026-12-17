@@ -32,7 +32,7 @@
 //                     → npx --yes javascript-obfuscator@4.1.1
 // ─────────────────────────────────────────────────────────────────────────────
 import { spawnSync } from 'node:child_process';
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -197,32 +197,33 @@ function encodePak(entries, key) {
     chunks.push(head, data);
   }
   const gz = gzipSync(Buffer.concat(chunks), { level: 9 });
-  const nonce = randomBytes(12);
-  const aad = Buffer.concat([Buffer.from('MCPAK001', 'ascii'), Buffer.from([1])]);
-  const cipher = createCipheriv('aes-256-gcm', key, nonce);
-  cipher.setAAD(aad);
+  const iv = randomBytes(16);
+  const cipher = createCipheriv('aes-256-cbc', key, iv);
   const body = Buffer.concat([cipher.update(gz), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  const header = Buffer.alloc(41);
-  header.write('MCPAK001', 0, 'ascii');
-  header[8] = 1;
-  nonce.copy(header, 9);
-  tag.copy(header, 21);
-  header.writeUInt32LE(body.length, 37);
+  const prefix = Buffer.alloc(25);
+  prefix.write('MCPAK001', 0, 'ascii');
+  prefix[8] = 2;
+  iv.copy(prefix, 9);
+  const mac = createHmac('sha256', key).update(prefix).update(body).digest();
+  const header = Buffer.alloc(61);
+  prefix.copy(header, 0);
+  mac.copy(header, 25);
+  header.writeUInt32LE(body.length, 57);
   return Buffer.concat([header, body]);
 }
 
 function decodePak(pak, key) {
-  if (pak.length < 41 || pak.toString('ascii', 0, 8) !== 'MCPAK001' || pak[8] !== 1)
+  if (pak.length < 61 || pak.toString('ascii', 0, 8) !== 'MCPAK001' || pak[8] !== 2)
     fail('web.pak 헤더가 올바르지 않습니다');
-  const nonce = pak.subarray(9, 21);
-  const tag = pak.subarray(21, 37);
-  const cipherLen = pak.readUInt32LE(37);
-  if (41 + cipherLen !== pak.length) fail('web.pak 암호문 길이가 맞지 않습니다');
-  const decipher = createDecipheriv('aes-256-gcm', key, nonce);
-  decipher.setAAD(pak.subarray(0, 9));
-  decipher.setAuthTag(tag);
-  const gz = Buffer.concat([decipher.update(pak.subarray(41)), decipher.final()]);
+  const iv = pak.subarray(9, 25);
+  const mac = pak.subarray(25, 57);
+  const cipherLen = pak.readUInt32LE(57);
+  if (61 + cipherLen !== pak.length) fail('web.pak 암호문 길이가 맞지 않습니다');
+  const body = pak.subarray(61);
+  const expected = createHmac('sha256', key).update(pak.subarray(0, 25)).update(body).digest();
+  if (!mac.equals(expected)) fail('web.pak HMAC 검증 실패');
+  const decipher = createDecipheriv('aes-256-cbc', key, iv);
+  const gz = Buffer.concat([decipher.update(body), decipher.final()]);
   const payload = gunzipSync(gz);
   const entries = new Map();
   let at = 0;

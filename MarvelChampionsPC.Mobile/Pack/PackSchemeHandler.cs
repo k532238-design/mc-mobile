@@ -124,23 +124,43 @@ namespace MarvelChampionsPC.Mobile.Pack
 
         private static Dictionary<string, byte[]> Decode(byte[] pak)
         {
-            const int headerLen = 41;
+            const int headerLen = 61;
             if (pak.Length < headerLen) throw new InvalidDataException("팩이 너무 짧습니다");
             string magic = Encoding.ASCII.GetString(pak, 0, 8);
             if (magic != "MCPAK001") throw new InvalidDataException("매직 불일치: " + magic);
-            if (pak[8] != 1) throw new InvalidDataException("지원하지 않는 팩 버전: " + pak[8]);
+            if (pak[8] != 2) throw new InvalidDataException("지원하지 않는 팩 버전: " + pak[8]);
 
-            byte[] nonce = Slice(pak, 9, 12);
-            byte[] tag = Slice(pak, 21, 16);
-            uint cipherLen = ReadU32(pak, 37);
+            byte[] iv = Slice(pak, 9, 16);
+            byte[] mac = Slice(pak, 25, 32);
+            uint cipherLen = ReadU32(pak, 57);
             if (headerLen + cipherLen != pak.Length)
                 throw new InvalidDataException("암호문 길이 불일치");
             byte[] cipher = Slice(pak, headerLen, (int)cipherLen);
-            byte[] aad = Slice(pak, 0, 9);
+            byte[] key = AssembleKey();
 
-            byte[] gz = new byte[cipher.Length];
-            using (AesGcm aes = new AesGcm(AssembleKey(), 16))
-                aes.Decrypt(nonce, cipher, tag, gz, aad);   // 태그 불일치면 예외 → 변조 감지
+            using (HMACSHA256 hmac = new HMACSHA256(key))
+            {
+                hmac.TransformBlock(pak, 0, 25, null, 0);
+                hmac.TransformFinalBlock(cipher, 0, cipher.Length);
+                if (!CryptographicOperations.FixedTimeEquals(mac, hmac.Hash))
+                    throw new InvalidDataException("HMAC 검증 실패");
+            }
+
+            byte[] gz;
+            using (Aes aes = Aes.Create())
+            {
+                aes.Key = key;
+                aes.IV = iv;
+                aes.Mode = CipherMode.CBC;
+                aes.Padding = PaddingMode.PKCS7;
+                using (MemoryStream ms = new MemoryStream())
+                using (ICryptoTransform dec = aes.CreateDecryptor())
+                using (CryptoStream cs = new CryptoStream(new MemoryStream(cipher), dec, CryptoStreamMode.Read))
+                {
+                    cs.CopyTo(ms);
+                    gz = ms.ToArray();
+                }
+            }
 
             byte[] payload;
             using (MemoryStream input = new MemoryStream(gz))
