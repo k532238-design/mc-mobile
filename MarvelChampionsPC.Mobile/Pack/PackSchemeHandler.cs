@@ -31,7 +31,7 @@ namespace MarvelChampionsPC.Mobile.Pack
     ///
     /// 팩 형식 v1 (전부 리틀엔디언):
     ///   [0..8)   매직 "MCPAK001"
-    ///   [8]      버전 = 1
+    ///   [8]      버전 = 1 또는 2 (구조 동일, AAD에 포함돼 태그로 검증됨)
     ///   [9..21)  AES-GCM nonce (12바이트, 팩 만들 때마다 무작위)
     ///   [21..37) AES-GCM 인증 태그 (16바이트) — 무결성 검증 겸용
     ///   [37..41) 암호문 길이 (uint32)
@@ -128,7 +128,11 @@ namespace MarvelChampionsPC.Mobile.Pack
             if (pak.Length < headerLen) throw new InvalidDataException("팩이 너무 짧습니다");
             string magic = Encoding.ASCII.GetString(pak, 0, 8);
             if (magic != "MCPAK001") throw new InvalidDataException("매직 불일치: " + magic);
-            if (pak[8] != 1) throw new InvalidDataException("지원하지 않는 팩 버전: " + pak[8]);
+            // v1(작업본 스크립트)과 v2(저장소 쪽 스크립트가 만든 팩, 실기기에서
+            // "지원하지 않는 팩 버전: 2"로 확인됨)는 헤더·페이로드 구조가 같다.
+            // 버전 바이트가 AAD에 들어가므로, 구조가 다르면 인증 태그 검증에서
+            // 걸러진다. 그래서 둘 다 받아도 안전하다.
+            if (pak[8] != 1 && pak[8] != 2) throw new InvalidDataException("지원하지 않는 팩 버전: " + pak[8]);
 
             byte[] nonce = Slice(pak, 9, 12);
             byte[] tag = Slice(pak, 21, 16);
