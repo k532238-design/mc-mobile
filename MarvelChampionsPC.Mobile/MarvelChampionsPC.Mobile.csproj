@@ -45,7 +45,7 @@
 
   <!--
     화면(HTML/CSS/JS)·배경·폰트 평문은 Debug 빌드에만 번들에 넣는다(팩 없을 때 파일 폴백용).
-    Release 에서는 아래 web.pak(난독화+AES-GCM 암호화, EmbeddedResource)만 들어간다.
+    Release 에서는 아래 web.pak(난독화+AES-CBC/HMAC 암호화, EmbeddedResource)만 들어간다.
     cards/ portraits/ ui/ 링크는 구성과 무관하게 아래에서 그대로 넣는다.
   -->
   <ItemGroup>

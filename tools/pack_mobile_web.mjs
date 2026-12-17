@@ -7,7 +7,7 @@
 //      (전역 MC/MCMenu/MCBridge 는 예약, 문자열 배열 RC4 인코딩, 제어흐름 평탄화 끔)
 //   2) index.html / css/{theme,menu}.css 주석·공백 제거 압축
 //      (index.html 에서는 미리보기 전용 스크립트 태그 3개를 빼낸다)
-//   3) 위 결과 + fonts/*.woff2 + img/* 를 gzip → AES-256-GCM 으로 묶어
+//   3) 위 결과 + fonts/*.woff2 + img/* 를 gzip → AES-256-CBC+HMAC-SHA256 으로 묶어
 //      MarvelChampionsPC.Mobile/web.pak 단일 바이너리로 쓴다.
 //      이 파일은 .csproj 가 EmbeddedResource 로 앱 어셈블리에 넣고,
 //      Pack/PackSchemeHandler.cs 가 mc-app:// 스킴으로 복호화해 서빙한다.
@@ -32,7 +32,7 @@
 //                     → npx --yes javascript-obfuscator@4.1.1
 // ─────────────────────────────────────────────────────────────────────────────
 import { spawnSync } from 'node:child_process';
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -183,6 +183,19 @@ function minifyHtml(text) {
 }
 
 // ── 팩 인코딩/디코딩 (PackSchemeHandler.cs 의 WebPak.Decode 와 짝) ──────────
+// 팩 형식 v3: AES-256-CBC(PKCS7) + HMAC-SHA256(encrypt-then-MAC).
+// 왜 GCM 이 아닌가: 앱은 net8.0-ios 인데 .NET AesGcm 의 iOS 지원은 .NET 9부터라
+// 실기기에서 PlatformNotSupportedException 이 난다(2026-12-18 확인).
+// AES-CBC·HMAC-SHA256 은 모든 플랫폼 지원. 키는 마스터에서 라벨로 분리 파생한다.
+// 헤더 61바이트: 매직8 + 버전3(1) + IV16 + HMAC32 + 암호문길이4.
+// HMAC 대상: 매직+버전+IV+암호문.
+function deriveKeys(key) {
+  return {
+    enc: createHmac('sha256', key).update('MCPAK003-enc', 'ascii').digest(),
+    mac: createHmac('sha256', key).update('MCPAK003-mac', 'ascii').digest(),
+  };
+}
+
 function encodePak(entries, key) {
   const chunks = [];
   const count = Buffer.alloc(4);
@@ -197,32 +210,49 @@ function encodePak(entries, key) {
     chunks.push(head, data);
   }
   const gz = gzipSync(Buffer.concat(chunks), { level: 9 });
-  const nonce = randomBytes(12);
-  const aad = Buffer.concat([Buffer.from('MCPAK001', 'ascii'), Buffer.from([1])]);
-  const cipher = createCipheriv('aes-256-gcm', key, nonce);
-  cipher.setAAD(aad);
+  const { enc, mac } = deriveKeys(key);
+  const iv = randomBytes(16);
+  const cipher = createCipheriv('aes-256-cbc', enc, iv);
   const body = Buffer.concat([cipher.update(gz), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  const header = Buffer.alloc(41);
-  header.write('MCPAK001', 0, 'ascii');
-  header[8] = 1;
-  nonce.copy(header, 9);
-  tag.copy(header, 21);
-  header.writeUInt32LE(body.length, 37);
+  const head = Buffer.concat([Buffer.from('MCPAK001', 'ascii'), Buffer.from([3]), iv]);
+  const tag = createHmac('sha256', mac).update(head).update(body).digest();
+  const header = Buffer.alloc(61);
+  head.copy(header, 0);
+  tag.copy(header, 25);
+  header.writeUInt32LE(body.length, 57);
   return Buffer.concat([header, body]);
 }
 
 function decodePak(pak, key) {
-  if (pak.length < 41 || pak.toString('ascii', 0, 8) !== 'MCPAK001' || pak[8] !== 1)
+  if (pak.length < 9 || pak.toString('ascii', 0, 8) !== 'MCPAK001')
     fail('web.pak 헤더가 올바르지 않습니다');
-  const nonce = pak.subarray(9, 21);
-  const tag = pak.subarray(21, 37);
-  const cipherLen = pak.readUInt32LE(37);
-  if (41 + cipherLen !== pak.length) fail('web.pak 암호문 길이가 맞지 않습니다');
-  const decipher = createDecipheriv('aes-256-gcm', key, nonce);
-  decipher.setAAD(pak.subarray(0, 9));
-  decipher.setAuthTag(tag);
-  const gz = Buffer.concat([decipher.update(pak.subarray(41)), decipher.final()]);
+  let gz;
+  if (pak[8] === 3) {
+    if (pak.length < 61) fail('web.pak 헤더가 올바르지 않습니다');
+    const iv = pak.subarray(9, 25);
+    const tag = pak.subarray(25, 57);
+    const cipherLen = pak.readUInt32LE(57);
+    if (61 + cipherLen !== pak.length) fail('web.pak 암호문 길이가 맞지 않습니다');
+    const body = pak.subarray(61);
+    const { enc, mac } = deriveKeys(key);
+    const expected = createHmac('sha256', mac).update(pak.subarray(0, 25)).update(body).digest();
+    if (!timingSafeEqual(expected, tag)) fail('web.pak HMAC 검증 실패');
+    const decipher = createDecipheriv('aes-256-cbc', enc, iv);
+    gz = Buffer.concat([decipher.update(body), decipher.final()]);
+  } else if (pak[8] === 1 || pak[8] === 2) {
+    // 옛 AES-GCM 팩(--check 로 옛 팩 확인할 때만; 앱 net8 iOS 에서는 안 열린다)
+    if (pak.length < 41) fail('web.pak 헤더가 올바르지 않습니다');
+    const nonce = pak.subarray(9, 21);
+    const tag = pak.subarray(21, 37);
+    const cipherLen = pak.readUInt32LE(37);
+    if (41 + cipherLen !== pak.length) fail('web.pak 암호문 길이가 맞지 않습니다');
+    const decipher = createDecipheriv('aes-256-gcm', key, nonce);
+    decipher.setAAD(pak.subarray(0, 9));
+    decipher.setAuthTag(tag);
+    gz = Buffer.concat([decipher.update(pak.subarray(41)), decipher.final()]);
+  } else {
+    fail('지원하지 않는 팩 버전: ' + pak[8]);
+  }
   const payload = gunzipSync(gz);
   const entries = new Map();
   let at = 0;

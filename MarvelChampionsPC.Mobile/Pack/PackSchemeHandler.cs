@@ -12,9 +12,9 @@ namespace MarvelChampionsPC.Mobile.Pack
 {
     /// <summary>
     /// 화면 자산 팩(web.pak) — 난독화·압축된 HTML/JS/CSS + 폰트 + 배경 이미지를
-    /// AES-256-GCM 으로 암호화한 단일 바이너리. 앱 어셈블리에 EmbeddedResource 로 들어간다.
+    /// AES-256-CBC+HMAC-SHA256 으로 암호화한 단일 바이너리. 앱 어셈블리에 EmbeddedResource 로 들어간다.
     ///
-    ///  · 만드는 쪽: tools/pack_mobile_web.mjs (javascript-obfuscator 난독화 → gzip → AES-GCM)
+    ///  · 만드는 쪽: tools/pack_mobile_web.mjs (javascript-obfuscator 난독화 → gzip → AES-CBC+HMAC)
     ///  · 읽는 쪽:   이 파일의 <see cref="WebPak.TryLoad"/> → <see cref="PackSchemeHandler"/>
     ///               가 mc-app://local/... 요청에 복호화된 바이트를 MIME 과 함께 응답한다.
     ///  · cards/ · portraits/ · ui/ 그림은 팩에 넣지 않는다. 기존처럼 번들 파일
@@ -29,13 +29,24 @@ namespace MarvelChampionsPC.Mobile.Pack
     ///    보이는" 상태를 없애는 것이지, 완전한 DRM 이 아니다. C# 쪽은 난독화하지 않는다
     ///    (iOS AOT 와 충돌) — 네이티브 코드가 된 뒤의 역공학 난이도에 기댄다.
     ///
-    /// 팩 형식 v1 (전부 리틀엔디언):
+    /// 팩 형식 v3 (전부 리틀엔디언):
     ///   [0..8)   매직 "MCPAK001"
-    ///   [8]      버전 = 1 또는 2 (구조 동일, AAD에 포함돼 태그로 검증됨)
-    ///   [9..21)  AES-GCM nonce (12바이트, 팩 만들 때마다 무작위)
-    ///   [21..37) AES-GCM 인증 태그 (16바이트) — 무결성 검증 겸용
-    ///   [37..41) 암호문 길이 (uint32)
-    ///   [41..)   암호문. 평문은 gzip(페이로드), AAD = 매직+버전(9바이트)
+    ///   [8]      버전 = 3
+    ///   [9..25)  AES-CBC IV (16바이트, 팩 만들 때마다 무작위)
+    ///   [25..57) HMAC-SHA256 (32바이트) — 헤더 앞부분(매직+버전+IV)+암호문에 대한
+    ///            encrypt-then-MAC. 복호화 전에 먼저 검증한다(패딩 오라클 방지).
+    ///   [57..61) 암호문 길이 (uint32)
+    ///   [61..)   암호문(AES-256-CBC, PKCS7). 평문은 gzip(페이로드)
+    ///   암호 키와 MAC 키는 마스터 키에서 HMAC-SHA256 으로 분리 파생한다
+    ///   ("MCPAK003-enc" / "MCPAK003-mac").
+    ///
+    /// 왜 GCM 이 아닌가: 이 프로젝트는 net8.0-ios 인데, .NET 의 AesGcm 은
+    /// iOS/tvOS 에서 .NET 9부터 지원된다(Microsoft Learn cross-platform
+    /// cryptography). net8 iOS 실기기에서는 PlatformNotSupportedException
+    /// ("Cryptography_AlgorithmNotSupported, AesGcm")이 난다(2026-12-18 확인).
+    /// AES-CBC 와 HMAC-SHA256 은 모든 플랫폼에서 지원된다.
+    /// v1/v2(AES-GCM) 팩도 읽을 수 있게 남겨 두지만 iOS 에서는 열리지 않으므로,
+    /// 팩 생성 스크립트는 v3 만 만든다.
     ///   페이로드: uint32 항목 수, 항목마다 uint16 경로 길이 + 경로(UTF-8, "js/app.js" 꼴)
     ///             + uint32 데이터 길이 + 데이터
     /// </summary>
@@ -124,27 +135,25 @@ namespace MarvelChampionsPC.Mobile.Pack
 
         private static Dictionary<string, byte[]> Decode(byte[] pak)
         {
-            const int headerLen = 41;
-            if (pak.Length < headerLen) throw new InvalidDataException("팩이 너무 짧습니다");
+            if (pak.Length < 9) throw new InvalidDataException("팩이 너무 짧습니다");
             string magic = Encoding.ASCII.GetString(pak, 0, 8);
             if (magic != "MCPAK001") throw new InvalidDataException("매직 불일치: " + magic);
-            // v1(작업본 스크립트)과 v2(저장소 쪽 스크립트가 만든 팩, 실기기에서
-            // "지원하지 않는 팩 버전: 2"로 확인됨)는 헤더·페이로드 구조가 같다.
-            // 버전 바이트가 AAD에 들어가므로, 구조가 다르면 인증 태그 검증에서
-            // 걸러진다. 그래서 둘 다 받아도 안전하다.
-            if (pak[8] != 1 && pak[8] != 2) throw new InvalidDataException("지원하지 않는 팩 버전: " + pak[8]);
 
-            byte[] nonce = Slice(pak, 9, 12);
-            byte[] tag = Slice(pak, 21, 16);
-            uint cipherLen = ReadU32(pak, 37);
-            if (headerLen + cipherLen != pak.Length)
-                throw new InvalidDataException("암호문 길이 불일치");
-            byte[] cipher = Slice(pak, headerLen, (int)cipherLen);
-            byte[] aad = Slice(pak, 0, 9);
-
-            byte[] gz = new byte[cipher.Length];
-            using (AesGcm aes = new AesGcm(AssembleKey(), 16))
-                aes.Decrypt(nonce, cipher, tag, gz, aad);   // 태그 불일치면 예외 → 변조 감지
+            byte[] gz;
+            if (pak[8] == 3)
+            {
+                gz = DecodeV3(pak);
+            }
+            else if (pak[8] == 1 || pak[8] == 2)
+            {
+                // 옛 AES-GCM 팩. 데스크톱에서는 열리지만 net8 iOS 에서는
+                // AesGcm 미지원으로 예외가 난다. 스크립트는 이제 v3 만 만든다.
+                gz = DecodeGcm(pak);
+            }
+            else
+            {
+                throw new InvalidDataException("지원하지 않는 팩 버전: " + pak[8]);
+            }
 
             byte[] payload;
             using (MemoryStream input = new MemoryStream(gz))
@@ -168,6 +177,70 @@ namespace MarvelChampionsPC.Mobile.Pack
             if (at != payload.Length) throw new InvalidDataException("페이로드 끝 위치 불일치");
             if (!entries.ContainsKey("index.html")) throw new InvalidDataException("팩에 index.html 이 없습니다");
             return entries;
+        }
+
+        // v3: AES-256-CBC(PKCS7) + HMAC-SHA256(encrypt-then-MAC).
+        // 헤더 61바이트: 매직8 + 버전1 + IV16 + HMAC32 + 암호문길이4.
+        private static byte[] DecodeV3(byte[] pak)
+        {
+            const int headerLen = 61;
+            if (pak.Length < headerLen) throw new InvalidDataException("팩이 너무 짧습니다");
+            byte[] iv = Slice(pak, 9, 16);
+            byte[] mac = Slice(pak, 25, 32);
+            uint cipherLen = ReadU32(pak, 57);
+            if (headerLen + cipherLen != pak.Length)
+                throw new InvalidDataException("암호문 길이 불일치");
+            byte[] cipher = Slice(pak, headerLen, (int)cipherLen);
+
+            byte[] master = AssembleKey();
+            byte[] encKey = DeriveKey(master, "MCPAK003-enc");
+            byte[] macKey = DeriveKey(master, "MCPAK003-mac");
+
+            // MAC 먼저 검증(상수 시간 비교) — 통과 전에는 복호화하지 않는다.
+            byte[] expected;
+            using (HMACSHA256 hmac = new HMACSHA256(macKey))
+            {
+                hmac.TransformBlock(pak, 0, 25, null, 0);          // 매직+버전+IV
+                hmac.TransformFinalBlock(cipher, 0, cipher.Length);
+                expected = hmac.Hash;
+            }
+            if (!CryptographicOperations.FixedTimeEquals(expected, mac))
+                throw new InvalidDataException("HMAC 검증 실패 (팩 변조 또는 키 불일치)");
+
+            using (Aes aes = Aes.Create())
+            {
+                aes.Key = encKey;
+                aes.IV = iv;
+                aes.Mode = CipherMode.CBC;
+                aes.Padding = PaddingMode.PKCS7;
+                using (ICryptoTransform decryptor = aes.CreateDecryptor())
+                    return decryptor.TransformFinalBlock(cipher, 0, cipher.Length);
+            }
+        }
+
+        private static byte[] DeriveKey(byte[] master, string label)
+        {
+            using (HMACSHA256 hmac = new HMACSHA256(master))
+                return hmac.ComputeHash(Encoding.ASCII.GetBytes(label));
+        }
+
+        // v1/v2: AES-256-GCM. 헤더 41바이트: 매직8 + 버전1 + nonce12 + 태그16 + 암호문길이4.
+        private static byte[] DecodeGcm(byte[] pak)
+        {
+            const int headerLen = 41;
+            if (pak.Length < headerLen) throw new InvalidDataException("팩이 너무 짧습니다");
+            byte[] nonce = Slice(pak, 9, 12);
+            byte[] tag = Slice(pak, 21, 16);
+            uint cipherLen = ReadU32(pak, 37);
+            if (headerLen + cipherLen != pak.Length)
+                throw new InvalidDataException("암호문 길이 불일치");
+            byte[] cipher = Slice(pak, headerLen, (int)cipherLen);
+            byte[] aad = Slice(pak, 0, 9);
+
+            byte[] gz = new byte[cipher.Length];
+            using (AesGcm aes = new AesGcm(AssembleKey(), 16))
+                aes.Decrypt(nonce, cipher, tag, gz, aad);   // 태그 불일치면 예외 → 변조 감지
+            return gz;
         }
 
         private static byte[] Slice(byte[] src, int offset, int length)
