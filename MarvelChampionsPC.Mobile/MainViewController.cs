@@ -136,7 +136,7 @@ namespace MarvelChampionsPC.Mobile
         {
             WKWebView web = _web;
             if (web == null) return;
-            string literal = JsonEncodedText.Encode(json ?? "").ToString();
+            string literal = System.Text.Json.JsonSerializer.Serialize(json ?? "");
             string js = "window.MC&&window.MC.recv(" + literal + ");";
             Action run = () =>
             {
