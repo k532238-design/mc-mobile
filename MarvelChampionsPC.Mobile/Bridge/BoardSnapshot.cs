@@ -401,9 +401,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
             bool powerExists = HeroPowerOf(p, out powerName);
             o["heroPowerAvailable"] = powerExists;
             o["heroPowerName"] = powerName;
-            o["canPower"] = powerExists && g.Phase == Phase.Player && !g.GameEnded;
+            // 주의: Phase 를 맨이름으로 쓰면 iOS(Microsoft.iOS.dll)의 Apple Phase 프레임워크
+            // 네임스페이스가 엔진 Phase 열거형을 가려 CS0234 로 빌드가 깨진다. 반드시 전체 이름으로 쓸 것.
+            o["canPower"] = powerExists && g.Phase == MarvelChampionsPC.Engine.Phase.Player && !g.GameEnded;
             o["flippedThisTurn"] = p != null && p.FormChangedThisRound;
-            o["canFlip"] = g.Phase == Phase.Player && !g.GameEnded
+            o["canFlip"] = g.Phase == MarvelChampionsPC.Engine.Phase.Player && !g.GameEnded
                 && !(p != null && p.FormChangedThisRound);
             o["heroStats"] = new JsonObject
             {

@@ -1,6 +1,9 @@
-UX 7차 누적 패치 (web.pak 제외 — GitHub Actions가 재빌드)
+UX 7차 누적 패치 + iOS 빌드 오류 수정 (web.pak 제외 — GitHub Actions가 재빌드)
 적용: MarvelChampionsPC.sln 있는 폴더에 새 폴더 만들지 말고 덮어쓰기 (이전 패치를 이미 덮었든 안 덮었든 이 누적본 하나로 됨)
-기준: 보내주신 MarvelChampionsPC_iOS.zip의 MainViewController.cs 포함
+이번 수정: BoardSnapshot.cs의 Phase.Player를 MarvelChampionsPC.Engine.Phase.Player로 전체 이름 표기.
+  iOS(Microsoft.iOS.dll)의 Apple Phase 프레임워크 네임스페이스가 엔진 Phase 열거형을 가려
+  CS0234('Player' does not exist in namespace 'Phase')로 빌드가 깨지던 문제.
+---
 추가 수정:
 - 시나리오 선택 영웅 타일 옆 문구 삭제(아이콘만), 멀리건 교체 선택 카드 흑백
 - 지불 창 오른쪽 중간, 카드명/지불 현황/지불하기 버튼 세로 배치. 다른 플레이어 대납 자원도 지불 창 버튼으로 선택 가능
