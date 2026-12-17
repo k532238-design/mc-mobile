@@ -988,7 +988,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.HelicarrierBonus = saved + 1;      // 비용 1 감소
             g.Say($"팀 빌딩 훈련: '{pick.Name}'의 비용을 1 줄여 플레이합니다.");
             g.PlayCard(pick);
-            g.HelicarrierBonus = saved;
+            // UX 2차 섹션 5 — 플레이가 성사되면 기존 헬리캐리어 보너스(saved)도 이 카드 비용에
+            // 이미 반영·소모됐으므로 되살리지 않는다(되살리면 다음 카드까지 이중 할인).
+            // 취소/거부로 손패에 남았을 때만 임시 +1을 거둬 saved 로 되돌린다.
+            g.HelicarrierBonus = g.Hand.Contains(pick) ? saved : 0;
             // 웨이브2 재검사(앤트맨) — 플레이가 취소/거부돼 카드가 손패에 남아 있으면 소진을 되돌린다.
             if (g.Hand.Contains(pick)) c.Exhausted = false;
             return;

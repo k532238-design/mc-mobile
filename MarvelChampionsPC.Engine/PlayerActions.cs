@@ -1733,7 +1733,10 @@ namespace MarvelChampionsPC.Engine
                     PlayingCard = card,
                     Cost = cost,
                     RequireMix = reqMix,
-                    Discount = HelicarrierBonus,
+                    // UX 2차 섹션 5 — Cost(ComputeCost)에 헬리캐리어 할인이 이미 반영돼 있다.
+                    // Discount 에 할인액을 실으면 모바일 결제창이 한 번 더 빼서 이중 할인이 되므로
+                    // 표시 전용 DiscountInfo 에만 싣는다(Discount 는 항상 0).
+                    DiscountInfo = HelicarrierBonus,
                     DiscountAllowed = true      // v1.8.7 — 행동 타이밍(카드 플레이)에서만 할인
                 };
                 if (def.Code == "10002")
@@ -2106,6 +2109,7 @@ namespace MarvelChampionsPC.Engine
                     Card = card.Def,
                     PlayingCard = card,
                     Cost = cost,
+                    DiscountInfo = HelicarrierBonus,   // 표시 전용 — Cost 에 이미 반영됨(UX 2차 섹션 5)
                     DiscountAllowed = true      // v1.8.7 — 버린 카드 더미에서 플레이하는 행동 타이밍
                 };
                 req.Options.AddRange(BuildPaymentOptions(card));

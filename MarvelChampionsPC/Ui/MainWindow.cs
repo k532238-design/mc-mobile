@@ -3579,7 +3579,7 @@ namespace MarvelChampionsPC.Ui
         private static string SaveSub(PaymentRequest r)
         {
             string s = r.CardKo;
-            if (r.Discount > 0) s += "  (헬리캐리어 -" + r.Discount + ")";
+            if (r.DiscountInfo > 0) s += "  (헬리캐리어 -" + r.DiscountInfo + ")";   // 표시 전용 — Need(=Cost)에 이미 반영됨
             return s;
         }
 

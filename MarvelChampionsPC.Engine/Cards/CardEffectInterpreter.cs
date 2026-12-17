@@ -82,7 +82,9 @@ namespace MarvelChampionsPC.Engine.Cards
                     break;
                 case "costBonus": CostBonus(rt, ctx, node); break;
                 case "avengerDiscount":
-                    rt.AvengerAllyDiscount = node.Int("value", 1);
+                    // UX 2차 섹션 5 전수 점검 — 다른 인쇄본 핸들러(04021·21020)와 같이 누적한다.
+                    // 덮어쓰면 준비 후 재사용·다른 할인원과 겹칠 때 할인이 사라졌다.
+                    rt.AvengerAllyDiscount += node.Int("value", 1);
                     if (node.Has("say")) rt.Say(node.Str("say"));
                     break;
                 case "ready": Ready(rt, ctx, node); break;

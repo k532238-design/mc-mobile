@@ -50,10 +50,25 @@ namespace MarvelChampionsPC.Engine
             return s;
         }
 
-        /// <summary>화면에 내보내기 직전 문구 정리 — 빈 괄호 제거. 자원 토큰은 개수만큼 그대로 둔다.</summary>
+        /// <summary>
+        /// 폼 구간 래퍼 태그(&lt;alter&gt;/&lt;hero&gt;) 제거 — UX 2차 섹션 5.
+        /// 데이터에서는 제거했지만(2026-12-17, 배반 19장), 재생성 등으로 다시 들어와도
+        /// 화면에 날것으로 새지 않게 여기서 한 번 더 걷어 낸다. PC RichText 는 머리말 줄
+        /// ("공개될 때 (일상)/(히어로)")로 구간을 다시 태깅하므로 흐림 처리는 유지된다.
+        /// </summary>
+        public static string StripFormTags(string markup)
+        {
+            if (string.IsNullOrEmpty(markup)) return markup;
+            if (markup.IndexOf("<alter>", StringComparison.Ordinal) < 0
+                && markup.IndexOf("<hero>", StringComparison.Ordinal) < 0) return markup;
+            return markup.Replace("<alter>", "").Replace("</alter>", "")
+                         .Replace("<hero>", "").Replace("</hero>", "");
+        }
+
+        /// <summary>화면에 내보내기 직전 문구 정리 — 빈 괄호·폼 래퍼 태그 제거. 자원 토큰은 개수만큼 그대로 둔다.</summary>
         public static string Clean(string markup)
         {
-            return StripEmptyParens(markup);
+            return StripEmptyParens(StripFormTags(markup));
         }
 
         /// <summary>자원 토큰을 한글 이름으로.</summary>

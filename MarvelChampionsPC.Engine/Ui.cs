@@ -211,8 +211,20 @@ namespace MarvelChampionsPC.Engine
         public string Message { get; set; } = "";
         public string CardKo { get; set; } = "";
         public CardDef Card { get; set; }
+        /// <summary>
+        /// 실제로 내야 하는 최종 비용 — 헬리캐리어 등 모든 비용 감소가 이미 반영된 값이다.
+        /// UI 는 이 값을 그대로 요구해야 하며, 여기서 할인을 또 빼면 이중 할인이 된다
+        /// (UX 2차 섹션 5: 거미줄 날아차기 3 -&gt; 헬리캐리어 -1 = 2인데 모바일 결제창이
+        /// Discount 를 한 번 더 빼서 1로 계산하던 버그).
+        /// </summary>
         public int Cost { get; set; }
+        /// <summary>
+        /// 폐기 예정 — 항상 0이다. 예전에는 헬리캐리어 할인액을 실어 보냈으나 Cost 에 이미
+        /// 반영돼 있어 UI 가 또 빼는 이중 할인의 원인이 됐다. 표시용 할인액은 DiscountInfo 를 쓴다.
+        /// </summary>
         public int Discount { get; set; }
+        /// <summary>표시 전용 — Cost 에 이미 반영된 헬리캐리어 할인액("(헬리캐리어 -1)" 표기용). 절대 Cost 에서 또 빼지 않는다.</summary>
+        public int DiscountInfo { get; set; }
         public List<ResourceOption> Options { get; } = new List<ResourceOption>();
         public bool RequirePhysical { get; set; }
         public int PhysicalNeeded { get; set; }

@@ -549,7 +549,9 @@ namespace MarvelChampionsPC.EngineTests
             Check(CardDatabase.Get("01006").Text.Contains("메이 숙모"), "메이 숙모 효과문도 수정");
             Check(CardDatabase.Get("01098").TypeName == "장착", "부착물 → 장착");
             Check(CardDatabase.Get("01189").Text.Contains("빌런과 당신이 교전 중인"), "협공 번역 수정");
-            Check(CardDatabase.Get("01189").Text.Contains("<hero>") && CardDatabase.Get("01189").Text.Contains("<alter>"), "협공은 폼별 효과를 나눠 표시");
+            // UX 2차 섹션 5 — <alter>/<hero> 래퍼 태그는 제거하고 머리말+줄바꿈으로 폼별 효과를 나눈다(모바일 날것 노출 방지).
+            Check(CardDatabase.Get("01189").Text.Contains("<b>공개될 때 (일상)</b>:") && CardDatabase.Get("01189").Text.Contains("\n<b>공개될 때 (히어로)</b>:")
+                && !CardDatabase.Get("01189").Text.Contains("<hero>"), "협공은 폼별 효과를 나눠 표시");
             Check(CardDatabase.Get("01106").Text.Contains("쇄도"), "쇄도 카드 효과문");
             int noFlavor = CardDatabase.All.Values.Count(c => string.IsNullOrEmpty(c.Flavor));
             Check(CardDatabase.Get("01099").Flavor == "" && CardDatabase.Get("01100").Flavor == "",
@@ -4287,6 +4289,7 @@ namespace MarvelChampionsPC.EngineTests
             VillainPhaseMinionActivation(ui);   // 빌런 페이즈 2단계 — 활성화 도중 나온 하수인 활성화·재활성화 없음
             VillainAttachmentStatBonus(ui);   // 빌런 장착물 인쇄 수치 보정 — 망토 +3 등 13장 전수 대조
             RuleAuditTests();      // v3.8 — 원문(textEn) ↔ 데이터·코드 자동 감사 연동
+            Ux2Section5(ui);       // UX 2차 섹션 5 — <alter>/<hero> 태그·헬리캐리어 이중 할인·비용 감소 전수 점검
 
             // ────────────────────────────── 결과
             Console.WriteLine();

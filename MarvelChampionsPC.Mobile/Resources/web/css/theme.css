@@ -1879,3 +1879,124 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 .enc-text{font-size:calc(var(--u)*12.5);line-height:1.55;color:#D6DCE8;word-break:keep-all}
 .enc-text b,.enc-text strong{color:#F2C14E}
 .rv-stats{font-size:calc(var(--u)*11.5);font-weight:900;color:#F2C14E}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   UX 2차 섹션 2 — 배경 전체 폭 · 플레이매트 선명 · 반응 속도 · 자원 부족
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* 배경(빨강/파랑 그라데이션)은 보드 안쪽 여백·세이프 에어리어와 무관하게
+   화면 가로 100%를 꽉 채운다. 콘텐츠 배치는 기존 여백 그대로 둔다. */
+.main{background:none}
+.main::before{content:"";position:absolute;top:0;bottom:0;left:-100vw;right:-100vw;z-index:0;
+  pointer-events:none;
+  background:linear-gradient(180deg,
+    rgba(216,64,74,.10) 0 calc(var(--u)*180),
+    rgba(242,193,78,.35) calc(var(--u)*180) calc(var(--u)*181),
+    rgba(44,123,229,.10) calc(var(--u)*181) 100%)}
+.main>*{position:relative;z-index:1}
+.main>.deckbtns,.main>.railfoot{position:absolute;z-index:6}
+
+/* 플레이매트 업그레이드·서포트: 소진돼도 opacity로 흐리지 않는다(기울기로만 표시).
+   펼침 창에 나온 같은 카드도 선명하게. */
+.heropile .stackcard,.heropile .stackcard.exhausted{opacity:1!important;filter:none!important}
+.fan-card.exhausted{opacity:1}
+.fan-card.exhausted .art{filter:none}
+
+/* 전반적 반응 속도: 전환·등장 지연을 줄인다(펄스·타격 연출은 제외). */
+.board button,.board .stackcard,.board .fcard,.board .hcard,.board .dockcard,
+.board .portrait,.board .mini,.board .env-card,.board .sp-card,.board .fatt{
+  transition-duration:.08s!important}
+.scrim{transition-duration:.1s}
+.toast{transition-duration:.14s}
+.banner,.banner .in{transition-duration:.14s}
+.mcsheet.on,.modal.on,.reveal.on,.handup.on{animation-duration:.1s}
+.modal .box{animation-duration:.12s}
+.list-sheet.on{animation-duration:.14s}
+.hand-sheet.on{animation-duration:.14s}
+.hpbar i,.threatbar i,.bar i{transition-duration:.18s!important}
+.heropile .stack{transition-duration:.1s}
+.heropile .stackcard{transition-duration:.1s}
+
+/* 자원 부족 알람: 화면 가운데 */
+.center-alarm{position:fixed;left:50%;top:50%;z-index:300;pointer-events:none;
+  transform:translate(-50%,-50%) scale(.9);opacity:0;
+  background:rgba(160,24,32,.94);color:#fff;border:2px solid #FF8A8A;border-radius:14px;
+  padding:14px 30px;font-size:26px;font-weight:900;letter-spacing:.02em;white-space:nowrap;
+  box-shadow:0 18px 44px #000c,0 0 30px #e2545c88;text-shadow:0 2px 6px #0009}
+.center-alarm.on{animation:centerAlarm .95s ease-out}
+@keyframes centerAlarm{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.82)}
+  14%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}
+  24%{transform:translate(-50%,-50%) scale(1)}
+  78%{opacity:1}
+  100%{opacity:0;transform:translate(-50%,-56%) scale(1)}
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   UX 2차 섹션 3 — 타격 파티클·섬광 · 상태 토큰 초상화 위 고정
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* 상태 토큰: 초상화/카드 이미지 위에 겹침. 스탯 숫자는 토큰과 무관하게 고정. */
+.portrait,.mv-port{position:relative}
+.port-toks{position:absolute;left:50%;top:0;transform:translateX(-50%);
+  z-index:6;pointer-events:none;display:flex;justify-content:center}
+.port-toks .toks{position:static!important;display:inline-flex;gap:calc(var(--u)*2);margin:0}
+.port-toks .tok{width:calc(var(--u)*19);height:calc(var(--u)*19)}
+.mv-port .port-toks{top:0}
+.mv-port .port-toks .tok{width:calc(var(--u)*16);height:calc(var(--u)*16)}
+/* 혹시 스탯 안에 토큰이 남아도 숫자를 밀지 않게 절대 배치로 뺀다. */
+.stats{position:relative}
+.stats .toks{position:absolute;left:50%;bottom:calc(100% + var(--u)*2);
+  transform:translateX(-50%);margin:0;pointer-events:none;z-index:6}
+/* 동료·하수인 토큰은 카드 이미지 위(기존 절대 배치 유지, 스탯과 분리) */
+.fcard .toks{position:absolute;z-index:4;pointer-events:none}
+
+/* 타격 파티클·섬광 */
+.impact-particle{position:fixed;z-index:290;pointer-events:none;border-radius:50%;
+  box-shadow:0 0 8px #f08c00cc,0 0 2px #fff}
+.impact-flash{position:fixed;z-index:289;pointer-events:none;width:190px;height:190px;
+  transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.95) 0,rgba(255,210,74,.75) 28%,rgba(240,140,0,.35) 55%,rgba(240,140,0,0) 72%);
+  animation:impactFlash .42s ease-out}
+@keyframes impactFlash{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.35)}
+  22%{opacity:1}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(1.25)}
+}
+.dmg.big{font-size:calc(var(--u)*30);color:#FFD24A;
+  text-shadow:0 3px 14px #000,0 0 18px #f08c00}
+.mv-port{overflow:visible}
+.mv-port>img{border-radius:50%}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   UX 2차 섹션 4 — 반응 창 · 난입 밝기 복구 · 조우/확인 알람 터치 넘김
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* 반응 창: 왼쪽 영웅 카드, 오른쪽 선택지 */
+#promptSheet.reaction .mcbox{width:min(calc(var(--u)*560),96%)}
+.reaction-layout{display:flex;gap:calc(var(--u)*16);align-items:center;justify-content:center}
+.reaction-hero{position:relative;flex:none;width:calc(var(--u)*132);height:calc(var(--u)*184);
+  border-radius:calc(var(--u)*9);overflow:hidden;border:1px solid #0007;background:#171A23;
+  box-shadow:0 14px 30px #000b;padding:0}
+.reaction-hero .art{position:absolute;inset:0}
+.reaction-opts{flex:1;min-width:0;display:flex;flex-direction:column;gap:calc(var(--u)*6)}
+.reaction-opts .mcopt{width:100%}
+
+/* 난입 가능 타이밍: 어둡게 처리됐던 손패가 원래 밝은 색으로 복구된다 */
+.dockcard.interrupt,.hcard.interrupt{filter:none!important}
+.hcard.interrupt .art,.dockcard.interrupt .art{filter:none!important}
+
+/* 조우 알람: 카드 공간에 맞게 콤팩트, 확인 버튼 없이 터치로 넘김 */
+#promptSheet.encounter .mcbox{width:auto;max-width:94%;
+  padding:calc(var(--u)*10) calc(var(--u)*16) calc(var(--u)*12)}
+#promptSheet.encounter .top{justify-content:center}
+#prTitle .enc-title{display:block;color:#FF3B30;font-size:calc(var(--u)*17);
+  font-weight:900;line-height:1.2;text-align:center}
+#prTitle .enc-name{display:block;color:#fff;font-size:calc(var(--u)*14);
+  font-weight:900;line-height:1.3;text-align:center;margin-top:calc(var(--u)*2)}
+#promptSheet.encounter .opts{overflow:visible;align-items:center;margin-top:calc(var(--u)*6)}
+#promptSheet.encounter .enc-img{width:calc(var(--u)*150);height:calc(var(--u)*210);
+  margin:0 auto}
+#promptSheet.encounter .enc-img.wide{width:calc(var(--u)*230);height:calc(var(--u)*164)}
+#promptSheet.tap-advance .acts{display:none}
+#promptSheet.tap-advance{cursor:pointer}

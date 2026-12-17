@@ -350,8 +350,9 @@ namespace MarvelChampionsPC.Engine
             // 할인 1은 임시 보정으로 적용한다(헬리카리어 보정 재사용).
             int prev = HelicarrierBonus;
             HelicarrierBonus = prev + 1;
+            // UX 2차 섹션 5 — 성사 시 기존 보너스(prev)도 이 카드에 소모됐으므로 되살리지 않는다.
             try { PlayCard(pick); }
-            finally { HelicarrierBonus = prev; }
+            finally { HelicarrierBonus = Hand.Contains(pick) ? prev : 0; }
         }
 
         // ────────────────────────────────────────── 클릭 행동(장착·환경)

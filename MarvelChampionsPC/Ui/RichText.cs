@@ -101,9 +101,9 @@ namespace MarvelChampionsPC.Ui
             new Regex(@"^\s*(?:<b>)?(?:쇄도|위기|가속|수렁|증폭|선동|방해|승리|흥분|경호|순찰|신속|보복|강인함|★)(?:</b>)?(?:\s+\d+)?\.?\s*$", RegexOptions.Compiled);
 
         /// <summary>
-        /// 태그 없이 머리말로만 나뉜 일상/히어로 효과를 기존 &lt;alter&gt;/&lt;hero&gt; 구간으로 바꾼다.
-        /// 데이터에서 태그가 있는 배반은 19장뿐이고, 나머지 "공개될 때 (일상)/(히어로)" 카드는
-        /// 머리말 텍스트만 있어서 Fill 의 흐림 처리를 받지 못하고 있었다.
+        /// 태그 없이 머리말로만 나뉜 일상/히어로 효과를 &lt;alter&gt;/&lt;hero&gt; 구간으로 바꾼다.
+        /// 데이터의 래퍼 태그는 2026-12-17(UX 2차 섹션 5)에 전부 제거했고, 이제 모든
+        /// "공개될 때 (일상)/(히어로)" 카드가 머리말 텍스트만으로 이 경로를 탄다.
         /// 구간은 머리말 줄에서 시작해 다음 폼 머리말·새 능력 줄·키워드 줄 앞에서 끝나고,
         /// 그 밖의 줄(구간 앞의 "쇄도." 등)은 폼과 무관하게 그대로 둔다.
         /// 이미 태그가 있는 본문은 손대지 않는다(중첩 방지 — 기존 구간 판별을 그대로 쓴다).
@@ -194,7 +194,7 @@ namespace MarvelChampionsPC.Ui
         public static string KoTags(string s)
         {
             if (string.IsNullOrEmpty(s)) return s;
-            string t = s;
+            string t = CardText.StripFormTags(s);   // <alter>/<hero> 래퍼가 선택지·로그에 날것으로 새지 않게 (UX 2차 섹션 5)
             t = Regex.Replace(t, @"\[(mental|metal)\]", "정신");
             t = Regex.Replace(t, @"\[physical\]", "육체");
             t = Regex.Replace(t, @"\[energy\]", "에너지");

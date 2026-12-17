@@ -261,6 +261,7 @@ namespace MarvelChampionsPC.Engine
                     Card = held.Def,
                     PlayingCard = held,
                     Cost = cost,
+                    DiscountInfo = HelicarrierBonus,   // 표시 전용 — Cost 에 이미 반영됨(UX 2차 섹션 5)
                     DiscountAllowed = true      // 행동 타이밍의 카드 플레이
                 };
                 req.Options.AddRange(BuildPaymentOptions(held));

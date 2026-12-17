@@ -31,7 +31,7 @@
     modMode: "single",   // single / hood / pick
     deckState: null,
     deckReturn: "deckList",
-    filter: { aspect: "justice", type: "전체", cost: "전체", res: "전체", wave: "전체", q: "", view: "deck" }, // view: deck(추가한 카드만) / pool / encounter
+    filter: { aspect: "justice", type: "전체", cost: "전체", res: "전체", wave: "전체", q: "", view: "deck" }, // view: deck(추가한 카드만) / pool(공용 풀) / signature(고유) / nemesis(숙적) — PC판 토글과 상호 배타
     deckHeroPick: false,
     keepScroll: false,
     campaign: null,
@@ -316,7 +316,7 @@
     var packs = M.data.packs || [];
     var out = "";
     packs.forEach(function (pk) {
-      var list = M.data.scenarios.filter(function (s) { return s.pack === pk.key && s.open === true; });
+      var list = M.data.scenarios.filter(function (s) { return s.pack === pk.key; });
       if (!list.length) return;
       out += '<div class="packlabel">' + esc(pk.name) + '</div><div class="scenrow">';
       list.forEach(function (s) {
@@ -332,8 +332,8 @@
         var lk = s.open ? "" : '<span class="lk">🔒</span>';
         var camp = s.campaign && s.order ? '<span class="campord">' + s.order + '</span>' : "";
         // GMW 시나리오는 이름 옆 '마켓' 버튼으로 시나리오 사이사이 바로 마켓을 연다.
-        var market = (s.campKey === "gmw" || (!s.campKey && s.pack === "gmw" && s.campaign))
-          ? '<button class="marketbtn" data-act="market" data-key="' + esc(s.key) + '">마켓</button>' : "";
+        var market = (s.open && (s.campKey === "gmw" || (!s.campKey && s.pack === "gmw" && s.campaign))
+          ? '<button class="marketbtn" data-act="market" data-key="' + esc(s.key) + '">마켓</button>' : "");
         out += '<span class="scenwrap"><button class="' + cls + '" data-act="scenario" data-key="' + esc(s.key) + '">' +
           '<span class="face">' + pimg(s.villain, "pt") + camp + lk + '</span>' +
           '<b>' + esc(s.ko) + '</b>' + st + '</button>' + market + '</span>';
@@ -549,18 +549,17 @@
       '<button class="barbtn gold" data-act="decksave">SAVE</button>' +
       '<button class="barbtn sky" data-act="decknew">NEW</button>';
     if (M.filter.aspect === "pool" && !poolUnlocked()) M.filter.aspect = "justice";
-    if (["deck", "pool", "encounter"].indexOf(M.filter.view) < 0) M.filter.view = "deck";
+    if (["deck", "pool", "signature", "nemesis"].indexOf(M.filter.view) < 0) M.filter.view = "deck";
     var picking = !d || !d.heroChosen || M.deckHeroPick;
     var leftHead, leftBody;
     if (picking) {
       leftHead = '<div class="head">영웅 선택</div>';
       leftBody = editorHeroPicker();
     } else {
-      // 평상시에는 덱에 추가한 카드만 보이고, 확인 버튼을 눌러야 풀/조우 카드로 전환된다.
-      // 켜진 버튼을 다시 누르면 추가한 카드 보기로 돌아온다.
+      // 평상시에는 덱에 추가한 카드만 보이고, 공용 카드 확인을 눌러야 공용 풀이 펼쳐진다.
+      // 고유/숙적 보기는 오른쪽 패널 버튼(PC판 구조)으로 전환하고, 켜진 버튼을 다시 누르면 돌아온다.
       leftHead = '<div class="deckviews">' +
         '<button class="barbtn' + (M.filter.view === "pool" ? " on" : "") + '" data-act="deckview" data-view="pool">공용 카드 확인</button>' +
-        '<button class="barbtn' + (M.filter.view === "encounter" ? " on" : "") + '" data-act="deckview" data-view="encounter">조우 카드 확인</button>' +
         '</div>' + (M.filter.view === "pool" ? aspectsRow(d) + filtersRow() : "");
       leftBody = M.filter.view === "deck" ? deckTiles(d) : poolRows(st);
     }
@@ -571,7 +570,7 @@
       '</div>' +
       '<div class="col-panel deck-col">' +
       deckSummary(d) +
-      '<div class="scroll" id="deckScroll">' + deckRows(d) + '</div>' +
+      '<div class="scroll" id="deckScroll">' + deckRows(d, st) + '</div>' +
       '</div>';
 
     layer.innerHTML = screenFrame("builder-screen", "DECK BUILDER", "back-decklist", right + barbtns, body, "")
@@ -774,18 +773,32 @@
       ' data-heropeek="' + esc(hero.key || d.hero || "") + '">' + pimg(hero.code, "pt") + '</span></div>' +
       (d.heroChosen ? '<div class="charts">' + manaCurve(d) + resSpread(d) + '</div>' : "") +
       '</div>' +
+      (d.heroChosen ? '<div class="deckviews sigviews">' +
+        '<button class="barbtn' + (M.filter.view === "signature" ? " on" : "") + '" data-act="deckview" data-view="signature">' +
+        (M.filter.view === "signature" ? "고유 카드 닫기" : "고유 카드 보기") + '</button>' +
+        '<button class="barbtn' + (M.filter.view === "nemesis" ? " on" : "") + '" data-act="deckview" data-view="nemesis">' +
+        (M.filter.view === "nemesis" ? "숙적 세트 닫기" : "숙적 세트 보기") + '</button>' +
+        '</div>' : "") +
       '<div class="sub"><span>' + esc(d.aspect) + '</span><span>·</span><span>' + num(d.total) + '장</span>' +
       warn + '</div>' +
       '</div>';
   }
 
-  function deckRows(d) {
+  function deckRows(d, st) {
     if (!d) return "";
     var out = "";
-    var sig = d.heroChosen
+    // PC판과 같다 — 기본 목록은 추가한 카드만, 고유/숙적은 보기 버튼을 눌렀을 때만 그 목록으로 바뀐다.
+    if (M.filter.view === "nemesis") {
+      ((st && st.pool) || []).forEach(function (c) {
+        out += '<div class="drow sig" data-longpeek="' + esc(c.code) + '">' +
+          '<b>' + esc(c.name) + '</b><span class="n">' + (num(c.count) || 1) + '</span></div>';
+      });
+      return out;
+    }
+    var list = M.filter.view === "signature" && d.heroChosen
       ? (d.signature || []).map(function (c) { return Object.assign({}, c, { _sig: true }); })
-      : [];
-    sortDeckCards(d, sig.concat(d.cards || [])).forEach(function (c) {
+      : (d.cards || []);
+    sortDeckCards(d, list).forEach(function (c) {
       if (c._sig) {
         out += '<div class="drow sig" data-longpeek="' + esc(c.code) + '">' +
           '<b>' + esc(c.name) + '</b><span class="n">' + num(c.count) + '</span></div>';
@@ -1616,8 +1629,8 @@
         onMessage(st);
         return;
       }
-      if (M.filter.view === "encounter") {
-        // 미리보기 덤프에는 네메시스 세트가 없어 고유 카드만 보여 준다.
+      if (M.filter.view === "signature" || M.filter.view === "nemesis") {
+        // 미리보기 덤프에는 네메시스 세트가 없어 숙적 보기에서도 고유 카드만 보여 준다.
         st.pool = (window.MC_PREVIEW_SIGNATURE || []).map(function (c) {
           return Object.assign({}, c, { readOnly: true, inDeck: c.count || 0 });
         });

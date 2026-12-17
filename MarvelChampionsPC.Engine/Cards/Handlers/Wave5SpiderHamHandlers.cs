@@ -403,7 +403,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.HelicarrierBonus = saved + 1;
             rt.Say($"팀 빌딩 훈련: '{pick.Name}'의 비용을 1 줄여 플레이합니다.");
             g.PlayCard(pick);
-            g.HelicarrierBonus = saved;
+            // UX 2차 섹션 5 — 성사 시 기존 보너스(saved)도 이 카드에 소모됐으므로 되살리지 않는다.
+            g.HelicarrierBonus = g.Hand.Contains(pick) ? saved : 0;
             if (g.Hand.Contains(pick)) card.Exhausted = false;
             rt.Refresh();
         }
