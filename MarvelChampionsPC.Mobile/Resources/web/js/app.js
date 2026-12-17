@@ -141,7 +141,12 @@
   var targeting = null;
   var prompt = null;
   var payReq = null;
-  var aim = null;
+  var aim = null;            // "hero" | "ally" — 기본 공격/저지 대상 대기
+  var aimAlly = null;        // aim==="ally"일 때 동료 uid
+  var pendingAutoPick = null; // {uid, titles[]} — 동료 공격/저지·동료 방어 뒤 대상 프롬프트 자동 응답
+  var heldPrompt = null;     // 부스트 공개를 탭할 때까지 미뤄 둔 다음 프롬프트
+  var revealHold = false;    // 부스트 공개 중(자동으로 넘어가지 않음)
+  var revealQueue = [];      // 부스트 공개 중 도착한 다음 공개들
   var handUp = false;
   var mulliganSel = [{}, {}];
   var mulliganTab = 0;
@@ -166,7 +171,8 @@
   // 새 게임 시작 직전 보드를 비운다 — 셋업 선택창이 먼저 떠도 직전 판 영웅·손패가 남지 않게.
   window.MCResetBoardForNewGame = function () {
     ST = emptyState();
-    targeting = null; prompt = null; payReq = null; aim = null;
+    targeting = null; prompt = null; payReq = null; aim = null; aimAlly = null;
+    pendingAutoPick = null; heldPrompt = null; revealHold = false; revealQueue = [];
     handUp = false; mulliganOpen = false; prevStage = null; peakThreatByUid = {};
     try { closeAllSheets(); } catch (e) {}
     try { renderAll(); } catch (e) {}
@@ -194,6 +200,7 @@
     alterAbility: function () { cmd("alterAbility"); },
     endTurn: function () { cmd("endTurn"); },
     answer: function (id, i) { cmd("answer", { id: id, index: i }); },
+    choose: function (id, i) { cmd("answer", { id: id, index: i }); },
     answerMulti: function (id, idx) { cmd("answerMulti", { id: id, indexes: idx }); },
     cancel: function (id) { cmd("cancel", { id: id }); },
     pay: function (id, idx) { cmd("pay", { id: id, indexes: idx }); },
@@ -223,24 +230,30 @@
       toast(c.name + " — 능력 사용 (예시)");
       renderAll();
     },
-    allyAttack: function (u) {
+    allyAttack: function (u, targetUid) {
       var a = byUid(u);
       if (!a) return;
       if (a.exhausted) { toast(a.name + "은(는) 이미 소진됐어요."); return; }
+      var t = targetUid ? byUid(targetUid) : ST.villain;
+      strikeFx(u, t && t.uid);
       a.exhausted = true;
-      damageVillain(num(a.atk), a.name + "이(가) 공격했습니다.");
+      if (t && t.role === "minion") damageMinion(t, num(a.atk));
+      else damageVillain(num(a.atk), a.name + "이(가) 공격했습니다.");
     },
-    allyThwart: function (u) {
+    allyThwart: function (u, targetUid) {
       var a = byUid(u);
       if (!a) return;
       if (a.exhausted) { toast(a.name + "은(는) 이미 소진됐어요."); return; }
+      var t = targetUid ? byUid(targetUid) : ST.mainScheme;
+      strikeFx(u, t && t.uid);
       a.exhausted = true;
-      thwartScheme(ST.mainScheme, num(a.thw), a.name + "이(가) 저지했습니다.");
+      thwartScheme(t || ST.mainScheme, num(a.thw), a.name + "이(가) 저지했습니다.");
     },
     attack: function () { startAim(); },
     thwart: function () { startAim(); },
     attackTarget: function (u) {
       if (!ST.heroForm || ST.heroExhausted) { toast("지금은 공격할 수 없어요."); return; }
+      strikeFx(ST.hero && ST.hero.uid, u);
       ST.heroExhausted = true;
       var c = byUid(u);
       if (!c) return;
@@ -249,6 +262,7 @@
     },
     thwartTarget: function (u) {
       if (!ST.heroForm || ST.heroExhausted) { toast("지금은 저지할 수 없어요."); return; }
+      strikeFx(ST.hero && ST.hero.uid, u);
       ST.heroExhausted = true;
       var c = byUid(u);
       if (!c) return;
@@ -289,6 +303,7 @@
       }, 900);
     },
     answer: function (id, i) { closeSheet("#promptSheet"); prompt = null; },
+    choose: function (id, i) { closeSheet("#promptSheet"); prompt = null; },
     answerMulti: function (id, idx) { closeSheet("#promptSheet"); prompt = null; },
     cancel: function (id) { closeSheet("#promptSheet"); prompt = null; },
     pay: function (id, idx) { closeSheet("#paySheet"); payReq = null; toast("비용을 지불했어요. (예시)"); },
@@ -480,6 +495,7 @@
     if (m.mulligan) openMulligan(); else if (wasMulligan || mulliganOpen) closeMulligan();
     if (m.gameOver) showOver(m.win, m.endReason); else hideOver();
     if (prompt && m.pendingId !== prompt.id) { prompt = null; closeSheet("#promptSheet"); }
+    if (heldPrompt && m.pendingId !== heldPrompt.id) heldPrompt = null;
     if (payReq && m.pendingId !== payReq.id) { payReq = null; closePayUi(); }
     renderAll();
   }
@@ -813,12 +829,20 @@
     (ST.hand || []).forEach(function (c) {
       if (c && (c.interrupt || c.interruptible || c.canInterrupt)) set[c.uid] = true;
     });
+    var opts = null;
     if (prompt && (prompt.mode === "Defense" ||
-        /난입|반응|interrupt|response/i.test((prompt.title || "") + " " + (prompt.message || "")))) {
+        /난입|반응|interrupt|response/i.test((prompt.title || "") + " " + (prompt.message || "")))) opts = prompt.options;
+    else if (targeting && targeting.mode === "Defense") opts = targeting.options;
+    if (opts) {
       var handUids = {};
       (ST.hand || []).forEach(function (c) { if (c) handUids[c.uid] = true; });
-      (prompt.options || []).forEach(function (o) {
-        if (o && o.enabled && o.uid && handUids[o.uid]) set[o.uid] = true;
+      opts.forEach(function (o) {
+        if (!o || !o.enabled) return;
+        if (o.uid && handUids[o.uid]) set[o.uid] = true;
+        // 방어 선택지는 uid 없이 이름으로만 온다(공중제비 등) — 이름이 맞는 손패를 표시한다.
+        (ST.hand || []).forEach(function (c) {
+          if (c && c.name && o.label && o.label.indexOf(c.name) >= 0) set[c.uid] = true;
+        });
       });
     }
     return set;
@@ -951,6 +975,7 @@
     }
 
     if (targeting) {
+      if (targeting.mode === "Defense") { defenseTap(c); return; }
       if (targeting.uids[uid]) {
         var t = targeting;
         var idx = optionIndexForUid(t.id, uid);
@@ -963,12 +988,68 @@
       return;
     }
     if (aim) {
-      if (isEnemy(c)) { aim = null; clearHint(); API.attackTarget(uid); return; }
-      if (isSchemeCard(c)) { aim = null; clearHint(); API.thwartTarget(uid); return; }
-      toast("적을 탭하면 공격, 음모를 탭하면 저지해요.");
+      if (isEnemy(c) || isSchemeCard(c)) { executeAimTarget(c); return; }
+      if (aimAlly && uid === aimAlly) { cancelAim(); return; }
+      if (c.role === "ally" && !c.exhausted) { startAllyAim(c); return; }
+      if (c.role !== "hand" && c.role !== "upgrade" && c.role !== "support") {
+        toast("적을 탭하면 공격, 음모를 탭하면 저지해요.");
+        return;
+      }
+      aim = null; aimAlly = null; clearHint();   // 손패/필드 카드를 탭하면 조준을 풀고 그 카드를 쓴다
+    }
+    // 즉시 사용 — 상세/확인 창 없이 바로. 상세는 롱프레스.
+    if (c.role === "hand") {
+      if (c.playable === false) { toast(c.blockReason || "지금은 낼 수 없어요."); return; }
+      lowerHand();
+      API.play(uid);
+      return;
+    }
+    if (c.role === "ally") {
+      if (c.exhausted) { toast(c.name + "은(는) 이미 소진됐어요."); return; }
+      startAllyAim(c);
+      return;
+    }
+    if (c.role === "upgrade" || c.role === "support") {
+      if (!c.activatable) { toast(c.blockReason || "지금은 사용할 수 없어요."); return; }
+      closeFan();
+      API.activate(uid);
       return;
     }
     openCardModal(c);
+  }
+
+  // 방어 선택 중 보드 카드 직접 터치 — 영웅/동료/이름이 맞는 방어 수단(공중제비 등)
+  function defenseTap(c) {
+    var opts = (targeting && targeting.options) || [];
+    function findOpt(test) {
+      for (var i = 0; i < opts.length; i++)
+        if (opts[i] && opts[i].enabled && test(opts[i].label || "")) return opts[i];
+      return null;
+    }
+    var pick = null;
+    if (c.role === "hero" || (ST.hero && c.uid === ST.hero.uid)) {
+      pick = findOpt(function (l) { return l.indexOf("방어한다") === 0; });
+      if (!pick) { toast("지금은 영웅으로 방어할 수 없어요."); return; }
+    } else if (c.role === "ally") {
+      if (c.exhausted) { toast(c.name + "은(는) 이미 소진됐어요."); return; }
+      pick = findOpt(function (l) { return l.indexOf("동료가 방어") === 0; });
+      if (!pick) { toast("지금은 동료로 방어할 수 없어요."); return; }
+      // 엔진이 이어서 "방어할 동료"를 묻는다 — 방금 탭한 동료로 자동 응답한다.
+      pendingAutoPick = { uid: c.uid, titles: ["방어할 동료"] };
+    } else if (c.name) {
+      pick = findOpt(function (l) {
+        return l.indexOf(c.name) >= 0 && l.indexOf("맞는다") < 0 &&
+               l.indexOf("방어한다") !== 0 && l.indexOf("동료가 방어") !== 0;
+      });
+      if (!pick) { toast("지금은 이 카드로 방어할 수 없어요."); return; }
+    }
+    if (!pick) return;
+    var id = targeting.id;
+    clearTargeting();
+    prompt = null;
+    closeFan();
+    lowerHand();
+    API.answer(id, pick.i);
   }
 
   // ── 롱프레스 카드 상세 ────────────────────────────────────────────────────
@@ -1363,10 +1444,42 @@
     if (!ST.heroForm) { toast("일상 형태에서는 회복만 됩니다. 형태를 바꿔 주세요."); return; }
     if (ST.heroExhausted) { toast("이미 소진됐어요. 다음 라운드에 준비됩니다."); return; }
     aim = "hero";
-    renderHero();
-    var guard = (ST.minions || []).some(function (m) { return m.guard; });
-    showHint(guard ? "경호 하수인이 있어요 — 하수인을 먼저 탭하세요" : "적을 탭하면 공격, 음모를 탭하면 저지합니다", true);
+    aimAlly = null;
+    renderAll();
     markAimTargets();
+  }
+  function startAllyAim(c) {
+    aim = "ally";
+    aimAlly = c.uid;
+    renderAll();
+    markAimTargets();
+    $$('#allyRow [data-uid="' + String(c.uid).replace(/"/g, '\\"') + '"]').forEach(function (el) {
+      el.classList.add("armed");
+    });
+  }
+  // 조준 상태에서 대상 확정 — 영웅은 직접 명령, 동료는 명령 뒤 대상 프롬프트에 자동 응답
+  function executeAimTarget(c) {
+    var allyUid = aimAlly;
+    var guard = (ST.minions || []).some(function (m) { return m.guard; });
+    var wasp = allyUid && byUid(allyUid) && (byUid(allyUid).code === "29034" || byUid(allyUid).code === "32002");
+    if (isEnemy(c) && c.role === "villain" && guard && !wasp) {
+      toast("경호 하수인이 있어요 — 하수인을 먼저 공격하세요.");
+      return;
+    }
+    aim = null; aimAlly = null; clearHint();
+    closeFan();
+    if (isEnemy(c)) {
+      if (allyUid) {
+        pendingAutoPick = { uid: c.uid, titles: ["공격 대상"] };
+        API.allyAttack(allyUid, c.uid);
+      } else API.attackTarget(c.uid);
+    } else if (isSchemeCard(c)) {
+      if (allyUid) {
+        pendingAutoPick = { uid: c.uid, titles: ["음모 선택"] };
+        API.allyThwart(allyUid, c.uid);
+      } else API.thwartTarget(c.uid);
+    }
+    renderAll();
   }
   function markAimTargets() {
     if (!aim) return;
@@ -1390,8 +1503,96 @@
   }
   function cancelAim() {
     if (targeting) { var t = targeting; clearTargeting(); API.cancel(t.id); return; }
-    if (aim) { aim = null; clearHint(); renderAll(); }
+    if (aim) { aim = null; aimAlly = null; clearHint(); renderAll(); }
   }
+
+  // ── 드래그 조준: 캐릭터를 누른 채 끌면 화살표, 대상 위에서 떼면 즉시 실행 ──
+  var dragAim = null;   // {kind:"hero"|"ally", uid, x, y, id, active, svg, line, head}
+  function dragCandidate(e) {
+    if (payReq || targeting || prompt || mulliganOpen || heldPrompt) return null;
+    if ($("#fanOverlay").classList.contains("on") || $("#modal").classList.contains("on") ||
+        $("#promptSheet").classList.contains("on") || $("#mullSheet").classList.contains("on")) return null;
+    var el = e.target.closest ? e.target.closest("[data-uid]") : null;
+    if (!el || el.disabled) return null;
+    if (el.id === "heroBtn") {
+      if (!ST.heroForm || ST.heroExhausted) return null;
+      return { kind: "hero", uid: ST.hero && ST.hero.uid, el: el };
+    }
+    if (el.closest("#allyRow")) {
+      var c = byUid(el.dataset.uid);
+      if (!c || c.role !== "ally" || c.exhausted) return null;
+      return { kind: "ally", uid: c.uid, el: el };
+    }
+    return null;
+  }
+  function dragTargetAt(x, y) {
+    var el = document.elementFromPoint(x, y);
+    var card = el && el.closest ? el.closest("[data-uid]") : null;
+    if (!card) return null;
+    var c = byUid(card.dataset.uid);
+    return (c && (isEnemy(c) || isSchemeCard(c))) ? { card: c, el: card } : null;
+  }
+  function endDragAim() {
+    if (!dragAim) return;
+    if (dragAim.svg && dragAim.svg.parentNode) dragAim.svg.parentNode.removeChild(dragAim.svg);
+    $$(".drag-target").forEach(function (el) { el.classList.remove("drag-target"); });
+    dragAim = null;
+  }
+  document.addEventListener("pointerdown", function (e) {
+    if (e.button != null && e.button !== 0) return;
+    var cand = dragCandidate(e);
+    if (!cand) return;
+    dragAim = { kind: cand.kind, uid: cand.uid, x: e.clientX, y: e.clientY, id: e.pointerId, active: false, svg: null };
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!dragAim || e.pointerId !== dragAim.id) return;
+    if (!dragAim.active) {
+      if (Math.abs(e.clientX - dragAim.x) < 12 && Math.abs(e.clientY - dragAim.y) < 12) return;
+      dragAim.active = true;
+      endPress();   // 드래그 시작 — 롱프레스 상세 취소
+      var NS = "http://www.w3.org/2000/svg";
+      var svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("class", "drag-arrow");
+      var line = document.createElementNS(NS, "line");
+      line.setAttribute("class", "drag-arrow-line");
+      var head = document.createElementNS(NS, "polygon");
+      head.setAttribute("class", "drag-arrow-head");
+      svg.appendChild(line); svg.appendChild(head);
+      document.body.appendChild(svg);
+      dragAim.svg = svg; dragAim.line = line; dragAim.head = head;
+    }
+    var x1 = dragAim.x, y1 = dragAim.y, x2 = e.clientX, y2 = e.clientY;
+    var ang = Math.atan2(y2 - y1, x2 - x1);
+    var hl = 18, hw = 9;
+    dragAim.line.setAttribute("x1", x1); dragAim.line.setAttribute("y1", y1);
+    dragAim.line.setAttribute("x2", x2 - Math.cos(ang) * hl * 0.7);
+    dragAim.line.setAttribute("y2", y2 - Math.sin(ang) * hl * 0.7);
+    dragAim.head.setAttribute("points",
+      x2 + "," + y2 + " " +
+      (x2 - Math.cos(ang) * hl + Math.cos(ang + Math.PI / 2) * hw) + "," +
+      (y2 - Math.sin(ang) * hl + Math.sin(ang + Math.PI / 2) * hw) + " " +
+      (x2 - Math.cos(ang) * hl - Math.cos(ang + Math.PI / 2) * hw) + "," +
+      (y2 - Math.sin(ang) * hl - Math.sin(ang + Math.PI / 2) * hw));
+    var t = dragTargetAt(x2, y2);
+    $$(".drag-target").forEach(function (el) { if (!t || el !== t.el) el.classList.remove("drag-target"); });
+    if (t) t.el.classList.add("drag-target");
+  });
+  document.addEventListener("pointerup", function (e) {
+    if (!dragAim || e.pointerId !== dragAim.id) return;
+    var d = dragAim;
+    var wasActive = d.active;
+    var t = wasActive ? dragTargetAt(e.clientX, e.clientY) : null;
+    endDragAim();
+    if (!wasActive) return;   // 그냥 탭 — 기존 클릭 흐름(조준 시작) 그대로
+    suppressClickUntil = Date.now() + 600;
+    if (!t) return;
+    if (d.kind === "hero") { aim = "hero"; aimAlly = null; }
+    else { aim = "ally"; aimAlly = d.uid; }
+    executeAimTarget(t.card);
+  });
+  document.addEventListener("pointercancel", function (e) {
+    if (dragAim && e.pointerId === dragAim.id) endDragAim();
+  });
 
   function ensureDefendBar() {
     var bar = $("#defendBar");
@@ -1422,7 +1623,23 @@
     });
     var isDef = p.mode === "Defense";
     if (!isDef && !Object.keys(uids).length) return false;
-    targeting = { id: p.id, mode: p.mode, title: p.title, uids: uids, cancelable: p.cancelable };
+    if (isDef) {
+      // 방어 선택지는 uid 없이 온다 — 방어 가능한 영웅/동료와 이름이 맞는
+      // 방어 수단 카드를 보드에서 직접 터치할 수 있게 표시 대상으로 모은다.
+      var opts = p.options || [];
+      var heroOpt = opts.some(function (o) { return o.enabled && (o.label || "").indexOf("방어한다") === 0; });
+      var allyOpt = opts.some(function (o) { return o.enabled && (o.label || "").indexOf("동료가 방어") === 0; });
+      if (heroOpt && ST.hero) uids[ST.hero.uid] = true;
+      if (allyOpt) (ST.allies || []).forEach(function (a) { if (a && !a.exhausted) uids[a.uid] = true; });
+      allCards().forEach(function (c) {
+        if (!c || !c.name || (c.role !== "hand" && c.role !== "upgrade" && c.role !== "support")) return;
+        if (opts.some(function (o) {
+          return o.enabled && (o.label || "").indexOf(c.name) >= 0 &&
+                 (o.label || "").indexOf("맞는다") < 0;
+        })) uids[c.uid] = true;
+      });
+    }
+    targeting = { id: p.id, mode: p.mode, title: p.title, uids: uids, cancelable: p.cancelable, options: p.options || [] };
     $("#hint").classList.remove("on");
     if (isDef) {
       var bar = ensureDefendBar();
@@ -1450,19 +1667,28 @@
         starBox.style.display = "";
       } else { starBox.innerHTML = ""; starBox.style.display = "none"; }
       var btns = $("#dbBtns");
-      var nonUid = (p.options || []).filter(function (o) { return (o.enabled !== false) && !o.uid; });
-      btns.innerHTML = nonUid.map(function (o) {
-        return '<button type="button" class="pb-ok db-pass" data-i="' + o.i + '">' + esc(o.label || "방어 안 함") + '</button>';
-      }).join("");
+      // 하단 버튼은 '맞는다'만 — 방어는 보드의 영웅/동료/방어 수단 카드를 직접 터치한다.
+      // (다른 플레이어의 교차 방어만 보드에 없어 작은 버튼으로 남긴다.)
+      var takeOpt = (p.options || []).filter(function (o) { return (o.label || "").indexOf("맞는다") >= 0; })[0];
+      var crossOpts = (p.options || []).filter(function (o) { return o.enabled && o.playerIndex > 0; });
+      btns.innerHTML =
+        (takeOpt ? '<button type="button" class="pb-ok db-pass db-take" data-i="' + takeOpt.i + '"' +
+          (takeOpt.enabled ? "" : " disabled") + '>맞는다</button>' : "") +
+        crossOpts.map(function (o) {
+          return '<button type="button" class="pb-ok db-pass" data-i="' + o.i + '">' + esc(o.label || "") + '</button>';
+        }).join("");
       btns.querySelectorAll("button").forEach(function (b) {
         b.addEventListener("click", function (e) {
           e.stopPropagation();
           var id = targeting ? targeting.id : p.id;
           clearTargeting();
-          API.choose(id, parseInt(b.dataset.i, 10));
+          prompt = null;
+          lowerHand();
+          API.answer(id, parseInt(b.dataset.i, 10));
         });
       });
       bar.classList.add("on");
+      if (Object.keys(interruptUids()).length) raiseHand();
     }
     renderAll();
     return true;
@@ -1491,6 +1717,14 @@
 
   // ── 엔진 선택 창 ──────────────────────────────────────────────────────────
   function applyPrompt(p) {
+    if (revealHold) { heldPrompt = p; return; }   // 부스트 카드를 탭하면 그때 다음 단계로
+    if (pendingAutoPick) {
+      var ap = pendingAutoPick;
+      pendingAutoPick = null;
+      var hit = (p.options || []).filter(function (o) { return o.enabled && o.uid === ap.uid; })[0];
+      if (hit && ap.titles.indexOf(p.title || "") >= 0) { API.answer(p.id, hit.i); return; }
+      // 예상과 다른 프롬프트면 자동 응답을 버리고 평소대로 보여 준다.
+    }
     prompt = p;
     var targetMode = (p.mode === "Defense" || p.mode === "TargetEnemy" || p.mode === "TargetScheme" || p.mode === "TargetCharacter" || p.mode === "TargetHand");
     if (targetMode && !p.allowMulti) {
@@ -1501,8 +1735,30 @@
     refreshHand();
   }
 
+  function cleanPromptMsg(p) {
+    var msg = String(p.message || "").trim();
+    if (!msg) return "";
+    // 괄호 안 수치 정보(비용 등)는 필수라 남긴다.
+    var parens = [];
+    msg.replace(/\(([^)]*\d[^)]*)\)/g, function (_, inner) { parens.push(inner.trim()); return ""; });
+    var sentences = msg.replace(/\.\s+/g, ".\n").split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var kept = sentences.filter(function (x) {
+      if (/[?？]$/.test(x) || /할까요|하시겠|고르세요|선택하세요|골라 주세요|눌러|클릭|탭하/.test(x)) return false;
+      return /\d/.test(x);   // 수치가 없는 서술 문장은 부가 설명으로 보고 지운다
+    });
+    var out = kept.join(" ");
+    parens.forEach(function (x) { if (out.indexOf(x) < 0) out = out ? out + " (" + x + ")" : x; });
+    return out;
+  }
+
   function renderPromptSheet(p) {
-    $("#prTitle").textContent = p.title || "선택";
+    var isEncounter = p.mode === "EncounterReveal";
+    $("#promptSheet").classList.toggle("encounter", isEncounter);
+    $("#prTitle").textContent = isEncounter
+      ? "조우!" + (num(p.encounterTotal) > 0 && num(p.encounterIndex) > 0
+          ? " (" + num(p.encounterIndex) + "/" + num(p.encounterTotal) + ")" : "") +
+        (p.title ? " " + p.title : "")
+      : (p.title || "선택");
     var badge = $("#prBadge");
     var attackTitle = p.attackTitle || "";
     var useBadge = (p.mode === "Defense" && num(p.amount) > 0) || attackTitle;
@@ -1512,8 +1768,7 @@
     } else {
       badge.style.display = "none";
     }
-    var msg = p.message || "";
-    if (p.sourceName) msg = p.sourceName + (msg ? " — " + msg : "");
+    var msg = isEncounter ? "" : cleanPromptMsg(p);
     if (p.mode === "Defense" && num(p.amount) > 0) {
       var line = "공격 " + num(p.amount);
       if (num(p.boostIcons) > 0) line = p.attackWord + " " + num(p.baseAmount) + " + 부스트 " + num(p.boostIcons) + " = " + num(p.amount);
@@ -1533,7 +1788,8 @@
       (p.options || []).every(function (o) { return o.code; });
     opts.classList.toggle("handcards", handCards);
     $("#promptSheet").classList.toggle("handdiscard", handCards);
-    opts.innerHTML = (p.options || []).map(function (o) {
+    var emphasizeFirst = !handCards && (p.options || []).length > 0 && (p.options || []).length <= 3;
+    opts.innerHTML = (p.options || []).map(function (o, oi) {
       if (handCards) {
         return '<button class="mcopt pr-handcard" data-i="' + o.i + '"' +
           (o.uid ? ' data-uid="' + esc(o.uid) + '"' : "") +
@@ -1543,7 +1799,8 @@
           art({ code: o.code, name: o.label }, { cls: "art", name: false, crop: "hand" }) +
           "</button>";
       }
-      return '<button class="mcopt" data-i="' + o.i + '"' + (o.enabled ? "" : " disabled") +
+      return '<button class="mcopt' + (emphasizeFirst && oi === 0 && o.enabled ? " primary-opt" : "") +
+        '" data-i="' + o.i + '"' + (o.enabled ? "" : " disabled") +
         (p.allowMulti ? ' aria-pressed="false"' : "") + ">" +
         "<span>" + esc(o.label) + (o.detail ? '<span class="d">' + esc(o.detail) + "</span>" : "") + "</span>" +
         (o.playerIndex >= 0 && o.playerIndex > 0 ? '<span class="k">P' + (o.playerIndex + 1) + "</span>" : "") +
@@ -1555,10 +1812,30 @@
     $("#prOk").style.display = (p.allowMulti || noOpts) ? "" : "none";
     $("#prOk").textContent = handMulti ? (p.emptyConfirmLabel || "넘기기") : "확인";
     $("#prOk").disabled = handMulti && num(p.multiMinPick) > 0;
-    $("#prCancel").style.display = (!handMulti && p.cancelable) ? "" : "none";
+    // 선택지에 이미 '넘어간다' 등이 있으면 같은 뜻의 취소 버튼을 중복으로 두지 않는다.
+    var dupCancel = (p.options || []).some(function (o) {
+      return o.enabled && p.cancelLabel && o.label === p.cancelLabel;
+    });
+    $("#prCancel").style.display = (!handMulti && p.cancelable && !dupCancel) ? "" : "none";
     $("#prCancel").textContent = p.cancelLabel || "취소";
-    if (p.previewUid) {
-      opts.innerHTML = '<img src="' + esc(cardSrc(p.previewUid)) + '" alt="" style="display:block;margin:0 auto calc(var(--u)*6);max-height:calc(var(--u)*170);border-radius:calc(var(--u)*8)" onerror="this.remove()">' + opts.innerHTML;
+    if (isEncounter && p.previewUid) {
+      // PC판처럼 확대 이미지 + 효과 텍스트를 함께. 텍스트는 같은 코드의 카드가
+      // 보드에 있을 때만 실려 오므로, 없으면 확대 이미지 자체가 상세다.
+      var found = allCards().filter(function (x) { return x && x.code === p.previewUid && x.text; })[0];
+      opts.innerHTML =
+        '<div class="enc-detail">' +
+          '<span class="enc-img"><img src="' + esc(cardSrc(p.previewUid)) + '" alt=""' +
+          ' onload="if(this.naturalWidth>this.naturalHeight)this.parentNode.classList.add(\'wide\')"' +
+          ' onerror="this.remove()"></span>' +
+          (found
+            ? '<div class="enc-info">' +
+                (found.type ? '<div class="enc-type">' + esc(found.type) + "</div>" : "") +
+                '<div class="enc-text">' + richText(found.text) + "</div>" +
+              "</div>"
+            : "") +
+        "</div>" + opts.innerHTML;
+    } else if (p.previewUid) {
+      opts.innerHTML = '<img class="pr-preview" src="' + esc(cardSrc(p.previewUid)) + '" alt="" onerror="this.remove()">' + opts.innerHTML;
     }
     openSheet("#promptSheet");
   }
@@ -1814,18 +2091,12 @@
     var sel = mulliganSel[mulliganTab] || (mulliganSel[mulliganTab] = {});
     $("#mullOpts").innerHTML = (cur.hand || []).map(function (c) {
       var on = !!sel[c.uid];
-      return '<button class="mcard" data-uid="' + esc(c.uid) + '" aria-pressed="' + on + '">' +
+      return '<button class="mcard" data-uid="' + esc(c.uid) + '" aria-pressed="' + on +
+        '" aria-label="' + esc(c.name || "") + '">' +
         '<span class="art">' + (c.code ? '<img src="' + esc(cardSrc(c.code)) + '" alt="" onerror="this.remove()">' : "") +
-        '<span class="ico">' + icon(c.icon || "i-cards") + '</span></span>' +
-        '<span class="mt">' + esc(c.name) + "</span>" +
-        '<span class="mx">' + esc((c.type || "") + (c.cost >= 0 ? " · 비용 " + c.cost : "")) + "</span></button>";
+        '<span class="ico">' + icon(c.icon || "i-cards") + "</span></span></button>";
     }).join("");
-    var n = totalMulligan();
-    $("#mullBadge").textContent = n + "장 교체";
-    $("#mullOk").textContent = n ? n + "장 교체하고 시작" : "이대로 시작";
-    $("#mullMsg").textContent = hands.length > 1
-      ? "플레이어마다 손패를 따로 봅니다. 위에서 플레이어를 골라 교체할 카드를 누르세요."
-      : "교체할 카드를 골라 주세요. 고르지 않으면 그대로 시작합니다.";
+    $("#mullOk").textContent = "시작";
   }
   function totalMulligan() {
     var n = 0;
@@ -1850,9 +2121,6 @@
     var sel = mulliganSel[mulliganTab] || (mulliganSel[mulliganTab] = {});
     if (sel[uid]) delete sel[uid]; else sel[uid] = true;
     b.setAttribute("aria-pressed", sel[uid] ? "true" : "false");
-    var n = totalMulligan();
-    $("#mullBadge").textContent = n + "장 교체";
-    $("#mullOk").textContent = n ? n + "장 교체하고 시작" : "이대로 시작";
   });
   $("#mullOk").addEventListener("click", function () {
     var picks = [];
@@ -1869,6 +2137,12 @@
   // ── 큰 카드 공개 ──────────────────────────────────────────────────────────
   var revealTimer = null;
   function showReveal(cards, caption, extra) {
+    var isBoost = (caption || "").indexOf("부스트") >= 0;
+    if (revealHold && $("#reveal").classList.contains("on")) {
+      revealQueue.push({ cards: cards, caption: caption, extra: extra });
+      return;
+    }
+    revealHold = isBoost;
     var stack = $("#revealStack");
     var list = (cards || []).filter(function (c) { return !!c; });
     if (!list.length && !(extra && extra.length)) return;
@@ -1884,6 +2158,7 @@
           '<div class="reveal-right">' +
             (caption ? '<div class="rv-cap ' + capCls + '">' + esc(caption) + '</div>' : '') +
             '<div class="rv-name">' + esc(c.name) + '</div>' +
+            (c.stats && c.stats.length ? '<div class="rv-stats">' + esc(c.stats.join(" · ")) + '</div>' : '') +
             (c.text ? '<div class="rv-text">' + richText(c.text) + '</div>' : '') +
           '</div>' +
         '</div>';
@@ -1903,9 +2178,28 @@
     }
     openSheet("#reveal");
     clearTimeout(revealTimer);
-    revealTimer = setTimeout(function () { closeSheet("#reveal"); }, 2600);
+    if (!revealHold) {
+      revealTimer = setTimeout(function () { closeSheet("#reveal"); }, 2600);
+    }
+    // 부스트는 자동으로 넘어가지 않는다 — 화면을 탭하면 방어 선택 등 다음 단계로.
   }
-  $("#reveal").addEventListener("click", function () { closeSheet("#reveal"); });
+  $("#reveal").addEventListener("click", function () {
+    clearTimeout(revealTimer);
+    if (revealQueue.length) {
+      var next = revealQueue.shift();
+      revealHold = false;
+      showReveal(next.cards, next.caption, next.extra);
+      return;
+    }
+    var wasHold = revealHold;
+    revealHold = false;
+    closeSheet("#reveal");
+    if (wasHold && heldPrompt) {
+      var p = heldPrompt;
+      heldPrompt = null;
+      applyPrompt(p);
+    }
+  });
 
   // ── 연출 ──────────────────────────────────────────────────────────────────
   function playAnim(m) {
@@ -1923,7 +2217,59 @@
       flash(m.target, m.text);
       return;
     }
-    if (kind === "Strike" || kind === "HeroStrike" || kind === "Charge") flash(m.target, "");
+    if (kind === "Strike") {
+      strikeFx(m.attacker, m.target);
+      setTimeout(function () { flash(m.target, ""); }, 190);
+      return;
+    }
+    if (kind === "HeroStrike") {
+      var tc = byUid(m.target);
+      if (tc && (isEnemy(tc) || isSchemeCard(tc))) {
+        strikeFx(ST.hero && ST.hero.uid, m.target);
+        setTimeout(function () { flash(m.target, ""); }, 190);
+      } else flash(m.target, "");
+      return;
+    }
+    if (kind === "Charge") flash(m.target, "");
+  }
+  // 원본 DOM은 스냅샷 갱신으로 다시 그려지므로, 복제본을 body에 띄워 움직인다.
+  // 실패해도 게임 진행에는 영향이 없다.
+  function strikeFx(attackerUid, targetUid) {
+    try {
+      if (!targetUid) return;
+      var atkEl = null;
+      if (ST.hero && attackerUid === ST.hero.uid) atkEl = $("#heroBtn");
+      if (!atkEl && attackerUid)
+        atkEl = document.querySelector('#allyRow [data-uid="' + String(attackerUid).replace(/"/g, '\\"') + '"]') ||
+                document.querySelector('[data-uid="' + String(attackerUid).replace(/"/g, '\\"') + '"]');
+      var tgtEl = document.querySelector('[data-uid="' + String(targetUid).replace(/"/g, '\\"') + '"]');
+      if (!atkEl || !tgtEl || atkEl === tgtEl) return;
+      var a = atkEl.getBoundingClientRect(), t = tgtEl.getBoundingClientRect();
+      if (!a.width || !t.width) return;
+      var clone = atkEl.cloneNode(true);
+      clone.removeAttribute("id");
+      clone.classList.add("strike-clone");
+      clone.style.left = a.left + "px";
+      clone.style.top = a.top + "px";
+      clone.style.width = a.width + "px";
+      clone.style.height = a.height + "px";
+      document.body.appendChild(clone);
+      var dx = (t.left + t.width / 2) - (a.left + a.width / 2);
+      var dy = (t.top + t.height / 2) - (a.top + a.height / 2);
+      var hitX = dx * 0.82, hitY = dy * 0.82;
+      var done = function () { if (clone.parentNode) clone.parentNode.removeChild(clone); };
+      if (clone.animate) {
+        var anim = clone.animate([
+          { transform: "translate(0,0) scale(1)", offset: 0 },
+          { transform: "translate(" + hitX + "px," + hitY + "px) scale(1.08)", offset: 0.45 },
+          { transform: "translate(" + hitX + "px," + hitY + "px) scale(0.96)", offset: 0.58 },
+          { transform: "translate(0,0) scale(1)", offset: 1 }
+        ], { duration: 430, easing: "cubic-bezier(.2,.8,.3,1)" });
+        anim.onfinish = done;
+        anim.oncancel = done;
+      }
+      setTimeout(done, 650);
+    } catch (e) { /* 연출 실패는 무시 */ }
   }
   function showShuffleFx(isEncounter) {
     var board = $("#board") || document.body;
@@ -2055,7 +2401,20 @@
       }
       return;
     }
-    if (targeting) { var t = targeting; clearTargeting(); API.cancel(t.id); return; }
+    if (targeting) {
+      if (targeting.mode === "Defense") { if (ST.hero) defenseTap(ST.hero); return; }
+      var hUid2 = ST.hero && ST.hero.uid;
+      if (hUid2 && targeting.uids[hUid2]) {
+        var tt = targeting;
+        var idx2 = optionIndexForUid(tt.id, hUid2);
+        clearTargeting();
+        prompt = null;
+        API.answer(tt.id, idx2);
+        return;
+      }
+      var t = targeting; clearTargeting(); API.cancel(t.id); return;
+    }
+    if (aim && aimAlly) { startAim(); return; }
     if (aim) { cancelAim(); return; }
     if (!ST.heroForm) {
       if (ST.heroExhausted) { toast("이미 소진됐어요. 다음 라운드에 준비됩니다."); return; }

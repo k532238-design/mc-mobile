@@ -1183,6 +1183,21 @@ namespace MarvelChampionsPC.Ui
             return panel;
         }
 
+        /// <summary>
+        /// 편성 카드 성향 순위 — 고유(히어로) → 영웅 성향 → 나머지 성향 → 공용.
+        /// 각 성향 안에서는 코스트 오름차순으로 정렬한다(RefreshDeckPanel).
+        /// </summary>
+        private static int DeckCardRank(CardDef d, List<Faction> aspects)
+        {
+            if (d.Faction == Faction.Hero) return 0;
+            if (d.Faction == Faction.Basic) return 99;
+            int i = aspects != null ? aspects.IndexOf(d.Faction) : -1;
+            if (i >= 0) return 1 + i;
+            Faction[] rest = { Faction.Justice, Faction.Leadership, Faction.Aggression, Faction.Protection, Faction.Pool };
+            int j = Array.IndexOf(rest, d.Faction);
+            return 10 + (j >= 0 ? j : 9);
+        }
+
         private void RefreshDeckPanel()
         {
             if (_deck == null) return;
@@ -1224,17 +1239,18 @@ namespace MarvelChampionsPC.Ui
             //  (+/− 버튼 없는 읽기 전용 — 고유 카드는 덱에 자동으로 들어간다.)
             bool signatureList = _showSignature && DeckHeroChosen;
             bool nemesisList = _showNemesis && DeckHeroChosen;
+            // 편성 정렬 — 성향순(고유 → 영웅 성향 → 나머지 성향 → 공용)으로 묶고,
+            // 각 성향 안에서는 코스트 오름차순(같으면 이름순). 숙적세트 순서는 그대로 둔다.
+            List<Faction> aspects = DeckHeroChosen
+                ? AspectsOf(_deck, CardDatabase.HeroDeck(_deck.HeroKey))
+                : new List<Faction>();
             List<DeckEntry> entries = nemesisList
                 ? NemesisEntries().Where(e => CardDatabase.All.ContainsKey(e.Code)).ToList()
-                : signatureList
-                ? DeckRules.Signature(_deck.HeroKey)
-                    .Where(e => CardDatabase.All.ContainsKey(e.Code))
-                    .OrderBy(e => CardDatabase.Get(e.Code).Cost < 0 ? 99 : CardDatabase.Get(e.Code).Cost)
-                    .ThenBy(e => CardDatabase.Get(e.Code).Ko)
-                    .ToList()
-                : _deck.Cards
-                    .Where(e => CardDatabase.All.ContainsKey(e.Code))
-                    .OrderBy(e => CardDatabase.Get(e.Code).Cost < 0 ? 99 : CardDatabase.Get(e.Code).Cost)
+                : (signatureList
+                    ? DeckRules.Signature(_deck.HeroKey).Where(e => CardDatabase.All.ContainsKey(e.Code))
+                    : _deck.Cards.Where(e => CardDatabase.All.ContainsKey(e.Code)))
+                    .OrderBy(e => signatureList ? 0 : DeckCardRank(CardDatabase.Get(e.Code), aspects))
+                    .ThenBy(e => CardDatabase.Get(e.Code).Cost < 0 ? 99 : CardDatabase.Get(e.Code).Cost)
                     .ThenBy(e => CardDatabase.Get(e.Code).Ko)
                     .ToList();
             if (entries.Count == 0)

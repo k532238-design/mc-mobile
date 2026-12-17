@@ -47,9 +47,11 @@
 .titem.primary{color:#FFF3D6; font-size:calc(var(--u)*22); padding:calc(var(--u)*5) calc(var(--u)*26)}
 .titem:active,.titem:hover{color:#FFF8E2; text-shadow:0 0 calc(var(--u)*14) rgba(242,193,78,.85)}
 .titem[disabled]{opacity:.4}
-.tmodes{display:flex; flex-direction:column; gap:calc(var(--u)*2); opacity:0; transform:translateX(calc(var(--u)*-8));
+.tmodes{position:absolute; left:100%; top:50%; margin-left:calc(var(--u)*8);
+   display:flex; flex-direction:column; gap:calc(var(--u)*2); opacity:0;
+   transform:translate(calc(var(--u)*-8),-50%);
    pointer-events:none; transition:opacity .13s, transform .15s}
-.tmodes.on{opacity:1; transform:none; pointer-events:auto}
+.tmodes.on{opacity:1; transform:translate(0,-50%); pointer-events:auto}
 .tmodes .titem{font-size:calc(var(--u)*13); padding:calc(var(--u)*2) calc(var(--u)*10); letter-spacing:.08em}
 .title .meta{position:absolute; left:calc(var(--u)*14); bottom:calc(var(--u)*10); display:flex; gap:calc(var(--u)*8);
    align-items:center}
@@ -174,6 +176,7 @@
 .fixednote{font-size:calc(var(--u)*10.5); color:var(--gold); font-weight:800; line-height:1.4}
 
 /* ── 덱 선택 타일 ────────────────────────────────────────────────────────── */
+.decklist .scroll{padding-top:calc(var(--u)*8)}
 .deckrow{display:flex; gap:calc(var(--u)*8); flex-wrap:wrap}
 .decktile{
   position:relative; width:calc(var(--u)*128); display:flex; flex-direction:column; gap:calc(var(--u)*2);
@@ -195,6 +198,9 @@
 /* ── 덱 빌더 ─────────────────────────────────────────────────────────────── */
 .builder{display:flex; gap:calc(var(--u)*8); flex:1; min-height:0; margin-top:calc(var(--u)*6)}
 .builder .pool-col{flex:1; min-width:0}
+.deckviews{display:flex; gap:calc(var(--u)*5); padding:calc(var(--u)*6) calc(var(--u)*8) calc(var(--u)*4); flex:none}
+.deckviews .barbtn{flex:1}
+.deckviews .barbtn.on{border-color:var(--gold); color:var(--gold); background:rgba(242,193,78,.16)}
 .builder .deck-col{width:calc(var(--u)*280); flex:none}
 .aspects{display:flex; gap:calc(var(--u)*4); padding:calc(var(--u)*6) calc(var(--u)*8) calc(var(--u)*4); flex:none; overflow-x:auto}
 .aspects button{
@@ -496,12 +502,7 @@
   background:#232838;border:2px solid var(--line);flex:none
 }
 .herobox .face .pt{width:100%;height:100%;object-fit:cover;display:block}
-.herobox select{
-  width:100%;height:calc(var(--u)*23);padding:0 calc(var(--u)*4);
-  border:1px solid var(--line);border-radius:calc(var(--u)*6);
-  background:rgba(20,24,34,.9);color:var(--ink);
-  font-size:calc(var(--u)*10.5);font-weight:900;font-family:inherit
-}
+.herobox .face[data-act]{cursor:pointer}
 .charts{flex:1;min-width:0;flex-direction:column;gap:calc(var(--u)*5);margin-top:0}
 .curve{flex:none}
 .cbars{height:calc(var(--u)*32);gap:calc(var(--u)*4)}
@@ -558,13 +559,14 @@
 .filters .grp.wavegrp i{white-space:nowrap}
 
 /* 옵션 볼륨 슬라이더 */
-.optrow .vol-slider{width:calc(var(--u)*140); accent-color:var(--gold); cursor:pointer}
-.optrow .vol-val{display:inline-block; min-width:calc(var(--u)*34); margin-top:0;
-  text-align:right; color:var(--gold); font-size:calc(var(--u)*11); font-weight:800}
+.optrow .vol-slider{width:100%; accent-color:var(--gold); cursor:pointer}
+.optrow .vol-val{display:block; margin-top:0;
+  text-align:center; color:var(--gold); font-size:calc(var(--u)*11); font-weight:800}
 
-/* 옵션: 볼륨 한 줄만 */
-.options-panel{flex:none; align-self:center; width:min(calc(var(--u)*420),100%); margin:auto}
-.options-panel .optrow{padding:calc(var(--u)*4) calc(var(--u)*9) calc(var(--u)*9)}
+/* 옵션: 볼륨 슬라이더만, 아담하게 세로로 */
+.options-panel{flex:none; align-self:center; width:min(calc(var(--u)*300),100%); margin:auto}
+.options-panel .optrow{flex-direction:column; align-items:stretch; gap:calc(var(--u)*4);
+  padding:calc(var(--u)*12) calc(var(--u)*16)}
 
 /* ── GMW 마켓(PC판 ShowCampaignPanel 통일) · 영웅 양면 상세 · 시나리오 마켓 버튼 ── */
 .unitcost{

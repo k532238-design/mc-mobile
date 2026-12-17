@@ -122,6 +122,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
 
             o["hero"] = hero != null ? hero.Key : "";
             o["heroKo"] = hero != null ? hero.Ko : "";
+            // 'Pool 성향 탭은 데드풀 해금 후에만 보여 준다(PC판 DeckBuilder 와 같다).
+            try { o["poolUnlocked"] = progress.IsHeroUnlocked("deadpool"); } catch { o["poolUnlocked"] = false; }
             o["cardCount"] = SafeCount(() => CardDatabase.All.Count);
             o["progress"] = ProgressInfo(progress);
             o["heroes"] = Heroes(progress);
@@ -602,7 +604,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             public string Res = "전체";          // 전체 / 정신 / 육체 / 에너지 / 만능
             public string Wave = "전체";         // 전체 / Wave1 ~ Wave11 (카드팩 코드 기준)
             public string Query = "";
-            public string View = "pool";        // pool / signature / nemesis
+            public string View = "pool";        // deck(추가한 카드만) / pool / encounter(고유+네메시스) / signature / nemesis
         }
 
         /// <summary>덱 편집 화면 전체 상태 — 내 덱 카드 목록 + 고를 수 있는 카드 풀 + 검증 결과.</summary>
@@ -611,6 +613,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             JsonObject o = new JsonObject();
             o["t"] = "deck";
             o["saved"] = savedPath ?? "";
+            try { o["poolUnlocked"] = progress != null && progress.IsHeroUnlocked("deadpool"); } catch { o["poolUnlocked"] = false; }
             o["deck"] = DeckDetail(deck, progress);
             o["view"] = f != null ? f.View : "pool";
             JsonObject filter = new JsonObject();
@@ -719,6 +722,47 @@ namespace MarvelChampionsPC.Mobile.Bridge
 
             try
             {
+                // 평상시 보기는 덱에 추가한 카드만 — 풀 카드는 내려보내지 않는다(화면이 덱 목록으로 그린다).
+                if (f.View == "deck") return a;
+                // 조우 카드 확인 — 영웅 고유 카드(코스트순) + 의무·네메시스 세트(PC판 숙적세트 순서), 읽기 전용.
+                if (f.View == "encounter")
+                {
+                    var seen = new HashSet<string>();
+                    var sig = new List<DeckEntry>();
+                    foreach (DeckEntry e in DeckRules.Signature(deck.HeroKey))
+                        if (e != null && CardDatabase.All.ContainsKey(e.Code) && seen.Add(e.Code)) sig.Add(e);
+                    foreach (DeckEntry e in sig
+                        .OrderBy(e => CardDatabase.Get(e.Code).Cost < 0 ? 99 : CardDatabase.Get(e.Code).Cost)
+                        .ThenBy(e => CardDatabase.Get(e.Code).Ko))
+                        a.Add(PoolCard(CardDatabase.Get(e.Code), e.Count, true));
+                    HeroDeckInfo hh = SafeHero(deck.HeroKey);
+                    var codes = new List<string>();
+                    if (hh != null && !string.IsNullOrEmpty(hh.Obligation)) codes.Add(hh.Obligation);
+                    foreach (string code in CardDatabase.NemesisSet(deck.HeroKey))
+                        if (!codes.Contains(code)) codes.Add(code);
+                    int Rank(string code)
+                    {
+                        if (hh != null && code == hh.Obligation) return 0;
+                        if (!CardDatabase.All.TryGetValue(code, out CardDef cd)) return 9;
+                        if (code == hh.NemesisMinion) return 1;
+                        if (cd.Kind == CardType.Obligation) return 2;
+                        if (cd.Kind == CardType.Minion) return 3;
+                        if (code == hh.NemesisScheme) return 4;
+                        if (cd.Kind == CardType.SideScheme) return 5;
+                        if (cd.Kind == CardType.Treachery) return 6;
+                        if (cd.Kind == CardType.Attachment) return 7;
+                        return 8;
+                    }
+                    foreach (string code in codes.OrderBy(Rank).ThenBy(c => c, StringComparer.Ordinal))
+                    {
+                        if (!seen.Add(code)) continue;
+                        CardDef d = null;
+                        try { d = CardDatabase.Get(code); } catch { }
+                        if (d == null) continue;
+                        a.Add(PoolCard(d, 0, true));
+                    }
+                    return a;
+                }
                 if (f.View == "signature")
                 {
                     foreach (DeckEntry e in DeckRules.Signature(deck.HeroKey))
@@ -746,6 +790,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     return a;
                 }
 
+                // 데드풀 미해금이면 'Pool 성향 카드는 내려보내지 않는다(탭 자체를 숨기는 PC판과 같다).
+                if (f.Aspect == "pool" && (progress == null || !progress.IsHeroUnlocked("deadpool"))) return a;
                 Faction tab = DeckDefinition.AspectFromKey(f.Aspect);
                 if (tab == Faction.Basic && !string.IsNullOrEmpty(f.Aspect) && f.Aspect != "basic")
                     tab = Faction.Justice;

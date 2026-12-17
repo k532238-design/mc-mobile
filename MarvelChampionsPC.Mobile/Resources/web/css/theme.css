@@ -1792,3 +1792,90 @@ button.portrait.payable,button.portrait.pay-selected{border-radius:50%!important
 body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transition:transform .18s ease}
 
 
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v13 — 인게임 UX 지시서 (멀리건 한 줄 · 손패 즉각 반응 · 드래그 조준 ·
+   타격 연출 · 선택 모달 간소화 · 방어 직접 터치 · 조우 상세)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 2-1 멀리건: 카드 한 줄(2줄 금지), 이미지만, 시작 버튼은 오른쪽 아래 작게 ── */
+.mull .mcbox{width:min(calc(var(--u)*780),98%)}
+.mull .opts{flex-direction:row;flex-wrap:nowrap;justify-content:center;align-items:center;
+  gap:calc(var(--u)*8);overflow:hidden;padding:calc(var(--u)*4) 0}
+.mull .mcard{position:relative;flex:1 1 0;min-width:0;max-width:calc(var(--u)*118);
+  width:auto;height:auto;aspect-ratio:300/419;padding:0;overflow:hidden;
+  border-radius:calc(var(--u)*8);border:2px solid #2C3242;background:#171A23}
+.mull .mcard .art{position:absolute;inset:0;width:100%;height:100%}
+.mull .mcard .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mull .mcard .mt,.mull .mcard .mx{display:none}
+.mull .mcard[aria-pressed="true"]{border-color:#F2C14E;box-shadow:inset 0 0 0 calc(var(--u)*3) #F2C14E}
+.mull .mcard[aria-pressed="true"]::after{content:"✓";position:absolute;z-index:2;
+  top:calc(var(--u)*4);right:calc(var(--u)*4);width:calc(var(--u)*20);height:calc(var(--u)*20);
+  border-radius:50%;background:rgba(242,193,78,.95);color:#231A02;font-weight:900;
+  font-size:calc(var(--u)*12);line-height:calc(var(--u)*20);text-align:center;padding:0}
+.mull .mcbox .acts{justify-content:flex-end;margin-top:calc(var(--u)*8)}
+.mull .mcbox .acts .mcb{flex:0 0 auto;min-width:calc(var(--u)*116);
+  min-height:calc(var(--u)*34);padding:0 calc(var(--u)*18);font-size:calc(var(--u)*13)}
+
+/* ── 2-2 손패: 접힌 노출 높이 ↑, 올라오는 반응 즉각 ── */
+.handdock{height:calc(var(--u)*42);transition:transform .12s cubic-bezier(.2,.9,.25,1)}
+.dockcards{height:calc(var(--u)*42)}
+.dockcard{height:calc(var(--u)*42)}
+.handup.on{animation:fadeIn .08s}
+.hcard{animation:handUp .12s cubic-bezier(.2,.9,.25,1)}
+.dockcard.interrupt,.hcard.interrupt{
+  animation:intrPulse .9s ease-in-out infinite,handUp .12s cubic-bezier(.2,.9,.25,1)}
+@keyframes handUp{from{transform:translateY(calc(var(--u)*64))}to{transform:none}}
+
+/* ── 3-1 드래그 조준 화살표 + 대상 강조 ── */
+#heroBtn,.fcard.ally{touch-action:none}
+.drag-arrow{position:fixed;inset:0;width:100%;height:100%;z-index:200;pointer-events:none}
+.drag-arrow-line{stroke:#F2C14E;stroke-width:4;stroke-linecap:round;
+  filter:drop-shadow(0 2px 6px #000c)}
+.drag-arrow-head{fill:#F2C14E;filter:drop-shadow(0 2px 6px #000c)}
+.drag-target{box-shadow:0 0 0 3px #F2C14E,0 0 26px #f2c14ecc!important;z-index:30!important}
+.fcard.armed{box-shadow:0 0 0 3px #4DABF7,0 0 24px #4dabf7bb,0 8px 20px #000a!important}
+
+/* ── 3-2 타격 연출 복제본 ── */
+.strike-clone{position:fixed!important;z-index:210!important;pointer-events:none!important;
+  margin:0!important;box-shadow:0 18px 36px #000c!important;will-change:transform}
+
+/* ── 4-1 선택 모달 간소화: 폭 축소, 제목 노란색, 첫 선택지 강조 ──
+   (손패 버림 창은 기존 확정 UI 유지 — 폭/버튼 116×34 그대로) */
+#promptSheet .mcbox{width:min(calc(var(--u)*440),94%);padding:calc(var(--u)*12) calc(var(--u)*14)}
+#promptSheet.handdiscard .mcbox{width:min(calc(var(--u)*640),96%)}
+#promptSheet.encounter .mcbox{width:min(calc(var(--u)*620),96%)}
+.mcbox h3{color:#F2C14E}
+.mcbox .msg{margin:calc(var(--u)*4) 0 calc(var(--u)*6);font-size:calc(var(--u)*11.5)}
+#promptSheet .mcopt{min-height:calc(var(--u)*36);padding:calc(var(--u)*6) calc(var(--u)*12)}
+#promptSheet .mcopt.primary-opt{border-color:#F2C14E;background:#2A2410;color:#FFE7A8;
+  box-shadow:0 0 0 1px #F2C14E66,0 6px 16px #0008}
+#promptSheet .acts .mcl{min-height:calc(var(--u)*36)}
+.pr-preview{display:block;margin:0 auto calc(var(--u)*6);max-height:calc(var(--u)*88);
+  border-radius:calc(var(--u)*6)}
+
+/* ── 4-3 방어: '맞는다' 버튼만 크게, 제목 노란색 ── */
+.defendbar .pb-title{color:#F2C14E}
+.pay-bar button.db-take{height:34px!important;padding:0 26px!important;
+  font-size:13px!important;font-weight:900;margin-top:4px;
+  background:linear-gradient(180deg,#FFDA7A,#F2C14E 58%,#D9A63A)!important;
+  color:#2A1F02!important;border:1px solid #8A6D1F!important}
+.pay-bar button.db-take:disabled{background:#2A3140!important;color:#788296!important;
+  border-color:#ffffff22!important}
+
+/* ── 4-4 조우 공개 상세: 확대 이미지 + 효과 텍스트 ── */
+.enc-detail{display:flex;gap:calc(var(--u)*14);align-items:flex-start;justify-content:center}
+.enc-img{position:relative;display:block;width:calc(var(--u)*178);height:calc(var(--u)*248);
+  border-radius:calc(var(--u)*8);box-shadow:0 14px 32px #000b;flex:none;
+  background:#171A23;overflow:hidden}
+.enc-img.wide{width:calc(var(--u)*300);height:calc(var(--u)*214)}
+.enc-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#promptSheet.encounter .mcbox .acts{justify-content:flex-end}
+#promptSheet.encounter .mcbox .acts .mcb{flex:0 0 auto;min-width:calc(var(--u)*116);
+  min-height:calc(var(--u)*34);padding:0 calc(var(--u)*18);font-size:calc(var(--u)*13)}
+.enc-info{display:flex;flex-direction:column;gap:calc(var(--u)*6);min-width:0;
+  max-width:calc(var(--u)*300);text-align:left}
+.enc-type{font-size:calc(var(--u)*11);font-weight:900;color:#9FC3F5;letter-spacing:.04em}
+.enc-text{font-size:calc(var(--u)*12.5);line-height:1.55;color:#D6DCE8;word-break:keep-all}
+.enc-text b,.enc-text strong{color:#F2C14E}
+.rv-stats{font-size:calc(var(--u)*11.5);font-weight:900;color:#F2C14E}

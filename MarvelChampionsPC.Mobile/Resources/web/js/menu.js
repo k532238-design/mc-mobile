@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    모바일 메뉴 — PC판 UI 흐름을 그대로 옮긴 것
 
-     타이틀(START GAME → SOLO/DUO · DECK BUILDER · OPTIONS · END GAME)
+     타이틀(START GAME → SOLO/DUO · DECK BUILDER · OPTIONS)
        → SCENARIO(영웅 | 시나리오+난이도 | 모듈러) → 덱 선택 → 게임
      DECK BUILDER: 내 덱 목록 → 편집(성향·카드 담기/빼기·저장)
 
@@ -31,7 +31,9 @@
     modMode: "single",   // single / hood / pick
     deckState: null,
     deckReturn: "deckList",
-    filter: { aspect: "justice", type: "전체", cost: "전체", res: "전체", wave: "전체", q: "", view: "pool" },
+    filter: { aspect: "justice", type: "전체", cost: "전체", res: "전체", wave: "전체", q: "", view: "deck" }, // view: deck(추가한 카드만) / pool / encounter
+    deckHeroPick: false,
+    keepScroll: false,
     campaign: null,
     importText: "",
     importStatus: "",
@@ -103,6 +105,13 @@
   function openScenarios() {
     return (M.data ? M.data.scenarios : []).filter(function (s) { return s.open; });
   }
+  // 'Pool 성향 탭은 데드풀 해금 후에만 보인다(PC판과 같다).
+  function poolUnlocked() {
+    if (M.data && typeof M.data.poolUnlocked === "boolean") return M.data.poolUnlocked;
+    if (M.deckState && typeof M.deckState.poolUnlocked === "boolean") return M.deckState.poolUnlocked;
+    var h = heroOf("deadpool");
+    return !!(h && h.unlocked);
+  }
 
   // 모듈러 정렬 — PC판 ModuleCatalog.Order(추천 → 시나리오 전용 → 나머지)
   function modulesFor(sc) {
@@ -171,7 +180,6 @@
       '</div>' +
       '<button class="titem" data-act="deckbuilder">DECK BUILDER</button>' +
       '<button class="titem" data-act="options">OPTIONS</button>' +
-      '<button class="titem" data-act="endgame">END GAME</button>' +
       '</div>' +
       (pending ? '<button class="badgePending" data-act="reward">영웅 해금 보상 ' + pending + '</button>' : '') +
       '<div class="mtoast" id="mtoast"></div>' +
@@ -308,7 +316,7 @@
     var packs = M.data.packs || [];
     var out = "";
     packs.forEach(function (pk) {
-      var list = M.data.scenarios.filter(function (s) { return s.pack === pk.key; });
+      var list = M.data.scenarios.filter(function (s) { return s.pack === pk.key && s.open === true; });
       if (!list.length) return;
       out += '<div class="packlabel">' + esc(pk.name) + '</div><div class="scenrow">';
       list.forEach(function (s) {
@@ -508,7 +516,6 @@
   // ══════════════════════════════════════════════════════════════════════════
   function renderDeckList() {
     var body = '<div class="col-panel" style="flex:1">' +
-      '<div class="head">내 덱 ' + ((M.data ? M.data.decks.length : 0)) + '벌</div>' +
       '<div class="scroll"><div class="deckrow">' + deckListBody() + '</div></div>' +
       '</div>';
     layer.innerHTML = screenFrame("decklist", "DECK BUILDER", "back-title", "", body, "");
@@ -527,8 +534,7 @@
         '<span class="' + (d.valid ? "" : "mu-red") + '">' + num(d.total) + '장' + (d.valid ? "" : " · " + esc(d.summary)) + '</span>' +
         '</button></div>';
     });
-    out += '<button class="decktile empty" data-act="decknew"><b style="font-size:calc(var(--u)*20)">+</b><b>NEW DECK</b>' +
-      '<span>영웅부터 새로</span></button>';
+    out += '<button class="decktile empty" data-act="decknew"><b style="font-size:calc(var(--u)*20)">+</b><b>NEW DECK</b></button>';
     return out;
   }
 
@@ -542,10 +548,26 @@
     var barbtns = '<button class="barbtn blue mcdb" data-act="mcdb" style="margin-left:auto">MarvelCDB</button>' +
       '<button class="barbtn gold" data-act="decksave">SAVE</button>' +
       '<button class="barbtn sky" data-act="decknew">NEW</button>';
+    if (M.filter.aspect === "pool" && !poolUnlocked()) M.filter.aspect = "justice";
+    if (["deck", "pool", "encounter"].indexOf(M.filter.view) < 0) M.filter.view = "deck";
+    var picking = !d || !d.heroChosen || M.deckHeroPick;
+    var leftHead, leftBody;
+    if (picking) {
+      leftHead = '<div class="head">영웅 선택</div>';
+      leftBody = editorHeroPicker();
+    } else {
+      // 평상시에는 덱에 추가한 카드만 보이고, 확인 버튼을 눌러야 풀/조우 카드로 전환된다.
+      // 켜진 버튼을 다시 누르면 추가한 카드 보기로 돌아온다.
+      leftHead = '<div class="deckviews">' +
+        '<button class="barbtn' + (M.filter.view === "pool" ? " on" : "") + '" data-act="deckview" data-view="pool">공용 카드 확인</button>' +
+        '<button class="barbtn' + (M.filter.view === "encounter" ? " on" : "") + '" data-act="deckview" data-view="encounter">조우 카드 확인</button>' +
+        '</div>' + (M.filter.view === "pool" ? aspectsRow(d) + filtersRow() : "");
+      leftBody = M.filter.view === "deck" ? deckTiles(d) : poolRows(st);
+    }
 
     var body = '<div class="col-panel pool-col">' +
-      (d && d.heroChosen ? aspectsRow(d) + filtersRow() : '<div class="head">영웅 선택</div>') +
-      '<div class="scroll" id="poolScroll">' + (d && d.heroChosen ? poolRows(st) : editorHeroPicker()) + '</div>' +
+      leftHead +
+      '<div class="scroll" id="poolScroll">' + leftBody + '</div>' +
       '</div>' +
       '<div class="col-panel deck-col">' +
       deckSummary(d) +
@@ -570,7 +592,7 @@
       aspectBtn("leadership", "지휘", "#4EA3F2") +
       aspectBtn("aggression", "공격", "#E2545C") +
       aspectBtn("protection", "보호", "#57BE8C") +
-      aspectBtn("pool", "Pool", "#E06AA8") +
+      (poolUnlocked() ? aspectBtn("pool", "Pool", "#E06AA8") : "") +
       aspectBtn("basic", "공용", "#98A0B3") +
       '</div>';
   }
@@ -621,16 +643,13 @@
   function poolRows(st) {
     if (!st || !st.deck || !st.deck.heroChosen) return '<span class="note">영웅을 먼저 선택하세요.</span>';
     var cards = st.pool || [];
-    if (!cards.length) {
-      if (M.filter.aspect === "pool")
-        return '<span class="note">\'Pool 성향 카드는 데드풀 팩을 해금하면 열립니다.</span>';
-      return "";
-    }
+    if (!cards.length) return "";
     var out = '<div class="poolgrid">';
     cards.forEach(function (c) {
       var sig = c.readOnly ? " sig" : "";
       var n = num(c.inDeck);
-      out += '<div class="pcard' + sig + '" data-act="addcard" data-code="' + esc(c.code) +
+      out += '<div class="pcard' + sig + '"' +
+        (c.readOnly ? "" : ' data-act="addcard"') + ' data-code="' + esc(c.code) +
         '" data-longpeek="' + esc(c.code) + '" role="button" aria-label="' + esc(c.name) + '">' +
         // CardCrop.Hand — 상단 0~65.87% + 하단 자원줄 88.54%~100% 이어붙임(중간 효과칸 제거)
         '<span class="crop"><span class="ctop">' + cimg(c.code, "ct") + '</span>' +
@@ -700,24 +719,59 @@
       }).join("") + '</div></div>';
   }
 
+  // 편성 카드 정렬 — 성향순(고유 → 영웅 성향 → 나머지 성향 → 공용)으로 묶고,
+  // 각 성향 안에서는 코스트 오름차순(같으면 이름순).
+  function sortDeckCards(d, list) {
+    var order = [];
+    function push(x) {
+      x = String(x || "").trim();
+      if (x && x !== "공용" && x !== "기본" && order.indexOf(x) < 0) order.push(x);
+    }
+    String((d && d.aspect) || "").split("+").forEach(push);
+    String((heroOf(d && d.hero) || {}).faction || "").split("+").forEach(push);
+    ["정의", "지휘", "공격", "보호", "Pool"].forEach(push);
+    function rank(c) {
+      if (c._sig || c.faction === "히어로") return 0;
+      if (!c.faction || c.faction === "기본" || c.faction === "공용") return 99;
+      var i = order.indexOf(c.faction);
+      return i >= 0 ? i + 1 : 50;
+    }
+    return (list || []).slice().sort(function (a, b) {
+      if (rank(a) !== rank(b)) return rank(a) - rank(b);
+      var ca = typeof a.cost === "number" && a.cost >= 0 ? a.cost : 99;
+      var cb = typeof b.cost === "number" && b.cost >= 0 ? b.cost : 99;
+      if (ca !== cb) return ca - cb;
+      return String(a.name || "").localeCompare(String(b.name || ""), "ko");
+    });
+  }
+
+  // 평상시 왼쪽 칸 — 덱에 추가한 카드만 카드 모양으로. 누르면 한 장 뺀다.
+  function deckTiles(d) {
+    var cards = sortDeckCards(d, (d && d.cards) || []);
+    if (!cards.length) return "";
+    var out = '<div class="poolgrid">';
+    cards.forEach(function (c) {
+      out += '<div class="pcard" data-act="removecard" data-code="' + esc(c.code) +
+        '" data-longpeek="' + esc(c.code) + '" role="button" aria-label="' + esc(c.name) + '">' +
+        '<span class="crop"><span class="ctop">' + cimg(c.code, "ct") + '</span>' +
+        '<span class="cbot">' + cimg(c.code, "ct") + '</span></span>' +
+        '<span class="n">×' + num(c.count) + '</span></div>';
+    });
+    return out + '</div>';
+  }
+
   function deckSummary(d) {
     if (!d) return "";
     var hero = heroOf(d.hero) || {};
-    var opts = "";
-    if (!d.hero) opts += '<option value="" selected></option>';
-    unlockedHeroes().forEach(function (h) {
-      opts += '<option value="' + esc(h.key) + '"' + (h.key === d.hero ? " selected" : "") + '>' + esc(h.ko) + '</option>';
-    });
-    if (d.hero && !hero.key)
-      opts += '<option value="' + esc(d.hero) + '" selected>' + esc(d.heroKo || "") + '</option>';
-    var warn = d.valid ? "" :
+    var warn = (!d.heroChosen || d.valid) ? "" :
       '<span class="bad" style="margin-left:auto">' +
       esc(d.problems && d.problems[0] ? d.problems[0] : d.summary) + '</span>';
     return '<div class="decksum">' +
       '<div class="nm"><input id="deckName" value="' + esc(d.name) + '" maxlength="30"></div>' +
       '<div class="deckhead">' +
-      '<div class="herobox"><span class="face" data-heropeek="' + esc(hero.key || d.hero || "") + '">' + pimg(hero.code, "pt") + '</span>' +
-      '<select id="deckHeroSel" aria-label="영웅 선택">' + opts + '</select></div>' +
+      '<div class="herobox"><span class="face"' +
+      (d.heroChosen ? ' data-act="deckheropick"' : "") +
+      ' data-heropeek="' + esc(hero.key || d.hero || "") + '">' + pimg(hero.code, "pt") + '</span></div>' +
       (d.heroChosen ? '<div class="charts">' + manaCurve(d) + resSpread(d) + '</div>' : "") +
       '</div>' +
       '<div class="sub"><span>' + esc(d.aspect) + '</span><span>·</span><span>' + num(d.total) + '장</span>' +
@@ -728,14 +782,18 @@
   function deckRows(d) {
     if (!d) return "";
     var out = "";
-    if (d.heroChosen) (d.signature || []).forEach(function (c) {
-      out += '<div class="drow sig" data-longpeek="' + esc(c.code) + '">' +
-        '<b>' + esc(c.name) + '</b><span class="n">' + num(c.count) + '</span></div>';
-    });
-    (d.cards || []).forEach(function (c) {
-      out += '<div class="drow" data-act="removecard" data-code="' + esc(c.code) +
-        '" data-longpeek="' + esc(c.code) + '">' +
-        '<b>' + esc(c.name) + '</b><span class="n">' + num(c.count) + '</span></div>';
+    var sig = d.heroChosen
+      ? (d.signature || []).map(function (c) { return Object.assign({}, c, { _sig: true }); })
+      : [];
+    sortDeckCards(d, sig.concat(d.cards || [])).forEach(function (c) {
+      if (c._sig) {
+        out += '<div class="drow sig" data-longpeek="' + esc(c.code) + '">' +
+          '<b>' + esc(c.name) + '</b><span class="n">' + num(c.count) + '</span></div>';
+      } else {
+        out += '<div class="drow" data-act="removecard" data-code="' + esc(c.code) +
+          '" data-longpeek="' + esc(c.code) + '">' +
+          '<b>' + esc(c.name) + '</b><span class="n">' + num(c.count) + '</span></div>';
+      }
     });
     return out;
   }
@@ -746,9 +804,8 @@
   function renderOptions() {
     var vol = window.MCSound ? MCSound.getVolume() : 100;
     var body = '<div class="col-panel options-panel">' +
-      '<div class="head">OPTIONS</div>' +
-      '<div class="optrow" style="border:0"><div><b>볼륨</b><span>배경음 · 효과음 크기</span></div><span class="sp"></span>' +
-      '<input type="range" class="vol-slider" id="volSlider" min="0" max="100" value="' + vol + '">' +
+      '<div class="optrow" style="border:0">' +
+      '<input type="range" class="vol-slider" id="volSlider" min="0" max="100" value="' + vol + '" aria-label="볼륨">' +
       '<span class="vol-val" id="volVal">' + vol + '%</span></div>' +
       '</div>';
     var foot = '<div class="foot"><span class="sp"></span><button class="go" data-act="back-title">닫기</button></div>';
@@ -1212,7 +1269,8 @@
 
   function openDeckEditor(kind, key) {
     M.screen = "deckEditor";
-    M.filter.view = "pool";
+    M.filter.view = "deck";
+    M.deckHeroPick = false;
     if (kind === "open") send({ cmd: "deckOpen", path: key });
     else send({ cmd: "deckNew", hero: key || "" , aspect: M.filter.aspect });
     render();
@@ -1243,11 +1301,6 @@
       case "mode": beginSetup(Number(el.getAttribute("data-mode")) || 1); break;
       case "deckbuilder": openDeckList("deckList"); break;
       case "options": M.screen = "options"; M.modal = null; render(); break;
-      case "endgame":
-        M.modal = "confirm";
-        renderConfirm("END GAME", "아이폰 앱은 홈 화면으로 밀어서 닫습니다.\n(PC판은 프로그램을 종료합니다)", "확인", "endok");
-        break;
-      case "endok": closeModal(); break;
       case "reward": M.modal = "reward"; renderReward(); break;
       case "pickreward":
         send({ cmd: "chooseHero", pack: el.getAttribute("data-pack"), hero: el.getAttribute("data-key") });
@@ -1311,9 +1364,24 @@
         M.filter[el.getAttribute("data-kind")] = el.getAttribute("data-val");
         deckCommand({ cmd: "deck" });
         break;
-      case "deckhero": deckCommand({ cmd: "deckSetHero", hero: el.getAttribute("data-key") }); break;
-      case "addcard": deckCommand({ cmd: "deckAdd", code: el.getAttribute("data-code") }); break;
-      case "removecard": deckCommand({ cmd: "deckRemove", code: el.getAttribute("data-code") }); break;
+      case "deckview":
+        M.filter.view = M.filter.view === el.getAttribute("data-view") ? "deck" : el.getAttribute("data-view");
+        deckCommand({ cmd: "deck" });
+        if (M.filter.view === "deck") render();   // 추가한 카드 보기는 응답을 기다리지 않고 바로 전환
+        break;
+      case "deckheropick": M.deckHeroPick = !M.deckHeroPick; render(); break;
+      case "deckhero":
+        M.deckHeroPick = false;
+        deckCommand({ cmd: "deckSetHero", hero: el.getAttribute("data-key") });
+        break;
+      case "addcard":
+        M.keepScroll = true;
+        deckCommand({ cmd: "deckAdd", code: el.getAttribute("data-code") });
+        break;
+      case "removecard":
+        M.keepScroll = true;
+        deckCommand({ cmd: "deckRemove", code: el.getAttribute("data-code") });
+        break;
       case "peek": showCardPeek(el.getAttribute("data-code")); break;
       case "mcdb":
         M.modal = "import";
@@ -1362,8 +1430,6 @@
   root.addEventListener("change", function (e) {
     if (!e.target) return;
     if (e.target.id === "deckName") { send({ cmd: "deckName", name: e.target.value }); return; }
-    if (e.target.id === "deckHeroSel" && e.target.value)
-      deckCommand({ cmd: "deckSetHero", hero: e.target.value });
   });
 
   document.addEventListener("keydown", function (e) {
@@ -1399,10 +1465,23 @@
         if (M.data) M.data.decks = m.items || [];
         if (M.screen === "deckList" || M.screen === "deckSetup") render();
         break;
-      case "deck":
+      case "deck": {
+        var keep = M.keepScroll;
+        M.keepScroll = false;
+        var ps = $("#poolScroll"), ds = $("#deckScroll");
+        var pst = ps ? ps.scrollTop : 0, dst = ds ? ds.scrollTop : 0;
         M.deckState = m;
-        if (M.screen === "deckEditor") render();
+        // 덱을 열거나 영웅을 바꾼 응답의 성향 탭(덱/영웅 성향)을 따라간다.
+        if (m.filter && m.filter.aspect && M.filter.view === "deck") M.filter.aspect = m.filter.aspect;
+        if (M.screen === "deckEditor") {
+          render();
+          if (keep) {
+            ps = $("#poolScroll"); if (ps) ps.scrollTop = pst;
+            ds = $("#deckScroll"); if (ds) ds.scrollTop = dst;
+          }
+        }
         break;
+      }
       case "deckSaved":
         if (M.data) M.data.decks = m.items || [];
         toast("저장했습니다 — " + (m.path || "").split("/").pop());
@@ -1531,6 +1610,20 @@
     if (o.cmd === "deck" || o.cmd === "deckOpen" || o.cmd === "deckNew" || o.cmd === "deckAdd" ||
         o.cmd === "deckRemove" || o.cmd === "deckSetAspect" || o.cmd === "deckSetHero") {
       st.filter = { aspect: M.filter.aspect, type: M.filter.type, cost: M.filter.cost, res: M.filter.res, wave: M.filter.wave, q: M.filter.q };
+      st.view = M.filter.view;
+      if (M.filter.view === "deck") {
+        st.pool = [];
+        onMessage(st);
+        return;
+      }
+      if (M.filter.view === "encounter") {
+        // 미리보기 덤프에는 네메시스 세트가 없어 고유 카드만 보여 준다.
+        st.pool = (window.MC_PREVIEW_SIGNATURE || []).map(function (c) {
+          return Object.assign({}, c, { readOnly: true, inDeck: c.count || 0 });
+        });
+        onMessage(st);
+        return;
+      }
       st.pool = (window.MC_PREVIEW_DECK.pool || []).filter(function (c) {
         if (M.filter.type !== "전체" && c.type !== M.filter.type) return false;
         if (M.filter.cost !== "전체") {
