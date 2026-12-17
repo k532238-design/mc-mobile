@@ -131,7 +131,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 SubmitAnswerMulti(Int(o, "id"), idx);
                 return;
             }
-            if (cmd == "cancel") { SubmitCancel(Int(o, "id")); return; }
+            if (cmd == "cancel") { SubmitAnswer(Int(o, "id"), -1); return; }
             if (cmd == "pay") { SubmitPayment(Int(o, "id"), IntArray(o, "indexes")); return; }
             if (cmd == "payAuto") { SubmitPaymentAuto(Int(o, "id")); return; }
 
@@ -979,28 +979,6 @@ namespace MarvelChampionsPC.Mobile.Bridge
         }
 
         // ─────────────────────────────────────────── 답 전달(메인 스레드에서 불린다)
-
-        /// <summary>
-        /// 화면의 '취소'는 선택 창과 결제 창이 같은 명령(cmd="cancel")을 쓴다.
-        /// 기다리는 종류(PendingKind)를 보고 맞는 답으로 바꿔 준다 — 결제 대기 중에
-        /// SubmitAnswer 만 부르면 종류가 달라 그냥 돌아가 엔진 스레드가 영원히 기다린다(먹통).
-        /// id 가 안 맞거나 기다리는 게 없으면 무시한다.
-        /// </summary>
-        private void SubmitCancel(int id)
-        {
-            Session s = _session;
-            if (s == null) return;
-            string kind;
-            lock (s.AnswerLock)
-            {
-                if (s.PendingId != id) return;
-                kind = s.PendingKind;
-            }
-            // 답을 세팅하기 전에는 PendingKind/PendingId 가 바뀌지 않고,
-            // Submit* 쪽에서도 id·종류를 다시 확인하므로 경합이 있어도 안전하다.
-            if (kind == "pay") SubmitPayment(id, new List<int>());   // 빈 목록 = Cancelled=true
-            else if (kind == "choice") SubmitAnswer(id, -1);
-        }
 
         private void SubmitAnswer(int id, int index)
         {

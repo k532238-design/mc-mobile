@@ -293,9 +293,9 @@
       var tag = (M.mode === 2)
         ? (p1 ? '<span class="ptag p1">1P</span>' : "") + (p2 ? '<span class="ptag p2">2P</span>' : "")
         : "";
-      out += '<button class="' + cls + ' icononly" data-act="hero" data-key="' + esc(h.key) + '" data-heropeek="' + esc(h.key) +
-        '" aria-label="' + esc(h.ko) + '">' + tag +
-        '<span class="face">' + pimg(h.code, "pt") + '</span></button>';
+      out += '<button class="' + cls + '" data-act="hero" data-key="' + esc(h.key) + '" data-heropeek="' + esc(h.key) + '">' + tag +
+        '<span class="face">' + pimg(h.code, "pt") + '</span>' +
+        '<span class="txt"><b>' + esc(h.ko) + '</b><span>' + esc(h.sub || h.faction || "") + '</span></span></button>';
     });
     return out || '<span class="note">해금된 영웅이 없습니다.</span>';
   }
