@@ -686,6 +686,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card scheme in SideSchemes.Concat(new[] { MainScheme }).Where(x => x != null))
                 foreach (Card a in scheme.Attachments)
                     if (HasHeroTriggerText(a) && !pool.Contains(a)) pool.Add(a);
+            pool.RemoveAll(a => a.Def == null || a.Def.Permanent); // 영속 카드는 버림 대상이 될 수 없다
             if (pool.Count == 0)
             {
                 Say("선파이어: 버릴 장착 카드가 없습니다.");

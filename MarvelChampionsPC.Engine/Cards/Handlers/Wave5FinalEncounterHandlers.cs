@@ -348,10 +348,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.IsRevealed && rt.Game.W5FWebWarriorInPlay())   // v3.15.8 — When Revealed 부분만
             {
                 // 웨이브5 재검사 — 장착된 업그레이드도 "조종하는 업그레이드"에 포함한다.
-                var cand = rt.Play.Where(c => c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support).ToList();
-                cand.AddRange(rt.Identity.Attachments.Where(a => a.Def.Kind == CardType.Upgrade));
+                var cand = rt.Play.Where(c => !c.Def.Permanent && (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
+                cand.AddRange(rt.Identity.Attachments.Where(a => a.Def.Kind == CardType.Upgrade && !a.Def.Permanent));
                 foreach (Card ally in rt.Play.Where(c => c.Def.Kind == CardType.Ally).ToList())
-                    cand.AddRange(ally.Attachments.Where(a => a.Def.Kind == CardType.Upgrade));
+                    cand.AddRange(ally.Attachments.Where(a => a.Def.Kind == CardType.Upgrade && !a.Def.Permanent));
                 if (cand.Count > 0)
                 {
                     Card t = cand.Count == 1 ? cand[0] : rt.PickCharacter("카른 — 버릴 업그레이드/서포트", cand);

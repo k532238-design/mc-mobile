@@ -4278,8 +4278,14 @@ namespace MarvelChampionsPC.EngineTests
             SpiderWomanSurpriseAndEndPhaseDiscard(ui);   // 스파이더우먼 전환+기습 · 턴 종료 선택 손패 버림
             FirstPlayerAction(ui);         // 첫 번째 플레이어 행동 — 압제의 함대 카드 자체 클릭(솔로)
             BoostDiscardRouting(ui);       // 부스트 카드 조우 버린 더미행 정리 — 우회 경로 증발 방지
+            EncounterAttachmentDiscardRouting(ui); // 장착물 버리기 소유권 라우팅 — 조우 장착물은 조우 버린 더미로
             ComplexUntestedWave13(ui); // 복잡 카드 구간 1 — 웨이브 1~3 테스트 없던 30장(코드 01~20)
             FullUserPathAudit(ui); // v3.8 — 실제 유저 경로 전수 감사(영웅 35 × 덱 · 시나리오 28 × 1·2인)
+            PermanentDiscardCandidates(ui); // 영속 카드 버림 후보 제외(2026-12-17 지시서 2번)
+            NewGameHeroSelection(ui); // 새 게임 영웅 선택 — 직전 판 영웅 잔상 방지(2026-12-17 지시서 4번)
+            GmwExpertSetupOrder();    // GMW 익스퍼트 셋업 순서 — 유닛 회복이 When Revealed 보다 먼저(2026-12-17 지시서 6번)
+            VillainPhaseMinionActivation(ui);   // 빌런 페이즈 2단계 — 활성화 도중 나온 하수인 활성화·재활성화 없음
+            VillainAttachmentStatBonus(ui);   // 빌런 장착물 인쇄 수치 보정 — 망토 +3 등 13장 전수 대조
             RuleAuditTests();      // v3.8 — 원문(textEn) ↔ 데이터·코드 자동 감사 연동
 
             // ────────────────────────────── 결과

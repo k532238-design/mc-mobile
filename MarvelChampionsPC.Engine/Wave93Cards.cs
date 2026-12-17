@@ -100,7 +100,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>역공학 공개될 때 — 조종하는 업그레이드 1장, 없으면 덱 맨 위를 아래에 넣는다.</summary>
         private void W93ReverseEngineering(Card attachment)
         {
-            var upgrades = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade).ToList();
+            var upgrades = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Upgrade).ToList(); // 영속 제외
             Card under;
             if (upgrades.Count > 0)
             {
@@ -419,8 +419,8 @@ namespace MarvelChampionsPC.Engine
                 case "50142":
                     if (Form == Form.AlterEgo)
                     {
-                        var pool = Play.Where(c => c.Def != null
-                            && (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support)).ToList();
+                        var pool = Play.Where(c => c.Def != null && !c.Def.Permanent
+                            && (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
                         if (pool.Count == 0)
                         {
                             Say("심리 조작: 버릴 동료·서포트가 없어 쇄도를 얻습니다.");

@@ -516,8 +516,9 @@ namespace MarvelChampionsPC.Engine
             }
             if (extraCount > 0) { Shuffle(EncounterDeck); Say($"캠페인: 현상금 사냥꾼 마크 {marks}개 → 추가 조우 카드 {extraCount}장."); }
 
-            // 4) 익스퍼트 캠페인 체력 이월.
-            GmwCampaignHealthCarry();
+            // 4) 익스퍼트 캠페인 체력 이월·유닛 회복은 여기서 부르지 않는다 —
+            //    원작 순서상 시나리오/빌런 When Revealed 보다 먼저라 RunScenarioSetup
+            //    맨 앞에서 이미 처리했다(Game.cs). 여기서 또 부르면 회복 창이 두 번 뜬다.
         }
 
         private void GmwRevealChallenge(string code, bool optional = false)

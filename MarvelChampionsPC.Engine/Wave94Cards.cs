@@ -198,9 +198,9 @@ namespace MarvelChampionsPC.Engine
                 PlayerState engaged = minion.EngagedWith ?? Active;
                 using (As(engaged))
                 {
-                    var pool = Play.Where(c => c.Def != null &&
+                    var pool = Play.Where(c => c.Def != null && !c.Def.Permanent &&
                         (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support) &&
-                        HasTrait(c, "S.H.I.E.L.D.")).ToList();
+                        HasTrait(c, "S.H.I.E.L.D.")).ToList(); // 영속 제외
                     if (pool.Count == 0)
                     {
                         Say("S.H.I.E.L.D. 병사: 버릴 S.H.I.E.L.D. 동료·서포트가 없어 메인 음모에 위협 2를 놓습니다.");
@@ -361,8 +361,8 @@ namespace MarvelChampionsPC.Engine
             ApplyIncite(treachery);
             if (GameEnded) return;
             var minions = Minions.Where(m => m != null).ToList();
-            var discardable = Play.Where(c => c.Def != null &&
-                (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support)).ToList();
+            var discardable = Play.Where(c => c.Def != null && !c.Def.Permanent &&
+                (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
             var q = new ChoicePrompt
             {
                 Title = "목적이 수단을 정당화한다",

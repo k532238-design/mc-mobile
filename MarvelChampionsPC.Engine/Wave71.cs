@@ -466,15 +466,19 @@ namespace MarvelChampionsPC.Engine
                 var restricted = RestrictedCardsInPlay();
                 while (restricted.Count > 2)
                 {
+                    // 영속 제한 카드는 버릴 후보가 될 수 없다. 버릴 수 있는 카드가
+                    // 없으면(전부 영속) 무한 반복을 막고 그대로 둔다.
+                    var discardable = restricted.Where(r => r.Def == null || !r.Def.Permanent).ToList();
+                    if (discardable.Count == 0) break;
                     var rp = new ChoicePrompt
                     {
                         Title = "제한 카드",
                         Message = "제한 카드는 2장까지만 조종할 수 있습니다. 버릴 카드를 고르세요.",
                         Cancelable = false
                     };
-                    foreach (Card r in restricted) rp.Add(r.Name + "을(를) 버린다", r);
+                    foreach (Card r in discardable) rp.Add(r.Name + "을(를) 버린다", r);
                     int ri = Choose(rp);
-                    Card drop = ri >= 0 && ri < rp.Options.Count ? rp.Options[ri].Tag as Card : c;
+                    Card drop = ri >= 0 && ri < rp.Options.Count ? rp.Options[ri].Tag as Card : discardable[0];
                     DiscardFromPlay(drop, "제한");
                     restricted = RestrictedCardsInPlay();
                 }

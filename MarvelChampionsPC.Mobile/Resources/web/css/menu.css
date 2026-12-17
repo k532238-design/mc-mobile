@@ -410,7 +410,6 @@
   border-radius:calc(var(--u)*5);background:rgba(87,190,140,.12);padding:calc(var(--u)*3) calc(var(--u)*7);font-size:calc(var(--u)*9.5)}
 .market .mkt b{font-size:calc(var(--u)*10)}
 .market .mkt span{color:var(--mut);font-size:calc(var(--u)*8.5)}
-.market .mkt:disabled{opacity:.4;border-color:var(--line);background:rgba(255,255,255,.04)}
 .rolerow{display:flex;align-items:center;gap:calc(var(--u)*5);margin-bottom:calc(var(--u)*4);flex-wrap:wrap}
 .rolerow b{font-size:calc(var(--u)*10)}
 .rolerow .cur{font-size:calc(var(--u)*9.5);color:var(--gold);font-weight:900}
@@ -566,3 +565,24 @@
 /* 옵션: 볼륨 한 줄만 */
 .options-panel{flex:none; align-self:center; width:min(calc(var(--u)*420),100%); margin:auto}
 .options-panel .optrow{padding:calc(var(--u)*4) calc(var(--u)*9) calc(var(--u)*9)}
+
+/* ── GMW 마켓(PC판 ShowCampaignPanel 통일) · 영웅 양면 상세 · 시나리오 마켓 버튼 ── */
+.unitcost{
+  text-align:left;font-size:calc(var(--u)*13);font-weight:900;color:var(--gold);
+  margin:0 0 calc(var(--u)*4)
+}
+.market .mkt{min-width:calc(var(--u)*150);text-align:left}
+.market .mkt.can{opacity:1;border-color:var(--green);background:rgba(87,190,140,.14)}
+.market .mkt.dim{opacity:.45;border-color:var(--line);background:rgba(255,255,255,.04)}
+/* 영웅 상세 일상·히어로 — 인게임이 아니므로 두 면 모두 활성(밝은 헤더/텍스트) */
+.idsec{margin-top:calc(var(--u)*6);opacity:1}
+.idsec.active b{color:#7FB0FF;font-size:calc(var(--u)*11.5);font-weight:900}
+.idsec.active .peektext{color:#E8EDF8;opacity:1}
+/* 시나리오 이름 옆 마켓 버튼 — 타일 아래 이름 줄에 붙는다 */
+.scenwrap{display:flex;flex-direction:column;gap:calc(var(--u)*3);flex:none}
+.scenwrap .marketbtn{
+  align-self:flex-start;height:calc(var(--u)*18);padding:0 calc(var(--u)*9);
+  border:1px solid var(--gold);border-radius:calc(var(--u)*5);
+  background:rgba(242,193,78,.18);color:var(--gold);
+  font-size:calc(var(--u)*9.5);font-weight:900
+}

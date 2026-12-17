@@ -523,7 +523,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
-            var allies = rt.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
+            var allies = rt.Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally).ToList(); // 영속 제외
             if (allies.Count == 0) return;
             Card a = allies.Count == 1 ? allies[0] : rt.PickCharacter("셀린 (부스트) — 버릴 동료", allies);
             if (a != null) rt.Game.DiscardPlayerCard(a);

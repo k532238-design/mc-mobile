@@ -1134,8 +1134,8 @@ namespace MarvelChampionsPC.Engine
                 }
                 if (res.Contains("wild"))
                 {
-                    var ups = Play.Where(c => c.Def != null &&
-                        c.Def.Kind == CardType.Upgrade).ToList();
+                    var ups = Play.Where(c => c.Def != null && !c.Def.Permanent &&
+                        c.Def.Kind == CardType.Upgrade).ToList(); // 영속 제외
                     if (ups.Count > 0)
                     {
                         Card up = ups.Count == 1 ? ups[0]

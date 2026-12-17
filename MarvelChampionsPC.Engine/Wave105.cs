@@ -920,7 +920,7 @@ namespace MarvelChampionsPC.Engine
             if (W105DisarmingPending == null || attacker != W105DisarmingPending) return;
             W105DisarmingPending = null;
             if (GameEnded || damageTaken > 0 || attacker == null) return;
-            var cands = attacker.Attachments.Where(a => a != null && a.Def != null &&
+            var cands = attacker.Attachments.Where(a => a != null && a.Def != null && !a.Def.Permanent && // 영속 제외
                 ((a.Def.TextEn ?? "").Contains("<b>Hero Action</b>") ||
                  (a.Def.TextEn ?? "").Contains("<b>Hero Response</b>"))).ToList();
             if (cands.Count == 0)

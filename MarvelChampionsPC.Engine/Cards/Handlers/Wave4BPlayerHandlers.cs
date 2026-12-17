@@ -198,8 +198,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     rt.Game.Surge("옛 라이벌");
                     return;
                 }
-                int atk = rt.Game.MinionAtk(minion) + minion.TempAtk
-                          + minion.Attachments.Sum(a => a.Def != null ? a.Def.Atk : 0);
+                // MinionAtk가 장착물 인쇄 공격 보정을 이미 합산한다(이중 합산 금지 — 2026-12-17 전수 대조).
+                int atk = rt.Game.MinionAtk(minion) + minion.TempAtk;
                 rt.Say($"옛 라이벌: 가모라(하수인)가 {atk} 공격합니다.");
                 rt.Game.AttackPlayer(atk, rt.Game.EnemyAttackHasOverkill(minion), false, "옛 라이벌", true, minion);
                 return;
@@ -449,7 +449,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            var cands = rt.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
+            var cands = rt.Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally).ToList(); // 영속 제외
             if (cands.Count == 0) { rt.Say("세상을 구하라: 버릴 동료가 없습니다."); return; }
             Card pick = cands.Count == 1 ? cands[0] : rt.PickCharacter("세상을 구하라 — 버릴 동료", cands);
             if (pick == null) return;
@@ -469,7 +469,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            var cands = rt.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
+            var cands = rt.Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally).ToList(); // 영속 제외
             if (cands.Count == 0) { rt.Say("마지막까지 싸워라: 버릴 동료가 없습니다."); return; }
             Card pick = cands.Count == 1 ? cands[0] : rt.PickCharacter("마지막까지 싸워라 — 버릴 동료", cands);
             if (pick == null) return;

@@ -438,28 +438,14 @@ namespace MarvelChampionsPC.Engine
                 // b) 이 플레이어와 교전 중인 하수인 — 빌런 활성화 중에 새로 교전한 하수인도 포함한다
                 //    (RRG MINION: 활성화 도중 교전한 하수인도 활성화한다).
                 if (p.Defeated) continue;
-                foreach (Card m in Minions.Where(m => m.EngagedWith == p).ToList())
-                {
-                    if (GameEnded) break;
-                    if (PlayerCount > 1) Ui.FocusPlayer(p.Index);
-                    using (As(p)) MinionActivation(m);
-                    activatedMinions.Add(m);
-                }
+                ActivateEngagedMinionsFor(p, activatedMinions);
             }
             if (GameEnded) return;
             Ui.Pause(220);
 
-            // 안전망: 교전 상대가 탈락했거나 지정되지 않아 위 루프에서 돌지 않은 하수인은 기존 순서대로 활성화한다.
-            foreach (Card m in Minions.ToList())
-            {
-                if (GameEnded) break;
-                if (activatedMinions.Contains(m)) continue;
-                if (W93IsSupportMinion(m)) continue;   // v3.16.14 — 지원대 하수인은 활성화하지 않는다
-                PlayerState owner = m.EngagedWith ?? Players[0];
-                if (owner.Defeated) continue;
-                if (PlayerCount > 1) Ui.FocusPlayer(owner.Index);   // v2.0.1 — 하수인 활성화도 그 플레이어 매트에서
-                using (As(owner)) MinionActivation(m);
-            }
+            // 안전망: 교전 상대가 탈락했거나 지정되지 않아 위 루프에서 돌지 않은 하수인,
+            //   또는 이미 차례가 지난 플레이어와 뒤늦게 교전한 하수인은 여기서 활성화한다.
+            ActivateRemainingMinions(activatedMinions);
             if (GameEnded) return;
 
             // 3) 조우 카드 — v2.0 Phase 2 / v3.8.4 원작 RRG: 기본 1장씩 + 수렁 1개마다 선 플레이어부터 한 명에게 1장
@@ -474,6 +460,49 @@ namespace MarvelChampionsPC.Engine
             StageLabel = "플레이어 단계";
             PhaseBanner("플레이어 턴!");
             EndOfVillainPhase();
+        }
+
+        /// <summary>
+        /// 빌런 페이즈 2단계 b — 이 플레이어와 교전 중인 하수인을 차례로 활성화한다.
+        /// 대상 목록을 미리 고정하지 않고 매번 다시 찾으므로, 빌런 부스트나 악당(Villainous)
+        /// 하수인의 부스트 ★능력으로 활성화 도중 새로 교전 상태가 된 하수인도
+        /// 이 플레이어의 차례 안에서 활성화한다(RRG MINION).
+        /// <paramref name="activated"/>에 활성화 전에 기록해, 이미 활성화한 하수인은
+        /// 교전 상대가 바뀌어도 다시 활성화하지 않는다.
+        /// </summary>
+        public void ActivateEngagedMinionsFor(PlayerState p, HashSet<Card> activated)
+        {
+            while (!GameEnded && !p.Defeated)
+            {
+                Card next = Minions.FirstOrDefault(m => m.EngagedWith == p
+                    && !activated.Contains(m)
+                    && !W93IsSupportMinion(m));   // v3.16.14 — 지원대 하수인은 활성화하지 않는다
+                if (next == null) break;
+                activated.Add(next);
+                if (PlayerCount > 1) Ui.FocusPlayer(p.Index);
+                using (As(p)) MinionActivation(next);
+            }
+        }
+
+        /// <summary>
+        /// 아직 활성화하지 않은 하수인을 교전 플레이어 기준으로 활성화한다.
+        /// 활성화 도중 새로 교전 상태가 된 하수인(악당 하수인의 부스트 등)도
+        /// 목록을 다시 찾아 같은 단계에서 활성화한다.
+        /// 렉킹 크루·타워 디펜스처럼 빌런 전원 뒤에 하수인을 도는 전용 루프도 이걸 쓴다.
+        /// </summary>
+        public void ActivateRemainingMinions(HashSet<Card> activated)
+        {
+            while (!GameEnded)
+            {
+                Card next = Minions.FirstOrDefault(m => !activated.Contains(m)
+                    && !W93IsSupportMinion(m));   // v3.16.14 — 지원대 하수인은 활성화하지 않는다
+                if (next == null) break;
+                activated.Add(next);
+                PlayerState owner = next.EngagedWith ?? Players[0];
+                if (owner.Defeated) continue;
+                if (PlayerCount > 1) Ui.FocusPlayer(owner.Index);   // v2.0.1 — 하수인 활성화도 그 플레이어 매트에서
+                using (As(owner)) MinionActivation(next);
+            }
         }
 
         /// <summary>
@@ -1885,7 +1914,7 @@ namespace MarvelChampionsPC.Engine
                     case "01173":   // 전기 채찍 공격 — "If the villain is making an undefended attack"
                         if (LastBoostKind == BoostKind.Attack && LastAttackFromVillain && LastAttackUndefended)
                         {
-                            var ups = Play.Where(c => c.Def.Kind == CardType.Upgrade).ToList();
+                            var ups = Play.Where(c => c.Def.Kind == CardType.Upgrade && !c.Def.Permanent).ToList(); // 영속 제외
                             if (ups.Count > 0)
                             {
                                 Card drop = PickCharacter("버릴 업그레이드", ups);

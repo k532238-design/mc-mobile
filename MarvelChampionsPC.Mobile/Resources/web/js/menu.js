@@ -285,7 +285,7 @@
       var tag = (M.mode === 2)
         ? (p1 ? '<span class="ptag p1">1P</span>' : "") + (p2 ? '<span class="ptag p2">2P</span>' : "")
         : "";
-      out += '<button class="' + cls + '" data-act="hero" data-key="' + esc(h.key) + '">' + tag +
+      out += '<button class="' + cls + '" data-act="hero" data-key="' + esc(h.key) + '" data-heropeek="' + esc(h.key) + '">' + tag +
         '<span class="face">' + pimg(h.code, "pt") + '</span>' +
         '<span class="txt"><b>' + esc(h.ko) + '</b><span>' + esc(h.sub || h.faction || "") + '</span></span></button>';
     });
@@ -323,9 +323,12 @@
         }
         var lk = s.open ? "" : '<span class="lk">🔒</span>';
         var camp = s.campaign && s.order ? '<span class="campord">' + s.order + '</span>' : "";
-        out += '<button class="' + cls + '" data-act="scenario" data-key="' + esc(s.key) + '">' +
+        // GMW 시나리오는 이름 옆 '마켓' 버튼으로 시나리오 사이사이 바로 마켓을 연다.
+        var market = (s.campKey === "gmw" || (!s.campKey && s.pack === "gmw" && s.campaign))
+          ? '<button class="marketbtn" data-act="market" data-key="' + esc(s.key) + '">마켓</button>' : "";
+        out += '<span class="scenwrap"><button class="' + cls + '" data-act="scenario" data-key="' + esc(s.key) + '">' +
           '<span class="face">' + pimg(s.villain, "pt") + camp + lk + '</span>' +
-          '<b>' + esc(s.ko) + '</b>' + st + '</button>';
+          '<b>' + esc(s.ko) + '</b>' + st + '</button>' + market + '</span>';
       });
       out += '</div>';
     });
@@ -641,7 +644,7 @@
   function editorHeroPicker() {
     var out = '<div class="hero-grid">';
     unlockedHeroes().forEach(function (h) {
-      out += '<button class="hero-tile" data-act="deckhero" data-key="' + esc(h.key) + '">' +
+      out += '<button class="hero-tile" data-act="deckhero" data-key="' + esc(h.key) + '" data-heropeek="' + esc(h.key) + '">' +
         '<span class="face">' + pimg(h.code, "pt") + '</span>' +
         '<span class="txt"><b>' + esc(h.ko) + '</b><span>' + esc(h.sub || h.faction || "") + '</span></span></button>';
     });
@@ -713,7 +716,7 @@
     return '<div class="decksum">' +
       '<div class="nm"><input id="deckName" value="' + esc(d.name) + '" maxlength="30"></div>' +
       '<div class="deckhead">' +
-      '<div class="herobox"><span class="face">' + pimg(hero.code, "pt") + '</span>' +
+      '<div class="herobox"><span class="face" data-heropeek="' + esc(hero.key || d.hero || "") + '">' + pimg(hero.code, "pt") + '</span>' +
       '<select id="deckHeroSel" aria-label="영웅 선택">' + opts + '</select></div>' +
       (d.heroChosen ? '<div class="charts">' + manaCurve(d) + resSpread(d) + '</div>' : "") +
       '</div>' +
@@ -779,17 +782,25 @@
         }).join("") + '</div>';
 
       if (c.units != null || c.market) {
-        html += '<div class="campsec"><h4>마켓 <span>유닛</span></h4>' +
-          '<div class="seats">' + (c.seats || []).map(function (s) {
-            return '<div class="seat"><b>' + esc(s.label) + ' ' + esc(s.hero || "") + '</b>' +
-              '<span class="units">유닛 <em>' + num(s.units) + '</em></span>' +
-              ((s.owned || []).length ? '<span class="own">보유: ' + esc(s.owned.join(", ")) + '</span>' : '') + '</div>';
-          }).join("") + '</div>' +
-          '<div class="market">' + ((c.market || []).length ? (c.market || []).map(function (m) {
-            var can = (c.seats && c.seats[0] ? num(c.seats[0].units) : 0) >= num(m.cost);
-            return '<button class="mkt" data-act="campbuy" data-code="' + esc(m.code) + '" data-player="0"' + (can ? "" : " disabled") + '>' +
-              '<b>' + esc(m.name) + '</b><span>유닛 ' + num(m.cost) + '</span></button>';
-          }).join("") : '<span class="mu-sm">살 수 있는 마켓 카드가 없습니다.</span>') + '</div></div>';
+        // PC판 ShowCampaignPanel 과 같은 모습 — 왼쪽 상단 '유닛 비용: X', 좌석별 보유/구매 목록.
+        var seats = (c.seats && c.seats.length) ? c.seats
+          : [{ i: 0, label: "1P", hero: "", units: num(c.units), owned: c.owned || [] }];
+        var unitParts = seats.map(function (s) {
+          return seats.length > 1 ? esc(s.label) + " " + num(s.units) : String(num(s.units));
+        });
+        html = '<div class="unitcost">유닛 비용: ' + unitParts.join(" · ") + '</div>' + html;
+        html += '<div class="campsec"><h4>마켓</h4>' + seats.map(function (s) {
+          var who = seats.length > 1 ? esc(s.label) + " " + esc(s.hero || "") + " · " : "";
+          return '<div class="seat"><b>' + who + '유닛 ' + num(s.units) + '</b>' +
+            ((s.owned || []).length ? '<span class="own">보유: ' + esc(s.owned.join(", ")) + '</span>' : '') + '</div>' +
+            '<div class="market">' + ((c.market || []).length ? (c.market || []).map(function (m) {
+              var can = num(s.units) >= num(m.cost);
+              // 구매 불가도 disabled 로 막지 않는다 — 어둡게만 하고 탭/길게 누르기 상세는 유지한다.
+              return '<button class="mkt' + (can ? " can" : " dim") + '" data-act="campbuy" data-code="' + esc(m.code) +
+                '" data-player="' + num(s.i) + '" data-can="' + (can ? "1" : "0") + '" data-mktpeek="' + esc(m.code) + '">' +
+                '<b>' + esc(m.name) + ' · 유닛 ' + num(m.cost) + '</b></button>';
+            }).join("") : '<span class="mu-sm">살 수 있는 마켓 카드가 없습니다.</span>') + '</div>';
+        }).join("") + '</div>';
       }
 
       if (c.reputation != null) {
@@ -837,6 +848,35 @@
     return null;
   }
 
+
+  function plainText(t) { return esc(String(t || "").replace(/<[^>]*>/g, " ")); }
+
+  // 영웅 상세 — 인게임이 아니므로 일상·히어로 두 면 모두 활성(밝은 헤더/텍스트)으로 표시한다.
+  function heroDetailHtml(h) {
+    if (!h) return "";
+    function sec(label, name, stats, text) {
+      return '<div class="idsec active"><b>' + esc(label) + " — " + esc(name || h.ko || "") + "</b>" +
+        (stats ? '<span class="mu-sm"> ' + esc(stats) + "</span>" : "") +
+        (text ? '<p class="peektext">' + plainText(text) + "</p>" : "") + "</div>";
+    }
+    return sec("일상", h.alterName, h.alterStats, h.alterText) +
+      sec("히어로", h.heroName, h.heroStats, h.heroText);
+  }
+
+  function showMarketPeek(code) {
+    var list = (M.campaign && M.campaign.market) || [];
+    var m = null;
+    for (var i = 0; i < list.length; i++) if (list[i].code === code) m = list[i];
+    if (!m) return;
+    var html = '<div class="peekwrap">' +
+      '<span class="bigart">' + cimg(code, "ct") + '</span>' +
+      '<div class="peekinfo"><b>' + esc(m.name) + '</b>' +
+      '<span class="mu-sm">' + esc((m.type || "") + " · 유닛 " + num(m.cost)) + '</span>' +
+      (m.text ? '<p class="peektext">' + plainText(m.text) + '</p>' : "") +
+      '</div></div>';
+    layer.insertAdjacentHTML("beforeend", modalBox(m.name, html, '<button class="ok" data-act="closemodal">닫기</button>'));
+  }
+
   function showCardPeek(code) {
     var c = findCard(code);
     if (!c) return;
@@ -866,20 +906,38 @@
     if (el) el.remove();
   }
 
-  function lpShow(code, x, y) {
-    var c = findCard(code);
-    if (!c) return;
+  function lpShow(code, x, y, kind) {
+    var inner = "";
+    if (kind === "hero") {
+      var h = heroOf(code);
+      if (!h) return;
+      inner = '<span class="bigart">' + cimg(h.code, "ct") + '</span>' +
+        '<div class="peekinfo"><b>' + esc(h.ko) + '</b>' + heroDetailHtml(h) + '</div>';
+    } else if (kind === "market") {
+      var list = (M.campaign && M.campaign.market) || [];
+      var m = null;
+      for (var i = 0; i < list.length; i++) if (list[i].code === code) m = list[i];
+      if (!m) return;
+      inner = '<span class="bigart">' + cimg(code, "ct") + '</span>' +
+        '<div class="peekinfo"><b>' + esc(m.name) + '</b>' +
+        '<span class="mu-sm">' + esc((m.type || "") + " · 유닛 " + num(m.cost)) + '</span>' +
+        (m.text ? '<p class="peektext">' + plainText(m.text) + '</p>' : "") + '</div>';
+    } else {
+      var c = findCard(code);
+      if (!c) return;
+      inner = '<span class="bigart">' + cimg(code, "ct") + '</span>' +
+        '<div class="peekinfo"><b>' + esc(c.name) + '</b>' +
+        '<span class="mu-sm">' + esc((c.type || "") + (c.faction ? " · " + c.faction : "")) +
+        (c.cost >= 0 ? " · 비용 " + c.cost : "") + '</span>' +
+        (c.sub ? '<span class="mu-sm">' + esc(c.sub) + '</span>' : "") +
+        ((c.res || []).length ? '<span class="rs">' + c.res.map(dres).join("") + '</span>' : "") +
+        (c.text ? '<p class="peektext">' + plainText(c.text) + '</p>' : "") +
+        '</div>';
+    }
     lpHide();
     var el = document.createElement("div");
     el.className = "lpdetail";
-    el.innerHTML = '<span class="bigart">' + cimg(code, "ct") + '</span>' +
-      '<div class="peekinfo"><b>' + esc(c.name) + '</b>' +
-      '<span class="mu-sm">' + esc((c.type || "") + (c.faction ? " · " + c.faction : "")) +
-      (c.cost >= 0 ? " · 비용 " + c.cost : "") + '</span>' +
-      (c.sub ? '<span class="mu-sm">' + esc(c.sub) + '</span>' : "") +
-      ((c.res || []).length ? '<span class="rs">' + c.res.map(dres).join("") + '</span>' : "") +
-      (c.text ? '<p class="peektext">' + esc(String(c.text).replace(/<[^>]*>/g, " ")) + '</p>' : "") +
-      '</div>';
+    el.innerHTML = inner;
     root.appendChild(el);
     var m = 6;
     var w = el.offsetWidth, h = el.offsetHeight;
@@ -891,15 +949,16 @@
 
   root.addEventListener("pointerdown", function (e) {
     if (e.button != null && e.button > 0) return;
-    var el = e.target.closest ? e.target.closest("[data-longpeek]") : null;
+    var el = e.target.closest ? e.target.closest("[data-longpeek],[data-heropeek],[data-mktpeek]") : null;
     if (!el) return;
     lpHide();
     lp.id = e.pointerId;
     lp.x = e.clientX; lp.y = e.clientY;
-    lp.code = el.getAttribute("data-longpeek");
+    lp.kind = el.hasAttribute("data-heropeek") ? "hero" : el.hasAttribute("data-mktpeek") ? "market" : "card";
+    lp.code = el.getAttribute("data-heropeek") || el.getAttribute("data-mktpeek") || el.getAttribute("data-longpeek");
     lp.timer = setTimeout(function () {
       lp.timer = 0;
-      lpShow(lp.code, lp.x, lp.y);
+      lpShow(lp.code, lp.x, lp.y, lp.kind);
     }, 350);
   });
 
@@ -931,10 +990,10 @@
   }, true);
 
   root.addEventListener("contextmenu", function (e) {
-    if (e.target.closest && e.target.closest("[data-longpeek]")) e.preventDefault();
+    if (e.target.closest && e.target.closest("[data-longpeek],[data-heropeek],[data-mktpeek]")) e.preventDefault();
   });
   root.addEventListener("dragstart", function (e) {
-    if (e.target.closest && e.target.closest("[data-longpeek]")) e.preventDefault();
+    if (e.target.closest && e.target.closest("[data-longpeek],[data-heropeek],[data-mktpeek]")) e.preventDefault();
   });
 
   // ── MarvelCDB 덱 가져오기(주소/ID 또는 덱 텍스트) ───────────────────────
@@ -1138,6 +1197,8 @@
     };
     if (M.modMode !== "single" && M.mods.length) req.modules = M.mods.slice();
     if (M.mode === 2) req.hero2 = M.hero2;
+    // 새 판 셋업 선택창이 먼저 떠도 직전 판 영웅·손패가 뒤에 남지 않게 보드를 비운다.
+    if (window.MCResetBoardForNewGame) window.MCResetBoardForNewGame();
     send(req);
     if (!live) { hide(); if (window.MCPreviewStart) window.MCPreviewStart(); }
   }
@@ -1212,6 +1273,11 @@
         M.modal = "campaign";
         send({ cmd: "campaign", hero: M.hero, scenario: M.scenario });
         break;
+      case "market":
+        // 이름 옆 마켓 버튼 — 그 GMW 시나리오 기준으로 마켓(캠페인) 창을 연다.
+        M.modal = "campaign";
+        send({ cmd: "campaign", hero: M.hero, scenario: el.getAttribute("data-key") || M.scenario });
+        break;
       case "next": goDeckSetup(); break;
       case "pickdeck":
         M.deckPick[Number(el.getAttribute("data-i")) || 0] = el.getAttribute("data-path") || "";
@@ -1263,6 +1329,12 @@
         send({ cmd: "deckImport", input: M.importText });
         break;
       case "campbuy":
+        if (el.getAttribute("data-can") !== "1") {
+          // 유닛 부족 — 사지 않고 카드 상세만 보여 준다(탭 상세 유지).
+          showMarketPeek(el.getAttribute("data-code"));
+          toast("유닛이 부족합니다.");
+          break;
+        }
         send({ cmd: "campaignBuy", hero: M.hero, code: el.getAttribute("data-code"), player: Number(el.getAttribute("data-player")) || 0 });
         break;
       case "camprole":

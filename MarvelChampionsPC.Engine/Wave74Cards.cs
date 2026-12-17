@@ -647,8 +647,8 @@ namespace MarvelChampionsPC.Engine
             if (!RequirePlayerPhase()) return;
             Card facedown = card.Attachments.FirstOrDefault(c => c.FaceDown);
             if (facedown == null) { Say("빈틈없는 무장: 뒷면으로 붙은 카드가 없습니다."); Ui.Sound(SoundKind.Deny); return; }
-            var mine = Play.Where(c => c != card && c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Weapon")).ToList();
-            mine.AddRange(Identity.Attachments.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Weapon")));
+            var mine = Play.Where(c => c != card && c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Weapon")).ToList(); // 영속 제외
+            mine.AddRange(Identity.Attachments.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Weapon")));
             if (mine.Count == 0) { Say("빈틈없는 무장: 바꿀 [[무기]] 업그레이드를 조종하고 있지 않습니다."); Ui.Sound(SoundKind.Deny); return; }
             Card swap = mine.Count == 1 ? mine[0] : PickCharacter("빈틈없는 무장 — 바꿀 무기", mine);
             if (swap == null) return;

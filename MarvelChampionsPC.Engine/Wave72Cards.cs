@@ -137,9 +137,9 @@ namespace MarvelChampionsPC.Engine
         {
             PlayerState p = Active;
             if (p == null) return null;
-            var pool = p.Play.Where(c => c.Def != null &&
+            var pool = p.Play.Where(c => c.Def != null && !c.Def.Permanent &&
                 (upgradeOnly ? c.Def.Kind == CardType.Upgrade
-                             : (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support))).ToList();
+                             : (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support))).ToList(); // 영속 제외
             if (pool.Count == 0) { Say($"{source}: 버릴 카드가 없습니다."); return null; }
             int cost = highest ? pool.Max(c => c.Def.Cost) : pool.Min(c => c.Def.Cost);
             var cand = anyCost ? pool : pool.Where(c => c.Def.Cost == cost).ToList();
@@ -175,7 +175,7 @@ namespace MarvelChampionsPC.Engine
         {
             PlayerState p = Active;
             if (p == null) return;
-            var pool = p.Play.Where(c => c.Def != null &&
+            var pool = p.Play.Where(c => c.Def != null && !c.Def.Permanent &&
                 (supportOnly ? c.Def.Kind == CardType.Support
                  : upgrade ? c.Def.Kind == CardType.Upgrade
                          : (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support))).ToList();
@@ -200,8 +200,8 @@ namespace MarvelChampionsPC.Engine
         {
             PlayerState p = Active;
             if (p == null) return;
-            var pool = p.Play.Where(c => c.Def != null &&
-                (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList();
+            var pool = p.Play.Where(c => c.Def != null && !c.Def.Permanent &&
+                (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
             if (pool.Count == 0) { Say($"{source}: 되돌릴 카드가 없습니다."); return; }
             Card pick = pool.Count == 1 ? pool[0] : null;
             if (pool.Count > 1)
@@ -249,9 +249,9 @@ namespace MarvelChampionsPC.Engine
         {
             PlayerState p = Active;
             if (p == null) return 0;
-            var pool = p.Play.Where(c => c.Def != null && c.Def.Cost >= 0 &&
+            var pool = p.Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Cost >= 0 &&
                 (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Upgrade ||
-                 c.Def.Kind == CardType.Support)).ToList();
+                 c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
             if (pool.Count == 0) { Say($"{source}: 버릴 카드가 없습니다."); return 0; }
             int cost = pool.Max(c => c.Def.Cost);
             var cand = pool.Where(c => c.Def.Cost == cost).ToList();
@@ -270,7 +270,8 @@ namespace MarvelChampionsPC.Engine
         {
             PlayerState p = Active;
             if (p == null) return 0;
-            var pool = p.Play.Where(c => c.Def != null && c.Def.Cost >= 0 &&
+            // 버릴 카드(W72DiscardHighestCostControlled)와 같은 집합 — 영속 제외.
+            var pool = p.Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Cost >= 0 &&
                 (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Upgrade ||
                  c.Def.Kind == CardType.Support)).ToList();
             return pool.Count == 0 ? 0 : pool.Max(c => c.Def.Cost);
@@ -868,9 +869,9 @@ namespace MarvelChampionsPC.Engine
                     {
                         m.Counters++;
                         int n = m.Counters;
-                        var pool = Play.Where(c => c.Def != null && c.Def.Cost >= n &&
+                        var pool = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Cost >= n &&
                             (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Upgrade ||
-                             c.Def.Kind == CardType.Support)).ToList();
+                             c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
                         var ask = new ChoicePrompt
                         {
                             Title = "사무라이",

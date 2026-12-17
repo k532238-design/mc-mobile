@@ -466,7 +466,8 @@ namespace MarvelChampionsPC.Engine
                         if (c.Def.Code == "46006" && !G.IsTextBlanked(c)) v += 1;   // Wave 8 — 아이스 슬라이드 저지 +1
                         if (c.Def.Code == "52009" && !G.IsTextBlanked(c)) v += 1;   // Wave 9 — 유기 거미줄 저지 +1
                     }
-                    // 웨이브3 GMW 재검사 — 파워 스톤(16149)은 수치 보정이 없다(MarvelCDB 실물 확인).
+                    // 파워 스톤(16149) 인쇄 +1 SCH/THW — 히어로에게 붙으면 저지 +1(2026-12-17 전수 대조, 실물 아이콘).
+                    if (BonusCards.Any(c => c.Def.Code == "16149" && !G.IsTextBlanked(c))) v += 1;
                     v += G.W66FriendlyThwBonus();   // v3.15 M은 모조(범죄)
                     v += LeadFromTheFront;
                     v += Identity.TempThw;
@@ -532,6 +533,8 @@ namespace MarvelChampionsPC.Engine
                         // v3.16.2 — 사이-카타나(41002b): 사일록 공격 +1
                         if (c.Def.Code == "41002b" && !G.IsTextBlanked(c)) v += 1;   // 웨이브7 검수 — 본문 무효 시 보정 없음
                         if (c.Def.Code == "46006" && !G.IsTextBlanked(c)) v += 1;   // Wave 8 — 아이스 슬라이드 공격 +1
+                        // 인쇄 +1 ATK 장착물이 히어로에게 붙은 경우(2026-12-17 전수 대조, 실물 아이콘).
+                        if ((c.Def.Code == "16149" || c.Def.Code == "22030") && !G.IsTextBlanked(c)) v += 1;   // 파워 스톤 · 치명적인 무기
                     }
                     v += LeadFromTheFront;
                     v += Identity.TempAtk;

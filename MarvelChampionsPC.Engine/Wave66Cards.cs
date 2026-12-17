@@ -1143,7 +1143,7 @@ namespace MarvelChampionsPC.Engine
         public void W66WerewolfEnter(Card minion)
         {
             if (minion == null) return;
-            var allies = Play.Where(x => x.Def.Kind == CardType.Ally).ToList();
+            var allies = Play.Where(x => x.Def.Kind == CardType.Ally && !x.Def.Permanent).ToList(); // 영속 제외
             if (allies.Count == 0) { Say("늑대인간 무리: 격파할 동료가 없습니다."); return; }
             Card ally = allies.Count == 1 ? allies[0]
                 : PickCharacter("늑대인간 무리 아래에 뒷면으로 놓을 동료", allies);
@@ -1270,7 +1270,7 @@ namespace MarvelChampionsPC.Engine
         public void W66ToadEngage(Card minion)
         {
             if (minion == null || IsTextBlanked(minion)) return;
-            var ups = W66ControlledUpgrades();
+            var ups = W66ControlledUpgrades().Where(x => !x.Def.Permanent).ToList(); // 영속 제외
             if (ups.Count == 0) { Say("토드 2.0: 가져갈 업그레이드가 없습니다."); return; }
             Card up = PickCharacter("토드 2.0 아래에 뒷면으로 놓을 업그레이드", ups) ?? ups[0];   // 강제 반응
             if (up.Owner == null) up.Owner = Active;
@@ -1367,7 +1367,7 @@ namespace MarvelChampionsPC.Engine
                 int guard = 0;
                 while (AllyCount > AllyLimit && guard++ < 8)
                 {
-                    var allies = Play.Where(x => x.Def != null && x.Def.Kind == CardType.Ally &&
+                    var allies = Play.Where(x => x.Def != null && !x.Def.Permanent && x.Def.Kind == CardType.Ally &&
                         x.Def.Code != "39071" && x.Def.Code != "12014" && x.Def.Code != "21180b" &&
                         x.Def.Code != "21139a" && x.Def.Code != "21139b" && x.Def.Code != "32172b" &&
                         x.Def.Code != "32066" && x.Def.Code != "32088b" && x.Def.Code != "40079" &&
@@ -1430,7 +1430,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 case "39062":   // 성장통
                 {
-                    var ups = W66ControlledUpgrades();   // 장착된 업그레이드 포함
+                    var ups = W66ControlledUpgrades().Where(x => !x.Def.Permanent).ToList();   // 장착된 업그레이드 포함 · 영속 제외
                     var handUps = Hand.Where(x => x.Def.Kind == CardType.Upgrade).ToList();
                     if (ups.Count == 0 && handUps.Count == 0)
                     {
@@ -1639,7 +1639,8 @@ namespace MarvelChampionsPC.Engine
             for (int i = 0; i < n; i++)
             {
                 var pool = W66ControlledUpgrades()
-                    .Concat(Play.Where(x => x.Def.Kind == CardType.Support)).Distinct().ToList();
+                    .Concat(Play.Where(x => x.Def.Kind == CardType.Support))
+                    .Where(x => x.Def != null && !x.Def.Permanent).Distinct().ToList(); // 영속 제외
                 if (pool.Count == 0) break;
                 Card target = PickCharacter("버릴 업그레이드·서포트", pool) ?? pool[0];   // 강제
                 DiscardFromPlay(target, "카드 한 판");

@@ -780,16 +780,13 @@ namespace MarvelChampionsPC.Engine
         {
             if (c == null) return;
             if (Wave4BBlocksAttachmentDiscard(c)) return;   // 25030 강력한 마법
-            if (Play.Contains(c)) { DiscardFromPlay(c, reason); return; }
-            Card host = c.Host;
-            if (host != null) host.Attachments.Remove(c);
-            c.Host = null;
-            if (Identity != null) Identity.Attachments.Remove(c);
-            ResetCard(c);
-            c.Zone = Zone.Discard;
-            Discard.Add(c);
-            if (!string.IsNullOrEmpty(reason)) Say($"{c.Name} 버림 ({reason})");
-            RecalcIdentity();
+            // 장착물은 Play 목록에 없어도 공용 경로로 버린다 — 붙은 대상이 아니라
+            // 원 소유주의 버린 더미로 가야 한다(아이덴티티에 붙은 조우 장착물은
+            // 조우 버린 더미로, 적에게 붙은 플레이어 장착물은 소유자 버린 더미로).
+            // 전에는 장착물을 무조건 Active 플레이어 버린 더미에 넣어, 조우 카드가
+            // 플레이어 덱에 섞여 들어갈 수 있었다. 중첩 부착물·옛 구역 잔재 정리도
+            // DiscardFromPlay 가 함께 맡는다.
+            DiscardFromPlay(c, reason);
         }
 
         /// <summary>플레이 영역의 카드 중 하나를 골라 버린다(제한 초과 등). 취소하면 null.</summary>
@@ -1659,7 +1656,7 @@ namespace MarvelChampionsPC.Engine
                   nonWeaponRestricted + incomingRestricted > 2 + Wave3RestrictedLimitBonus()));
             if (restrictedOver)
             {
-                var existing = RestrictedCardsInPlay();
+                var existing = RestrictedCardsInPlay().Where(c => c.Def == null || !c.Def.Permanent).ToList(); // 영속 제한 카드는 버림 후보가 될 수 없다
                 Card drop = ChooseCardToDiscard("제한 초과",
                     $"제한 카드는 플레이 영역에 최대 {restrictedLimit}장까지만 유지할 수 있습니다.\n내놓을 제한 카드를 고르면 새 카드를 플레이합니다.", existing);
                 if (drop == null)
@@ -1842,7 +1839,7 @@ namespace MarvelChampionsPC.Engine
             if (!Play.Contains(played)) return;   // 등장 효과로 곧바로 떠났으면 교체할 것이 없다
             if (AllyCount <= AllyLimit) return;
             // 웨이브6 검수 D — 매그니토(32172b)는 한도에 포함되지 않으므로 버릴 후보도 아니다.
-            var allies = Play.Where(c => c.Def.Kind == CardType.Ally && c.Def.Code != "32172b" && c.Def.Code != "55063" && c.Def.Code != "55064" && c.Def.Code != "55065" && c.Def.Code != "55066").ToList(); // 웨이브9 검수 — 연결 동료는 한도 제외라 버릴 후보도 아님
+            var allies = Play.Where(c => c.Def.Kind == CardType.Ally && !c.Def.Permanent && c.Def.Code != "32172b" && c.Def.Code != "55063" && c.Def.Code != "55064" && c.Def.Code != "55065" && c.Def.Code != "55066").ToList(); // 웨이브9 검수 — 연결 동료는 한도 제외라 버릴 후보도 아님
             if (allies.Count == 0) return;
             Card drop = null;
             var prompt = new ChoicePrompt
@@ -3147,7 +3144,7 @@ namespace MarvelChampionsPC.Engine
             // v3.11 — 치명적인 무기(22030): 업그레이드 1장을 버리고 이 카드를 버린다(자원 없음).
             if (c.Def.Code == "22030")
             {
-                var ups = Play.Where(x => x.Def != null && x.Def.Kind == CardType.Upgrade).ToList();
+                var ups = Play.Where(x => x.Def != null && !x.Def.Permanent && x.Def.Kind == CardType.Upgrade).ToList(); // 영속 제외
                 if (ups.Count == 0) { Say("치명적인 무기: 버릴 업그레이드가 없습니다."); Ui.Sound(SoundKind.Deny); return; }
                 Card up = PickCharacter("치명적인 무기 — 버릴 업그레이드", ups) ?? ups[0];
                 DiscardFromPlay(up, "치명적인 무기");
@@ -4331,6 +4328,7 @@ namespace MarvelChampionsPC.Engine
             if (ally.Attachments.Any(a => a.Def != null && a.Def.Code == "33015" && !IsTextBlanked(a))) v += 1;   // 웨이브6 검수 — 데인저 룸 훈련 공격 +1
             // v3.15.12 — 에너지 창(22032, +2) · 보조 무기(23035, +1) · 22029 가모라 +1
             if (ally.Attachments.Any(a => a.Def != null && a.Def.Code == "22032" && !IsTextBlanked(a))) v += 2;
+            if (ally.Attachments.Any(a => a.Def != null && a.Def.Code == "22030" && !IsTextBlanked(a))) v += 1;   // 치명적인 무기 인쇄 +1 ATK (2026-12-17 전수 대조)
             if (ally.Attachments.Any(a => a.Def != null && a.Def.Code == "23035" && !IsTextBlanked(a))) v += 1;
             v += W71SidearmAtkBonus(ally);   // v3.16 보조 무기(40030, 재판)
             v += W74AllyAtkBonus(ally);       // v3.16.3 케이블 — 가속 토큰당 공격 +1

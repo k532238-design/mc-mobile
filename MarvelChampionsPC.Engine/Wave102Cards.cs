@@ -999,7 +999,7 @@ namespace MarvelChampionsPC.Engine
                     if (Villain != null) DealDamage(Villain, atk, false, "목표 고정");
                     if (pay != null && pay.HasType("mental") && Villain != null && !GameEnded)
                     {
-                        var targets = Villain.Attachments.Where(a => a.Def != null &&
+                        var targets = Villain.Attachments.Where(a => a.Def != null && !a.Def.Permanent &&
                             (a.Def.Text.Contains("<b>히어로 반응</b>") ||
                              a.Def.Text.Contains("<b>히어로 난입</b>"))).ToList();
                         if (targets.Count > 0)

@@ -133,6 +133,8 @@ namespace MarvelChampionsPC.Ui
             _nav.Reset(MenuScreen.MainMenu);
             _lockedHint = "";
             CardHover.LiveGame = null;   // v1.9.13 — 메뉴에서는 보드 수치를 쓰지 않는다
+            CardHover.InGame = false;    // 인게임이 아님 — 영웅 상세 일상·히어로 모두 활성 표시
+            CardHover.CurrentForm = null;
 
             var layer = new Grid { Background = Theme.Bg };
             _menuLayer = layer;
@@ -437,7 +439,8 @@ namespace MarvelChampionsPC.Ui
             cv.Clicked += v => once();
             cv.Hovered += v =>
             {
-                CardHover.CurrentForm = Form.AlterEgo;
+                CardHover.CurrentForm = null;   // 인게임 아님 — 일상·히어로 모두 활성
+                CardHover.InGame = false;
                 if (CardHover.Host != null) CardHover.Host.Show(new Card(CardDatabase.Get(h.Hero)), cv);
             };
             cv.Unhovered += v => { if (CardHover.Host != null) CardHover.Host.Hide(); };
@@ -682,6 +685,8 @@ namespace MarvelChampionsPC.Ui
             SaveSetupScroll();
             RemoveMenu();
             CardHover.LiveGame = null;   // v1.9.13 — 설정 화면의 카드 상세는 정적 수치
+            CardHover.InGame = false;    // 영웅 선택 상세 — 일상·히어로 모두 활성 표시
+            CardHover.CurrentForm = null;
             _setup = _setup ?? new GameSetup();
             if (_progress == null) _progress = Progress.CreateNew();
             EnsureSetupValid();
@@ -1042,7 +1047,8 @@ namespace MarvelChampionsPC.Ui
             {
                 if (CardHover.Host != null)
                 {
-                    CardHover.CurrentForm = Form.AlterEgo;
+                    CardHover.CurrentForm = null;   // 영웅 선택 상세 — 일상·히어로 모두 활성 표시
+                    CardHover.InGame = false;
                     CardHover.Host.Show(new Card(CardDatabase.Get(h.Hero)), cv);
                 }
             };
@@ -1344,6 +1350,31 @@ namespace MarvelChampionsPC.Ui
                 };
                 nameRow.Children.Add(reset);
             }
+            // GMW 시나리오는 이름 옆 '마켓' 버튼으로 시나리오 사이사이 바로 마켓을 연다.
+            if (sc.CampaignKey == Progress.GmwCampaignKey)
+            {
+                ScenarioInfo marketScen = sc;
+                var market = new Border
+                {
+                    Background = Theme.Alpha(Theme.Gold, 0.18),
+                    BorderBrush = Theme.Gold,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(6, 1, 6, 1),
+                    Margin = new Thickness(5, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Cursor = Cursors.Hand,
+                    Child = Theme.Txt("마켓", 10.5, Theme.Gold, true),
+                    ToolTip = Theme.Tip("마켓", "갤럭시의 수배자들 마켓을 엽니다. 보유 유닛으로 카드를 살 수 있습니다.", Theme.Gold)
+                };
+                market.MouseLeftButtonUp += (s2, e2) =>
+                {
+                    e2.Handled = true;   // 시나리오 선택으로 번지지 않게
+                    Audio.Play(SoundKind.Click);
+                    ShowCampaignPanel(marketScen);
+                };
+                nameRow.Children.Add(market);
+            }
             sp.Children.Add(nameRow);
 
             if (!unlocked)
@@ -1630,6 +1661,8 @@ namespace MarvelChampionsPC.Ui
         {
             RemoveMenu();
             CardHover.LiveGame = null;   // v1.9.13 — 덱 선택 화면의 카드 상세는 정적 수치
+            CardHover.InGame = false;
+            CardHover.CurrentForm = null;
             if (_progress == null) _progress = Progress.CreateNew();
             EnsureSetupValid();
             // v1.8.5 — 화면에 들어올 때마다 '목록 맨 위 덱'을 기본 선택으로 맞춘다(처음 진입에만).
@@ -2072,7 +2105,8 @@ namespace MarvelChampionsPC.Ui
             cv.RefreshVisual();
             cv.Hovered += v =>
             {
-                CardHover.CurrentForm = Form.AlterEgo;
+                CardHover.CurrentForm = null;   // 인게임 아님 — 일상·히어로 모두 활성
+                CardHover.InGame = false;
                 if (CardHover.Host != null) CardHover.Host.Show(new Card(CardDatabase.Get(hero.Hero)), cv);
             };
             cv.Unhovered += v => { if (CardHover.Host != null) CardHover.Host.Hide(); };
@@ -2349,6 +2383,11 @@ namespace MarvelChampionsPC.Ui
                 {
                     SavedDeck sd = _duoSaved[i];
                     if (_duoUseRec[i] || sd == null) continue;
+                    if (sd.Deck == null || sd.Deck.HeroKey != (i == 0 ? _setup.HeroKey : _setup.HeroKey2))
+                    {
+                        ShowInfo("덱 선택", $"{i + 1}P 고른 영웅과 덱의 영웅이 다릅니다. 덱을 다시 골라 주세요.");
+                        return;
+                    }
                     DeckCheck chk = DeckRules.Check(sd.Deck, _progress);
                     if (!chk.Valid)
                     {
@@ -2378,7 +2417,12 @@ namespace MarvelChampionsPC.Ui
                         $"'{_savedDeck.Name}'은(는) 지금 바로 플레이할 수 없는 덱입니다.\n{chk.Summary}\n\n미해금 팩 카드는 그 영웅·시나리오를 해금한 뒤 쓸 수 있습니다.");
                     return;
                 }
-                setup.HeroKey = _savedDeck.Deck.HeroKey;
+                // 고른 영웅과 덱의 영웅이 다르면 덱 쪽으로 영웅을 덮어쓰지 않는다(직전 판 영웅 잔상 방지).
+                if (_savedDeck.Deck.HeroKey != _setup.HeroKey)
+                {
+                    ShowInfo("덱 선택", "고른 영웅과 덱의 영웅이 다릅니다. 덱을 다시 골라 주세요.");
+                    return;
+                }
                 setup.CustomDeck = _savedDeck.Deck.Expand();
                 setup.CustomDeckName = _savedDeck.Name;
             }
@@ -2438,6 +2482,10 @@ namespace MarvelChampionsPC.Ui
             // 이전 판이 빌런 페이즈 도중이었다면 폐기하고 완전히 새 Game 으로 시작한다(v1.8.3).
             if (_game != null) _game.Abandoned = true;
             _game = new Game(new GameUiGate(this, _uiGen)) { Progress = _progress };
+            // 셋업 도중 선택창이 떠도 직전 판이 아니라 새 판(고른 영웅) 기준으로 상세를 보여 준다.
+            CardHover.InGame = true;
+            CardHover.LiveGame = _game;
+            CardHover.CurrentForm = Form.AlterEgo;
             _engineBusy = false;
             // v3.7 (1-3) — 리셋 구간이 끝났다. 새 판의 창은 정상적으로 띄운다.
             _restarting = false;
@@ -2578,9 +2626,16 @@ namespace MarvelChampionsPC.Ui
             };
             var root = new StackPanel();
             var head = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            var headLeft = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left };
             var title = Theme.Txt("캠페인", 22, Theme.Gold, true);
-            head.Children.Add(title);
-            var close = Theme.Button("닫기", () => CloseModal(layer), Theme.Line, 13);
+            headLeft.Children.Add(title);
+            // GMW 마켓: 왼쪽 상단에 보유 유닛을 '유닛 비용: X' 로 한눈에 보여 준다(아래 GMW 분기에서 채운다).
+            var unitCost = Theme.Txt("", 15, Theme.Gold, true);
+            unitCost.Margin = new Thickness(0, 2, 0, 0);
+            unitCost.Visibility = Visibility.Collapsed;
+            headLeft.Children.Add(unitCost);
+            head.Children.Add(headLeft);
+            var close = Theme.Button("닫기", () => { if (_hover != null) _hover.Hide(); CloseModal(layer); }, Theme.Line, 13);
             close.HorizontalAlignment = HorizontalAlignment.Right;
             close.MinWidth = 72;
             close.Padding = new Thickness(12, 4, 12, 4);
@@ -2625,6 +2680,20 @@ namespace MarvelChampionsPC.Ui
                             foreach (string code in r.Market) groupOwnedCodes.Add(code);
                     // 유닛·마켓은 플레이어마다 따로 — 2인 셋업이면 각자 섹션을 보여 준다.
                     int seats = _setup.PlayerCount > 1 && !string.IsNullOrEmpty(_setup.HeroKey2) ? 2 : 1;
+                    // 왼쪽 상단 보유 유닛 표기 — 1인은 '유닛 비용: X', 2인은 좌석별로 나란히.
+                    {
+                        var parts = new List<string>();
+                        for (int seat = 0; seat < seats; seat++)
+                        {
+                            string pk = _setup.HeroKeyFor(seat);
+                            if (seat == 1 && pk == _setup.HeroKeyFor(0)) pk += "#2";
+                            GmwPlayerRecord r0 = g.FindRecord(pk);
+                            int u0 = r0 != null ? r0.Units : (seat == 0 ? g.Units : 0);
+                            parts.Add(seats > 1 ? $"{seat + 1}P {u0}" : u0.ToString());
+                        }
+                        unitCost.Text = "유닛 비용: " + string.Join(" · ", parts);
+                        unitCost.Visibility = Visibility.Visible;
+                    }
                     for (int seat = 0; seat < seats; seat++)
                     {
                         string playerKey = _setup.HeroKeyFor(seat);
@@ -2657,12 +2726,18 @@ namespace MarvelChampionsPC.Ui
                                 ? $"{CardDatabase.Get(code).Ko} · 유닛 {cost}"
                                 : code + " · 유닛 " + cost;
                             string buyKey = playerKey;
+                            string marketCode = code;
+                            bool canBuy = can;
                             var b = Theme.Button(label, () =>
                             {
-                                if (_progress.GmwBuyMarket(_setup.HeroKey, code, buyKey))
+                                // 구매 불가 카드도 비활성화(IsEnabled=false)하지 않는다 — 마우스오버 상세가 막히기 때문.
+                                // 어둡게만 표시하고, 클릭하면 거부음만 낸다.
+                                if (!canBuy) { Audio.Play(SoundKind.Deny); return; }
+                                if (_progress.GmwBuyMarket(_setup.HeroKey, marketCode, buyKey))
                                 {
                                     try { ProgressStore.Save(_progress); } catch { }
                                     Audio.Play(SoundKind.DeckAdd);
+                                    if (_hover != null) _hover.Hide();
                                     CloseModal(layer);
                                     ShowCampaignPanel(sc);
                                 }
@@ -2670,8 +2745,18 @@ namespace MarvelChampionsPC.Ui
                             }, can ? Theme.Green : Theme.Line, 12.5);
                             b.Margin = new Thickness(0, 0, 6, 6);
                             b.MinWidth = 170;
-                            b.IsEnabled = can;
-                            b.Opacity = can ? 1 : 0.5;
+                            b.Opacity = can ? 1 : 0.45;   // 구매 가능만 밝게, 불가는 어둡게(상세는 그대로)
+                            b.Cursor = can ? Cursors.Hand : Cursors.Arrow;
+                            // 구매 가능 여부와 상관없이 마우스오버 카드 상세 툴팁 유지.
+                            b.MouseEnter += (s2, e2) =>
+                            {
+                                if (CardHover.Host == null || !CardDatabase.All.ContainsKey(marketCode)) return;
+                                CardHover.CurrentForm = null;
+                                CardHover.InGame = false;
+                                BringHoverToFront();
+                                CardHover.Host.Show(new Card(CardDatabase.Get(marketCode)), b);
+                            };
+                            b.MouseLeave += (s2, e2) => { if (_hover != null) _hover.Hide(); };
                             list.Children.Add(b);
                         }
                         body.Children.Add(list);
@@ -2984,7 +3069,8 @@ namespace MarvelChampionsPC.Ui
             panel.Child = root;
             layer.Children.Add(panel);
             _overlay.Children.Add(layer);
-            PushModal(layer, () => CloseModal(layer));
+            PushModal(layer, () => { if (_hover != null) _hover.Hide(); CloseModal(layer); });
+            BringHoverToFront();   // 마켓 카드 마우스오버 상세가 패널 위에 보이게
         }
 
         private void ShowInfo(string title, string message)

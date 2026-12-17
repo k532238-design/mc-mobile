@@ -386,15 +386,9 @@ namespace MarvelChampionsPC.Engine
             }
             if (GameEnded) return;
 
-            // 2b) 하수인 활성화 — 교전한 플레이어 기준
-            foreach (Card m in Minions.ToList())
-            {
-                if (GameEnded) break;
-                PlayerState owner = m.EngagedWith ?? Players[0];
-                if (owner.Defeated) continue;
-                if (PlayerCount > 1) Ui.FocusPlayer(owner.Index);   // v2.0.1
-                using (As(owner)) MinionActivation(m);
-            }
+            // 2b) 하수인 활성화 — 교전한 플레이어 기준.
+            //     악당 하수인의 부스트로 활성화 도중 새로 교전한 하수인도 같은 단계에서 활성화한다.
+            ActivateRemainingMinions(new HashSet<Card>());
             if (GameEnded) return;
 
             // 3) 조우 카드 — 플레이어마다 1 + 해저드 장

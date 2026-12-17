@@ -229,6 +229,9 @@ namespace MarvelChampionsPC.Ui
         /// <summary>덱 빌딩 진입 — 먼저 내 덱 목록(+ 빈칸 카드)을 보여 준다(v1.8.2).</summary>
         private void ShowDeckBuilder()
         {
+            CardHover.InGame = false;   // 인게임이 아님 — 영웅 상세 두 면 모두 활성
+            CardHover.CurrentForm = null;
+            CardHover.LiveGame = null;
             // 데드풀 미해금이면 'Pool 탭 자체를 숨기므로, 선택돼 있던 탭도 되돌린다.
             if (_deckAspectTab == Faction.Pool && (_progress == null || !_progress.IsHeroUnlocked("deadpool")))
                 _deckAspectTab = Faction.Justice;
@@ -307,7 +310,7 @@ namespace MarvelChampionsPC.Ui
                 {
                     CardHover.InGame = false;
                     CardHover.LiveGame = null;   // v1.9.13 — 게임 밖에서는 보드 수치를 쓰지 않는다
-                    CardHover.CurrentForm = Form.AlterEgo;
+                    CardHover.CurrentForm = null;   // 덱 빌더 상세 — 일상·히어로 모두 활성 표시
                     if (CardHover.Host != null) CardHover.Host.Show(new Card(CardDatabase.Get(hero.Hero)), v);
                 };
                 cv.Unhovered += v => { if (CardHover.Host != null) CardHover.Host.Hide(); };
@@ -1080,7 +1083,7 @@ namespace MarvelChampionsPC.Ui
                 heroCv.Clicked += v => ShowHeroPicker();
                 heroCv.Hovered += v =>
                 {
-                    CardHover.CurrentForm = Form.AlterEgo;
+                    CardHover.CurrentForm = null;   // 덱 빌더 상세 — 일상·히어로 모두 활성 표시
                     if (CardHover.Host != null) CardHover.Host.Show(new Card(CardDatabase.Get(heroInfo.Hero)), heroCv);
                 };
                 heroCv.Unhovered += v => { if (CardHover.Host != null) CardHover.Host.Hide(); };
@@ -1533,7 +1536,7 @@ namespace MarvelChampionsPC.Ui
                 };
                 cv.Hovered += v =>
                 {
-                    CardHover.CurrentForm = Form.AlterEgo;
+                    CardHover.CurrentForm = null;   // 덱 빌더 상세 — 일상·히어로 모두 활성 표시
                     if (CardHover.Host != null) CardHover.Host.Show(new Card(CardDatabase.Get(hero.Hero)), cv);
                 };
                 cv.Unhovered += v => { if (CardHover.Host != null) CardHover.Host.Hide(); };

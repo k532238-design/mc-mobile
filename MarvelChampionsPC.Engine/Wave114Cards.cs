@@ -534,8 +534,8 @@ namespace MarvelChampionsPC.Engine
                     case "61030": // 워라밸 — 일상: 동료 제거→게임에서 제거 / 혼란→버리기
                     {
                         if (Form != Form.AlterEgo) { Say("워라밸: 일상 형태에서만 버릴 수 있습니다."); Ui.Sound(SoundKind.Deny); return; }
-                        var allies = Play.Where(c => c.Def != null &&
-                                                     c.Def.Kind == CardType.Ally).ToList();
+                        var allies = Play.Where(c => c.Def != null && !c.Def.Permanent &&
+                                                     c.Def.Kind == CardType.Ally).ToList(); // 영속 제외
                         var prompt = new ChoicePrompt
                         {
                             Title = "워라밸",

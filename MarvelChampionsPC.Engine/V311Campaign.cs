@@ -39,12 +39,14 @@ namespace MarvelChampionsPC.Engine
                 var pr = new ChoicePrompt
                 {
                     Title = "체력 회복 선택",
+                    // 보유 유닛을 마켓과 같은 '유닛 비용: X' 표기로 보여 준다.
+                    // 엔진 선택창이라 PC·모바일 양쪽에 같은 문구가 뜬다.
                     Message = V3153CarryMessage(p,
-                        $"유닛 1개를 써서 인쇄 체력까지 회복할 수 있습니다. (보유 유닛 {rec.Units})"),
+                        $"유닛 비용: {rec.Units}\n유닛 1개를 써서 인쇄 체력까지 회복할 수 있습니다."),
                     CancelLabel = "남은 체력으로 계속한다",
                     AfterGame = true
                 };
-                pr.Add("유닛 1개를 쓰고 회복한다");
+                pr.Add("유닛 1개 써서 회복한다");
                 if (Choose(pr) != 0) continue;
                 rec.Units--;
                 if (Setup != null) save.SyncLegacy(Setup.HeroKey);

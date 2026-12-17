@@ -1779,8 +1779,8 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void SmDiscardControlledByCost(bool highest, string source)
         {
-            var pool = Play.Where(c => c.Def.Kind == CardType.Ally
-                || c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support).ToList();
+            var pool = Play.Where(c => !c.Def.Permanent && (c.Def.Kind == CardType.Ally
+                || c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
             if (pool.Count == 0) { Say($"{source}: 버릴 카드가 없습니다."); return; }
             int cost = highest ? pool.Max(c => c.Def.Cost) : pool.Min(c => c.Def.Cost);
             var tied = pool.Where(c => c.Def.Cost == cost).ToList();
@@ -1821,7 +1821,7 @@ namespace MarvelChampionsPC.Engine
         /// 웨이브5 재검사 C — 전에는 서포트·동료까지 후보였고, 없어도 팔 대포가 공짜로 버려졌다.</summary>
         public bool SmDiscardHighestUpgrade(string reason)
         {
-            var pool = Play.Where(c => c.Def.Kind == CardType.Upgrade).ToList();
+            var pool = Play.Where(c => c.Def.Kind == CardType.Upgrade && !c.Def.Permanent).ToList(); // 영속 제외
             if (pool.Count == 0) { Say($"{reason}: 버릴 업그레이드가 없습니다."); return false; }
             int max = pool.Max(c => c.Def.Cost);
             var top = pool.Where(c => c.Def.Cost == max).ToList();

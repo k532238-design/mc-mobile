@@ -273,16 +273,19 @@ namespace MarvelChampionsPC.Ui
                 //   덱 빌더·메뉴 프리뷰에서는 기본~최대 표기를 짧게 유지한다.
                 if (hd.Code == "01029a") heroStats = $"공격 {hd.Atk} · 저지 {hd.Thw} · 방어 {hd.Def} · 손패 {IronManHandText(hd.Code)}";
                 string alterStats = $"회복 {ad.Rec} · 손패 {ad.Hand}";
+                // 인게임 보드 위가 아니면(메뉴·영웅 선택·덱 빌더 등) 일상·히어로 두 면 모두 활성화 표시.
+                // CurrentForm 이 null 인 경우와 InGame 플래그가 꺼진 경우 모두 '보드 위 아님'으로 본다.
+                bool bothActive = !CardHover.InGame || CardHover.CurrentForm == null;
                 bool heroNow = (CardHover.CurrentForm ?? Form.AlterEgo) == Form.Hero;
                 if (heroNow)
                 {
                     AddIdentitySection(true, "히어로 — " + heroName, heroStats, hd.Text, heroCode);
-                    AddIdentitySection(false, "일상 — " + alterName, alterStats, ad.Text, alterCode);
+                    AddIdentitySection(bothActive, "일상 — " + alterName, alterStats, ad.Text, alterCode);
                 }
                 else
                 {
                     AddIdentitySection(true, "일상 — " + alterName, alterStats, ad.Text, alterCode);
-                    AddIdentitySection(false, "히어로 — " + heroName, heroStats, hd.Text, heroCode);
+                    AddIdentitySection(bothActive, "히어로 — " + heroName, heroStats, hd.Text, heroCode);
                 }
                 AddFlavor(d, 14);
                 AddStatusLine(card);
@@ -359,7 +362,9 @@ namespace MarvelChampionsPC.Ui
         /// <summary>일상/히어로 효과 한 칸 — 메뉴에서는 둘 다 파란 제목, 인게임에서는 지금 폼만 컬러.</summary>
         private void AddIdentitySection(bool current, string header, string stats, string text, string code)
         {
-            bool inGame = CardHover.InGame;
+            // current=true 로 넘어온 면은 항상 밝게 — 인게임에서 반대 면만 흐리게 한다.
+            // (메뉴 등에서는 호출 쪽이 두 면 모두 current=true 로 넘긴다.)
+            bool inGame = CardHover.InGame && CardHover.CurrentForm != null;
             var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
             var name = Theme.Txt(header, 15.5, inGame && !current ? Theme.Text : Theme.Blue, true);
             if (inGame && !current) name.Opacity = 0.6;
@@ -370,7 +375,8 @@ namespace MarvelChampionsPC.Ui
             _info.Children.Add(head);
 
             var tb = new TextBlock { Margin = new Thickness(0, 4, 0, 0) };
-            RichText.Fill(tb, text, 14.5, Theme.Text, Theme.Gold, current ? CardHover.CurrentForm : (Form?)(header.StartsWith("히어로") ? Form.Hero : Form.AlterEgo));
+            RichText.Fill(tb, text, 14.5, Theme.Text, Theme.Gold,
+                inGame && current ? CardHover.CurrentForm : (Form?)(header.StartsWith("히어로") ? Form.Hero : Form.AlterEgo));
             tb.FontWeight = FontWeights.Bold;
             tb.Opacity = !inGame || current ? 1.0 : 0.45;
             _info.Children.Add(tb);

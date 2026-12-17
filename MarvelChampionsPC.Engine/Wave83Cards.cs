@@ -44,9 +44,9 @@ namespace MarvelChampionsPC.Engine
         /// <summary>아이덴티티 전용 업그레이드/서포트 1장을 버린다(가능하면).</summary>
         public void W83DiscardUpgradeOrSupport(string title)
         {
-            var pool = Play.Where(c => c.Def != null &&
+            var pool = Play.Where(c => c.Def != null && !c.Def.Permanent &&
                 (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support) &&
-                c.Def.Code != "45171a" && c.Def.Code != "45171b").ToList();   // 임무 팀은 버릴 수 없다
+                c.Def.Code != "45171a" && c.Def.Code != "45171b").ToList();   // 임무 팀은 버릴 수 없다 · 영속 제외
             if (pool.Count == 0) { Say($"{title}: 버릴 업그레이드·서포트가 없습니다."); return; }
             Card pick = pool.Count == 1 ? pool[0] : PickCharacter(title + " — 버릴 카드", pool);
             if (pick != null) DiscardFromPlay(pick, title);

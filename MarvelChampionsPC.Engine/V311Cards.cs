@@ -207,7 +207,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>자신이 조종하는 업그레이드 1장을 골라 버린다.</summary>
         public void V311DiscardOwnUpgrade(string source)
         {
-            var ups = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade).ToList();
+            var ups = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Upgrade).ToList(); // 영속 제외
             if (ups.Count == 0) { Say($"{source}: 버릴 업그레이드가 없습니다."); return; }
             Card pick = PickCharacter(source + " — 버릴 업그레이드", ups);
             if (pick == null) pick = ups[0];
@@ -218,7 +218,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>자신이 조종하는 서포트 1장을 골라 버린다.</summary>
         public void V311DiscardOwnSupport(string source)
         {
-            var sups = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Support).ToList();
+            var sups = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Support).ToList(); // 영속 제외
             if (sups.Count == 0) { Say($"{source}: 버릴 서포트가 없습니다."); return; }
             Card pick = PickCharacter(source + " — 버릴 서포트", sups);
             if (pick == null) pick = sups[0];

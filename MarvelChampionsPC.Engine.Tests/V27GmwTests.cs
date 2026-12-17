@@ -208,12 +208,15 @@ namespace MarvelChampionsPC.EngineTests
             g.Villain.Status &= ~Status.Tough;
             Card vs = g.GmwPowerStoneCard();
             vs.Host.Attachments.Remove(vs);
+            int vAtk0 = g.VillainAtk;
+            int vSch0 = g.VillainScheme;
             vs.Host = g.Villain;
             g.Villain.Attachments.Add(vs);
             int vAtk = g.VillainAtk;
             int vSch = g.VillainScheme;
-            Check(vAtk == g.Villain.Def.Atk, "파워 스톤은 공격 보정이 없다(실물 확인)", vAtk + "/" + g.Villain.Def.Atk);
-            Check(vSch == g.Villain.Def.Sch, "파워 스톤은 암약 보정이 없다(실물 확인)", vSch + "/" + g.Villain.Def.Sch);
+            // 실물 인쇄 +1 ATK/+1 SCH(2026-12-17 전수 대조 — 예전 '보정 없음'은 MarvelCDB 누락을 따른 오판).
+            Check(vAtk == vAtk0 + 1, "파워 스톤은 빌런 공격 +1(실물 인쇄 아이콘)", vAtk0 + " → " + vAtk);
+            Check(vSch == vSch0 + 1, "파워 스톤은 빌런 암약 +1(실물 인쇄 아이콘)", vSch0 + " → " + vSch);
             int hpBefore = g.Villain.Damage;
             g.DealDamage(g.Villain, 3, false, "테스트");
             // v2.8 — 파워 스톤은 '단일 공격'으로 3점 이상을 줬을 때만 움직인다(피해만으로는 그대로).

@@ -431,8 +431,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 return;
             }
             rt.Say("미스터 하이드: 공격 +2를 얻고 당신을 공격합니다. (압살)");
-            int atk = rt.Game.MinionAtk(hyde) + hyde.TempAtk
-                      + hyde.Attachments.Sum(a => a.Def != null ? a.Def.Atk : 0) + 2;
+            // MinionAtk가 장착물 인쇄 공격 보정을 이미 합산한다(이중 합산 금지 — 2026-12-17 전수 대조).
+            int atk = rt.Game.MinionAtk(hyde) + hyde.TempAtk + 2;
             rt.Game.AttackPlayer(atk, true, false, "미스터 하이드", true, hyde);
             rt.Refresh();
         }
@@ -507,8 +507,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 rt.AddStatus(hyde, Status.Tough, "강인함");
                 rt.Say("하이드 포뮬라: 미스터 하이드가 당신을 공격합니다. (일상 형태여도)");
-                int atk = rt.Game.MinionAtk(hyde) + hyde.TempAtk
-                          + hyde.Attachments.Sum(a => a.Def != null ? a.Def.Atk : 0);
+                int atk = rt.Game.MinionAtk(hyde) + hyde.TempAtk;   // 장착 보정은 MinionAtk에 포함(이중 합산 금지)
                 rt.Game.AttackPlayer(atk, false, false, "미스터 하이드", true, hyde);
             }
             if (neither) { rt.Say("하이드 포뮬라: 둘 다 없어 쇄도를 얻습니다."); rt.Game.Surge("하이드 포뮬러"); }
@@ -714,7 +713,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
-            var pool = rt.Game.HoodControlledCards(CardType.Upgrade, CardType.Support);
+            var pool = rt.Game.HoodControlledCards(CardType.Upgrade, CardType.Support).Where(x => !x.Def.Permanent).ToList(); // 영속 제외
             if (pool.Count == 0)
             {
                 rt.Say("압도적인 힘: 버릴 카드가 없어 쇄도를 얻습니다.");
@@ -891,7 +890,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             // 위협은 PutSideScheme이 이미 놓았다 — 도시 전체의 위기(24059) 재처리 때 덮어쓰지 않는다.
-            var pool = rt.Game.HoodControlledCards(CardType.Upgrade, CardType.Support, CardType.Ally);
+            var pool = rt.Game.HoodControlledCards(CardType.Upgrade, CardType.Support, CardType.Ally).Where(x => !x.Def.Permanent).ToList(); // 영속 제외
             if (pool.Count == 0) return;
             int low = pool.Min(c => c.Def.Cost);
             var tied = pool.Where(c => c.Def.Cost == low).ToList();

@@ -1236,7 +1236,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     g.FlipFormIfPossible();
                 }
             }
-            var preps = g.Play.Where(x => g.HasTrait(x, "Preparation")).OrderByDescending(x => x.Def.Cost).ToList();
+            var preps = g.Play.Where(x => !x.Def.Permanent && g.HasTrait(x, "Preparation")).OrderByDescending(x => x.Def.Cost).ToList(); // 영속 제외
             //  ② '나타샤 로마노프를 소진'은 일상 형태이고 아직 소진하지 않았을 때만 고를 수 있다.
             bool canRemove = g.Form == Form.AlterEgo && !g.Identity.Exhausted;
             var p = new ChoicePrompt
@@ -1411,9 +1411,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             // "you control" — 장착된 업그레이드(정체성·동료 장착)도 포함한다.
-            var ups = g.Play.Where(x => x.Def.Kind == CardType.Upgrade)
-                .Concat(g.Play.SelectMany(x => x.Attachments).Where(x => x.Def.Kind == CardType.Upgrade))
-                .Concat(g.Identity != null ? g.Identity.Attachments.Where(x => x.Def.Kind == CardType.Upgrade) : Enumerable.Empty<Card>())
+            var ups = g.Play.Where(x => x.Def.Kind == CardType.Upgrade && !x.Def.Permanent)
+                .Concat(g.Play.SelectMany(x => x.Attachments).Where(x => x.Def.Kind == CardType.Upgrade && !x.Def.Permanent))
+                .Concat(g.Identity != null ? g.Identity.Attachments.Where(x => x.Def.Kind == CardType.Upgrade && !x.Def.Permanent) : Enumerable.Empty<Card>())
                 .Distinct().ToList();
             if (ups.Count > 0)
             {

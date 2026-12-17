@@ -1155,16 +1155,16 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 사용자 결정(2026-12-12) — 장착된 플레이어 업그레이드(아이덴티티·동료에 붙은 것)는
                 // Play 목록에 없어 후보에서 빠지던 것을 포함한다. 아이덴티티 자체는 제외.
                 // 조우 장착물(아이덴티티에 붙은 의무성 장착 등)은 조종하는 카드가 아니라 제외한다.
-                var cands = g.Play.Where(x => x.Def != null &&
+                var cands = g.Play.Where(x => x.Def != null && !x.Def.Permanent &&
                     (x.Def.Kind == CardType.Upgrade || x.Def.Kind == CardType.Support ||
                      x.Def.Kind == CardType.Ally || x.Def.Kind == CardType.Attachment ||
-                     x.Def.Kind == CardType.Environment)).ToList();
+                     x.Def.Kind == CardType.Environment)).ToList(); // 영속 카드는 버림 대상이 될 수 없다
                 var hosts = new List<Card>();
                 if (g.Identity != null) hosts.Add(g.Identity);
                 hosts.AddRange(g.Play.Where(x => x.Def != null && x.Def.Kind == CardType.Ally));
                 foreach (Card h in hosts)
                     foreach (Card a in h.Attachments)
-                        if (a.Def != null && a.Def.Faction != Faction.Encounter && !cands.Contains(a))
+                        if (a.Def != null && !a.Def.Permanent && a.Def.Faction != Faction.Encounter && !cands.Contains(a))
                             cands.Add(a);
                 if (cands.Count > 0)
                 {

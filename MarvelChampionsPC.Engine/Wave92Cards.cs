@@ -510,7 +510,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (minion == null || IsTextBlanked(minion)) return;
             var weapons = Active.Play
-                .Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Weapon"))
+                .Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Weapon")) // 영속 제외
                 .ToList();
             Card pick = null;
             if (weapons.Count > 0)

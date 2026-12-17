@@ -163,6 +163,14 @@
     };
   }
   window.MCState = function () { return ST; };
+  // 새 게임 시작 직전 보드를 비운다 — 셋업 선택창이 먼저 떠도 직전 판 영웅·손패가 남지 않게.
+  window.MCResetBoardForNewGame = function () {
+    ST = emptyState();
+    targeting = null; prompt = null; payReq = null; aim = null;
+    handUp = false; mulliganOpen = false; prevStage = null; peakThreatByUid = {};
+    try { closeAllSheets(); } catch (e) {}
+    try { renderAll(); } catch (e) {}
+  };
 
   // ── 엔진/예시 공통 API ────────────────────────────────────────────────────
   function cmd(name, extra) {
@@ -192,7 +200,7 @@
     payAuto: function (id) { cmd("payAuto", { id: id }); },
     mulligan: function (picks) { cmd("mulligan", { picks: picks }); },
     start: function (o) { cmd("start", o); },
-    restart: function () { cmd("restart"); },
+    restart: function () { if (window.MCResetBoardForNewGame) window.MCResetBoardForNewGame(); cmd("restart"); },
     quit: function () { cmd("quit"); }
   };
 
@@ -1210,7 +1218,7 @@
   });
   $("#victoryBtn").addEventListener("click", function () {
     var items = (ST.victory || []).map(function (c) { return { card: c, note: c.type }; });
-    openList("승리 영역 " + items.length + "장", "격파되어 승리 영역으로 간 카드입니다.", items);
+    openList("승리 (" + items.length + "장)", "격파되어 승리 영역으로 간 카드입니다.", items);
   });
 
   // ── 목록 시트 ─────────────────────────────────────────────────────────────

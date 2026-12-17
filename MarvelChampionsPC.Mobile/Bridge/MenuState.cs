@@ -229,6 +229,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
             {
                 foreach (HeroDeckInfo h in CardDatabase.HeroDecks)
                 {
+                    // 영웅 선택·덱 빌더 상세 — 일상·히어로 두 면을 모두 활성으로 보여 주기 위한 양면 정보.
+                    CardDef hd = null, ad = null;
+                    try { hd = CardDatabase.Get(h.Hero); } catch { }
+                    try { ad = CardDatabase.Get(h.Alter); } catch { }
                     a.Add(new JsonObject
                     {
                         ["key"] = h.Key,
@@ -240,7 +244,13 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         // v3 — 초상화 파일 이름(Assets/Portraits/{code}.webp). 히어로 면 코드.
                         ["code"] = h.Hero ?? "",
                         ["alterCode"] = h.Alter ?? "",
-                        ["unlocked"] = p.IsHeroUnlocked(h.Key)
+                        ["unlocked"] = p.IsHeroUnlocked(h.Key),
+                        ["heroName"] = hd != null ? hd.Ko : h.Ko,
+                        ["alterName"] = ad != null ? ad.Ko : h.Ko,
+                        ["heroStats"] = hd != null ? $"공격 {hd.Atk} · 저지 {hd.Thw} · 방어 {hd.Def} · 손패 {hd.Hand}" : "",
+                        ["alterStats"] = ad != null ? $"회복 {ad.Rec} · 손패 {ad.Hand}" : "",
+                        ["heroText"] = hd != null ? (hd.Text ?? "") : "",
+                        ["alterText"] = ad != null ? (ad.Text ?? "") : ""
                     });
                 }
             }
@@ -285,6 +295,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         ["pack"] = string.IsNullOrEmpty(sc.Pack) ? "core" : sc.Pack,
                         ["packName"] = PackName(string.IsNullOrEmpty(sc.Pack) ? "core" : sc.Pack),
                         ["campaign"] = sc.IsCampaign,
+                        ["campKey"] = sc.CampaignKey ?? "",
                         ["order"] = sc.CampaignOrder,
                         ["open"] = open,
                         ["recommend"] = sc.Recommend ?? "",
@@ -918,7 +929,16 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     {
                         int cost = Progress.GmwMarketCost(code);
                         if (cost <= 0 || ownedAll.Contains(code)) continue;
-                        market.Add(new JsonObject { ["code"] = code, ["name"] = CardName(code), ["cost"] = cost });
+                        CardDef md = null;
+                        try { md = CardDatabase.Get(code); } catch { }
+                        market.Add(new JsonObject
+                        {
+                            ["code"] = code,
+                            ["name"] = CardName(code),
+                            ["cost"] = cost,
+                            ["type"] = md != null ? md.TypeName : "",
+                            ["text"] = md != null ? (md.Text ?? "") : ""
+                        });
                     }
                 }
                 catch { }

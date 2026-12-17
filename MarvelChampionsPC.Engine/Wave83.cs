@@ -415,7 +415,7 @@ namespace MarvelChampionsPC.Engine
             {
                 case "War":
                     {
-                        var pool = Play.Where(c => c.Def != null && (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList();
+                        var pool = Play.Where(c => c.Def != null && !c.Def.Permanent && (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
                         if (pool.Count == 0) { Say("전쟁: 버릴 업그레이드·서포트가 없습니다."); return; }
                         Card pick = pool.Count == 1 ? pool[0] : PickCharacter("전쟁 — 버릴 업그레이드/서포트", pool);
                         if (pick != null) DiscardFromPlay(pick, "전쟁 (강제 반응)");
@@ -1271,7 +1271,7 @@ namespace MarvelChampionsPC.Engine
             {
                 case "45112":   // 건틀릿 — 당신이 조종하는 업그레이드 1장 버리기(서포트 아님)
                     {
-                        var pool = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade).ToList();
+                        var pool = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Upgrade).ToList(); // 영속 제외
                         if (pool.Count == 0) Say("건틀릿: 버릴 업그레이드가 없습니다.");
                         else
                         {
@@ -1307,7 +1307,7 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "45180b":  // 그림자 왕 — 최고 저지 동료를 버리거나 그 저지만큼 메인 음모 위협
                     {
-                        var allies = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
+                        var allies = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally).ToList(); // 영속 제외
                         if (allies.Count == 0) { Say("그림자 왕: 조종하는 동료가 없습니다."); break; }
                         int best = allies.Max(a => AllyThw(a));
                         var tied = allies.Where(a => AllyThw(a) == best).ToList();

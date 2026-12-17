@@ -662,14 +662,14 @@ namespace MarvelChampionsPC.Ui
         /// </summary>
         private UIElement BuildVictoryDisplayButton(int count)
         {
-            var button = Theme.Button("승리 영역 " + count, OpenVictoryDisplay, Theme.Gold, 11);
+            var button = Theme.Button("승리 " + count, OpenVictoryDisplay, Theme.Gold, 11);
             button.BorderThickness = new Thickness(1);
             button.CornerRadius = new CornerRadius(9);
             button.Padding = new Thickness(8, 2, 8, 2);
             button.Margin = new Thickness(6, 2, 0, 0);
             button.HorizontalAlignment = HorizontalAlignment.Left;
             button.VerticalAlignment = VerticalAlignment.Top;
-            button.ToolTip = Theme.Tip("승리 영역", "누르면 승리 영역에 있는 카드를 볼 수 있습니다.", Theme.Gold);
+            button.ToolTip = Theme.Tip("승리", "누르면 승리 영역에 있는 카드를 볼 수 있습니다.", Theme.Gold);
             return button;
         }
 
@@ -1847,10 +1847,16 @@ namespace MarvelChampionsPC.Ui
                         {
                             var hostGrid = new Grid();
                             hostGrid.Children.Add(sv);
-                            var accelPill = BuildAccelBadge(_game.MainAccel, 18);
+                            // v3.13.3 — 카드 위쪽 가운데 큰 금색 배지(가시성 보강).
+                            var accelPill = Theme.Pill("가속 +" + _game.MainAccel, Theme.Gold, 15);
+                            accelPill.Background = Theme.Hex("#FA10121A");
+                            accelPill.BorderBrush = Theme.Gold;
+                            accelPill.BorderThickness = new Thickness(2);
+                            accelPill.Padding = new Thickness(10, 2, 10, 2);
                             accelPill.HorizontalAlignment = HorizontalAlignment.Center;
                             accelPill.VerticalAlignment = VerticalAlignment.Top;
                             accelPill.Margin = new Thickness(0, 5, 0, 0);
+                            accelPill.IsHitTestVisible = false;
                             hostGrid.Children.Add(accelPill);
                             stack.Children.Add(hostGrid);
                         }
@@ -2034,10 +2040,18 @@ namespace MarvelChampionsPC.Ui
             {
                 var hostGrid = new Grid { HorizontalAlignment = HorizontalAlignment.Right };
                 hostGrid.Children.Add(schemeView);
-                var accel = BuildAccelBadge(_game.MainAccel, 20);
+                // v3.13.3 — 가속은 메인 음모의 위협 증가라 놓치면 안 된다. 카드 위쪽 가운데에
+                //  큰 금색 배지로 띄운다(거의 불투명한 남검정 + 2px 금색 테두리 + 굵은 글씨).
+                var accel = Theme.Pill("가속 +" + _game.MainAccel, Theme.Gold, 16);
+                accel.Background = Theme.Hex("#FA10121A");
+                accel.BorderBrush = Theme.Gold;
+                accel.BorderThickness = new Thickness(2);
+                accel.Padding = new Thickness(12, 3, 12, 3);
                 accel.HorizontalAlignment = HorizontalAlignment.Center;
                 accel.VerticalAlignment = VerticalAlignment.Top;
                 accel.Margin = new Thickness(0, 7, 0, 0);
+                // v3.13.3 — 가속 = 빌런 단계마다 메인 음모 위협 +N. 카드 위쪽 가운데의 큰 배지로 보여 준다.
+                accel.IsHitTestVisible = false;
                 hostGrid.Children.Add(accel);
                 schemeHost = hostGrid;
             }
@@ -3666,12 +3680,6 @@ namespace MarvelChampionsPC.Ui
                     return;
                 case AnimKind.Defeat:
                     PlayDefeatFx(targetUid, text);
-                    return;
-                case AnimKind.PlayerShuffle:
-                    PlayShuffleFx(false);
-                    return;
-                case AnimKind.EncounterShuffle:
-                    PlayShuffleFx(true);
                     return;
                 default:
                     _pending.Add(new PendingAnim { Kind = kind, Uid = targetUid, Text = text });
@@ -6996,6 +7004,20 @@ namespace MarvelChampionsPC.Ui
             if (_focusLayer != null) { _focusLayer.Visibility = Visibility.Collapsed; _focusLayer.Children.Clear(); }
             _focusCode = null;
             _focusView = null;
+            // 보드·영웅·손패 상시 컨테이너도 비운다 — 새 판 셋업 도중 선택창이 먼저 떠도
+            // 직전 판 영웅·손패가 그 뒤에 남아 보이지 않게 한다(스파이더우먼 선택 시 그루트 잔상).
+            // 다음 Refresh 가 새 판 기준으로 전부 다시 그린다.
+            try { UiTree.Clear(_heroStack); } catch { }
+            try { UiTree.Clear(_boardStack); } catch { }
+            try { if (_boardTop != null) UiTree.Clear(_boardTop); } catch { }
+            try { UiTree.Clear(_handStack); } catch { }
+            try { if (_matBar != null) _matBar.Visibility = Visibility.Hidden; } catch { }
+            try { if (_roundText != null) _roundText.Text = ""; } catch { }
+            try { if (_phaseText != null) _phaseText.Text = ""; } catch { }
+            try { if (_statusText != null) _statusText.Text = ""; } catch { }
+            CardHover.InGame = false;
+            CardHover.LiveGame = null;
+            CardHover.CurrentForm = null;
             // _overlay 위에 뜬 임시 창(부스트·조우 공개·카드 창·알림 등)을 전부 걷어 낸다.
             if (_overlay != null)
             {
@@ -7257,119 +7279,6 @@ namespace MarvelChampionsPC.Ui
                 }
             };
             timer.Start();
-        }
-
-        private Border BuildAccelBadge(int count, double iconSize)
-        {
-            var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            BitmapSource bmp = UiAssets.Load("symbols/sym_acceleration.png");
-            int show = count <= 4 ? count : 1;
-            for (int i = 0; i < show; i++)
-            {
-                if (bmp != null)
-                {
-                    var img = new Image
-                    {
-                        Source = bmp,
-                        Width = iconSize,
-                        Height = iconSize,
-                        Margin = new Thickness(i > 0 ? 3 : 0, 0, 0, 0)
-                    };
-                    RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                    panel.Children.Add(img);
-                }
-            }
-            if (count > 4 || bmp == null)
-            {
-                panel.Children.Add(new TextBlock
-                {
-                    Text = bmp == null ? ("가속 +" + count) : ("×" + count),
-                    Foreground = Theme.Gold,
-                    FontSize = iconSize * 0.78,
-                    FontWeight = FontWeights.Bold,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(bmp == null ? 0 : 4, 0, 0, 0)
-                });
-            }
-            return new Border
-            {
-                Background = Theme.Hex("#FA10121A"),
-                BorderBrush = Theme.Gold,
-                BorderThickness = new Thickness(2),
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(9, 4, 9, 4),
-                IsHitTestVisible = false,
-                Child = panel
-            };
-        }
-
-        private void PlayShuffleFx(bool encounter)
-        {
-            try
-            {
-                if (_ghostLayer == null) return;
-                string path = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Cards",
-                    encounter ? "back_encounter.png" : "back_player.png");
-                if (!System.IO.File.Exists(path)) return;
-                var bmp = new BitmapImage();
-                bmp.BeginInit();
-                bmp.UriSource = new Uri(path, UriKind.Absolute);
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.EndInit();
-                bmp.Freeze();
-
-                double cw = 72, ch = 100;
-                double cx = (_ghostLayer.ActualWidth > 0 ? _ghostLayer.ActualWidth : 1280) / 2.0 - cw / 2.0;
-                double cy = (_ghostLayer.ActualHeight > 0 ? _ghostLayer.ActualHeight : 800) / 2.0 - ch / 2.0;
-
-                for (int i = 0; i < 2; i++)
-                {
-                    double dir = i == 0 ? -1 : 1;
-                    var img = new Image
-                    {
-                        Source = bmp,
-                        Width = cw,
-                        Height = ch,
-                        Stretch = Stretch.UniformToFill,
-                        IsHitTestVisible = false,
-                        Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 22, ShadowDepth = 4, Opacity = 0.85 }
-                    };
-                    RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                    var tr = new TranslateTransform(0, 0);
-                    var rot = new RotateTransform(0);
-                    var tg = new TransformGroup();
-                    tg.Children.Add(rot);
-                    tg.Children.Add(tr);
-                    img.RenderTransform = tg;
-                    img.RenderTransformOrigin = new Point(0.5, 0.5);
-                    Canvas.SetLeft(img, cx);
-                    Canvas.SetTop(img, cy);
-                    Panel.SetZIndex(img, 960 + i);
-                    _ghostLayer.Children.Add(img);
-
-                    var tx = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
-                    tx.KeyFrames.Add(new LinearDoubleKeyFrame(0, TimeSpan.FromMilliseconds(0)));
-                    tx.KeyFrames.Add(new EasingDoubleKeyFrame(dir * 44, TimeSpan.FromMilliseconds(160), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-                    tx.KeyFrames.Add(new EasingDoubleKeyFrame(dir * -12, TimeSpan.FromMilliseconds(330), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
-                    tx.KeyFrames.Add(new LinearDoubleKeyFrame(0, TimeSpan.FromMilliseconds(460)));
-                    tr.BeginAnimation(TranslateTransform.XProperty, tx);
-
-                    var ra = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
-                    ra.KeyFrames.Add(new LinearDoubleKeyFrame(0, TimeSpan.FromMilliseconds(0)));
-                    ra.KeyFrames.Add(new LinearDoubleKeyFrame(dir * 9, TimeSpan.FromMilliseconds(160)));
-                    ra.KeyFrames.Add(new LinearDoubleKeyFrame(0, TimeSpan.FromMilliseconds(460)));
-                    rot.BeginAnimation(RotateTransform.AngleProperty, ra);
-
-                    var op = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
-                    op.KeyFrames.Add(new LinearDoubleKeyFrame(0, TimeSpan.FromMilliseconds(0)));
-                    op.KeyFrames.Add(new LinearDoubleKeyFrame(1, TimeSpan.FromMilliseconds(80)));
-                    op.KeyFrames.Add(new LinearDoubleKeyFrame(1, TimeSpan.FromMilliseconds(400)));
-                    op.KeyFrames.Add(new LinearDoubleKeyFrame(0, TimeSpan.FromMilliseconds(540)));
-                    op.Completed += (s, e) => { _ghostLayer.Children.Remove(img); };
-                    img.BeginAnimation(OpacityProperty, op);
-                }
-            }
-            catch { }
         }
 
         private void ShowBannerNow(string text, Brush color, bool big, int holdMs = 0)

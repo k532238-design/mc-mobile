@@ -982,7 +982,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveSecondOption(CardRuntime rt, Card c)
         {
             Game g = rt.Game;
-            var personas = g.Play.Where(p => p.Def.Kind == CardType.Support && (p.Def.Traits ?? "").Contains("Persona")).ToList();
+            var personas = g.Play.Where(p => !p.Def.Permanent && p.Def.Kind == CardType.Support && (p.Def.Traits ?? "").Contains("Persona")).ToList(); // 영속 제외
             // 2026-12-12 사용자 결정(의무 통일) — 페르소나가 있으면 반드시 버린다.
             //  선택을 취소해 쇄도 쪽으로 빠져나갈 수 없다(쇄도는 버릴 수 없을 때만).
             Card drop = personas.Count > 0

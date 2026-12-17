@@ -792,7 +792,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>조건에 맞는 조종 카드 중 비용이 가장 높은 카드를 버린다(동률이면 선택).</summary>
         public Card W104DiscardHighestCost(Func<Card, bool> pred, string source)
         {
-            var pool = Play.Where(c => c.Def != null && pred(c)).ToList();
+            var pool = Play.Where(c => c.Def != null && !c.Def.Permanent && pred(c)).ToList(); // 영속 카드는 버림 대상이 될 수 없다
             if (pool.Count == 0) return null;
             int max = pool.Max(c => c.Def.Cost);
             var top = pool.Where(c => c.Def.Cost == max).ToList();
@@ -889,9 +889,9 @@ namespace MarvelChampionsPC.Engine
                 case "57076": // 위상 이탈 — 적 리더 장착물(히어로 반응/난입 문구) 버리기
                 {
                     var pool = Villain == null ? new List<Card>()
-                        : Villain.Attachments.Where(a =>
-                            (a.Def.TextEn ?? "").Contains("Hero Response") ||
-                            (a.Def.TextEn ?? "").Contains("Hero Interrupt")).ToList();
+                        : Villain.Attachments.Where(a => a.Def != null && !a.Def.Permanent &&
+                            ((a.Def.TextEn ?? "").Contains("Hero Response") ||
+                            (a.Def.TextEn ?? "").Contains("Hero Interrupt"))).ToList(); // 영속 제외
                     if (pool.Count == 0)
                     {
                         Say("위상 이탈: 적 리더에게 버릴 장착물이 없습니다.");

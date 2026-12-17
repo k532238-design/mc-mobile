@@ -72,6 +72,25 @@ namespace MarvelChampionsPC.EngineTests
             Check(g.CanActivate(drama) && g.CanActivate(seeds),
                 "40160 꾸며낸 드라마·40161 불화의 씨앗: 클릭 가능");
 
+            // ── 40160·40161 의무 핸들러(ResolveSecondOption)도 조우 버린 더미로
+            //    (종전 g.Discard 직접 투입 — 플레이어 덱에 섞여 재순환되던 문제)
+            Section("의무 감사 — 40160·40161 핸들러 버림 더미");
+            g = OblSetup(ui, "angel", Form.AlterEgo);
+            ui.Chooser = p => 0;
+            drama = OblInPlay(g, "40160");
+            Check(CardSystem.TryObligation(g, drama)
+                && g.EncounterDiscard.Contains(drama) && !g.Discard.Contains(drama)
+                && !g.Play.Contains(drama) && drama.Zone == Zone.EncounterDiscard,
+                "40160 꾸며낸 드라마: 핸들러로 버리면 조우 버린 더미로 감");
+            g = OblSetup(ui, "angel", Form.AlterEgo);
+            seeds = OblInPlay(g, "40161");
+            Card genius = g.NewCard("01089");   // 천재 — [mental][mental]
+            genius.Zone = Zone.Hand; genius.Owner = g.Active; g.Hand.Add(genius);
+            Check(CardSystem.TryObligation(g, seeds)
+                && g.EncounterDiscard.Contains(seeds) && !g.Discard.Contains(seeds)
+                && !g.Play.Contains(seeds) && seeds.Zone == Zone.EncounterDiscard,
+                "40161 불화의 씨앗: 핸들러로 버리면 조우 버린 더미로 감");
+
             // ── 56054 복잡한 혈통: 형태 변환 업그레이드 0장이어도 두 번째 선택지 가능
             Section("의무 감사 — 56054 복잡한 혈통 두 번째 선택지");
             g = OblSetup(ui, "hulkling", Form.Hero);

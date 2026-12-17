@@ -53,7 +53,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            var targets = g.Play.Where(x => x.Def.Kind == CardType.Upgrade || x.Def.Kind == CardType.Support).ToList();
+            var targets = g.Play.Where(x => !x.Def.Permanent && (x.Def.Kind == CardType.Upgrade || x.Def.Kind == CardType.Support)).ToList(); // 영속 카드는 버림 대상이 될 수 없다
             if (targets.Count == 0) { g.Surge("허를 찔림"); return; }
             // 코어 재검사 — 강제 버리기라 선택 취소로 우회할 수 없다(취소하면 첫 후보를 버린다).
             Card t = g.PickCharacter("버릴 업그레이드/서포트", targets) ?? targets[0];
@@ -755,16 +755,19 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 코어 재검사 — "deal 1 damage to your hero for each upgrade": 일상 형태에서는
             // 히어로 피해 선택지를 고를 수 없다(RRG Form). 강제 버리기는 취소로 우회할 수 없다.
             bool heroForm = g.Form == Form.Hero;
+            // 영속 업그레이드는 피해 장수에는 세지만 버림 후보가 될 수 없다.
+            var discardable = upgrades.Where(x => !x.Def.Permanent).ToList();
             var p = new ChoicePrompt { Title = treachery.Name, Message = $"업그레이드 {upgrades.Count}장만큼 피해를 받거나, 업그레이드 1장을 버리세요.", PreviewCode = treachery.Def.Code, Cancelable = false };
             p.Add($"히어로가 피해 {upgrades.Count}점을 받는다", null, heroForm ? null : "일상 형태에서는 고를 수 없습니다", heroForm);
-            p.Add("업그레이드 1장을 버린다");
+            p.Add("업그레이드 1장을 버린다", null, discardable.Count > 0 ? null : "버릴 수 있는 업그레이드가 없습니다(영속 제외)", discardable.Count > 0);
             int pick = g.Choose(p);
             if (heroForm && pick == 0) g.HitIdentity(upgrades.Count, treachery.Name);
-            else
+            else if (discardable.Count > 0)
             {
-                Card drop = g.PickCharacter("버릴 업그레이드", upgrades) ?? upgrades[0];
+                Card drop = g.PickCharacter("버릴 업그레이드", discardable) ?? discardable[0];
                 g.DiscardFromPlay(drop);
             }
+            else g.Say("전기 채찍 공격: 버릴 수 있는 업그레이드가 없어 효과가 없습니다.");
         }
     }
 

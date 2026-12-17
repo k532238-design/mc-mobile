@@ -77,11 +77,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Message = "업그레이드 하나를 버리거나, 업그레이드 수만큼 활성 빌런의 부가 음모에 위협을 놓습니다.",
                 PreviewCode = c.Def.Code
             };
-            p.Add("업그레이드 하나를 버린다");
+            // 영속 업그레이드는 위협 장수에는 세지만 버림 후보가 될 수 없다.
+            var discardable = ups.Where(x => !x.Def.Permanent).ToList();
+            p.Add("업그레이드 하나를 버린다", null, discardable.Count > 0 ? null : "버릴 수 있는 업그레이드가 없습니다(영속 제외)", discardable.Count > 0);
             p.Add($"활성 빌런의 부가 음모에 위협 {ups.Count}");
-            if (g.Choose(p) == 0)
+            if (g.Choose(p) == 0 && discardable.Count > 0)
             {
-                Card drop = g.PickCharacter("감옥의 혼란 — 버릴 업그레이드", ups);
+                Card drop = g.PickCharacter("감옥의 혼란 — 버릴 업그레이드", discardable);
                 if (drop != null) g.DiscardFromPlay(drop, "감옥의 혼란");
             }
             else g.AddCrewThreat(g.ActiveCrewIndex, ups.Count, "감옥의 혼란");
@@ -302,7 +304,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            var sups = g.Play.Where(x => x.Def.Kind == CardType.Support && x.Def.Cost >= 0).ToList();
+            var sups = g.Play.Where(x => !x.Def.Permanent && x.Def.Kind == CardType.Support && x.Def.Cost >= 0).ToList(); // 영속 제외
             int maxCost = sups.Count > 0 ? sups.Max(x => x.Def.Cost) : -1;
             var tiedSups = sups.Where(x => x.Def.Cost == maxCost).ToList();
             // 비용이 가장 높은 서포트가 여럿이면 조종 플레이어가 고른다.
@@ -488,7 +490,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // "이 공격이 방어되지 않았다면" — 암약 부스트에서는 발동하지 않는다.
             if (g.LastBoostKind == BoostKind.Attack && g.LastAttackUndefended)
             {
-                var ups = g.Play.Where(x => x.Def.Kind == CardType.Upgrade).ToList();
+                var ups = g.Play.Where(x => x.Def.Kind == CardType.Upgrade && !x.Def.Permanent).ToList(); // 영속 제외
                 if (ups.Count > 0)
                 {
                     Card drop = g.PickCharacter("감옥의 혼란(부스트) — 버릴 업그레이드", ups);
@@ -585,7 +587,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
             Game g = rt.Game;
-            var sups = g.Play.Where(x => x.Def.Kind == CardType.Support).ToList();
+            var sups = g.Play.Where(x => x.Def.Kind == CardType.Support && !x.Def.Permanent).ToList(); // 영속 제외
             if (sups.Count > 0)
             {
                 Card drop = g.PickCharacter("거대한 주먹(부스트) — 버릴 서포트", sups);
@@ -664,7 +666,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // v2.0 Phase 3 (4.3 A) — "각 플레이어는 조종하는 … 가장 비싼 것을 버립니다"
                 g.ForEachPlayer(p =>
                 {
-                    var cands = g.Play.Where(c => (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support) && c.Def.Cost >= 0).ToList();
+                    var cands = g.Play.Where(c => !c.Def.Permanent && (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support) && c.Def.Cost >= 0).ToList(); // 영속 제외
                     if (cands.Count == 0) return;
                     int max = cands.Max(c => c.Def.Cost);
                     var tied = cands.Where(c => c.Def.Cost == max).ToList();
@@ -675,7 +677,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 });
                 return;
             }
-            var cands = g.Play.Where(c => (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support) && c.Def.Cost >= 0).ToList();
+            var cands = g.Play.Where(c => !c.Def.Permanent && (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support) && c.Def.Cost >= 0).ToList(); // 영속 제외
             if (cands.Count > 0)
             {
                 int max = cands.Max(c => c.Def.Cost);

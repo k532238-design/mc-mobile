@@ -457,8 +457,8 @@ namespace MarvelChampionsPC.Engine
                             break;
                         case "24022":
                             {
-                                var own = Play.Where(c => c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support ||
-                                                          c.Def.Kind == CardType.Upgrade).ToList();
+                                var own = Play.Where(c => !c.Def.Permanent && (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support ||
+                                                          c.Def.Kind == CardType.Upgrade)).ToList(); // 영속 제외
                                 if (own.Count > 0)
                                 {
                                     var p = new ChoicePrompt { Title = "끊을 수 없는 실", PreviewCode = "24022", Cancelable = false };
@@ -517,7 +517,7 @@ namespace MarvelChampionsPC.Engine
             // 24043 비틀 — 공격해 당신에게 피해를 준 뒤, 비용이 가장 낮은 업그레이드 1장을 버린다.
             if (enemy.Def.Code == "24043" && dealtToIdentity)
             {
-                var ups = HoodControlledCards(CardType.Upgrade);
+                var ups = HoodControlledCards(CardType.Upgrade).Where(x => !x.Def.Permanent).ToList(); // 영속 제외
                 if (ups.Count > 0)
                 {
                     int low = ups.Min(c => c.Def.Cost);

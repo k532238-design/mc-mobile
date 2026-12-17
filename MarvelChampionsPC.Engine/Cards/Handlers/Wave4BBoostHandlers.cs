@@ -35,6 +35,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Identity != null)
                 ups.AddRange(rt.Identity.Attachments
                     .Where(x => x.Def != null && x.Def.Kind == CardType.Upgrade && !ups.Contains(x)));
+            ups.RemoveAll(x => x.Def == null || x.Def.Permanent); // 영속 카드는 버림 대상이 될 수 없다
             return ups;
         }
 
@@ -203,7 +204,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
-            var ups = rt.Game.HoodControlledCards(CardType.Upgrade);
+            var ups = rt.Game.HoodControlledCards(CardType.Upgrade).Where(x => !x.Def.Permanent).ToList(); // 영속 제외
             if (ups.Count == 0) { rt.Say("비틀(부스트): 버릴 업그레이드가 없습니다."); return; }
             Card drop = ups.Count == 1 ? ups[0] : rt.PickCharacter("비틀(부스트) — 버릴 업그레이드", ups);
             if (drop == null) drop = ups[0];
@@ -253,7 +254,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
-            var sups = rt.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Support).ToList();
+            var sups = rt.Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Support).ToList(); // 영속 제외
             if (sups.Count == 0) { rt.Say("스피드 데몬(부스트): 서포트가 없습니다."); return; }
             int low = sups.Min(c => c.Def.Cost);
             var tied = sups.Where(c => c.Def.Cost == low).ToList();

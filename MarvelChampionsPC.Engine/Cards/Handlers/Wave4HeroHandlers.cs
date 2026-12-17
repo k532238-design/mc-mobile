@@ -239,7 +239,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int dropped = 0;
             while (dropped < 2)
             {
-                var left = techs.Where(t => rt.Play.Contains(t)).ToList();
+                var left = techs.Where(t => !t.Def.Permanent && rt.Play.Contains(t)).ToList(); // 영속 제외
                 if (left.Count == 0) break;
                 Card t = left[0];
                 if (left.Count > 1)

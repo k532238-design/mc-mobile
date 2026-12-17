@@ -910,7 +910,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>조종하는 동료 1명을 버린다. 버린 동료를 돌려준다(없으면 null).</summary>
         public Card W103DiscardAlly(string source)
         {
-            var allies = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
+            var allies = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally).ToList(); // 영속 제외
             if (allies.Count == 0) return null;
             Card pick = allies.Count == 1 ? allies[0]
                 : PickCharacter(source + " — 버릴 동료", allies) ?? allies[0];

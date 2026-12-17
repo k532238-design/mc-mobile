@@ -696,9 +696,9 @@ namespace MarvelChampionsPC.Engine
             if (card == null || card.Def == null || GameEnded) return;
             if (W111Code(card, "60036"))
             {
-                var removable = Play.Where(c => c.Def != null &&
+                var removable = Play.Where(c => c.Def != null && !c.Def.Permanent &&
                     (c.Def.Kind == CardType.Ally ||
-                     (c.Def.Kind == CardType.Support && HasTrait(c, "Persona")))).ToList();
+                     (c.Def.Kind == CardType.Support && HasTrait(c, "Persona")))).ToList(); // 영속 제외
                 var prompt = new ChoicePrompt
                 {
                     Title = "표적을 노리다",
@@ -841,8 +841,8 @@ namespace MarvelChampionsPC.Engine
             PlayerState target = minion.EngagedWith ?? Active;
             using (As(target))
             {
-                var personas = Play.Where(c => c.Def != null &&
-                    c.Def.Kind == CardType.Support && HasTrait(c, "Persona")).ToList();
+                var personas = Play.Where(c => c.Def != null && !c.Def.Permanent &&
+                    c.Def.Kind == CardType.Support && HasTrait(c, "Persona")).ToList(); // 영속 제외
                 var prompt = new ChoicePrompt
                 {
                     Title = "불스아이",

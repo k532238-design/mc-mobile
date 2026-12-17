@@ -189,8 +189,8 @@ namespace MarvelChampionsPC.Engine
                     }
                     else
                     {
-                        var allies = Play.Where(c => c != null && c.Def != null &&
-                            c.Def.Kind == CardType.Ally && !c.AsMinion).ToList();
+                        var allies = Play.Where(c => c != null && c.Def != null && !c.Def.Permanent &&
+                            c.Def.Kind == CardType.Ally && !c.AsMinion).ToList(); // 영속 제외
                         bool activate = true;
                         if (allies.Count > 0 && !GameEnded)
                         {
@@ -223,8 +223,8 @@ namespace MarvelChampionsPC.Engine
 
                 case "60075": // 빗나가지 않는 욕망
                 {
-                    var personas = Play.Where(c => c != null && c.Def != null &&
-                        c.Def.Kind == CardType.Support && HasTrait(c, "Persona")).ToList();
+                    var personas = Play.Where(c => c != null && c.Def != null && !c.Def.Permanent &&
+                        c.Def.Kind == CardType.Support && HasTrait(c, "Persona")).ToList(); // 영속 제외
                     bool facedown = true;
                     if (personas.Count > 0 && !GameEnded)
                     {
@@ -481,8 +481,8 @@ namespace MarvelChampionsPC.Engine
             {
                 case "60101": // 소방관 — 비용 가장 높은 서포트/업그레이드 버리기
                 {
-                    var cands = AllPlay.Where(c => c != null && c.Def != null &&
-                        (c.Def.Kind == CardType.Support || c.Def.Kind == CardType.Upgrade)).ToList();
+                    var cands = AllPlay.Where(c => c != null && c.Def != null && !c.Def.Permanent &&
+                        (c.Def.Kind == CardType.Support || c.Def.Kind == CardType.Upgrade)).ToList(); // 영속 제외
                     if (cands.Count == 0) break;
                     int best = cands.Max(c => c.Def.Cost);
                     var top = cands.Where(c => c.Def.Cost == best).ToList();
@@ -504,8 +504,8 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "60103": // 경비원 — 공격 가장 높은 동료 버리기
                 {
-                    var allies = AllPlay.Where(c => c != null && c.Def != null &&
-                        c.Def.Kind == CardType.Ally && !c.AsMinion).ToList();
+                    var allies = AllPlay.Where(c => c != null && c.Def != null && !c.Def.Permanent &&
+                        c.Def.Kind == CardType.Ally && !c.AsMinion).ToList(); // 영속 제외
                     if (allies.Count == 0) break;
                     int best = allies.Max(c => c.Def.Atk);
                     var top = allies.Where(c => c.Def.Atk == best).ToList();

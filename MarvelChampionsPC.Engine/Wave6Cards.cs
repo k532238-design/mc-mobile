@@ -584,7 +584,7 @@ namespace MarvelChampionsPC.Engine
         public bool W6DiscardHostileAttachment(Card enemy)
         {
             if (enemy == null) return false;
-            var list = enemy.Attachments.Where(a => a.Def != null &&
+            var list = enemy.Attachments.Where(a => a.Def != null && !a.Def.Permanent && // 영속 제외
                 ((a.Def.TextEn ?? "").Contains("Hero Action") || (a.Def.TextEn ?? "").Contains("Hero Response") ||
                  (a.Def.Text ?? "").Contains("히어로 행동") || (a.Def.Text ?? "").Contains("히어로 반응"))).ToList();
             if (list.Count == 0) return false;

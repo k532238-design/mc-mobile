@@ -808,8 +808,8 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || ally == null || ally.Def == null || ally.Def.Code != "52032") return;
             if (IsTextBlanked(ally)) return;
             PlayerState controller = ControllerOf(ally) ?? Active;
-            var cands = AllPlay.Where(c => c.Def != null && c.Def.Kind == CardType.Ally &&
-                HasTrait(c, "Web-Warrior")).ToList();
+            var cands = AllPlay.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally &&
+                HasTrait(c, "Web-Warrior")).ToList(); // 영속 제외
             if (cands.Count == 0) return;
             using (As(controller))
             {

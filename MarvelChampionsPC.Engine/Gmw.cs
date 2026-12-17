@@ -220,7 +220,7 @@ namespace MarvelChampionsPC.Engine
             }
             else
             {
-                var ups = HoodControlledCards(CardType.Upgrade);   // 2026-12-15 의무 감사 — 장착 업그레이드 포함
+                var ups = HoodControlledCards(CardType.Upgrade).Where(x => !x.Def.Permanent).ToList();   // 2026-12-15 의무 감사 — 장착 업그레이드 포함 · 영속 제외
                 // 웨이브3 재검사 — 최고 비용이 동률이면 조종자가 고른다(전에는 첫 장 자동).
                 Card drop = null;
                 if (ups.Count > 0)
@@ -601,14 +601,14 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════════════ 파워 스톤 · 상태
 
-        /// <summary>컬렉터 (A) 면의 암약 +X. (파워 스톤 16149는 수치 보정이 없다 — MarvelCDB 실물 확인.)</summary>
+        /// <summary>컬렉터 (A) 면의 암약 +X. (파워 스톤 16149 인쇄 +1 SCH는 데이터 sch로 VillainScheme가 합산한다 — 2026-12-17 전수 대조.)</summary>
         public int GmwVillainSchemeBonus()
         {
             if (Villain == null) return 0;
             return GmwCollectorStageX();
         }
 
-        /// <summary>컬렉터 (A) 면의 공격 +X. (파워 스톤 16149는 수치 보정이 없다 — MarvelCDB 실물 확인.)</summary>
+        /// <summary>컬렉터 (A) 면의 공격 +X. (파워 스톤 16149 인쇄 +1 ATK는 데이터 atk로 VillainAtk가 합산한다 — 2026-12-17 전수 대조.)</summary>
         public int GmwVillainAtkBonus()
         {
             if (Villain == null) return 0;
@@ -1175,7 +1175,7 @@ namespace MarvelChampionsPC.Engine
             if (Form != Form.AlterEgo) { Say("만지작거리기는 일상 형태에서만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
             // v3.15.17 — Limit once per 공용 게이트로 이관(RRG p.26-27). 차감은 버릴 카드 확정 뒤(옛 플래그 자리)에서 한다.
             if (!LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("16029b", "tinkering"), Identity, Active)) { Say("만지작거리기는 라운드당 1회만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
-            var techs = Play.Where(c => c.Def.Kind == CardType.Upgrade && HasTrait(c, "Tech")).ToList();
+            var techs = Play.Where(c => c.Def.Kind == CardType.Upgrade && !c.Def.Permanent && HasTrait(c, "Tech")).ToList(); // 영속 제외
             if (techs.Count == 0) { Say("버릴 [[기술]] 업그레이드가 없습니다."); Ui.Sound(SoundKind.Bad); return true; }
             Card drop = PickCharacter("버릴 [[기술]] 업그레이드", techs);
             if (drop == null) return true;

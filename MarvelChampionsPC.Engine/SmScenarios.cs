@@ -172,7 +172,7 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "27097":   // 사냥꾼 크레이븐 — 업그레이드/서포트 1장 버리기
                     {
-                        var targets = Play.Where(c => c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support).ToList();
+                        var targets = Play.Where(c => !c.Def.Permanent && (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
                         if (targets.Count == 1) { Say($"사냥꾼 크레이븐: {targets[0].Name}을(를) 버립니다."); DiscardFromPlay(targets[0], "사냥꾼 크레이븐"); }
                         else if (targets.Count > 1)
                         {

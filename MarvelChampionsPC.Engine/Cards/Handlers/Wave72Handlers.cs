@@ -561,8 +561,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 case "40125":   // 돌파
                     {
                         // 웨이브7 검수 B — 버릴 카드가 없으면 그 선택지로 공짜로 넘길 수 없다.
-                        bool canDiscard = rt.Play.Any(x => x.Def != null &&
-                            (x.Def.Kind == CardType.Upgrade || x.Def.Kind == CardType.Support));
+                        bool canDiscard = rt.Play.Any(x => x.Def != null && !x.Def.Permanent &&
+                            (x.Def.Kind == CardType.Upgrade || x.Def.Kind == CardType.Support)); // 영속만 있으면 버리기 선택 불가
                         var ask = new ChoicePrompt { Title = n, Message = "고르세요.", Cancelable = false };
                         ask.Add($"저거너트의 공격력만큼 피해 ({juggAtk})");
                         if (canDiscard) ask.Add("가장 비용 높은 업그레이드/서포트 버리기");
@@ -805,8 +805,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Identity.Exhausted = true;
                 int supports = rt.Play.Count(c => c.Def != null && c.Def.Kind == CardType.Support);
                 for (int i = 0; i < supports; i++) g.DiscardTopCard(obligation.Name);
-                obligation.Zone = Zone.Discard;
-                g.Discard.Add(obligation);
+                // 의무는 조우 카드 — 플레이어 버린 더미가 아니라 조우 버린 더미로 간다
+                // (클릭 경로 W72CardAction과 동일. 플레이어 덱에 섞여 재순환하면 안 된다).
+                g.ToEncounterDiscard(obligation);
                 g.Say($"{obligation.Name}: 아이덴티티를 소진하고 서포트 {supports}장만큼 덱 위 카드를 버려 이 카드를 버립니다.");
             }
             else
@@ -816,8 +817,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     g.Say($"{obligation.Name}: [mental] 2개를 내지 못합니다.");
                     return;
                 }
-                obligation.Zone = Zone.Discard;
-                g.Discard.Add(obligation);
+                g.ToEncounterDiscard(obligation);   // 의무는 조우 카드 — 조우 버린 더미로
                 g.Say($"{obligation.Name}: [mental] 자원 2개를 내고 이 카드를 버립니다.");
             }
             g.Ui.Refresh();

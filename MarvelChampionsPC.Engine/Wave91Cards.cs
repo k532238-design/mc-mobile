@@ -133,7 +133,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>50006 어려운 결단 — [[S.H.I.E.L.D.]] 서포트 버리고 각 적에게 인쇄 비용만큼 피해.</summary>
         public void W91HardCall()
         {
-            var cands = W91ShieldSupports(Active);
+            var cands = W91ShieldSupports(Active).Where(c => !c.Def.Permanent).ToList(); // 영속 제외
             if (cands.Count == 0) { Say("어려운 결단: 버릴 [[S.H.I.E.L.D.]] 서포트가 없습니다."); Ui.Refresh(); return; }
             Card pick = cands.Count == 1 ? cands[0]
                 : PickCharacter("어려운 결단 — 버릴 [[S.H.I.E.L.D.]] 서포트", cands);

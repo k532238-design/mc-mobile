@@ -748,7 +748,7 @@ namespace MarvelChampionsPC.Engine
                         if (p.Identity != null && p.Identity.Stunned)
                         {
                             var drops = new List<Card>();
-                            drops.AddRange(p.Play.Where(c => c.Def != null && (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Upgrade)));
+                            drops.AddRange(p.Play.Where(c => c.Def != null && !c.Def.Permanent && (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Upgrade))); // 영속 제외
                             if (drops.Count > 0)
                             {
                                 Card d = drops.Count == 1 ? drops[0] : PickCharacter("아케이드의 놀이터 — 버릴 카드", drops);
@@ -1637,16 +1637,16 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             CardType kind = confused ? CardType.Support : CardType.Upgrade;
-            var cands = Play.Where(c => c.Def != null && c.Def.Kind == kind).ToList();
+            var cands = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == kind).ToList(); // 영속 제외
             if (!confused)
             {
                 foreach (Card host in Enemies.Concat(Players.Where(q => q != null && q.Identity != null).Select(q => q.Identity)))
-                    cands.AddRange(host.Attachments.Where(a => a.Def != null && a.Def.Kind == CardType.Upgrade &&
+                    cands.AddRange(host.Attachments.Where(a => a.Def != null && !a.Def.Permanent && a.Def.Kind == CardType.Upgrade &&
                                                                a.Owner == Active && !cands.Contains(a)));
                 foreach (PlayerState q in Players)
                     if (q != null)
                         foreach (Card ally in q.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally))
-                            cands.AddRange(ally.Attachments.Where(a => a.Def != null && a.Def.Kind == CardType.Upgrade &&
+                            cands.AddRange(ally.Attachments.Where(a => a.Def != null && !a.Def.Permanent && a.Def.Kind == CardType.Upgrade &&
                                                                        a.Owner == Active && !cands.Contains(a)));
             }
             if (cands.Count == 0) { Say("버릴 카드가 없습니다."); return; }
@@ -1884,7 +1884,7 @@ namespace MarvelChampionsPC.Engine
                 hosts.AddRange(pl.Play);
             }
             foreach (Card h in hosts.Distinct())
-                attach.AddRange(h.Attachments.Where(a => a.Def != null && !a.FaceDown &&
+                attach.AddRange(h.Attachments.Where(a => a.Def != null && !a.Def.Permanent && !a.FaceDown && // 영속 제외
                     ((a.Def.TextEn ?? "").Contains("Hero Action") || (a.Def.TextEn ?? "").Contains("Hero Response"))));
             if (attach.Count == 0) return;
             var p = new ChoicePrompt
@@ -2214,8 +2214,8 @@ namespace MarvelChampionsPC.Engine
         {
             // 봇 검수 — '의원 찾기'에 붙은 로버트 켈리는 어느 플레이어의 조종도 아니므로
             // "조종하는 동료"를 버리는 이 카드의 대상이 될 수 없다(32063a 셋업 문구).
-            var cands = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally &&
-                                        !(c.Def.Code == "32066" && c.Host != null)).ToList();
+            var cands = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally &&
+                                        !(c.Def.Code == "32066" && c.Host != null)).ToList(); // 영속 제외
             if (cands.Count == 0) { Say("고귀한 희생: 버릴 동료가 없습니다."); Ui.Sound(SoundKind.Deny); return; }
             Card ally = cands.Count == 1 ? cands[0] : PickCharacter("고귀한 희생 — 버릴 동료", cands);
             if (ally == null) return;
@@ -2241,7 +2241,7 @@ namespace MarvelChampionsPC.Engine
             {
                 var ev = HandLikeCards().FirstOrDefault(c => c.Def != null && c.Def.Code == "49019");
                 if (ev == null) break;
-                var allies = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
+                var allies = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally).ToList(); // 영속 제외
                 if (allies.Count == 0) break;
                 var prompt = new ChoicePrompt
                 {

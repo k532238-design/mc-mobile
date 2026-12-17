@@ -1025,12 +1025,12 @@ namespace MarvelChampionsPC.Ui
             });
         }
 
-        /// <summary>승리 영역 (N장) — 조우 덱 오른쪽 숫자 버튼으로 여는 카드 목록(보기 전용).</summary>
+        /// <summary>승리 (N장) — 조우 덱 오른쪽 숫자 버튼으로 여는 카드 목록(보기 전용).</summary>
         private void OpenVictoryDisplay()
         {
             if (_game == null) return;
             Audio.Play(SoundKind.Click);
-            ShowCardPile($"승리 영역 ({_game.VictoryDisplay.Count}장)", _game.VictoryDisplay.ToList(), false);
+            ShowCardPile($"승리 ({_game.VictoryDisplay.Count}장)", _game.VictoryDisplay.ToList(), false);
         }
 
         private List<Card> SortDeckForList(List<Card> cards)

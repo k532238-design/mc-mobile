@@ -569,8 +569,8 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || card == null || card.Def == null) return;
             if (card.Def.Code == "32082")
             {
-                var pool = Active.Play.Where(c => c.Def != null &&
-                    (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support)).ToList();
+                var pool = Active.Play.Where(c => c.Def != null && !c.Def.Permanent &&
+                    (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
                 if (pool.Count == 0) { Say("잠입: 버릴 동료나 서포트가 없습니다."); return; }
                 Card pick = pool.Count == 1 ? pool[0] : PickCharacter("잠입 — 버릴 동료나 서포트", pool);
                 if (pick == null) pick = pool[0];

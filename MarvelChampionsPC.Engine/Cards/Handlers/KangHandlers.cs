@@ -29,7 +29,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card c = treachery;
             if (g.Form == Form.AlterEgo)
             {
-                var cands = g.Play.Where(x => x.Def.Kind == CardType.Ally || x.Def.Kind == CardType.Support).ToList();
+                var cands = g.Play.Where(x => !x.Def.Permanent && (x.Def.Kind == CardType.Ally || x.Def.Kind == CardType.Support)).ToList(); // 영속 제외
                 if (cands.Count == 0) { g.Surge(c.Name); return; }
                 Card pick = cands.Count == 1 ? cands[0] : g.PickCharacter("에너지 폭발", cands);
                 if (pick != null) g.DiscardFromPlay(pick, "에너지 폭발");
@@ -161,7 +161,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             Game g = rt.Game;
-            var cands = g.Play.Where(x => x.Def.Kind == CardType.Ally || x.Def.Kind == CardType.Support).ToList();
+            var cands = g.Play.Where(x => !x.Def.Permanent && (x.Def.Kind == CardType.Ally || x.Def.Kind == CardType.Support)).ToList(); // 영속 제외
             if (cands.Count == 0) return;
             Card pick = cands.Count == 1 ? cands[0] : g.PickCharacter("아포크리푸스", cands);
             if (pick != null) g.DiscardFromPlay(pick, "아포크리푸스");

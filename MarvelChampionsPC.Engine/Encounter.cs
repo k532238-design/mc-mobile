@@ -286,14 +286,8 @@ namespace MarvelChampionsPC.Engine
             foreach (Card c in EncounterDiscard) { EncounterDeck.Add(c); c.Zone = Zone.EncounterDeck; }
             EncounterDiscard.Clear();
             Shuffle(EncounterDeck);
-            Ui.Animate(AnimKind.EncounterShuffle, null, "");
-            Ui.Sound(SoundKind.Shuffle);
-            Ui.Pause(550);
             MainAccel += 1;
             Say($"조우 덱을 다시 섞습니다. — 메인 음모에 가속 토큰 1개 (가속 {MainAccel})");
-            Ui.Animate(AnimKind.Banner, null, "가속!");
-            Ui.Sound(SoundKind.Bad);
-            Ui.Pause(600);
             V311OnAccelerationPlacedOnMain("조우 덱 재섞기");
             if (IsMojoMania) W66OnEncounterDeckReset();
         }
@@ -2084,10 +2078,10 @@ namespace MarvelChampionsPC.Engine
                 {
                     // 웨이브2 재검사 — 비용이 가장 높은 카드가 여럿이면 조종자가 고른다.
                     // 2026-12-15 의무 감사 — 장착 카드도 "조종하는 카드"에 포함한다.
-                    var pool = Play.Where(x => x != c && x.Def.Kind != CardType.Obligation).ToList();
-                    if (Identity != null) pool.AddRange(Identity.Attachments.Where(x => x != c && x.Def.Kind != CardType.Obligation));
+                    var pool = Play.Where(x => x != c && !x.Def.Permanent && x.Def.Kind != CardType.Obligation).ToList(); // 영속 제외
+                    if (Identity != null) pool.AddRange(Identity.Attachments.Where(x => x != c && !x.Def.Permanent && x.Def.Kind != CardType.Obligation));
                     foreach (Card ally in Play.Where(x => x.Def.Kind == CardType.Ally).ToList())
-                        pool.AddRange(ally.Attachments.Where(x => x != c && x.Def.Kind != CardType.Obligation));
+                        pool.AddRange(ally.Attachments.Where(x => x != c && !x.Def.Permanent && x.Def.Kind != CardType.Obligation));
                     pool = pool.Distinct().ToList();
                     int maxCost = pool.Count == 0 ? -1 : pool.Max(x => x.Def.Cost);
                     var ties = pool.Where(x => x.Def.Cost == maxCost).ToList();
@@ -2145,7 +2139,7 @@ namespace MarvelChampionsPC.Engine
             // (퇴거 통지·가족의 응급상황은 쇄도가 있어 손패가 비었거나 이미 기절이어도 부분 해결된다.)
             // 2026-12-15 의무 감사 — 장착된 업그레이드도 "조종하는 업그레이드"다(Play에만 없음).
             var bpUpgradesForChoice = discardUpgrade
-                ? HoodControlledCards(CardType.Upgrade).Where(x => (x.Def.Traits ?? "").Contains("Black Panther")).ToList()
+                ? HoodControlledCards(CardType.Upgrade).Where(x => !x.Def.Permanent && (x.Def.Traits ?? "").Contains("Black Panther")).ToList() // 영속 제외
                 : null;
             bool secondAvailable = discardUpgrade
                 ? bpUpgradesForChoice != null && bpUpgradesForChoice.Count > 0
@@ -2259,7 +2253,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 else if (discardUpgrade)
                 {
-                    var upgrades = bpUpgradesForChoice ?? Play.Where(x => x.Def.Kind == CardType.Upgrade && (x.Def.Traits ?? "").Contains("Black Panther")).ToList();
+                    var upgrades = bpUpgradesForChoice ?? Play.Where(x => x.Def.Kind == CardType.Upgrade && !x.Def.Permanent && (x.Def.Traits ?? "").Contains("Black Panther")).ToList(); // 영속 제외
                     if (upgrades.Count > 0)
                     {
                         // 코어 재검사 — 강제 버리기라 선택 취소로 우회할 수 없다.

@@ -298,15 +298,17 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 if (string.IsNullOrEmpty(path)) continue;
                 SavedDeck sd = FindDeck(path);
                 if (sd == null || sd.Deck == null) continue;
+                // 고른 영웅을 덱의 영웅으로 덮어쓰지 않는다 — 영웅이 다르면 그 덱은 쓰지 않는다
+                // (ValidateSetup 이 이미 막지만, 직전 판 영웅이 새 선택을 덮는 경로를 여기서도 끊는다).
+                string expectHero = i == 0 ? setup.HeroKey : setup.HeroKey2;
+                if (sd.Deck.HeroKey != expectHero) continue;
                 if (i == 0)
                 {
-                    setup.HeroKey = sd.Deck.HeroKey;
                     setup.CustomDeck = sd.Deck.Expand();
                     setup.CustomDeckName = sd.Name;
                 }
                 else
                 {
-                    setup.HeroKey2 = sd.Deck.HeroKey;
                     setup.CustomDeck2 = sd.Deck.Expand();
                     setup.CustomDeck2Name = sd.Name;
                 }
@@ -1323,6 +1325,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     S.Multi.Clear();
                     S.Answer.Reset();
                 }
+                B.Refresh(S);   // 셋업 중 선택창이면 새 판 보드를 먼저 보내 직전 판 잔상을 지운다
                 B.PostPrompt(id, p);
                 S.Answer.Wait();
                 lock (S.AnswerLock)
@@ -1354,6 +1357,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     S.PayResult = null;
                     S.Answer.Reset();
                 }
+                B.Refresh(S);
                 B.PostPay(id, r);
                 S.Answer.Wait();
                 lock (S.AnswerLock)

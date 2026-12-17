@@ -1120,7 +1120,9 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card c in Discard) { ResetCard(c); Deck.Add(c); c.Zone = Zone.Deck; }
                 Discard.Clear();
                 Shuffle(Deck);
-                NotifyPlayerDeckReshuffled();
+                Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
+                Wave3GiveFacedownEncounter(Active, "덱 재순환");
+                MtsAfterDeckReset(Active);
                 if (Deck.Count > 0) { origin = Deck[0]; Deck.RemoveAt(0); }
             }
             if (origin == null) { Say("드론으로 놓을 카드가 없습니다."); return null; }
@@ -1341,6 +1343,13 @@ namespace MarvelChampionsPC.Engine
         /// <summary>시나리오별 준비 처리.</summary>
         private void RunScenarioSetup()
         {
+            // GMW 익스퍼트 캠페인 셋업 순서(원작): 남은 체력 설정 → 유닛 1개로 인쇄 체력까지
+            // 회복 선택이 먼저고, 그다음 시나리오/메인 음모·빌런 When Revealed 다.
+            // 예전에는 GmwCampaignSetup 끝(시나리오 셋업 뒤)에서 불러, 콜렉터 (II) 공개
+            // 효과(덱 맨 위 수집품/피해 3)가 먼저 뜨고 그 피해까지 회복으로 메꿀 수 있었다.
+            GmwCampaignHealthCarry();
+            if (GameEnded) return;
+
             // v2.0 Phase 4 — 시작 메인 음모(1B)의 '공개될 때' 중 "각 플레이어" 효과(2인).
             // 1인에서는 no-op 이므로 기존 셋업 동작은 그대로다.
             //   (울트론 01137b · NORAD 공격 01138a · 종말의 카운트다운 01139a 같은 카드가 여기에 걸린다.
@@ -1835,19 +1844,6 @@ namespace MarvelChampionsPC.Engine
         /// 웨이브2 결정 29·31 — 플레이어 덱이 비었으면 버린 더미를 섞어 새 덱을 만들고
         /// 뒷면 조우 카드 1장을 받는다(RRG PLAYER DECK). 덱이 모자란 효과 전반에 쓴다.
         /// </summary>
-        private void NotifyPlayerDeckReshuffled()
-        {
-            Ui.Animate(AnimKind.PlayerShuffle, null, "");
-            Ui.Sound(SoundKind.Shuffle);
-            Ui.Pause(550);
-            Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
-            Wave3GiveFacedownEncounter(Active, "덱 재순환");
-            MtsAfterDeckReset(Active);
-            Ui.Animate(AnimKind.Banner, null, "조우 뒷면 추가!");
-            Ui.Sound(SoundKind.Bad);
-            Ui.Pause(600);
-        }
-
         public bool RefillPlayerDeckIfEmpty()
         {
             if (Deck.Count > 0) return true;
@@ -1855,7 +1851,9 @@ namespace MarvelChampionsPC.Engine
             foreach (Card c in Discard) { ResetCard(c); Deck.Add(c); c.Zone = Zone.Deck; }
             Discard.Clear();
             Shuffle(Deck);
-            NotifyPlayerDeckReshuffled();
+            Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
+            Wave3GiveFacedownEncounter(Active, "덱 재순환");
+            MtsAfterDeckReset(Active);
             return Deck.Count > 0;
         }
 
@@ -1905,7 +1903,11 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card c in Discard) { ResetCard(c); Deck.Add(c); c.Zone = Zone.Deck; }
                 Discard.Clear();
                 Shuffle(Deck);
-                NotifyPlayerDeckReshuffled();
+                // v3.13.3 — 원작 RRG: 플레이어 덱이 비면 즉시 버린 더미를 섞어 새 덱을 만들고
+                //  그 플레이어 앞에 뒷면 조우 카드 1장을 놓는다(공개 아님).
+                Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
+                Wave3GiveFacedownEncounter(Active, "덱 재순환");
+                MtsAfterDeckReset(Active);
             }
             Card card = Deck[0];
             Deck.RemoveAt(0);
@@ -2278,7 +2280,10 @@ namespace MarvelChampionsPC.Engine
             ResetCard(c);
             c.FaceDown = false;
             c.Zone = Zone.Discard;
-            Discard.Add(c);
+            // 플레이어 카드는 붙어 있던 대상·지금 처리 중인 플레이어가 아니라
+            // 원 소유주의 버린 더미로 간다(적에게 붙은 다른 플레이어 장착물 등).
+            PlayerState discardOwner = c.Owner != null && Players.Contains(c.Owner) ? c.Owner : Active;
+            if (discardOwner != null && !discardOwner.Discard.Contains(c)) discardOwner.Discard.Add(c);
             if (!string.IsNullOrEmpty(reason)) Say($"{c.Name} 버림 ({reason})");
             RecalcIdentity();
             if (UltronDronesEnv == null && Drones.Count > 0) RefreshDroneStats();
@@ -3861,6 +3866,9 @@ namespace MarvelChampionsPC.Engine
             // v3.16 — 플레이어 부가 음모는 조우 흐름(장작 반환·조우 버린 더미)을 타지 않는다.
             if (scheme.Def != null && scheme.Def.Kind == CardType.PlayerSideScheme)
             {
+                // 2026-12-16 — 기습(44051)은 플레이어 부가 음모에도 장착할 수 있어
+                // 그 음모가 격파될 때도 난입을 묻는다(전에는 이 분기에서 빠져 안 떴다).
+                W74AmbushOnSchemeDefeated(scheme);
                 W71CompletePlayerSideScheme(scheme, schemeDefeatCredit);
                 // 웨이브7 검수(40010) — 강제 기억상실은 격파 처리가 끝난 뒤의 히어로 반응이다.
                 W71ForcedAmnesia(scheme);
