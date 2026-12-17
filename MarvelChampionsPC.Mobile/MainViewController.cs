@@ -87,9 +87,11 @@ namespace MarvelChampionsPC.Mobile
 #endif
             Console.WriteLine("[MC] 화면을 열 수 없습니다. 팩 오류: " + pakError +
                               " 번들: " + NSBundle.MainBundle.BundlePath);
+            string detail = System.Net.WebUtility.HtmlEncode(pakError ?? "(사유 없음)");
             web.LoadHtmlString(new NSString(ErrorHtml(
                 "화면 팩(web.pak)을 열지 못했습니다.<br/>" +
-                "빌드 전에 저장소 루트에서 <b>node tools/pack_mobile_web.mjs</b> 를 실행했는지 확인하세요.")), null);
+                "빌드 전에 저장소 루트에서 <b>node tools/pack_mobile_web.mjs</b> 를 실행했는지 확인하세요.<br/>" +
+                "실패 사유: " + detail)), null);
         }
 
         /// <summary>번들 안 web 폴더 후보들(빌드 방식에 따라 경로가 갈린다). cards/ 등이 여기 있다.</summary>

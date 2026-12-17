@@ -68,6 +68,7 @@ jobs:
         run: |
           set -e
           node tools/pack_mobile_web.mjs
+          node tools/pack_mobile_web.mjs --check
           ls -lh MarvelChampionsPC.Mobile/web.pak
 
       - name: Restore
@@ -104,6 +105,12 @@ jobs:
             exit 1
           fi
           echo "평문 화면 자산 없음 확인 (web.pak 으로만 포함)"
+          # web.pak 이 실제로 앱 바이너리에 임베드됐는지 확인(없으면 실행 시 오류 화면이 뜬다)
+          if ! grep -rqa "MCPAK001" "$APP"; then
+            echo "web.pak 이 .app 안에 없습니다. 팩 생성/임베드 단계를 확인하세요."
+            exit 1
+          fi
+          echo "web.pak 임베드 확인 (MCPAK001 발견)"
           rm -rf Payload MarvelChampionsPC.Mobile.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/
