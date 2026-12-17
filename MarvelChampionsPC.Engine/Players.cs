@@ -376,9 +376,9 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        public string IdentityName { get { return Form == Form.Hero ? HeroDef.Ko : AlterDef.Ko; } }
-        public string HeroName { get { return HeroDef.Ko; } }
-        public string AlterName { get { return AlterDef.Ko; } }
+        public string IdentityName { get { var d = Form == Form.Hero ? HeroDef : AlterDef; LogNameTracker.NoteDef(d, Identity != null ? Identity.Uid : null); return d.Ko; } }
+        public string HeroName { get { LogNameTracker.NoteDef(HeroDef, Identity != null ? Identity.Uid : null); return HeroDef.Ko; } }
+        public string AlterName { get { LogNameTracker.NoteDef(AlterDef, Identity != null ? Identity.Uid : null); return AlterDef.Ko; } }
 
         /// <summary>지금 히어로가 비행 특성을 가졌는가(코스믹 플라이트·로켓 부츠).</summary>
         public bool Aerial
@@ -868,6 +868,46 @@ namespace MarvelChampionsPC.Engine
             public void Dispose()
             {
                 if (_g != null && _g.EncounterEffectDepth > 0) _g.EncounterEffectDepth--;
+            }
+        }
+
+        // ══════════════════════════════════════─ 효과 출처 추적 (2026-12-17)
+        // 카드 효과가 발동해 선택/처리가 필요할 때, 어떤 카드의 효과인지와
+        // 무슨 일이 일어나는지를 창 맨 위에 보여 주기 위한 범위.
+        // 발동 지점(카드 플레이·능력 발동·반응 실행·조우 해결 등)에서
+        // using (EffectScope(card, summary)) 로 감싸면, 그 안에서 뜨는
+        // ChoicePrompt에 Choose()가 출처를 실어 준다. 중첩하면 안쪽이 우선한다.
+
+        private readonly List<(string Name, string Code, string Summary)> _effectStack =
+            new List<(string, string, string)>();
+
+        /// <summary>지금 해결 중인 가장 안쪽 효과의 출처(없으면 빈 값).</summary>
+        public (string Name, string Code, string Summary) CurrentEffect =>
+            _effectStack.Count > 0 ? _effectStack[_effectStack.Count - 1] : ("", "", "");
+
+        /// <summary>실제 발동 카드로 효과 범위를 연다. summary는 효과 한 줄 요약(없으면 생략).</summary>
+        public EffectSourceScope EffectScope(Card source, string summary = null)
+        {
+            string name = source != null && source.Def != null ? source.Def.Ko : "";
+            string code = source != null && source.Def != null ? source.Def.Code : "";
+            return EffectScope(name, code, summary);
+        }
+
+        /// <summary>카드 객체 없이 이름·코드로 효과 범위를 연다(반응 offer 등).</summary>
+        public EffectSourceScope EffectScope(string name, string code, string summary = null)
+        {
+            _effectStack.Add((name ?? "", code ?? "", summary ?? ""));
+            return new EffectSourceScope(this);
+        }
+
+        public struct EffectSourceScope : IDisposable
+        {
+            private readonly Game _g;
+            internal EffectSourceScope(Game g) { _g = g; }
+            public void Dispose()
+            {
+                if (_g != null && _g._effectStack.Count > 0)
+                    _g._effectStack.RemoveAt(_g._effectStack.Count - 1);
             }
         }
 

@@ -113,6 +113,17 @@
     return !!(h && h.unlocked);
   }
 
+  // 덱 빌더 웨이브 필터 — 브리지가 내려준 해금 웨이브만 보여 준다.
+  // 미리보기(엔진 없음)는 전체 해금 상태라 Wave1~Wave11을 모두 보여 준다.
+  function unlockedWaves() {
+    if (M.data && M.data.unlockAll) return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    if (M.deckState && Array.isArray(M.deckState.waves)) {
+      var waves = M.deckState.waves.map(Number).filter(function (w) { return w >= 1 && w <= 11; });
+      return waves.length ? waves : [1];
+    }
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  }
+
   // 모듈러 정렬 — PC판 ModuleCatalog.Order(추천 → 시나리오 전용 → 나머지)
   function modulesFor(sc) {
     if (!M.data || !sc) return [];
@@ -549,6 +560,8 @@
       '<button class="barbtn gold" data-act="decksave">SAVE</button>' +
       '<button class="barbtn sky" data-act="decknew">NEW</button>';
     if (M.filter.aspect === "pool" && !poolUnlocked()) M.filter.aspect = "justice";
+    if (M.filter.wave !== "전체" && unlockedWaves().indexOf(Number(String(M.filter.wave).slice(4))) < 0)
+      M.filter.wave = "전체";
     if (["pool", "signature", "nemesis"].indexOf(M.filter.view) < 0) M.filter.view = "pool";
     var picking = !d || !d.heroChosen || M.deckHeroPick;
     var leftHead, leftBody;
@@ -628,9 +641,8 @@
     out += '</span><span class="grp"><i>자원</i>';
     res.forEach(function (t) { out += fchip("res", t, t); });
     out += '</span></div>';
-    // 웨이브 구분 필터(전체 / Wave1 ~ Wave11) — 판정은 브리지(DeckRules.WaveOf)
-    var waves = ["전체", "Wave1", "Wave2", "Wave3", "Wave4", "Wave5", "Wave6",
-      "Wave7", "Wave8", "Wave9", "Wave10", "Wave11"];
+    // 웨이브 구분 필터(전체 + 해금된 웨이브만) — 해금 판정은 브리지(DeckRules.UnlockedWaves)
+    var waves = ["전체"].concat(unlockedWaves().map(function (w) { return "Wave" + w; }));
     out += '<div class="filters" style="padding-top:0"><span class="grp wavegrp"><i>웨이브</i>';
     waves.forEach(function (t) { out += fchip("wave", t, t); });
     out += '</span></div>';
@@ -782,6 +794,20 @@
       '</div>';
   }
 
+  // 우측 덱 리스트 이름 색상(2026-12-17) — 공용·고유·숙적은 흰색,
+  // 성향 카드는 성향 탭과 같은 색(정의 노랑·지휘 파랑·공격 빨강·보호 초록·Pool 분홍).
+  function deckNameColor(c) {
+    if (!c || c._sig) return "#fff";
+    switch (c.faction) {
+      case "정의": return "#E9C349";
+      case "지휘": return "#4EA3F2";
+      case "공격": return "#E2545C";
+      case "보호": return "#57BE8C";
+      case "Pool": return "#E06AA8";
+      default: return "#fff";   // 공용·기본·히어로·조우(숙적)
+    }
+  }
+
   function deckRows(d, st) {
     if (!d) return "";
     var out = "";
@@ -789,7 +815,7 @@
     if (M.filter.view === "nemesis") {
       ((st && st.pool) || []).forEach(function (c) {
         out += '<div class="drow sig" data-longpeek="' + esc(c.code) + '">' +
-          '<b>' + esc(c.name) + '</b><span class="n">' + (num(c.count) || 1) + '</span></div>';
+          '<b style="color:#fff">' + esc(c.name) + '</b><span class="n">' + (num(c.count) || 1) + '</span></div>';
       });
       return out;
     }
@@ -799,11 +825,11 @@
     sortDeckCards(d, list).forEach(function (c) {
       if (c._sig) {
         out += '<div class="drow sig" data-longpeek="' + esc(c.code) + '">' +
-          '<b>' + esc(c.name) + '</b><span class="n">' + num(c.count) + '</span></div>';
+          '<b style="color:#fff">' + esc(c.name) + '</b><span class="n">' + num(c.count) + '</span></div>';
       } else {
         out += '<div class="drow" data-act="removecard" data-code="' + esc(c.code) +
           '" data-longpeek="' + esc(c.code) + '">' +
-          '<b>' + esc(c.name) + '</b><span class="n">' + num(c.count) + '</span></div>';
+          '<b style="color:' + deckNameColor(c) + '">' + esc(c.name) + '</b><span class="n">' + num(c.count) + '</span></div>';
       }
     });
     return out;
@@ -826,10 +852,10 @@
   // ══════════════════════════════════════════════════════════════════════════
   //  모달(캠페인 · 영웅 해금 · 확인)
   // ══════════════════════════════════════════════════════════════════════════
-  function modalBox(title, bodyHtml, acts) {
-    return '<div class="modal on" data-act="modalback"><div class="box" data-act="modalstop">' +
+  function modalBox(title, bodyHtml, acts, cls) {
+    return '<div class="modal on' + (cls ? " " + cls : "") + '" data-act="modalback"><div class="box' + (cls ? " " + cls : "") + '" data-act="modalstop">' +
       '<h3>' + esc(title) + '</h3>' + bodyHtml +
-      '<div class="acts">' + acts + '</div></div></div>';
+      (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div></div>';
   }
 
   /// 캠페인 상세 — 단계·모드 + (캠페인별) 마켓·평판·역할.
@@ -917,14 +943,79 @@
   }
 
 
+  // 카드 문구 표시용 — 데이터의 <b>/<i> 는 실제 굵기/기울임으로 살리고,
+  // 그 밖의 태그(<span>/<p>/<b class=…> 등)는 걷어 낸다.
+  // (예전에는 b/i/hr 만 남긴 뒤 esc() 로 전부 이스케이프해서 "<b>반응</b>"이
+  //  덱 빌더·영웅·마켓 상세에 태그째 보였다 — 2026-12-17 전면 수정.)
   function plainText(t) {
-    var s = esc(String(t || "").replace(/<(?!\/?(b|i|hr)\b)[^>]+>/gi, " "));
-    return s.replace(/\[star\]/g, "★").replace(/\[boost\]/g, "✦")
+    var s = esc(String(t || ""));
+    s = s.replace(/&lt;(\/?)(b|i|em|strong)(?:\s(?:[^&]|&quot;|&#39;)*?)?&gt;/gi, "<$1$2>");
+    s = s.replace(/&lt;br\s*\/?&gt;/gi, "<br/>");
+    s = s.replace(/&lt;hr\s*\/?&gt;/gi, "<hr/>");
+    s = s.replace(/&lt;\/?[a-z](?:[^&]|&quot;|&#39;)*?&gt;/gi, " ");
+    return s.replace(/\[\[([^\]\n]+)\]\]/g, "<b>$1</b>")
+      .replace(/\[star\]/g, "★").replace(/\[boost\]/g, "✦")
       .replace(/\[per_hero\]|\[per_player\]/g, "인당")
       .replace(/\[energy\]/g, "에너지").replace(/\[mental\]/g, "정신")
       .replace(/\[physical\]/g, "육체").replace(/\[wild\]/g, "만능")
-      .replace(/\{\{accel\}\}/g, "가속").replace(/\{\{hazard\}\}/g, "위험")
-      .replace(/\{\{crisis\}\}/g, "위기").replace(/\{\{amplify\}\}/g, "증폭");
+      .replace(/\{\{accel\}\}/g, "가속").replace(/\{\{hazard\}\}/g, "수렁")
+      .replace(/\{\{crisis\}\}/g, "위기").replace(/\{\{amplify\}\}/g, "증폭")
+      .replace(/\n+/g, "<br/>");
+  }
+
+  // ── 키워드 설명(PC판 RichText.Glossary/KeywordsOf 그대로, 2026-12-17) ──────
+  // 본문에 실제로 등장하는 키워드만 본문 아래에 작은 글씨로 붙인다.
+  // 판정은 PC와 동일하게 순수 텍스트 부분 문자열 일치 — {{hazard}} 같은
+  // 아이콘 토큰은 PC Plain 처럼 키워드 단어로 바꿔서 본다.
+  var KEYWORD_GLOSSARY = [
+    ["기절", "다음번 공격을 할 수 없습니다. 암약은 막지 못합니다. (공격 대신 기절이 제거됩니다)"],
+    ["혼란", "빌런은 다음 암약을, 아군은 다음 저지를 취소합니다. (해당 행동 대신 혼란이 제거됩니다)"],
+    ["강인함", "다음에 받는 피해를 1회 모두 막습니다. (그 피해를 받는 대신 강인함 상태가 제거됩니다)"],
+    ["경호", "이 하수인과 교전하는 동안에는 빌런을 공격할 수 없습니다."],
+    ["제한", "플레이어당 제한 카드는 최대 2장입니다."],
+    ["보복", "이 캐릭터가 공격받은 뒤, 공격한 캐릭터에게 피해를 줍니다. (피해를 입지 않았더라도 발동합니다)"],
+    ["압살", "동료나 하수인이 받은 초과 피해가 플레이어(또는 빌런)에게 들어옵니다."],
+    ["관통", "공격 전에 대상의 강인함 상태 카드를 먼저 제거한 뒤 피해를 줍니다."],
+    ["원거리", "이 공격은 반격(보복)을 무시합니다."],
+    ["과잉", "동료나 하수인이 받은 초과 피해가 플레이어(또는 빌런)에게 들어옵니다."],
+    ["돌진", "이 공격은 압살을 얻습니다. (공격이 끝나면 이 카드를 버립니다)"],
+    ["방해", "이 카드가 공개될 때, 이곳에 방해 X(플레이어 수만큼)만큼 위협을 놓습니다."],
+    ["위기", "플레이 영역에 위기 아이콘이 있는 카드가 있는 동안, 플레이어 카드로는 메인 음모의 위협을 제거할 수 없습니다. (조우 카드의 능력은 영향받지 않습니다)"],
+    ["가속", "빌런 단계 1단계에, 플레이 영역의 가속 아이콘 1개마다 메인 음모에 위협 +1."],
+    ["수렁", "빌런 단계 3단계에, 플레이 영역의 수렁 아이콘 1개마다 플레이어 한 명에게 조우 카드 +1장(선 플레이어부터 순서대로)."],
+    ["신속", "이 하수인이 히어로와 교전한 뒤 곧바로 공격합니다."],
+    ["쇄도", "이 카드가 공개되면 조우 덱에서 카드를 1장 더 공개합니다."],
+    ["승리", "해결되어 버려질 때 버린 더미 대신 승점 구역에 놓습니다."],
+    ["증폭", "플레이 영역에 있는 증폭 아이콘 1개마다, 적이 활성화할 때 공개하는 부스트 카드의 부스트 아이콘이 +1 됩니다."],
+    ["영속", "이 카드는 플레이를 떠날 수 없습니다. (캠페인 전용 강화)"],
+    ["선동", "이 카드가 공개될 때 메인 음모에 위협을 X만큼 놓습니다."],
+    ["순찰", "이 하수인과 교전하는 동안에는 메인 음모를 저지할 수 없습니다."],
+    ["간접 피해", "피해를 받는 플레이어가 자신이 조종하는 캐릭터들에게 나누어 받는 피해입니다."]
+  ];
+  // 키워드 이름 색 — PC판 RichText.KeywordBrush 계열 구분 그대로.
+  var KEYWORD_CAT = {
+    "보복": "red", "돌진": "red", "관통": "red", "압살": "red", "원거리": "red", "과잉": "red",
+    "위기": "purple", "가속": "purple", "방해": "purple", "쇄도": "purple", "승리": "purple",
+    "증폭": "purple", "수렁": "purple", "제한": "white"
+  };
+  function keywordGlossHtml(text) {
+    if (!text) return "";
+    var plain = String(text)
+      .replace(/\s*<i>\((?:수렁|하자드|해저드) 아이콘:[^)]*\)<\/i>/g, " 수렁")
+      .replace(/\s*<i>\(가속 아이콘:[^)]*\)<\/i>/g, " 가속")
+      .replace(/\s*<i>\(위기 아이콘:[^)]*\)<\/i>/g, " 위기")
+      .replace(/\{\{crisis\}\}|\[crisis\]/gi, "위기")
+      .replace(/\{\{accel\}\}|\[acceleration\]/gi, "가속")
+      .replace(/\{\{hazard\}\}|\[(?:hazard|quagmire)\]/gi, "수렁")
+      .replace(/\{\{amplify\}\}|\[amplify\]/gi, "증폭")
+      .replace(/<[^>]*>/g, " ");
+    var rows = [];
+    KEYWORD_GLOSSARY.forEach(function (row) {
+      if (plain.indexOf(row[0]) >= 0)
+        rows.push('<div class="kwline"><b class="kw kw-' + (KEYWORD_CAT[row[0]] || "gold") + '">' +
+          esc(row[0]) + "</b>: " + esc(row[1]) + "</div>");
+    });
+    return rows.length ? '<div class="kwgloss">' + rows.join("") + "</div>" : "";
   }
 
   // 영웅 상세 — 인게임이 아니므로 일상·히어로 두 면 모두 활성(밝은 헤더/텍스트)으로 표시한다.
@@ -933,7 +1024,8 @@
     function sec(label, name, stats, text) {
       return '<div class="idsec active"><b>' + esc(label) + " — " + esc(name || h.ko || "") + "</b>" +
         (stats ? '<span class="mu-sm"> ' + esc(stats) + "</span>" : "") +
-        (text ? '<p class="peektext">' + plainText(text) + "</p>" : "") + "</div>";
+        (text ? '<p class="peektext">' + plainText(text) + "</p>" : "") +
+        keywordGlossHtml(text) + "</div>";
     }
     return sec("일상", h.alterName, h.alterStats, h.alterText) +
       sec("히어로", h.heroName, h.heroStats, h.heroText);
@@ -949,8 +1041,10 @@
       '<div class="peekinfo"><b>' + esc(m.name) + '</b>' +
       '<span class="mu-sm">' + esc((m.type || "") + " · 유닛 " + num(m.cost)) + '</span>' +
       (m.text ? '<p class="peektext">' + plainText(m.text) + '</p>' : "") +
+      keywordGlossHtml(m.text) +
       '</div></div>';
-    layer.insertAdjacentHTML("beforeend", modalBox(m.name, html, '<button class="ok" data-act="closemodal">닫기</button>'));
+    // 카드 상세는 닫기 버튼 없이 창을 다시 탭하면 꺼진다(2026-12-17).
+    layer.insertAdjacentHTML("beforeend", modalBox(m.name, html, "", "detailmodal"));
   }
 
   function showCardPeek(code) {
@@ -962,10 +1056,12 @@
       '<span class="mu-sm">' + esc((c.type || "") + (c.faction ? " · " + c.faction : "")) + (c.cost >= 0 ? " · 비용 " + c.cost : "") + '</span>' +
       (c.sub ? '<span class="mu-sm">' + esc(c.sub) + '</span>' : "") +
       ((c.res || []).length ? '<span class="rs">' + c.res.map(dres).join("") + '</span>' : "") +
-      (c.text ? '<p class="peektext">' + esc(String(c.text).replace(/<[^>]*>/g, " ")) + '</p>' : "") +
+      (c.text ? '<p class="peektext">' + plainText(c.text) + '</p>' : "") +
+      keywordGlossHtml(c.text) +
       (c.count ? '<span class="mu-gold">덱에 ' + num(c.count) + '장</span>' : "") +
       '</div></div>';
-    layer.insertAdjacentHTML("beforeend", modalBox(c.name, html, '<button class="ok" data-act="closemodal">닫기</button>'));
+    // 카드 상세는 닫기 버튼 없이 창을 다시 탭하면 꺼진다(2026-12-17).
+    layer.insertAdjacentHTML("beforeend", modalBox(c.name, html, "", "detailmodal"));
   }
 
 
@@ -987,28 +1083,29 @@
     if (kind === "hero") {
       var h = heroOf(code);
       if (!h) return;
-      inner = '<span class="bigart">' + cimg(h.code, "ct") + '</span>' +
-        '<div class="peekinfo"><b>' + esc(h.ko) + '</b>' + heroDetailHtml(h) + '</div>';
+      inner = '<div class="lprow"><span class="bigart">' + cimg(h.code, "ct") + '</span>' +
+        '<div class="peekinfo"><b>' + esc(h.ko) + '</b>' + heroDetailHtml(h) + '</div></div>';
     } else if (kind === "market") {
       var list = (M.campaign && M.campaign.market) || [];
       var m = null;
       for (var i = 0; i < list.length; i++) if (list[i].code === code) m = list[i];
       if (!m) return;
-      inner = '<span class="bigart">' + cimg(code, "ct") + '</span>' +
+      inner = '<div class="lprow"><span class="bigart">' + cimg(code, "ct") + '</span>' +
         '<div class="peekinfo"><b>' + esc(m.name) + '</b>' +
         '<span class="mu-sm">' + esc((m.type || "") + " · 유닛 " + num(m.cost)) + '</span>' +
-        (m.text ? '<p class="peektext">' + plainText(m.text) + '</p>' : "") + '</div>';
+        (m.text ? '<p class="peektext">' + plainText(m.text) + '</p>' : "") + '</div></div>' +
+        keywordGlossHtml(m.text);
     } else {
       var c = findCard(code);
       if (!c) return;
-      inner = '<span class="bigart">' + cimg(code, "ct") + '</span>' +
+      inner = '<div class="lprow"><span class="bigart">' + cimg(code, "ct") + '</span>' +
         '<div class="peekinfo"><b>' + esc(c.name) + '</b>' +
         '<span class="mu-sm">' + esc((c.type || "") + (c.faction ? " · " + c.faction : "")) +
         (c.cost >= 0 ? " · 비용 " + c.cost : "") + '</span>' +
         (c.sub ? '<span class="mu-sm">' + esc(c.sub) + '</span>' : "") +
         ((c.res || []).length ? '<span class="rs">' + c.res.map(dres).join("") + '</span>' : "") +
         (c.text ? '<p class="peektext">' + plainText(c.text) + '</p>' : "") +
-        '</div>';
+        '</div></div>' + keywordGlossHtml(c.text);
     }
     lpHide();
     var el = document.createElement("div");
@@ -1090,20 +1187,32 @@
     var list = (p && p.pendingChoices) || [];
     if (!list.length) { M.modal = null; return; }
     var g = list[0];
-    var html = '<p>' + esc(g.name) + ' — 남은 선택 ' + num(g.count) + '회. 해금할 영웅을 고르세요.</p>' +
-      '<div class="list"><div class="hero-pick">' +
+    // 제목만 두고 후보 영웅 카드 커팅을 보여 준다(2026-12-17). 탭=해금 선택,
+    // 꾹 누르면 영웅 상세(data-heropeek). 나중에 버튼 없이 반드시 고른다 —
+    // 이 창에서 비정상 종료되면 다음 실행 때 첫 번째 후보가 자동 해금된다.
+    var html = '<div class="list"><div class="hero-pick">' +
       (g.heroes || []).map(function (h) {
-        return '<button data-act="pickreward" data-pack="' + esc(g.pack) + '" data-key="' + esc(h.key) + '">' +
-          esc(h.ko) + '<br><span class="mu-sm">' + esc(h.sub || "") + '</span></button>';
+        var hero = heroOf(h.key) || {};
+        var code = h.code || hero.code || "";
+        return '<button class="reward-hero" data-act="pickreward" data-pack="' + esc(g.pack) +
+          '" data-key="' + esc(h.key) + '" data-heropeek="' + esc(h.key) +
+          '" aria-label="' + esc(h.ko) + '">' +
+          '<span class="reward-card"><span class="crop">' +
+          '<span class="ctop">' + cimg(code, "ct") + '</span>' +
+          '<span class="cbot">' + cimg(code, "ct") + '</span></span></span>' +
+          '<span class="reward-name">' + esc(h.ko) + '</span>' +
+          (h.sub ? '<span class="reward-sub">' + esc(h.sub) + '</span>' : '') +
+          '</button>';
       }).join("") + '</div></div>';
-    layer.insertAdjacentHTML("beforeend", modalBox("영웅 해금!", html, '<button data-act="closemodal">나중에</button>'));
+    layer.insertAdjacentHTML("beforeend", modalBox("영웅 해금!", html, "", "rewardmodal"));
   }
 
-  function renderConfirm(title, msg, okLabel, act, danger) {
+  function renderConfirm(title, msg, okLabel, act, danger, narrow) {
     var html = '<p>' + esc(msg) + '</p>';
     layer.insertAdjacentHTML("beforeend", modalBox(title, html,
       '<button data-act="closemodal">취소</button>' +
-      '<button class="' + (danger ? "danger" : "ok") + '" data-act="' + act + '">' + esc(okLabel) + '</button>'));
+      '<button class="' + (danger ? "danger" : "ok") + '" data-act="' + act + '">' + esc(okLabel) + '</button>',
+      narrow ? "narrow" : ""));
   }
 
   function closeModal() {
@@ -1307,12 +1416,36 @@
   // ══════════════════════════════════════════════════════════════════════════
   //  클릭 처리(위임)
   // ══════════════════════════════════════════════════════════════════════════
+  // 카드 상세(detailmodal)는 닫기 버튼 없이 창을 다시 탭하면 꺼진다(2026-12-17).
+  // 정보 칸 스크롤 드래그로는 꺼지지 않게 최대 이동·누른 시간을 보고 탭일 때만 닫는다.
+  var detailTap = null;   // {id, x, y, t, moved}
+  root.addEventListener("pointerdown", function (e) {
+    if (e.target.closest && e.target.closest(".modal.detailmodal"))
+      detailTap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), moved: false };
+  });
+  root.addEventListener("pointermove", function (e) {
+    if (detailTap && e.pointerId === detailTap.id &&
+        (Math.abs(e.clientX - detailTap.x) > 10 || Math.abs(e.clientY - detailTap.y) > 10))
+      detailTap.moved = true;
+  });
+  root.addEventListener("pointercancel", function () { detailTap = null; });
+
   root.addEventListener("click", function (e) {
+    if (e.target.closest && e.target.closest(".modal.detailmodal")) {
+      var tap = detailTap;
+      detailTap = null;
+      if (e.target.closest("button")) return;
+      if (tap && (tap.moved || Date.now() - tap.t > 600)) return;   // 스크롤 드래그·길게 누르기
+      if (window.MCSound) MCSound.play("Click");
+      closeModal();
+      e.stopPropagation();
+      return;
+    }
     var el = e.target.closest ? e.target.closest("[data-act]") : null;
     if (!el) return;
     var act = el.getAttribute("data-act");
     if (window.MCSound) MCSound.play("Click");
-    if (act === "modalback") { closeModal(); return; }
+    if (act === "modalback") { if (M.modal !== "reward") closeModal(); return; }
     if (act === "modalstop") { e.stopPropagation(); return; }
 
     switch (act) {
@@ -1361,7 +1494,7 @@
       case "deckopen": openDeckEditor("open", el.getAttribute("data-path")); break;
       case "deckdel":
         M.modal = "confirm";
-        renderConfirm("덱 삭제", "이 덱을 삭제할까요?", "삭제", "deckdelok");
+        renderConfirm("덱 삭제", "이 덱을 삭제할까요?", "삭제", "deckdelok", false, true);
         M.pendingDelete = el.getAttribute("data-path");
         break;
       case "deckdelok":
@@ -1491,6 +1624,7 @@
         M.deckState = m;
         // 덱을 열거나 영웅을 바꾼 응답의 성향 탭(덱/영웅 성향)을 따라간다.
         if (m.filter && m.filter.aspect) M.filter.aspect = m.filter.aspect;
+        if (m.filter && m.filter.wave) M.filter.wave = m.filter.wave;
         if (M.screen === "deckEditor") {
           render();
           if (keep) {

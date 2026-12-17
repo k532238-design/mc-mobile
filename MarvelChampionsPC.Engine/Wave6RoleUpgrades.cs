@@ -80,7 +80,7 @@ namespace MarvelChampionsPC.Engine
                         var allies = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
                         if (allies.Count > 0)
                         {
-                            Card ally = PickCharacter("즉흥 — 준비시킬 동료", allies) ?? allies[0];
+                            Card ally = PickCharacter("즉흥 — 준비시킬 동료", allies, true) ?? allies[0];
                             TryReady(ally, "즉흥", Active);   // 웨이브6 검수 D — 준비 금지·추가 비용 경유
                             Heal(ally, 2);
                             Say($"즉흥: {ally.Name}을(를) 준비시키고 피해 2를 회복합니다.");

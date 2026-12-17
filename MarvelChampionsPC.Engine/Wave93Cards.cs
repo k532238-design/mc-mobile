@@ -332,6 +332,7 @@ namespace MarvelChampionsPC.Engine
                             int icons = DrawBoostCards(1, "M.O.D.O.K. 암약", BoostKind.Scheme, VillainScheme, Villain);
                             ResolveBoostEffectsPreDamage();
                             int threat = VillainScheme + icons;
+                            threat = OfferEmergencyInterrupt(threat, "M.O.D.O.K.");   // 비상사태 — 카드 효과 암약도 제안한다
                             Say($"M.O.D.O.K. 암약 (암약 {VillainScheme} + 부스트 {icons} = 위협 {threat})");
                             PlaceThreat(MainScheme, threat, "M.O.D.O.K. 암약", activationThreat: true);
                             ResolveBoostEffects(false);

@@ -338,7 +338,7 @@ namespace MarvelChampionsPC.Engine
                         ReactionOffer multi = (p.Options[idx].Data as ReactionOffer) ?? (p.Options[idx].Tag as ReactionOffer);
                         if (multi == null || multi.Use == null || !multi.IsAvailable()) continue;
                         bool ok;
-                        try { ok = multi.Use(); }
+                        try { ok = UseOffer(multi); }
                         catch { ok = false; }
                         if (ok) { usedAny = true; anyUsed = true; }
                         if (GameEnded) break;
@@ -351,7 +351,7 @@ namespace MarvelChampionsPC.Engine
                 ReactionOffer chosen = (p.Options[pick].Data as ReactionOffer) ?? (p.Options[pick].Tag as ReactionOffer);
                 if (chosen == null || chosen.Use == null) break;
                 bool used;
-                try { used = chosen.Use(); }
+                try { used = UseOffer(chosen); }
                 catch { used = false; }
                 if (!used) break;
                 anyUsed = true;
@@ -497,7 +497,16 @@ namespace MarvelChampionsPC.Engine
         private void ResolveTriggerEntry(TriggeredAbility a)
         {
             if (a == null) return;
-            try { if (a.IsAvailable() && a.Resolve != null) a.Resolve(); }
+            // 효과 출처 범위 — 강제 능력·offer 없는 격발도 출처 카드 이름이 창에 실린다.
+            string code = a.Offer != null
+                ? (a.Offer.Code ?? (a.Offer.Card != null && a.Offer.Card.Def != null ? a.Offer.Card.Def.Code : ""))
+                : "";
+            string summary = a.Offer != null ? a.Offer.Label : "";
+            try
+            {
+                using (EffectScope(a.Name, code, summary))
+                    if (a.IsAvailable() && a.Resolve != null) a.Resolve();
+            }
             catch { /* RunReactions와 같은 방침: 한 능력의 실패가 나머지를 막지 않는다 */ }
         }
 
@@ -588,6 +597,18 @@ namespace MarvelChampionsPC.Engine
         /// <summary>공개 세대를 1 올리고 돌려준다 — 의도된 When Revealed 재해결(언론 보도)용.</summary>
         public int NextRevealGeneration() { return ++RevealGeneration; }
 
+        /// <summary>
+        /// 반응·난입 효과를 그 카드의 효과 범위 안에서 실행한다(2026-12-17).
+        /// 실행 중 뜨는 대상 선택·프롬프트 창에 출처 카드 이름과 효과 요약이 실린다.
+        /// </summary>
+        private bool UseOffer(ReactionOffer offer)
+        {
+            if (offer == null || offer.Use == null) return false;
+            string code = offer.Code ?? (offer.Card != null && offer.Card.Def != null ? offer.Card.Def.Code : "");
+            using (EffectScope(offer.Name, code, offer.Label))
+                return offer.Use();
+        }
+
         /// <summary>반응 카드 하나만 남았을 때 — 그 카드의 창(제목·문구)을 그대로 띄우고 처리한다.</summary>
         private bool OfferSingle(ReactionOffer offer)
         {
@@ -604,7 +625,7 @@ namespace MarvelChampionsPC.Engine
             p.Add(offer.DisplayLabel, offer.Card != null ? (object)offer.Card : offer, offer.Detail);
             p.Options[p.Options.Count - 1].Data = offer;   // v2.0.1 — 엔진은 Data 로 원래 객체를 꺼낸다
             if (Choose(p) != 0) return false;
-            try { return offer.Use(); }
+            try { return UseOffer(offer); }
             catch { return false; }
         }
 

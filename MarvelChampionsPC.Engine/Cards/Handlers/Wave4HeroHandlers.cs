@@ -107,7 +107,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 return;
             }
             Card found = null;
-            for (int i = 0; i < 200; i++)
+            for (int i = 0, limit = rt.Deck.Count + rt.Discard.Count; i < limit; i++)
             {
                 if (rt.Deck.Count == 0 && !rt.Game.RefillPlayerDeckIfEmpty()) break;
                 Card c = rt.Deck[0];

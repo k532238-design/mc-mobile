@@ -824,7 +824,7 @@ namespace MarvelChampionsPC.Engine
             int best = enemies.Max(e => e.Def.Atk);
             var cands = enemies.Where(e => e.Def.Atk == best).ToList();
             Card host = cands.Count == 1 ? cands[0]
-                : PickCharacter("도난당한 사이 — 공격이 가장 높은 적", cands);
+                : PickCharacter("도난당한 사이 — 공격이 가장 높은 적", cands, true);
             if (host == null) host = cands[0];
             attachment.Zone = Zone.Play;
             attachment.Host = host;

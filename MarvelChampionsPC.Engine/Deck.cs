@@ -255,6 +255,24 @@ namespace MarvelChampionsPC.Engine
             return list;
         }
 
+        /// <summary>
+        /// 덱 빌더 웨이브 필터에 보여 줄 웨이브 — 해금 연동 카드 풀에 실제로 들어 있는
+        /// 웨이브만 오름차순으로 돌려준다. 전체 필터도 같은 Pool(progress)를 쓰므로
+        /// 미해금 웨이브 카드는 전체에서도 보이지 않는다. progress가 없으면 전체 풀 기준이다.
+        /// </summary>
+        public static List<int> UnlockedWaves(Progress progress)
+        {
+            List<int> waves = Pool(progress)
+                .Where(d => !IsIdentitySpecific(d))
+                .Select(WaveOf)
+                .Where(w => w >= 1 && w <= 11)
+                .Distinct()
+                .OrderBy(w => w)
+                .ToList();
+            if (waves.Count == 0) waves.Add(1);
+            return waves;
+        }
+
         /// <summary>해금 전인데 이 카드를 쓰려 할 때의 안내 문구(사용 가능하면 null).</summary>
         public static string LockedReason(Progress progress, string code)
         {
@@ -1166,10 +1184,41 @@ namespace MarvelChampionsPC.Engine
             return slug + ".json";
         }
 
-        public static string Save(DeckDefinition deck, string dir = null)
+        /// <summary>
+        /// 덱 저장. existingPath 가 있으면(기존 덱을 열어 수정한 경우) 이름을 바꿨어도
+        /// 그 파일에 그대로 덮어쓴다 — 이름으로 새 파일을 만들어 옛 덱이 남지 않게.
+        /// existingPath 가 없으면(새 덱·가져오기) 새 파일로 추가하되, 같은 이름의
+        /// 파일이 이미 있으면 _2, _3 … 을 붙여 다른 덱을 덮어쓰지 않는다.
+        /// </summary>
+        public static string Save(DeckDefinition deck, string dir = null, string existingPath = null)
         {
             string d = Dir(dir);
-            string path = Path.Combine(d, FileName(deck));
+            string path = null;
+            if (!string.IsNullOrEmpty(existingPath))
+            {
+                try
+                {
+                    string full = Path.GetFullPath(existingPath);
+                    string parent = Path.GetDirectoryName(full);
+                    if (string.Equals(parent, Path.GetFullPath(d), StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(Path.GetExtension(full), ".json", StringComparison.OrdinalIgnoreCase))
+                        path = full;
+                }
+                catch { path = null; }
+            }
+            if (path == null)
+            {
+                path = Path.Combine(d, FileName(deck));
+                if (File.Exists(path))
+                {
+                    string stem = Path.GetFileNameWithoutExtension(path);
+                    for (int i = 2; ; i++)
+                    {
+                        string cand = Path.Combine(d, stem + "_" + i + ".json");
+                        if (!File.Exists(cand)) { path = cand; break; }
+                    }
+                }
+            }
             using (var stream = File.Create(path))
             using (var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
             {

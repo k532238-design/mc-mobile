@@ -1228,26 +1228,13 @@ namespace MarvelChampionsPC.Engine
         /// <summary>38034 리버즈 — 격파될 때 레이버 하수인이 나올 때까지 조우 덱을 버린다.</summary>
         public void W65TheReaversDefeated()
         {
-            Card found = null;
-            int guard = 0;
-            while (!GameEnded && guard++ < 30)
-            {
-                Card top = TopEncounter();
-                if (top == null) break;
-                EncounterDeck.Remove(top);
-                ToEncounterDiscard(top);
-                Say($"리버즈: '{top.Name}'을(를) 버립니다.");
-                if (top.Def.Kind == CardType.Minion && HasTrait(top, "Reaver"))
-                {
-                    found = top;
-                    EncounterDiscard.Remove(top);
-                    break;
-                }
-            }
+            // 전수 검사 — 가드 30까지 재셔플해 다시 뒤지던 것을 공용
+            // DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
+            Card found = DiscardEncounterUntil(
+                c => c.Def.Kind == CardType.Minion && HasTrait(c, "Reaver"), "리버즈");
             if (found == null)
             {
                 Say("리버즈: [[레이버]] 하수인을 찾지 못했습니다.");
-                Shuffle(EncounterDeck);
                 return;
             }
             Say($"리버즈: '{found.Name}'을(를) 공개합니다.");

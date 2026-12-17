@@ -149,7 +149,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Say("위상 상태와 혼란: 장착할 수 있는 적이 없습니다. (적마다 최대 1장)");
                 return true;
             }
-            Card host = rt.PickCharacter("위상 상태와 혼란 — 장착 대상", candidates);
+            Card host = rt.PickCharacter("위상 상태와 혼란 — 장착 대상", candidates, true);
             if (host == null) host = candidates[0];
             attachment.Owner = rt.Active;
             attachment.Zone = Zone.Play;

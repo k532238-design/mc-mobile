@@ -1155,7 +1155,7 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>메이크 더 콜 — 버린 더미의 동료를 인쇄 비용을 지불하고 플레이한다.</summary>
-        public void ResolveMakeTheCall()
+        public void ResolveMakeTheCall(string previewCode = "01071")
         {
             // v2.0 Phase 2 — 인쇄 문구는 '플레이어의 버린 카드 더미'다. 2인에서는 어느 플레이어의 버린 더미든 고를 수 있다.
             var allies = new List<Card>();
@@ -1165,13 +1165,32 @@ namespace MarvelChampionsPC.Engine
             foreach (List<Card> pile in from)
                 // v3.15.19 — 고유 동료는 같은 고유 카드가 이미 플레이 영역에 있으면 놓을 수 없다.
                 foreach (Card c in pile) if (c.Def.Kind == CardType.Ally && !DuplicateUniqueInPlay(c)) allies.Add(c);
-            if (allies.Count == 0) { Say("버린 카드 더미에 동료가 없습니다."); return; }
-            Card target = PickCharacter("불러올 동료", allies);
-            if (target == null) return;
+            if (allies.Count == 0) { Say("버린 카드 더미에 동료가 없습니다."); AbortPlayIfCanceled(-1); return; }
+            // 2026-12-17 — 버린 더미 동료는 보드에 없어 PickCharacter(TargetCharacter,
+            // 보드 탭 방식)로는 모바일에서 고를 수 없었다(안내만 뜨고 탭할 카드가 없음).
+            // 선택 창(카드 목록)으로 고르게 하고 인쇄 비용을 함께 보여 준다.
+            var prompt = new ChoicePrompt
+            {
+                Title = "메이크 더 콜 — 불러올 동료",
+                Message = "버린 더미에서 동료 1장을 골라 인쇄 비용을 지불하고 플레이에 놓습니다.",
+                PreviewCode = previewCode,
+                CancelLabel = "취소"
+            };
+            foreach (Card c in allies)
+            {
+                PlayerState pileOwner0 = Players.FirstOrDefault(p => p.Discard.Contains(c));
+                string label = $"{c.Name} (비용 {Math.Max(0, c.Def.Cost)})";
+                if (PlayerCount > 1 && pileOwner0 != null) label += " — " + pileOwner0.Label;
+                prompt.Add(label, c);
+            }
+            int pick = Choose(prompt);
+            if (pick < 0 || pick >= prompt.Options.Count) { AbortPlayIfCanceled(-1); return; }
+            Card target = (Card)prompt.Options[pick].Tag;
             int cost = Math.Max(0, target.Def.Cost);
             if (!CanAfford(cost))
             {
                 Say($"{target.Name}의 비용 {cost}를 지불할 자원이 부족합니다.");
+                AbortPlayIfCanceled(-1);
                 return;
             }
             if (cost > 0)
@@ -1188,7 +1207,12 @@ namespace MarvelChampionsPC.Engine
                 // v3.12.1 — 재정: 동료의 인쇄 비용을 내는 것이므로, 성향이 맞으면 "○○의 힘"이 자원 2를 낸다.
                 req.Options.AddRange(BuildPaymentOptions(target));
                 PaymentResult pay = Ui.Pay(req);
-                if (pay == null || pay.Cancelled) { Say("메이크 더 콜 취소"); return; }
+                if (pay == null || pay.Cancelled || !PaymentMeets(req, pay))
+                {
+                    Say("메이크 더 콜 취소");
+                    AbortPlayIfCanceled(-1);   // 결제 취소 시 이벤트 카드도 손으로 돌아간다(21056과 동일)
+                    return;
+                }
                 ApplyPayment(pay, cost);
             }
             // 코어 확인 필요 정리 — 조종은 지금 플레이어지만 소유자는 원래 버린 더미의

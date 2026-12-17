@@ -383,7 +383,7 @@ namespace MarvelChampionsPC.Engine
             }
             int maxHp = minions.Max(m => m.Def.Hp);
             var cands = minions.Where(m => m.Def.Hp == maxHp).ToList();
-            Card host = cands.Count == 1 ? cands[0] : PickCharacter("생명력 흡수 — 장착할 하수인", cands);
+            Card host = cands.Count == 1 ? cands[0] : PickCharacter("생명력 흡수 — 장착할 하수인", cands, true);
             if (host == null) host = cands[0];
             card.Zone = Zone.Play;
             card.Host = host;

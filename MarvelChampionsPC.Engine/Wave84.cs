@@ -679,8 +679,10 @@ namespace MarvelChampionsPC.Engine
             discarded = 0;
             W84LastDigDiscarded.Clear();
             Card found = null;
-            int guard = 0;
-            while (!GameEnded && guard++ < 60)
+            // 전수 검사 — 조건 카드가 덱+버린 더미에 없으면 가드 60까지 재순환을
+            // 반복하던 것을 한 바퀴(덱+버린 더미 장수)로 제한한다.
+            int guard = Deck.Count + Discard.Count;
+            while (!GameEnded && guard-- > 0)
             {
                 if (Deck.Count == 0 && !RefillPlayerDeckIfEmpty()) break;
                 if (Deck.Count == 0) break;

@@ -91,7 +91,7 @@ namespace MarvelChampionsPC.Engine
         /// 따옴표로 감싼 이름, '멀리건 카드', 코드(44048) 명시.
         /// 그 외(셋업 안내·추가 멀리건·멀리건으로 버리는 다른 카드)는 태그 없음.
         /// </summary>
-        private static bool IsMulliganCardContext(string line, int index)
+        internal static bool IsMulliganCardContext(string line, int index)
         {
             if (index < 0 || index + 3 > line.Length) return false;
             string after = line.Substring(index + 3);

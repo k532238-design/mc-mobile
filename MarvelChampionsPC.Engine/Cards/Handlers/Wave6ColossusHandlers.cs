@@ -188,7 +188,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             });
             int top = Math.Max(0, candidates[0].Def.Atk);
             var best = candidates.Where(c => Math.Max(0, c.Def.Atk) == top).ToList();
-            Card host = best.Count == 1 ? best[0] : (rt.PickCharacter("멈출 수 없는 힘 — 장착 대상", best) ?? best[0]);
+            Card host = best.Count == 1 ? best[0] : (rt.PickCharacter("멈출 수 없는 힘 — 장착 대상", best, true) ?? best[0]);
             attachment.Zone = Zone.Play;
             attachment.Host = host;
             host.Attachments.Add(attachment);

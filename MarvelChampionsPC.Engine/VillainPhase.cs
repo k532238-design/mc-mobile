@@ -347,6 +347,7 @@ namespace MarvelChampionsPC.Engine
             // 1) 메인 음모에 위협
             PhaseBanner("위험 단계");
             StageLabel = "위험 증가 단계";
+            SayStage(StageLabel);
             int esc = CurrentEscalation;
             // v2.0 Phase 2 — 에스컬레이션은 플레이어 수를 곱한다(3.7 H6). 가속은 그대로(비례 없음).
             // v2.0 P5 — 시간대 분리 중에는 시간대마다 1인 스케일로 돈다(각 시간대에 플레이어 1명).
@@ -355,8 +356,8 @@ namespace MarvelChampionsPC.Engine
             esc *= KangSchemeScale;
             int accel = AccelTotal();   // v3.8.3 — 플레이 영역 전체의 가속 아이콘(+ v3.3 진짜 가속 / v3.5 보라·무력 통치)
             int amount = VillainPhaseStepOneAmount();
-            Say($"1) 메인 음모에 위협 {amount}" + (accel > 0 ? $" (기본 {esc} + 가속 {accel})" : $" (에스컬레이션 {esc})"));
-            if (PlayerCount > 1 && !kangSplit) Say($"   — 에스컬레이션 {escBase} × 플레이어 {PlayerCount}");
+            Say($"1) 메인 음모에 위협 {amount}" + (accel > 0 ? $" (위험 증가 {esc} + 가속 {accel})" : $" (위험 증가 {esc})"));
+            if (PlayerCount > 1 && !kangSplit) Say($"   — 위험 증가 {escBase} × 플레이어 {PlayerCount}");
             // v3.3 — 베놈 고블린: 메인 음모 각각이 자기 가속만큼 위협을 쌓는다(뉴욕의 하늘).
             if (IsVenomGoblin)
             {
@@ -416,6 +417,7 @@ namespace MarvelChampionsPC.Engine
             //    · 하수인 순서는 원작상 그 플레이어가 고르나, 선택 UI가 없어 기존 Minions 순서 유지.
             PhaseBanner("빌런 단계");
             StageLabel = "빌런 단계";
+            SayStage(StageLabel);
             var activatedMinions = new HashSet<Card>();
             foreach (PlayerState p in LivingPlayersFromFirst())
             {
@@ -451,6 +453,7 @@ namespace MarvelChampionsPC.Engine
             // 3) 조우 카드 — v2.0 Phase 2 / v3.8.4 원작 RRG: 기본 1장씩 + 수렁 1개마다 선 플레이어부터 한 명에게 1장
             PhaseBanner("조우 단계");
             StageLabel = "조우 단계";
+            SayStage(StageLabel);
             W66WheelStoppedInterrupt();   // v3.15 장르의 수레바퀴(멈춤) 강제 난입
             if (GameEnded) return;
             DealEncounterCards();
@@ -520,15 +523,24 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void DealEncounterCards()
         {
+            // 공개 멘트 세션 — 기존 뒷면 + 기본 + 수렁을 전체 장수로 잡고,
+            // 쇄도로 늘어나는 장수는 NoteFacedownEncounterGiven이 더한다.
+            BeginEncounterRevealSession();
+            try { DealEncounterCardsInner(); }
+            finally { EndEncounterRevealSession(); }
+        }
+
+        private void DealEncounterCardsInner()
+        {
             // v2.8 — 스타로드가 앞에 받아 둔 뒷면 조우 카드를 먼저 공개한다.
             Wave3RevealFacedownEncounters();
             if (GameEnded) return;
             int hazard = HazardTotal();   // 플레이 영역 전체의 수렁 아이콘 합계(+ 27144 그림자 속에 숨어 / 29029 무력 통치)
             if (PlayerCount <= 1)
             {
-                // v3.7 (0-11) — `조우! (1/2)` 처럼 기본 조우 카드의 순번을 밝힌다(쇄도는 세지 않는다).
                 int per = 1 + hazard;
-                EncounterRevealTotal = per;
+                // 기존 뒷면 공개 도중에 수렁 수가 바뀌었으면 전체 장수를 실제 몫에 맞춘다.
+                SyncEncounterRevealShare(Active, per);
                 // v3.16.14 — 정보(50051): 나눠진 조우 카드와 덱 맨 위를 보고 교환할 수 있어
                 //  먼저 뒷면으로 배분한 뒤 공개한다.
                 bool w91Info = Players.Any(pl => pl != null && !pl.Defeated &&
@@ -554,17 +566,17 @@ namespace MarvelChampionsPC.Engine
                     // Wave 9 — 공중 정찰(53009) 난입: 정찰 카운터로 조우 카드 수령 방지.
                     if (W97OfferReconPrevent(Active))
                     {
+                        AdjustEncounterRevealPlanned(Active, -1);
                         if (w91Info && i < w91Dealt.Count) EncounterDeck.Insert(0, w91Dealt[i]);
                         continue;
                     }
-                    EncounterRevealIndex = i + 1;
+                    // 공개 멘트 사유 — 첫 장은 기본, 나머지는 수렁 때문에 추가된 카드다.
+                    SetPendingRevealReason(i == 0 ? "" : "수렁");
                     if (w91Info && i < w91Dealt.Count)
                         RevealDealtEncounterCard(w91Dealt[i], i == 0 ? "조우 카드" : "추가 조우 카드(수렁)", Active);
                     else
                         RevealEncounterCard(i == 0 ? "조우 카드" : "추가 조우 카드(수렁)");
                 }
-                EncounterRevealIndex = 0;
-                EncounterRevealTotal = 0;
                 // v3.15.13 — RRG 1.8 Surge: 공개 도중에 서지로 뒷면으로 받은 카드가 있으면,
                 // 기본 조우 카드를 다 공개한 뒤 받은 순서대로 공개한다.
                 RevealQueuedFacedownEncounters();
@@ -577,18 +589,26 @@ namespace MarvelChampionsPC.Engine
             var counts = new Dictionary<PlayerState, int>();
             foreach (PlayerState p in order) counts[p] = 1;
             for (int i = 0; i < hazard; i++) counts[order[i % order.Count]]++;
+            foreach (PlayerState p in order) SyncEncounterRevealShare(p, counts[p]);
 
             // ② 배분 — 플레이어 순서로 각자 받은 장수만큼
             var dealt = new List<KeyValuePair<PlayerState, Card>>();
+            var dealtReasons = new Dictionary<Card, string>();   // 공개 멘트 사유(기본/수렁)
             foreach (PlayerState p in order)
             {
                 for (int i = 0; i < counts[p]; i++)
                 {
                     // Wave 9 — 공중 정찰(53009) 난입: 정찰 카운터로 조우 카드 수령 방지.
-                    if (W97OfferReconPrevent(p)) continue;
+                    if (W97OfferReconPrevent(p)) { AdjustEncounterRevealPlanned(p, -1); continue; }
                     Card c = TopEncounter();
-                    if (c == null) { NoticeNoEncounterDeck(); break; }
+                    if (c == null)
+                    {
+                        AdjustEncounterRevealPlanned(p, -(counts[p] - i));
+                        NoticeNoEncounterDeck();
+                        break;
+                    }
                     dealt.Add(new KeyValuePair<PlayerState, Card>(p, c));
+                    dealtReasons[c] = i == 0 ? "" : "수렁";
                 }
             }
             // v3.16.14 — 정보(50051): 공개 전에 나눠진 카드와 덱 맨 위를 보고 교환한다.
@@ -610,6 +630,17 @@ namespace MarvelChampionsPC.Engine
                         p.FacedownEncounters.Remove(c);
                     }
                 }
+                // 교환으로 카드가 바뀌어도 사유(기본/수렁)는 배분 위치를 따라간다.
+                var reasonQueues = new Dictionary<PlayerState, Queue<string>>();
+                foreach (KeyValuePair<PlayerState, Card> kv in dealt)
+                {
+                    if (!reasonQueues.ContainsKey(kv.Key)) reasonQueues[kv.Key] = new Queue<string>();
+                    string r;
+                    reasonQueues[kv.Key].Enqueue(dealtReasons.TryGetValue(kv.Value, out r) ? r : "");
+                }
+                dealtReasons.Clear();
+                foreach (KeyValuePair<PlayerState, Card> kv in rebuilt)
+                    dealtReasons[kv.Value] = reasonQueues[kv.Key].Count > 0 ? reasonQueues[kv.Key].Dequeue() : "";
                 dealt = rebuilt;
             }
 
@@ -618,16 +649,18 @@ namespace MarvelChampionsPC.Engine
             {
                 if (GameEnded) break;
                 if (p.Defeated) continue;
-                int have = dealt.Count(kv => kv.Key == p);   // 덱이 모자랐으면 실제 받은 장수로 표기
+                int have = dealt.Count(kv => kv.Key == p);
                 if (have <= 0) continue;
-                EncounterRevealTotal = have;
                 int nth = 0;
                 foreach (KeyValuePair<PlayerState, Card> kv in dealt)
                 {
                     if (kv.Key != p || GameEnded) continue;
                     nth++;
-                    EncounterRevealIndex = nth;
-                    RevealDealtEncounterCard(kv.Value, nth == 1 ? "조우 카드" : "추가 조우 카드(수렁)", p);
+                    // 공개 멘트 사유 — 배분 때 기록한 기본/수렁 구분을 쓴다.
+                    string dealtReason;
+                    if (!dealtReasons.TryGetValue(kv.Value, out dealtReason)) dealtReason = nth == 1 ? "" : "수렁";
+                    SetPendingRevealReason(dealtReason);
+                    RevealDealtEncounterCard(kv.Value, dealtReason == "수렁" ? "추가 조우 카드(수렁)" : "조우 카드", p);
                 }
                 // v3.15.14 — RRG 1.8: 서지로 이 플레이어에게 뒷면으로 들어온 카드는
                 // 다음 플레이어로 넘어가기 전에 이 플레이어 차례 안에서 공개한다
@@ -635,8 +668,6 @@ namespace MarvelChampionsPC.Engine
                 // 연쇄 서지도 같은 플레이어 차례 안에서 처리된다.
                 RevealFacedownEncountersForPlayer(p);
             }
-            EncounterRevealIndex = 0;
-            EncounterRevealTotal = 0;
             // v3.15.14 — 플레이어별 공개가 끝난 뒤 남은 뒷면 카드가 있으면 안전망으로 공개한다.
             // 정상 시에는 위 per-player drain이 이미 모두 비웠으므로 아무 일도 하지 않는다.
             RevealQueuedFacedownEncounters();
@@ -2017,7 +2048,7 @@ namespace MarvelChampionsPC.Engine
             if (SmOfferWebBinding(Villain, out webCancelled) && webCancelled) return;
             if (W81FrozenSolidCancelsActivation(Villain)) { Ui.Refresh(); return; }   // Wave 8 — 완전 동결
             if (W93CitizenVActivationIntercept()) { Ui.Refresh(); return; }   // v3.16.14 — 시티즌 V
-            Say($"2) {vname} 활성화");
+            Say($"2) {vname} 활성화", Villain);
             // v2.7 — 네뷸라의 [[기법]] '특수'는 활성화를 시작할 때 먼저 처리한다.
             GmwBeforeVillainActivation(Villain, Active);
             // v3.0 — 에보니 모: 활성화할 때 내 플레이 영역의 [[주문]] 카드에서 주문 카운터를 하나씩 제거한다(난입).
@@ -2466,7 +2497,7 @@ namespace MarvelChampionsPC.Engine
             if (Villain.Confused)
             {
                 Villain.Status &= ~Status.Confused;
-                Say($"{Villain.Def.Ko}이(가) 혼란 상태라 암약하지 못합니다. ({source}, 혼란 제거)");
+                Say($"{Villain.Name}이(가) 혼란 상태라 암약하지 못합니다. ({source}, 혼란 제거)");
                 Ui.Animate(AnimKind.Banner, null, "혼란 — 암약 취소!");
                 Ui.Sound(SoundKind.Thwart);
                 Ui.Refresh();
@@ -2484,7 +2515,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (Villain.Stunned)
             {
-                Say($"{Villain.Def.Ko}은(는) 기절 상태지만 암약은 기절과 무관하게 진행됩니다.");
+                Say($"{Villain.Name}은(는) 기절 상태지만 암약은 기절과 무관하게 진행됩니다.");
             }
             // 웨이브4 재검사 C — 카드 효과 암약도 활성화다: 스톤의 지배자(21119) 격발.
             MtsBeforeVillainActivation(Villain, Active, 2);
@@ -2504,7 +2535,7 @@ namespace MarvelChampionsPC.Engine
             threat = OfferEmergencyInterrupt(threat, Villain.Def.Ko);
             threat = W63OfferPsychicManipulation(threat, source);   // v3.12 사이킥 조작
             threat = W91StealthThreatRedirect(Villain, threat);   // v3.16.14 — 은신: 위협 1을 슈트로
-            Say($"{source}: {Villain.Def.Ko} 암약 (암약 {VillainScheme + schBonus} + 부스트 {icons} = 위협 {threat})");
+            Say($"{source}: {Villain.Name} 암약 (암약 {VillainScheme + schBonus} + 부스트 {icons} = 위협 {threat})");
             PlaceThreat(MainScheme, threat, source, activationThreat: true, sourceCharacter: Villain);   // Wave 11 중앙 검수 — 교통 체증(60189)
             int w10PlacedThreat = LastPlacedThreatAmount;   // Wave 10 — 다크포스(56196) 판정용
             // 웨이브4 재검사 D — 헬라의 왕관(21147)은 카드 효과 암약 뒤에도 발동한다.
@@ -4980,7 +5011,7 @@ namespace MarvelChampionsPC.Engine
 
             Phase = Phase.Player;
             W71NoConsequentialPlayers.Clear();   // 웨이브7 검수(40017) — 단계가 끝나면 면제도 끝난다
-            Say($"── 플레이어 페이즈 (라운드 {Round}) ──");
+            Say($"── 플레이어 단계 (라운드 {Round}) ──");
             // v3.13 울버린 치유 인자 — 플레이어 단계가 시작된 뒤 피해 2 치료(히어로 면).
             foreach (PlayerState hp in Players)
             {

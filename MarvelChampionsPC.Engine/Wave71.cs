@@ -83,7 +83,7 @@ namespace MarvelChampionsPC.Engine
             InitEntryCounters(card);
             card.Threat = SideSchemeBaseThreat(card) + SideSchemeHinderThreat(card);   // 웨이브7 검수 — 인당 시작 위협 · Wave 11 구간 D — 플레이어 부가 음모 방해 가산(61029 등)
             SideSchemes.Add(card);
-            Say($"{card.Def.Ko} 플레이 (플레이어 부가 음모, 위협 {card.Threat}/{SideSchemeBaseThreat(card)})");
+            Say($"{card.Name} 플레이 (플레이어 부가 음모, 위협 {card.Threat}/{SideSchemeBaseThreat(card)})");
             Ui.Animate(AnimKind.Banner, null, card.Def.Ko + " 등장!");
             Ui.Sound(SoundKind.PlayCard);
             W71EnforcePssLimit();

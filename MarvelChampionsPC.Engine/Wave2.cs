@@ -711,7 +711,7 @@ namespace MarvelChampionsPC.Engine
                     if (MainScheme != null)
                     {
                         MainScheme.Counters++;
-                        Say($"{(MainScheme.Def.Ko)}: 실험 카운터 +1 (총 {MainScheme.Counters})");
+                        Say($"{(MainScheme.Name)}: 실험 카운터 +1 (총 {MainScheme.Counters})");
                         Ui.Animate(AnimKind.Flash, MainScheme.Uid, null);
                         if (MainScheme.Counters >= 3)
                         {
@@ -967,7 +967,7 @@ namespace MarvelChampionsPC.Engine
             // 웨이브2 재검사 — 원문 "discard 1 card from your hand"는 플레이어가 고른다
             //  (무작위 아님). 전에는 무작위로 버렸다.
             Card lost = Hand.Count == 1 ? Hand[0]
-                : PickCharacter("동력 건틀릿 — 버릴 카드", Hand.ToList());
+                : PickCharacter("동력 건틀릿 — 버릴 카드", Hand.ToList(), true);
             if (lost == null) lost = Hand[0];
             DiscardFromHand(lost, "동력 건틀릿");
             Say($"동력 건틀릿: 장착된 빌런이 피해를 주었으니 손에서 '{lost.Name}'을(를) 버립니다.");

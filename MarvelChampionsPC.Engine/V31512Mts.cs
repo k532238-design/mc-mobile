@@ -56,7 +56,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
             Villain.FacedownBoosts.Add(c);
-            Say($"{reason}: {Villain.Def.Ko}에게 뒷면 부스트 카드 1장 (앞 뒷면 부스트 {Villain.FacedownBoosts.Count}장)");
+            Say($"{reason}: {Villain.Name}에게 뒷면 부스트 카드 1장 (앞 뒷면 부스트 {Villain.FacedownBoosts.Count}장)");
             return true;
         }
 

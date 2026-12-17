@@ -389,7 +389,18 @@ namespace MarvelChampionsPC.Engine
 
         public Card(CardDef def) { Def = def; }
 
-        public string Name => Def.Ko;
+        /// <summary>
+        /// 카드 이름 — 로그 문구에 쓰이는 순간 실제 인스턴스를 로그 추적기에 남긴다
+        /// (2026-12-17, LogNameTracker). UI 가 이름으로 카드를 다시 찾지 않게 하기 위함.
+        /// </summary>
+        public string Name
+        {
+            get
+            {
+                LogNameTracker.Note(this);
+                return Def.Ko;
+            }
+        }
         public bool Ready => !Exhausted;
         // 웨이브6 검수 A — 텔레파시 구속(32059)이 장착된 동안 기절 상태다(상태 카드와 별개 상시 효과).
         public bool Stunned => (Status & Status.Stunned) != 0 ||

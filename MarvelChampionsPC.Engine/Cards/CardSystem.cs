@@ -408,11 +408,15 @@ namespace MarvelChampionsPC.Engine.Cards
             // v3.8.4 — 조우 카드(조우 팩트 · 적 · 부가 음모 · 배반 · 의무 · 장착)의 능력은
             // 그 해결 동안 '조우 측 효과'로 표시된다. 위기(Crisis)가 있어도 메인 음모 위협을
             // 제거할 수 있는 쪽이기 때문이다(원작 RRG: 조우 카드 능력은 영향을 받지 않는다).
-            if (card != null && card.Def != null && card.Def.Faction == Faction.Encounter)
+            // 로그 추적: 핸들러 안의 하드코딩 이름 로그는 이 카드의 것으로 확정한다.
+            using (LogNameTracker.Scope(card))
             {
-                using (game.AsEncounterEffect()) return DispatchCore(game, card, ctx, trigger, pack, exceptPack);
+                if (card != null && card.Def != null && card.Def.Faction == Faction.Encounter)
+                {
+                    using (game.AsEncounterEffect()) return DispatchCore(game, card, ctx, trigger, pack, exceptPack);
+                }
+                return DispatchCore(game, card, ctx, trigger, pack, exceptPack);
             }
-            return DispatchCore(game, card, ctx, trigger, pack, exceptPack);
         }
 
         private static bool DispatchCore(Game game, Card card, CardEventContext ctx, CardTrigger trigger, string pack, string exceptPack)
@@ -523,7 +527,7 @@ namespace MarvelChampionsPC.Engine.Cards
             if (rule == null) LimitRegistry.TryGet(card.Def.Code, trigger, out rule);
             if (rule == null) return true;
             if (game.LimitUsage.TryConsume(rule, card, game.Active)) return true;
-            game.Say(card.Def.Ko + "은(는) " + LimitUsage.PeriodKo(rule.Period) + "당 " + rule.Max +
+            game.Say(card.Name + "은(는) " + LimitUsage.PeriodKo(rule.Period) + "당 " + rule.Max +
                 LimitUsage.CountWord(trigger) + "만 사용할 수 있습니다. (이번 " +
                 LimitUsage.PeriodKo(rule.Period) + "에 이미 사용)");
             return false;

@@ -119,7 +119,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             // "Deal N encounter cards to each player" — 즉시 공개가 아니라 뒷면으로 받는다(RRG Deal).
             int n = villain.Def.Code == "02015" ? 2 : 3;
-            g.Say($"{villain.Def.Ko} 공개: 뒷면 조우 카드 {n}장을 받습니다.");
+            g.Say($"{villain.Name} 공개: 뒷면 조우 카드 {n}장을 받습니다.");
             for (int i = 0; i < n && !g.GameEnded; i++)
                 g.Wave3GiveFacedownEncounter(g.Active, villain.Def.Ko);
         }
@@ -145,14 +145,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             if (villain.Def.Code == "02003b")
             {
-                g.Say($"{villain.Def.Ko} 공개: 피해 4점을 받습니다.");
+                g.Say($"{villain.Name} 공개: 피해 4점을 받습니다.");
                 g.Ui.Animate(AnimKind.Banner, null, villain.Def.Ko + "!");
                 g.Ui.Refresh();
                 g.HitIdentity(4, villain.Def.Ko);
                 return;
             }
             int dmg = 3;
-            g.Say($"{villain.Def.Ko} 공개: 간접 피해 {dmg}점을 나누어 받습니다.");
+            g.Say($"{villain.Name} 공개: 간접 피해 {dmg}점을 나누어 받습니다.");
             g.Ui.Animate(AnimKind.Banner, null, villain.Def.Ko + "!");
             g.Ui.Refresh();
             g.AssignDamage(dmg, villain.Def.Ko);

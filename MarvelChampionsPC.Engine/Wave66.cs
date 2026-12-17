@@ -524,6 +524,7 @@ namespace MarvelChampionsPC.Engine
             }
             int icons = DrawBoostCards(1, vname + " 암약", BoostKind.Scheme, VillainScheme);
             int threat = VillainScheme + icons;
+            threat = OfferEmergencyInterrupt(threat, vname);   // 비상사태 — 도주 면 암약도 빌런 암약이다
             Say($"{vname} 암약 (암약 {VillainScheme} + 부스트 {icons} = 위협 {threat}) — [[도주]] 면이라 공격하지 않고 암약합니다.");
             PlaceThreat(MainScheme, threat, vname + " 암약", activationThreat: true);
             ResolveBoostEffects(false);
@@ -537,7 +538,7 @@ namespace MarvelChampionsPC.Engine
             if (!IsSpiralScenario || Villain == null || GameEnded || IsTextBlanked(Villain)) return;
             if (W66SpiralEscaped) return;
             Villain.Counters += 1;
-            Say($"{Villain.Def.Ko}: 순간이동 카운터 1개 → {Villain.Counters}/{W66TeleportThreshold}");
+            Say($"{Villain.Name}: 순간이동 카운터 1개 → {Villain.Counters}/{W66TeleportThreshold}");
             if (Villain.Counters >= W66TeleportThreshold && W66TeleportThreshold > 0)
             {
                 Say("순간이동 카운터가 가득 찼습니다 — 모두 제거하고 스파이럴이 [[도주]] 면으로 뒤집힙니다.");

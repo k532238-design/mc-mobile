@@ -727,7 +727,7 @@ namespace MarvelChampionsPC.Engine
                 if (villain.Def.ToughOnEntry) villain.Status |= Status.Tough;
                 Villain = villain;
                 VillainStage = 0;
-                Say($"{villain.Def.Ko} HP {villain.MaxHp}로 시작합니다.");
+                Say($"{villain.Name} HP {villain.MaxHp}로 시작합니다.");
             }
 
             // 빌런 세트 조우 카드를 조우 덱에 섞어 넣는다
@@ -1253,7 +1253,7 @@ namespace MarvelChampionsPC.Engine
                             env.Def.Code, "찾는다"))
                         continue;
                     Card pick = pool.Count == 1 ? pool[0]
-                        : PickCharacter(env.Name + " — 손에 더할 카드", pool) ?? pool[0];
+                        : PickCharacter(env.Name + " — 손에 더할 카드", pool, true) ?? pool[0];
                     Deck.Remove(pick);
                     Discard.Remove(pick);
                     ResetCard(pick);
@@ -1729,7 +1729,7 @@ namespace MarvelChampionsPC.Engine
                 string next = Villain.Def.Code == "60159a" ? "60159b" : "60160b";
                 Villain.Def = CardDatabase.Get(next);
                 Villain.MaxHp = Villain.Def.Hp * PlayerCount;
-                Say($"킹핀: {Villain.Def.Ko} 면으로 뒤집힙니다. (HP {Villain.MaxHp})");
+                Say($"킹핀: {Villain.Name} 면으로 뒤집힙니다. (HP {Villain.MaxHp})");
             }
             AdvanceMainScheme();
             support.Def = CardDatabase.Get("60163b");
@@ -1796,7 +1796,7 @@ namespace MarvelChampionsPC.Engine
                 else
                 {
                     Card support = supports.Count == 1 ? supports[0]
-                        : PickCharacter("인쇄를 멈춰라! — 체력 카운터를 제거할 서포트", supports) ?? supports[0];
+                        : PickCharacter("인쇄를 멈춰라! — 체력 카운터를 제거할 서포트", supports, true) ?? supports[0];
                     W113RemoveStamina(support, 1, "인쇄를 멈춰라!");
                 }
             }

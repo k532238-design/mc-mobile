@@ -124,7 +124,7 @@ namespace MarvelChampionsPC.Engine
                         return true;
                     }
                     Card ally = allies.Count == 1 ? allies[0]
-                        : PickCharacter("끈질긴 추격 — 장착할 동료", allies);
+                        : PickCharacter("끈질긴 추격 — 장착할 동료", allies, true);
                     if (ally == null) ally = allies[0];
                     attachment.Zone = Zone.Play;
                     attachment.Host = ally;
@@ -164,7 +164,7 @@ namespace MarvelChampionsPC.Engine
                     int best = mine.Max(c => c.Def.Cost);
                     var top = mine.Where(c => c.Def.Cost == best).ToList();
                     Card ally = top.Count == 1 ? top[0]
-                        : PickCharacter("조종 — 비용이 가장 높은 동료", top);
+                        : PickCharacter("조종 — 비용이 가장 높은 동료", top, true);
                     if (ally == null) ally = top[0];
                     V35TurnAllyIntoMinion(ally, attachment, "Influenced", Active, "조종");
                     return true;
@@ -398,7 +398,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     Card pick = cands.Count == 1 ? cands[0]
-                        : PickCharacter("대중을 선동하다 — 공개할 [[조종]] 하수인", cands);
+                        : PickCharacter("대중을 선동하다 — 공개할 [[조종]] 하수인", cands, true);
                     if (pick == null) pick = cands[0];
                     EncounterDiscard.Remove(pick);
                     W112RevealFound(pick, "대중을 선동하다");

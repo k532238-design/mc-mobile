@@ -214,7 +214,7 @@ namespace MarvelChampionsPC.Engine
             if (Villain.Confused)
             {
                 Villain.Status &= ~Status.Confused;
-                Say($"{Villain.Def.Ko}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거) ({source})");
+                Say($"{Villain.Name}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거) ({source})");
                 Ui.Refresh();
                 return;
             }
@@ -225,7 +225,8 @@ namespace MarvelChampionsPC.Engine
             int icons = DrawBoostCards(Math.Max(0, 1 - skip), source, BoostKind.Scheme, VillainScheme + schBonus);
             ResolveBoostEffectsPreDamage();
             int threat = VillainScheme + schBonus + icons;
-            Say($"{Villain.Def.Ko} 암약 (암약 {VillainScheme + schBonus} + 부스트 {icons} = 위협 {threat}) ({source})");
+            threat = OfferEmergencyInterrupt(threat, Villain.Def.Ko);   // 비상사태 — 카드 효과 암약도 빌런 암약이다
+            Say($"{Villain.Name} 암약 (암약 {VillainScheme + schBonus} + 부스트 {icons} = 위협 {threat}) ({source})");
             PlaceThreat(MainScheme, threat, source, activationThreat: true);
             ResolveBoostEffects(false);
             if (!GameEnded) W6SabretoothAfterActivation(Villain);
@@ -252,7 +253,7 @@ namespace MarvelChampionsPC.Engine
             if (boost == null) return;
             var pool = Minions.Where(m => !sentinelOnly || HasTrait(m, "Sentinel")).ToList();
             if (pool.Count == 0) { Say($"{boost.Name}(부스트): 붙일 하수인이 없습니다."); return; }
-            Card target = pool.Count == 1 ? pool[0] : PickCharacter(boost.Name + " (부스트) — 붙일 하수인", pool);
+            Card target = pool.Count == 1 ? pool[0] : PickCharacter(boost.Name + " (부스트) — 붙일 하수인", pool, true);
             if (target == null) target = pool[0];
             boost.Zone = Zone.Play;
             boost.FaceDown = false;
@@ -572,7 +573,7 @@ namespace MarvelChampionsPC.Engine
                 var pool = Active.Play.Where(c => c.Def != null && !c.Def.Permanent &&
                     (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
                 if (pool.Count == 0) { Say("잠입: 버릴 동료나 서포트가 없습니다."); return; }
-                Card pick = pool.Count == 1 ? pool[0] : PickCharacter("잠입 — 버릴 동료나 서포트", pool);
+                Card pick = pool.Count == 1 ? pool[0] : PickCharacter("잠입 — 버릴 동료나 서포트", pool, true);
                 if (pick == null) pick = pool[0];
                 Say($"잠입: '{pick.Name}'을(를) 버립니다.");
                 DiscardFromPlay(pick, "잠입");

@@ -112,7 +112,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay) { rt.Game.W73FlyingFormation(); }
     }
 
-    /// <summary>41014 충격타(재판 05031) — 적 하나를 혼란. [physical] 로 지불했으면 피해 3.</summary>
+    /// <summary>41014 충격타(재판 05031) — 적 하나를 혼란. [physical] 로 지불했으면 피해 3.
+    /// 원본 05031은 card_effects.json 정형 효과가 맡으므로 핸들러를 중복 등록하지 않는다.</summary>
     [CardHandler("41014", Trigger = CardTrigger.Event)]
     public sealed class UpsideTheHeadHandler : IEventCardHandler
     {

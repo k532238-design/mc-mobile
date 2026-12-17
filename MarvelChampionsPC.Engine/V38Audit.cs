@@ -635,7 +635,7 @@ namespace MarvelChampionsPC.Engine
                     using (As(o))
                     {
                         if (!V38PayAndDiscard(card, "내 뒤로!")) return false;
-                        Say($"내 뒤로!: '{treachery.Def.Ko}'의 공개될 때 효과를 취소합니다. 대신 {Villain.Def.Ko}이(가) {o.Label}을(를) 공격합니다.");
+                        Say($"내 뒤로!: '{treachery.Name}'의 공개될 때 효과를 취소합니다. 대신 {Villain.Name}이(가) {o.Label}을(를) 공격합니다.");
                         Ui.Animate(AnimKind.Banner, null, "내 뒤로!");
                         ToEncounterDiscard(treachery);
                         Ui.Refresh();

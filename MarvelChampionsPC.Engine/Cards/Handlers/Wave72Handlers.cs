@@ -95,7 +95,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     ? (g.W72SuperpowerCount < 2 ? 2 : 1)
                     : (g.W72SuperpowerCount < 2 ? 3 : 2);
                 int threat = per * rt.PlayerCount;
-                g.Say($"{villain.Def.Ko} 공개: 초능력 장착 {g.W72SuperpowerCount}장 — 메인 음모에 위협 {threat}을 놓습니다.");
+                g.Say($"{villain.Name} 공개: 초능력 장착 {g.W72SuperpowerCount}장 — 메인 음모에 위협 {threat}을 놓습니다.");
                 g.PlaceThreat(g.MainScheme, threat, villain.Def.Ko, false);
                 return;
             }
@@ -103,25 +103,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             foreach (PlayerState pl in g.Players.ToList())
             {
                 if (pl.Defeated || g.GameEnded) continue;
-                Card found = null;
-                int guard = 0;
-                while (found == null && guard++ < 200)
-                {
-                    if (g.EncounterDeck.Count == 0)
-                    {
-                        g.ResetEncounterDeckIfEmpty();
-                        if (g.EncounterDeck.Count == 0) break;
-                    }
-                    Card d = g.EncounterDeck[0];
-                    g.EncounterDeck.RemoveAt(0);
-                    g.EncounterDiscard.Add(d);
-                    d.Zone = Zone.EncounterDiscard;
-                    g.Say($"스트라이프 (II): {pl.Label} — 조우 덱 위 '{d.Name}'을(를) 버립니다.");
-                    if (d.Def.Kind == CardType.Attachment && g.HasTrait(d, "Psionic")) found = d;
-                }
+                // 전수 검사 — 가드 200까지 재셔플해 다시 뒤지던 것을 공용
+                // DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
+                Card found = g.DiscardEncounterUntil(
+                    d => d.Def.Kind == CardType.Attachment && g.HasTrait(d, "Psionic"),
+                    "스트라이프 (II)");
                 if (found != null)
                 {
-                    g.EncounterDiscard.Remove(found);
                     using (g.As(pl))
                     {
                         g.Say($"스트라이프 (II): {pl.Label}이(가) '{found.Name}'을(를) 공개합니다.");
@@ -752,7 +740,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                             g.DiscardFromHand(card);
                         }
                         int size = rt.Active.MaxHandSize;
-                        while (rt.Hand.Count < size) g.DrawToHand(1);
+                        // 전수 검사 — 덱+버린 더미가 다 떨어지면 DrawToHand가
+                        // 아무것도 안 해 무한 루프가 되므로 뽑을 카드가 있을 때만 돈다.
+                        while (rt.Hand.Count < size && rt.Deck.Count + rt.Discard.Count > 0)
+                            g.DrawToHand(1);
                         int threat = rt.Hand.Count(card => card.Def != null && keep.HasValue && card.Def.Kind == keep.Value);
                         if (threat > 0) g.PlaceThreat(g.MainScheme, threat, n, false);
                         break;

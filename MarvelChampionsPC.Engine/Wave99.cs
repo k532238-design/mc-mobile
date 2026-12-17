@@ -491,7 +491,7 @@ namespace MarvelChampionsPC.Engine
             var envs = W99SynergyCodes.Select(W99SynergyEnv).Where(e => e != null).ToList();
             if (envs.Count == 0) return;
             Card pick = envs.Count == 1 ? envs[0]
-                : PickCharacter(source + " — 시너지 카운터를 놓을 환경", envs) ?? envs[0];
+                : PickCharacter(source + " — 시너지 카운터를 놓을 환경", envs, true) ?? envs[0];
             W99PlaceSynergy(pick.Def.Code, 1, source);
         }
 
@@ -634,7 +634,7 @@ namespace MarvelChampionsPC.Engine
                 if (SideSchemes.Count > 0)
                 {
                     Card scheme = SideSchemes.Count == 1 ? SideSchemes[0]
-                        : PickCharacter("악동 로키 — 위협을 놓을 부가 음모", SideSchemes.ToList()) ?? SideSchemes[0];
+                        : PickCharacter("악동 로키 — 위협을 놓을 부가 음모", SideSchemes.ToList(), true) ?? SideSchemes[0];
                     PlaceThreat(scheme, 1, "악동 로키");
                 }
             }
@@ -648,7 +648,7 @@ namespace MarvelChampionsPC.Engine
                     if (allies.Count > 0 && !GameEnded)
                     {
                         Card ally = allies.Count == 1 ? allies[0]
-                            : PickCharacter("사기꾼 로키 — 피해 1점을 입힐 동료", allies) ?? allies[0];
+                            : PickCharacter("사기꾼 로키 — 피해 1점을 입힐 동료", allies, true) ?? allies[0];
                         DealDamage(ally, 1, false, "사기꾼 로키");
                     }
                 }

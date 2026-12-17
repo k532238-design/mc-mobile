@@ -120,7 +120,7 @@ namespace MarvelChampionsPC.Engine
             v.MaxHp = v.Def.Hp * PlayerCount;
             Villain = v;
             VillainStage = 0;
-            Say($"셋업: '패주' 환경을 놓고 몰록 동료 4명과 '숨어!'를 따로 빼 둡니다. 첫 빌런: {v.Def.Ko} (HP {v.MaxHp})");
+            Say($"셋업: '패주' 환경을 놓고 몰록 동료 4명과 '숨어!'를 따로 빼 둡니다. 첫 빌런: {v.Name} (HP {v.MaxHp})");
             Say("'패주' 아래 빌런이 3명이 되면 플레이어들이 승리합니다. 빌런 덱: " +
                 string.Join(" → ", W72VillainDeck.Select(c => CardDatabase.Get(c).Ko)));
             Ui.Animate(AnimKind.BigBanner, null, "모록 공성전!");
@@ -251,7 +251,7 @@ namespace MarvelChampionsPC.Engine
                 dead.Host = env;
                 env.Attachments.Add(dead);
             }
-            Say($"'{dead.Def.Ko}'이(가) 격파되어 '패주' 아래로 갑니다. (격파 {W72VillainsUnderRouted}명)");
+            Say($"'{dead.Name}'이(가) 격파되어 '패주' 아래로 갑니다. (격파 {W72VillainsUnderRouted}명)");
             Ui.Animate(AnimKind.Destroy, null, dead.Def.Code);
             if (W72VillainsUnderRouted >= 3)
             {
@@ -279,7 +279,7 @@ namespace MarvelChampionsPC.Engine
             nv.MaxHp = nv.Def.Hp * PlayerCount;
             Villain = nv;
             VillainStage = 0;
-            Say($"다음 빌런: {nv.Def.Ko} (HP {nv.MaxHp}) — 각 플레이어에게 활성화합니다.");
+            Say($"다음 빌런: {nv.Name} (HP {nv.MaxHp}) — 각 플레이어에게 활성화합니다.");
             Ui.ShowPhaseChange(nv, null, "다음 빌런!");
             if (GameEnded) return true;
             // 그 빌런은 플레이어 순서대로 각 플레이어에게 활성화한다.
@@ -293,7 +293,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     using (As(p))
                     {
-                        Say($"{nv.Def.Ko}이(가) {p.Label}에게 활성화합니다.");
+                        Say($"{nv.Name}이(가) {p.Label}에게 활성화합니다.");
                         VillainActivation();
                     }
                 }
@@ -351,7 +351,7 @@ namespace MarvelChampionsPC.Engine
             captor.Zone = Zone.Play;
             captor.Host = v;
             v.Attachments.Add(captor);
-            Say($"셋업: {v.Def.Ko} 1명만 등장합니다. '호프를 붙잡은 자'를 붙입니다 — 빌런을 두 번 격파해야 승리합니다.");
+            Say($"셋업: {v.Name} 1명만 등장합니다. '호프를 붙잡은 자'를 붙입니다 — 빌런을 두 번 격파해야 승리합니다.");
             // 1B '도망쳐야 해' 공개될 때 — 각 플레이어가 조우 덱에서 [[약탈자]] 하수인 1명을 찾아 교전.
             foreach (PlayerState p in Players.ToList())
             {
@@ -386,7 +386,7 @@ namespace MarvelChampionsPC.Engine
             conf.Zone = Zone.Removed;
             Villain.Damage = 0;
             Villain.MaxHp = Villain.Def.Hp * PlayerCount + 6 * PlayerCount;
-            Say($"호프를 붙잡은 자: {Villain.Def.Ko}의 체력을 되돌리고 카드를 뒤집습니다 — '절박' 면. HP {Villain.MaxHp}");
+            Say($"호프를 붙잡은 자: {Villain.Name}의 체력을 되돌리고 카드를 뒤집습니다 — '절박' 면. HP {Villain.MaxHp}");
             Ui.Animate(AnimKind.BigBanner, null, "호프를 붙잡은 자!");
             if (GameEnded) return true;
             // '공개될 때': 메인 음모를 단계 2A로 진행한다(취소 불가).

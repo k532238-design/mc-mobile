@@ -449,7 +449,7 @@ namespace MarvelChampionsPC.Engine
                 ov.MaxHp = ov.Def.Hp * PlayerCount;
                 if (ov.Def.ToughOnEntry) ov.Status |= Status.Tough;
                 W83MissionMinions.Add(ov);
-                Say($"캠페인: 감독관 '{ov.Def.Ko}'을(를) 임무 지역에 놓습니다. (HP {ov.MaxHp})");
+                Say($"캠페인: 감독관 '{ov.Name}'을(를) 임무 지역에 놓습니다. (HP {ov.MaxHp})");
             }
             // 6) 임무 팀 — 선 플레이어가 조종한다. 버릴 수 없다.
             PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
@@ -524,7 +524,7 @@ namespace MarvelChampionsPC.Engine
                         continue;
                     }
                     Card ally = allies.Count == 1 ? allies[0] : PickCharacter(
-                        $"{p.Label} — 덱에서 찾아 손에 넣을 동료", allies);
+                        $"{p.Label} — 덱에서 찾아 손에 넣을 동료", allies, true);
                     if (ally == null) ally = allies[0];
                     Deck.Remove(ally);
                     Hand.Add(ally);
@@ -919,7 +919,7 @@ namespace MarvelChampionsPC.Engine
             if (m.Def.Set == "overseer" && !_w83StruckOverseersThisGame.Contains(m.Def.Code))
             {
                 _w83StruckOverseersThisGame.Add(m.Def.Code);
-                Say($"감독관 '{m.Def.Ko}' 격파 — 시나리오 승리 시 캠페인 로그에서 이름을 지웁니다.");
+                Say($"감독관 '{m.Name}' 격파 — 시나리오 승리 시 캠페인 로그에서 이름을 지웁니다.");
             }
         }
 
@@ -952,7 +952,7 @@ namespace MarvelChampionsPC.Engine
                         // 감독관은 승리 5 — 격파되면 승리 영역으로 간다.
                         m.Zone = Zone.Victory;
                         if (!VictoryDisplay.Contains(m)) VictoryDisplay.Add(m);
-                        Say($"감독관 '{m.Def.Ko}'을(를) 승리 영역에 넣습니다. (승리 5)");
+                        Say($"감독관 '{m.Name}'을(를) 승리 영역에 넣습니다. (승리 5)");
                     }
                     else ToEncounterDiscard(m);
                 }
@@ -1058,7 +1058,7 @@ namespace MarvelChampionsPC.Engine
                     !W83MissionMinionImmune(m)).ToList();
                 if (targets.Count == 0) break;
                 Card t = targets.Count == 1 ? targets[0]
-                    : PickCharacter($"임무 수행 — 피해 풀 {pool}점을 줄 적", targets);
+                    : PickCharacter($"임무 수행 — 피해 풀 {pool}점을 줄 적", targets, true);
                 if (t == null) t = targets[0];
                 int amount = pool;
                 if (targets.Count > 1 || W83MissionMinions.Count(m => m != null && m.Damage < m.MaxHp) > 1)
@@ -1334,7 +1334,7 @@ namespace MarvelChampionsPC.Engine
             {
                 var pool = Deck.Concat(Discard).Where(c => c.Def != null && filter(c)).ToList();
                 if (pool.Count == 0) { Say($"{p.Label}: 찾을 수 있는 카드가 없습니다."); return; }
-                Card pick = pool.Count == 1 ? pool[0] : PickCharacter(title, pool);
+                Card pick = pool.Count == 1 ? pool[0] : PickCharacter(title, pool, true);
                 if (pick == null) pick = pool[0];
                 Deck.Remove(pick);
                 Discard.Remove(pick);
@@ -1477,7 +1477,7 @@ namespace MarvelChampionsPC.Engine
                                  c.Def.Code == "45174" || c.Def.Code == "45175")).ToList();
                             if (pool.Count == 0) continue;
                             Card pick = pool.Count == 1 ? pool[0]
-                                : PickCharacter($"{p.Label} — 손에 넣을 캠페인 동료", pool);
+                                : PickCharacter($"{p.Label} — 손에 넣을 캠페인 동료", pool, true);
                             if (pick == null) pick = pool[0];
                             SetAside.Remove(pick);
                             pick.Zone = Zone.Hand;

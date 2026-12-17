@@ -119,7 +119,7 @@ namespace MarvelChampionsPC.Engine
             if (seen.Count == 0) { Say("점술: 덱에 카드가 없습니다."); return; }
             Say($"점술: 덱 맨 위 {seen.Count}장 — {string.Join(", ", seen.Select(c => c.Name))}");
             // 1장은 손으로
-            Card toHand = seen.Count == 1 ? seen[0] : PickCharacter("점술 — 손에 넣을 카드", seen);
+            Card toHand = seen.Count == 1 ? seen[0] : PickCharacter("점술 — 손에 넣을 카드", seen, true);
             if (toHand == null) toHand = seen[0];
             seen.Remove(toHand);
             ResetCard(toHand);
@@ -129,7 +129,7 @@ namespace MarvelChampionsPC.Engine
             // 1장은 버린다
             if (seen.Count > 0)
             {
-                Card toDiscard = seen.Count == 1 ? seen[0] : PickCharacter("점술 — 버릴 카드", seen);
+                Card toDiscard = seen.Count == 1 ? seen[0] : PickCharacter("점술 — 버릴 카드", seen, true);
                 if (toDiscard == null) toDiscard = seen[0];
                 seen.Remove(toDiscard);
                 ResetCard(toDiscard);
@@ -158,7 +158,7 @@ namespace MarvelChampionsPC.Engine
             var cands = Discard.Where(c => c.Def != null && c.Def.Set == "magik" &&
                 c.Def.Faction == Faction.Hero && c.Def.Code != "45037").ToList();
             if (cands.Count == 0) { Say("스테핑 디스크: 버린 더미에 다른 매직 카드가 없습니다."); Ui.Refresh(); return; }
-            Card pick = cands.Count == 1 ? cands[0] : PickCharacter("스테핑 디스크 — 덱 맨 위에 놓을 매직 카드", cands);
+            Card pick = cands.Count == 1 ? cands[0] : PickCharacter("스테핑 디스크 — 덱 맨 위에 놓을 매직 카드", cands, true);
             if (pick == null) pick = cands[0];
             Discard.Remove(pick);
             ResetCard(pick);
@@ -474,7 +474,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (PlayerState p in Players)
                     if (p != null && !p.Defeated && p.Identity != null) cands.Add(p.Identity);
                 if (cands.Count == 0) { Say("기본 주문: 치료할 아이덴티티가 없습니다."); return; }
-                Card target = cands.Count == 1 ? cands[0] : PickCharacter("기본 주문 — 치료할 아이덴티티", cands);
+                Card target = cands.Count == 1 ? cands[0] : PickCharacter("기본 주문 — 치료할 아이덴티티", cands, true);
                 if (target == null) target = cands[0];
                 Heal(target, 3);
                 Say($"기본 주문: '{target.Name}'의 피해 3점을 치료합니다.");
@@ -675,7 +675,7 @@ namespace MarvelChampionsPC.Engine
             if (Hand.Count == 0) { Say("시간 속임수: 손에 카드가 없습니다."); return; }
             int best = Hand.Max(W82PrintedIconCount);
             var cands = Hand.Where(c => W82PrintedIconCount(c) == best).ToList();
-            Card pick = cands.Count == 1 ? cands[0] : PickCharacter("시간 속임수 — 버릴 카드", cands);
+            Card pick = cands.Count == 1 ? cands[0] : PickCharacter("시간 속임수 — 버릴 카드", cands, true);
             if (pick == null) pick = cands[0];
             int icons = W82PrintedIconCount(pick);
             DiscardFromHand(pick, "시간 속임수");

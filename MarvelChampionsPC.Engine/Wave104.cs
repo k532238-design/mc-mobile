@@ -201,7 +201,7 @@ namespace MarvelChampionsPC.Engine
             }
             // 근사: 적 팀의 선택을 플레이어가 대신 고른다.
             Card pick = top.Count == 1 ? top[0]
-                : PickCharacter(source + $" — 맨 위 {top.Count}장에서 나눠줄 카드", top) ?? top[0];
+                : PickCharacter(source + $" — 맨 위 {top.Count}장에서 나눠줄 카드", top, true) ?? top[0];
             EncounterDeck.Remove(pick);
             Shuffle(EncounterDeck);
             W104GiveFacedown(pick, target, source);

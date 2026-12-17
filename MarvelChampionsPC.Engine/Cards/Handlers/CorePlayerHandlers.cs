@@ -39,7 +39,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 && !g.Minions.Contains(target))
             {
                 int excess = 5 - real;
-                g.Say($"압살: 초과 피해 {excess}점이 {g.Villain.Def.Ko}에게");
+                g.Say($"압살: 초과 피해 {excess}점이 {g.Villain.Name}에게");
                 g.Ui.Pause(200);
                 // 코어 검수 A — 압살 초과 피해는 공격이 아니므로 보복·공격 반응 없이 DealDamage 직행.
                 g.DealDamage(g.Villain, excess, false, "거침없는 돌진 (압살)");
@@ -98,7 +98,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            rt.Game.ResolveMakeTheCall();
+            rt.Game.ResolveMakeTheCall(card.Def.Code);
         }
     }
 

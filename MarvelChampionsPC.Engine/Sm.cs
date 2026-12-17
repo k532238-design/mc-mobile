@@ -1023,7 +1023,7 @@ namespace MarvelChampionsPC.Engine
             }
             ActiveCrewIndex = CrewVillains.IndexOf(next);
             Villain = next;
-            Say($"{reason}: 활성 카운터 → {next.Def.Ko} (활성화 순서 {SmActivationOrder(next)})");
+            Say($"{reason}: 활성 카운터 → {next.Name} (활성화 순서 {SmActivationOrder(next)})");
             Ui.Refresh();
         }
 
@@ -1044,7 +1044,7 @@ namespace MarvelChampionsPC.Engine
                 CrewVillains.Add(v);
                 ActiveCrewIndex = CrewVillains.Count - 1;
                 Villain = v;
-                Say($"{reason}: 매복! — 따로 놓인 빌런 {v.Def.Ko}이(가) 등장하고 활성 카운터를 받습니다.");
+                Say($"{reason}: 매복! — 따로 놓인 빌런 {v.Name}이(가) 등장하고 활성 카운터를 받습니다.");
                 Ui.Animate(AnimKind.BigBanner, null, v.Def.Ko + " 매복!");
                 Ui.Sound(SoundKind.Bad);
                 Ui.Refresh();
@@ -1066,7 +1066,7 @@ namespace MarvelChampionsPC.Engine
         {
             int idx = CrewVillains.IndexOf(villain);
             if (idx < 0) return;
-            Say($"{villain.Def.Ko} 격파!");
+            Say($"{villain.Name} 격파!");
             Ui.Animate(AnimKind.BigBanner, null, villain.Def.Ko + " 격파!");
             Ui.Sound(SoundKind.Win);
             foreach (Card a in villain.Attachments.ToList())
@@ -1100,7 +1100,7 @@ namespace MarvelChampionsPC.Engine
             villain.Damage = 0;
             villain.Zone = Zone.SetAside;
             SetAside.Add(villain);
-            Say($"{villain.Def.Ko}을(를) 따로 놓습니다.");
+            Say($"{villain.Name}을(를) 따로 놓습니다.");
             if (!others)
             {
                 // 탈출하지 않는 한 승리할 수 없다 — 빌런이 없어도 게임은 계속된다(끝의 빛을 해결해야 승리).
@@ -1115,7 +1115,7 @@ namespace MarvelChampionsPC.Engine
                 // 비활성 빌런 격파는 활성 카운터를 옮기지 않는다(룰북: 활성 빌런 격파 때만 이동).
                 ActiveCrewIndex = CrewVillains.IndexOf(previousActive);
                 Villain = previousActive;
-                Say($"남은 빌런 {CrewVillains.Count}명 · 활성 빌런: {Villain.Def.Ko}");
+                Say($"남은 빌런 {CrewVillains.Count}명 · 활성 빌런: {Villain.Name}");
                 Ui.Refresh();
                 return;
             }
@@ -1131,7 +1131,7 @@ namespace MarvelChampionsPC.Engine
                     if (next == null || SmActivationOrder(v) < SmActivationOrder(next)) next = v;
             ActiveCrewIndex = next != null ? CrewVillains.IndexOf(next) : 0;
             Villain = next ?? CrewVillains[0];
-            Say($"남은 빌런 {CrewVillains.Count}명 · 활성 빌런: {Villain.Def.Ko}");
+            Say($"남은 빌런 {CrewVillains.Count}명 · 활성 빌런: {Villain.Name}");
             Ui.Refresh();
         }
 
@@ -1365,7 +1365,7 @@ namespace MarvelChampionsPC.Engine
                 int esc = (MainStages.Count > stage ? MainStages[stage].Esc : 1) * PlayerCount;
                 int accel = s.Counters + (i == SmGliderIndex ? iconAccel : 0);
                 int amount = esc + accel;
-                Say($"뉴욕의 하늘: {s.Name} — 에스컬레이션 {esc}" + (accel > 0 ? $" + 가속 {accel}" : "") + $" = 위협 {amount}");
+                Say($"뉴욕의 하늘: {s.Name} — 위험 증가 {esc}" + (accel > 0 ? $" + 가속 {accel}" : "") + $" = 위협 {amount}");
                 SmAddThreat(i, amount, "빌런 페이즈");
                 if (GameEnded) return;
             }
@@ -1700,7 +1700,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
             Villain.FacedownBoosts.Add(c);
-            Say($"{reason}: {Villain.Def.Ko}에게 뒷면 부스트 카드 1장");
+            Say($"{reason}: {Villain.Name}에게 뒷면 부스트 카드 1장");
         }
 
         /// <summary>방해 없는 플레이어 카드 효과로 메인 음모에 위협을 놓을 때(베놈 고블린은 글라이더 음모로).</summary>
@@ -1785,7 +1785,7 @@ namespace MarvelChampionsPC.Engine
             int cost = highest ? pool.Max(c => c.Def.Cost) : pool.Min(c => c.Def.Cost);
             var tied = pool.Where(c => c.Def.Cost == cost).ToList();
             Card pick = tied.Count == 1 ? tied[0]
-                : PickCharacter(source + (highest ? " — 비용이 가장 높은 카드" : " — 비용이 가장 낮은 카드"), tied);
+                : PickCharacter(source + (highest ? " — 비용이 가장 높은 카드" : " — 비용이 가장 낮은 카드"), tied, true);
             if (pick == null) pick = tied[0];
             Say($"{source}: '{pick.Name}'(비용 {pick.Def.Cost})을(를) 버립니다.");
             DiscardFromPlay(pick, source);
@@ -1804,7 +1804,7 @@ namespace MarvelChampionsPC.Engine
             if (v.Def.ToughOnEntry) v.Status |= Status.Tough;
             CrewVillains.Add(v);
             if (ActiveCrewVillain == null) { ActiveCrewIndex = CrewVillains.Count - 1; Villain = v; }
-            Say($"{reason}: 따로 놓인 빌런 {v.Def.Ko}이(가) 플레이 영역에 들어옵니다.");
+            Say($"{reason}: 따로 놓인 빌런 {v.Name}이(가) 플레이 영역에 들어옵니다.");
             Ui.Animate(AnimKind.Banner, null, v.Def.Ko + " 등장!");
             Ui.Sound(SoundKind.Bad);
             Ui.Refresh();
@@ -1901,12 +1901,12 @@ namespace MarvelChampionsPC.Engine
             ActiveCrewIndex = CrewVillains.IndexOf(villain);
             if (scheme)
             {
-                Say($"{villain.Def.Ko}: 암약 +{sum} (다른 빌런들의 암약 합)");
+                Say($"{villain.Name}: 암약 +{sum} (다른 빌런들의 암약 합)");
                 VillainScheming("고통의 동업", sum);
             }
             else
             {
-                Say($"{villain.Def.Ko}: 공격 +{sum} (다른 빌런들의 공격 합)");
+                Say($"{villain.Name}: 공격 +{sum} (다른 빌런들의 공격 합)");
                 VillainAttacks("고통의 동업", false, sum);
             }
             if (!GameEnded && Villain == villain && previousActive != null && previousActive != villain
@@ -1917,7 +1917,7 @@ namespace MarvelChampionsPC.Engine
                 ActiveCrewIndex = previousIndex >= 0 && previousIndex < CrewVillains.Count
                     && CrewVillains[previousIndex] == previousActive
                     ? previousIndex : CrewVillains.IndexOf(previousActive);
-                Say($"활성 카운터는 {previousActive.Def.Ko}에게 그대로입니다.");
+                Say($"활성 카운터는 {previousActive.Name}에게 그대로입니다.");
                 Ui.Refresh();
             }
         }

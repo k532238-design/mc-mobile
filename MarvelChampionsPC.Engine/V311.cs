@@ -160,20 +160,11 @@ namespace MarvelChampionsPC.Engine
             return true;
         }
 
-        /// <summary>조우 덱에서 조건에 맞는 카드가 나올 때까지 버린다(못 찾으면 null).</summary>
+        /// <summary>조우 덱에서 조건에 맞는 카드가 나올 때까지 버린다(못 찾으면 null).
+        /// 전수 검사 — 가드 120까지 버린 더미를 재셔플해 같은 카드를 다시 뒤지던 것을
+        /// 공용 DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.</summary>
         private Card V311DiscardEncounterUntil(Func<Card, bool> match, string reason)
-        {
-            int guard = 0;
-            while (guard++ < 120)
-            {
-                Card c = TopEncounter();
-                if (c == null) return null;
-                if (match(c)) return c;
-                ToEncounterDiscard(c);
-                Say($"{reason}: {c.Name}을(를) 버립니다.");
-            }
-            return null;
-        }
+            => DiscardEncounterUntil(match, reason);
 
         /// <summary>영웅을 인쇄 체력까지 회복.</summary>
         public void V311HealToFull(PlayerState p, string reason)

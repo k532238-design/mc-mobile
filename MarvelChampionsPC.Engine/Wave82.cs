@@ -680,7 +680,7 @@ namespace MarvelChampionsPC.Engine
             DrawToHand(2);
             if (Hand.Count == 0) return;
             var cands = Hand.ToList();
-            Card pick = cands.Count == 1 ? cands[0] : PickCharacter("영적 명상 — 버릴 카드", cands);
+            Card pick = cands.Count == 1 ? cands[0] : PickCharacter("영적 명상 — 버릴 카드", cands, true);
             if (pick == null) pick = cands[0];
             DiscardFromHand(pick, "영적 명상");
             Say($"영적 명상: 카드 2장을 뽑고 '{pick.Name}'을(를) 버립니다.");

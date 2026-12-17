@@ -175,7 +175,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         .ToList();
                     if (cands.Count == 0) continue;
                     Card found = cands.Count == 1 ? cands[0]
-                        : rt.PickCharacter("흘려도 될 피 — 찾을 블랙 오더 하수인", cands);
+                        : rt.PickCharacter("흘려도 될 피 — 찾을 블랙 오더 하수인", cands, true);
                     if (found == null) found = cands[0];
                     rt.Game.EncounterDeck.Remove(found);
                     rt.Game.EncounterDiscard.Remove(found);

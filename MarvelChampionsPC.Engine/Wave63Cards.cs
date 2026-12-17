@@ -214,7 +214,7 @@ namespace MarvelChampionsPC.Engine
             int low = candidates.Min(e => e.Def.Atk);
             var tied = candidates.Where(e => e.Def.Atk == low).ToList();
             // 웨이브6 검수 — 동률이면 플레이어가 고른다.
-            Card host = tied.Count == 1 ? tied[0] : PickCharacter("유전자 치료 — 장착할 적", tied);
+            Card host = tied.Count == 1 ? tied[0] : PickCharacter("유전자 치료 — 장착할 적", tied, true);
             if (host == null) host = tied[0];
             card.Zone = Zone.Play;
             card.Host = host;

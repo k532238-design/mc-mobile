@@ -310,7 +310,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>Wave 11(악을 두려워 말라 + 영웅 팩) 보상 사용 횟수.</summary>
         public int Wave11ChoiceGrants { get; set; }
         /// <summary>
-        /// v1.8.1 — 영웅 택1 보상을 고르지 않고 앱을 끌 경우 다음 실행에서 무작위로 해금하기 위한 안전장치.
+        /// v1.8.1 — 영웅 택1 보상을 고르지 않고 앱을 끌 경우 다음 실행에서 첫 번째 후보 영웅을 자동 해금하기 위한 안전장치.
         /// 보상이 지급될 때 true 가 되고, 플레이어가 직접 고르면 false 가 된다.
         /// </summary>
         public bool PendingAutoPick { get; set; }
@@ -1014,7 +1014,7 @@ namespace MarvelChampionsPC.Engine
                                     HasPendingWave6Choice || HasPendingWave7Choice || HasPendingWave8Choice || HasPendingWave9Choice ||
                                     HasPendingWave10Choice || HasPendingWave11Choice;
             // v1.8.1 안전장치 — 이번 승리로 보상이 생겼다면, 보상창을 끝까지 보지 않고 꺼도
-            // 다음 실행에서 남은 택1 영웅을 무작위로 해금한다(창에서 직접 고르면 그 영웅으로 확정).
+            // 다음 실행에서 남은 택1 보상을 첫 번째 후보 영웅으로 자동 해금한다(창에서 직접 고르면 그 영웅으로 확정).
             if (rep.HeroChoicePending) Data.PendingAutoPick = true;
             return rep;
         }
@@ -1338,32 +1338,62 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// v1.8.1 안전장치 — 보상창에서 고르지 않고 앱을 끈 경우, 남은 택1 보상을 무작위 영웅으로 해금한다.
+        /// 그 팩 택1 보상의 후보 영웅(아직 잠긴 것만, 화면에 보이는 순서 그대로).
+        /// 모바일 해금 창·PC 팝업·자동 해금이 모두 이 순서를 써서 "첫 번째 후보"가 일치한다.
+        /// </summary>
+        public List<string> LockedChoiceHeroes(string pack)
+        {
+            switch (pack)
+            {
+                case Wave1Pack: return LockedWave1Heroes();
+                case Wave1bPack: return LockedWave1bHeroes();
+                case Wave2Pack: return LockedWave2Heroes();
+                case Wave3Pack: return LockedWave3Heroes();
+                case Wave4Pack: return LockedWave4Heroes();
+                case Wave5Pack: return LockedWave5Heroes();
+                case Wave6Pack: return LockedWave6Heroes();
+                case Wave7Pack: return LockedWave7Heroes();
+                case Wave8Pack: return LockedWave8Heroes();
+                case Wave9Pack: return LockedWave9Heroes();
+                case Wave10Pack: return LockedWave10Heroes();
+                case Wave11Pack: return LockedWave11Heroes();
+                default:
+                    var list = new List<string>();
+                    foreach (string key in HeroKeysInPack(pack))
+                        if (!IsHeroUnlocked(key)) list.Add(key);
+                    return list;
+            }
+        }
+
+        /// <summary>
+        /// 해금 창을 띄운 상태로 비정상 종료돼도 보상이 대기 상태로 남지 않게,
+        /// 창을 보여 주는 쪽에서 자동 해금을 예약하고 저장한다(2026-12-17).
+        /// 이미 예약됐거나 남은 선택이 없으면 false.
+        /// </summary>
+        public bool ArmPendingAutoPick()
+        {
+            if (Data.PendingAutoPick || TotalPendingChoices() <= 0) return false;
+            Data.PendingAutoPick = true;
+            return true;
+        }
+
+        /// <summary>
+        /// v1.8.1 안전장치 — 보상창에서 고르지 않고 앱을 끈 경우, 남은 택1 보상을
+        /// 첫 번째 후보 영웅으로 자동 해금한다(2026-12-17 무작위에서 변경).
         /// (창에서 직접 골랐다면 그 영웅으로 이미 확정되어 있을 것이므로 여기서는 고를 것이 없다)
         /// </summary>
-        public bool AutoPickPendingChoices(Random rng = null)
+        public bool AutoPickPendingChoices()
         {
             if (!Data.PendingAutoPick) return false;
-            rng = rng ?? new Random();
             bool picked = false;
             foreach (string pack in new[] { Wave1Pack, Wave1bPack, Wave2Pack, Wave3Pack, Wave4Pack, Wave5Pack, Wave6Pack, Wave7Pack, Wave8Pack, Wave9Pack, Wave10Pack, Wave11Pack })
             {
                 int guard = 0;
                 while (PendingHeroChoices(pack) > 0 && guard++ < 8)
                 {
-                    List<string> locked = pack == Wave1Pack ? LockedWave1Heroes()
-                        : pack == Wave1bPack ? LockedWave1bHeroes()
-                        : pack == Wave3Pack ? LockedWave3Heroes()
-                        : pack == Wave4Pack ? LockedWave4Heroes()
-                        : pack == Wave5Pack ? LockedWave5Heroes()
-                        : pack == Wave6Pack ? LockedWave6Heroes()
-                        : pack == Wave7Pack ? LockedWave7Heroes()
-                        : pack == Wave8Pack ? LockedWave8Heroes()
-                        : pack == Wave9Pack ? LockedWave9Heroes()
-                        : pack == Wave10Pack ? LockedWave10Heroes()
-                        : pack == Wave11Pack ? LockedWave11Heroes() : LockedWave2Heroes();
+                    List<string> locked = LockedChoiceHeroes(pack);
                     if (locked.Count == 0) { Data.HeroChoices[pack] = 0; break; }
-                    string pick = locked[rng.Next(locked.Count)];
+                    string pick = locked[0];   // 첫 번째 후보 영웅 자동 해금
                     bool okc = ChooseHero(pack, pick);
                     if (!okc) { Data.HeroChoices[pack] = Math.Max(0, PendingHeroChoices(pack) - 1); }
                     picked = true;
@@ -2817,7 +2847,7 @@ namespace MarvelChampionsPC.Engine
                     if (p.GrantWave9Rewards().Count > 0) p.ReconciledOnLoad = true;
                     if (p.GrantWave10Rewards().Count > 0) p.ReconciledOnLoad = true;
                     if (p.GrantWave11Rewards().Count > 0) p.ReconciledOnLoad = true;
-                    // v1.8.1 — 보상창을 끝까지 확인하지 않고 앱을 껐다면 남은 택1 영웅을 무작위로 해금한다.
+                    // v1.8.1 — 보상창을 끝까지 확인하지 않고 앱을 껐다면 남은 택1 보상을 첫 번째 후보 영웅으로 자동 해금한다.
                     if (p.AutoPickPendingChoices()) p.ReconciledOnLoad = true;
                     return p;
                 }

@@ -98,7 +98,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     // 근사: 적 팀의 선택을 플레이어가 대신 고른다.
                     Card host = Minions.Count == 1 ? Minions[0]
-                        : PickCharacter("매드 잭의 발판 — 장착할 하수인", Minions.ToList()) ?? Minions[0];
+                        : PickCharacter("매드 잭의 발판 — 장착할 하수인", Minions.ToList(), true) ?? Minions[0];
                     attachment.Zone = Zone.Play;
                     attachment.Host = host;
                     attachment.Owner = Active;
@@ -558,7 +558,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         // 근사: 적 팀의 선택을 플레이어가 대신 고른다.
                         Card pick = upgrades.Count == 1 ? upgrades[0]
-                            : PickCharacter("위상 붕괴 — 소진/버릴 업그레이드", upgrades) ?? upgrades[0];
+                            : PickCharacter("위상 붕괴 — 소진/버릴 업그레이드", upgrades, true) ?? upgrades[0];
                         if (W104IsIntangible)
                         {
                             Say($"위상 붕괴: 업그레이드 '{pick.Name}'을(를) 버립니다.");
@@ -695,7 +695,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     Card host = engaged.Count == 1 ? engaged[0]
-                        : PickCharacter("매드 잭의 발판 — 장착할 하수인", engaged) ?? engaged[0];
+                        : PickCharacter("매드 잭의 발판 — 장착할 하수인", engaged, true) ?? engaged[0];
                     boost.Zone = Zone.Play;
                     boost.Host = host;
                     boost.Owner = Active;
@@ -750,7 +750,7 @@ namespace MarvelChampionsPC.Engine
                 return null;
             }
             Card pick = ready.Count == 1 ? ready[0]
-                : PickCharacter(source + " — 소진할 캐릭터", ready) ?? ready[0];
+                : PickCharacter(source + " — 소진할 캐릭터", ready, true) ?? ready[0];
             pick.Exhausted = true;
             Say($"{source}: '{pick.Name}'을(를) 소진합니다.");
             Ui.Refresh();
@@ -762,7 +762,7 @@ namespace MarvelChampionsPC.Engine
             var chars = W104ControlledCharacters();
             if (chars.Count == 0) return;
             Card pick = chars.Count == 1 ? chars[0]
-                : PickCharacter(source + $" — 피해 {amount}점을 받을 캐릭터", chars) ?? chars[0];
+                : PickCharacter(source + $" — 피해 {amount}점을 받을 캐릭터", chars, true) ?? chars[0];
             DealDamage(pick, amount, false, source);
         }
 
@@ -783,7 +783,7 @@ namespace MarvelChampionsPC.Engine
                 return null;
             }
             Card pick = pool.Count == 1 ? pool[0]
-                : PickCharacter(source + " — 버릴 카드", pool) ?? pool[0];
+                : PickCharacter(source + " — 버릴 카드", pool, true) ?? pool[0];
             Say($"{source}: '{pick.Name}'을(를) 버립니다.");
             DiscardFromPlay(pick, source);
             return pick;
@@ -797,7 +797,7 @@ namespace MarvelChampionsPC.Engine
             int max = pool.Max(c => c.Def.Cost);
             var top = pool.Where(c => c.Def.Cost == max).ToList();
             Card pick = top.Count == 1 ? top[0]
-                : PickCharacter(source + " — 버릴 카드", top) ?? top[0];
+                : PickCharacter(source + " — 버릴 카드", top, true) ?? top[0];
             Say($"{source}: 비용이 가장 높은 '{pick.Name}'(비용 {pick.Def.Cost})을(를) 버립니다.");
             DiscardFromPlay(pick, source);
             return pick;
@@ -816,7 +816,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 Card pick = choose
                     ? (Hand.Count == 1 ? Hand[0]
-                        : PickCharacter(source + " — 버릴 카드", Hand.ToList()) ?? Hand[0])
+                        : PickCharacter(source + " — 버릴 카드", Hand.ToList(), true) ?? Hand[0])
                     : Hand[Rng.Next(Hand.Count)];
                 Say($"{source}: 손에서 '{pick.Name}'을(를) 버립니다.");
                 DiscardFromHand(pick, source);
@@ -898,7 +898,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     Card pick = pool.Count == 1 ? pool[0]
-                        : PickCharacter("위상 이탈 — 버릴 장착물", pool) ?? pool[0];
+                        : PickCharacter("위상 이탈 — 버릴 장착물", pool, true) ?? pool[0];
                     W104DiscardAttachment(pick, "위상 이탈");
                     break;
                 }

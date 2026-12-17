@@ -151,8 +151,10 @@ namespace MarvelChampionsPC.EngineTests
             u1.Prompts.Clear();
             g1.DealEncounterCards();
             var oneReveals = u1.Prompts.Where(p => p.Mode == ChoiceMode.EncounterReveal).ToList();
-            Check(oneReveals.Count >= 2 && oneReveals.Any(p => p.EncounterIndex == 2 && p.EncounterTotal == 2),
-                "1인 실제 공개도 (1/2)·(2/2)", oneReveals.Count.ToString());
+            // 01106은 일상 형태에서 쇄도라 전체 장수가 늘어난다(2026-12-17 공개 멘트).
+            Check(oneReveals.Count >= 2 && oneReveals.Any(p => p.EncounterIndex == 1 && p.EncounterTotal == 2)
+                && oneReveals.Any(p => p.EncounterIndex == 2 && p.EncounterTotal == 3 && p.EncounterReason == "수렁"),
+                "1인 실제 공개도 (1/2)·(2/3)-수렁", oneReveals.Count.ToString());
 
             // ══════════════════════════════════════════ 2. 위기 — 출처 구분
             Section("v3.8.4 — 위기: 플레이어 카드만 차단 (11)");

@@ -557,7 +557,7 @@ namespace MarvelChampionsPC.Engine
             if (Villain.Stunned)
             {
                 Villain.Status &= ~Status.Stunned;
-                Say($"{Villain.Def.Ko}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                Say($"{Villain.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
                 Ui.Refresh();
                 return;
             }
@@ -883,7 +883,7 @@ namespace MarvelChampionsPC.Engine
                         ask.Add(pool.Count > 0 ? $"인쇄 비용 {n} 이상인 조종 카드 1장을 버린다" : "버릴 수 있는 카드가 없다");
                         if (pool.Count > 0 && Choose(ask) == 1)
                         {
-                            Card pick = pool.Count == 1 ? pool[0] : PickCharacter("사무라이 — 버릴 카드", pool) ?? pool[0];
+                            Card pick = pool.Count == 1 ? pool[0] : PickCharacter("사무라이 — 버릴 카드", pool, true) ?? pool[0];
                             DiscardFromPlay(pick, "사무라이");
                             Say($"사무라이: '{pick.Name}'을(를) 버립니다.");
                         }

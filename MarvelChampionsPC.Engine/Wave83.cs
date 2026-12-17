@@ -361,8 +361,8 @@ namespace MarvelChampionsPC.Engine
             VillainStage = 0;
             Say("아포칼립스의 네 기사: 빌런 4명을 무작위 순서로 한 줄로 공개합니다.");
             foreach (Card v in CrewVillains)
-                Say($"  {v.Def.Ko}: HP {v.MaxHp} · 공격 {v.Def.Atk} · 암약 {v.Def.Sch}");
-            Say($"활성 카운터: {Villain.Def.Ko} (가장 왼쪽). 빌런이 활성화할 때마다 다음 빌런으로 옮깁니다.");
+                Say($"  {v.Name}: HP {v.MaxHp} · 공격 {v.Def.Atk} · 암약 {v.Def.Sch}");
+            Say($"활성 카운터: {Villain.Name} (가장 왼쪽). 빌런이 활성화할 때마다 다음 빌런으로 옮깁니다.");
             // 각 플레이어는 아포칼립스의 네 기사 세트의 부가 음모를 무작위로 공개한다.
             var sides = new List<string> { "45086", "45087", "45088", "45089" };
             foreach (PlayerState p in Players)
@@ -389,7 +389,7 @@ namespace MarvelChampionsPC.Engine
             if (!IsFourHorsemen || CrewVillains.Count == 0) return;
             ActiveCrewIndex = (ActiveCrewIndex + 1) % CrewVillains.Count;
             Villain = W83ActiveHorseman;
-            Say($"활성 카운터 → {Villain.Def.Ko} ({source})");
+            Say($"활성 카운터 → {Villain.Name} ({source})");
             Ui.Refresh();
         }
 
@@ -482,7 +482,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (v == null) return;
             v.Damage = v.MaxHp;
-            Say($"{v.Def.Ko}: 다른 빌런의 체력이 남아 있어 격파되지 않습니다. (체력 0으로 유지)");
+            Say($"{v.Name}: 다른 빌런의 체력이 남아 있어 격파되지 않습니다. (체력 0으로 유지)");
             Ui.Sound(SoundKind.Deny);
         }
 
@@ -491,7 +491,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (v == null || v.Def == null) return;
             int idx = CrewVillains.IndexOf(v);
-            Say($"{v.Def.Ko} 격파!");
+            Say($"{v.Name} 격파!");
             Ui.Sound(SoundKind.Win);
             if (idx >= 0)
             {
@@ -516,7 +516,7 @@ namespace MarvelChampionsPC.Engine
             // 동시 피해로 전원이 체력 0이 된 경우 — 한 명이 격파되면 나머지도 격파된다.
             if (W83CheckHorsemenAllDown()) return;
             Villain = W83ActiveHorseman;
-            Say($"남은 기사 {CrewVillains.Count}명 · 활성 카운터: {Villain.Def.Ko}");
+            Say($"남은 기사 {CrewVillains.Count}명 · 활성 카운터: {Villain.Name}");
             Ui.Refresh();
         }
 
@@ -582,7 +582,7 @@ namespace MarvelChampionsPC.Engine
             if (pool.Count == 0) { Say($"{source}: 프렐레이트가 남아 있지 않습니다."); return; }
             Card pick = pool[Rng.Next(pool.Count)];
             SetAside.Remove(pick);
-            Say($"{source}: 프렐레이트 '{pick.Def.Ko}'을(를) 공개합니다.");
+            Say($"{source}: 프렐레이트 '{pick.Name}'을(를) 공개합니다.");
             ResolveEncounter(pick);
             Ui.Refresh();
         }
@@ -605,7 +605,7 @@ namespace MarvelChampionsPC.Engine
                 CardDef next = CardDatabase.Get("45104b");
                 scheme.Def = next;
                 scheme.Threat = next != null ? next.BaseThreat : 3;   // 시작 위협 3 고정(인당 아님)
-                Say($"'{scheme.Def.Ko}' 공개 — 제국의 심장을 뚫고 성채에 올랐습니다. (위협 {scheme.Threat})");
+                Say($"'{scheme.Name}' 공개 — 제국의 심장을 뚫고 성채에 올랐습니다. (위협 {scheme.Threat})");
                 Ui.Refresh();
                 return true;
             }
@@ -625,7 +625,7 @@ namespace MarvelChampionsPC.Engine
                                   ?? NewCard("45105a");
                     SetAside.Remove(throne);
                     PutSideScheme(throne, "우뚝 솟은 성채", true);
-                    Say($"'{throne.Def.Ko}' 공개 — 성채 정상에 도착했습니다. (위협 {throne.Threat})");
+                    Say($"'{throne.Name}' 공개 — 성채 정상에 도착했습니다. (위협 {throne.Threat})");
                 }
                 Ui.Refresh();
                 return true;
@@ -717,7 +717,7 @@ namespace MarvelChampionsPC.Engine
             Villain = next;
             int idx = CurrentVillainStages().IndexOf(code);
             if (idx >= 0) VillainStage = idx;
-            Say($"아포칼립스 → {Villain.Def.Ko} (체력 {Villain.MaxHp})");
+            Say($"아포칼립스 → {Villain.Name} (체력 {Villain.MaxHp})");
             Ui.Animate(AnimKind.Banner, null, Villain.Def.Ko);
             OnVillainRevealed(old);
         }
@@ -822,7 +822,7 @@ namespace MarvelChampionsPC.Engine
             }
             Card env = pool[Rng.Next(pool.Count)];
             SetAside.Remove(env);
-            Say($"다크 비스트: 따로 빼 둔 환경 '{env.Def.Ko}'을(를) 공개합니다.");
+            Say($"다크 비스트: 따로 빼 둔 환경 '{env.Name}'을(를) 공개합니다.");
             ResolveEncounter(env);
             if (GameEnded) return;
             // 같은 세트의 나머지를 조우 덱에 섞는다.
@@ -836,7 +836,7 @@ namespace MarvelChampionsPC.Engine
             if (rest.Count > 0)
             {
                 Shuffle(EncounterDeck);
-                Say($"'{env.Def.Ko}' 세트의 나머지 {rest.Count}장을 조우 덱에 섞습니다.");
+                Say($"'{env.Name}' 세트의 나머지 {rest.Count}장을 조우 덱에 섞습니다.");
             }
             if (villain.Def.Code == "45119" || villain.Def.Code == "45120")
             {
@@ -926,7 +926,7 @@ namespace MarvelChampionsPC.Engine
                 Villain.Def = CardDatabase.Get(code);
                 Villain.MaxHp = Villain.Def.Hp * PlayerCount;
                 Villain.Damage = 0;
-                Say($"셋업: 아포칼립스는 '{Villain.Def.Ko}' 형태로 시작합니다. (HP {Villain.MaxHp})");
+                Say($"셋업: 아포칼립스는 '{Villain.Name}' 형태로 시작합니다. (HP {Villain.MaxHp})");
             }
             // 고대 의식 — 영속·셋업(따로 빼 둔 영역/조우 덱 어디든).
             Card ritual = EncounterDeck.FirstOrDefault(c => c.Def != null && c.Def.Code == "45163");
@@ -1131,7 +1131,7 @@ namespace MarvelChampionsPC.Engine
             if (idx < 0) return;
             ActiveCrewIndex = idx;
             Villain = v;
-            Say($"활성 카운터를 {v.Def.Ko}에게 옮깁니다. ({source})");
+            Say($"활성 카운터를 {v.Name}에게 옮깁니다. ({source})");
             Ui.Refresh();
         }
 
@@ -1169,7 +1169,7 @@ namespace MarvelChampionsPC.Engine
             foreach (var (horseman, target) in pending)
             {
                 if (GameEnded || horseman == null || !CrewVillains.Contains(horseman)) continue;
-                Say($"{horseman.Def.Ko}(부스트): 이번 활성화 뒤 부스트 카드 없이 활성화합니다.");
+                Say($"{horseman.Name}(부스트): 이번 활성화 뒤 부스트 카드 없이 활성화합니다.");
                 W83SkipBoostNextActivation = true;
                 if (target != null && Players.Contains(target)) { using (As(target)) W83ActivateHorsemanAgainstActive(horseman, horseman.Def.Ko + " (부스트)"); }
                 else W83ActivateHorsemanAgainstActive(horseman, horseman.Def.Ko + " (부스트)");
@@ -1533,7 +1533,7 @@ namespace MarvelChampionsPC.Engine
             if (HasTrait(m.Def, "Prelate") && first != null && !first.Defeated)
             {
                 m.EngagedWith = first;
-                Say($"{m.Def.Ko}: 선 플레이어({first.Label})와 교전합니다.");
+                Say($"{m.Name}: 선 플레이어({first.Label})와 교전합니다.");
             }
             else if (m.Def.Code == "45135" && !IsTextBlanked(m))
             {
@@ -1747,7 +1747,7 @@ namespace MarvelChampionsPC.Engine
                             if (horseman != null)
                             {
                                 _w83PendingHorsemanBoosts.Add((horseman, Active));
-                                Say($"{b.Name}(부스트): 이번 활성화 뒤 {horseman.Def.Ko}이(가) 부스트 카드 없이 활성화합니다.");
+                                Say($"{b.Name}(부스트): 이번 활성화 뒤 {horseman.Name}이(가) 부스트 카드 없이 활성화합니다.");
                             }
                             break;
                         }
@@ -1766,14 +1766,14 @@ namespace MarvelChampionsPC.Engine
                             b.Zone = Zone.Play;
                             b.Host = Villain;
                             Villain.Attachments.Add(b);
-                            Say($"{b.Name}(부스트): {Villain.Def.Ko}에게 장착됩니다.");
+                            Say($"{b.Name}(부스트): {Villain.Name}에게 장착됩니다.");
                         }
                         break;
                     case "45110":   // 양 떼 속의 늑대 — 프렐레이트(없으면 아포칼립스)에게 강인함
                         {
                             Card pre = Minions.FirstOrDefault(x => x.Def != null && HasTrait(x.Def, "Prelate"));
                             Card tgt = pre ?? Villain;
-                            if (tgt != null) { AddStatus(tgt, Status.Tough, "강인함"); Say($"양 떼 속의 늑대(부스트): {tgt.Def.Ko}에게 강인함을 줍니다."); }
+                            if (tgt != null) { AddStatus(tgt, Status.Tough, "강인함"); Say($"양 떼 속의 늑대(부스트): {tgt.Name}에게 강인함을 줍니다."); }
                             break;
                         }
                     case "45115": AddStatus(Identity, Status.Stunned, "기절"); break;    // 터스크

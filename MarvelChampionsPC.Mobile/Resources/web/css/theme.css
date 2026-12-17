@@ -562,6 +562,9 @@ html,body{font-family:"Pretendard",-apple-system,"Apple SD Gothic Neo","Malgun G
   padding:calc(var(--u)*10) calc(var(--u)*14);background:rgba(5,7,13,.80);
 }
 .mcsheet.on{display:flex;animation:fadeIn .18s}
+/* 게임 종료 뒤 캠페인 보상 선택은 종료 화면(.over z85)보다 위에 뜬다.
+   아래 깔리면 보상 선택 불가 → 엔진 대기 소프트락. 롱프레스 상세(z120)는 그 위. */
+.mcsheet.after-game{z-index:86}
 .mcbox{
   width:min(calc(var(--u)*640),96%);max-height:100%;display:flex;flex-direction:column;
   background:linear-gradient(180deg,#1B1F2A,#12151D);border:1px solid #2C3242;border-radius:calc(var(--u)*14);
@@ -588,17 +591,19 @@ html,body{font-family:"Pretendard",-apple-system,"Apple SD Gothic Neo","Malgun G
   min-height:0;padding:0;overflow:hidden;border-radius:calc(var(--u)*7);border:1px solid #0007;background:#171A23;clip-path:none}
 .mcbox .opts.handcards .pr-handcard .art{position:absolute;inset:0}
 .mcbox .opts.handcards .pr-handcard:active{transform:translateY(calc(var(--u)*-4))}
-/* 고른 카드 표시 — 그림이 버튼을 덮어 배경색이 안 보이므로 안쪽 금색 테두리+체크로 */
+/* 고른 카드 표시 — 멀리건 교체 선택처럼 흑백 + 안쪽 금색 테두리+체크.
+   해제하면 aria-pressed가 풀려 원래 색으로 돌아온다. */
 .mcbox .opts.handcards .pr-handcard[aria-pressed="true"]{border-color:#F2C14E;box-shadow:inset 0 0 0 calc(var(--u)*3) #F2C14E}
+.mcbox .opts.handcards .pr-handcard[aria-pressed="true"] .art{filter:grayscale(1) brightness(.85)}
 .mcbox .opts.handcards .pr-handcard[aria-pressed="true"]::after{content:"✓";position:absolute;z-index:2;
   top:calc(var(--u)*4);right:calc(var(--u)*4);width:calc(var(--u)*20);height:calc(var(--u)*20);
   border-radius:50%;background:rgba(242,193,78,.95);color:#231A02;font-weight:900;
   font-size:calc(var(--u)*12);line-height:calc(var(--u)*20);text-align:center}
-/* 손패 버림 버튼 — PC판처럼 오른쪽에 붙은 고정 크기(카드 폭 96 기준 PC 180/150 비율).
-   전에는 창 너비를 다 차지해 카드보다 훨씬 크게 보였다. */
+/* 손패 버림 버튼 — 오른쪽에 붙은 고정 크기. 116×34였는데 카드 한 장(폭 96)보다
+   커서 손패 1장이면 창(폭 126, 안쪽 98)을 넘어갔다. 50%인 58×17로 줄인다. */
 #promptSheet.handdiscard .mcbox .acts{justify-content:flex-end}
-#promptSheet.handdiscard .mcbox .acts .mcb{flex:0 0 auto;min-width:calc(var(--u)*116);
-  min-height:calc(var(--u)*34);padding:0 calc(var(--u)*18);font-size:calc(var(--u)*13)}
+#promptSheet.handdiscard .mcbox .acts .mcb{flex:0 0 auto;min-width:calc(var(--u)*58);
+  min-height:calc(var(--u)*17);padding:0 calc(var(--u)*9);font-size:calc(var(--u)*6.5)}
 .mcbox .acts{display:flex;gap:calc(var(--u)*6);margin-top:calc(var(--u)*10);flex:none}
 .mcbox .acts .mcb{flex:1;min-height:calc(var(--u)*44);font-size:calc(var(--u)*14);font-weight:900;
   background:linear-gradient(180deg,#FFDA7A,#F2C14E 58%,#D9A63A);color:#2A1F02;border:1px solid #8A6D1F}
@@ -614,10 +619,9 @@ html,body{font-family:"Pretendard",-apple-system,"Apple SD Gothic Neo","Malgun G
 .over.on{display:grid}
 .over .in{text-align:center;max-width:86%}
 .over h2{margin:0;font-size:calc(var(--u)*34);font-weight:900;color:#F2C14E;letter-spacing:.02em}
-.over p{margin:calc(var(--u)*8) 0 0;color:#98A0B3;font-size:calc(var(--u)*13);line-height:1.6}
+.over .unlock{margin-top:calc(var(--u)*8);color:#57BE8C;font-size:calc(var(--u)*23);font-weight:900;letter-spacing:.02em}
 .over .acts{display:flex;gap:calc(var(--u)*8);justify-content:center;margin-top:calc(var(--u)*16)}
-.over .acts button{min-height:calc(var(--u)*46);padding:0 calc(var(--u)*26);font-size:calc(var(--u)*14);font-weight:900}
-.over .again{background:linear-gradient(180deg,#FFDA7A,#F2C14E 58%,#D9A63A);color:#2A1F02;border:1px solid #8A6D1F}
+.over .acts button{min-height:calc(var(--u)*30);padding:0 calc(var(--u)*18);font-size:calc(var(--u)*12);font-weight:900}
 .over .again2{background:#0F121A;border:1px solid #2C3242;color:#E8EBF2}
 
 /* ── 새 UI: 큰 카드 공개(부스트·단계 변화·획득) ─────────────────────────── */
@@ -832,9 +836,6 @@ body.noart .fan-card{padding-top:calc(var(--u)*8)}
 
 /* 빌런 옆: 장착 더미 · 메인 음모 · 부가 음모 */
 .attach,.sidepile{position:relative;width:calc(var(--u)*64);height:calc(var(--u)*72);flex:none;border-radius:calc(var(--u)*6);cursor:pointer}
-.attach .cnt{position:absolute;left:calc(var(--u)*-4);top:calc(var(--u)*-6);z-index:6;background:var(--gold);color:#231A02;
-  border:2px solid #0E1016;border-radius:99px;min-width:calc(var(--u)*20);height:calc(var(--u)*20);display:grid;place-items:center;
-  font-size:calc(var(--u)*10.5);font-weight:900}
 .attach .mini{position:absolute;left:calc(var(--i)*var(--u)*6);top:calc(var(--i)*var(--u)*3);
   width:calc(var(--u)*46);height:calc(var(--u)*64);border-radius:calc(var(--u)*5);overflow:hidden;border:1px solid #0006;
   background:#171A23;z-index:var(--i);box-shadow:0 4px 10px #0008}
@@ -884,9 +885,9 @@ body.noart .fan-card{padding-top:calc(var(--u)*8)}
 
 /* ── 그림 공통(색 타일 + 실제 그림) ─────────────────────────────────────── */
 .art{position:relative;display:block;overflow:hidden;background:#232838}
-.art .ico{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--u)*22);color:#ffffffb0}
-.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.art .nm{position:absolute;left:0;right:0;bottom:0;font-size:calc(var(--u)*9);font-weight:900;color:#fff;text-align:center;
+.art .ico{position:absolute;inset:0;z-index:0;display:grid;place-items:center;font-size:calc(var(--u)*22);color:#ffffffb0}
+.art img{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover;display:block}
+.art .nm{position:absolute;z-index:2;left:0;right:0;bottom:0;font-size:calc(var(--u)*9);font-weight:900;color:#fff;text-align:center;
   background:linear-gradient(180deg,transparent,#000b);padding:calc(var(--u)*4) 0 calc(var(--u)*1);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -1680,6 +1681,8 @@ body.show-zones .zone{outline:1.5px dashed #f4b94288;outline-offset:1px;border-r
 .log-body{flex:1;overflow-y:auto;padding-top:8px;-webkit-overflow-scrolling:touch}
 .pclog-line{font-size:12px;line-height:1.55;color:#E2E6F0;word-break:keep-all}
 .pclog-line.sep{margin-top:8px;color:#F2C14E;font-weight:800}
+.pclog-line.stage-player{font-size:14.5px;color:#57BE8C}
+.pclog-line.stage-villain{font-size:14.5px;color:#E2545C}
 .log-card-link{
   display:inline;padding:0;margin:0;border:0;background:none;
   color:#60A5FA;text-decoration:underline;font-weight:700;font-size:inherit;line-height:inherit;
@@ -1739,12 +1742,6 @@ button.portrait.payable,button.portrait.pay-selected{border-radius:50%!important
 }
 .funit{position:relative;height:100%;display:inline-flex;align-items:flex-end;flex:none}
 .fatt-pile{position:relative;width:calc(var(--u)*32);height:calc(var(--u)*30);margin-left:calc(var(--u)*-8);z-index:5;cursor:pointer;flex:none}
-.fatt-pile .cnt{
-  position:absolute;top:calc(var(--u)*-4);right:calc(var(--u)*-4);z-index:20;
-  min-width:calc(var(--u)*13);height:calc(var(--u)*13);padding:0 calc(var(--u)*3);
-  border-radius:99px;background:#F2C14E;color:#111622;font-size:calc(var(--u)*9);
-  font-weight:900;display:grid;place-items:center;border:1.5px solid #0E1016;pointer-events:none;
-}
 .fatt{
   position:absolute;left:calc(var(--u)*min(var(--ai,0),2)*4);bottom:calc(var(--u)*min(var(--ai,0),2)*3);
   width:calc(var(--u)*26);height:calc(var(--u)*24);
@@ -1839,9 +1836,13 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 /* ── 3-2 타격 연출 복제본 ── */
 .strike-clone{position:fixed!important;z-index:210!important;pointer-events:none!important;
   margin:0!important;box-shadow:0 18px 36px #000c!important;will-change:transform}
+/* 복제본은 body 에 붙어 .board 의 --u 를 잃는다 — 상태 토큰 크기가 무효가 돼
+   혼란 아이콘이 원본 크기로 초상화를 덮던 문제(2026-12-17). JS 가 --u 를
+   px 로 복사해 주지만, 날아가는 동안 상태 아이콘은 아예 숨겨 이중으로 막는다. */
+.strike-clone .port-toks,.strike-clone .toks{display:none!important}
 
 /* ── 4-1 선택 모달 간소화: 폭 축소, 제목 노란색, 첫 선택지 강조 ──
-   (손패 버림 창은 기존 확정 UI 유지 — 폭/버튼 116×34 그대로) */
+   (손패 버림 창은 기존 확정 UI 유지 — 버튼은 58×17) */
 #promptSheet .mcbox{width:min(calc(var(--u)*440),94%);padding:calc(var(--u)*12) calc(var(--u)*14)}
 #promptSheet.handdiscard .mcbox{width:min(calc(var(--u)*640),96%)}
 #promptSheet.encounter .mcbox{width:min(calc(var(--u)*620),96%)}
@@ -2047,6 +2048,7 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 .reveal-left.scheme{width:calc(var(--u)*190)}
 .reveal-right{min-width:calc(var(--u)*140);max-width:calc(var(--u)*220)}
 .pr-preview{max-height:calc(var(--u)*150)}
+.pr-preview-wrap{display:block;align-self:center}
 
 /* ── UX 6차: 버튼은 글씨만큼만, 카드는 커팅본으로 더 크게 ──────────────── */
 #promptSheet .mcopt{min-height:0;width:fit-content;padding:calc(var(--u)*4) calc(var(--u)*10);font-size:calc(var(--u)*12)}
@@ -2112,13 +2114,15 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 .reaction-hero{width:calc(var(--u)*140);height:calc(var(--u)*151)}
 .reaction-side{display:flex;flex-direction:column;min-width:0}
 .reaction-name{font-size:calc(var(--u)*15);font-weight:900;color:#fff;line-height:1.2;word-break:keep-all}
-.reaction-kind{margin-top:calc(var(--u)*12);font-size:calc(var(--u)*12);font-weight:900;color:#F2C14E;line-height:1.2}
+.reaction-kind{margin-top:calc(var(--u)*12);font-size:calc(var(--u)*15);font-weight:900;color:#F2C14E;line-height:1.2}
 .reaction-opts{
-  flex:1;display:grid;grid-auto-rows:1fr;align-content:center;align-items:stretch;
+  /* 선택지 높이는 옆 칸을 꽉 채우지 않는다(기존 약 50u의 75%인 38u).
+     행을 auto로 둬 긴 문구는 내용만큼 늘어나 잘리지 않는다. */
+  flex:1;display:grid;grid-auto-rows:auto;align-content:center;align-items:stretch;
   gap:calc(var(--u)*6);min-width:0;margin-top:calc(var(--u)*8);
 }
 #promptSheet.reaction .reaction-opts .mcopt{
-  width:100%;height:100%;min-height:calc(var(--u)*36);clip-path:none;
+  width:100%;min-height:calc(var(--u)*38);clip-path:none;
   border-radius:calc(var(--u)*8);border:1px solid #4DABF7;background:#23406B;color:#EAF2FF;
   justify-content:center;text-align:center;padding:calc(var(--u)*5) calc(var(--u)*8);
 }
@@ -2163,3 +2167,214 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 }
 .fatt .shieldwrap{height:calc(var(--u)*9)}
 .fatt .shieldnum{font-size:calc(var(--u)*7)}
+
+/* ── 키워드 설명(2026-12-17) — PC판 KeywordBlock 대응, 본문 아래 작은 글씨 ── */
+.kwgloss{margin-top:calc(var(--u)*8);padding-top:calc(var(--u)*6);border-top:1px dashed #ffffff22;
+  font-size:calc(var(--u)*10.5);line-height:1.45;color:var(--mut);
+  display:flex;flex-direction:column;gap:calc(var(--u)*2)}
+.kwgloss .kw{font-weight:900;font-size:inherit}
+.kwgloss .kw-gold{color:var(--gold)}
+.kwgloss .kw-red{color:var(--red2)}
+.kwgloss .kw-purple{color:var(--purple)}
+.kwgloss .kw-white{color:var(--ink)}
+/* 롱프레스 상세: 그림+정보 행 아래에 설명을 전체 너비로(좁은 정보 칸에 넣으면 너무 길어진다) */
+.cardpeek{flex-direction:column}
+.cardpeek .peekrow{display:flex;gap:calc(var(--u)*10);min-height:0}
+.cardpeek .pinfo{min-height:0;overflow:hidden}
+.cardpeek .kwgloss{margin-top:0;font-size:calc(var(--u)*9.5)}
+.bigcard .binfo{min-height:0}
+/* 확대 창: 설명까지 길어지면 정보 칸만 스크롤하고 행동 버튼은 보이게 둔다 */
+.modal .box .bigcard{flex:1 1 auto;min-height:0}
+.bigcard .binfo{overflow-y:auto}
+
+/* ── 양면 아이덴티티 상세(2026-12-17) — PC판 CardHover 대응.
+   현재 폼은 파란 제목으로 밝게, 반대 폼은 제목 .6·본문 .45 로 흐리게. ── */
+.idsec{margin-top:calc(var(--u)*8)}
+.idsec .idhead b{font-size:calc(var(--u)*12.5);font-weight:900;color:#7FB0FF;line-height:1.25}
+.idsec .idstats{font-size:calc(var(--u)*10.5);color:var(--mut);font-weight:700}
+.idsec .idtext{font-size:calc(var(--u)*12);line-height:1.55;color:#D7DCEA;font-weight:700;margin-top:calc(var(--u)*3)}
+.idsec .idtext b{color:#FFE7A8}
+.idsec.dim .idhead{opacity:.6}
+.idsec.dim .idhead b{color:#E8EBF2}
+.idsec.dim .idtext{opacity:.45}
+.idsec.dim .kwgloss{opacity:.45}
+/* 롱프레스 상세는 양면이면 정보 칸이 좁아 창을 넓힌다 */
+.cardpeek.identity{width:calc(var(--u)*400)}
+.cardpeek .idsec{margin-top:calc(var(--u)*6)}
+.cardpeek .idsec .idtext{font-size:calc(var(--u)*11.5);line-height:1.5}
+.cardpeek .idsec .kwgloss{margin-top:calc(var(--u)*4);padding-top:calc(var(--u)*4)}
+
+/* ── 선택지 버튼: PC판 Theme.BigButton/ChamferButton 모양 (2026-12-17) ──────
+   PC판은 꽉 찬 색 버튼이 아니라, 어두운 바탕(#0F121A) 위에 강조색 그라데이션
+   (alpha .22→.07)을 얹고, 검은 외곽선+강조색 2px 테두리, 모서리 45° 모따기,
+   글자는 흰색(#E8EBF2) 굵게다. 역할별 강조색도 PC 기준:
+   확정/사용=금색(#F2C14E), 일반 선택지=테두리색(#2C3242, 바탕 #1E2230 계열),
+   넘어간다/취소=테두리색. 반응 창 선택지는 PC처럼 전부 금색 테두리. */
+#promptSheet .mcopt:not(.pr-handcard),
+#promptSheet.reaction .reaction-opts .mcopt,
+.mcbox .acts .mcb,.mcbox .acts .mcl{
+  --acc:#2C3242;--acc22:rgba(44,50,66,.22);--acc07:rgba(44,50,66,.07);
+  position:relative;isolation:isolate;
+  background:#000;border:none;border-radius:0;box-shadow:none;
+  clip-path:polygon(
+    calc(var(--u)*8) 0,calc(100% - var(--u)*8) 0,100% calc(var(--u)*8),
+    100% calc(100% - var(--u)*8),calc(100% - var(--u)*8) 100%,calc(var(--u)*8) 100%,
+    0 calc(100% - var(--u)*8),0 calc(var(--u)*8));
+  color:#E8EBF2;font-weight:800;
+  /* PC BigButton 비율(최소 높이 50·여백 22×13)을 모바일 크기로 — 모따기가
+     살아나려면 높이가 있어야 한다. 손패 버림 58×17·조우 확인 버튼은
+     더 구체적인 기존 규칙이 이긴다. */
+  min-height:calc(var(--u)*34);padding:calc(var(--u)*6) calc(var(--u)*14);
+}
+#promptSheet .mcopt:not(.pr-handcard)::before,
+.mcbox .acts .mcb::before,.mcbox .acts .mcl::before{
+  content:"";position:absolute;inset:calc(var(--u)*1);z-index:-2;background:var(--acc);
+  clip-path:polygon(
+    calc(var(--u)*7) 0,calc(100% - var(--u)*7) 0,100% calc(var(--u)*7),
+    100% calc(100% - var(--u)*7),calc(100% - var(--u)*7) 100%,calc(var(--u)*7) 100%,
+    0 calc(100% - var(--u)*7),0 calc(var(--u)*7));
+}
+#promptSheet .mcopt:not(.pr-handcard)::after,
+.mcbox .acts .mcb::after,.mcbox .acts .mcl::after{
+  content:"";position:absolute;inset:calc(var(--u)*3);z-index:-1;
+  background:linear-gradient(180deg,var(--acc22),var(--acc07)),#0F121A;
+  clip-path:polygon(
+    calc(var(--u)*6) 0,calc(100% - var(--u)*6) 0,100% calc(var(--u)*6),
+    100% calc(100% - var(--u)*6),calc(100% - var(--u)*6) 100%,calc(var(--u)*6) 100%,
+    0 calc(100% - var(--u)*6),0 calc(var(--u)*6));
+}
+/* 확정/사용(금색) */
+#promptSheet .mcopt.primary-opt,
+#promptSheet.reaction .reaction-opts .mcopt,
+#promptSheet.reaction .reaction-opts .mcopt.primary-opt,
+.mcbox .acts .mcb{
+  --acc:#F2C14E;--acc22:rgba(242,193,78,.22);--acc07:rgba(242,193,78,.07);
+  background:#000;color:#E8EBF2;box-shadow:none;
+}
+/* 거절/넘어간다/취소(테두리색) — 반응 창 금색 규칙보다 뒤에 둬서 이긴다 */
+#promptSheet .mcopt.skip-opt,
+#promptSheet.reaction .reaction-opts .mcopt.skip-opt,
+#promptSheet.reaction .reaction-opts .mcopt.reaction-cancel,
+.mcbox .acts .mcl{
+  --acc:#2C3242;--acc22:rgba(44,50,66,.22);--acc07:rgba(44,50,66,.07);
+  background:#000;color:#E8EBF2;box-shadow:none;
+}
+/* 다중 선택에서 고른 상태는 금색 테두리 */
+#promptSheet .mcopt[aria-pressed="true"]:not(.pr-handcard){
+  --acc:#F2C14E;--acc22:rgba(242,193,78,.30);--acc07:rgba(242,193,78,.12);
+  color:#FFE7A8;
+}
+#promptSheet .mcopt:not(.pr-handcard):active,
+.mcbox .acts .mcb:active,.mcbox .acts .mcl:active{filter:brightness(1.35)}
+.mcbox .acts .mcb:disabled{
+  --acc:#2C3242;--acc22:rgba(44,50,66,.22);--acc07:rgba(44,50,66,.07);
+  background:#000;color:#6B7383;
+}
+
+/* 로그 창에서 카드를 누르면 상세(#modal)가 로그 창(.center-modal z96)보다
+   앞에 떠야 한다(2026-12-17) — 예전 z95라 로그 뒤에 숨어 안 보였다. */
+#modal{z-index:130!important}
+
+/* 소진 표시 강화·통일 (2026-12-17) — 준비 상태와 차이가 적다는 지적.
+   예전에는 곳마다 제각각이었다: 업그레이드·서포트 더미(heropile)는 예외 규칙
+   (opacity:1·filter:none)과 선택자 오타(.heropile.stackcard)로 전혀 안 어두워졌고,
+   빌런 초상화는 밝기 .78, 장착·환경 카드는 투명도 .58~.65에 그쳤다.
+   이제 전부 색은 남기고 밝기 .42로 어둡게 한다. 멀리건/버림 선택의
+   흑백(grayscale(1) brightness(.85)+금색 테두리)과는 색이 남는 점으로 구분된다.
+   기울기(-14deg 등)는 기존 규칙 그대로 유지. */
+#heroBtn.exhausted,#villainBtn.exhausted,.portrait.exhausted,
+.fcard.exhausted,.stackcard.exhausted,.heropile .stackcard.exhausted,
+.fan-card.exhausted,.hcard.exhausted,.mini.exhausted,
+.pile-card.exhausted,.ucard.exhausted,.fatt.exhausted,
+.env-card.exhausted,.sp-card.exhausted,.mv-port.exhausted{
+  opacity:1!important;
+  filter:brightness(.42) saturate(.7)!important;
+}
+/* 펼침 카드 그림은 부모 필터로 충분 — 이중으로 어두워지지 않게 해제 */
+.fan-card.exhausted .art{filter:none!important}
+/* 효과 출처 문구 — 창 맨 위 "카드 이름!" */
+#prTitle .fx-head{display:block;color:#FFD24A;font-size:calc(var(--u)*17);font-weight:900}
+#prTitle .fx-title{display:block}
+/* 대상 선택 안내 띠 — 긴 효과 설명도 화면 안에 들어오게 줄바꿈 허용 */
+.hint{white-space:normal;max-width:92vw;text-align:center;line-height:1.35}
+
+/* ── 선택 중 보드 어둡게 (2026-12-17) ─────────────────────────────────────
+   결제·대상·방어·버리기 선택 중(body.picking)에는 고를 수 있는 카드와
+   선택 창(결제 창·방어 바·안내 띠)만 밝게 두고 나머지 게임판을 어둡게 한다.
+   비선택 카드는 app.js가 실제 선택 상태에서 추적해 .pick-dim을 붙인다.
+   밝기 .4 + 채도 .45라 보드 상황은 알아볼 수 있되 선택 카드(밝기 1 +
+   색 테두리)가 확 눈에 띈다. 소진 표시(밝기 .42, 채도 .7, 기울기)와는
+   채도가 더 빠진 점으로 구분되고, 소진+비선택이면 .22까지 더 어두워져
+   "고를 수 있는 소진 카드(.42+테두리)"와도 갈린다. */
+.board::before{transition:opacity .18s ease}
+body.picking .board::before{opacity:.4}
+body.picking .main::before{opacity:.35}
+.pick-dim{filter:brightness(.4) saturate(.45)!important}
+body.picking .pick-dim.exhausted,
+body.picking #heroBtn.pick-dim.exhausted,
+body.picking #villainBtn.pick-dim.exhausted{filter:brightness(.22) saturate(.35)!important}
+/* 카드가 아닌 보드 요소(HUD·덱/버린 더미·턴 종료·형태/영능 버튼·구분선)도 같이 어둡게.
+   결제 창(#payBar)·방어 바(#defendBar)·안내 띠(.hint)는 선택 창이라 밝게 유지. */
+body.picking .vcorner,body.picking .deckbtns,body.picking .railfoot,
+body.picking .disc,body.picking .divider,body.picking .fan-title,
+body.picking .facedown-shelf{
+  filter:brightness(.4) saturate(.5);
+}
+/* 영웅/빌런이 선택 대상이면 그 체력 아크·스탯은 같이 밝게 — 방어·대상 선택 때
+   체력을 봐야 한다. 선택 대상이 아니면 스탯·아크도 어둡게. */
+body.picking .stats,body.picking .hparc{filter:brightness(.4) saturate(.5)}
+body.picking .char:has(.portrait.targetable) .stats,
+body.picking .char:has(.portrait.targetable) .hparc,
+body.picking .char:has(.portrait.defendable) .stats,
+body.picking .char:has(.portrait.defendable) .hparc,
+body.picking .char:has(.portrait.payable) .stats,
+body.picking .char:has(.portrait.payable) .hparc,
+body.picking .char:has(.portrait.armed) .stats,
+body.picking .char:has(.portrait.armed) .hparc{filter:none}
+
+/* ── 멀리건 카드: 손패 카드와 같은 크기·크롭 (2026-12-17) ────────────────
+   올라온 손패(.hcard 99×107, crop-hand 300:324)와 같은 크기로 표시한다.
+   장수가 많아 폭이 모자라면 flex로 같이 줄어들고 비율은 유지된다.
+   폴백 아이콘(.ico)은 그림 뒤(z-index:0)에 깔려 그림이 없을 때만 보인다. */
+.mull .mcard{max-width:calc(var(--u)*99);aspect-ratio:300/324}
+.mull .mcard .art{position:absolute;inset:0;width:100%;height:100%}
+
+/* ── 프롬프트 버그 2차 (2026-12-17 밤) ───────────────────────────────────
+   카드 선택 창(덱 탐색 등)·옵션 썸네일·대상 플레이어·결제 바 취소/요구·
+   부스트 기본값+총합. */
+/* 대상 플레이어 표시 — 제목 옆 작은 배지 */
+.player-label{display:inline-block;margin-left:calc(var(--u)*6);padding:calc(var(--u)*1) calc(var(--u)*7);
+  border:1px solid #4dabf780;border-radius:99px;background:#23406B;color:#BFE0FF;
+  font-size:calc(var(--u)*10.5);font-weight:900;vertical-align:middle;white-space:nowrap}
+.reaction-side .player-label{align-self:flex-start;margin:calc(var(--u)*4) 0 0}
+.enc-side .player-label{align-self:flex-start;margin-left:0}
+/* 카드 선택 창 — 본 카드를 그림으로 나란히, 이름은 카드 아래 */
+#promptSheet.cardchoice .mcbox{width:min(calc(var(--u)*700),97%)}
+.mcbox .opts.cardchoice{flex-direction:row;flex-wrap:wrap;justify-content:center;
+  align-content:flex-start;gap:calc(var(--u)*8)}
+.mcbox .opts.cardchoice .pr-card{flex-direction:column;align-items:center;gap:calc(var(--u)*4);
+  width:calc(var(--u)*104);min-height:0;padding:calc(var(--u)*5);text-align:center;clip-path:none;
+  border-radius:calc(var(--u)*9)}
+.mcbox .opts.cardchoice .pr-card-art{position:relative;display:block;width:100%;
+  aspect-ratio:300/324;border-radius:calc(var(--u)*6);overflow:hidden;background:#171A23}
+.mcbox .opts.cardchoice .pr-card-art .art{position:absolute;inset:0}
+.mcbox .opts.cardchoice .pr-card-name{font-size:calc(var(--u)*11);line-height:1.25;word-break:keep-all}
+.mcbox .opts.cardchoice .pr-card[aria-pressed="true"]{border-color:#F2C14E;
+  box-shadow:inset 0 0 0 calc(var(--u)*3) #F2C14E}
+.mcbox .opts.cardchoice .pr-card[aria-pressed="true"] .pr-card-art{filter:grayscale(1) brightness(.85)}
+/* 일반·반응 옵션 카드 썸네일 */
+.mcopt .opt-thumb{position:relative;flex:none;width:calc(var(--u)*30);aspect-ratio:300/324;
+  border-radius:calc(var(--u)*4);overflow:hidden;background:#171A23}
+.mcopt .opt-thumb .art{position:absolute;inset:0}
+#promptSheet.reaction .reaction-opts .mcopt .opt-thumb{width:calc(var(--u)*26)}
+/* 결제 바 요구 설명·취소 버튼 */
+#payBar .pb-req{display:block;font-size:calc(var(--u)*11);font-weight:700;color:#B9C4D8;
+  line-height:1.35;word-break:keep-all}
+#payBar .pb-req:empty{display:none}
+#payBar .pb-cancel{height:calc(var(--u)*32);font-size:calc(var(--u)*12);font-weight:800;
+  border-radius:calc(var(--u)*10);background:#2A3040;color:#E8EBF2;border:1px solid #98A0B366}
+/* 부스트 기본값 + 부스트 = 총합 / ★ 머리말 */
+.rv-boostmath{font-size:calc(var(--u)*13.5);font-weight:800;color:#E8EBF2;line-height:1.3}
+.rv-boostmath .boost-plus{font-size:calc(var(--u)*15)}
+.rv-boostmath b{color:#FFD24A;font-size:calc(var(--u)*15)}
+.rv-star-head{font-size:calc(var(--u)*12.5);font-weight:900;color:#FFD24A}

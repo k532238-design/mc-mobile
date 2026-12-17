@@ -709,14 +709,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (g.Choose(p) == 0)
                 {
                     if (!g.ChangeFormByEffect())
-                        g.Say($"{c.Def.Ko}: 형태를 바꾸지 못합니다.");
+                        g.Say($"{c.Name}: 형태를 바꾸지 못합니다.");
                 }
             }
             // v3.15.7 — "클린트 바튼을 소진"은 일상 형태의 클린트만 소진할 수 있다(히어로를 소진할 수 없다).
             bool canRemove = g.Form == Form.AlterEgo && !g.Identity.Exhausted;
             if (!canRemove && !bowAvailable)
             {
-                g.Say($"{c.Def.Ko}: 고를 수 있는 선택지가 없어 효과 없이 버립니다.");
+                g.Say($"{c.Name}: 고를 수 있는 선택지가 없어 효과 없이 버립니다.");
                 c.Zone = Zone.EncounterDiscard;
                 g.EncounterDiscard.Add(c);
                 return;
@@ -770,7 +770,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (g.Choose(p) == 0)
                 {
                     if (!g.ChangeFormByEffect())
-                        g.Say($"{c.Def.Ko}: 형태를 바꾸지 못합니다.");
+                        g.Say($"{c.Name}: 형태를 바꾸지 못합니다.");
                 }
             }
             // "제시카 드류를 소진"은 일상 형태에서만 가능하다.
@@ -1962,7 +1962,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // (전에는 하수인 목록 순서의 첫 번째로 고정).
             int best = cands[0].MaxHp - cands[0].Damage;
             var tied = cands.Where(m => m.MaxHp - m.Damage == best).ToList();
-            Card t = tied.Count == 1 ? tied[0] : g.PickCharacter($"{c.Name} — 장착할 하수인", tied) ?? tied[0];
+            Card t = tied.Count == 1 ? tied[0] : g.PickCharacter($"{c.Name} — 장착할 하수인", tied, true) ?? tied[0];
             c.Zone = Zone.Play;
             c.Host = t;
             t.Attachments.Add(c);

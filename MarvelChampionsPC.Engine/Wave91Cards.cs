@@ -1365,7 +1365,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             Card target = cands.Count == 1 ? cands[0]
-                : PickCharacter(source + " — 다목적 카운터를 제거할 서포트", cands);
+                : PickCharacter(source + " — 다목적 카운터를 제거할 서포트", cands, true);
             if (target == null) target = cands[0];
             W91RemoveAllPurpose(target, 1);
             Say($"{source}: {target.Name}에서 다목적 카운터 1개를 제거합니다.");
@@ -1553,7 +1553,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             Card pick = cands.Count == 1 ? cands[0]
-                : PickCharacter("냉동 창고 — 플레이 영역에 놓을 [[레비아탄]] 하수인", cands);
+                : PickCharacter("냉동 창고 — 플레이 영역에 놓을 [[레비아탄]] 하수인", cands, true);
             if (pick == null) pick = cands[0];
             EncounterDeck.Remove(pick);
             EncounterDiscard.Remove(pick);

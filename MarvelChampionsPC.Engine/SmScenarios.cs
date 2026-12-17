@@ -130,8 +130,8 @@ namespace MarvelChampionsPC.Engine
             SmLightAtTheEnd = light;
             Say($"셋업: 시니스터 식스 {take}명을 무작위로 플레이 영역에 놓습니다. (따로 놓인 빌런 {pool.Count - take}명)");
             foreach (Card v in CrewVillains)
-                Say($"  {v.Def.Ko} — HP {v.MaxHp}, 공격 {v.Def.Atk}, 활성화 순서 {SmActivationOrder(v)}");
-            Say($"활성 카운터: {Villain.Def.Ko}");
+                Say($"  {v.Name} — HP {v.MaxHp}, 공격 {v.Def.Atk}, 활성화 순서 {SmActivationOrder(v)}");
+            Say($"활성 카운터: {Villain.Name}");
             Say($"끝의 빛 (함정!) — 위협 {light.Threat} (시작 {light.Def.BaseThreat} + 방해 10×{PlayerCount}) · 영속 · 탈출해야 승리");
             Ui.Animate(AnimKind.BigBanner, null, "시니스터 식스!");
             Ui.Sound(SoundKind.Bad);

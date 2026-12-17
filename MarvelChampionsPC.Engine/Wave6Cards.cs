@@ -526,7 +526,9 @@ namespace MarvelChampionsPC.Engine
             foreach (ResourceOption o in pay.Used)
             {
                 if (o.Source != "hand" || o.Card == null) continue;
-                if (o.Card.Def.Code == "32018" && defense)
+                // 전수 검사 — 방어 에너지는 히어로 난입이라 히어로 형태에서만
+                // 발동한다(재판 38017 쪽 판정과 통일).
+                if (o.Card.Def.Code == "32018" && defense && Form == Form.Hero)
                 {
                     Say("방어 에너지: [[방어]] 이벤트의 비용으로 써서 카드 1장을 뽑습니다.");
                     DrawToHand(1);

@@ -218,7 +218,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            rt.Game.ResolveMakeTheCall();
+            rt.Game.ResolveMakeTheCall(card.Def.Code);
         }
     }
 

@@ -306,7 +306,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 var tied = candidates.Where(m => m.Def.Hp == target.Def.Hp).ToList();
                 if (tied.Count > 1)
-                    target = g.PickCharacter($"{attachment.Name} — 장착할 하수인", tied) ?? tied[0];
+                    target = g.PickCharacter($"{attachment.Name} — 장착할 하수인", tied, true) ?? tied[0];
             }
             if (target == null)
             {

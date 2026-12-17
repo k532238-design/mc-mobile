@@ -666,7 +666,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (top.Count == 0) return 0;
             Card discard = top.Count == 1 ? top[0]
-                : PickCharacter("미스티 나이트 — 버릴 카드 (조우 덱 맨 위 2장)", top);
+                : PickCharacter("미스티 나이트 — 버릴 카드 (조우 덱 맨 위 2장)", top, true);
             if (discard == null) discard = top[0];
             foreach (Card c in top)
             {

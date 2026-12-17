@@ -81,7 +81,7 @@ namespace MarvelChampionsPC.Engine
             foreach (KeyValuePair<string, List<Card>> kv in _crewDecks)
             {
                 Shuffle(kv.Value);
-                Say($"{CrewVillains.FirstOrDefault(v => v.Def.Set == kv.Key)?.Def.Ko} 조우 덱 {kv.Value.Count}장");
+                Say($"{CrewVillains.FirstOrDefault(v => v.Def.Set == kv.Key)?.Name} 조우 덱 {kv.Value.Count}장");
             }
             _loadedCrewSet = "";
             SwapCrewDeck(CrewVillains[0].Def.Set);
@@ -139,10 +139,10 @@ namespace MarvelChampionsPC.Engine
             PartitionCrewDecks();
             Say("렉킹 크루 넷이 동시에 등장합니다 — 레커 · 썬더볼 · 파일드라이버 · 불도저!");
             foreach (Card v in CrewVillains)
-                Say($"  {v.Def.Ko}: HP {v.MaxHp} · 공격 {v.Def.Atk} · 암약 {v.Def.Sch}");
+                Say($"  {v.Name}: HP {v.MaxHp} · 공격 {v.Def.Atk} · 암약 {v.Def.Sch}");
             foreach (Card s in CrewSchemes)
-                Say($"  부가 음모 '{s.Def.Ko}' (위협 {s.Threat}/{s.Def.BaseThreat})");
-            Say($"활성 카운터: {Villain.Def.Ko}. 빌런 페이즈마다 위협이 가장 많은 부가 음모의 빌런이 활성화합니다.");
+                Say($"  부가 음모 '{s.Name}' (위협 {s.Threat}/{s.Def.BaseThreat})");
+            Say($"활성 카운터: {Villain.Name}. 빌런 페이즈마다 위협이 가장 많은 부가 음모의 빌런이 활성화합니다.");
             Ui.Animate(AnimKind.BigBanner, null, "렉킹 크루!");
             Ui.Sound(SoundKind.Bad);
             Ui.Refresh();
@@ -329,7 +329,7 @@ namespace MarvelChampionsPC.Engine
             Villain = CrewVillains[index];
             if (before != index)
             {
-                Say($"활성 카운터 → {Villain.Def.Ko} ({reason})");
+                Say($"활성 카운터 → {Villain.Name} ({reason})");
                 Ui.Animate(AnimKind.Attach, Villain.Uid, "active");
             }
             Ui.Refresh();
@@ -355,11 +355,12 @@ namespace MarvelChampionsPC.Engine
             // 1) 메인 음모에 위협 (에스컬레이션)
             PhaseBanner("위험 단계");
             StageLabel = "위험 증가 단계";
+            SayStage(StageLabel);
             int esc = CurrentMainStage != null ? CurrentMainStage.Esc : 1;
             int escBase = esc;
             esc *= PlayerCount;   // v2.0 Phase 2 — 에스컬레이션 ×플레이어 수 (3.7 H6)
             Say($"1) 메인 음모에 위협 {esc}");
-            if (PlayerCount > 1) Say($"   — 에스컬레이션 {escBase} × 플레이어 {PlayerCount}");
+            if (PlayerCount > 1) Say($"   — 위험 증가 {escBase} × 플레이어 {PlayerCount}");
             PlaceThreat(MainScheme, esc, "빌런 페이즈");
             if (GameEnded) return;
 
@@ -373,6 +374,7 @@ namespace MarvelChampionsPC.Engine
             // 2) 활성 빌런 하나만 활성화 — v2.0 Phase 2: 플레이어 수만큼(각 플레이어를 대상으로)
             PhaseBanner("빌런 단계");
             StageLabel = "빌런 단계";
+            SayStage(StageLabel);
             foreach (PlayerState p in Players)
             {
                 if (GameEnded) break;
@@ -394,6 +396,7 @@ namespace MarvelChampionsPC.Engine
             // 3) 조우 카드 — 플레이어마다 1 + 해저드 장
             PhaseBanner("조우 단계");
             StageLabel = "조우 단계";
+            SayStage(StageLabel);
             DealEncounterCards();
             if (GameEnded) return;
 
@@ -409,7 +412,7 @@ namespace MarvelChampionsPC.Engine
             Card v = CrewVillains[index];
             if (v == null) return;
             v.Exhausted = false;
-            Say($"2) {v.Def.Ko} 활성화");
+            Say($"2) {v.Name} 활성화");
 
             // 혼란/기절은 공격만 막는다
             if (Form == Form.AlterEgo)
@@ -417,7 +420,7 @@ namespace MarvelChampionsPC.Engine
                 if (v.Confused)
                 {
                     v.Status &= ~Status.Confused;
-                    Say($"{v.Def.Ko}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거)");
+                    Say($"{v.Name}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거)");
                     Ui.Refresh();
                     return;
                 }
@@ -425,7 +428,8 @@ namespace MarvelChampionsPC.Engine
                 // RRG v1.8 p.39 암약 2단계 — ★부스트를 위협 배치(3단계) 전에 해결한다.
                 ResolveBoostEffectsPreDamage();
                 int threat = CrewSch(v) + icons;
-                Say($"{v.Def.Ko} 암약 (암약 {CrewSch(v)} + 부스트 {icons} = 위협 {threat}) — 자신의 부가 음모에 위협");
+                threat = OfferEmergencyInterrupt(threat, v.Def.Ko);   // 비상사태 — 렉킹 크루 빌런 암약도 제안한다
+                Say($"{v.Name} 암약 (암약 {CrewSch(v)} + 부스트 {icons} = 위협 {threat}) — 자신의 부가 음모에 위협");
                 AddCrewThreat(index, threat, v.Def.Ko + " 암약");
                 ResolveBoostEffects(false);
                 AfterCrewVillainSchemed(index);
@@ -436,7 +440,7 @@ namespace MarvelChampionsPC.Engine
             if (v.Stunned)
             {
                 v.Status &= ~Status.Stunned;
-                Say($"{v.Def.Ko}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                Say($"{v.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
                 Ui.Refresh();
                 return;
             }
@@ -528,7 +532,7 @@ namespace MarvelChampionsPC.Engine
         {
             int index = CrewVillains.IndexOf(villain);
             if (index < 0) return;
-            Say($"{villain.Def.Ko} 격파!");
+            Say($"{villain.Name} 격파!");
             Ui.Animate(AnimKind.BigBanner, null, villain.Def.Ko + " 격파!");
             Ui.Sound(SoundKind.Win);
 
@@ -614,7 +618,7 @@ namespace MarvelChampionsPC.Engine
                 SetActiveCrew(ActiveCrewIndex, "빌런 격파");
             }
             if (string.IsNullOrEmpty(_loadedCrewSet)) SwapCrewDeck(Villain.Def.Set);
-            Say($"남은 빌런 {CrewVillains.Count}명 · 활성 카운터: {Villain.Def.Ko}");
+            Say($"남은 빌런 {CrewVillains.Count}명 · 활성 카운터: {Villain.Name}");
             Ui.Refresh();
         }
 
@@ -628,7 +632,7 @@ namespace MarvelChampionsPC.Engine
                 Card host6 = CrewVillains.FirstOrDefault(v => v.Attachments.Any(a => a.Def.Code == "27106"));
                 if (host6 != null && host6 != target)
                 {
-                    if (!silent) Say($"팀을 위한 희생: {host6.Def.Ko}만 공격할 수 있습니다.");
+                    if (!silent) Say($"팀을 위한 희생: {host6.Name}만 공격할 수 있습니다.");
                     return true;
                 }
                 return false;
@@ -738,7 +742,7 @@ namespace MarvelChampionsPC.Engine
                     c.Host = villain;
                     villain.Attachments.Add(c);
                     if (c.Def.Code == "07035") { villain.MaxHp += 3; }
-                    Say($"{c.Name}을(를) {villain.Def.Ko}에게 장착합니다." + (c.Def.Atk > 0 ? $" (공격 +{c.Def.Atk})" : ""));
+                    Say($"{c.Name}을(를) {villain.Name}에게 장착합니다." + (c.Def.Atk > 0 ? $" (공격 +{c.Def.Atk})" : ""));
                     Ui.Animate(AnimKind.Attach, villain.Uid, c.Def.Code);
                     Ui.Refresh();
                     return true;
@@ -773,7 +777,7 @@ namespace MarvelChampionsPC.Engine
             if (v.Confused)
             {
                 v.Status &= ~Status.Confused;
-                Say($"{v.Def.Ko}이(가) 혼란 상태라 암약하지 못합니다.");
+                Say($"{v.Name}이(가) 혼란 상태라 암약하지 못합니다.");
                 return 0;
             }
             int placed = 0;
@@ -783,7 +787,8 @@ namespace MarvelChampionsPC.Engine
                 // RRG v1.8 p.39 암약 2단계 — ★부스트를 위협 배치 전에 해결한다.
                 ResolveBoostEffectsPreDamage();
                 placed = CrewSch(v) + schBonus + icons;
-                Say($"{source}: {v.Def.Ko} 암약 → 자신의 부가 음모에 위협 {placed}");
+                placed = OfferEmergencyInterrupt(placed, v.Def.Ko);   // 비상사태 — 카드 효과 암약도 제안한다
+                Say($"{source}: {v.Name} 암약 → 자신의 부가 음모에 위협 {placed}");
                 AddCrewThreat(index, placed, source);
                 ResolveBoostEffects(false);
             });
@@ -801,11 +806,11 @@ namespace MarvelChampionsPC.Engine
             if (v.Stunned)
             {
                 v.Status &= ~Status.Stunned;
-                Say($"{v.Def.Ko}이(가) 기절 상태라 공격하지 못합니다.");
+                Say($"{v.Name}이(가) 기절 상태라 공격하지 못합니다.");
                 return 0;
             }
             bool overkill = v.Def.Set == "bulldozer";
-            Say($"{source}: {v.Def.Ko}이(가) 당신을 공격합니다.");
+            Say($"{source}: {v.Name}이(가) 당신을 공격합니다.");
             int dealt = 0;
             WithCrewDeck(index, () =>
             {

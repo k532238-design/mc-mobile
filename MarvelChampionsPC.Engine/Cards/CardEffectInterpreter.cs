@@ -354,7 +354,7 @@ namespace MarvelChampionsPC.Engine.Cards
                         .Where(p => !p.Defeated && p.Form == Form.Hero && p.Identity != null)
                         .Select(p => p.Identity).ToList();
                     Card chosen = heroes.Count <= 1 ? heroes.FirstOrDefault()
-                        : rt.Game.PickCharacter("대상 히어로", heroes) ?? rt.Identity;
+                        : rt.Game.PickCharacter("대상 히어로", heroes, true) ?? rt.Identity;
                     targets = chosen != null ? new[] { chosen } : new Card[0];
                     break;
                 default:
@@ -579,7 +579,7 @@ namespace MarvelChampionsPC.Engine.Cards
         {
             if (string.IsNullOrEmpty(text)) return text;
             return text
-                .Replace("{name}", ctx != null && ctx.Card != null ? ctx.Card.Def.Ko : "")
+                .Replace("{name}", ctx != null && ctx.Card != null ? ctx.Card.Name : "")
                 .Replace("{target}", target != null ? target.Name : (ctx != null && ctx.Target != null ? ctx.Target.Name : ""))
                 .Replace("{amount}", amount.ToString(CultureInfo.InvariantCulture))
                 .Replace("{hero}", rt.HeroName ?? "")

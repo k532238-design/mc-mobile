@@ -172,7 +172,7 @@ namespace MarvelChampionsPC.Engine
                 player.Deck.Remove(c);
                 c.Zone = Zone.Hand;
                 player.Hand.Add(c);
-                Say("시작: " + c.Def.Ko + "을(를) 손에 넣습니다.");
+                Say("시작: " + c.Name + "을(를) 손에 넣습니다.");
             }
             Ui.Refresh();
         }

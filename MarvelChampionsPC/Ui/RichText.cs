@@ -82,6 +82,13 @@ namespace MarvelChampionsPC.Ui
             s = Regex.Replace(s, @"\s*<i>\((?:수렁|하자드|해저드) 아이콘:[^)]*\)</i>", " {{hazard}}");
             s = Regex.Replace(s, @"\s*<i>\(가속 아이콘:[^)]*\)</i>", " {{accel}}");
             s = Regex.Replace(s, @"\s*<i>\(위기 아이콘:[^)]*\)</i>", " {{crisis}}");
+            // b/i/alter/hero 외 태그 정규화(2026-12-17 태그 노출 전면 수정) —
+            // 한글 본문은 <b>/<i> 뿐이지만 <span class="icon-star">·<p>·<hr />·
+            // <b class="card-traits">·<em> 같은 태그가 섞여 오면 날것으로 보였다.
+            s = Regex.Replace(s, @"<(/?)(?:strong|b)(?:\s[^>]*)?>", "<$1b>", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"<(/?)(?:em|i)(?:\s[^>]*)?>", "<$1i>", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"<(?:br|hr|/p)(?:\s[^>]*)?/?>", "\n", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"</?(?!b>|/b>|i>|/i>|alter>|/alter>|hero>|/hero>)[a-z][^>]*>", " ", RegexOptions.IgnoreCase);
             return TagFormSections(s);
         }
 
@@ -195,6 +202,8 @@ namespace MarvelChampionsPC.Ui
         {
             if (string.IsNullOrEmpty(s)) return s;
             string t = CardText.StripFormTags(s);   // <alter>/<hero> 래퍼가 선택지·로그에 날것으로 새지 않게 (UX 2차 섹션 5)
+            t = Regex.Replace(t, @"</?(?:b|i|em|strong|span|p)(?:\s[^>]*)?>", "", RegexOptions.IgnoreCase);
+            t = Regex.Replace(t, @"<(?:br|hr)(?:\s[^>]*)?/?>", " ", RegexOptions.IgnoreCase);
             t = Regex.Replace(t, @"\[(mental|metal)\]", "정신");
             t = Regex.Replace(t, @"\[physical\]", "육체");
             t = Regex.Replace(t, @"\[energy\]", "에너지");
@@ -221,7 +230,7 @@ namespace MarvelChampionsPC.Ui
         public static string Plain(string markup)
         {
             if (string.IsNullOrEmpty(markup)) return "";
-            markup = CardText.Clean(markup);
+            markup = Normalize(markup);   // b/i 외 태그(<span> 등)도 여기서 걷어 낸다
             var sb = new StringBuilder();
             foreach (string seg in Token.Split(markup))
             {
@@ -597,7 +606,7 @@ namespace MarvelChampionsPC.Ui
             if (string.IsNullOrWhiteSpace(flavor)) return null;
             var t = new TextBlock
             {
-                Text = flavor,
+                Text = Plain(flavor),
                 FontFamily = Theme.Font,
                 FontSize = size,
                 FontStyle = FontStyles.Italic,

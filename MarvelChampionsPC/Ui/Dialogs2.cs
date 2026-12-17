@@ -770,12 +770,30 @@ namespace MarvelChampionsPC.Ui
                 Effect = Theme.Glow(Theme.Gold, 30, 0.35)
             };
             var col = new StackPanel();
+            // 효과 출처 — 맨 위에 "카드 이름!"(2026-12-17). 손패 버림은 출처가 없다.
+            if (!string.IsNullOrEmpty(prompt.EffectSource) && !prompt.HandCards &&
+                (prompt.Title == null || !prompt.Title.Contains(prompt.EffectSource)))
+            {
+                var fx = Theme.Txt(prompt.EffectSource + "!", 26, Theme.Gold, true);
+                fx.HorizontalAlignment = HorizontalAlignment.Center;
+                col.Children.Add(fx);
+            }
             var title = Theme.Txt(string.IsNullOrEmpty(prompt.Title) ? "카드 확인!" : prompt.Title, 26, Theme.Gold, true);
             title.HorizontalAlignment = HorizontalAlignment.Center;
             col.Children.Add(title);
 
             // 강제 반응 창은 효과 내용을 함께 보여 준다.
             // 손패 버림 창은 안내문 없이 제목·카드·버튼만(초과 버림만 메시지 있음).
+            if (!string.IsNullOrEmpty(prompt.EffectSummary) && !prompt.HandCards)
+            {
+                var sum = Theme.Txt(prompt.EffectSummary, 15, Theme.Text);
+                sum.HorizontalAlignment = HorizontalAlignment.Center;
+                sum.TextAlignment = TextAlignment.Center;
+                sum.TextWrapping = TextWrapping.Wrap;
+                sum.MaxWidth = 900;
+                sum.Margin = new Thickness(0, 8, 0, 0);
+                col.Children.Add(sum);
+            }
             if ((IsForcedReactionPrompt(prompt) || prompt.HandCards) && !string.IsNullOrEmpty(prompt.Message))
             {
                 var effect = Theme.Txt(prompt.Message, 15, Theme.Text);

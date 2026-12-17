@@ -696,7 +696,7 @@ namespace MarvelChampionsPC.Engine
             while (tucked.Count > 3)
             {
                 Card drop = tucked.Count == 4
-                    ? PickCharacter(source + " — 버릴 끼워진 카드 (3장만 남깁니다)", tucked.ToList())
+                    ? PickCharacter(source + " — 버릴 끼워진 카드 (3장만 남깁니다)", tucked.ToList(), true)
                     : tucked[0];
                 if (drop == null) drop = tucked[0];
                 tucked.Remove(drop);

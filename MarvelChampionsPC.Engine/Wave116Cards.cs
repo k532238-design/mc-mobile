@@ -559,7 +559,7 @@ namespace MarvelChampionsPC.Engine
                 var tied = handMinions.Where(m => m.Def.Hp == top).ToList();
                 // 인쇄 체력이 가장 높은 하수인이 여럿이면 플레이어가 고른다.
                 host = tied.Count == 1 ? tied[0]
-                    : PickCharacter("핸드 카타나 — 장착할 [[핸드]] 하수인", tied) ?? tied[0];
+                    : PickCharacter("핸드 카타나 — 장착할 [[핸드]] 하수인", tied, true) ?? tied[0];
             }
             host = host ?? Villain;
             if (host == null) return false;

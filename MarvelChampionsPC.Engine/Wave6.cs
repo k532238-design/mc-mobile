@@ -103,7 +103,7 @@ namespace MarvelChampionsPC.Engine
             if (MainScheme != null && MainScheme.Def != null && MainScheme.Def.Crisis) crisisSchemes.Add(MainScheme);
             if (crisisSchemes.Count == 0) return;
             scheme = crisisSchemes.Count == 1 ? crisisSchemes[0]
-                : (PickCharacter("무형의 간섭 — 위협을 제거할 음모", crisisSchemes) ?? crisisSchemes[0]);
+                : (PickCharacter("무형의 간섭 — 위협을 제거할 음모", crisisSchemes, true) ?? crisisSchemes[0]);
             var p = new ChoicePrompt
             {
                 Title = inf.Name,

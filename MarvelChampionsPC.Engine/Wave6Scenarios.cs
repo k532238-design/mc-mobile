@@ -438,7 +438,7 @@ namespace MarvelChampionsPC.Engine
             if (v0.Def.ToughOnEntry) v0.Status |= Status.Tough;
             Villain = v0;
             VillainStage = 0;
-            Say($"첫 빌런: {v0.Def.Ko} (HP {v0.MaxHp})");
+            Say($"첫 빌런: {v0.Name} (HP {v0.MaxHp})");
             // 메인 음모 2A/B 4종을 섞어 1B 아래에 쌓는다.
             var mains = new List<string> { "32126b", "32127b", "32128b", "32129b" };
             ShuffleCodes(mains);
@@ -577,7 +577,7 @@ namespace MarvelChampionsPC.Engine
             if (v.Def.ToughOnEntry) v.Status |= Status.Tough;
             Villain = v;
             VillainStage = 0;
-            Say($"다음 빌런 공개: {v.Def.Ko} (HP {v.MaxHp})");
+            Say($"다음 빌런 공개: {v.Name} (HP {v.MaxHp})");
             Ui.Animate(AnimKind.BigBanner, null, v.Def.Ko + "!");
             Ui.ShowPhaseChange(v, new List<string>(), "다음 빌런!");
             // 같은 이름의 하수인이 교전 중이면 버리고, 새 빌런이 그 플레이어에게 활성화한다.
@@ -585,7 +585,7 @@ namespace MarvelChampionsPC.Engine
             if (twin != null)
             {
                 PlayerState owner = twin.EngagedWith ?? Active;
-                Say($"{twin.Name} 하수인이 교전 중입니다 — 버리고 {v.Def.Ko}이(가) 그 플레이어에게 활성화합니다.");
+                Say($"{twin.Name} 하수인이 교전 중입니다 — 버리고 {v.Name}이(가) 그 플레이어에게 활성화합니다.");
                 Minions.Remove(twin);
                 foreach (Card a in twin.Attachments.ToList())
                 {
@@ -778,24 +778,19 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════════════ 공용 헬퍼
 
-        /// <summary>조우 덱(없으면 버린 더미)에서 특정 트레이트를 가진 카드가 나올 때까지 버린다.</summary>
+        /// <summary>조우 덱에서 특정 트레이트를 가진 카드가 나올 때까지 버린다.
+        /// 전수 검사 — 가드 60까지 재셔플해 다시 뒤지던 것을 공용
+        /// DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.</summary>
         public Card W6DiscardUntilTrait(string trait, PlayerState p, string source)
         {
-            int guard = 0;
-            while (guard++ < 60)
-            {
-                Card c = TopEncounter();
-                if (c == null) return null;
-                // 웨이브6 검수 B — 센티넬은 '센티넬 하수인'이라 장착물(건틀릿 빔 등)에서 멈추지 않는다.
-                if (HasTrait(c, trait) && (trait != "Sentinel" || (c.Def != null && c.Def.Kind == CardType.Minion)))
-                {
-                    Say($"{source}: [[{trait}]] 카드 '{c.Name}'을(를) 찾았습니다.");
-                    return c;
-                }
-                ToEncounterDiscard(c);
-                Say($"{source}: {c.Name}을(를) 버립니다.");
-            }
-            return null;
+            // 웨이브6 검수 B — 센티넬은 '센티넬 하수인'이라 장착물(건틀릿 빔 등)에서 멈추지 않는다.
+            Card found = DiscardEncounterUntil(
+                c => HasTrait(c, trait) &&
+                     (trait != "Sentinel" || (c.Def != null && c.Def.Kind == CardType.Minion)),
+                source);
+            if (found != null)
+                Say($"{source}: [[{trait}]] 카드 '{found.Name}'을(를) 찾았습니다.");
+            return found;
         }
 
         /// <summary>센티넬 하수인이 나올 때까지 조우 덱에서 버린다.</summary>

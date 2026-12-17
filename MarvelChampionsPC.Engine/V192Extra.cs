@@ -419,7 +419,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     // 강제 버리기라 선택 취소로 우회할 수 없다.
                     Card drop = Hand.Count == 1 ? Hand[0]
-                        : PickCharacter("캐시 돌보기 — 버릴 카드", Hand.ToList()) ?? Hand[0];
+                        : PickCharacter("캐시 돌보기 — 버릴 카드", Hand.ToList(), true) ?? Hand[0];
                     if (drop != null) DiscardFromHand(drop, "캐시 돌보기");
                     if (Active != null)
                     {

@@ -84,7 +84,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             // 웨이브2 재검사 — 원문 "Deal each player an encounter card"는 즉시 공개가 아니라
             // 뒷면으로 받아 큐에 넣는 것이다(RRG v1.8 DEAL, p.15).
-            g.Say($"{villain.Def.Ko} 공개: 각 플레이어에게 뒷면 조우 카드 1장");
+            g.Say($"{villain.Name} 공개: 각 플레이어에게 뒷면 조우 카드 1장");
             g.ForEachPlayer(p => g.Wave3GiveFacedownEncounter(p, villain.Def.Ko));
         }
     }

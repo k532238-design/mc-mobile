@@ -40,7 +40,18 @@ namespace MarvelChampionsPC.Ui
             var outer = new StackPanel();
             panel.Child = outer;
 
+            // 효과 출처 — 맨 위에 "카드 이름!"과 무슨 일이 일어나는지(2026-12-17).
+            if (!string.IsNullOrEmpty(prompt.EffectSource) &&
+                (prompt.Title == null || !prompt.Title.Contains(prompt.EffectSource)))
+                outer.Children.Add(Theme.Txt(prompt.EffectSource + "!", 20, Theme.Gold, true));
             outer.Children.Add(Theme.Txt(prompt.Title, 20, Theme.Gold, true));
+            if (!string.IsNullOrEmpty(prompt.EffectSummary) &&
+                (prompt.Message == null || !prompt.Message.Contains(prompt.EffectSummary)))
+            {
+                var sum = Theme.Txt(prompt.EffectSummary, 14, Theme.Text);
+                sum.Margin = new Thickness(0, 8, 0, 0);
+                outer.Children.Add(sum);
+            }
             if (!string.IsNullOrEmpty(prompt.Message))
             {
                 var msg = Theme.Txt(prompt.Message, 14, Theme.Text);

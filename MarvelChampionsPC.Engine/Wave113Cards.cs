@@ -106,7 +106,7 @@ namespace MarvelChampionsPC.Engine
                         return true;
                     }
                     Card host = pool.Count == 1 ? pool[0]
-                        : PickCharacter("비행 혈청 — 장착할 적", pool) ?? pool[0];
+                        : PickCharacter("비행 혈청 — 장착할 적", pool, true) ?? pool[0];
                     W113AttachTo(attachment, host, attachment.Name);
                     if (!host.GrantedTraits.Contains("Aerial")) host.GrantedTraits.Add("Aerial");
                     return true;
@@ -125,7 +125,7 @@ namespace MarvelChampionsPC.Engine
                     int maxHp = Minions.Max(m => m.Def.Hp);
                     var pool = Minions.Where(m => m.Def.Hp == maxHp).ToList();
                     Card host = pool.Count == 1 ? pool[0]
-                        : PickCharacter(attachment.Name + " — 장착할 하수인", pool) ?? pool[0];
+                        : PickCharacter(attachment.Name + " — 장착할 하수인", pool, true) ?? pool[0];
                     W113AttachTo(attachment, host, attachment.Name);
                     AddStatus(host, Status.Tough, attachment.Name);
                     return true;
@@ -157,7 +157,7 @@ namespace MarvelChampionsPC.Engine
             int best = highest ? pool.Max(stat) : pool.Min(stat);
             var tied = pool.Where(e => stat(e) == best).ToList();
             Card host = tied.Count == 1 ? tied[0]
-                : PickCharacter(attachment.Name + " — 장착할 적", tied) ?? tied[0];
+                : PickCharacter(attachment.Name + " — 장착할 적", tied, true) ?? tied[0];
             W113AttachTo(attachment, host, attachment.Name);
             attachment.Counters = 0;
             return true;
@@ -245,7 +245,7 @@ namespace MarvelChampionsPC.Engine
                     var pool = W113ControlledCharacters().Where(x => !x.Exhausted).ToList();
                     if (pool.Count == 0) break;
                     Card pick = pool.Count == 1 ? pool[0]
-                        : PickCharacter(c.Name + $" — 소진할 캐릭터 (현재 저지력 합 {total})", pool) ?? pool[0];
+                        : PickCharacter(c.Name + $" — 소진할 캐릭터 (현재 저지력 합 {total})", pool, true) ?? pool[0];
                     pick.Exhausted = true;
                     total += pick == Identity ? HeroThw : AllyThw(pick);
                     Say($"{c.Name}: '{pick.Name}'을(를) 소진합니다. (저지력 합 {total})");
@@ -280,7 +280,7 @@ namespace MarvelChampionsPC.Engine
                 return true;
             }
             Card pick = supports.Count == 1 ? supports[0]
-                : PickCharacter(env.Name + " — 소진할 서포트", supports) ?? supports[0];
+                : PickCharacter(env.Name + " — 소진할 서포트", supports, true) ?? supports[0];
             pick.Exhausted = true;
             pick.Counters++;
             Say($"{env.Name}: '{pick.Name}'을(를) 소진하고 체력 카운터 1개를 놓습니다. (체력 카운터 {pick.Counters}개)");
@@ -315,7 +315,7 @@ namespace MarvelChampionsPC.Engine
                         if (W113Ask(support.Name, "그중 1장을 버리겠습니까?", support.Def.Code, "버린다"))
                         {
                             Card pick = top.Count == 1 ? top[0]
-                                : PickCharacter(support.Name + " — 버릴 카드", top) ?? top[0];
+                                : PickCharacter(support.Name + " — 버릴 카드", top, true) ?? top[0];
                             EncounterDeck.Remove(pick);
                             ToEncounterDiscard(pick);
                             Say($"{support.Name}: '{pick.Name}'을(를) 버립니다.");
@@ -418,7 +418,7 @@ namespace MarvelChampionsPC.Engine
                 return true;
             }
             Card pick = pool.Count == 1 ? pool[0]
-                : PickCharacter(attachment.Name + " — 버릴 이벤트", pool) ?? pool[0];
+                : PickCharacter(attachment.Name + " — 버릴 이벤트", pool, true) ?? pool[0];
             DiscardFromHand(pick, attachment.Name);
             W113DiscardAttachment(attachment, attachment.Name);
             if (villainAttacks == true && !GameEnded)
@@ -474,7 +474,7 @@ namespace MarvelChampionsPC.Engine
             if (exhaust)
             {
                 Card pick = ready.Count == 1 ? ready[0]
-                    : PickCharacter(env.Name + " — 소진할 캐릭터", ready) ?? ready[0];
+                    : PickCharacter(env.Name + " — 소진할 캐릭터", ready, true) ?? ready[0];
                 pick.Exhausted = true;
                 bool bonus = (env.Def.Code == "60177" && HasTrait(pick, "Mystic")) ||
                              (env.Def.Code == "60178" && HasTrait(pick, "Aerial")) ||
@@ -579,7 +579,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     Card pick = allies.Count == 1 ? allies[0]
-                        : PickCharacter("바론 제모 — 위협을 놓을 동료", allies) ?? allies[0];
+                        : PickCharacter("바론 제모 — 위협을 놓을 동료", allies, true) ?? allies[0];
                     pick.Threat = 1;
                     pick.EngagedWith = W113PlayAreaOwner(pick);
                     Say($"바론 제모: '{pick.Name}'에게 위협 1개를 놓습니다. 그 동료는 [[속은]] 하수인으로 취급합니다.");
@@ -905,7 +905,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         var pool = W113ArtOn(Villain);
                         Card pick = pool.Count == 1 ? pool[0]
-                            : PickCharacter("줄다리기 — 옮길 미술품", pool) ?? pool[0];
+                            : PickCharacter("줄다리기 — 옮길 미술품", pool, true) ?? pool[0];
                         W113AttachArt(pick, Identity, treachery.Name);
                     }
                     else
@@ -945,7 +945,7 @@ namespace MarvelChampionsPC.Engine
                         if (exhaust)
                         {
                             Card pick = ready.Count == 1 ? ready[0]
-                                : PickCharacter(treachery.Name + " — 소진할 캐릭터", ready) ?? ready[0];
+                                : PickCharacter(treachery.Name + " — 소진할 캐릭터", ready, true) ?? ready[0];
                             pick.Exhausted = true;
                             Say($"{treachery.Name}: '{pick.Name}'을(를) 소진합니다.");
                         }
@@ -966,7 +966,7 @@ namespace MarvelChampionsPC.Engine
                     if (exhaust)
                     {
                         Card pick = supports.Count == 1 ? supports[0]
-                            : PickCharacter(treachery.Name + " — 소진할 서포트", supports) ?? supports[0];
+                            : PickCharacter(treachery.Name + " — 소진할 서포트", supports, true) ?? supports[0];
                         pick.Exhausted = true;
                         W113RemoveStamina(pick, 1, treachery.Name);
                     }
@@ -1032,7 +1032,7 @@ namespace MarvelChampionsPC.Engine
                     if (disasters.Count > 0)
                     {
                         Card pick = disasters.Count == 1 ? disasters[0]
-                            : PickCharacter(treachery.Name + " — 시민 카운터를 놓을 재난", disasters) ?? disasters[0];
+                            : PickCharacter(treachery.Name + " — 시민 카운터를 놓을 재난", disasters, true) ?? disasters[0];
                         pick.Counters++;
                         Say($"{treachery.Name}: '{pick.Name}'에 시민 카운터 1개를 놓습니다. (시민 카운터 {pick.Counters}개)");
                     }
@@ -1414,7 +1414,7 @@ namespace MarvelChampionsPC.Engine
                     if (supports.Count > 0)
                     {
                         Card pick = supports.Count == 1 ? supports[0]
-                            : PickCharacter(boost.Name + " — 소진할 서포트", supports) ?? supports[0];
+                            : PickCharacter(boost.Name + " — 소진할 서포트", supports, true) ?? supports[0];
                         pick.Exhausted = true;
                         Say($"속보(부스트): '{pick.Name}'을(를) 소진합니다.");
                     }
@@ -1469,7 +1469,7 @@ namespace MarvelChampionsPC.Engine
                     if (disasters.Count > 0)
                     {
                         Card pick = disasters.Count == 1 ? disasters[0]
-                            : PickCharacter(boost.Name + " — 시민 카운터를 놓을 재난", disasters) ?? disasters[0];
+                            : PickCharacter(boost.Name + " — 시민 카운터를 놓을 재난", disasters, true) ?? disasters[0];
                         pick.Counters++;
                         Say($"{boost.Name}(부스트): '{pick.Name}'에 시민 카운터 1개를 놓습니다.");
                     }

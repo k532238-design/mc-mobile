@@ -199,6 +199,8 @@ namespace MarvelChampionsPC.Engine
             if (c == null) { Say($"{reason}: 조우 덱이 비어 뒷면 조우 카드를 받지 못합니다."); return false; }
             c.Zone = Zone.SetAside;
             p.FacedownEncounters.Add(c);
+            // 공개 멘트용 — 쇄도로 받은 카드인지 기록하고, 조우 단계 중이면 전체 장수를 늘린다.
+            NoteFacedownEncounterGiven(p, c, reason);
             Say($"{reason}: 뒷면 조우 카드 1장을 받습니다. ({p.Label} 앞 뒷면 조우 {p.FacedownEncounters.Count}장)");
             Ui.Animate(AnimKind.EncounterReveal, c.Uid, null);
             return true;
@@ -966,8 +968,10 @@ namespace MarvelChampionsPC.Engine
                 if (Choose(gp) != 0) { /* 넘어간다 */ }
                 else
                 {
-                int guard = 0;
-                while (guard++ < 200)
+                // 전수 검사 — 덱+버린 더미에 이벤트가 없으면 가드 200까지 재순환을
+                // 반복하던 것을 한 바퀴(덱+버린 더미 장수)로 제한한다.
+                int guard = Deck.Count + Discard.Count;
+                while (guard-- > 0)
                 {
                     if (Deck.Count == 0)
                     {

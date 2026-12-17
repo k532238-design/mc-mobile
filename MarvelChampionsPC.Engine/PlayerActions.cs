@@ -335,6 +335,27 @@ namespace MarvelChampionsPC.Engine
             // 2026-12-16 히어로 반응 전수조사 — 아래 반응 이벤트는 차단 목록에 없어 트리거 없이 직접 낼 수 있었다.
             "12016", "12031", "15015", "19007", "19014", "20028", "41015", "41032", "43016", "43017",
             "47014", "49019", "52016", "53005", "62015",
+            // 전수 검사(review/timing) — 난입/반응/특수 전용인데 목록에 없어 직접 내면
+            // 효과 없이 버려지던 카드. 원문 대조로 전용 능력만 있는 것만 추가한다.
+            "03033", // 전문 방어 — 히어로 난입(방어)
+            "09032", "09033", "09034", "09035", "09036", // 인보케이션 특수(손에서 플레이 불가)
+            "13005", // 급속 성장 — 기본 능력 사용 난입
+            "15006", // 현실 왜곡 — 조우 공개 난입
+            "15018", // 질서와 혼돈 재판(14018과 같은 팀업 난입)
+            "15029", // 최후의 저항 — 동료 공격 난입
+            "16153", "16158", "16167", // 캠페인 시장 난입 3장
+            "26012", // 질량 증가 — 히어로 난입(방어)
+            "26018", // 반항 — 부스트 공개 난입
+            "28003", // 역장 투사 — 공격 피해 난입
+            "30005", // "그렇게는 안 돼!" — 조우 공개 난입
+            "30015", // 큰 힘에는 큰 책임이 따른다 재판(01061과 같은 난입)
+            "30016", // 화려한 등장 — 기본 저지 난입
+            "38015", // 선제 공격 재판(05014와 같은 부스트 난입)
+            "41006", "41007", // 사이오닉 전환·텔레파시 암시 난입
+            "42014", // 공중 개입 — 공격 피해 난입
+            "44005", "44017", "44022", "44047", // 메타 지식·긁힌 것도 아님·내 책임 아냐·내 앞에 서!
+            "47029", // 봉사와 보호 — 메인 음모 위협 난입
+            "57032", // 질서를 어겼어! — 메인 음모 위협 난입
         };
 
         /// <summary>일상 형태에서만 플레이할 수 있는 카드.</summary>
@@ -1450,12 +1471,12 @@ namespace MarvelChampionsPC.Engine
             _playTxn = txn;
             try
             {
-                PlayCardCore(card);
+                using (EffectScope(card)) PlayCardCore(card);
             }
             catch (PlayCanceledException)
             {
                 RestorePlay(txn);
-                Say($"{card.Def.Ko}: 사용을 취소했습니다. 비용과 카드가 되돌아갑니다.");
+                Say($"{card.Name}: 사용을 취소했습니다. 비용과 카드가 되돌아갑니다.");
                 Ui.Sound(SoundKind.Deny);
                 Ui.Refresh();
             }
@@ -2825,7 +2846,7 @@ namespace MarvelChampionsPC.Engine
             switch (card.Def.Code)
             {
                 default:
-                    Say($"{card.Def.Ko}의 효과는 지금 시점에는 발동하지 않습니다.");
+                    Say($"{card.Name}의 효과는 지금 시점에는 발동하지 않습니다.");
                     break;
             }
         }
@@ -2867,11 +2888,20 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 캐릭터 선택 — 후보가 한 명뿐이어도 자동으로 고르지 않고 사용자가 직접 고르게 한다(v1.8.2).
+        /// <paramref name="mandatory"/>면 반드시 하나를 골라야 하는 선택이다(의무 버리기 등 —
+        /// 취소하면 호출처가 첫 후보를 대신 고르는 자리). 플레이/발동 트랜잭션 안에서는
+        /// 취소가 전체 롤백이라 안전하므로 취소 버튼을 두고, 밖에서는 취소 버튼 자체를
+        /// 없앤다 — '취소'라고 써 놓고 첫 후보가 버려지는 일이 없게 한다(2026-12-17).
         /// </summary>
-        public Card PickCharacter(string title, List<Card> candidates)
+        public Card PickCharacter(string title, List<Card> candidates, bool mandatory = false)
         {
             if (candidates == null || candidates.Count == 0) return null;
-            ChoicePrompt p = new ChoicePrompt { Title = title, Mode = ChoiceMode.TargetCharacter };
+            ChoicePrompt p = new ChoicePrompt
+            {
+                Title = title,
+                Mode = ChoiceMode.TargetCharacter,
+                Cancelable = !mandatory || _playTxn != null
+            };
             foreach (Card c in candidates)
             {
                 string label = c == Identity
@@ -3150,7 +3180,7 @@ namespace MarvelChampionsPC.Engine
             {
                 var ups = Play.Where(x => x.Def != null && !x.Def.Permanent && x.Def.Kind == CardType.Upgrade).ToList(); // 영속 제외
                 if (ups.Count == 0) { Say("치명적인 무기: 버릴 업그레이드가 없습니다."); Ui.Sound(SoundKind.Deny); return; }
-                Card up = PickCharacter("치명적인 무기 — 버릴 업그레이드", ups) ?? ups[0];
+                Card up = PickCharacter("치명적인 무기 — 버릴 업그레이드", ups, true) ?? ups[0];
                 DiscardFromPlay(up, "치명적인 무기");
                 Card hostC = c.Host;
                 if (hostC != null) hostC.Attachments.Remove(c);
@@ -4145,6 +4175,11 @@ namespace MarvelChampionsPC.Engine
         /// <summary>캡틴 마블 재충전 — 에너지 1 소비 → 피해 1 치료 + 카드 1장.</summary>
         public void HeroSpecial()
         {
+            using (EffectScope(Identity)) HeroSpecialCore();
+        }
+
+        private void HeroSpecialCore()
+        {
             if (!RequirePlayerPhase()) return;
             if (W83IdentityTextBlanked) { Say("역병: 이번 빌런 페이즈까지 아이덴티티 본문이 없는 것으로 취급됩니다."); Ui.Sound(SoundKind.Deny); return; }
             // v3.7 (5-1) — 마일스 모랄레스의 베놈 블라스트·스파이더 위장은 '특수' 능력이라
@@ -4253,6 +4288,11 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>캐럴 댄버스 사령관 — 카드 1장 드로우.</summary>
         public void AlterEgoSpecial()
+        {
+            using (EffectScope(Identity)) AlterEgoSpecialCore();
+        }
+
+        private void AlterEgoSpecialCore()
         {
             if (!RequirePlayerPhase()) return;
             if (W83IdentityTextBlanked) { Say("역병: 이번 빌런 페이즈까지 아이덴티티 본문이 없는 것으로 취급됩니다."); Ui.Sound(SoundKind.Deny); return; }
@@ -4664,7 +4704,7 @@ namespace MarvelChampionsPC.Engine
                     int min = dist.Values.Min();
                     var pool = foes.Where(f => dist[f] == min).ToList();
                     Card pick = pool.Count == 1 ? pool[0]
-                        : PickCharacter($"폭탄 — 남은 피해 {remaining}점 중 1점을 받을 적", pool) ?? pool[0];
+                        : PickCharacter($"폭탄 — 남은 피해 {remaining}점 중 1점을 받을 적", pool, true) ?? pool[0];
                     dist[pick]++; remaining--;
                 }
                 allyDealt = 0;
@@ -4688,7 +4728,7 @@ namespace MarvelChampionsPC.Engine
                     var remaining = thorTargets.Where(m => Minions.Contains(m)).ToList();
                     if (remaining.Count == 0) break;
                     Card next = remaining.Count == 1 ? remaining[0]
-                        : PickCharacter("토르 — 다음으로 공격할 하수인", remaining) ?? remaining[0];
+                        : PickCharacter("토르 — 다음으로 공격할 하수인", remaining, true) ?? remaining[0];
                     Say($"토르: {next.Name}에게 공격 ({atk})");
                     thorTargets.Remove(next);
                     allyDealt += StrikeAndRetaliate(ally, next, atk, ally.Name, false, rocketOverkill, allyPiercing, w98AllyRanged);
@@ -5322,7 +5362,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (reflexVictim != null)
             {
-                Say($"사진 기억 반사: {Villain.Def.Ko}가 받을 최종 피해 {amount}점을 {reflexVictim.Name}이(가) 대신 받습니다.");
+                Say($"사진 기억 반사: {Villain.Name}가 받을 최종 피해 {amount}점을 {reflexVictim.Name}이(가) 대신 받습니다.");
                 Ui.Pause(240);
                 DealDamage(reflexVictim, amount, false, "사진 기억 반사", heavy);
                 // 웨이브2 재검사 — 피해는 방지됐어도 공격 자체는 해결됐으므로 보복(키워드)은
@@ -5629,13 +5669,13 @@ namespace MarvelChampionsPC.Engine
             if (ownTxn) _playTxn = txn;
             try
             {
-                ActivateCardCore(c);
+                using (EffectScope(c)) ActivateCardCore(c);
             }
             catch (PlayCanceledException)
             {
                 if (!ownTxn) throw;
                 RestorePlay(txn);
-                Say($"{c.Def.Ko}: 발동을 취소했습니다. 비용과 카드가 되돌아갑니다.");
+                Say($"{c.Name}: 발동을 취소했습니다. 비용과 카드가 되돌아갑니다.");
                 Ui.Sound(SoundKind.Deny);
                 Ui.Refresh();
             }

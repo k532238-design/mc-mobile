@@ -74,7 +74,69 @@ namespace MarvelChampionsPC.Mobile.Bridge
             JsonArray stats = new JsonArray();
             foreach (string s in StatsOf(c, g, role)) stats.Add(s);
             o["stats"] = stats;
+            // 양면 아이덴티티 상세(2026-12-17) — PC판 CardHover 처럼 현재 폼을
+            // 먼저(밝게), 반대 폼을 뒤에(흐리게) 보여 주기 위한 양면 정보.
+            JsonArray forms = IdentityForms(c, d);
+            if (forms != null) o["forms"] = forms;
             return o;
+        }
+
+        /// <summary>
+        /// 아이덴티티 카드의 일상·히어로 두 면 — 현재 폼이 첫 번째다.
+        /// 짝짓기는 PC판 CardHover 와 동일(다면 영웅은 지금 보고 있는 면 기준).
+        /// </summary>
+        private static JsonArray IdentityForms(Card c, CardDef d)
+        {
+            if (c == null || d == null) return null;
+            if (d.Kind != CardType.Hero && d.Kind != CardType.AlterEgo) return null;
+            HeroDeckInfo self = null;
+            try { self = CardDatabase.HeroDeckOfCard(d.Code); } catch { }
+            if (self == null) return null;
+            string heroCode = self.Hero, alterCode = self.Alter;
+            if (d.Kind == CardType.Hero)
+            {
+                heroCode = d.Code;
+                if (d.Code.Length == 6)
+                {
+                    string pair = d.Code.Substring(0, 5) + "b";
+                    if (CardDatabase.All.ContainsKey(pair)) alterCode = pair;
+                }
+            }
+            else if (d.Code.Length == 6 && d.Code.EndsWith("b", StringComparison.Ordinal))
+            {
+                string pair = d.Code.Substring(0, 5) + "a";
+                if (CardDatabase.All.ContainsKey(pair)) { heroCode = pair; alterCode = d.Code; }
+            }
+            CardDef hd = null, ad = null;
+            try { hd = CardDatabase.Get(heroCode); } catch { }
+            try { ad = CardDatabase.Get(alterCode); } catch { }
+            if (hd == null || ad == null) return null;
+            // 현재 폼: 소유 플레이어의 폼이 있으면 그걸, 없으면 지금 면(Def) 종류로 본다.
+            bool heroNow = c.Owner != null ? c.Owner.Form == Form.Hero : d.Kind == CardType.Hero;
+            JsonObject heroSec = new JsonObject
+            {
+                ["form"] = "hero",
+                ["label"] = "히어로",
+                ["code"] = hd.Code,
+                ["name"] = hd.Ko ?? "",
+                ["stats"] = $"공격 {hd.Atk} · 저지 {hd.Thw} · 방어 {hd.Def} · 손패 {hd.Hand}",
+                ["text"] = hd.Text ?? "",
+                ["current"] = heroNow
+            };
+            JsonObject alterSec = new JsonObject
+            {
+                ["form"] = "alter",
+                ["label"] = "일상",
+                ["code"] = ad.Code,
+                ["name"] = ad.Ko ?? "",
+                ["stats"] = $"회복 {ad.Rec} · 손패 {ad.Hand}",
+                ["text"] = ad.Text ?? "",
+                ["current"] = !heroNow
+            };
+            JsonArray a = new JsonArray();
+            if (heroNow) { a.Add(heroSec); a.Add(alterSec); }
+            else { a.Add(alterSec); a.Add(heroSec); }
+            return a;
         }
 
         private static JsonArray CardList(List<Card> list, Game g, string role)
@@ -276,6 +338,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["gameOver"] = g.GameEnded;
             o["win"] = g.PlayerWon;
             o["endReason"] = g.EndReason ?? "";
+            VictoryReport rep = g.PlayerWon ? g.LastVictory : null;
+            o["unlockScenario"] = rep != null && rep.HasUnlock;
+            o["unlockHero"] = rep != null && (rep.UnlockedHeroes.Count > 0 || rep.HeroChoicePending);
             o["activePlayer"] = g.ActiveIndex;
             o["playerCount"] = g.PlayerCount;
             o["scenario"] = g.Scenario != null ? g.Scenario.Ko : "";
@@ -486,14 +551,45 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["players"] = players;
             o["mulliganHands"] = mulliganHands;
 
-            // 로그(최근 160줄 — PC판 LogShownLines와 동일)
+            // 로그(최근 160줄 — PC판 LogShownLines와 동일).
+            // 카드 참조가 있는 줄은 {t, refs:[{s,l,code,uid}]} 로 보내고, 참조된
+            // 카드의 상세는 logCards 에 코드별로 한 번씩만 싣는다(2026-12-17).
+            // 화면은 이름으로 찾지 않고 이 참조로만 태그한다 — 버려졌거나 격파돼
+            // 판에 없는 카드도, 동명 카드도 실제 쓰인 카드 그대로 열린다.
             JsonArray log = new JsonArray();
+            JsonObject logCards = new JsonObject();
             if (g.Log != null)
             {
                 int from = Math.Max(0, g.Log.Count - 160);
-                for (int i = from; i < g.Log.Count; i++) log.Add(g.Log[i]);
+                for (int i = from; i < g.Log.Count; i++)
+                {
+                    var refs = g.LogRefsAt(i);
+                    if (refs.Count == 0) { log.Add(g.Log[i]); continue; }
+                    JsonArray ra = new JsonArray();
+                    foreach (LogCardRef r in refs)
+                    {
+                        ra.Add(new JsonObject
+                        {
+                            ["s"] = r.Start,
+                            ["l"] = r.Length,
+                            ["code"] = r.Code,
+                            ["uid"] = r.Uid
+                        });
+                        if (!string.IsNullOrEmpty(r.Code) && !logCards.ContainsKey(r.Code))
+                        {
+                            try
+                            {
+                                JsonObject co = Card(new Card(CardDatabase.Get(r.Code)), g, "log");
+                                if (co != null) logCards[r.Code] = co;
+                            }
+                            catch { }
+                        }
+                    }
+                    log.Add(new JsonObject { ["t"] = g.Log[i], ["refs"] = ra });
+                }
             }
             o["log"] = log;
+            o["logCards"] = logCards;
             return o;
         }
 

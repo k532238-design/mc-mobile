@@ -209,7 +209,7 @@ namespace MarvelChampionsPC.Engine
         {
             var ups = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Upgrade).ToList(); // 영속 제외
             if (ups.Count == 0) { Say($"{source}: 버릴 업그레이드가 없습니다."); return; }
-            Card pick = PickCharacter(source + " — 버릴 업그레이드", ups);
+            Card pick = PickCharacter(source + " — 버릴 업그레이드", ups, true);
             if (pick == null) pick = ups[0];
             DiscardFromPlay(pick, source);
             Say($"{source}: 업그레이드 '{pick.Name}'을(를) 버립니다.");
@@ -220,7 +220,7 @@ namespace MarvelChampionsPC.Engine
         {
             var sups = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Support).ToList(); // 영속 제외
             if (sups.Count == 0) { Say($"{source}: 버릴 서포트가 없습니다."); return; }
-            Card pick = PickCharacter(source + " — 버릴 서포트", sups);
+            Card pick = PickCharacter(source + " — 버릴 서포트", sups, true);
             if (pick == null) pick = sups[0];
             DiscardFromPlay(pick, source);
             Say($"{source}: 서포트 '{pick.Name}'을(를) 버립니다.");

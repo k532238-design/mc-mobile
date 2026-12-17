@@ -932,7 +932,7 @@ namespace MarvelChampionsPC.Engine
                 using (As(owner)) DiscardFromHand(ev);
                 if (i == 1 && allies.Count > 0)
                 {
-                    Card a = allies.Count == 1 ? allies[0] : PickCharacter("내 책임 아냐 — 피해를 받을 동료", allies);
+                    Card a = allies.Count == 1 ? allies[0] : PickCharacter("내 책임 아냐 — 피해를 받을 동료", allies, true);
                     if (a == null) a = allies[0];
                     Say($"내 책임 아냐: {a.Name}이(가) 위협 {amount} 대신 피해를 받습니다.");
                     using (As(owner)) DealDamage(a, amount, false, "내 책임 아냐");

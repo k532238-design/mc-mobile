@@ -40,7 +40,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 return;
             }
             int count = g.CrewVillains.Count == 1 ? 2 : 1;
-            g.Say($"버디 시스템: {g.CrewVillains[least].Def.Ko}의 조우 카드 {count}장을 공개합니다.");
+            g.Say($"버디 시스템: {g.CrewVillains[least].Name}의 조우 카드 {count}장을 공개합니다.");
             g.CrewRevealDepth++;
             try
             {
@@ -147,7 +147,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 g.Heal(v, 3);
                 g.AddStatus(v, Status.Tough, "강인함");
-                g.Say($"기다리고 있었어!: {v.Def.Ko} 체력 3 치료 + 강인함");
+                g.Say($"기다리고 있었어!: {v.Name} 체력 3 치료 + 강인함");
             }
             return;
         }
@@ -309,7 +309,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var tiedSups = sups.Where(x => x.Def.Cost == maxCost).ToList();
             // 비용이 가장 높은 서포트가 여럿이면 조종 플레이어가 고른다.
             Card sup = tiedSups.Count <= 1 ? tiedSups.FirstOrDefault()
-                : g.PickCharacter("거대한 주먹 — 버릴 서포트", tiedSups) ?? tiedSups[0];
+                : g.PickCharacter("거대한 주먹 — 버릴 서포트", tiedSups, true) ?? tiedSups[0];
             if (sup != null)
             {
                 g.DiscardFromPlay(sup, "거대한 주먹");
@@ -671,7 +671,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     int max = cands.Max(c => c.Def.Cost);
                     var tied = cands.Where(c => c.Def.Cost == max).ToList();
                     Card drop = tied.Count == 1 ? tied[0]
-                        : g.PickCharacter("파일 드라이브 — 버릴 업그레이드/서포트", tied) ?? tied[0];
+                        : g.PickCharacter("파일 드라이브 — 버릴 업그레이드/서포트", tied, true) ?? tied[0];
                     g.DiscardFromPlay(drop, "파일 드라이브");
                     g.Say($"파일 드라이브: {p.Label}의 비용이 가장 높은 '{drop.Name}'을(를) 버립니다.");
                 });
@@ -683,7 +683,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 int max = cands.Max(c => c.Def.Cost);
                 var tied = cands.Where(c => c.Def.Cost == max).ToList();
                 Card drop = tied.Count == 1 ? tied[0]
-                    : g.PickCharacter("파일 드라이브 — 버릴 업그레이드/서포트", tied) ?? tied[0];
+                    : g.PickCharacter("파일 드라이브 — 버릴 업그레이드/서포트", tied, true) ?? tied[0];
                 g.DiscardFromPlay(drop, "파일 드라이브");
                 g.Say($"파일 드라이브: 비용이 가장 높은 '{drop.Name}'을(를) 버립니다.");
             }

@@ -1216,8 +1216,8 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             Card minion = null;
-            int guard = 0;
-            while (guard++ < 200)
+            int guard = EncounterDeck.Count + EncounterDiscard.Count;
+            while (guard-- > 0)
             {
                 Card c = TopEncounter();
                 if (c == null) break;
@@ -1311,7 +1311,7 @@ namespace MarvelChampionsPC.Engine
                 seen.Add(c);
             }
             if (seen.Count == 0) return;
-            Card pick = seen.Count == 1 ? seen[0] : PickCharacter("갬빗 — 아래에 둘 조우 카드", seen);
+            Card pick = seen.Count == 1 ? seen[0] : PickCharacter("갬빗 — 아래에 둘 조우 카드", seen, true);
             if (pick == null) pick = seen[0];
             seen.Remove(pick);
             for (int i = seen.Count - 1; i >= 0; i--) EncounterDeck.Insert(0, seen[i]);
@@ -1727,8 +1727,8 @@ namespace MarvelChampionsPC.Engine
                 Say("목을 쳐라!: 조우 덱·버린 더미에 하수인이 없습니다.");
                 return;
             }
-            int guard = 0;
-            while (guard++ < 200)
+            int guard = EncounterDeck.Count + EncounterDiscard.Count;
+            while (guard-- > 0)
             {
                 Card c = TopEncounter();
                 if (c == null) break;

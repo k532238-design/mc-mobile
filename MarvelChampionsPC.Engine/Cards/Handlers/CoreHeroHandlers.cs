@@ -712,7 +712,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             g.DiscardFromHand(ess);
             g.ToEncounterDiscard(treachery);
-            g.Say($"향상된 스파이더센스: '{treachery.Def.Ko}'의 '공개될 때' 효과를 모두 무효화했습니다.");
+            g.Say($"향상된 스파이더센스: '{treachery.Name}'의 '공개될 때' 효과를 모두 무효화했습니다.");
             g.Ui.Animate(AnimKind.Banner, null, "향상된 스파이더센스!");
             g.Ui.Sound(SoundKind.Thwart);
             return true;

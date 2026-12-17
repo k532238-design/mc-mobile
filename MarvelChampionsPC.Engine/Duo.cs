@@ -578,7 +578,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"{p.Label}: {p.AlterName} ({p.HeroName}) — 덱 {p.Deck.Count}장{custom}");
             }
             if (Villain != null)
-                Say($"{Villain.Def.Ko} HP {Villain.MaxHp} / 메인 음모 '{MainScheme.Name}' 임계치 {MainSchemeMax}");
+                Say($"{Villain.Name} HP {Villain.MaxHp} / 메인 음모 '{MainScheme.Name}' 임계치 {MainSchemeMax}");
             else
                 Say($"렉킹 크루 / 메인 음모 '{MainScheme.Name}' 임계치 {MainSchemeMax}");
             // ── 영웅별 형태 셋업 (플레이 영역에 놓는 카드 — 멀리건으로 버릴 수 없어 기존 위치 유지)
@@ -618,6 +618,7 @@ namespace MarvelChampionsPC.Engine
                     DrawRefill(startHand, true);   // 의무가 빠지면 그만큼 마저 뽑는다
                 }
             }
+            SayStage("플레이어 단계");
         }
 
         // ══════════════════════════════════════════════════════════ 탈락 (3.8 D-2)

@@ -184,7 +184,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var cands = rt.Play.Where(c => c.Def != null && !c.Def.Permanent &&
                 (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support)).ToList();
             if (cands.Count == 0) { rt.Say("코버스 글레이브(부스트): 버릴 동료·서포트가 없습니다."); return; }
-            Card drop = cands.Count == 1 ? cands[0] : rt.PickCharacter("코버스 글레이브(부스트) — 버릴 카드", cands);
+            Card drop = cands.Count == 1 ? cands[0] : rt.PickCharacter("코버스 글레이브(부스트) — 버릴 카드", cands, true);
             if (drop == null) drop = cands[0];
             rt.Say($"코버스 글레이브(부스트): {drop.Name}을(를) 버립니다.");
             rt.Game.DiscardFromPlay(drop, "코버스 글레이브 (부스트)");
@@ -201,7 +201,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var cands = rt.Play.Where(c => c.Def != null && !c.Def.Permanent &&
                 (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Upgrade)).ToList();
             if (cands.Count == 0) { rt.Say("프록시마 미드나이트(부스트): 버릴 동료·업그레이드가 없습니다."); return; }
-            Card drop = cands.Count == 1 ? cands[0] : rt.PickCharacter("프록시마 미드나이트(부스트) — 버릴 카드", cands);
+            Card drop = cands.Count == 1 ? cands[0] : rt.PickCharacter("프록시마 미드나이트(부스트) — 버릴 카드", cands, true);
             if (drop == null) drop = cands[0];
             rt.Say($"프록시마 미드나이트(부스트): {drop.Name}을(를) 버립니다.");
             rt.Game.DiscardFromPlay(drop, "프록시마 미드나이트 (부스트)");

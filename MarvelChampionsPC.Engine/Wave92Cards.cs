@@ -24,7 +24,7 @@ namespace MarvelChampionsPC.Engine
             int per = villain.Def.Code == "50066" ? 3 : villain.Def.Code == "50065" ? 2 : 0;
             if (per <= 0 || MainScheme == null) return;
             int n = per * PlayerCount;
-            Say($"{villain.Def.Ko} 공개될 때: 메인 음모에 위협 {n}개를 놓습니다.");
+            Say($"{villain.Name} 공개될 때: 메인 음모에 위협 {n}개를 놓습니다.");
             PlaceThreat(MainScheme, n, villain.Def.Ko);
         }
 
@@ -51,7 +51,7 @@ namespace MarvelChampionsPC.Engine
                 attachment.Host = Villain;
                 Villain.Attachments.Add(attachment);
                 if (code == "50070") W92StampPreparationSource(attachment);
-                Say($"{attachment.Name}이(가) {Villain.Def.Ko}에게 장착됩니다.");
+                Say($"{attachment.Name}이(가) {Villain.Name}에게 장착됩니다.");
                 Ui.Refresh();
                 return true;
             }
@@ -133,7 +133,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 Card pick = pool.Count == 1
                     ? pool[0]
-                    : PickCharacter($"죽음의 춤 — 피해 {amount}점을 입힐 캐릭터", pool);
+                    : PickCharacter($"죽음의 춤 — 피해 {amount}점을 입힐 캐릭터", pool, true);
                 if (pick == null) pick = pool[0];
                 chars.Remove(pick);
                 Say($"죽음의 춤: '{pick.Name}'에게 피해 {amount}점.");
@@ -177,7 +177,7 @@ namespace MarvelChampionsPC.Engine
             var pool = allies.Where(c => c.MaxHp - c.Damage == best).ToList();
             Card pick = pool.Count == 1
                 ? pool[0]
-                : PickCharacter("A.I.M. 유괴범 — 끼워 넣을 동료", pool);
+                : PickCharacter("A.I.M. 유괴범 — 끼워 넣을 동료", pool, true);
             if (pick == null) pick = pool[0];
             W92TuckAllyUnderAbduct(pick, scheme);
         }
@@ -214,8 +214,10 @@ namespace MarvelChampionsPC.Engine
             Card scheme = W92EnsureAbductScheme();
             if (scheme == null) return;
             Card found = null;
-            int guard = 0;
-            while (guard++ < 200)
+            // 전수 검사 — 덱+버린 더미에 동료가 없으면 가드 200까지 재순환을
+            // 반복하던 것을 한 바퀴(덱+버린 더미 장수)로 제한한다.
+            int guard = Deck.Count + Discard.Count;
+            while (guard-- > 0)
             {
                 if (Deck.Count == 0)
                 {
@@ -397,7 +399,7 @@ namespace MarvelChampionsPC.Engine
             var pool = allies.Where(c => c.MaxHp - c.Damage == best).ToList();
             Card target = pool.Count == 1
                 ? pool[0]
-                : PickCharacter("도약 발차기 — 바트록이 공격할 동료", pool);
+                : PickCharacter("도약 발차기 — 바트록이 공격할 동료", pool, true);
             if (target == null) target = pool[0];
             if (Villain.Stunned)
             {
@@ -517,7 +519,7 @@ namespace MarvelChampionsPC.Engine
             {
                 pick = weapons.Count == 1
                     ? weapons[0]
-                    : PickCharacter("자란 — 아래에 끼워 넣을 [[무기]] 업그레이드", weapons);
+                    : PickCharacter("자란 — 아래에 끼워 넣을 [[무기]] 업그레이드", weapons, true);
                 if (pick == null) pick = weapons[0];
                 Active.Play.Remove(pick);
                 foreach (Card a in pick.Attachments.ToList()) DiscardFromPlay(a);

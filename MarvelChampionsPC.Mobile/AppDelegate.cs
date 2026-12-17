@@ -1,4 +1,5 @@
 using System;
+using AVFoundation;
 using Foundation;
 using UIKit;
 
@@ -15,11 +16,43 @@ namespace MarvelChampionsPC.Mobile
 
         public override bool FinishedLaunching(UIApplication application, NSDictionary launchOptions)
         {
+            ConfigureAudioSession();
             _window = new UIWindow(UIScreen.MainScreen.Bounds);
             _window.BackgroundColor = UIColor.Black;
             _window.RootViewController = new MainViewController();
             _window.MakeKeyAndVisible();
             return true;
+        }
+
+        /// <summary>
+        /// 게임 사운드용 오디오 세션 — .ambient 라 무음(진동) 스위치를 따르고,
+        /// 다른 앱 음악을 끊지 않으며, 잠금 화면 "재생 중"에 뜨지 않는다.
+        /// 실제 소리는 WKWebView 안 WebAudio 가 내고(sound.js 가
+        /// navigator.audioSession.type='ambient' 로 고정), 웹 프로세스 세션은
+        /// 앱 세션과 별개라 이 설정만으로는 웹 소리를 못 바꾼다. 그래도 앱
+        /// 쪽 세션을 같은 성격으로 맞춰 두어, 네이티브 소리가 생겨도
+        /// .playback 으로 새지 않게 한다. (2026-12-17: HTML audio 재생이
+        /// 세션을 .playback 으로 올려 무음 모드에서도 소리가 나고
+        /// "재생 중"에 게임이 뜨던 문제)
+        /// </summary>
+        private static void ConfigureAudioSession()
+        {
+            try
+            {
+                AVAudioSession session = AVAudioSession.SharedInstance();
+                NSError error;
+                session.SetCategory(AVAudioSessionCategory.Ambient,
+                    AVAudioSessionCategoryOptions.MixWithOthers, out error);
+                if (error != null)
+                    Console.WriteLine("[MC] 오디오 세션 카테고리 설정 실패: " + error.LocalizedDescription);
+                session.SetActive(true, out error);
+                if (error != null)
+                    Console.WriteLine("[MC] 오디오 세션 활성화 실패: " + error.LocalizedDescription);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[MC] 오디오 세션 설정 실패: " + ex.Message);
+            }
         }
 
         /// <summary>아이폰·아이패드 모두 가로만 허용한다.</summary>

@@ -42,6 +42,9 @@ namespace MarvelChampionsPC.Ui
         private const double SchemeEnd = 0.90;            // 음모: 제목+효과 영역까지만(하단 푸터 제외)
         private const double TightEnd = 0.585;            // 타이트: 일러스트(이름 띠 포함)까지만 — 효과칸은 자른다
         private const double VillainEnd = 0.616;          // 빌런: 하단 특성 글자 바로 밑
+        // 소진 카드 투명도 — 0.58은 준비 상태와 차이가 적다는 지적(2026-12-17)으로 강화.
+        // 모바일 theme.css 소진 밝기 0.42와 같은 수준으로 맞춘다.
+        private const double ExhaustedOpacity = 0.38;
 
         public Card Card { get; private set; }
         public CardDef Def => Card != null ? Card.Def : null;
@@ -685,7 +688,7 @@ namespace MarvelChampionsPC.Ui
             if (Card.Exhausted)
             {
                 _tilt.Angle = -14;
-                Opacity = 0.58;
+                Opacity = ExhaustedOpacity;
             }
             else
             {
@@ -1217,13 +1220,13 @@ namespace MarvelChampionsPC.Ui
 
         /// <summary>
         /// v1.9.9 — 피격 깜불임. 사라졌다 나타나기를 여러 번 반복하고,
-        /// 끝나면 반드시 원래 투명도(소진 카드는 0.58)로 돌아온다.
+        /// 끝나면 반드시 원래 투명도(소진 카드는 ExhaustedOpacity)로 돌아온다.
         /// (예전에는 애니메이션 도중 화면을 다시 그리면 투명도가 낮은 값에 멈춰
         ///  영웅 카드가 사라진 것처럼 보였다 — 종료 시 복원 + 안전 타이머로 막는다.)
         /// </summary>
         public void PlayBlink(int times = 3)
         {
-            double baseOpacity = Card != null && Card.Exhausted ? 0.58 : 1.0;
+            double baseOpacity = Card != null && Card.Exhausted ? ExhaustedOpacity : 1.0;
             try
             {
                 BeginAnimation(OpacityProperty, null);   // 앞서 돌던 투명도 애니메이션을 먼저 걼어 낸다
@@ -1256,7 +1259,7 @@ namespace MarvelChampionsPC.Ui
             try
             {
                 BeginAnimation(OpacityProperty, null);
-                Opacity = Card != null && Card.Exhausted ? 0.58 : 1.0;
+                Opacity = Card != null && Card.Exhausted ? ExhaustedOpacity : 1.0;
             }
             catch { Opacity = 1.0; }
         }

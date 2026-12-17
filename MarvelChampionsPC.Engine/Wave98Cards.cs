@@ -333,16 +333,10 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void W98SpoilingForAFight()
         {
-            Card found = null;
-            int guard = 0;
-            while (guard++ < 200)
-            {
-                Card top = TopEncounter();
-                if (top == null) break;
-                if (top.Def != null && top.Def.Kind == CardType.Minion) { found = top; break; }
-                Say($"싸움을 벼르다: 조우 덱 위 '{top.Name}'을(를) 버립니다.");
-                ToEncounterDiscard(top);
-            }
+            // 전수 검사 — 가드 200까지 재셔플해 다시 뒤지던 것을 공용
+            // DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
+            Card found = DiscardEncounterUntil(
+                c => c.Def.Kind == CardType.Minion, "싸움을 벼르다");
             if (found == null)
             {
                 Say("싸움을 벼르다: 조우 덱에서 하수인을 찾지 못했습니다.");
@@ -541,7 +535,7 @@ namespace MarvelChampionsPC.Engine
                     int maxCost = Hand.Max(x => Math.Max(0, x.Def.Cost));
                     var ties = Hand.Where(x => Math.Max(0, x.Def.Cost) == maxCost).ToList();
                     Card drop = ties.Count == 1 ? ties[0]
-                        : PickCharacter("레드 룸 세뇌 — 버릴 카드(최고 비용)", ties) ?? ties[0];
+                        : PickCharacter("레드 룸 세뇌 — 버릴 카드(최고 비용)", ties, true) ?? ties[0];
                     DiscardFromHand(drop, "레드 룸 세뇌");
                     Say($"레드 룸 세뇌: '{drop.Name}'(비용 {maxCost})을(를) 버리고 간접 피해 {maxCost}점을 받습니다.");
                     c.Zone = Zone.EncounterDiscard;

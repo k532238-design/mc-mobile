@@ -139,7 +139,7 @@ namespace MarvelChampionsPC.Engine
             second.Attachments.Add(TdFocusedDefense);
             SetTdActive(1, "집중 방어 (2A)");
             Say("타워 디펜스: 빌런 2명과 메인 음모 2장이 동시에 플레이 영역에 있습니다.");
-            Say($"  {p.Def.Ko} HP {p.MaxHp} · {c.Def.Ko} HP {c.MaxHp}");
+            Say($"  {p.Name} HP {p.MaxHp} · {c.Name} HP {c.MaxHp}");
             Say($"  어벤져스 타워 (요새) — 이곳에 피해 {TdTowerCap}점이 모이면 손상 면으로 뒤집힙니다.");
             // 2A(21099a) '공개될 때': 각 플레이어는 블랙 오더 포위병 1장을 찾아 교전 상태로 놓는다.
             foreach (PlayerState pl in LivingPlayersFromFirst())
@@ -164,7 +164,7 @@ namespace MarvelChampionsPC.Engine
             index = Math.Max(0, Math.Min(CrewVillains.Count - 1, index));
             ActiveCrewIndex = index;
             Villain = CrewVillains[index];
-            Say($"활성 빌런 → {Villain.Def.Ko} ({reason})");
+            Say($"활성 빌런 → {Villain.Name} ({reason})");
             Ui.Refresh();
         }
 
@@ -478,10 +478,11 @@ namespace MarvelChampionsPC.Engine
             // 1) 두 메인 음모에 위협(에스컬레이션 ×플레이어 + 가속)
             PhaseBanner("위험 단계");
             StageLabel = "위험 증가 단계";
+            SayStage(StageLabel);
             int esc = CurrentMainStage != null ? CurrentMainStage.Esc : 1;
             int accel = AccelTotal();   // v3.8.3 — 플레이 영역 전체의 가속 아이콘 + 가속 토큰
             int amount = esc * PlayerCount + accel;
-            Say($"1) 메인 음모 2장에 위협 {amount}" + (accel > 0 ? $" (기본 {esc * PlayerCount} + 가속 {accel})" : ""));
+            Say($"1) 메인 음모 2장에 위협 {amount}" + (accel > 0 ? $" (위험 증가 {esc * PlayerCount} + 가속 {accel})" : ""));
             TdAddThreatBoth(amount, "빌런 페이즈");
             if (GameEnded) return;
             DuoVillainPhaseStepOne();
@@ -491,6 +492,7 @@ namespace MarvelChampionsPC.Engine
             // 2) 활성 빌런만 활성화
             PhaseBanner("빌런 단계");
             StageLabel = "빌런 단계";
+            SayStage(StageLabel);
             foreach (PlayerState p in Players)
             {
                 if (GameEnded) break;
@@ -512,6 +514,7 @@ namespace MarvelChampionsPC.Engine
             // 3) 조우 카드
             PhaseBanner("조우 단계");
             StageLabel = "조우 단계";
+            SayStage(StageLabel);
             DealEncounterCards();
             if (GameEnded) return;
             StageLabel = "플레이어 단계";

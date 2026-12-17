@@ -137,7 +137,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             cands.AddRange(rt.Minions);
             cands = cands.Where(c => c.Damage > 0).Distinct().ToList();
             if (cands.Count == 0) { rt.Say("응급처치: 치료할 피해가 없습니다."); return; }
-            Card pick = cands.Count == 1 ? cands[0] : rt.PickCharacter("응급처치 — 피해 2 치료", cands);
+            Card pick = cands.Count == 1 ? cands[0] : rt.PickCharacter("응급처치 — 피해 2 치료", cands, true);
             if (pick == null) pick = cands[0];
             rt.Say($"응급처치: {pick.Name}의 피해 2점을 치료합니다.");
             rt.Heal(pick, 2);
@@ -1218,7 +1218,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public static Card Pick(CardRuntime rt, string title, List<Card> list)
         {
             if (list.Count == 0) return null;
-            return list.Count == 1 ? list[0] : (rt.PickCharacter(title, list) ?? list[0]);
+            return list.Count == 1 ? list[0] : (rt.PickCharacter(title, list, true) ?? list[0]);
         }
 
         public static int AtkOf(CardRuntime rt, Card c)

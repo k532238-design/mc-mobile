@@ -308,7 +308,9 @@ def make_card(api, draft):
         'rec': api.get('recover') or 0,
         'sch': api.get('scheme') or 0,
         'threat': 0,
-        'baseThreat': api.get('base_threat') or 0,
+        # 01136 울트론 (III): MarvelCDB base_threat 3 은 실물에 없는 값(빌런에 시작 위협 없음).
+        # 2026-12-17 재확인 — 재생성해도 0 으로 고정한다. Data/DATA_FIXES.md 참조.
+        'baseThreat': 0 if api['code'] == '01136' else (api.get('base_threat') or 0),
         'esc': 0,
         'boost': api.get('boost') or 0,
         'hand': api.get('hand_size') or 0,

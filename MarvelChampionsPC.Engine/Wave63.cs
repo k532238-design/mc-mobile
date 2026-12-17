@@ -575,16 +575,19 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// 팀워크(33017) — 기본 공격·저지 능력을 사용할 때 동료를 소진해 같은 능력치를 더한다.
+        /// 팀워크(33017·59021) — 기본 공격·저지 능력을 사용할 때 동료를 소진해 같은 능력치를 더한다.
         /// value 에 더한 값을 돌려준다.
         /// </summary>
         public int W63OfferTeamwork(int value, bool attack)
         {
             if (GameEnded || Form != Form.Hero) return value;
-            // 팀워크(06032·33017)는 장수 제한이 없어 같은 기본 능력에 여러 장을 각각 쓸 수 있다.
+            // 팀워크(06032·33017·59021)는 장수 제한이 없어 같은 기본 능력에 여러 장을 각각 쓸 수 있다.
             while (!GameEnded)
             {
-            Card tw = Hand.FirstOrDefault(c => c.Def != null && c.Def.Code == "33017");
+            // 전수 검사 고장 — 재판 59021이 별칭 목록에서 빠져 제안이 뜨지 않았다.
+            // 33017과 같은 문구라 공격·저지 모두 여기서 처리한다(06032 저지 분기와 구분).
+            Card tw = Hand.FirstOrDefault(c => c.Def != null &&
+                (c.Def.Code == "33017" || c.Def.Code == "59021"));
             // v3.14.3 — 토르의 팀워크(06032)는 기본 저지에서도 같은 효과를 낸다.
             //   (공격 쪽은 OfferWave1BAttackInterrupts 가 이미 맡으므로 여기서는 저지만 처리한다.)
             if (tw == null && !attack) tw = Hand.FirstOrDefault(c => c.Def != null && c.Def.Code == "06032");

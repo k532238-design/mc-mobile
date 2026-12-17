@@ -821,8 +821,10 @@ namespace MarvelChampionsPC.Engine
             DealDamage(Identity, 1, false, "무기 X");
             if (GameEnded) return;
             Card found = null;
-            int guard = 0;
-            while (guard++ < 200)
+            // 전수 검사 — 덱+버린 더미에 고유 카드가 없으면 가드 200까지 재순환을
+            // 반복하던 것을 한 바퀴(덱+버린 더미 장수)로 제한한다.
+            int guard = Deck.Count + Discard.Count;
+            while (guard-- > 0)
             {
                 // 웨이브6 검수 — 덱이 비면 재섞기+뒷면 조우 카드 규칙을 적용하고 계속 버린다.
                 if (Deck.Count == 0 && !RefillPlayerDeckIfEmpty()) break;
@@ -1476,7 +1478,7 @@ namespace MarvelChampionsPC.Engine
                 Surge("아다만티움 개조");
                 return;
             }
-            Card host = pool.Count == 1 ? pool[0] : PickCharacter("아다만티움 개조 — 장착할 적", pool);
+            Card host = pool.Count == 1 ? pool[0] : PickCharacter("아다만티움 개조 — 장착할 적", pool, true);
             // 웨이브6 검수 — 장착할 적이 있으면 반드시 장착한다(취소로 버릴 수 없음).
             if (host == null) host = pool[0];
             c.Zone = Zone.Play;

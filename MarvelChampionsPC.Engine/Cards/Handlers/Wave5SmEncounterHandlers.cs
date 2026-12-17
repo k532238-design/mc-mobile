@@ -411,7 +411,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = v;
             v.Attachments.Add(attachment);
-            rt.Say($"고양된 사기: {v.Def.Ko}에게 장착합니다. (공격 +{g.CrewVillains.Count})");
+            rt.Say($"고양된 사기: {v.Name}에게 장착합니다. (공격 +{g.CrewVillains.Count})");
             return true;
         }
     }
@@ -435,7 +435,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = v;
             v.Attachments.Add(attachment);
-            rt.Say($"도발적인 위압: {v.Def.Ko}에게 장착합니다.");
+            rt.Say($"도발적인 위압: {v.Name}에게 장착합니다.");
             return true;
         }
     }
@@ -453,7 +453,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = v;
             v.Attachments.Add(attachment);
-            rt.Say($"팀 리더: {v.Def.Ko}에게 장착합니다.");
+            rt.Say($"팀 리더: {v.Name}에게 장착합니다.");
             return true;
         }
     }
@@ -477,7 +477,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = v;
             v.Attachments.Add(attachment);
-            rt.Say($"팀을 위한 희생: {v.Def.Ko}에게 장착합니다. (다른 빌런을 공격할 수 없습니다)");
+            rt.Say($"팀을 위한 희생: {v.Name}에게 장착합니다. (다른 빌런을 공격할 수 없습니다)");
             return true;
         }
     }
@@ -1258,7 +1258,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (allies.Count == 0) { rt.Say("조종된 정신: 동료가 없어 쇄도를 얻습니다."); g.Surge("조종된 정신"); return true; }
             int lowest = allies.Min(c => c.Def.Cost);
             var tied = allies.Where(c => c.Def.Cost == lowest).ToList();
-            Card pick = tied.Count == 1 ? tied[0] : rt.PickCharacter("조종된 정신 — 장착할 동료", tied);
+            Card pick = tied.Count == 1 ? tied[0] : rt.PickCharacter("조종된 정신 — 장착할 동료", tied, true);
             if (pick == null) pick = tied[0];
             rt.Say($"조종된 정신: '{pick.Name}'에게 장착합니다. (본문 없는 하수인으로 취급)");
             rt.Game.V35TurnAllyIntoMinion(pick, attachment, "", rt.Active, "조종된 정신");
@@ -1352,7 +1352,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.Minions.Count == 0) { rt.Say("실험용 주사: 하수인이 없어 쇄도를 얻습니다."); g.Surge("실험용 주사"); return true; }
             int most = g.Minions.Max(m => m.MaxHp - m.Damage);
             var tied = g.Minions.Where(m => m.MaxHp - m.Damage == most).ToList();
-            Card pick = tied.Count == 1 ? tied[0] : rt.PickCharacter("실험용 주사 — 장착할 하수인", tied);
+            Card pick = tied.Count == 1 ? tied[0] : rt.PickCharacter("실험용 주사 — 장착할 하수인", tied, true);
             if (pick == null) pick = tied[0];
             attachment.Zone = Zone.Play;
             attachment.Host = pick;
@@ -1434,7 +1434,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.Minions.Count == 0) { rt.Say("면도날 발톱: 하수인이 없어 쇄도를 얻습니다."); g.Surge("면도날 발톱"); return true; }
             int most = g.Minions.Max(m => m.Def.Hp);
             var tied = g.Minions.Where(m => m.Def.Hp == most).ToList();
-            Card pick = tied.Count == 1 ? tied[0] : rt.PickCharacter("면도날 발톱 — 장착할 하수인", tied);
+            Card pick = tied.Count == 1 ? tied[0] : rt.PickCharacter("면도날 발톱 — 장착할 하수인", tied, true);
             if (pick == null) pick = tied[0];
             attachment.Zone = Zone.Play;
             attachment.Host = pick;

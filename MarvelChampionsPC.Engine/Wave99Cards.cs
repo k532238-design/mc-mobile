@@ -129,7 +129,7 @@ namespace MarvelChampionsPC.Engine
                     return true;
                 }
                 Card ally = allies.Count == 1 ? allies[0]
-                    : PickCharacter("삼각관계 — 장착할 동료", allies) ?? allies[0];
+                    : PickCharacter("삼각관계 — 장착할 동료", allies, true) ?? allies[0];
                 attachment.Zone = Zone.Play;
                 attachment.Host = ally;
                 attachment.Owner = Active;
@@ -221,7 +221,7 @@ namespace MarvelChampionsPC.Engine
                 !c.Def.Permanent).ToList();
             if (candidates.Count == 0) return false;
             Card pick = candidates.Count == 1 ? candidates[0]
-                : PickCharacter(source + " — 버릴 카드", candidates) ?? candidates[0];
+                : PickCharacter(source + " — 버릴 카드", candidates, true) ?? candidates[0];
             Say($"{source}: 조종하는 '{pick.Name}'을(를) 버립니다.");
             DiscardFromPlay(pick, source);
             return true;
@@ -237,7 +237,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             Card pick = top.Count == 1 ? top[0]
-                : PickCharacter(source + $" — 맨 위 {top.Count}장에서 공개할 카드", top) ?? top[0];
+                : PickCharacter(source + $" — 맨 위 {top.Count}장에서 공개할 카드", top, true) ?? top[0];
             EncounterDeck.Remove(pick);
             Shuffle(EncounterDeck);
             W99RevealFound(pick, source);
@@ -279,7 +279,7 @@ namespace MarvelChampionsPC.Engine
                     if (!GameEnded && Minions.Count > 0)
                     {
                         Card minion = Minions.Count == 1 ? Minions[0]
-                            : PickCharacter("분노의 무아경 — 피해 2점을 입힐 하수인", Minions.ToList()) ?? Minions[0];
+                            : PickCharacter("분노의 무아경 — 피해 2점을 입힐 하수인", Minions.ToList(), true) ?? Minions[0];
                         DealDamage(minion, 2, false, "분노의 무아경");
                     }
                     break;
@@ -625,7 +625,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             Card pick = candidates.Count == 1 ? candidates[0]
-                : PickCharacter("즈작스 — 손에 넣을 카드", candidates) ?? candidates[0];
+                : PickCharacter("즈작스 — 손에 넣을 카드", candidates, true) ?? candidates[0];
             foreach (Card c in top)
             {
                 if (c == pick) continue;
@@ -653,7 +653,7 @@ namespace MarvelChampionsPC.Engine
                         "55063", "소진한다"))
                 {
                     Card pick = supports.Count == 1 ? supports[0]
-                        : PickCharacter("업소빙 맨 — 소진할 업그레이드/서포트", supports) ?? supports[0];
+                        : PickCharacter("업소빙 맨 — 소진할 업그레이드/서포트", supports, true) ?? supports[0];
                     pick.Exhausted = true;
                     bonus += Math.Min(3, Math.Max(0, pick.Def.Cost));
                     Say($"업소빙 맨: '{pick.Name}'을(를) 소진해 공격력 +{bonus}을 얻습니다.");
@@ -693,7 +693,7 @@ namespace MarvelChampionsPC.Engine
                         "55063", "소진한다"))
                 {
                     Card pick = supports.Count == 1 ? supports[0]
-                        : PickCharacter("업소빙 맨 — 소진할 업그레이드/서포트", supports) ?? supports[0];
+                        : PickCharacter("업소빙 맨 — 소진할 업그레이드/서포트", supports, true) ?? supports[0];
                     pick.Exhausted = true;
                     bonus += Math.Min(3, Math.Max(0, pick.Def.Cost));
                     Say($"업소빙 맨: '{pick.Name}'을(를) 소진해 저지력 +{bonus}을 얻습니다.");
@@ -721,18 +721,16 @@ namespace MarvelChampionsPC.Engine
                         W99PlaceCharm(p, 1, "절망의 미래");
                     break;
                 case "55021": // 끌림의 법칙
-                    while (true)
+                    // 전수 검사 고장 — TopEncounter로 뽑으면 덱+버린 더미에 [[매료된]]
+                    // 하수인이 없을 때 버린 더미 재셔플을 무한 반복했다. 공용
+                    // DiscardEncounterUntil(지금 덱 한 바퀴만 뒤지고, 덱이 비면 효과
+                    // 종료 후 재셔플+가속 토큰 1개)로 교체한다.
                     {
-                        Card top = TopEncounter();
-                        if (top == null) break;
-                        EncounterDeck.Remove(top);
-                        if (top.Def.Kind == CardType.Minion && HasTrait(top, "Enthralled"))
-                        {
-                            W99RevealFound(top, "끌림의 법칙");
-                            break;
-                        }
-                        Say($"끌림의 법칙: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다.");
-                        ToEncounterDiscard(top);
+                        Card found = DiscardEncounterUntil(
+                            c => c.Def.Kind == CardType.Minion && HasTrait(c, "Enthralled"),
+                            "끌림의 법칙");
+                        if (found != null) W99RevealFound(found, "끌림의 법칙");
+                        else Say("끌림의 법칙: 조우 덱에서 [[매료된]] 하수인을 찾지 못했습니다.");
                     }
                     break;
                 case "55045": // 정지의 기운: 맨 위 2장(전문가 3장) 버리고 배반이면 아이덴티티 소진

@@ -227,7 +227,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     int maxCost = ups.Max(x => x.Def.Cost);
                     var ties = ups.Where(x => x.Def.Cost == maxCost).ToList();
-                    drop = ties.Count == 1 ? ties[0] : PickCharacter(title + " — 버릴 업그레이드", ties);
+                    drop = ties.Count == 1 ? ties[0] : PickCharacter(title + " — 버릴 업그레이드", ties, true);
                     if (drop == null) drop = ties[0];
                 }
                 if (drop != null)

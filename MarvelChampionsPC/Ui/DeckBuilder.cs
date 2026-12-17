@@ -400,6 +400,7 @@ namespace MarvelChampionsPC.Ui
                 VerticalAlignment = VerticalAlignment.Top
             };
             host.Children.Add(b);
+            Panel.SetZIndex(del, 5);   // 영웅 카드 이미지보다 앞에 보이게
             host.Children.Add(del);   // 타일 안쪽 오른쪽 위(여백 8) — 테두리 밖으로 나가지 않는다
             return host;
         }
@@ -705,12 +706,19 @@ namespace MarvelChampionsPC.Ui
 
             filters.Children.Add(filterRow2);
 
-            // 웨이브 필터 — 전체 / Wave1 ~ Wave11 (카드팩 코드 기준). 칩이 12개라 전용 줄에
+            // 웨이브 필터 — 전체 + 해금된 웨이브만(카드팩 코드 기준). 칩이 최대 12개라 전용 줄에
             // 콤팩트하게(작은 글자·좁은 여백) 한 줄로 배치한다.
+            var unlockedWaves = DeckRules.UnlockedWaves(_progress);
+            if (_deckWaveFilter != "전체" &&
+                (!_deckWaveFilter.StartsWith("Wave") ||
+                 !int.TryParse(_deckWaveFilter.Substring(4), out int selectedWave) ||
+                 !unlockedWaves.Contains(selectedWave)))
+                _deckWaveFilter = "전체";
             var filterRow3 = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
             var waves = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             waves.Children.Add(Theme.Txt("웨이브", 13, Theme.Dim));
-            foreach (string t in WaveFilters)
+            foreach (string t in WaveFilters.Where(t => t == "전체" ||
+                         (int.TryParse(t.Substring(4), out int wave) && unlockedWaves.Contains(wave))))
             {
                 string val = t;
                 var chip = FilterButton(val, () => _deckWaveFilter == val, Theme.Purple, false);
@@ -1399,7 +1407,12 @@ namespace MarvelChampionsPC.Ui
             ((TextBlock)circle.Child).VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(circle);
 
-            var name = Theme.Txt(d.Ko + (d.Unique ? " ◆" : ""), 13, Theme.Text, false);
+            // 우측 덱 리스트 이름 색상(2026-12-17) — 공용·고유·숙적은 흰색(Theme.Text),
+            // 성향 카드는 성향 색. signature 인자는 고유·숙적 목록에서 모두 true 다.
+            Brush nameBrush = signature || d.Faction == Faction.Basic || d.Faction == Faction.Hero
+                || d.Faction == Faction.Encounter || d.Faction == Faction.Campaign
+                ? Theme.Text : FactionBrush(d.Faction);
+            var name = Theme.Txt(d.Ko + (d.Unique ? " ◆" : ""), 13, nameBrush, false);
             name.TextTrimming = TextTrimming.CharacterEllipsis;
             name.VerticalAlignment = VerticalAlignment.Center;
             name.Margin = new Thickness(2, 0, 0, 0);
@@ -1624,7 +1637,7 @@ namespace MarvelChampionsPC.Ui
         {
             try
             {
-                _deckSavedPath = DeckStore.Save(_deck);
+                _deckSavedPath = DeckStore.Save(_deck, null, _deckSavedPath);
                 Audio.Play(SoundKind.Win);
                 // v2.0.1 — 덱 선택 화면에서 들어왔으면 저장한 덱을 그 자리에서 골라 두고 덱 선택으로 돌아간다.
                 // (전에는 무조건 메인 메뉴로 나가서, 시나리오를 고른 뒤 덱을 만들면 처음부터 다시 골라야 했다.)

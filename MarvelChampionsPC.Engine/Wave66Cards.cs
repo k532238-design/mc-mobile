@@ -24,7 +24,7 @@ namespace MarvelChampionsPC.Engine
             InitEntryCounters(attachment);
             attachment.Host = Villain;
             Villain.Attachments.Add(attachment);
-            Say($"{attachment.Name}이(가) {Villain.Def.Ko}에게 장착됩니다.");
+            Say($"{attachment.Name}이(가) {Villain.Name}에게 장착됩니다.");
             Ui.Animate(AnimKind.Attach, Villain.Uid, attachment.Def.Code);
             Ui.Refresh();
             return true;
@@ -444,7 +444,7 @@ namespace MarvelChampionsPC.Engine
                 Card found;
                 using (As(p))
                     found = candidates.Count == 1 ? candidates[0]
-                        : PickCharacter("쇼는 계속돼야 한다 — 뒷면 조우 카드로 받을 카드", candidates) ?? candidates[0];
+                        : PickCharacter("쇼는 계속돼야 한다 — 뒷면 조우 카드로 받을 카드", candidates, true) ?? candidates[0];
                 EncounterDeck.Remove(found);
                 EncounterDiscard.Remove(found);
                 found.Zone = Zone.SetAside;
@@ -517,7 +517,7 @@ namespace MarvelChampionsPC.Engine
             if (!IsMojoScenario || villain == null || villain.Def == null) return;
             int n = villain.Def.Code == "39024" ? 3 : villain.Def.Code == "39023" ? 2 : 0;
             if (n <= 0) return;
-            Say($"{villain.Def.Ko} 공개: 각 아군 캐릭터에 위협 {n}");
+            Say($"{villain.Name} 공개: 각 아군 캐릭터에 위협 {n}");
             W66ThreatEachAllFriendly(n, villain.Def.Ko);
         }
 
@@ -1199,7 +1199,7 @@ namespace MarvelChampionsPC.Engine
             if (Identity != null && !Identity.Exhausted) chars.Add(Identity);
             chars.AddRange(Play.Where(x => x.Def.Kind == CardType.Ally && !x.Exhausted && x.MaxHp > x.Damage));
             if (chars.Count == 0) return;
-            Card who = PickCharacter("아발란체 9.0 — 소진할 캐릭터", chars) ?? chars[0];   // 강제 반응 — 취소로 피할 수 없다
+            Card who = PickCharacter("아발란체 9.0 — 소진할 캐릭터", chars, true) ?? chars[0];   // 강제 반응 — 취소로 피할 수 없다
             who.Exhausted = true;
             DealDamage(who, 1, false, "아발란체 9.0", true);
             Say($"아발란체 9.0: '{who.Name}'을(를) 소진하고 피해 1");
@@ -1213,7 +1213,7 @@ namespace MarvelChampionsPC.Engine
             Say($"매그니토 2.6: 자기 카운터 1개 → {minion.Counters}");
             for (int i = 0; i < minion.Counters && Hand.Count > 0; i++)
             {
-                Card drop = PickCharacter("매그니토 2.6 — 버릴 카드", Hand.ToList()) ?? Hand[0];   // 강제 — 취소 불가
+                Card drop = PickCharacter("매그니토 2.6 — 버릴 카드", Hand.ToList(), true) ?? Hand[0];   // 강제 — 취소 불가
                 DiscardFromHand(drop, "매그니토 2.6");
                 Say($"매그니토 2.6: 손에서 '{drop.Name}'을(를) 버립니다.");
             }
@@ -1272,7 +1272,7 @@ namespace MarvelChampionsPC.Engine
             if (minion == null || IsTextBlanked(minion)) return;
             var ups = W66ControlledUpgrades().Where(x => !x.Def.Permanent).ToList(); // 영속 제외
             if (ups.Count == 0) { Say("토드 2.0: 가져갈 업그레이드가 없습니다."); return; }
-            Card up = PickCharacter("토드 2.0 아래에 뒷면으로 놓을 업그레이드", ups) ?? ups[0];   // 강제 반응
+            Card up = PickCharacter("토드 2.0 아래에 뒷면으로 놓을 업그레이드", ups, true) ?? ups[0];   // 강제 반응
             if (up.Owner == null) up.Owner = Active;
             Play.Remove(up);
             if (up.Host != null) { up.Host.Attachments.Remove(up); up.Host = null; }
@@ -1315,7 +1315,7 @@ namespace MarvelChampionsPC.Engine
                 var pool = EncounterDeck.Concat(EncounterDiscard)
                     .Where(x => x.Def != null && x.Def.Kind == CardType.Minion).ToList();
                 Card m = pool.Count == 0 ? null
-                    : PickCharacter("아이스-테로이드 M — 찾아 교전할 하수인", pool) ?? pool[0];
+                    : PickCharacter("아이스-테로이드 M — 찾아 교전할 하수인", pool, true) ?? pool[0];
                 if (m != null)
                 {
                     EncounterDeck.Remove(m);
@@ -1373,7 +1373,7 @@ namespace MarvelChampionsPC.Engine
                         x.Def.Code != "32066" && x.Def.Code != "32088b" && x.Def.Code != "40079" &&
                         x.Def.Code != "40130").ToList();
                     if (allies.Count == 0) break;
-                    Card drop = PickCharacter("별난 커플 — 동료 한도를 넘어 버릴 동료", allies) ?? allies[0];
+                    Card drop = PickCharacter("별난 커플 — 동료 한도를 넘어 버릴 동료", allies, true) ?? allies[0];
                     Say($"별난 커플: 동료 한도({AllyLimit})를 넘어 '{drop.Name}'을(를) 버립니다.");
                     DiscardFromPlay(drop, "동료 한도 초과");
                 }
@@ -1471,7 +1471,7 @@ namespace MarvelChampionsPC.Engine
                     foreach (Card who in picked) who.Exhausted = true;
                     var discardAllies = Discard.Where(x => x.Def.Kind == CardType.Ally).ToList();
                     Card ally = discardAllies.Count == 0 ? null
-                        : PickCharacter("덱에 섞어 넣을 동료", discardAllies) ?? discardAllies[0];
+                        : PickCharacter("덱에 섞어 넣을 동료", discardAllies, true) ?? discardAllies[0];
                     if (ally != null)
                     {
                         Discard.Remove(ally);
@@ -1532,7 +1532,7 @@ namespace MarvelChampionsPC.Engine
             var tied = Minions.Where(m => m.Def != null && m.Def.Hp == topHp).ToList();
             Card target = tied.Count == 0 ? null
                 : tied.Count == 1 ? tied[0]
-                : PickCharacter("생사 불문 — 인쇄 체력이 가장 높은 하수인", tied) ?? tied[0];
+                : PickCharacter("생사 불문 — 인쇄 체력이 가장 높은 하수인", tied, true) ?? tied[0];
             if (target == null)
             {
                 Say("생사 불문: 하수인이 없어 쇄도를 얻습니다.");
@@ -1559,7 +1559,7 @@ namespace MarvelChampionsPC.Engine
                 using (As(p))
                 {
                     if (Discard.Count == 0) continue;
-                    Card pick = PickCharacter("생사 불문 — 손에 넣을 카드", Discard.ToList()) ?? Discard[Discard.Count - 1];
+                    Card pick = PickCharacter("생사 불문 — 손에 넣을 카드", Discard.ToList(), true) ?? Discard[Discard.Count - 1];
                     Discard.Remove(pick);
                     ResetCard(pick);
                     pick.FaceDown = false;
@@ -1627,7 +1627,7 @@ namespace MarvelChampionsPC.Engine
             var discarded = new List<Card>();
             for (int i = 0; i < 5 && Hand.Count > 0; i++)
             {
-                Card drop = PickCharacter("카드 한 판 — 버릴 카드", Hand.ToList()) ?? Hand[0];   // 강제 — 5장 버린다
+                Card drop = PickCharacter("카드 한 판 — 버릴 카드", Hand.ToList(), true) ?? Hand[0];   // 강제 — 5장 버린다
                 discarded.Add(drop);
                 DiscardFromHand(drop, "카드 한 판");
             }
@@ -1642,7 +1642,7 @@ namespace MarvelChampionsPC.Engine
                     .Concat(Play.Where(x => x.Def.Kind == CardType.Support))
                     .Where(x => x.Def != null && !x.Def.Permanent).Distinct().ToList(); // 영속 제외
                 if (pool.Count == 0) break;
-                Card target = PickCharacter("버릴 업그레이드·서포트", pool) ?? pool[0];   // 강제
+                Card target = PickCharacter("버릴 업그레이드·서포트", pool, true) ?? pool[0];   // 강제
                 DiscardFromPlay(target, "카드 한 판");
             }
             Ui.Refresh();
@@ -1749,7 +1749,7 @@ namespace MarvelChampionsPC.Engine
                     if (Hand.Count > 0)
                     {
                         Card lost = Hand.Count == 1 ? Hand[0]
-                            : PickCharacter("마나 흡수 ★부스트 — 버릴 카드", Hand.ToList()) ?? Hand[0];
+                            : PickCharacter("마나 흡수 ★부스트 — 버릴 카드", Hand.ToList(), true) ?? Hand[0];
                         DiscardFromHand(lost, "마나 흡수 ★부스트");
                         Say($"마나 흡수 ★부스트: 손에서 '{lost.Name}'을(를) 버립니다.");
                     }
@@ -1761,7 +1761,7 @@ namespace MarvelChampionsPC.Engine
                     chars.AddRange(Play.Where(x => x.Def.Kind == CardType.Ally && !x.Exhausted));
                     if (chars.Count > 0)
                     {
-                        Card who = PickCharacter("아발란체 9.0 ★부스트 — 소진할 캐릭터", chars) ?? chars[0];
+                        Card who = PickCharacter("아발란체 9.0 ★부스트 — 소진할 캐릭터", chars, true) ?? chars[0];
                         who.Exhausted = true;
                         Say($"아발란체 9.0 ★부스트: '{who.Name}'을(를) 소진합니다.");
                     }

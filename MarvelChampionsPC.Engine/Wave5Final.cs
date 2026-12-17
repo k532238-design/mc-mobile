@@ -1436,7 +1436,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         var list = W5FInterfaceUpgrades().Where(c => !c.Def.Permanent).ToList();
                         // 강제 버리기 — 선택 취소로 우회할 수 없다.
-                        Card drop = list.Count > 0 ? (list.Count == 1 ? list[0] : PickCharacter("물려받은 짐", list) ?? list[0]) : null;
+                        Card drop = list.Count > 0 ? (list.Count == 1 ? list[0] : PickCharacter("물려받은 짐", list, true) ?? list[0]) : null;
                         if (drop != null) DiscardFromPlay(drop, "물려받은 짐");
                         ToEncounterDiscard(c);
                     }

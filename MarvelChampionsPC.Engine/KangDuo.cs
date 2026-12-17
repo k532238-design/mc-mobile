@@ -197,7 +197,7 @@ namespace MarvelChampionsPC.Engine
             for (int i = 0; i < PlayerCount; i++)
             {
                 KangZoneState z = KangZones[i];
-                Say($"  {Players[i].Label} 시간대 — {KangRegionNames[z.RegionIndex]} · '{z.Scheme.Name}' (임계치 {MainStages[1].Threat}) · {z.Villain.Def.Ko} HP {z.Villain.MaxHp}");
+                Say($"  {Players[i].Label} 시간대 — {KangRegionNames[z.RegionIndex]} · '{z.Scheme.Name}' (임계치 {MainStages[1].Threat}) · {z.Villain.Name} HP {z.Villain.MaxHp}");
             }
             Say("분리된 동안 다른 시간대와는 교차 방어·지원을 할 수 없습니다.");
             Ui.Animate(AnimKind.Banner, null, "시간대 분리!");
@@ -225,7 +225,7 @@ namespace MarvelChampionsPC.Engine
             if (reason != null && reason.Contains("음모"))
                 Say($"{who} 시간대의 지역 음모가 완료되었습니다 ({reason}) — 시간대가 무너집니다.");
             else
-                Say($"{(beaten != null ? beaten.Def.Ko : "시간대")} 격파! ({who} 시간대 · {reason}) — 시간대가 무너집니다.");
+                Say($"{(beaten != null ? beaten.Name : "시간대")} 격파! ({who} 시간대 · {reason}) — 시간대가 무너집니다.");
             if (beaten != null)
             {
                 foreach (Card a in beaten.Attachments.ToList()) ToEncounterDiscard(a);
@@ -256,7 +256,7 @@ namespace MarvelChampionsPC.Engine
                 if (KangPlayerZone[i] == z) KangPlayerZone[i] = remaining;
             KangZoneState rest = KangZones[remaining];
             string restWho = rest.PlayerIndex >= 0 && rest.PlayerIndex < PlayerCount ? Players[rest.PlayerIndex].Label : "?";
-            Say($"{who}이(가) {restWho} 시간대로 합류합니다 — 남은 캉 (II): {(rest.Villain != null ? rest.Villain.Def.Ko : "?")}");
+            Say($"{who}이(가) {restWho} 시간대로 합류합니다 — 남은 캉 (II): {(rest.Villain != null ? rest.Villain.Name : "?")}");
             if (rest.Villain != null) rest.Villain.Exhausted = false;
             Ui.Refresh();
         }

@@ -1060,7 +1060,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             int low = cards.Min(c => c.Def.Cost);
             var tied = cards.Where(c => c.Def.Cost == low).ToList();
-            Card t = tied.Count == 1 ? tied[0] : rt.PickCharacter("눈에 띄지 않는 상자 — 수집품에 넣을 카드", tied);
+            Card t = tied.Count == 1 ? tied[0] : rt.PickCharacter("눈에 띄지 않는 상자 — 수집품에 넣을 카드", tied, true);
             if (t == null) t = tied[0];
             rt.Say($"눈에 띄지 않는 상자: {t.Name}을(를) 수집품에 넣습니다.");
             rt.Game.GmwPutIntoCollection(t);
@@ -1077,7 +1077,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 웨이브3 재검사 — 최고 비용 동률이면 플레이어가 어느 카드를 쓸지 고른다.
             int high = rt.Hand.Max(c => c.Def.Cost);
             var tied = rt.Hand.Where(c => c.Def.Cost == high).ToList();
-            Card top = tied.Count == 1 ? tied[0] : rt.PickCharacter("우주를 보다 — 비용이 가장 높은 카드", tied);
+            Card top = tied.Count == 1 ? tied[0] : rt.PickCharacter("우주를 보다 — 비용이 가장 높은 카드", tied, true);
             if (top == null) top = tied[0];
             var p = new ChoicePrompt { Title = "우주를 보다", Message = $"손에서 비용이 가장 높은 카드: {top.Name}", PreviewCode = "16077", Cancelable = false };
             p.Add("수집품에 넣는다");
@@ -1156,7 +1156,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Game.Surge("허를 찔림");
                 return;
             }
-            Card t = rt.PickCharacter("허를 찔림 — 버릴 카드", cards);
+            Card t = rt.PickCharacter("허를 찔림 — 버릴 카드", cards, true);
             if (t == null) t = cards[0];
             rt.Game.DiscardFromPlay(t, "허를 찔림");
         }
@@ -1326,7 +1326,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Func<Card, int> val = e => useAtk ? AtkOf(rt, e) : SchOf(rt, e);
             int best = highest ? enemies.Max(val) : enemies.Min(val);
             var tied = enemies.Where(e => val(e) == best).ToList();
-            Card t = tied.Count == 1 ? tied[0] : (rt.PickCharacter(label + " — 장착 대상", tied) ?? tied[0]);
+            Card t = tied.Count == 1 ? tied[0] : (rt.PickCharacter(label + " — 장착 대상", tied, true) ?? tied[0]);
             attachment.Zone = Zone.Play;
             attachment.Host = t;
             t.Attachments.Add(attachment);

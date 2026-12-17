@@ -45,7 +45,11 @@ ICONS = [
 
 # (v3.8.2) 카드 종류로 아이콘을 거르면 안 된다 — 27190·27191 은 플레이어 카드지만
 # 수렁 아이콘이 인쇄되어 있고, 실물 카드에서 확인했다.
-CDB_ICON_EXCEPTIONS = {}
+# (2026-12-17) 01136 울트론 (III): MarvelCDB scheme_hazard 1 은 데이터 오류다.
+# 실물 카드 이미지(©2019)에 수렁 아이콘이 없고 공식 룰북 v1.8 Appendix V 에라타에도
+# 울트론 항목이 없다(v3.15.5 확정, 2026-12-17 재확인). 덤프로 기준표를 재생성해도
+# 수렁이 되살아나지 않게 여기서 0 으로 고정한다. 근거는 Data/DATA_FIXES.md 참조.
+CDB_ICON_EXCEPTIONS = {"01136": {"hazard": 0}}
 
 
 def icon_value(raw):
@@ -69,6 +73,8 @@ def build_reference(cdb, card_codes):
         entry = {}
         for key, field in ICONS:
             v = icon_value(c.get(field))
+            # 실물 확인으로 MarvelCDB 값이 틀린 카드는 예외값이 우선한다(01136 등).
+            v = CDB_ICON_EXCEPTIONS.get(code, {}).get(key, v)
             if v > 0:
                 entry[key] = v
         ref[code] = entry

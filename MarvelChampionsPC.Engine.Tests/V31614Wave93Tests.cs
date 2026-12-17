@@ -96,6 +96,32 @@ namespace MarvelChampionsPC.EngineTests
             // 50103a는 M.O.D.O.K. 시나리오 세트 카드라 세트 소유(modok)가 접두(aos)보다 우선한다.
             Check(CardDatabase.PackOwner("50103a") == "modok", "M.O.D.O.K. 세트 팩 = modok",
                 CardDatabase.PackOwner("50103a"));
+
+            // 어댑토이드 개조 1B(50104b) — 패배는 조건부다(2026-12-17 감사 R005 재확인).
+            // 원문: 완료되려 할 때 따로 빼 둔 환경을 1장 놓고, 그 뒤 따로 빼 둔 환경이
+            // 없으면 패배, 아니면 위협을 모두 제거한다. 그래서 lose 플래그는 false 가 맞고
+            // (true 면 난입 전에 무조건 패배), 판정은 W93ModokMainSchemeInterrupt 가 맡는다.
+            Check(modok.Main.Count == 1 && modok.Main[0].Code == "50104b" && !modok.Main[0].Lose,
+                "50104b 단계 lose=false — 조건부 패배라 무조건 패배 플래그가 아니다");
+            ui.Chooser = p => { for (int i = 0; i < p.Options.Count; i++) if (p.Options[i].Enabled) return i; return 0; };
+            Game gm = NewSetup(ui, "modok", Difficulty.Normal, "scientist_supreme", "spider-man");
+            gm.TestFreePlay = true;
+            Check(gm.MainScheme != null && gm.MainScheme.Def.Code == "50104b"
+                && gm.W93SetAsideAdaptoidEnvs.Count == 3,
+                "M.O.D.O.K. 셋업 — 메인 음모 50104b · 따로 빼 둔 어댑토이드 환경 3장",
+                gm.W93SetAsideAdaptoidEnvs.Count.ToString());
+            gm.PlaceThreat(gm.MainScheme, 99, "테스트");
+            Check(!gm.GameEnded && gm.Threat == 0 && gm.W93SetAsideAdaptoidEnvs.Count == 2,
+                "50104b 1차 완료 — 환경 1장 공개·위협 제거, 패배 아님",
+                $"ended={gm.GameEnded} threat={gm.Threat} aside={gm.W93SetAsideAdaptoidEnvs.Count}");
+            gm.PlaceThreat(gm.MainScheme, 99, "테스트");
+            Check(!gm.GameEnded && gm.Threat == 0 && gm.W93SetAsideAdaptoidEnvs.Count == 1,
+                "50104b 2차 완료 — 환경 1장 공개·위협 제거, 패배 아님",
+                $"ended={gm.GameEnded} threat={gm.Threat} aside={gm.W93SetAsideAdaptoidEnvs.Count}");
+            gm.PlaceThreat(gm.MainScheme, 99, "테스트");
+            Check(gm.GameEnded && gm.W93SetAsideAdaptoidEnvs.Count == 0,
+                "50104b 3차 완료 — 마지막 환경을 놓고 따로 빼 둔 환경이 없어 패배",
+                $"ended={gm.GameEnded} aside={gm.W93SetAsideAdaptoidEnvs.Count}");
         }
     }
 }

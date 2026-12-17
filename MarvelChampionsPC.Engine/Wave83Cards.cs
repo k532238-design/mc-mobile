@@ -62,7 +62,7 @@ namespace MarvelChampionsPC.Engine
             if (v == null || GameEnded) return;
             Card saved = Villain;
             Villain = v;
-            Say($"{source}: {v.Def.Ko}이(가) {Active.Label}에게 활성화합니다.");
+            Say($"{source}: {v.Name}이(가) {Active.Label}에게 활성화합니다.");
             using (As(Active)) VillainActivation();
             Villain = IsFourHorsemen && W83ActiveHorseman != null ? W83ActiveHorseman : saved;
             Ui.Refresh();
@@ -193,14 +193,14 @@ namespace MarvelChampionsPC.Engine
         {
             Card first = W83ActiveHorseman;
             if (first == null) return;
-            Say($"러프 라이더스: {first.Def.Ko}의 강제 반응을 해결합니다.");
+            Say($"러프 라이더스: {first.Name}의 강제 반응을 해결합니다.");
             W83HorsemanForcedResponse(first, true);
             if (GameEnded) return;
             W83MoveActiveHorseman("러프 라이더스");
             Card second = W83ActiveHorseman;
             if (second != null)
             {
-                Say($"러프 라이더스: {second.Def.Ko}의 강제 반응을 해결합니다.");
+                Say($"러프 라이더스: {second.Name}의 강제 반응을 해결합니다.");
                 W83HorsemanForcedResponse(second, true);
             }
             Ui.Refresh();

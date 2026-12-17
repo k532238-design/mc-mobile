@@ -53,8 +53,8 @@ namespace MarvelChampionsPC.Engine
         /// <summary>메인 음모에 놓인 가속 토큰 수(쉬헐크 의무 카드 등).</summary>
         public int MainAccel;
         /// <summary>
-        /// v3.7 (0-11) — 조우 단계에서 지금 공개하는 기본 조우 카드의 순번/전체 장수.
-        /// 0 이면 표시하지 않는다(쇄도·카드 효과로 추가 공개되는 카드는 세지 않는다).
+        /// 조우 단계 공개 멘트의 최근 순번/전체 장수(Encounter.cs 세션 추적과 동기화).
+        /// 실제 표시는 ChoicePrompt.EncounterIndex/Total/Reason을 쓴다.
         /// </summary>
         public int EncounterRevealIndex;
         public int EncounterRevealTotal;
@@ -89,6 +89,11 @@ namespace MarvelChampionsPC.Engine
         public VictoryReport LastVictory { get; private set; }
 
         public readonly List<string> Log = new List<string>();
+        /// <summary>
+        /// Log 와 같은 순서의 카드 참조 목록(2026-12-17) — 각 줄에서 실제로 쓰인
+        /// 카드(LogCardRef). UI 는 이름 매칭 없이 이 참조로만 로그 태그를 단다.
+        /// </summary>
+        public readonly List<List<LogCardRef>> LogRefs = new List<List<LogCardRef>>();
         private int _uid;
 
         public Game(IUi ui, int? seed = null)
@@ -1304,7 +1309,7 @@ namespace MarvelChampionsPC.Engine
             if (Setup.CustomDeck != null && Setup.CustomDeck.Count > 0)
                 Say($"커스텀 덱: '{Setup.CustomDeckName}' ({Setup.CustomDeck.Count}장)");
             if (Villain != null)
-                Say($"{Villain.Def.Ko} HP {Villain.MaxHp} / 메인 음모 '{MainScheme.Name}' 임계치 {MainSchemeMax}");
+                Say($"{Villain.Name} HP {Villain.MaxHp} / 메인 음모 '{MainScheme.Name}' 임계치 {MainSchemeMax}");
             else
                 Say($"렉킹 크루 / 메인 음모 '{MainScheme.Name}' 임계치 {MainSchemeMax}");
             // v3.15.18 — 항목 C: 피터 퀼·플래시 톰슨(Wave3HeroSetup)은 손에 카드를 넣는
@@ -1330,6 +1335,7 @@ namespace MarvelChampionsPC.Engine
             int startHand = MaxHandSize;
             Say($"{AlterName}으로 시작합니다. 손패 {startHand}장을 뽑고 멀리건을 고르세요.");
             DrawRefill(startHand, true);   // 의무가 빠지면 그만큼 마저 뽑는다
+            SayStage("플레이어 단계");
         }
 
         /// <summary>이번 게임에 쓸 덱 구성 — 커스텀 덱이 있으면 그것, 없으면 추천 기본 덱.</summary>
@@ -1360,7 +1366,7 @@ namespace MarvelChampionsPC.Engine
             // 전문가 모드는 두 번째 단계 빌런으로 시작한다 — 그 단계의 공개 효과를 처리한다.
             if (Setup.Difficulty == Difficulty.Expert && Scenario.Expert.Count > 0 && !IsWreckingCrew && !IsKang)
             {
-                Say($"{Villain.Def.Ko}로 시작합니다 (전문가).");
+                Say($"{Villain.Name}로 시작합니다 (전문가).");
                 if (PlayerCount > 1)
                 {
                     foreach (PlayerState p in Players)
@@ -4457,7 +4463,9 @@ namespace MarvelChampionsPC.Engine
                     else
                     {
                         Say("스파이더 추적기: 위협 3 제거");
-                        Card sch = PickSchemeForThreatRemoval(3);
+                        Card sch;
+                        using (EffectScope(a, "장착된 하수인이 격파되어 음모에서 위협 3을 제거합니다."))
+                            sch = PickSchemeForThreatRemoval(3);
                         if (sch != null) RemoveThreat(sch, 3, "스파이더 추적기");
                     }
                     // 코어 재검사 — 추적기는 플레이어 업그레이드라 소유자의 버린 더미로 간다.
@@ -4595,7 +4603,9 @@ namespace MarvelChampionsPC.Engine
                         if (Choose(p) == 0)
                         {
                             room.Exhausted = true;
-                            Card sch = PickSchemeForThreatRemoval(1);
+                            Card sch;
+                            using (EffectScope(room, "심문실을 소진해 음모에서 위협 1을 제거합니다."))
+                                sch = PickSchemeForThreatRemoval(1);
                             if (sch != null) RemoveThreat(sch, 1, "심문실");
                         }
                     }
@@ -4740,7 +4750,7 @@ namespace MarvelChampionsPC.Engine
                 Win($"{Scenario.Ko}을(를) 쓰러뜨렸습니다!");
                 return;
             }
-            Say($"{Villain.Def.Ko}이(가) 쓰러졌습니다! 다음 단계로 전환합니다.");
+            Say($"{Villain.Name}이(가) 쓰러졌습니다! 다음 단계로 전환합니다.");
             Ui.Animate(AnimKind.BigBanner, null, "2페이즈!");
             Ui.Sound(SoundKind.Phase);
 
@@ -4786,7 +4796,7 @@ namespace MarvelChampionsPC.Engine
                     a.Host = null;
                     ToEncounterDiscard(a);
                 }
-                Say($"{next.Def.Ko}은(는) {old.Def.Ko}과(와) 제목이 달라 상태 카드·부착물을 승계하지 않습니다.");
+                Say($"{next.Name}은(는) {old.Name}과(와) 제목이 달라 상태 카드·부착물을 승계하지 않습니다.");
             }
             if (next.Def.ToughOnEntry) next.Status |= Status.Tough;   // v3.3
             // 웨이브6 검수 B — 승계된 적응형 장갑(32096)의 최대 체력 +8을 새 단계에도 반영한다.
@@ -4795,7 +4805,7 @@ namespace MarvelChampionsPC.Engine
             VillainStage++;
             RefreshEnvironmentTraits();   // 웨이브2 재검사 — 업소빙 맨 새 단계도 환경·초흡수 능력 특성을 얻는다
             GmwApplyVillainEntryStatus(Villain);   // v2.7 — 로난 단계별 강인함
-            Say($"{next.Def.Ko} 등장 — HP {next.MaxHp}, 공격 {next.Def.Atk}, 암약 {next.Def.Sch}");
+            Say($"{next.Name} 등장 — HP {next.MaxHp}, 공격 {next.Def.Atk}, 암약 {next.Def.Sch}");
 
             var extras = new List<string>();
             extras.AddRange(OnVillainRevealed(old));
@@ -4938,15 +4948,62 @@ namespace MarvelChampionsPC.Engine
 
         // ────────────────────────────────────────── 유틸
 
-        public void Say(string text)
+        public void Say(string text) => Say(text, null);
+
+        /// <summary>실제로 쓰인 카드를 명시해서 남기는 로그 — 이름 자리에 그 카드 참조가 붙는다.</summary>
+        public void Say(string text, params Card[] cards)
         {
             // '처음부터'로 버린 판의 엔진 스택이 Pump 해제 뒤에도 계속 돌며
             // 새 판 화면·공유 진행도를 건드리지 않게 여기서 즉시 끊는다.
             // (Choose 에서만 검사하던 때는 다음 선택 전까지 조우 공개·피해 연출이 새 판에 얹혔다.)
             if (Abandoned) throw new GameAbandonedException();
-            Log.Add(Ko(text));
-            if (Log.Count > 400) Log.RemoveAt(0);
+            string line = Ko(text);
+            // 문구를 만들며 읽힌 실제 카드 기록을 이 줄의 참조로 확정한다.
+            var refs = LogNameTracker.Consume(line, cards, AmbientLogCards());
+            // Log.Clear()·되감기·외부 직접 Add 뒤에도 두 목록의 순서를 맞춘다.
+            while (LogRefs.Count > Log.Count) LogRefs.RemoveAt(LogRefs.Count - 1);
+            while (LogRefs.Count < Log.Count) LogRefs.Add(new List<LogCardRef>());
+            Log.Add(line);
+            LogRefs.Add(refs);
+            if (Log.Count > 400) { Log.RemoveAt(0); LogRefs.RemoveAt(0); }
         }
+
+        /// <summary>
+        /// 지금 판에 실제로 있는 카드들 — 하드코딩 이름 로그의 최하위 후보.
+        /// 보간 기록·실행 범위가 없을 때만 쓰인다(LogNameTracker).
+        /// </summary>
+        private List<Card> AmbientLogCards()
+        {
+            var list = new List<Card>();
+            void Add(Card c)
+            {
+                if (c == null) return;
+                list.Add(c);
+                foreach (Card a in c.Attachments) list.Add(a);
+            }
+            Add(Villain);
+            Add(MainScheme);
+            foreach (Card c in SideSchemes) Add(c);
+            foreach (Card c in Minions) Add(c);
+            foreach (PlayerState p in Players)
+            {
+                Add(p.Identity);
+                foreach (Card c in p.Play) Add(c);
+                foreach (Card c in p.Hand) Add(c);
+            }
+            return list;
+        }
+
+        /// <summary>로그 i번째 줄의 카드 참조(없으면 빈 목록).</summary>
+        public IReadOnlyList<LogCardRef> LogRefsAt(int i)
+        {
+            if (i < 0 || i >= LogRefs.Count || LogRefs[i] == null) return Array.Empty<LogCardRef>();
+            return LogRefs[i];
+        }
+
+        /// <summary>단계 전환 로그 한 줄(2026-12-17) — 단계 이름은 StageLabel 과 같은 표기를 쓴다.
+        /// UI(PC·모바일)는 '── … 단계 ──' 줄을 크게·색으로 그린다(플레이어 단계 초록, 그 외 빨강).</summary>
+        public void SayStage(string label) => Say($"── {label} ──");
 
         /// <summary>영문 자원 태그([mental] 등)를 로그·안내 문구에서 한국어로 바꾼다(v1.8.3).</summary>
         public static string Ko(string s)
@@ -4962,9 +5019,46 @@ namespace MarvelChampionsPC.Engine
         /// <summary>직전 선택이 취소(Esc·우클릭)로 끝났는가 — 카드 사용 롤백 판단용.</summary>
         public bool LastChoiceCancelled { get; private set; }
 
+        /// <summary>
+        /// 선택 창에 효과 출처(카드 이름·요약)를 실어 준다(2026-12-17).
+        /// 우선순위: 프롬프트에 직접 적힌 값 → 지금 해결 중인 효과 범위(EffectScope)
+        /// → PreviewCode 카드. 반응/난입 창(Mode=Interrupt)은 그 카드 자체가
+        /// 창에 크게 나오고, 조우 공개·방어 창도 출처가 이미 표시되므로
+        /// 바깥 효과 범위를 덧씌우지 않는다.
+        /// </summary>
+        private void FillEffectSource(ChoicePrompt p)
+        {
+            if (p == null) return;
+            if (p.Mode == ChoiceMode.Interrupt || p.Mode == ChoiceMode.EncounterReveal ||
+                p.Mode == ChoiceMode.Defense) return;
+            var cur = CurrentEffect;
+            if (string.IsNullOrEmpty(p.EffectSource) && !string.IsNullOrEmpty(cur.Name))
+            {
+                p.EffectSource = cur.Name;
+                if (string.IsNullOrEmpty(p.EffectSourceCode)) p.EffectSourceCode = cur.Code;
+                if (string.IsNullOrEmpty(p.EffectSummary)) p.EffectSummary = cur.Summary;
+            }
+            if (string.IsNullOrEmpty(p.EffectSource) && !string.IsNullOrEmpty(p.PreviewCode))
+            {
+                try
+                {
+                    CardDef def = CardDatabase.Get(p.PreviewCode);
+                    if (def != null)
+                    {
+                        p.EffectSource = def.Ko ?? "";
+                        if (string.IsNullOrEmpty(p.EffectSourceCode)) p.EffectSourceCode = def.Code ?? "";
+                    }
+                }
+                catch { }
+            }
+            if (string.IsNullOrEmpty(p.EffectSource) && !string.IsNullOrEmpty(p.SourceName))
+                p.EffectSource = p.SourceName;
+        }
+
         public int Choose(ChoicePrompt p)
         {
             if (Abandoned) throw new GameAbandonedException();
+            FillEffectSource(p);
             if (GameEnded && p.Title != "게임 종료" && !p.AfterGame) return p.Options.Count > 0 ? p.Options.Count - 1 : -1;
             // v3.5 — 21185 시스템 충격: 손에 있는 동안 플레이어가 골라 버릴 수 없다.
             //  (다른 선택지가 하나도 없으면 막을 수가 없으니 그때는 그대로 둔다.)
@@ -5023,7 +5117,10 @@ namespace MarvelChampionsPC.Engine
             {
                 Title = "음모 선택",
                 Message = $"위협 {amount}을(를) 제거할 음모를 고르세요.",
-                Mode = ChoiceMode.TargetScheme
+                Mode = ChoiceMode.TargetScheme,
+                // 위협 제거가 확정된 뒤의 선택이라 취소로 피할 수 없다.
+                // 플레이/발동 트랜잭션 안에서는 취소가 전체 롤백이라 허용한다.
+                Cancelable = _playTxn != null
             };
             foreach (Card s in schemes)
             {
@@ -5048,6 +5145,7 @@ namespace MarvelChampionsPC.Engine
                 p.Add(label, s, s == MainScheme ? "임계치 도달 시 패배" : "부가 음모");
             }
             int i = Choose(p);
+            AbortPlayIfCanceled(i);
             if (i < 0) return schemes[0];
             return (Card)p.Options[i].Tag;
         }

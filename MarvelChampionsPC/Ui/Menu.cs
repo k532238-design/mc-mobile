@@ -383,6 +383,8 @@ namespace MarvelChampionsPC.Ui
         private void ShowHeroChoicePopup(string pack, List<string> list, Func<string, bool> choose, Action onDone)
         {
             if (list.Count == 0) return;
+            // 이 창에서 비정상 종료되면 다음 실행 때 첫 번째 후보가 자동 해금되도록 예약·저장.
+            try { if (_progress.ArmPendingAutoPick()) ProgressStore.Save(_progress); } catch { }
 
             var dim = new Grid { Background = Theme.Alpha(Colors.Black, 0.82), IsHitTestVisible = true };
             var panel = new Border

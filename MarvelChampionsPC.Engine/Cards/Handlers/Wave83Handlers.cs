@@ -316,15 +316,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card env = g.W83SettingEnv;
             if (env == null) { g.Say("시간여행 소동: 배경 환경이 없습니다."); return; }
             string set = env.Def.Set;
-            Card found = null;
-            int guard = 0;
-            while (guard++ < 80)
-            {
-                Card c = g.TopEncounter();
-                if (c == null) break;
-                if (c.Def != null && c.Def.Set == set) { found = c; break; }
-                g.ToEncounterDiscard(c);
-            }
+            // 전수 검사 — 가드 80까지 재셔플해 다시 뒤지던 것을 공용
+            // DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
+            Card found = g.DiscardEncounterUntil(c => c.Def.Set == set, "시간여행 소동");
             if (found != null)
             {
                 PlayerState who = g.LastSchemeDefeatCredit ?? g.Active;   // 격파한 플레이어가 공개한다
@@ -409,15 +403,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnSideSchemeEnter(CardRuntime rt, Card scheme)
         {
             var g = rt.Game;
-            Card found = null;
-            int guard = 0;
-            while (guard++ < 80)
-            {
-                Card c = g.TopEncounter();
-                if (c == null) break;
-                if (c.Def != null && c.Def.Kind == CardType.Minion && g.HasTrait(c.Def, "Dark Riders")) { found = c; break; }
-                g.ToEncounterDiscard(c);
-            }
+            // 전수 검사 — 가드 80까지 재셔플해 다시 뒤지던 것을 공용
+            // DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
+            Card found = g.DiscardEncounterUntil(
+                c => c.Def.Kind == CardType.Minion && g.HasTrait(c.Def, "Dark Riders"),
+                "다크 라이더스");
             if (found != null)
             {
                 g.Say($"다크 라이더스: '{found.Name}'을(를) 찾아 공개합니다.");
@@ -448,7 +438,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = g.Villain;
             g.Villain.Attachments.Add(attachment);
-            g.Say($"{attachment.Name}이(가) {g.Villain.Def.Ko}에게 장착됩니다.");
+            g.Say($"{attachment.Name}이(가) {g.Villain.Name}에게 장착됩니다.");
             // 어마어마한 힘(45149) — 장착되면 자이언트 형태로.
             if (attachment.Def != null && attachment.Def.Code == "45149") g.W83SetApocForm("giant", "어마어마한 힘");
             g.Ui.Refresh();
@@ -462,15 +452,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public bool Attach(CardRuntime rt, Card attachment)
         {
             var g = rt.Game;
-            Card m = null;
-            int guard = 0;
-            while (guard++ < 80)
-            {
-                Card c = g.TopEncounter();   // 덱이 비면 버린 더미를 섞어 계속 버린다
-                if (c == null) break;
-                if (c.Def != null && c.Def.Kind == CardType.Minion) { m = c; break; }
-                g.ToEncounterDiscard(c);
-            }
+            // 전수 검사 — 가드 80까지 재셔플해 다시 뒤지던 것을 공용
+            // DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
+            Card m = g.DiscardEncounterUntil(
+                c => c.Def.Kind == CardType.Minion, "잔혹한 실험");
             if (m == null) { g.Say("잔혹한 실험: 버릴 하수인을 찾지 못했습니다."); return false; }
             g.Say($"잔혹한 실험: '{m.Name}'을(를) 공개하고 이 카드를 장착합니다.");
             g.ResolveEncounter(m);

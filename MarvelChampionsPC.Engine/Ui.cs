@@ -132,6 +132,17 @@ namespace MarvelChampionsPC.Engine
         public string SourceName { get; set; } = "";
 
         /// <summary>
+        /// 이 선택을 요구한 효과의 출처 카드 이름(2026-12-17) — 실제 발동 카드에서
+        /// 추적해 채운다(Game.EffectScope / PreviewCode). UI는 창 맨 위에
+        /// "카드 이름!"으로 보여 준다. 이름 텍스트 매칭으로 만들지 않는다.
+        /// </summary>
+        public string EffectSource { get; set; } = "";
+        /// <summary>출처 카드 코드(있으면). 카드 그림·상세 연결용.</summary>
+        public string EffectSourceCode { get; set; } = "";
+        /// <summary>무슨 일이 일어나는지 한 줄 요약(예: "음모에서 위협 3을 제거합니다.").</summary>
+        public string EffectSummary { get; set; } = "";
+
+        /// <summary>
         /// 방어 창에 함께 보여 줄 이번 공격 부스트 카드들의 ★ 능력.
         /// 부스트 창을 지나쳐도 방어 선언 시점에 다시 확인할 수 있게 엔진이 채운다.
         /// (★ 능력이 취소됐거나 이번 공격의 부스트가 아니면 비어 있다.)
@@ -139,11 +150,14 @@ namespace MarvelChampionsPC.Engine
         public List<BoostStarNote> BoostStars { get; } = new List<BoostStarNote>();
 
         /// <summary>
-        /// v3.7 (0-11) — 조우 단계에서 **앞으로 공개될 기본 조우 카드**의 몇 번째인지 / 전체 장수.
-        /// 0 이면 표시하지 않는다. (쇄도 등으로 추가 공개되는 카드는 세지 않는다.)
+        /// 조우 단계 공개 멘트 — 이번 조우 단계에서 몇 번째 공개인지 / 전체 장수.
+        /// 기존 뒷면·기본·수렁·쇄도를 모두 세며, 쇄도로 늘어나면 전체 장수도 늘어난다.
+        /// 0 이면 표시하지 않는다(조우 단계 밖의 공개).
         /// </summary>
         public int EncounterIndex { get; set; }
         public int EncounterTotal { get; set; }
+        /// <summary>이 카드가 추가 공개되는 사유 — "수렁" / "쇄도!" 등. 기본·기존 뒷면은 빈 문자열.</summary>
+        public string EncounterReason { get; set; } = "";
 
         /// <summary>함께 크게 보여 줄 추가 카드 코드(2페이즈 연출 등).</summary>
         public List<string> ExtraCodes { get; } = new List<string>();

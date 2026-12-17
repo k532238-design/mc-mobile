@@ -1265,7 +1265,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 가장 높은 비용이 동률이면 플레이어가 버릴 카드를 고른다.
                 var highest = preps.Where(x => x.Def.Cost == preps[0].Def.Cost).ToList();
                 Card drop = highest.Count == 1 ? highest[0]
-                    : g.PickCharacter("신분 말소 통지 — 버릴 [[준비]] 카드", highest) ?? highest[0];
+                    : g.PickCharacter("신분 말소 통지 — 버릴 [[준비]] 카드", highest, true) ?? highest[0];
                 g.DiscardFromPlay(drop, "신분 말소 통지");
                 c.Zone = Zone.EncounterDiscard;
                 g.EncounterDiscard.Add(c);
@@ -1417,7 +1417,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 .Distinct().ToList();
             if (ups.Count > 0)
             {
-                Card drop = g.PickCharacter("치명적인 사격 — 버릴 업그레이드", ups);
+                Card drop = g.PickCharacter("치명적인 사격 — 버릴 업그레이드", ups, true);
                 if (drop == null) drop = ups[0];   // v3.13.3 — 강제(버릴 업그레이드가 있으면 반드시 버린다)
                 g.DiscardFromPlay(drop, "치명적인 사격");
             }
@@ -1438,7 +1438,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 전수 재검사 — 비용이 가장 높은 카드가 여럿이면 플레이어가 고른다.
             int maxCost = g.Hand.Max(x => x.Def.Cost);
             var tied = g.Hand.Where(x => x.Def.Cost == maxCost).ToList();
-            Card drop = tied.Count == 1 ? tied[0] : g.PickCharacter("사고 전파 — 버릴 카드 (가장 높은 비용)", tied);
+            Card drop = tied.Count == 1 ? tied[0] : g.PickCharacter("사고 전파 — 버릴 카드 (가장 높은 비용)", tied, true);
             if (drop == null) drop = tied[0];
             int cost = Math.Max(0, drop.Def.Cost);
             g.DiscardFromHand(drop);
@@ -1467,7 +1467,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int maxEnemyAtk = enemies.Max(e => EnemyAtkFor(g, e));
             var tiedEnemies = enemies.Where(e => EnemyAtkFor(g, e) == maxEnemyAtk).ToList();
             Card enemy = tiedEnemies.Count == 1 ? tiedEnemies[0]
-                : g.PickCharacter("타이탄들의 충돌 — 공격할 적 (동률, 첫 번째 플레이어 선택)", tiedEnemies);
+                : g.PickCharacter("타이탄들의 충돌 — 공격할 적 (동률, 첫 번째 플레이어 선택)", tiedEnemies, true);
             if (enemy == null) enemy = tiedEnemies[0];
             //  ② 공격 대상은 '공격력이 가장 높은 히어로 또는 동료' — 동료도 포함한다.
             var candidates = new List<KeyValuePair<PlayerState, Card>>();
@@ -1496,7 +1496,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             else if (candidates.Count > 1)
             {
                 bestChar = g.PickCharacter("타이탄들의 충돌 — 공격 대상 (동률, 첫 번째 플레이어 선택)",
-                    candidates.Select(kv => kv.Value).ToList());
+                    candidates.Select(kv => kv.Value).ToList(), true);
                 if (bestChar == null) bestChar = candidates[0].Value;
                 bestPlayer = candidates.First(kv => kv.Value == bestChar).Key;
             }

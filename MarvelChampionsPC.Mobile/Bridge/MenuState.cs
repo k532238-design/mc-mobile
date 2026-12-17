@@ -200,7 +200,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 if (left <= 0) continue;
                 JsonArray cand = new JsonArray();
                 List<string> keys = new List<string>();
-                try { keys = Progress.HeroKeysInPack(pack); } catch { }
+                try { keys = p.LockedChoiceHeroes(pack); } catch { }
                 foreach (string key in keys)
                 {
                     if (p.IsHeroUnlocked(key)) continue;
@@ -209,7 +209,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     {
                         ["key"] = key,
                         ["ko"] = h != null ? h.Ko : key,
-                        ["sub"] = h != null ? h.Sub : ""
+                        ["sub"] = h != null ? h.Sub : "",
+                        // 해금 창에서 영웅 카드 커팅을 보여 주기 위한 히어로 면 코드.
+                        ["code"] = h != null ? (h.Hero ?? "") : ""
                     });
                 }
                 if (cand.Count == 0) continue;
@@ -614,6 +616,17 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["t"] = "deck";
             o["saved"] = savedPath ?? "";
             try { o["poolUnlocked"] = progress != null && progress.IsHeroUnlocked("deadpool"); } catch { o["poolUnlocked"] = false; }
+            // 웨이브 필터는 해금된 웨이브까지만 보여 준다(PC판 DeckBuilder와 같다).
+            // 진행도 초기화 등으로 잠긴 웨이브가 선택돼 있으면 전체로 되돌린다.
+            List<int> unlockedWaves = DeckRules.UnlockedWaves(progress);
+            if (f != null && !string.IsNullOrEmpty(f.Wave) && f.Wave != "전체" &&
+                (!f.Wave.StartsWith("Wave") ||
+                 !int.TryParse(f.Wave.Substring(4), out int selectedWave) ||
+                 !unlockedWaves.Contains(selectedWave)))
+                f.Wave = "전체";
+            JsonArray waves = new JsonArray();
+            foreach (int wave in unlockedWaves) waves.Add(wave);
+            o["waves"] = waves;
             o["deck"] = DeckDetail(deck, progress);
             o["view"] = f != null ? f.View : "pool";
             JsonObject filter = new JsonObject();
@@ -694,7 +707,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 ["type"] = d.TypeName,
                 ["faction"] = d.FactionName,
                 ["cost"] = d.Cost,
-                ["count"] = count
+                ["count"] = count,
+                // 상세(롱프레스/탭)에 본문 전체와 키워드 설명을 붙이려면 잘린 문구로는
+                // 뒤쪽 키워드를 놓친다 — 덱/고유 카드도 본문을 그대로 보낸다(2026-12-17).
+                ["text"] = d.Text ?? ""
             };
             JsonArray res = new JsonArray();
             if (d.Res != null) foreach (string r in d.Res) res.Add(r);
@@ -830,18 +846,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
             int w = 1;
             try { w = DeckRules.WaveOf(d); } catch { }
             o["wave"] = w;
-            o["text"] = Shorten(d.Text, 170);
             JsonArray res = new JsonArray();
             if (d.Res != null) foreach (string r in d.Res) res.Add(r);
             o["res"] = res;
             return o;
-        }
-
-        private static string Shorten(string s, int max)
-        {
-            if (string.IsNullOrEmpty(s)) return "";
-            string t = s.Replace("\r", " ").Replace("\n", " ").Trim();
-            return t.Length <= max ? t : t.Substring(0, max) + "…";
         }
 
         // ────────────────────────────────────────── 캠페인 정보 창

@@ -267,7 +267,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int maxTraits = cand.Max(m => (m.Def.Traits ?? "").Split(new[] { '.', ' ' }, StringSplitOptions.RemoveEmptyEntries).Length);
             var tied = cand.Where(m => (m.Def.Traits ?? "").Split(new[] { '.', ' ' }, StringSplitOptions.RemoveEmptyEntries).Length == maxTraits).ToList();
             // 웨이브5 재검사 — 동률이면 플레이어가 고른다.
-            Card host = tied.Count == 1 ? tied[0] : rt.PickCharacter("사이보그 기술 — 장착할 하수인", tied) ?? tied[0];
+            Card host = tied.Count == 1 ? tied[0] : rt.PickCharacter("사이보그 기술 — 장착할 하수인", tied, true) ?? tied[0];
             attachment.Zone = Zone.Play;
             attachment.Host = host;
             host.Attachments.Add(attachment);

@@ -191,7 +191,7 @@
 .decktile.on b{color:var(--gold)}
 .decktile.empty{align-items:center; justify-content:center; border-style:dashed}
 .decktile.empty b{color:var(--dim)}
-.decktile .del{position:absolute; top:calc(var(--u)*4); right:calc(var(--u)*4); width:calc(var(--u)*20); height:calc(var(--u)*20);
+.decktile .del{position:absolute; z-index:5; top:calc(var(--u)*4); right:calc(var(--u)*4); width:calc(var(--u)*20); height:calc(var(--u)*20);
   border-radius:calc(var(--u)*5); border:1px solid rgba(226,84,92,.8); background:rgba(12,15,22,.9);
   color:var(--red2); font-size:calc(var(--u)*11); font-weight:900; display:grid; place-items:center}
 
@@ -275,6 +275,7 @@
   background:rgba(6,8,12,.82); padding:calc(var(--u)*18)
 }
 .modal.on{display:flex}
+.modal .box.narrow{width:fit-content; min-width:0; max-width:min(100%,calc(var(--u)*320))}
 .modal .box{
   width:min(100%,calc(var(--u)*560)); max-height:100%; display:flex; flex-direction:column;
   background:linear-gradient(180deg,#20242F,#141821); border:1px solid var(--gold); border-radius:calc(var(--u)*12);
@@ -355,8 +356,7 @@
 .drow .main{display:none}
 .drow b{font-size:calc(var(--u)*10);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .drow .n{font-size:calc(var(--u)*10);font-weight:900;color:var(--gold);text-align:right}
-.drow.sig{opacity:.78}
-.drow.sig b{color:#F5B6BA}
+.drow.sig b{color:#fff}   /* 고유·숙적 이름은 흰색(2026-12-17) */
 
 /* ── 마나커브 · 자원 분포 ──────────────────────────────────────────────── */
 .charts{display:flex;gap:calc(var(--u)*8);margin-top:calc(var(--u)*6)}
@@ -617,3 +617,49 @@
 /* 꾹 누를 때 원래 이미지가 들려 보이지 않게 */
 .menu-root{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .menu-root img{-webkit-user-drag:none;-webkit-touch-callout:none;user-select:none;pointer-events:none}
+
+/* ── 키워드 설명(2026-12-17) — PC판 KeywordBlock 대응, 본문 아래 작은 글씨 ── */
+.kwgloss{margin-top:calc(var(--u)*6);padding-top:calc(var(--u)*5);border-top:1px dashed #ffffff22;
+  font-size:calc(var(--u)*9.5);line-height:1.45;color:var(--mut);
+  display:flex;flex-direction:column;gap:calc(var(--u)*2)}
+.kwgloss .kw{font-weight:900;font-size:inherit}
+.kwgloss .kw-gold{color:var(--gold)}
+.kwgloss .kw-red{color:#E2545C}
+.kwgloss .kw-purple{color:#A57BE0}
+.kwgloss .kw-white{color:var(--ink)}
+/* 상세 모달: 설명까지 길어지면 정보 칸만 스크롤(닫기 버튼은 고정) */
+.peekwrap{min-height:0}
+.peekinfo{min-height:0;overflow-y:auto}
+/* 롱프레스 상세: 그림+정보 행 아래에 설명을 전체 너비로 */
+.lpdetail{flex-direction:column;overflow-y:auto}
+.lpdetail .lprow{display:flex;gap:calc(var(--u)*10);min-height:0}
+.lpdetail .peekinfo{overflow:hidden}
+.lpdetail .kwgloss{margin-top:0}
+
+/* ── 영웅 해금 창(2026-12-17) — 제목만, 후보는 영웅 카드 커팅으로 ──
+   탭=해금 선택, 꾹 누르면 영웅 상세. 나중에 버튼 없이 반드시 고른다. */
+.modal.rewardmodal .box{width:fit-content;max-width:min(100%,calc(var(--u)*560))}
+.modal.rewardmodal .box h3{text-align:center}
+.hero-pick{display:flex;flex-wrap:wrap;justify-content:center;gap:calc(var(--u)*10)}
+.hero-pick .reward-hero{
+  height:auto;display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*3);
+  border:1px solid var(--line);border-radius:calc(var(--u)*10);
+  background:linear-gradient(150deg,#2A3040,#171A23);
+  padding:calc(var(--u)*8);text-align:center;cursor:pointer;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.hero-pick .reward-hero:active{border-color:var(--gold)}
+.reward-card{
+  display:block;width:calc(var(--u)*112);height:calc(var(--u)*121);
+  border-radius:calc(var(--u)*7);overflow:hidden;background:#232838;
+  border:1px solid #0006;flex:none}
+/* 덱 빌더 카드 풀과 같은 CardCrop.Hand 커팅(상단 65.87% + 하단 자원줄) */
+.reward-card .crop{display:flex;flex-direction:column;width:100%;height:100%}
+.reward-card .ctop{flex:0 0 85.19%;position:relative;overflow:hidden}
+.reward-card .cbot{flex:1;position:relative;overflow:hidden}
+.reward-card .ctop .ct,.reward-card .cbot .ct{
+  position:absolute;left:0;width:100%;object-fit:fill;transform:none;pointer-events:none}
+.reward-card .ctop .ct{top:0;height:151.81%}
+.reward-card .cbot .ct{bottom:0;height:872.92%}
+.reward-name{font-size:calc(var(--u)*11.5);font-weight:900;color:var(--ink);line-height:1.2}
+.reward-sub{font-size:calc(var(--u)*9.5);font-weight:700;color:var(--mut);line-height:1.2}

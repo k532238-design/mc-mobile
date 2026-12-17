@@ -407,7 +407,7 @@ namespace MarvelChampionsPC.Engine
             env.Zone = Zone.Play;
             env.Counters = 1;
             if (!Play.Contains(env)) Play.Add(env);
-            Say($"'{scheme.Def.Ko}' 격파 — 뒤집어 환경 '{env.Name}'을(를) 플레이에 놓습니다. (다음 시나리오까지 이어집니다)");
+            Say($"'{scheme.Name}' 격파 — 뒤집어 환경 '{env.Name}'을(를) 플레이에 놓습니다. (다음 시나리오까지 이어집니다)");
             Ui.Animate(AnimKind.Banner, null, env.Name + " 획득!");
             if (W72InCampaign && Progress != null && !_w72EarnedThisGame.Contains(pair[1]))
                 _w72EarnedThisGame.Add(pair[1]);

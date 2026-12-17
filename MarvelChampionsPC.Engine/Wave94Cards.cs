@@ -126,7 +126,7 @@ namespace MarvelChampionsPC.Engine
                 return true;
             }
             Card hero = candidates.Count == 1 ? candidates[0]
-                : PickCharacter("마지못한 적 — 교전 상태로 놓을 히어로", candidates);
+                : PickCharacter("마지못한 적 — 교전 상태로 놓을 히어로", candidates, true);
             if (hero == null) hero = candidates[0];
             hero.Zone = Zone.Play;
             hero.MaxHp = hero.Def.Hp;
@@ -208,7 +208,7 @@ namespace MarvelChampionsPC.Engine
                         return;
                     }
                     Card pick = pool.Count == 1 ? pool[0]
-                        : PickCharacter("S.H.I.E.L.D. 병사 — 버릴 S.H.I.E.L.D. 동료나 서포트", pool);
+                        : PickCharacter("S.H.I.E.L.D. 병사 — 버릴 S.H.I.E.L.D. 동료나 서포트", pool, true);
                     if (pick == null) pick = pool[0];
                     Say($"S.H.I.E.L.D. 병사: {engaged.Label}이(가) {pick.Name}을(를) 버립니다.");
                     DiscardFromPlay(pick, "S.H.I.E.L.D. 병사");
@@ -380,7 +380,7 @@ namespace MarvelChampionsPC.Engine
                 int minHp = minions.Min(m => m.MaxHp - m.Damage);
                 var ties = minions.Where(m => m.MaxHp - m.Damage == minHp).ToList();
                 Card victim = ties.Count == 1 ? ties[0]
-                    : PickCharacter("목적이 수단을 정당화한다 — 격파될 하수인", ties);
+                    : PickCharacter("목적이 수단을 정당화한다 — 격파될 하수인", ties, true);
                 if (victim == null) victim = ties[0];
                 Say($"목적이 수단을 정당화한다: 바론 제모가 {victim.Name}을(를) 격파합니다.");
                 using (AsEncounterEffect()) DefeatMinion(victim);
@@ -482,7 +482,7 @@ namespace MarvelChampionsPC.Engine
             for (int i = 0; i < toPlace && !GameEnded && remaining.Count > 0; i++)
             {
                 Card pick = remaining.Count == 1 ? remaining[0]
-                    : PickCharacter($"{card.Name} — 비밀 카운터를 놓을 이사 카드 ({i + 1}/{toPlace})", remaining);
+                    : PickCharacter($"{card.Name} — 비밀 카운터를 놓을 이사 카드 ({i + 1}/{toPlace})", remaining, true);
                 if (pick == null) pick = remaining[0];
                 remaining.Remove(pick);
                 W94PlaceSecretCounters(pick, 1, card.Name);
@@ -630,7 +630,7 @@ namespace MarvelChampionsPC.Engine
                 return true;
             }
             Card found = minions.Count == 1 ? minions[0]
-                : PickCharacter("체포 영장 — 공개할 S.H.I.E.L.D. 하수인", minions);
+                : PickCharacter("체포 영장 — 공개할 S.H.I.E.L.D. 하수인", minions, true);
             if (found == null) found = minions[0];
             EncounterDeck.Remove(found);
             EncounterDiscard.Remove(found);

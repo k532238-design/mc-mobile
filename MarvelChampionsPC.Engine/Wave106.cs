@@ -934,29 +934,14 @@ namespace MarvelChampionsPC.Engine
             PlayerState p = ControllerOf(ally) ?? ally.Owner ?? Active;
             using (As(p))
             {
-                int guard = 0;
-                while (guard++ < 200 && !GameEnded)
+                // 전수 검사 — 가드 200까지 재셔플(가속 토큰 누락)해 다시 뒤지던 것을
+                // 공용 DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
+                Card top = DiscardEncounterUntil(
+                    c => c.Def.Kind == CardType.Minion, "토르");
+                if (top != null)
                 {
-                    if (EncounterDeck.Count == 0)
-                    {
-                        if (EncounterDiscard.Count == 0) break;
-                        foreach (Card c in EncounterDiscard)
-                        {
-                            c.Zone = Zone.EncounterDeck;
-                            EncounterDeck.Add(c);
-                        }
-                        EncounterDiscard.Clear();
-                        Shuffle(EncounterDeck);
-                    }
-                    Card top = EncounterDeck[0];
-                    EncounterDeck.RemoveAt(0);
-                    if (top.Def != null && top.Def.Kind == CardType.Minion)
-                    {
-                        Say($"토르: {top.Name}을(를) 교전 상태로 플레이 영역에 놓습니다.");
-                        PutMinion(top, true);
-                        break;
-                    }
-                    ToEncounterDiscard(top);
+                    Say($"토르: {top.Name}을(를) 교전 상태로 플레이 영역에 놓습니다.");
+                    PutMinion(top, true);
                 }
             }
             Ui.Refresh();

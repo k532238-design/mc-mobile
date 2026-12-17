@@ -27,8 +27,8 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     Card found = null;
-                    int guard = 0;
-                    while (found == null && guard++ < 200)
+                    int guard = Deck.Count + Discard.Count;
+                    while (found == null && guard-- > 0)
                     {
                         if (Deck.Count == 0 && !RefillPlayerDeckIfEmpty()) break;
                         if (Deck.Count == 0) break;

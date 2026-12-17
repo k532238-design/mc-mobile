@@ -148,7 +148,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 return true;
             }
             // 웨이브6 검수 B — 실제로 하수인을 골라 붙인다(전에는 Host가 없어 떠 있었다).
-            Card target = minions.Count == 1 ? minions[0] : rt.PickCharacter(attachment.Name, minions);
+            Card target = minions.Count == 1 ? minions[0] : rt.PickCharacter(attachment.Name, minions, true);
             if (target == null) target = minions[0];
             attachment.Zone = Zone.Play;
             attachment.Host = target;
@@ -479,7 +479,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Surge(attachment.Name);
                 return true;
             }
-            Card target = candidates.Count == 1 ? candidates[0] : rt.PickCharacter(attachment.Name, candidates);
+            Card target = candidates.Count == 1 ? candidates[0] : rt.PickCharacter(attachment.Name, candidates, true);
             if (target == null) target = candidates[0];   // 구간 C — 강제 장착이라 선택 취소로 우회·소실되지 않게 한다
             attachment.Zone = Zone.Play;
             attachment.Host = target;
@@ -618,7 +618,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Surge(attachment.Name);
                 return true;
             }
-            Card target = candidates.Count == 1 ? candidates[0] : rt.PickCharacter(attachment.Name, candidates);
+            Card target = candidates.Count == 1 ? candidates[0] : rt.PickCharacter(attachment.Name, candidates, true);
             if (target == null) target = candidates[0];   // 강제 장착이라 선택 취소로 우회·소실되지 않게 한다(32103·32116과 동일)
             attachment.Zone = Zone.Play;
             attachment.Host = target;
@@ -645,7 +645,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Surge(attachment.Name);
                 return true;
             }
-            Card target = candidates.Count == 1 ? candidates[0] : rt.PickCharacter(attachment.Name, candidates);
+            Card target = candidates.Count == 1 ? candidates[0] : rt.PickCharacter(attachment.Name, candidates, true);
             if (target == null) target = candidates[0];   // 구간 C — 강제 장착이라 선택 취소로 우회·소실되지 않게 한다
             attachment.Zone = Zone.Play;
             attachment.Host = target;
@@ -748,7 +748,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Identity != null && !rt.Identity.Exhausted) chars.Add(rt.Identity);
             chars.AddRange(rt.Active.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted));
             if (chars.Count == 0) { rt.Say("아발란체(부스트): 소진할 준비 상태 캐릭터가 없습니다."); return; }
-            Card pick = chars.Count == 1 ? chars[0] : rt.PickCharacter("아발란체 (부스트) — 소진할 캐릭터", chars);
+            Card pick = chars.Count == 1 ? chars[0] : rt.PickCharacter("아발란체 (부스트) — 소진할 캐릭터", chars, true);
             if (pick == null) pick = chars[0];
             pick.Exhausted = true;
             rt.Say($"아발란체(부스트): {pick.Name}을(를) 소진합니다.");
@@ -961,7 +961,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
             if (rt.Game.Villain != null)
-                rt.Say($"{boost.Name}(부스트): 빌런이 {rt.Game.Villain.Def.Ko}이라 이번 활성화에 부스트 카드를 1장 더 받습니다.");
+                rt.Say($"{boost.Name}(부스트): 빌런이 {rt.Game.Villain.Name}이라 이번 활성화에 부스트 카드를 1장 더 받습니다.");
         }
     }
 
@@ -1485,16 +1485,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 // 웨이브6 검수 C — 하수인(종류 무관)이 버려질 때까지 버린 뒤 그 하수인을 공개한다.
                 rt.Say("대의를 위한 열정: 교전 중인 아콜라이트가 없어 하수인이 나올 때까지 버리고 공개합니다.");
-                Card m = null;
-                int guard = 0;
-                while (guard++ < 60)
-                {
-                    Card top = g.TopEncounter();
-                    if (top == null) break;
-                    if (top.Def != null && top.Def.Kind == CardType.Minion) { m = top; break; }
-                    g.ToEncounterDiscard(top);
-                    rt.Say($"대의를 위한 열정: {top.Name}을(를) 버립니다.");
-                }
+                // 전수 검사 — 가드 60까지 재셔플해 다시 뒤지던 것을 공용
+                // DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
+                Card m = g.DiscardEncounterUntil(
+                    c => c.Def.Kind == CardType.Minion, "대의를 위한 열정");
                 if (m != null) g.RevealDealtEncounterCard(m, treachery.Name, rt.Active);
                 return;
             }

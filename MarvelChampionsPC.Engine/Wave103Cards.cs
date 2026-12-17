@@ -52,7 +52,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     Card pick = minions.Count == 1 ? minions[0]
-                        : PickCharacter($"지지 세력 규합 — {p.Label}에게 나눠줄 하수인", minions) ?? minions[0];
+                        : PickCharacter($"지지 세력 규합 — {p.Label}에게 나눠줄 하수인", minions, true) ?? minions[0];
                     EncounterDeck.Remove(pick);
                     W103GiveFacedown(pick, p, "지지 세력 규합");
                 }
@@ -70,7 +70,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     Card pick = schemes.Count == 1 ? schemes[0]
-                        : PickCharacter($"이웃의 수호자 — {p.Label}에게 나눠줄 부가 음모", schemes) ?? schemes[0];
+                        : PickCharacter($"이웃의 수호자 — {p.Label}에게 나눠줄 부가 음모", schemes, true) ?? schemes[0];
                     EncounterDeck.Remove(pick);
                     EncounterDiscard.Remove(pick);
                     W103GiveFacedown(pick, p, "이웃의 수호자");
@@ -144,7 +144,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     // 근사: 적 팀의 선택을 플레이어가 대신 고른다.
                     Card host = Minions.Count == 1 ? Minions[0]
-                        : PickCharacter("저항군 투사 — 장착할 하수인", Minions.ToList()) ?? Minions[0];
+                        : PickCharacter("저항군 투사 — 장착할 하수인", Minions.ToList(), true) ?? Minions[0];
                     attachment.Zone = Zone.Play;
                     attachment.Host = host;
                     attachment.Owner = Active;
@@ -577,7 +577,7 @@ namespace MarvelChampionsPC.Engine
                         int maxCost = controlled.Max(c => Math.Max(0, c.Def.Cost));
                         var pool = controlled.Where(c => Math.Max(0, c.Def.Cost) == maxCost).ToList();
                         Card pick = pool.Count == 1 ? pool[0]
-                            : PickCharacter("눈에 띄지 않기 — 버릴 카드", pool) ?? pool[0];
+                            : PickCharacter("눈에 띄지 않기 — 버릴 카드", pool, true) ?? pool[0];
                         Say($"눈에 띄지 않기: 비용이 가장 높은 '{pick.Name}'을(를) 버립니다.");
                         DiscardFromPlay(pick, "눈에 띄지 않기");
                     }
@@ -808,7 +808,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     Card host = engaged.Count == 1 ? engaged[0]
-                        : PickCharacter("저항군 투사 — 장착할 하수인", engaged) ?? engaged[0];
+                        : PickCharacter("저항군 투사 — 장착할 하수인", engaged, true) ?? engaged[0];
                     boost.Zone = Zone.Play;
                     boost.Host = host;
                     boost.Owner = Active;
@@ -879,7 +879,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             Card pick = ready.Count == 1 ? ready[0]
-                : PickCharacter(source + " — 소진할 캐릭터", ready) ?? ready[0];
+                : PickCharacter(source + " — 소진할 캐릭터", ready, true) ?? ready[0];
             pick.Exhausted = true;
             Say($"{source}: '{pick.Name}'을(를) 소진합니다.");
             Ui.Refresh();
@@ -890,7 +890,7 @@ namespace MarvelChampionsPC.Engine
             var chars = W103ControlledCharacters();
             if (chars.Count == 0) return;
             Card pick = chars.Count == 1 ? chars[0]
-                : PickCharacter(source + $" — 피해 {amount}점을 받을 캐릭터", chars) ?? chars[0];
+                : PickCharacter(source + $" — 피해 {amount}점을 받을 캐릭터", chars, true) ?? chars[0];
             DealDamage(pick, amount, false, source);
         }
 
@@ -901,7 +901,7 @@ namespace MarvelChampionsPC.Engine
             schemes.AddRange(SideSchemes);
             if (schemes.Count == 0) return;
             Card pick = schemes.Count == 1 ? schemes[0]
-                : PickCharacter(source + $" — 위협 {amount}개를 놓을 음모", schemes) ?? schemes[0];
+                : PickCharacter(source + $" — 위협 {amount}개를 놓을 음모", schemes, true) ?? schemes[0];
             PlaceThreat(pick, amount, source);
             if (W103OwnLeader != null)
                 W103OwnMainThreat = Math.Max(0, W103OwnMainThreat - amount);
@@ -913,7 +913,7 @@ namespace MarvelChampionsPC.Engine
             var allies = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally).ToList(); // 영속 제외
             if (allies.Count == 0) return null;
             Card pick = allies.Count == 1 ? allies[0]
-                : PickCharacter(source + " — 버릴 동료", allies) ?? allies[0];
+                : PickCharacter(source + " — 버릴 동료", allies, true) ?? allies[0];
             Say($"{source}: 동료 '{pick.Name}'을(를) 버립니다.");
             DiscardFromPlay(pick, source);
             return pick;
@@ -929,7 +929,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             Card pick = pool.Count == 1 ? pool[0]
-                : PickCharacter(source + " — 버릴 동료/업그레이드", pool) ?? pool[0];
+                : PickCharacter(source + " — 버릴 동료/업그레이드", pool, true) ?? pool[0];
             Say($"{source}: '{pick.Name}'을(를) 버립니다.");
             DiscardFromPlay(pick, source);
         }
@@ -980,7 +980,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     Card minion = engaged.Count == 1 ? engaged[0]
-                        : PickCharacter("캡의 영입 — 옮길 하수인", engaged) ?? engaged[0];
+                        : PickCharacter("캡의 영입 — 옮길 하수인", engaged, true) ?? engaged[0];
                     PlayerState other = Players.FirstOrDefault(p => p != Active && !p.Defeated);
                     if (other == null)
                     {

@@ -521,7 +521,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     int n = v.Def.Code == "02016" ? 3 : 2;
                     // "Deal ... encounter cards" — 즉시 공개가 아니라 뒷면으로 받는다(RRG Deal).
-                    Say($"{v.Def.Ko} 공개: 각 플레이어에게 뒷면 조우 카드 {n}장");
+                    Say($"{v.Name} 공개: 각 플레이어에게 뒷면 조우 카드 {n}장");
                     ForEachPlayer(p =>
                     {
                         for (int i = 0; i < n; i++)
@@ -554,7 +554,7 @@ namespace MarvelChampionsPC.Engine
                 case "04126": // 레드 스컬 (II)
                 case "04127": // 레드 스컬 (III)
                     // 웨이브2 재검사 — "Deal each player an encounter card"는 뒷면 배분(RRG DEAL).
-                    Say($"{v.Def.Ko} 공개: 각 플레이어에게 뒷면 조우 카드 1장");
+                    Say($"{v.Name} 공개: 각 플레이어에게 뒷면 조우 카드 1장");
                     ForEachPlayer(p => Wave3GiveFacedownEncounter(p, v.Def.Ko));
                     return true;
 

@@ -137,7 +137,7 @@ namespace MarvelChampionsPC.Engine
                     var distinct = minions.GroupBy(c => c.Def.Code).Select(g => g.First()).ToList();
                     pick = distinct.Count == 1
                         ? distinct[0]
-                        : PickCharacter("위도우의 거미줄 셋업 — 교전할 하수인", distinct);
+                        : PickCharacter("위도우의 거미줄 셋업 — 교전할 하수인", distinct, true);
                 }
                 if (pick == null) pick = minions[0];
                 EncounterDeck.Remove(pick);
@@ -279,7 +279,7 @@ namespace MarvelChampionsPC.Engine
             var pool = captives;
             Card pick = pool.Count == 1
                 ? pool[0]
-                : PickCharacter("포로 구출 — 적이 대신 공격할 구출된 포로", pool);
+                : PickCharacter("포로 구출 — 적이 대신 공격할 구출된 포로", pool, true);
             if (pick == null) pick = pool[0];
             Say($"포로 구출: {attacker.Name}이(가) 대신 구출된 포로를 공격합니다.");
             return pick;

@@ -81,7 +81,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             if (g.IsThreeForm) g.ChangeHeroFormByEffect(!g.IsGiant);
             else g.Form = Form.Hero;
-            g.Say($"{card.Def.Ko}: 다른 히어로 형태로 전환합니다. (턴당 1회 제한을 쓰지 않는다)");
+            g.Say($"{card.Name}: 다른 히어로 형태로 전환합니다. (턴당 1회 제한을 쓰지 않는다)");
             // 웨이브2 재검사 — 군집 전술(12020·13020)은 전환+준비만, 드로우는 크기 변경(12005)만.
             if (card.Def.Code == "12020" || card.Def.Code == "13020") { rt.TryReady(g.Identity, "준비"); g.Say("군집 전술: 히어로를 준비시킵니다."); }
             else g.DrawToHand(1);
@@ -241,7 +241,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 int excess = dealt - Math.Max(0, hpLeft);
                 if (excess > 0 && target.Def.Kind == CardType.Minion && !g.Minions.Contains(target))
                 {
-                    g.Say($"압살: 초과 피해 {excess}점이 {g.Villain.Def.Ko}에게");
+                    g.Say($"압살: 초과 피해 {excess}점이 {g.Villain.Name}에게");
                     g.DealDamage(g.Villain, excess, false, "정밀 타격 (압살)", true);
                 }
             }
@@ -1307,7 +1307,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             Card c = card;
-            g.Say($"{c.Def.Ko}의 자원은 [[방어]] · [[저지]] 이벤트 결제에 씁니다.");
+            g.Say($"{c.Name}의 자원은 [[방어]] · [[저지]] 이벤트 결제에 씁니다.");
             return;
         }
     }
@@ -1684,28 +1684,21 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            int guard = 0;
-            while (guard++ < 60 && !g.GameEnded)
+            // 전수 검사 — 가드 60까지 재셔플해 다시 뒤지던 것을 공용
+            // DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
+            Card top = g.DiscardEncounterUntil(
+                c => c.Def.Set == "ant_nemesis", "옐로재킷의 계획");
+            if (top == null)
             {
-                Card top = g.TopEncounter();
-                if (top == null)
-                {
-                    g.Say("옐로재킷의 계획: 조우 덱에서 앤트맨 네메시스 카드를 찾지 못했습니다.");
-                    return;
-                }
-                if (top.Def != null && top.Def.Set == "ant_nemesis")
-                {
-                    g.Say($"옐로재킷의 계획: '{top.Name}'을(를) 공개합니다.");
-                    // v3.15.17 — 공개 유사 경로(H, RRG p.38): 직접 ResolveEncounter()로 공개하므로
-                    //   공개 스코프를 열어, 이 공개의 반응이 공개가 끝날 때까지 대기하게 한다.
-                    g.BeginRevealScope();
-                    try { g.ResolveEncounter(top); }
-                    finally { g.EndRevealScope(); }
-                    return;
-                }
-                g.ToEncounterDiscard(top);
-                g.Say($"옐로재킷의 계획: '{top.Name}'을(를) 버립니다.");
+                g.Say("옐로재킷의 계획: 조우 덱에서 앤트맨 네메시스 카드를 찾지 못했습니다.");
+                return;
             }
+            g.Say($"옐로재킷의 계획: '{top.Name}'을(를) 공개합니다.");
+            // v3.15.17 — 공개 유사 경로(H, RRG p.38): 직접 ResolveEncounter()로 공개하므로
+            //   공개 스코프를 열어, 이 공개의 반응이 공개가 끝날 때까지 대기하게 한다.
+            g.BeginRevealScope();
+            try { g.ResolveEncounter(top); }
+            finally { g.EndRevealScope(); }
         }
     }
 

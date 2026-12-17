@@ -248,7 +248,7 @@ namespace MarvelChampionsPC.Engine
                         }
                         if (IsHandLike(card)) DiscardFromHand(card);
                         ToEncounterDiscard(revealed);
-                        Say($"현실 왜곡: '{revealed.Def.Ko}'의 모든 효과를 취소하고 버립니다.");
+                        Say($"현실 왜곡: '{revealed.Name}'의 모든 효과를 취소하고 버립니다.");
                         Ui.Animate(AnimKind.Banner, null, "현실 왜곡!");
                         Ui.Sound(SoundKind.Thwart);
                         for (int i = 0; i < icons && !GameEnded; i++)
@@ -329,11 +329,11 @@ namespace MarvelChampionsPC.Engine
                             }
                             if (IsHandLike(card)) DiscardFromHand(card);
                             ToEncounterDiscard(revealed);
-                            Say($"질서와 혼돈: '{revealed.Def.Ko}'의 '공개될 때'를 취소합니다.");
+                            Say($"질서와 혼돈: '{revealed.Name}'의 '공개될 때'를 취소합니다.");
                             Ui.Animate(AnimKind.Banner, null, "질서와 혼돈!");
                             if (!GameEnded && Villain != null)
                             {
-                                Say($"질서와 혼돈: {Villain.Def.Ko}에게 피해 2");
+                                Say($"질서와 혼돈: {Villain.Name}에게 피해 2");
                                 DealDamage(Villain, 2, false, "질서와 혼돈");
                             }
                             // 웨이브2 결정(51) — 취소하는 것은 '공개될 때' 효과뿐이다.

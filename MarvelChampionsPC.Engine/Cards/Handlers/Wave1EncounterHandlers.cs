@@ -865,7 +865,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 var tied = candidates.Where(x => x.Def.Hp == maxHp).ToList();
                 // 인쇄 체력이 가장 높은 적이 여럿이면 첫 번째 플레이어가 고른다(RRG v1.8 p.40).
                 target = tied.Count == 1 ? tied[0]
-                    : g.PickCharacter("고블린 글라이더 — 장착할 적", tied) ?? tied[0];
+                    : g.PickCharacter("고블린 글라이더 — 장착할 적", tied, true) ?? tied[0];
             }
             if (target == null)
             {
@@ -986,7 +986,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 2026-12-12 사용자 결정(의무 통일) — 페르소나가 있으면 반드시 버린다.
             //  선택을 취소해 쇄도 쪽으로 빠져나갈 수 없다(쇄도는 버릴 수 없을 때만).
             Card drop = personas.Count > 0
-                ? g.PickCharacter("새벽까지 귀가 — 버릴 페르소나 서포트", personas) ?? personas[0]
+                ? g.PickCharacter("새벽까지 귀가 — 버릴 페르소나 서포트", personas, true) ?? personas[0]
                 : null;
             if (drop != null)
             {

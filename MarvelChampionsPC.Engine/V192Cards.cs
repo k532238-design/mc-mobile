@@ -334,7 +334,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (Form != Form.AlterEgo)
             {
-                Say($"{c.Name}의 '<b>일상 행동</b>'은 일상 형태에서만 사용할 수 있습니다.");
+                Say($"{c.Name}의 '일상 행동'은 일상 형태에서만 사용할 수 있습니다.");
                 Ui.Sound(SoundKind.Deny);
                 return true;
             }

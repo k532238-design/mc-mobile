@@ -26,6 +26,142 @@ namespace MarvelChampionsPC.Engine
         }
         public void ClearFocus() { _focusStack.Clear(); }
 
+        // ── 조우 카드 공개 멘트 (2026-12-17) ─────────────────────────────
+        // 조우 단계(DealEncounterCards) 동안 플레이어별로 "몇 번째/총 몇 장"과
+        // 추가 사유(수렁/쇄도)를 추적해 공개 창 제목에 붙인다.
+        //   예) 기존 뒷면 1장 + 기본 1장 + 수렁 1장 → (1/3), (2/3), (3/3) - 수렁
+        //   쇄도로 뒷면 카드가 새로 들어오면 전체 장수가 늘어난다 → (4/4) - 쇄도!
+        // 조우 단계 밖의 공개(카드 효과 등)는 세션이 없어 순번을 붙이지 않는다.
+        private int _encRevealSessionDepth;
+        private readonly Dictionary<PlayerState, int> _encRevealShown = new Dictionary<PlayerState, int>();
+        private readonly Dictionary<PlayerState, int> _encRevealPlanned = new Dictionary<PlayerState, int>();
+        /// <summary>세션 시작 때 잡은 기본+수렁 몫 — 실제 배분 몫과 달라지면 차이를 맞춘다.</summary>
+        private readonly Dictionary<PlayerState, int> _encRevealInitialShare = new Dictionary<PlayerState, int>();
+        /// <summary>뒷면 조우 카드가 어떤 사유로 들어왔는가(카드 인스턴스 기준). 쇄도만 기록한다.</summary>
+        private readonly Dictionary<Card, string> _encRevealCardReasons = new Dictionary<Card, string>();
+        /// <summary>바로 다음 공개에 붙일 사유(기본/수렁 배분처럼 카드를 미리 모르는 경우).</summary>
+        private string _pendingRevealReason;
+
+        /// <summary>
+        /// 조우 단계 시작 — 기존 뒷면 카드 + 기본 1장 + 수렁 몫을 플레이어별 전체 장수로 잡는다.
+        /// 실제 배분에서 장수가 달라지면(수렁 변화·정찰 방지·덱 부족) Adjust로 맞춘다.
+        /// </summary>
+        public void BeginEncounterRevealSession()
+        {
+            if (_encRevealSessionDepth++ > 0) return;
+            _encRevealShown.Clear();
+            _encRevealPlanned.Clear();
+            _encRevealInitialShare.Clear();
+            int hazard = HazardTotal();
+            List<PlayerState> order = LivingPlayersFromFirst();
+            if (order.Count == 0) return;
+            if (PlayerCount <= 1)
+            {
+                PlayerState p = order[0];
+                _encRevealInitialShare[p] = 1 + hazard;
+                _encRevealPlanned[p] = p.FacedownEncounters.Count + 1 + hazard;
+                return;
+            }
+            foreach (PlayerState p in order)
+            {
+                _encRevealInitialShare[p] = 1;
+                _encRevealPlanned[p] = p.FacedownEncounters.Count + 1;
+            }
+            for (int i = 0; i < hazard; i++)
+            {
+                _encRevealInitialShare[order[i % order.Count]]++;
+                _encRevealPlanned[order[i % order.Count]]++;
+            }
+        }
+
+        public void EndEncounterRevealSession()
+        {
+            if (_encRevealSessionDepth <= 0) return;
+            if (--_encRevealSessionDepth > 0) return;
+            _encRevealShown.Clear();
+            _encRevealPlanned.Clear();
+            _encRevealInitialShare.Clear();
+            _pendingRevealReason = null;
+            EncounterRevealIndex = 0;
+            EncounterRevealTotal = 0;
+        }
+
+        /// <summary>배분 장수가 처음 잡은 전체 장수와 달라졌을 때 맞춘다.</summary>
+        public void AdjustEncounterRevealPlanned(PlayerState p, int delta)
+        {
+            if (_encRevealSessionDepth <= 0 || p == null || delta == 0) return;
+            int cur;
+            _encRevealPlanned.TryGetValue(p, out cur);
+            _encRevealPlanned[p] = Math.Max(0, cur + delta);
+        }
+
+        /// <summary>
+        /// 실제 배분 몫(기본+수렁)이 세션 시작 때 잡은 몫과 달라졌으면 전체 장수를 맞춘다.
+        /// 기존 뒷면 공개 도중에 수렁 수가 바뀌는 경우를 위한 것이다.
+        /// </summary>
+        public void SyncEncounterRevealShare(PlayerState p, int share)
+        {
+            if (_encRevealSessionDepth <= 0 || p == null) return;
+            int initial;
+            _encRevealInitialShare.TryGetValue(p, out initial);
+            AdjustEncounterRevealPlanned(p, share - initial);
+            _encRevealInitialShare[p] = share;
+        }
+
+        /// <summary>
+        /// 뒷면 조우 카드를 받았다 — 사유를 기록하고, 조우 단계 중이면 전체 장수를 늘린다.
+        /// 쇄도로 받은 카드만 "- 쇄도!"로 표시하고, 그 밖의 뒷면 카드는 사유 없이 센다.
+        /// </summary>
+        public void NoteFacedownEncounterGiven(PlayerState p, Card c, string reason)
+        {
+            if (c != null && reason != null && reason.Contains("쇄도"))
+                _encRevealCardReasons[c] = "쇄도!";
+            if (_encRevealSessionDepth > 0 && p != null)
+                AdjustEncounterRevealPlanned(p, 1);
+        }
+
+        /// <summary>바로 다음 조우 공개에 붙일 사유를 지정한다(수렁 배분 등).</summary>
+        public void SetPendingRevealReason(string reason) { _pendingRevealReason = reason; }
+
+        /// <summary>이번 공개의 사유를 꺼낸다 — 뒷면 줄 카드는 받은 사유, 그 외는 지정된 사유.</summary>
+        private string ConsumeRevealReason(Card c, string label)
+        {
+            string reason = _pendingRevealReason;
+            _pendingRevealReason = null;
+            if (c != null && label != null && label.Contains("뒷면 조우"))
+            {
+                string recorded;
+                if (_encRevealCardReasons.TryGetValue(c, out recorded))
+                {
+                    _encRevealCardReasons.Remove(c);
+                    if (string.IsNullOrEmpty(reason)) reason = recorded;
+                }
+            }
+            return reason ?? "";
+        }
+
+        /// <summary>
+        /// 공개 창에 붙일 순번/전체 장수를 계산한다. 세션 밖이면 0/0(표시 없음).
+        /// 전체 장수는 계획 장수와 "지금까지 공개 + 남은 뒷면 줄" 중 큰 쪽이라,
+        /// 계획에 없던 뒷면 카드가 직접 들어와도 (4/3)처럼 거꾸로 되지 않는다.
+        /// </summary>
+        private void NextEncounterRevealCaption(out int index, out int total)
+        {
+            index = 0;
+            total = 0;
+            if (_encRevealSessionDepth <= 0 || Active == null) return;
+            int shown;
+            _encRevealShown.TryGetValue(Active, out shown);
+            shown++;
+            _encRevealShown[Active] = shown;
+            int planned;
+            _encRevealPlanned.TryGetValue(Active, out planned);
+            total = Math.Max(planned, shown + Active.FacedownEncounters.Count);
+            index = shown;
+            EncounterRevealIndex = index;
+            EncounterRevealTotal = total;
+        }
+
         /// <summary>
         /// v3.15.16 — 공개 과정 반응 대기(RRG v1.8 p.38 REVEAL, 항목 5).
         /// 이 파일의 반응 지점 중 RunReactions/ResolveTriggerQueue를 거치지 않고 직접
@@ -102,8 +238,14 @@ namespace MarvelChampionsPC.Engine
 
         private void RevealDrawnEncounterCard(Card c, string label)
         {
+            // 공개 사유(수렁/쇄도)는 여기서 꺼내 둔다. 사진 기억으로 카드가 바뀌면
+            // 대신 공개되는 카드가 같은 사유를 이어받는다.
+            string revealReason = ConsumeRevealReason(c, label);
+            _pendingRevealReason = revealReason;
             // Wave 9 — 사진 기억(52008): 공개하려는 카드와 끼워 넣은 카드를 바꾼다.
-            if (W96OfferEideticMemory(c)) return;
+            bool eideticSwapped = W96OfferEideticMemory(c);
+            _pendingRevealReason = null;
+            if (eideticSwapped) return;
             // 웨이브5 구간 C — 스칼렛 스파이더(30020) 난입: 원문 순서대로 종류를 먼저 선언한 뒤
             // 카드를 확인한다. 공개 로그·상세 창(Choose)보다 먼저 묻어 카드 정보가 새지 않게 하고,
             // 취소 불가 카드(SmExpertCannotCancel·39071)에서도 제시되도록 그 분기 밖에 둔다.
@@ -113,17 +255,18 @@ namespace MarvelChampionsPC.Engine
             // v3.16.9 — 시간 통로(45027) 강제 난입: [[시간적]] 카드가 공개되면 쇄도.
             W82PortalGrantsSurge(c);
 
+            // 조우 단계 공개 멘트 — 몇 번째/총 몇 장인지와 추가 사유(수렁/쇄도).
+            // 기존 뒷면·기본·수렁·쇄도를 모두 세고, 쇄도로 늘어난 장수는 전체에 반영된다.
+            int revealIndex, revealTotal;
+            NextEncounterRevealCaption(out revealIndex, out revealTotal);
             var p = new ChoicePrompt
             {
                 Title = c.Name,
                 Mode = ChoiceMode.EncounterReveal,
                 Cancelable = false,
-                // v3.7 (0-11) — 조우 단계의 몇 번째 기본 조우 카드인지 표시한다.
-                //  뒷면 조우 카드(서지 포함)는 기본 조우 카드 순번에 세지 않는다 — 표기하지 않는다.
-                //  (v3.15.13 — 서지 카드는 "뒷면 조우 카드" 라벨로 공개되며, 공개 시점에는
-                //   EncounterRevealIndex가 0으로 초기화된 뒤라 아래 값도 0이다.)
-                EncounterIndex = (label != null && (label.Contains("쇄도") || label.Contains("뒷면 조우"))) ? 0 : EncounterRevealIndex,
-                EncounterTotal = (label != null && (label.Contains("쇄도") || label.Contains("뒷면 조우"))) ? 0 : EncounterRevealTotal,
+                EncounterIndex = revealIndex,
+                EncounterTotal = revealTotal,
+                EncounterReason = revealIndex > 0 ? revealReason : "",
                 // v2.0 Phase 4 — 이 카드를 받는 플레이어의 매트를 보여 준다(D-4).
                 PlayerIndex = ActiveIndex,
                 PlayerLabel = Active.Label
@@ -324,7 +467,7 @@ namespace MarvelChampionsPC.Engine
         {
             // v3.8.4 — 조우 카드를 해결하는 동안은 '조우 측 효과' 범위다.
             // (위기 아이콘이 있어도 조우 카드가 메인 음모 위협을 제거하는 능력은 정상 동작한다 — 원작 RRG)
-            using (AsEncounterEffect()) ResolveEncounterCore(c);
+            using (AsEncounterEffect()) using (EffectScope(c)) ResolveEncounterCore(c);
         }
 
         /// <summary>
@@ -831,7 +974,7 @@ namespace MarvelChampionsPC.Engine
 
                     card.Exhausted = true;
                     ApplyPayment(pay, 1);
-                    Say($"블랙 위도우: '{revealed.Def.Ko}'의 효과를 취소하고 버립니다. (소진)");
+                    Say($"블랙 위도우: '{revealed.Name}'의 효과를 취소하고 버립니다. (소진)");
                     Ui.Animate(AnimKind.Banner, null, "블랙 위도우!");
                     Ui.Sound(SoundKind.Thwart);
                     ToEncounterDiscard(revealed);
@@ -889,7 +1032,7 @@ namespace MarvelChampionsPC.Engine
                         ApplyPayment(pay, cost);
                     }
                     DiscardFromHand(card);
-                    Say($"{card.Name}: '{treachery.Def.Ko}'의 공개될 때 효과를 취소합니다. 대신 {Villain.Def.Ko}이(가) 공격합니다.");
+                    Say($"{card.Name}: '{treachery.Name}'의 공개될 때 효과를 취소합니다. 대신 {Villain.Name}이(가) 공격합니다.");
                     Ui.Animate(AnimKind.Banner, null, card.Name);
                     ToEncounterDiscard(treachery);
                     Ui.Refresh();
@@ -930,12 +1073,12 @@ namespace MarvelChampionsPC.Engine
                 if (Villain.Stunned)
                 {
                     Villain.Status &= ~Status.Stunned;
-                    Say($"{Villain.Def.Ko}이(가) 기절 상태라 공격하지 못합니다. (기절 제거) ({source})");
+                    Say($"{Villain.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거) ({source})");
                     Ui.Refresh();
                     return;
                 }
                 int inf = Villain.Def.Code == "02003a" ? 3 : Villain.Def.Code == "02002a" ? 2 : 1;
-                Say($"{Villain.Def.Ko}은(는) 공격하는 대신 범죄 조직에 악명 카운터 {inf}개를 놓습니다. ({source})");
+                Say($"{Villain.Name}은(는) 공격하는 대신 범죄 조직에 악명 카운터 {inf}개를 놓습니다. ({source})");
                 AddInfamy(inf);
                 Ui.Refresh();
                 return;
@@ -950,14 +1093,14 @@ namespace MarvelChampionsPC.Engine
             if (Villain.Stunned)
             {
                 Villain.Status &= ~Status.Stunned;
-                Say($"{Villain.Def.Ko}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                Say($"{Villain.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
                 Ui.Refresh();
                 return;
             }
             // 스파이럴 [[도주]] 면 강제 난입 — 카드 효과 공격도 암약으로 대체된다.
             if (IsSpiralScenario && W66SpiralEscaped && !IsTextBlanked(Villain))
             {
-                Say($"{Villain.Def.Ko}: [[도주]] 면이라 공격 대신 암약합니다. ({source})");
+                Say($"{Villain.Name}: [[도주]] 면이라 공격 대신 암약합니다. ({source})");
                 VillainScheming(source);
                 return;
             }
@@ -981,14 +1124,14 @@ namespace MarvelChampionsPC.Engine
             // Wave 11 구간 C — 킹핀 1면은 공격 대신 암약한다(카드 효과 공격도).
             if (W113KingpinSide1(Villain) && !IsTextBlanked(Villain))
             {
-                Say($"{Villain.Def.Ko}: 뒤에서 조종하는 면이라 공격 대신 암약합니다. ({source})");
+                Say($"{Villain.Name}: 뒤에서 조종하는 면이라 공격 대신 암약합니다. ({source})");
                 VillainScheming(source);
                 return;
             }
             // 웨이브7 검수 B — 호프를 붙잡은 자(40105): 카드 효과 공격도 암약으로 대체된다.
             if (W72VillainMustSchemeInstead())
             {
-                Say($"{Villain.Def.Ko}: 공격하려 할 때 대신 암약합니다. ({source})");
+                Say($"{Villain.Name}: 공격하려 할 때 대신 암약합니다. ({source})");
                 VillainScheming(source);
                 return;
             }
@@ -1039,7 +1182,7 @@ namespace MarvelChampionsPC.Engine
             else if (W72VillainAttackHitsHope())
             {
                 // 웨이브7 검수 C — 시니스터의 최후 (3B): 호프를 공격하되 다른 캐릭터가 방어할 수 있다.
-                Say($"{Villain.Def.Ko}이(가) 호프 서머스를 공격합니다. (피해 {totalAtk})");
+                Say($"{Villain.Name}이(가) 호프 서머스를 공격합니다. (피해 {totalAtk})");
                 try { AttackPlayer(totalAtk, fanaticismOverkill || EnemyAttackHasOverkill(Villain), stunOnDamage, source, true, Villain, W72Hope); }
                 finally { MtsDeferGauntlet = false; }
                 W72CheckHope();
@@ -1048,7 +1191,7 @@ namespace MarvelChampionsPC.Engine
             {
                 SmBoostIndirectAttack = false;
                 ResolveBoostEffectsPreDamage();
-                Say($"{Villain.Def.Ko}: 공격이 간접 피해 {totalAtk}점을 줍니다. (심비오트 괴수 부스트)");
+                Say($"{Villain.Name}: 공격이 간접 피해 {totalAtk}점을 줍니다. (심비오트 괴수 부스트)");
                 var indirectSnapshot = SnapshotFriendlyCharacterDamage();
                 AssignDamage(totalAtk, source);
                 RecordAttackDamagedCharacters(indirectSnapshot);
@@ -2257,7 +2400,7 @@ namespace MarvelChampionsPC.Engine
                     if (upgrades.Count > 0)
                     {
                         // 코어 재검사 — 강제 버리기라 선택 취소로 우회할 수 없다.
-                        Card drop = PickCharacter("버릴 업그레이드", upgrades) ?? upgrades[0];
+                        Card drop = PickCharacter("버릴 업그레이드", upgrades, true) ?? upgrades[0];
                         DiscardFromPlay(drop);
                     }
                     c.Zone = Zone.EncounterDiscard;

@@ -153,7 +153,7 @@ namespace MarvelChampionsPC.Engine
                 int min = envs.Min(c => c.Counters);
                 var ties = envs.Where(c => c.Counters == min).ToList();
                 Card pick = ties.Count == 1 ? ties[0]
-                    : PickCharacter($"{source} — 비밀 카운터가 가장 적은 이사 환경", ties);
+                    : PickCharacter($"{source} — 비밀 카운터가 가장 적은 이사 환경", ties, true);
                 if (pick == null) pick = ties[0];
                 W94PlaceSecretCounters(pick, 1, source);
             }
@@ -199,7 +199,7 @@ namespace MarvelChampionsPC.Engine
             board.Zone = Zone.Play;
             board.Host = Villain;
             if (!Villain.Attachments.Contains(board)) Villain.Attachments.Add(board);
-            Say($"'{board.Name}'이(가) 장착 면으로 뒤집혀 {Villain.Def.Ko}에게 장착됩니다. (비밀 카운터 {board.Counters}개)");
+            Say($"'{board.Name}'이(가) 장착 면으로 뒤집혀 {Villain.Name}에게 장착됩니다. (비밀 카운터 {board.Counters}개)");
             Ui.Animate(AnimKind.Attach, Villain.Uid, board.Def.Code);
             Ui.Sound(SoundKind.Bad);
             Ui.Refresh();
@@ -248,7 +248,7 @@ namespace MarvelChampionsPC.Engine
                     var friendly = W94FriendlyCharacters();
                     if (friendly.Count == 0) break;
                     Card pick = friendly.Count == 1 ? friendly[0]
-                        : PickCharacter($"{board.Name} — 피해 2점을 받을 우호적 캐릭터", friendly);
+                        : PickCharacter($"{board.Name} — 피해 2점을 받을 우호적 캐릭터", friendly, true);
                     if (pick == null) pick = friendly[0];
                     Say($"{board.Name}: {pick.Name}에게 피해 2점을 줍니다.");
                     DealDamage(pick, 2, false, board.Name);

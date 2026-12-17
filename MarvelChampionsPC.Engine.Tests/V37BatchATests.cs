@@ -11,7 +11,7 @@ namespace MarvelChampionsPC.EngineTests
     ///  · 1인/듀오 캠페인 교차 진입 차단
     ///  · 같은 팩의 뒤 시나리오 흑백 표시
     ///  · 영웅 팩 보상 = 시나리오별 · 영웅당 익스 1회 · 듀오는 두 영웅 모두 인정
-    ///  · 조우 단계 `조우! (n/전체)` 카운트(쇄도 제외)
+    ///  · 조우 단계 공개 멘트 (n/전체)+사유 카운트
     ///  · 조우 덱 재섞기 → 메인 음모 가속 토큰 +1
     ///  · 다면 영웅 아이덴티티 상세(0-22) · 덱 밖 특수 카드(0-21) · 의무 카드 필드 유지(2-1)
     ///  · 번역 통일(0-2 · 0-4 · 0-8 · 0-20)
@@ -124,7 +124,7 @@ namespace MarvelChampionsPC.EngineTests
             Check(pduo.PendingHeroChoices(Progress.Wave1Pack) >= 1, "영웅 택1 보상 대기");
 
             // ══════════════════════════════════════════ 5. 조우 카운트 (0-11)
-            Section("v3.7 — 조우! (n/전체) 카운트 (0-11) (4)");
+            Section("v3.7 — 조우카드 공개! (n/전체) 카운트 (0-11)");
             ui.Chooser = p => { for (int i = 0; i < p.Options.Count; i++) if (p.Options[i].Enabled) return i; return 0; };
             g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-man");
             g.EncounterDeck.Clear();
@@ -139,9 +139,12 @@ namespace MarvelChampionsPC.EngineTests
             var reveals = ui.Prompts.Where(p => p.Mode == ChoiceMode.EncounterReveal).ToList();
             Check(reveals.Count >= 2, "수렁 1장이면 조우 카드 2장 공개", reveals.Count.ToString());
             Check(reveals.Any(p => p.EncounterIndex == 1 && p.EncounterTotal == 2), "첫 카드 — (1/2)");
-            Check(reveals.Any(p => p.EncounterIndex == 2 && p.EncounterTotal == 2), "둘째 카드 — (2/2)");
-            Check(reveals.All(p => p.EncounterTotal == 2 || p.EncounterTotal == 0), "쇄도 등 추가 공개도 분모를 늘리지 않는다");
-            // 쇄도로 공개되는 카드는 순번을 붙이지 않는다.
+            // 01106은 일상 형태에서 쇄도라 전체 장수가 늘어난다(2026-12-17 공개 멘트).
+            Check(reveals.Any(p => p.EncounterIndex == 2 && p.EncounterTotal == 3 && p.EncounterReason == "수렁"),
+                "둘째 카드 — (2/3) - 수렁");
+            Check(reveals.Any(p => p.EncounterReason == "쇄도!" && p.EncounterTotal > 2),
+                "쇄도 추가 공개는 전체 장수를 늘리고 - 쇄도!");
+            // 조우 단계 밖의 공개는 순번을 붙이지 않는다.
             g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-man");
             g.EncounterDeck.Clear();
             for (int i = 0; i < 6; i++) { Card c = g.NewCard("01106"); c.Zone = Zone.EncounterDeck; g.EncounterDeck.Add(c); }
@@ -151,7 +154,7 @@ namespace MarvelChampionsPC.EngineTests
             g.RevealEncounterCard("쇄도");
             var surgePrompt = ui.Prompts.FirstOrDefault(p => p.Mode == ChoiceMode.EncounterReveal);
             Check(surgePrompt != null && surgePrompt.EncounterTotal == 0 && surgePrompt.EncounterIndex == 0,
-                "쇄도로 공개된 카드는 (n/전체)를 붙이지 않는다");
+                "조우 단계 밖 공개는 (n/전체)를 붙이지 않는다");
             g.EncounterRevealIndex = 0; g.EncounterRevealTotal = 0;
             Check(g.EncounterRevealTotal == 0 && g.EncounterRevealIndex == 0, "조우 단계가 끝나면 카운트를 비운다");
 

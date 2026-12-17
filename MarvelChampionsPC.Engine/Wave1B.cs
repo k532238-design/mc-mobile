@@ -1822,7 +1822,7 @@ namespace MarvelChampionsPC.Engine
                 : null;
             if (nullify != null)
             {
-                Say($"주문 무효화: {ev.Def.Ko}의 효과를 취소하고 카드를 버립니다.");
+                Say($"주문 무효화: {ev.Name}의 효과를 취소하고 카드를 버립니다.");
                 Ui.Animate(AnimKind.Banner, null, "주문 무효화!");
                 DiscardFromPlay(nullify, "주문 무효화");
                 Say("주문 무효화: 이 카드를 버립니다.");

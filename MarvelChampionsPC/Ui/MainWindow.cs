@@ -2921,87 +2921,12 @@ namespace MarvelChampionsPC.Ui
             t.BeginAnimation(TranslateTransform.YProperty, a);
         }
 
-        /// <summary>
-        /// 로그에 나오는 카드 이름 찾기 — 이름 집합과 정규식을 한 번만 만든다.
-        /// 이름→코드는 여기서 정하지 않는다: 동명 카드(히어로/동료/하수인 캡틴 마블 등)가
-        /// 많아 첫 코드만 남기면 틀린 카드 상세가 뜬다. 판정은 엔진 LogCardNames 가
-        /// 지금 판의 구역과 줄 문맥으로 한다.
-        /// </summary>
-        private static HashSet<string> _logNames;
-        private static System.Text.RegularExpressions.Regex _logNameRegex;
-
-        /// <summary>
-        /// v2.0.1 — 카드 이름이면서 **일반 룰 단어**이기도 한 이름(쇄도·강타·돌진).
-        /// 이런 낱말은 문장 속에서 그냥 규칙 용어로 쓰이는 경우가 많아, 카드 이름 문맥일 때만 태그한다.
-        /// (예: '쇄도! ("난 강해") 조우 카드를 1장 더 공개합니다' 는 키워드지 쇄도 카드가 아니다.)
-        /// </summary>
-        private static readonly HashSet<string> AmbiguousLogNames = new HashSet<string> { "쇄도", "강타", "돌진" };
-
-        /// <summary>이 위치의 이름이 '카드 이름'으로 쓰였는가 — 모호한 이름만 엄격하게 본다.</summary>
-        private static bool IsCardNameContext(string line, System.Text.RegularExpressions.Match m)
-        {
-            if (m == null) return false;
-            if (!AmbiguousLogNames.Contains(m.Value)) return true;
-            string name = m.Value;
-            int start = m.Index;
-            int end = m.Index + m.Length;
-            // ① '… 공개: 쇄도' / '… 공개: 쇄도 카드' — 조우 카드가 공개되는 문맥
-            int colon = line.LastIndexOf("공개:", start, StringComparison.Ordinal);
-            if (colon >= 0 && colon + 3 <= start && line.Substring(colon + 3, start - (colon + 3)).Trim().Length == 0) return true;
-            // ② 따옴표·괄호로 감싼 이름 ('쇄도', “쇄도”, 「쇄도」)
-            if (start > 0 && end <= line.Length)
-            {
-                char prev = line[start - 1];
-                char nextCh = end < line.Length ? line[end] : '\0';
-                if ((prev == '\'' || prev == '“' || prev == '「' || prev == '‘' || prev == '[') &&
-                    (nextCh == '\'' || nextCh == '”' || nextCh == '」' || nextCh == '’' || nextCh == ']')) return true;
-            }
-            // ③ '쇄도 카드' — 뒤에 '카드'가 붙으면 그 카드를 가리킨다
-            if (line.Length >= end + 2 && line.Substring(end).TrimStart().StartsWith("카드", StringComparison.Ordinal)) return true;
-            // ④ 줄이 '이름:' 으로 시작 — 카드 효과문의 머리글
-            if (start == 0 && end < line.Length && line[end] == ':') return true;
-            return false;
-        }
-
-        private static void EnsureLogNames()
-        {
-            if (_logNames != null) return;
-            _logNames = new HashSet<string>(LogCardNames.Names);
-            var names = _logNames.OrderByDescending(n => n.Length).Select(n => System.Text.RegularExpressions.Regex.Escape(n));
-            _logNameRegex = new System.Text.RegularExpressions.Regex(string.Join("|", names),
-                System.Text.RegularExpressions.RegexOptions.Compiled);
-        }
-
-        /// <summary>로그의 그 자리가 카드 이름의 '진짜 끝'인가(단어 일부 오매칭 방지).</summary>
-        private static bool IsLogNameBoundary(string line, System.Text.RegularExpressions.Match m)
-        {
-            // 앞 경계 — 카드 이름은 항상 띄어쓰기·문장부호 뒤에 나온다. 한글 단어 중간에서 시작하는 매치는 버린다.
-            if (m.Index > 0)
-            {
-                char prev = line[m.Index - 1];
-                if (prev >= '가' && prev <= '힣') return false;
-            }
-            // 뒤 경계 — 이름 다음 글자가 조사/문장부호/공백일 때만 이름으로 인정한다.
-            int tail = m.Index + m.Length;
-            if (tail >= line.Length) return true;
-            char next = line[tail];
-            // 한글이 아닌 글자(공백·구두점·기호·숫자)는 그대로 이름 끝으로 본다.
-            if (next < '가' || next > '힣') return true;
-            return LogNameTailChars.IndexOf(next) >= 0;
-        }
-
-        /// <summary>
-        /// v1.9.12 — 카드 이름 뒤에 붙는 글자 검사.
-        /// 이름 다음 글자가 조사·문장부호·공백일 때만 이름으로 인정한다.
-        /// (예: `강타자:` 의 앞 두 글자 `강타` 가 카드명으로 오인되어 파란 밑줄 태그가 달리던 문제.)
-        /// 실제 로그 2,088줄로 확인: `…으로 시작합니다` 같은 `으로`도 이름 뒤에 붙으므로 `으` 를 포함한다.
-        /// </summary>
-        private const string LogNameTailChars = "을를이가은는의에로와과도만께부까한처시랑나야여보라며서고다하되했받합으";
+        // 로그 카드 태그(2026-12-17) — 이름으로 찾지 않는다. 엔진이 로그 줄마다
+        // 실제로 쓰인 카드 참조(LogRefs)를 실어 보내고, 여기서는 그 자리만 링크로 그린다.
+        // 버려졌거나 격파된 카드, 동명 카드도 실제 쓰인 카드 그대로 열린다.
 
         private void RefreshLog()
         {
-            EnsureLogNames();
-
             // v1.8.4 — 로그는 '추가된 줄만' 붙인다.
             // 예전에는 갱신(엔진에 146곳)마다 최근 200줄을 전부 Inlines 로 다시 만들고 카드명을 정규식으로
             // 다시 찾아 링크 Run + 클로저를 수백 개씩 새로 만들었다 — 플레이가 길어질수록 가장 무거운 병목이었다.
@@ -3024,7 +2949,7 @@ namespace MarvelChampionsPC.Ui
                 int before = _logText.Inlines.Count;
                 string line = log[i];
                 if (line.StartsWith("──")) _logText.Inlines.Add(new LineBreak());
-                AppendLogLine(line);
+                AppendLogLine(i, line);
                 _logText.Inlines.Add(new LineBreak());
                 _logLineInlines.Enqueue(_logText.Inlines.Count - before);
             }
@@ -3051,47 +2976,44 @@ namespace MarvelChampionsPC.Ui
         /// <summary>그린 줄마다 Inlines 에 추가된 개수(앞에서부터 덜어 낼 때 쓴다).</summary>
         private readonly Queue<int> _logLineInlines = new Queue<int>();
 
-        /// <summary>로그 한 줄 — 카드 이름은 파란 밑줄로, 마우스를 올리면 카드 상세가 뜬다(v1.8.3).</summary>
-        private void AppendLogLine(string line)
+        /// <summary>로그 한 줄 — 엔진이 실어 보낸 카드 참조 자리만 파란 밑줄 링크로 그린다.</summary>
+        private void AppendLogLine(int index, string line)
         {
             if (string.IsNullOrEmpty(line)) return;
-            int pos = 0;
-            foreach (System.Text.RegularExpressions.Match m in _logNameRegex.Matches(line))
+            // 단계 전환 줄(2026-12-17) — 다른 글씨보다 조금 크게, 플레이어 단계 초록·그 외(빌런 쪽) 빨강.
+            if (line.StartsWith("──") && (line.Contains("단계") || line.Contains("빌런 페이즈")))
             {
-                // v1.9.12 — 단어 일부에서 걸린 가짜 이름은 링크하지 않는다.
-                //   (`강타자:` 속의 `강타`, `전투 공격` 속의 `공격` 처럼 카드명 일부만 맞는 경우)
-                if (!IsLogNameBoundary(line, m)) continue;
-                // v2.0.1 — 쇄도·강타·돌진은 룰 단어로도 쓰이므로 카드 이름 문맥일 때만 태그한다.
-                if (!IsCardNameContext(line, m)) continue;
-                if (m.Index > pos)
-                    _logText.Inlines.Add(new Run(line.Substring(pos, m.Index - pos)));
-                string name = m.Value;
-                // 동명 카드는 지금 판의 구역·줄 문맥으로 가른다(동료 캡틴 마블 ≠ 히어로 캡틴 마블).
-                // 갈리지 않으면 태그를 달지 않는다 — 틀린 상세를 보여주는 것보다 낫다.
-                CardDef resolved = LogCardNames.Resolve(_game, line, name, m.Index);
-                if (resolved != null)
+                _logText.Inlines.Add(new Run(line)
                 {
-                    string code = resolved.Code;
-                    var link = new Run(name)
-                    {
-                        Foreground = Theme.Blue,
-                        TextDecorations = TextDecorations.Underline,
-                        Cursor = Cursors.Hand
-                    };
-                    var def = code;
-                    link.MouseEnter += (s2, e2) =>
-                    {
-                        var anchor = s2 as System.Windows.Documents.Run;
-                        if (anchor == null) return;
-                        var tb = _logText;
-                        ShowCardDetail(new Card(CardDatabase.Get(def)), tb);
-                    };
-                    link.MouseLeave += (s2, e2) => HideCardDetail();
-                    link.MouseLeftButtonUp += (s2, e2) => ShowCardDetail(new Card(CardDatabase.Get(def)), _logText);
-                    _logText.Inlines.Add(link);
-                }
-                else _logText.Inlines.Add(new Run(name));
-                pos = m.Index + m.Length;
+                    FontSize = 14.5,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = line.Contains("플레이어 단계") ? Theme.Green : Theme.Red
+                });
+                return;
+            }
+            int pos = 0;
+            foreach (LogCardRef r in _game.LogRefsAt(index).OrderBy(x => x.Start))
+            {
+                if (r.Start < pos || r.Start + r.Length > line.Length) continue;
+                if (r.Start > pos)
+                    _logText.Inlines.Add(new Run(line.Substring(pos, r.Start - pos)));
+                string name = line.Substring(r.Start, r.Length);
+                string code = r.Code;
+                var link = new Run(name)
+                {
+                    Foreground = Theme.Blue,
+                    TextDecorations = TextDecorations.Underline,
+                    Cursor = Cursors.Hand
+                };
+                link.MouseEnter += (s2, e2) =>
+                {
+                    // 상세는 호버 레이어(z9000)라 로그 패널보다 앞에 뜬다.
+                    ShowCardDetail(new Card(CardDatabase.Get(code)), _logText);
+                };
+                link.MouseLeave += (s2, e2) => HideCardDetail();
+                link.MouseLeftButtonUp += (s2, e2) => ShowCardDetail(new Card(CardDatabase.Get(code)), _logText);
+                _logText.Inlines.Add(link);
+                pos = r.Start + r.Length;
             }
             if (pos < line.Length) _logText.Inlines.Add(new Run(line.Substring(pos)));
         }
@@ -4824,15 +4746,18 @@ namespace MarvelChampionsPC.Ui
                 if (prompt.Options.Any(o => o.Enabled && DefOf(o) != null)) return ShowCardChoice(prompt);
                 return ShowReactionChoice(prompt);
             }
-            _choiceTitle.Text = prompt.Title;
+            // 효과 출처 — 대상 선택 바 맨 위에 "카드 이름!"과 효과 설명(2026-12-17).
+            bool hasFx = !string.IsNullOrEmpty(prompt.EffectSource) &&
+                (prompt.Title == null || !prompt.Title.Contains(prompt.EffectSource));
+            _choiceTitle.Text = hasFx ? prompt.EffectSource + "! " + prompt.Title : prompt.Title;
             _choiceTitle.Foreground = Theme.Target;
-            // v1.9.7 — 간접 피해처럼 진행률(`1/3`)이 있는 창만 수치를 함께 보여 준다.
-            // (다른 대상 선택 창은 제목만 — 부가 설명을 붙이지 않는 원칙 그대로)
             bool progress = IsProgressText(prompt.Message);
-            _choiceHint.Text = progress ? prompt.Message : "";
-            _choiceHint.FontSize = progress ? 17 : 12;
+            string fxMsg = !string.IsNullOrEmpty(prompt.EffectSummary) ? prompt.EffectSummary
+                : (!string.IsNullOrEmpty(prompt.EffectSource) ? prompt.Message : "");
+            _choiceHint.Text = progress ? prompt.Message : (fxMsg ?? "");
+            _choiceHint.FontSize = progress || !string.IsNullOrEmpty(_choiceHint.Text) ? 17 : 12;
             _choiceHint.FontWeight = progress ? FontWeights.Bold : FontWeights.Normal;
-            _choiceHint.Foreground = progress ? Theme.Text : Theme.Dim;
+            _choiceHint.Foreground = progress || !string.IsNullOrEmpty(_choiceHint.Text) ? Theme.Text : Theme.Dim;
             _choiceHint.MaxWidth = prompt.Mode == ChoiceMode.TargetHand ? 620 : double.PositiveInfinity;
             _btnTakeHit.Visibility = Visibility.Collapsed;
             SetButtonText(_btnChoiceCancel, string.IsNullOrEmpty(prompt.CancelLabel) ? "취소" : prompt.CancelLabel);
@@ -5293,15 +5218,17 @@ namespace MarvelChampionsPC.Ui
                 Effect = Theme.Glow(Theme.Encounter, 34, 0.45)
             };
 
-            // 카드 위에 빨간 '조우!' — 조우 카드가 공개됐다는 걸 바로 알 수 있게(v1.8.3)
-            // v3.7 (0-11) — 조우 단계의 기본 조우 카드면 `조우! (1/2)` 처럼 순번을 함께 보여 준다.
+            // 카드 위에 빨간 공개 멘트 — 조우 카드가 공개됐다는 걸 바로 알 수 있게(v1.8.3)
+            // 조우 단계에서는 `조우카드 공개! (1/3)` 처럼 순번/전체 장수를,
+            // 수렁·쇄도 추가분은 `조우카드 공개! (3/3) - 수렁` 처럼 사유를 함께 보여 준다.
             var encounterTag = new TextBlock
             {
                 Text = prompt.EncounterTotal > 0 && prompt.EncounterIndex > 0
-                    ? $"조우! ({prompt.EncounterIndex}/{prompt.EncounterTotal})"
-                    : "조우!",
+                    ? $"조우카드 공개! ({prompt.EncounterIndex}/{prompt.EncounterTotal})" +
+                      (string.IsNullOrEmpty(prompt.EncounterReason) ? "" : $" - {prompt.EncounterReason}")
+                    : "조우카드 공개!",
                 FontFamily = Theme.Font,
-                FontSize = 40,
+                FontSize = 32,
                 FontWeight = FontWeights.Bold,
                 Foreground = Theme.Red,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -7328,7 +7255,7 @@ namespace MarvelChampionsPC.Ui
 "■ 턴 종료\n" +
 "모든 카드를 준비시키고 손패 상한까지 뽑은 뒤 빌런 단계로 넘어갑니다.\n\n" +
 "■ 빌런 단계\n" +
-"1. 메인 음모에 위협 (에스컬레이션 + 가속).\n" +
+"1. 메인 음모에 위협 (위험 증가 + 가속).\n" +
 "2. 빌런 활성화 — 부스트 카드를 공개하고(클로는 2장), 히어로면 공격 / 일상이면 암약.\n" +
 "   기절은 공격만 취소합니다(일상 폼의 암약은 기절과 무관하게 진행).\n" +
 "2-1. 교전 중인 모든 하수인 활성화 — 히어로면 공격 / 일상이면 암약 (부스트 없음).\n" +

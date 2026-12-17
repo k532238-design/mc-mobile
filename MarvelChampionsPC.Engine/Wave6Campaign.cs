@@ -356,7 +356,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             var allies = Deck.Where(x => x.Def != null && x.Def.Kind == CardType.Ally).ToList();
                             if (allies.Count == 0) { Shuffle(Deck); continue; }   // v3.15.18 — 32173a 탐색(RRG p.39)
-                            Card pick = allies.Count == 1 ? allies[0] : PickCharacter(c.Name, allies);
+                            Card pick = allies.Count == 1 ? allies[0] : PickCharacter(c.Name, allies, true);
                             // 웨이브6 검수 D — "searches their deck for an ally and places it"라
                             // 동료가 있으면 반드시 놓는다. 선택 취소로 건너뛸 수 없다.
                             if (pick == null) pick = allies[0];

@@ -272,7 +272,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (mystics.Count == 0) return false;    // 기본 경로(빌런)로
             // 재검사 — [[신비]] 하수인이 여럿이면 장착 대상을 고른다(전에는 첫 하수인 고정).
             Card target = mystics.Count == 1 ? mystics[0]
-                : rt.PickCharacter(attachment.Name + " — 장착할 [[신비]] 하수인", mystics) ?? mystics[0];
+                : rt.PickCharacter(attachment.Name + " — 장착할 [[신비]] 하수인", mystics, true) ?? mystics[0];
             attachment.Zone = Zone.Play;
             attachment.Host = target;
             target.Attachments.Add(attachment);
@@ -306,7 +306,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 int low = pool.Min(c => c.MaxHp - c.Damage);
                 var tied = pool.Where(c => c.MaxHp - c.Damage == low).ToList();
                 Card t = tied.Count == 1 ? tied[0]
-                    : rt.PickCharacter("피에 굶주린 자들 — 피해 1점을 받을 캐릭터", tied) ?? tied[0];
+                    : rt.PickCharacter("피에 굶주린 자들 — 피해 1점을 받을 캐릭터", tied, true) ?? tied[0];
                 bool wasAlly = t.Def.Kind == CardType.Ally;
                 PlayerState owner = rt.Game.PlayerOf(t);
                 rt.DealDamage(t, 1, "피에 굶주린 자들");
@@ -534,7 +534,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 int most = minions.Max(m => m.MaxHp - m.Damage);
                 var tied = minions.Where(m => m.MaxHp - m.Damage == most).ToList();
                 target = tied.Count == 1 ? tied[0]
-                    : (rt.PickCharacter($"{attachment.Name} — 장착할 하수인", tied) ?? tied[0]);
+                    : (rt.PickCharacter($"{attachment.Name} — 장착할 하수인", tied, true) ?? tied[0]);
             }
             if (target == null)
             {
@@ -559,7 +559,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     return true;
                 }
                 Card m = found.Count == 1 ? found[0]
-                    : (rt.PickCharacter($"{attachment.Name} — 찾아 놓을 하수인", found) ?? found[0]);
+                    : (rt.PickCharacter($"{attachment.Name} — 찾아 놓을 하수인", found, true) ?? found[0]);
                 rt.Game.EncounterDeck.Remove(m);
                 rt.Game.EncounterDiscard.Remove(m);
                 rt.Game.ResetCard(m);
@@ -611,7 +611,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 return;
             }
             Card m = criminals.Count == 1 ? criminals[0]
-                : (rt.PickCharacter("범죄는 남는 장사 — 찾아 놓을 [[범죄자]] 하수인", criminals) ?? criminals[0]);
+                : (rt.PickCharacter("범죄는 남는 장사 — 찾아 놓을 [[범죄자]] 하수인", criminals, true) ?? criminals[0]);
             rt.Game.EncounterDeck.Remove(m);
             rt.Game.ResetCard(m);
             rt.Game.PutMinion(m, false);   // v3.15.8 — put it into play
@@ -723,7 +723,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int high = pool.Max(c => c.Def.Cost);
             var tied = pool.Where(c => c.Def.Cost == high).ToList();
             Card drop = tied.Count == 1 ? tied[0]
-                : (rt.PickCharacter("압도적인 힘 — 버릴 카드", tied) ?? tied[0]);
+                : (rt.PickCharacter("압도적인 힘 — 버릴 카드", tied, true) ?? tied[0]);
             rt.Say($"압도적인 힘: 비용이 가장 높은 {drop.Name}을(를) 버립니다.");
             rt.Game.DiscardFromPlay(drop, "압도적인 힘");
             rt.Refresh();
@@ -861,7 +861,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int high = rt.Hand.Max(c => c.Def.Cost);
             var tied = rt.Hand.Where(c => c.Def.Cost == high).ToList();
             Card drop = tied.Count == 1 ? tied[0]
-                : (rt.PickCharacter("야무진 강도 — 버릴 카드", tied) ?? tied[0]);
+                : (rt.PickCharacter("야무진 강도 — 버릴 카드", tied, true) ?? tied[0]);
             rt.Say($"야무진 강도: 손에서 비용이 가장 높은 {drop.Name}을(를) 버립니다.");
             rt.DiscardCardFromHand(drop);
             rt.Refresh();
@@ -895,7 +895,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int low = pool.Min(c => c.Def.Cost);
             var tied = pool.Where(c => c.Def.Cost == low).ToList();
             Card drop = tied.Count == 1 ? tied[0]
-                : (rt.PickCharacter("해상 화재 — 버릴 카드", tied) ?? tied[0]);
+                : (rt.PickCharacter("해상 화재 — 버릴 카드", tied, true) ?? tied[0]);
             rt.Say($"해상 화재: 비용이 가장 낮은 {drop.Name}을(를) 버립니다.");
             rt.Game.DiscardFromPlay(drop, "해상 화재");
             rt.Refresh();

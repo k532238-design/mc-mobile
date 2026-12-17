@@ -48,7 +48,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Game.Surge("레이저 공격");
                 return;
             }
-            Card drop = ups.Count == 1 ? ups[0] : rt.PickCharacter("레이저 공격 — 버릴 업그레이드", ups);
+            Card drop = ups.Count == 1 ? ups[0] : rt.PickCharacter("레이저 공격 — 버릴 업그레이드", ups, true);
             if (drop == null) drop = ups[0];
             rt.Say($"레이저 공격: {drop.Name}을(를) 버립니다.");
             rt.Game.DiscardFromPlay(drop, "레이저 공격");
@@ -59,7 +59,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (!rt.Game.V311UndefendedThisAttack) { rt.Say("레이저 공격(부스트): 방어된 공격이라 효과가 없습니다."); return; }
             var ups = ControlledUpgrades(rt);
             if (ups.Count == 0) { rt.Say("레이저 공격(부스트): 버릴 업그레이드가 없습니다."); return; }
-            Card drop = ups.Count == 1 ? ups[0] : rt.PickCharacter("레이저 공격(부스트) — 버릴 업그레이드", ups);
+            Card drop = ups.Count == 1 ? ups[0] : rt.PickCharacter("레이저 공격(부스트) — 버릴 업그레이드", ups, true);
             if (drop == null) drop = ups[0];
             rt.Say($"레이저 공격(부스트): {drop.Name}을(를) 버립니다.");
             rt.Game.DiscardFromPlay(drop, "레이저 공격 (부스트)");
@@ -130,7 +130,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 int low = cands.Min(c => c.MaxHp - c.Damage);
                 var tied = cands.Where(c => c.MaxHp - c.Damage == low).ToList();
                 Card victim = tied.Count == 1 ? tied[0]
-                    : rt.PickCharacter("피에 굶주린 자들(부스트) — 피해 1점을 받을 캐릭터", tied) ?? tied[0];
+                    : rt.PickCharacter("피에 굶주린 자들(부스트) — 피해 1점을 받을 캐릭터", tied, true) ?? tied[0];
                 bool wasAlly = victim.Def.Kind == CardType.Ally;
                 PlayerState owner = rt.Game.PlayerOf(victim);
                 rt.Say($"피에 굶주린 자들(부스트): 가장 상처가 깊은 {victim.Name}에게 피해 1");
@@ -153,7 +153,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             cands.AddRange(rt.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
             cands = cands.Where(c => !c.Exhausted).ToList();
             if (cands.Count == 0) { rt.Say("커럽터(부스트): 소진할 캐릭터가 없습니다."); return; }
-            Card pick = cands.Count == 1 ? cands[0] : rt.PickCharacter("커럽터(부스트) — 소진할 캐릭터", cands);
+            Card pick = cands.Count == 1 ? cands[0] : rt.PickCharacter("커럽터(부스트) — 소진할 캐릭터", cands, true);
             if (pick == null) pick = cands[0];
             pick.Exhausted = true;
             rt.Say($"커럽터(부스트): {pick.Name}을(를) 소진시킵니다.");
@@ -206,7 +206,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             var ups = rt.Game.HoodControlledCards(CardType.Upgrade).Where(x => !x.Def.Permanent).ToList(); // 영속 제외
             if (ups.Count == 0) { rt.Say("비틀(부스트): 버릴 업그레이드가 없습니다."); return; }
-            Card drop = ups.Count == 1 ? ups[0] : rt.PickCharacter("비틀(부스트) — 버릴 업그레이드", ups);
+            Card drop = ups.Count == 1 ? ups[0] : rt.PickCharacter("비틀(부스트) — 버릴 업그레이드", ups, true);
             if (drop == null) drop = ups[0];
             rt.Say($"비틀(부스트): {drop.Name}을(를) 버립니다.");
             rt.Game.DiscardFromPlay(drop, "비틀 (부스트)");
@@ -221,7 +221,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             var cands = rt.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Damage < c.MaxHp).ToList();
             if (cands.Count == 0) { rt.Say("부메랑(부스트): 동료가 없습니다."); return; }
-            Card pick = cands.Count == 1 ? cands[0] : rt.PickCharacter("부메랑(부스트) — 피해 2", cands);
+            Card pick = cands.Count == 1 ? cands[0] : rt.PickCharacter("부메랑(부스트) — 피해 2", cands, true);
             if (pick == null) pick = cands[0];
             rt.Say($"부메랑(부스트): {pick.Name}에게 피해 2점");
             rt.DealDamage(pick, 2, "부메랑 (부스트)");
@@ -241,7 +241,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int best = cands.Max(c => c == rt.Identity ? rt.HeroAtk : rt.Game.AllyAtk(c));
             var tied = cands.Where(c => (c == rt.Identity ? rt.HeroAtk : rt.Game.AllyAtk(c)) == best).ToList();
             Card pick = tied.Count == 1 ? tied[0]
-                : (rt.PickCharacter("쇼커(부스트) — 기절시킬 캐릭터", tied) ?? tied[0]);
+                : (rt.PickCharacter("쇼커(부스트) — 기절시킬 캐릭터", tied, true) ?? tied[0]);
             if (pick == null) return;
             rt.AddStatus(pick, Status.Stunned, "기절");
             rt.Say($"쇼커(부스트): 공격 값이 가장 높은 {pick.Name}을(를) 기절시킵니다.");
@@ -259,7 +259,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int low = sups.Min(c => c.Def.Cost);
             var tied = sups.Where(c => c.Def.Cost == low).ToList();
             Card drop = tied.Count == 1 ? tied[0]
-                : (rt.PickCharacter("스피드 데몬(부스트) — 버릴 서포트", tied) ?? tied[0]);
+                : (rt.PickCharacter("스피드 데몬(부스트) — 버릴 서포트", tied, true) ?? tied[0]);
             rt.Say($"스피드 데몬(부스트): 비용이 가장 낮은 서포트 {drop.Name}을(를) 버립니다.");
             rt.Game.DiscardFromPlay(drop, "스피드 데몬 (부스트)");
         }
@@ -273,7 +273,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             var own = rt.Hand.Where(c => DeckRules.IsHeroSpecific(c.Def)).ToList();
             if (own.Count == 0) { rt.Say("화이트 래빗(부스트): 손에 아이덴티티 고유 카드가 없습니다."); return; }
-            Card drop = own.Count == 1 ? own[0] : rt.PickCharacter("화이트 래빗(부스트) — 버릴 카드", own);
+            Card drop = own.Count == 1 ? own[0] : rt.PickCharacter("화이트 래빗(부스트) — 버릴 카드", own, true);
             if (drop == null) drop = own[0];
             rt.Say($"화이트 래빗(부스트): 손에서 {drop.Name}을(를) 버립니다.");
             rt.Game.DiscardFromHand(drop, "화이트 래빗 (부스트)");
@@ -341,13 +341,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Identity != null) cands.Add(rt.Identity);
             cands.AddRange(rt.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
             if (cands.Count == 0) return;
-            Card stun = cands.Count == 1 ? cands[0] : rt.PickCharacter(source + " — 기절시킬 캐릭터", cands);
+            Card stun = cands.Count == 1 ? cands[0] : rt.PickCharacter(source + " — 기절시킬 캐릭터", cands, true);
             if (stun == null) stun = cands[0];
             rt.AddStatus(stun, Status.Stunned, "기절");
             rt.Say($"{source}: {stun.Name}을(를) 기절시킵니다.");
             if (rt.GameEnded) return;
             // 재검사 — "캐릭터 1명 기절. 캐릭터 1명 혼란"은 같은 캐릭터를 골라도 된다.
-            Card conf = cands.Count == 1 ? cands[0] : rt.PickCharacter(source + " — 혼란시킬 캐릭터", cands);
+            Card conf = cands.Count == 1 ? cands[0] : rt.PickCharacter(source + " — 혼란시킬 캐릭터", cands, true);
             if (conf == null) conf = cands[0];
             rt.AddStatus(conf, Status.Confused, "혼란");
             rt.Say($"{source}: {conf.Name}을(를) 혼란시킵니다.");

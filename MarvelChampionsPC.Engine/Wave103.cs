@@ -214,7 +214,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             Card pick = top.Count == 1 ? top[0]
-                : PickCharacter(source + $" — 맨 위 {top.Count}장에서 나눠줄 카드", top) ?? top[0];
+                : PickCharacter(source + $" — 맨 위 {top.Count}장에서 나눠줄 카드", top, true) ?? top[0];
             EncounterDeck.Remove(pick);
             Shuffle(EncounterDeck);
             W103GiveFacedown(pick, target, source);
@@ -230,7 +230,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             Card pick = top.Count == 1 ? top[0]
-                : PickCharacter(source + $" — 맨 위 {top.Count}장에서 부스트로 줄 카드", top) ?? top[0];
+                : PickCharacter(source + $" — 맨 위 {top.Count}장에서 부스트로 줄 카드", top, true) ?? top[0];
             EncounterDeck.Remove(pick);
             Shuffle(EncounterDeck);
             pick.FaceDown = true;

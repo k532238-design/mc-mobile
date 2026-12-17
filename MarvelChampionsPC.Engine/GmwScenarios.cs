@@ -61,7 +61,7 @@ namespace MarvelChampionsPC.Engine
             InitEntryCounters(c);
             c.Host = Villain;
             if (Villain != null) Villain.Attachments.Add(c);
-            Say($"{note}: '{c.Name}'을(를) {(Villain != null ? Villain.Def.Ko : "빌런")}에게 장착합니다.");
+            Say($"{note}: '{c.Name}'을(를) {(Villain != null ? Villain.Name : "빌런")}에게 장착합니다.");
             return c;
         }
 

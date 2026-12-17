@@ -27,7 +27,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            g.Say($"전진: {g.Villain.Def.Ko}이(가) 암약합니다.");
+            g.Say($"전진: {g.Villain.Name}이(가) 암약합니다.");
             g.VillainScheming("전진");
         }
     }
@@ -40,7 +40,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.Form == Form.AlterEgo) { g.Surge("습격 (일상)"); return; }
-            g.Say($"습격: {g.Villain.Def.Ko}이(가) 공격합니다.");
+            g.Say($"습격: {g.Villain.Name}이(가) 공격합니다.");
             // v1.8.4 — 카드 효과로 인한 빌런 공격도 활성화다. 부스트 카드를 정식으로 뽑는다(RRG 1.7).
             g.VillainAttacks("습격");
         }
@@ -56,7 +56,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var targets = g.Play.Where(x => !x.Def.Permanent && (x.Def.Kind == CardType.Upgrade || x.Def.Kind == CardType.Support)).ToList(); // 영속 카드는 버림 대상이 될 수 없다
             if (targets.Count == 0) { g.Surge("허를 찔림"); return; }
             // 코어 재검사 — 강제 버리기라 선택 취소로 우회할 수 없다(취소하면 첫 후보를 버린다).
-            Card t = g.PickCharacter("버릴 업그레이드/서포트", targets) ?? targets[0];
+            Card t = g.PickCharacter("버릴 업그레이드/서포트", targets, true) ?? targets[0];
             g.Say($"허를 찔림: {t.Name}을(를) 버립니다.");
             g.DiscardFromPlay(t);
         }
@@ -219,7 +219,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.Form == Form.AlterEgo) { g.Surge("쇄도 (일상)"); return; }
-            g.Say($"쇄도: {g.Villain.Def.Ko}이(가) 공격하고, 피해를 입은 캐릭터는 기절합니다.");
+            g.Say($"쇄도: {g.Villain.Name}이(가) 공격하고, 피해를 입은 캐릭터는 기절합니다.");
             g.VillainAttacks("쇄도", true);
         }
     }
@@ -764,7 +764,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (heroForm && pick == 0) g.HitIdentity(upgrades.Count, treachery.Name);
             else if (discardable.Count > 0)
             {
-                Card drop = g.PickCharacter("버릴 업그레이드", discardable) ?? discardable[0];
+                Card drop = g.PickCharacter("버릴 업그레이드", discardable, true) ?? discardable[0];
                 g.DiscardFromPlay(drop);
             }
             else g.Say("전기 채찍 공격: 버릴 수 있는 업그레이드가 없어 효과가 없습니다.");

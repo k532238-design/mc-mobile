@@ -124,43 +124,23 @@ namespace MarvelChampionsPC.Mobile.Pack
 
         private static Dictionary<string, byte[]> Decode(byte[] pak)
         {
-            const int headerLen = 61;
+            const int headerLen = 41;
             if (pak.Length < headerLen) throw new InvalidDataException("팩이 너무 짧습니다");
             string magic = Encoding.ASCII.GetString(pak, 0, 8);
             if (magic != "MCPAK001") throw new InvalidDataException("매직 불일치: " + magic);
-            if (pak[8] != 2) throw new InvalidDataException("지원하지 않는 팩 버전: " + pak[8]);
+            if (pak[8] != 1) throw new InvalidDataException("지원하지 않는 팩 버전: " + pak[8]);
 
-            byte[] iv = Slice(pak, 9, 16);
-            byte[] mac = Slice(pak, 25, 32);
-            uint cipherLen = ReadU32(pak, 57);
+            byte[] nonce = Slice(pak, 9, 12);
+            byte[] tag = Slice(pak, 21, 16);
+            uint cipherLen = ReadU32(pak, 37);
             if (headerLen + cipherLen != pak.Length)
                 throw new InvalidDataException("암호문 길이 불일치");
             byte[] cipher = Slice(pak, headerLen, (int)cipherLen);
-            byte[] key = AssembleKey();
+            byte[] aad = Slice(pak, 0, 9);
 
-            using (HMACSHA256 hmac = new HMACSHA256(key))
-            {
-                hmac.TransformBlock(pak, 0, 25, null, 0);
-                hmac.TransformFinalBlock(cipher, 0, cipher.Length);
-                if (!CryptographicOperations.FixedTimeEquals(mac, hmac.Hash))
-                    throw new InvalidDataException("HMAC 검증 실패");
-            }
-
-            byte[] gz;
-            using (Aes aes = Aes.Create())
-            {
-                aes.Key = key;
-                aes.IV = iv;
-                aes.Mode = CipherMode.CBC;
-                aes.Padding = PaddingMode.PKCS7;
-                using (MemoryStream ms = new MemoryStream())
-                using (ICryptoTransform dec = aes.CreateDecryptor())
-                using (CryptoStream cs = new CryptoStream(new MemoryStream(cipher), dec, CryptoStreamMode.Read))
-                {
-                    cs.CopyTo(ms);
-                    gz = ms.ToArray();
-                }
-            }
+            byte[] gz = new byte[cipher.Length];
+            using (AesGcm aes = new AesGcm(AssembleKey(), 16))
+                aes.Decrypt(nonce, cipher, tag, gz, aad);   // 태그 불일치면 예외 → 변조 감지
 
             byte[] payload;
             using (MemoryStream input = new MemoryStream(gz))
@@ -228,17 +208,17 @@ namespace MarvelChampionsPC.Mobile.Pack
                 byte[] data;
                 if (path != null && _entries.TryGetValue(path, out data))
                 {
-                    Respond(urlSchemeTask, url, 200, MimeFor(path), data);
+                    Respond(urlSchemeTask, url, 200, MimeFor(path), data, path);
                     return;
                 }
                 string file = path != null ? FindBundleFile(path) : null;
                 if (file != null)
                 {
-                    RespondFile(urlSchemeTask, url, MimeFor(path), file);
+                    RespondFile(urlSchemeTask, url, MimeFor(path), file, path);
                     return;
                 }
                 Respond(urlSchemeTask, url, 404, "text/plain; charset=utf-8",
-                        Encoding.UTF8.GetBytes("not found: " + (path ?? "?")));
+                        Encoding.UTF8.GetBytes("not found: " + (path ?? "?")), path);
             }
             catch (Exception ex)
             {
@@ -285,9 +265,9 @@ namespace MarvelChampionsPC.Mobile.Pack
             return null;
         }
 
-        private static void Respond(IWKUrlSchemeTask task, NSUrl url, int status, string mime, byte[] data)
+        private static void Respond(IWKUrlSchemeTask task, NSUrl url, int status, string mime, byte[] data, string path)
         {
-            task.DidReceiveResponse(MakeResponse(url, status, mime, data.Length));
+            task.DidReceiveResponse(MakeResponse(url, status, mime, data.Length, path));
             const int chunk = 64 * 1024;
             for (int at = 0; at < data.Length; at += chunk)
             {
@@ -298,11 +278,11 @@ namespace MarvelChampionsPC.Mobile.Pack
             task.DidFinish();
         }
 
-        private static void RespondFile(IWKUrlSchemeTask task, NSUrl url, string mime, string file)
+        private static void RespondFile(IWKUrlSchemeTask task, NSUrl url, string mime, string file, string path)
         {
             using (FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                task.DidReceiveResponse(MakeResponse(url, 200, mime, fs.Length));
+                task.DidReceiveResponse(MakeResponse(url, 200, mime, fs.Length, path));
                 byte[] buffer = new byte[64 * 1024];
                 int read;
                 while ((read = fs.Read(buffer, 0, buffer.Length)) > 0)
@@ -314,12 +294,25 @@ namespace MarvelChampionsPC.Mobile.Pack
             task.DidFinish();
         }
 
-        private static NSHttpUrlResponse MakeResponse(NSUrl url, int status, string mime, long length)
+        private static NSHttpUrlResponse MakeResponse(NSUrl url, int status, string mime, long length, string path)
         {
             NSMutableDictionary headers = new NSMutableDictionary();
             headers[new NSString("Content-Type")] = new NSString(mime);
             headers[new NSString("Content-Length")] = new NSString(length.ToString());
-            headers[new NSString("Cache-Control")] = new NSString("no-store");
+            // 카드 그림·초상화·UI·사운드·폰트는 앱 번들 안에서 바뀌지 않는다.
+            // no-store 로 두면 보드를 다시 그릴 때마다 파일을 다시 읽고
+            // 디코드해서, 턴 전환 때 카드 사진이 잠시 사라지고 아이콘이
+            // 비쳐 보였다(2026-12-17). 이 자산만 길게 캐시하고,
+            // HTML/JS/CSS 는 팩 갱신이 바로 먹도록 no-store 를 유지한다.
+            bool cacheable = status == 200 && path != null &&
+                (path.StartsWith("cards/", StringComparison.Ordinal) ||
+                 path.StartsWith("portraits/", StringComparison.Ordinal) ||
+                 path.StartsWith("ui/", StringComparison.Ordinal) ||
+                 path.StartsWith("sounds/", StringComparison.Ordinal) ||
+                 mime.StartsWith("image/", StringComparison.Ordinal) ||
+                 mime.StartsWith("font/", StringComparison.Ordinal));
+            headers[new NSString("Cache-Control")] = new NSString(
+                cacheable ? "public, max-age=31536000, immutable" : "no-store");
             return new NSHttpUrlResponse(url, status, "HTTP/1.1", headers);
         }
 

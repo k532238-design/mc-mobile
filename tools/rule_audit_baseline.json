@@ -5,6 +5,16 @@
       "rule": "R005",
       "code": "32126b",
       "reason": "맨션 어택 2B — 완료되면 승리 영역에 쌓이고 3장일 때 패배한다. 영문 원문의 \"players lose\"는 3장 조건 문구라 즉시 패배 플래그(lose)가 아니다. 엔진은 W6MansionMainCompleted 가 판정한다."
+    },
+    {
+      "rule": "R005",
+      "code": "50104b",
+      "reason": "어댑토이드 개조 1B — 패배는 무조건이 아니라 조건부다. 실물/MarvelCDB 원문: 완료되려 할 때 따로 빼 둔 어댑토이드 환경을 1장 놓고, 그 뒤 따로 빼 둔 환경이 없으면 패배, 아니면 위협을 모두 제거한다. 엔진 W93ModokMainSchemeInterrupt가 이 순서대로 판정하므로 lose=false가 맞다. lose=true로 바꾸면 PlaceThreat/CheckMainSchemeThreshold가 난입보다 먼저 무조건 패배시켜 틀려진다. (2026-12-17 실물 원문 재확인)"
+    },
+    {
+      "rule": "R013",
+      "code": "01136",
+      "reason": "울트론 (III) — MarvelCDB scheme_hazard 1은 데이터 오류다. 실물 카드 이미지(©2019)에 수렁 아이콘이 없고 공식 룰북 v1.8 Appendix V 에라타에도 울트론 항목이 없으며 개정 인쇄에서 추가된 근거도 없다. v3.15.5 확정대로 hazard 0이 맞고, 기준표(tools/scheme_icons_reference.json)와 재생성 예외(tools/fix_v382_data.py CDB_ICON_EXCEPTIONS)에도 반영했다. 이 항목은 기준표를 MarvelCDB 덤프로 재생성해 수렁이 되살아날 때를 위한 안전망이다. (2026-12-17 재확인)"
     }
   ]
 }

@@ -215,7 +215,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // (전에는 무작위였다). 시스템 충격(21185)은 골라 버릴 수 없다.
             var cands = rt.Hand.Where(c => c.Def.Code != "21185").ToList();
             if (cands.Count == 0) { rt.Say("블랙 스완: 버릴 수 있는 손패가 없습니다."); return; }
-            Card lost = cands.Count == 1 ? cands[0] : rt.PickCharacter("블랙 스완 — 버릴 카드", cands);
+            Card lost = cands.Count == 1 ? cands[0] : rt.PickCharacter("블랙 스완 — 버릴 카드", cands, true);
             if (lost == null) lost = cands[0];
             rt.DiscardCardFromHand(lost);
             rt.Say($"블랙 스완: 손에서 {lost.Name}을(를) 버립니다.");

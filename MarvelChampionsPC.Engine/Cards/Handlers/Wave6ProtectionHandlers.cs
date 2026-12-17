@@ -49,7 +49,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             };
             prompt.Add("강인함 1장을 준다");
             if (rt.Choose(prompt) != 0) return;
-            Card target = list.Count == 1 ? list[0] : rt.PickCharacter("폴라리스 — 강인함을 줄 캐릭터", list);
+            Card target = list.Count == 1 ? list[0] : rt.PickCharacter("폴라리스 — 강인함을 줄 캐릭터", list, true);
             if (target == null) target = list[0];
             rt.Say($"폴라리스: {target.Name}에게 강인함 상태 카드를 1장 줍니다.");
             g.AddStatus(target, Status.Tough, "강인함");

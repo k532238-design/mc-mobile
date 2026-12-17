@@ -22,7 +22,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"{title}: 덱에 조건에 맞는 카드가 없습니다.");
                 return null;
             }
-            Card found = cands.Count == 1 ? cands[0] : PickCharacter(title + " — 가져올 카드", cands);
+            Card found = cands.Count == 1 ? cands[0] : PickCharacter(title + " — 가져올 카드", cands, true);
             if (found == null) found = cands[0];
             Deck.Remove(found);
             ResetCard(found);
@@ -383,7 +383,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     if (p.Play.Any(c => c.Def != null && HasTrait(c, "Specialization"))) continue;
                     if (pool.Count == 0) break;
-                    Card pick = pool.Count == 1 ? pool[0] : PickCharacter($"특수 훈련 — {p.Label}이(가) 얻을 전문화 업그레이드", pool);
+                    Card pick = pool.Count == 1 ? pool[0] : PickCharacter($"특수 훈련 — {p.Label}이(가) 얻을 전문화 업그레이드", pool, true);
                     if (pick == null) pick = pool[0];
                     pool.Remove(pick);
                     SetAside.Remove(pick);
@@ -449,16 +449,10 @@ namespace MarvelChampionsPC.Engine
                 Ui.Refresh();
                 return true;
             }
-            // 조우 덱에서 하수인이 나올 때까지 버린다(나오면 멈춘다 — 전에는 덱을 끝까지 버렸다).
-            Card minion = null;
-            int guard = 0;
-            while (guard++ < 200)
-            {
-                Card top = TopEncounter();
-                if (top == null) break;
-                if (top.Def != null && top.Def.Kind == CardType.Minion) { minion = top; break; }
-                ToEncounterDiscard(top);
-            }
+            // 조우 덱에서 하수인이 나올 때까지 버린다. 전수 검사 — 가드 200까지
+            // 재셔플해 다시 뒤지던 것을 공용 DiscardEncounterUntil(지금 덱 한 바퀴)로 교체.
+            Card minion = DiscardEncounterUntil(
+                c => c.Def.Kind == CardType.Minion, "사이버 개조");
             if (minion == null)
             {
                 // 웨이브7 검수(43) — 원문에 빌런 장착은 없다. 붙일 곳이 없으면 버린다.
@@ -839,7 +833,7 @@ namespace MarvelChampionsPC.Engine
             var cands = Players.Where(q => q != null && !q.Defeated).SelectMany(q => q.Play)
                 .Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.AsMinion).ToList();
             if (cands.Count == 0) { Say("빡치기: 동료가 없습니다."); Ui.Sound(SoundKind.Deny); return; }
-            Card a = cands.Count == 1 ? cands[0] : PickCharacter("빡치기 — 준비시킬 동료", cands);
+            Card a = cands.Count == 1 ? cands[0] : PickCharacter("빡치기 — 준비시킬 동료", cands, true);
             if (a == null) a = cands[0];
             PlayerState aOwner = Players.FirstOrDefault(q => q != null && q.Play.Contains(a)) ?? Active;
             using (As(aOwner)) TryReady(a, "빡치기");
@@ -1098,7 +1092,10 @@ namespace MarvelChampionsPC.Engine
         /// <summary>44048 멀리건 — 손패를 버리고 새로 뽑는다.</summary>
         public void W74Mulligan()
         {
-            if (CardsPlayedThisRound > 0)
+            // 전수 검사 — 해결 시점에는 이 카드 자체가 CardsPlayedThisRound에
+            // 세어져 있어 > 0이면 항상 자기 자신을 막았다. 다른 카드가 1장이라도
+            // 더 있을 때(> 1)만 막는다(플레이 전 차단은 PlayBlock이 > 0으로 맡는다).
+            if (CardsPlayedThisRound > 1)
             {
                 Say("멀리건: 이번 단계에 다른 카드를 플레이했다면 쓸 수 없습니다.");
                 Ui.Sound(SoundKind.Deny);
@@ -1447,7 +1444,7 @@ namespace MarvelChampionsPC.Engine
             }
             int max = cands.Max(c => c.Def.Cost);
             var top = cands.Where(c => c.Def.Cost == max).ToList();
-            Card host = top.Count == 1 ? top[0] : PickCharacter("'풀'화 — 장착할 동료", top);
+            Card host = top.Count == 1 ? top[0] : PickCharacter("'풀'화 — 장착할 동료", top, true);
             if (host == null) host = top[0];
             PlayerState controller = Players.FirstOrDefault(q => q != null && q.Play.Contains(host)) ?? Active;
             V35TurnAllyIntoMinion(host, card, "'Pool", controller, "'풀'화");

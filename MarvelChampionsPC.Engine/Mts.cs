@@ -1456,7 +1456,7 @@ namespace MarvelChampionsPC.Engine
                 int i = Choose(q);
                 if (top.Count > 0 && i == 0)
                 {
-                    Card drop = top.Count == 1 ? top[0] : PickCharacter("산 자의 자리 없음 — 버릴 카드", top);
+                    Card drop = top.Count == 1 ? top[0] : PickCharacter("산 자의 자리 없음 — 버릴 카드", top, true);
                     if (drop == null) drop = top[0];
                     DiscardFromPlay(drop, "산 자의 자리 없음");
                     Say($"{p.Label}: {drop.Name}을(를) 버립니다.");
@@ -1513,13 +1513,13 @@ namespace MarvelChampionsPC.Engine
             if (!string.IsNullOrEmpty(reqMix) && cost <= 0)
             {
                 // 비용을 무시하고 내는 플레이는 요구를 채울 수 없어 원작에서도 낼 수 없다(RRG p.37).
-                Say($"{card.Def.Ko}: 요구 자원({PaymentRules.Describe(reqMix)})을 내야 하므로 비용 없이 낼 수 없습니다.");
+                Say($"{card.Name}: 요구 자원({PaymentRules.Describe(reqMix)})을 내야 하므로 비용 없이 낼 수 없습니다.");
                 Ui.Sound(SoundKind.Deny);
                 return null;
             }
             if (!string.IsNullOrEmpty(reqMix) && !PaymentRules.Satisfied(reqMix, BuildPaymentOptions(card)))
             {
-                Say($"{card.Def.Ko}: 요구 자원({PaymentRules.Describe(reqMix)})이 부족합니다.");
+                Say($"{card.Name}: 요구 자원({PaymentRules.Describe(reqMix)})이 부족합니다.");
                 Ui.Sound(SoundKind.Deny);
                 return null;
             }
@@ -1544,7 +1544,7 @@ namespace MarvelChampionsPC.Engine
                 if (!string.IsNullOrEmpty(reqMix) &&
                     (pay == null || !PaymentRules.Satisfied(reqMix, pay.Used) || pay.Total < cost))
                 {
-                    Say($"{card.Def.Ko}: 요구 자원({PaymentRules.Describe(reqMix)})을 포함해 비용 {cost}을(를) 내야 합니다.");
+                    Say($"{card.Name}: 요구 자원({PaymentRules.Describe(reqMix)})을 포함해 비용 {cost}을(를) 내야 합니다.");
                     Ui.Sound(SoundKind.Deny);
                     return null;
                 }

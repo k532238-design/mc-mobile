@@ -291,7 +291,7 @@ namespace MarvelChampionsPC.Engine
                     if (Villain.Stunned)
                     {
                         Villain.Status &= ~Status.Stunned;
-                        Say($"{Villain.Def.Ko}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                        Say($"{Villain.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
                         Ui.Refresh();
                         return;
                     }

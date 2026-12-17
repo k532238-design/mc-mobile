@@ -28,7 +28,10 @@ namespace MarvelChampionsPC.EngineTests
             Check(CardDatabase.Get("27190").Hazard == 1, "27190 베놈 — 동료 수렁");
             Check(CardDatabase.Get("27191").Hazard == 1, "27191 심비오트 슈트 — 업그레이드 수렁");
             Check(CardDatabase.Get("01136").Hazard == 0 && CardDatabase.Get("02005b").Hazard == 1,
-                "01136 울트론 (III) 은 인쇄에 수렁이 없다(v3.15.5) · 02005b 기업 인수 (2B) — 메인 음모의 수렁");
+                "01136 울트론 (III) 은 인쇄에 수렁이 없다(v3.15.5, 2026-12-17 실물·에라타 재확인) · 02005b 기업 인수 (2B) — 메인 음모의 수렁");
+            // MarvelCDB scheme_hazard 1·base_threat 3 은 둘 다 실물에 없는 데이터 오류다.
+            Check(CardDatabase.Get("01136").BaseThreat == 0,
+                "01136 울트론 (III) 시작 위협 없음 — MarvelCDB base_threat 3 은 오류(2026-12-17)");
 
             // ══════════════════════════════════════════ 2. 플레이 영역 목록
             Section("v3.8.3 — CardsInPlay(): 플레이 영역의 앞면 카드 (6)");

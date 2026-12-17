@@ -1950,7 +1950,21 @@ namespace MarvelChampionsPC.EngineTests
             List<SavedDeck> saved = DeckStore.List(tmpDir);
             Check(saved.Count == 1 && saved[0].Name == deck.Name, "저장된 덱 목록");
             Check(saved[0].Check.Valid && saved[0].Total == 40, "목록에서 유효성 확인", saved[0].Total.ToString());
+            // 기존 덱 수정 저장 — 이름을 바꿔도 같은 파일에 덮어쓰고 덱이 늘지 않는다.
+            string origName = deck.Name;
+            deck.Name = origName + " 수정";
+            string overwritePath = DeckStore.Save(deck, tmpDir, savedPath);
+            Check(overwritePath == savedPath && DeckStore.List(tmpDir).Count == 1
+                && DeckStore.Load(savedPath).Name == deck.Name,
+                "기존 덱 수정 저장 시 덮어쓰기(이름 변경 포함)", overwritePath);
+            // 새 덱 저장 — 같은 이름이어도 기존 덱을 덮지 않고 새 파일로 추가된다.
+            var another = new DeckDefinition { Name = deck.Name, HeroKey = "spider-man" };
+            string anotherPath = DeckStore.Save(another, tmpDir);
+            Check(anotherPath != savedPath && DeckStore.List(tmpDir).Count == 2,
+                "새 덱은 같은 이름이어도 추가 저장", anotherPath);
+            deck.Name = origName;
             DeckStore.Delete(savedPath);
+            DeckStore.Delete(anotherPath);
             Check(DeckStore.List(tmpDir).Count == 0, "덱 삭제");
             Directory.Delete(tmpDir, true);
 
@@ -3902,8 +3916,15 @@ namespace MarvelChampionsPC.EngineTests
             Progress autoLoaded = ProgressStore.Load(autoFile);
             Check(autoLoaded.PendingHeroChoices(Progress.Wave1Pack) == 0, "고르지 않고 껐다 켜면 택1이 소진된다");
             Check(Progress.HeroKeysInPack(Progress.Wave1Pack).Count(k => autoLoaded.IsHeroUnlocked(k)) == 1,
-                "택1 영웅 1명이 무작위로 해금", string.Join(",", Progress.HeroKeysInPack(Progress.Wave1Pack).Where(k => autoLoaded.IsHeroUnlocked(k))));
+                "택1 영웅 1명이 자동 해금", string.Join(",", Progress.HeroKeysInPack(Progress.Wave1Pack).Where(k => autoLoaded.IsHeroUnlocked(k))));
+            Check(autoLoaded.IsHeroUnlocked(Progress.HeroKeysInPack(Progress.Wave1Pack).First()),
+                "비정상 종료 시 첫 번째 후보 영웅이 자동 해금된다");
             Check(!autoLoaded.Data.PendingAutoPick, "자동 해금 후 예약 해제");
+            var armP = Progress.CreateNew(); armP.AutoSave = false;
+            armP.ApplyVictory("spider-man", "rhino", Difficulty.Expert, 6);
+            armP.Data.PendingAutoPick = false;   // 예약이 없던 대기 보상도 창을 띄우면 예약된다
+            Check(armP.ArmPendingAutoPick() && armP.Data.PendingAutoPick, "해금 창 표시 시 자동 해금 예약");
+            Check(!armP.ArmPendingAutoPick(), "이미 예약됐으면 다시 예약하지 않는다");
             var pickP = Progress.CreateNew(); pickP.AutoSave = false;
             pickP.ApplyVictory("spider-man", "rhino", Difficulty.Expert, 6);
             string chosen = Progress.HeroKeysInPack(Progress.Wave1Pack).First();
@@ -3975,10 +3996,27 @@ namespace MarvelChampionsPC.EngineTests
             Check(poolLocked.Any(d => d.Code == "01050") && !poolLocked.Any(d => d.Code == "06011"), "덱 풀에 코어만 보인다");
             Check(!poolLocked.Any(d => d.Code == "03011") && !poolLocked.Any(d => d.Code == "10011"), "잠긴 영웅팩 카드는 풀에 없다");
             Check(!poolLocked.Any(d => CardDatabase.PackOwner(d.Code) == "gob"), "그린 고블린 팩 카드도 풀에 없다");
+            Check(DeckRules.UnlockedWaves(packProg).SequenceEqual(new[] { 1 }),
+                "처음에는 덱 빌더 웨이브 필터에 Wave1만 보인다",
+                string.Join(",", DeckRules.UnlockedWaves(packProg)));
             packProg.Data.UnlockedHeroes.Add("thor");
             List<CardDef> poolThor = DeckRules.Pool(packProg);
             Check(poolThor.Any(d => d.Code == "06011"), "토르를 해금하면 토르 팩 카드가 풀에 나온다");
             Check(!poolThor.Any(d => d.Code == "08011"), "다른 팩은 여전히 잠김");
+            Check(DeckRules.UnlockedWaves(packProg).SequenceEqual(new[] { 1 }),
+                "Wave1 영웅팩 해금만으로는 Wave2 필터가 생기지 않는다");
+            packProg.Data.UnlockedHeroes.Add("ant-man");
+            Check(DeckRules.UnlockedWaves(packProg).SequenceEqual(new[] { 1, 2 }),
+                "Wave2 영웅팩 카드를 쓸 수 있게 되면 Wave2 필터가 보인다",
+                string.Join(",", DeckRules.UnlockedWaves(packProg)));
+            var allUnlockedProg = Progress.CreateNew(); allUnlockedProg.AutoSave = false;
+            foreach (HeroDeckInfo h in CardDatabase.HeroDecks)
+                if (!allUnlockedProg.Data.UnlockedHeroes.Contains(h.Key)) allUnlockedProg.Data.UnlockedHeroes.Add(h.Key);
+            foreach (ScenarioInfo s in CardDatabase.Scenarios)
+                if (!allUnlockedProg.Data.UnlockedScenarios.Contains(s.Key)) allUnlockedProg.Data.UnlockedScenarios.Add(s.Key);
+            Check(DeckRules.UnlockedWaves(allUnlockedProg).SequenceEqual(Enumerable.Range(1, 11)),
+                "전부 해금하면 Wave1~Wave11 필터가 모두 보인다",
+                string.Join(",", DeckRules.UnlockedWaves(allUnlockedProg)));
             var gateDeck = new DeckDefinition { HeroKey = "spider-man" };
             gateDeck.Set("01052", 3);
             gateDeck.Set("08011", 1);
@@ -4275,6 +4313,7 @@ namespace MarvelChampionsPC.EngineTests
             ManualResourcePayment(ui);     // 자원 비용 수동 선택 — 약화 후보 1장도 선택 창, W72 결제 창
             RetaliateTough(ui);            // 보복 피해 × 강인함 — 매크로봇 보복에 강인함 벗겨짐
             LogCardName(ui);               // 로그 카드명 태그 — 동명 카드(히어로/동료/하수인) 구분
+            LogRefs(ui);                   // 로그 카드 참조 — 실제 사용 카드 추적
             AmbushRestricted(ui);
             HeroResponseAudit(ui);          // 기습(44051) 장착·난입 · 제한 카드 세 번째 선택 버리기
             SpiderWomanSurpriseAndEndPhaseDiscard(ui);   // 스파이더우먼 전환+기습 · 턴 종료 선택 손패 버림
@@ -4290,6 +4329,11 @@ namespace MarvelChampionsPC.EngineTests
             VillainAttachmentStatBonus(ui);   // 빌런 장착물 인쇄 수치 보정 — 망토 +3 등 13장 전수 대조
             RuleAuditTests();      // v3.8 — 원문(textEn) ↔ 데이터·코드 자동 감사 연동
             Ux2Section5(ui);       // UX 2차 섹션 5 — <alter>/<hero> 태그·헬리캐리어 이중 할인·비용 감소 전수 점검
+            SurgeEncounterCount(ui); // 조우 단계 쇄도 공개 장수 — 연쇄·수렁 겹침·부스트 누출 확인(2026-12-17)
+            EffectSourcePrompt(ui); // 효과 출처 문구 — 스파이더 추적기·PreviewCode 출처 추적(2026-12-17)
+            EmergencyInterrupt(ui); // 비상사태 난입 — 암약 경로별 제안·즉시 실행(2026-12-17)
+            MakeTheCall(ui);       // 메이크 더 콜 — 버린 더미 동료 선택 창·결제 취소 롤백(2026-12-17)
+            CardSweepFaults(ui);   // 전수 검사 고장 — 끌림의 법칙 무한 루프·팀워크 별칭·탐색 루프(2026-12-17)
 
             // ────────────────────────────── 결과
             Console.WriteLine();

@@ -403,7 +403,7 @@ namespace MarvelChampionsPC.Engine
             int low = cands.Min(c => c.MaxHp - c.Damage);
             var tied = cands.Where(c => c.MaxHp - c.Damage == low).ToList();
             Card victim = tied.Count == 1 ? tied[0]
-                : PickCharacter("크로스파이어 — 공격받을 캐릭터", tied) ?? tied[0];
+                : PickCharacter("크로스파이어 — 공격받을 캐릭터", tied, true) ?? tied[0];
             Say($"크로스파이어: 남은 체력이 가장 적은 {victim.Name}을(를) 공격합니다. (압살·원거리)");
             PlayerState owner = PlayerOf(victim)
                 ?? Players.FirstOrDefault(p => p != null && p.Play.Contains(victim))
@@ -522,7 +522,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     int low = ups.Min(c => c.Def.Cost);
                     var tied = ups.Where(c => c.Def.Cost == low).ToList();
-                    Card drop = tied.Count == 1 ? tied[0] : (PickCharacter("비틀 — 버릴 업그레이드", tied) ?? tied[0]);
+                    Card drop = tied.Count == 1 ? tied[0] : (PickCharacter("비틀 — 버릴 업그레이드", tied, true) ?? tied[0]);
                     Say($"비틀: 비용이 가장 낮은 업그레이드 {drop.Name}을(를) 버립니다.");
                     DiscardFromPlay(drop, "비틀");
                 }

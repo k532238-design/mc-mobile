@@ -657,6 +657,11 @@ namespace MarvelChampionsPC.Mobile.Smoke
                     Bridge.SendCommand("{\"cmd\":\"payAuto\",\"id\":" + Int(o, "id") + "}");
                     break;
                 case "bigcard":
+                    BigCards++;
+                    // 부스트는 탭 확인을 기다리며 엔진이 멈춘다 — 하네스는 바로 확인해 준다.
+                    if (o["boostId"] != null)
+                        Bridge.SendCommand("{\"cmd\":\"boostAck\",\"id\":" + Int(o, "boostId") + "}");
+                    break;
                 case "reveal":
                 case "victoryProgress":
                     BigCards++;

@@ -177,7 +177,7 @@ namespace MarvelChampionsPC.Engine
                     var allies = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
                     if (allies.Count == 0) return false;
                     Card ally = allies.Count == 1 ? allies[0]
-                        : PickCharacter("알파 플라이트 대원 — 장착할 동료", allies) ?? allies[0];
+                        : PickCharacter("알파 플라이트 대원 — 장착할 동료", allies, true) ?? allies[0];
                     attachment.Zone = Zone.Play;
                     attachment.Host = ally;
                     attachment.Owner = Active;
@@ -374,7 +374,7 @@ namespace MarvelChampionsPC.Engine
             Card pick = enemyChooses
                 ? allies.OrderByDescending(c => c.Def.Cost).First()
                 : allies.Count == 1 ? allies[0]
-                : PickCharacter(source + " — 버릴 동료", allies) ?? allies[0];
+                : PickCharacter(source + " — 버릴 동료", allies, true) ?? allies[0];
             Say($"{source}: 동료 '{pick.Name}'을(를) 버립니다." + (enemyChooses ? " (적 팀이 정함)" : ""));
             DiscardFromPlay(pick, source);
             return true;
@@ -395,7 +395,7 @@ namespace MarvelChampionsPC.Engine
             Card pick = enemyChooses
                 ? upgrades.OrderByDescending(c => c.Def.Cost).First()
                 : upgrades.Count == 1 ? upgrades[0]
-                : PickCharacter(source + " — 버릴 업그레이드", upgrades) ?? upgrades[0];
+                : PickCharacter(source + " — 버릴 업그레이드", upgrades, true) ?? upgrades[0];
             Say($"{source}: 업그레이드 '{pick.Name}'을(를) 버립니다." + (enemyChooses ? " (적 팀이 정함)" : ""));
             DiscardFromPlay(pick, source);
             return true;
@@ -411,7 +411,7 @@ namespace MarvelChampionsPC.Engine
             }
             Card pick = random ? Hand[Rng.Next(Hand.Count)]
                 : Hand.Count == 1 ? Hand[0]
-                : PickCharacter(source + " — 버릴 카드", Hand.ToList()) ?? Hand[0];
+                : PickCharacter(source + " — 버릴 카드", Hand.ToList(), true) ?? Hand[0];
             Say($"{source}: 손에서 '{pick.Name}'을(를) 버립니다." + (random ? " (무작위)" : ""));
             DiscardFromHand(pick, source);
             return pick;
@@ -531,7 +531,7 @@ namespace MarvelChampionsPC.Engine
                         else
                         {
                             Card pick = candidates.Count == 1 ? candidates[0]
-                                : PickCharacter("리펄서 블래스트 — 버릴 카드", candidates) ?? candidates[0];
+                                : PickCharacter("리펄서 블래스트 — 버릴 카드", candidates, true) ?? candidates[0];
                             Say($"리펄서 블래스트: '{pick.Name}'을(를) 버립니다.");
                             DiscardFromPlay(pick, "리펄서 블래스트");
                         }
@@ -639,7 +639,7 @@ namespace MarvelChampionsPC.Engine
                         else
                         {
                             Card pick = candidates.Count == 1 ? candidates[0]
-                                : PickCharacter("광자 폭발 — 버릴 카드", candidates) ?? candidates[0];
+                                : PickCharacter("광자 폭발 — 버릴 카드", candidates, true) ?? candidates[0];
                             Say($"광자 폭발: '{pick.Name}'을(를) 버립니다.");
                             DiscardFromPlay(pick, "광자 폭발");
                         }
@@ -1005,7 +1005,7 @@ namespace MarvelChampionsPC.Engine
                         if (targets.Count > 0)
                         {
                             Card pick = targets.Count == 1 ? targets[0]
-                                : PickCharacter("목표 고정 — 버릴 장착물", targets) ?? targets[0];
+                                : PickCharacter("목표 고정 — 버릴 장착물", targets, true) ?? targets[0];
                             Say($"목표 고정: [mental] 자원을 지불해 '{pick.Name}'을(를) 버립니다.");
                             W102DiscardAttachment(pick, "목표 고정");
                         }

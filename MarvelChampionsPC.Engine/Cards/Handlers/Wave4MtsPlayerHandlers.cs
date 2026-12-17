@@ -415,7 +415,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 덱+버린 더미에 동료가 아예 없으면 무한히 돌지 않고 덱을 다 버린 뒤 끝낸다.
             bool anyAlly = rt.Deck.Any(c => c.Def.Kind == CardType.Ally) ||
                            rt.Discard.Any(c => c.Def.Kind == CardType.Ally);
-            for (int i = 0; i < 200; i++)
+            for (int i = 0, limit = rt.Deck.Count + rt.Discard.Count; i < limit; i++)
             {
                 if (rt.Deck.Count == 0)
                 {
@@ -448,56 +448,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>메이크 더 콜(21056) — 아무 플레이어의 버린 더미에 있는 동료를 기본 비용을 지불하고 낸다.</summary>
+    /// <summary>메이크 더 콜(21056) — 재판본. 01071과 같은 공용 경로를 쓴다
+    /// (소유자는 버린 더미의 플레이어, 진입 카운터 초기화 포함 — 2026-12-17 통일).</summary>
     [CardHandler("21056", Trigger = CardTrigger.Event)]
     public sealed class MtsMakeTheCallHandler : IEventCardHandler
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            var options = new List<KeyValuePair<PlayerState, Card>>();
-            foreach (PlayerState p in rt.Game.Players)
-            {
-                if (p.Defeated) continue;
-                foreach (Card c in p.Discard)
-                    if (c.Def.Kind == CardType.Ally && !rt.Game.DuplicateUniqueInPlay(c))
-                        options.Add(new KeyValuePair<PlayerState, Card>(p, c));
-            }
-            if (options.Count == 0) { rt.Say("호출: 버린 더미에 동료가 없습니다."); return; }
-            var prompt = new ChoicePrompt { Title = "호출 — 동료", PreviewCode = "21056", CancelLabel = "취소" };
-            foreach (var kv in options)
-                prompt.Add($"{kv.Value.Name} (비용 {Math.Max(0, kv.Value.Def.Cost)}) — {kv.Key.Label}", kv.Value);
-            int i = rt.Choose(prompt);
-            if (i < 0 || i >= prompt.Options.Count) { rt.Game.AbortPlayIfCanceled(-1); return; }
-            Card ally = (Card)prompt.Options[i].Tag;
-            PlayerState owner = options.First(kv => kv.Value == ally).Key;
-            int cost = Math.Max(0, ally.Def.Cost);
-            if (cost > 0)
-            {
-                var req = new PaymentRequest
-                {
-                    Title = "호출",
-                    CardKo = ally.Def.Ko,
-                    Message = $"기본 비용 {cost}을(를) 지불하세요.",
-                    Card = ally.Def,
-                    Cost = cost
-                };
-                req.Options.AddRange(rt.Game.BuildPaymentOptions(null));
-                PaymentResult p2 = rt.Game.Ui.Pay(req);
-                if (p2 == null || p2.Cancelled || !Game.PaymentMeets(req, p2)) { rt.Game.AbortPlayIfCanceled(-1); return; }
-                rt.Game.ApplyPayment(p2, cost);
-            }
-            owner.Discard.Remove(ally);
-            rt.Game.ResetCard(ally);
-            ally.Zone = Zone.Play;
-            ally.MaxHp = ally.Def.Hp;
-            ally.Owner = rt.Active;
-            rt.Play.Add(ally);
-            rt.Say($"호출: {ally.Name}을(를) 플레이 영역에 놓습니다.");
-            // v3.15.17 — 동료 한도(RRG p.7): 진입 능력 전에 한도 초과 동료를 먼저 버린다
-            //   (PlayCardCore 동료 분기·메이크 더 콜과 같은 순서. 새로 낸 동료가 버려지면 진입 능력은 해결하지 않는다).
-            rt.Game.EnforceAllyLimitAfterPlay(ally);
-            if (rt.Play.Contains(ally)) rt.Game.OnAllyEnter(ally);
-            rt.Refresh();
+            rt.Game.ResolveMakeTheCall(card.Def.Code);
         }
     }
 

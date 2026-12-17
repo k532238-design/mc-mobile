@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>CardSweep</RootNamespace>
+    <AssemblyName>card_sweep</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\MarvelChampionsPC.Engine\MarvelChampionsPC.Engine.csproj" />
+    <!-- 기존 Engine.Tests 의 StubUi 를 그대로 재활용한다(복사본 아님, 링크). -->
+    <Compile Include="..\..\MarvelChampionsPC.Engine.Tests\StubUi.cs" Link="StubUi.cs" />
+  </ItemGroup>
+</Project>
