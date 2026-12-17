@@ -359,6 +359,15 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         {
                             co["playable"] = PlayableOf(g, c);
                             co["blockReason"] = SafePlayBlock(g, c);
+                            // 할인(헬리캐리어 등)·비용 증가까지 반영한 최종 비용과 지불 가능 여부.
+                            // 화면이 인쇄 비용(cost)만 보고 '자원 부족'을 판단하면 할인된 카드를
+                            // 잘못 막으므로, 엔진 ComputeCost/CanAfford 판정을 그대로 내려준다.
+                            int eff = EffectiveCostOf(g, c);
+                            co["effectiveCost"] = eff;
+                            co["costDiscount"] = c.Def != null && c.Def.Cost >= 0 && eff >= 0
+                                ? c.Def.Cost - eff : 0;
+                            co["availableResources"] = AvailableResourcesOf(g, c);
+                            co["canAfford"] = CanAffordOf(g, c, eff);
                             hand.Add(co);
                         }
                     }
@@ -385,6 +394,17 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["alterName"] = alterName;
             o["heroForm"] = heroForm;
             o["heroExhausted"] = exhausted;
+            // 현재 폼에 직접 발동하는 영능(행동 능력)이 있는가 — 없으면 화면이 영능 버튼을 숨긴다.
+            // heroPowerAvailable 은 '존재'만 본다(소진·라운드 1회 사용 여부·자원 유무는 안 봄).
+            // canPower 는 거기에 플레이어 단계인지를 더한 값(기존 화면의 비활성 판정용).
+            string powerName;
+            bool powerExists = HeroPowerOf(p, out powerName);
+            o["heroPowerAvailable"] = powerExists;
+            o["heroPowerName"] = powerName;
+            o["canPower"] = powerExists && g.Phase == Phase.Player && !g.GameEnded;
+            o["flippedThisTurn"] = p != null && p.FormChangedThisRound;
+            o["canFlip"] = g.Phase == Phase.Player && !g.GameEnded
+                && !(p != null && p.FormChangedThisRound);
             o["heroStats"] = new JsonObject
             {
                 ["thw"] = heroThw,
@@ -710,6 +730,73 @@ namespace MarvelChampionsPC.Mobile.Bridge
             if (v.Stunned) s.Add("기절");
             if (v.Confused) s.Add("혼란");
             return s;
+        }
+
+        /// <summary>
+        /// 손패 카드의 최종 비용 — 엔진 ComputeCost 그대로(헬리캐리어 할인·각종 비용 감소/증가 반영).
+        /// 인쇄 비용이 없는 카드(자원 카드 등, cost=-1)는 -1 을 유지한다.
+        /// </summary>
+        private static int EffectiveCostOf(Game g, Card c)
+        {
+            if (c == null || c.Def == null || c.Def.Cost < 0) return -1;
+            try { return Math.Max(0, g.ComputeCost(c.Def)); }
+            catch { return c.Def.Cost; }
+        }
+
+        /// <summary>
+        /// 이 카드를 낼 때 쓸 수 있는 자원 총량 — 엔진 BuildPaymentOptions(낼 카드 제외,
+        /// 조건부 2배 자원·과학자/웹슈터 등 자원 생성원 포함)의 Value 합.
+        /// </summary>
+        private static int AvailableResourcesOf(Game g, Card c)
+        {
+            try
+            {
+                int total = 0;
+                foreach (ResourceOption opt in g.BuildPaymentOptions(c))
+                    if (opt != null) total += Math.Max(0, opt.Value);
+                return total;
+            }
+            catch { return 0; }
+        }
+
+        /// <summary>최종 비용을 지금 자원으로 낼 수 있는가 — 엔진 CanAfford 그대로.</summary>
+        private static bool CanAffordOf(Game g, Card c, int effectiveCost)
+        {
+            if (effectiveCost <= 0) return true;
+            try { return g.CanAfford(effectiveCost, c); }
+            catch { return false; }
+        }
+
+        /// <summary>
+        /// 현재 폼 아이덴티티에 직접 눌러 발동하는 영능이 있는가와 그 이름.
+        /// 본문의 &lt;b&gt;행동&lt;/b&gt;/&lt;b&gt;히어로 행동&lt;/b&gt;/&lt;b&gt;일상 행동&lt;/b&gt; 표기가 기준이다.
+        /// 반응·난입·자원 능력만 있는 폼(스파이더맨/피터 파커 등)은 false — 자원 능력은
+        /// 결제 창 자원 선택지로 이미 들어가므로 영능 버튼이 따로 필요 없다.
+        /// 매직(45030a)은 행동 표기 없이 '단계당 1회 덱 맨 위 플레이'라 예외로 넣는다.
+        /// </summary>
+        private static bool HeroPowerOf(PlayerState p, out string name)
+        {
+            name = "";
+            if (p == null || p.Identity == null || p.Identity.Def == null) return false;
+            CardDef d = p.Identity.Def;
+            if (d.Code == "45030a") { name = "덱 맨 위 플레이"; return true; }
+            string text = d.Text ?? "";
+            int tag = -1;
+            foreach (string t in new[] { "<b>행동</b>", "<b>히어로 행동</b>", "<b>일상 행동</b>" })
+            {
+                int i = text.IndexOf(t, StringComparison.Ordinal);
+                if (i >= 0 && (tag < 0 || i < tag)) tag = i;
+            }
+            if (tag < 0) return false;
+            // 능력 이름은 보통 "이름 — <b>행동</b>:" 꼴이라 태그 앞 마지막 문단에서 뽑는다.
+            string before = text.Substring(0, tag);
+            int nl = before.LastIndexOf('\n');
+            if (nl >= 0) before = before.Substring(nl + 1);
+            int dash = before.LastIndexOf('—');
+            if (dash > 0) before = before.Substring(0, dash);
+            name = before.Replace("<i>", "").Replace("</i>", "")
+                         .Replace("<b>", "").Replace("</b>", "").Trim();
+            return true;
         }
 
         private static bool PlayableOf(Game g, Card c)

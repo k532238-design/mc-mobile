@@ -610,3 +610,10 @@
 .hero-tile .txt{padding-left:calc(var(--u)*26);gap:0}
 .hero-tile b{font-size:calc(var(--u)*9);line-height:1.15}
 .hero-tile .txt span{font-size:calc(var(--u)*7.5);line-height:1.15}
+
+/* 시나리오 선택 왼쪽 영웅 타일: 이름 문구 없이 아이콘만 가운데 */
+.hero-tile.icononly{justify-content:center;align-items:center;padding:calc(var(--u)*2)}
+.hero-tile.icononly .face{position:static;transform:none;width:calc(var(--u)*26);height:calc(var(--u)*26)}
+/* 꾹 누를 때 원래 이미지가 들려 보이지 않게 */
+.menu-root{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.menu-root img{-webkit-user-drag:none;-webkit-touch-callout:none;user-select:none;pointer-events:none}
