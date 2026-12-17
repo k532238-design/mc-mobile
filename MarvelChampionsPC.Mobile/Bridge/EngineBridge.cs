@@ -1524,7 +1524,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             public void ShowBoosts(IList<Card> boosts, BoostKind kind, int baseValue, int totalIcons)
             {
                 if (S.Dead || boosts == null || boosts.Count == 0) return;
-                foreach (Card b in boosts) ShowBoost(b, 0, kind, baseValue, totalIcons);
+                foreach (Card b in boosts) ShowBoost(b, b != null && b.Def != null ? b.Def.Boost : 0, kind, baseValue, totalIcons);
             }
 
             public void FocusPlayer(int index) { }

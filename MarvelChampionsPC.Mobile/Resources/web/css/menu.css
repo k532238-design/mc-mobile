@@ -590,3 +590,23 @@
 }
 
 .decksum .sigviews{padding:calc(var(--u)*5) 0 0}
+
+/* 덱 타일: 영웅 카드 앞면을 타일 전체에 커팅해 채운다(파란 배경 제거, 추가 이미지 불필요) */
+.decktile .art{background:#171A23}
+.decktile .art .cardart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 18%;display:block}
+
+/* 상세 창: 틀은 그대로, 카드만 크게 */
+.lpdetail .bigart{width:calc(var(--u)*140);height:calc(var(--u)*196)}
+.peekwrap .bigart{width:calc(var(--u)*164);height:calc(var(--u)*230)}
+
+/* 버튼은 글씨만큼만 */
+.barbtn{height:auto;padding:calc(var(--u)*3) calc(var(--u)*9)}
+.modal .box .acts button{height:auto;padding:calc(var(--u)*4) calc(var(--u)*11)}
+
+/* 영웅 버튼 컴팩트: 이미지+글씨만, 한 줄에 4개 */
+.hero-grid{grid-template-columns:repeat(4,1fr);gap:calc(var(--u)*4)}
+.hero-tile{height:calc(var(--u)*30);padding:calc(var(--u)*2) calc(var(--u)*4);border-radius:calc(var(--u)*5)}
+.hero-tile .face{left:calc(var(--u)*3);width:calc(var(--u)*22);height:calc(var(--u)*22)}
+.hero-tile .txt{padding-left:calc(var(--u)*26);gap:0}
+.hero-tile b{font-size:calc(var(--u)*9);line-height:1.15}
+.hero-tile .txt span{font-size:calc(var(--u)*7.5);line-height:1.15}

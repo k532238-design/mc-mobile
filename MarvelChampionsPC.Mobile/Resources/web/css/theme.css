@@ -2016,3 +2016,48 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 .enc-text b{color:#FFE7A8}
 #heroBtn.exhausted,.fcard.exhausted,.heropile.stackcard.exhausted,.fan-card.exhausted{filter:brightness(.48)!important}
 .fan-card.exhausted .art{filter:brightness(.48)!important}
+
+/* ── UX 4차: 알람창 축소 · 반대 폼 문단 흐리게 ───────────────────────── */
+.mcbox{min-width:min(calc(var(--u)*240),94%);padding:calc(var(--u)*8) calc(var(--u)*10)}
+.modal .box{min-width:min(calc(var(--u)*260),94%);padding:calc(var(--u)*8) calc(var(--u)*10)}
+#promptSheet.encounter .mcbox{padding:calc(var(--u)*7) calc(var(--u)*10) calc(var(--u)*8)}
+#prTitle .enc-title{font-size:calc(var(--u)*14)}
+#prTitle .enc-name{font-size:calc(var(--u)*12)}
+#promptSheet.encounter .opts{margin-top:calc(var(--u)*4)}
+#promptSheet.encounter .enc-img{width:calc(var(--u)*104);height:calc(var(--u)*146)}
+#promptSheet.encounter .enc-img.wide{width:calc(var(--u)*160);height:calc(var(--u)*114)}
+.enc-layout{gap:calc(var(--u)*8)}
+.enc-text{max-width:calc(var(--u)*230);font-size:calc(var(--u)*11);line-height:1.45}
+.form-dim{opacity:.32}
+.reaction-hero{width:calc(var(--u)*96);height:calc(var(--u)*134)}
+.reaction-opts{min-width:calc(var(--u)*150)}
+.reveal-left{width:calc(var(--u)*104)}
+.reveal-left.scheme{width:calc(var(--u)*160)}
+.reveal-right{min-width:calc(var(--u)*160);max-width:calc(var(--u)*240)}
+.rv-text{font-size:calc(var(--u)*11)}
+
+/* ── UX 5차: 창 틀은 작게, 카드는 크게 ─────────────────────────────────── */
+.mcbox,.modal .box{min-width:0;padding:calc(var(--u)*7) calc(var(--u)*9)}
+#promptSheet.encounter .enc-img{width:calc(var(--u)*136);height:calc(var(--u)*190)}
+#promptSheet.encounter .enc-img.wide{width:calc(var(--u)*190);height:calc(var(--u)*136)}
+.enc-text{max-width:calc(var(--u)*210);font-size:calc(var(--u)*11.5)}
+.reaction-hero{width:calc(var(--u)*124);height:calc(var(--u)*174)}
+.reaction-opts{min-width:calc(var(--u)*140)}
+.reveal-left{width:calc(var(--u)*136)}
+.reveal-left.scheme{width:calc(var(--u)*190)}
+.reveal-right{min-width:calc(var(--u)*140);max-width:calc(var(--u)*220)}
+.pr-preview{max-height:calc(var(--u)*150)}
+
+/* ── UX 6차: 버튼은 글씨만큼만, 카드는 커팅본으로 더 크게 ──────────────── */
+#promptSheet .mcopt{min-height:0;width:fit-content;padding:calc(var(--u)*4) calc(var(--u)*10);font-size:calc(var(--u)*12)}
+#promptSheet .opts{align-items:center}
+.reaction-opts{align-items:center;min-width:0}
+.reaction-opts .mcopt{width:fit-content}
+.mcbox .acts{justify-content:center}
+.mcbox .acts .mcb,.mcbox .acts .mcl{flex:0 0 auto;min-height:0;min-width:0;padding:calc(var(--u)*4) calc(var(--u)*12);font-size:calc(var(--u)*12)}
+#promptSheet.encounter .enc-img{width:calc(var(--u)*156);height:calc(var(--u)*168)}
+#promptSheet.encounter .enc-img .art{position:absolute;inset:0}
+#promptSheet.encounter .enc-img.wide{width:calc(var(--u)*200);height:calc(var(--u)*143)}
+.reaction-hero{width:calc(var(--u)*140);height:calc(var(--u)*151)}
+.reveal-left{width:calc(var(--u)*156);aspect-ratio:300/324}
+.reveal-left.scheme{width:calc(var(--u)*200);aspect-ratio:210/150}

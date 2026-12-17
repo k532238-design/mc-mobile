@@ -73,8 +73,23 @@
   document.addEventListener("pointerdown", unlock, { once: true });
   document.addEventListener("touchstart", unlock, { once: true });
 
+  // 앱을 내리면(백그라운드) BGM·효과음을 멈추고, 돌아오면 BGM만 다시 재생한다.
+  var appActive = true;
+  function setAppActive(active) {
+    appActive = !!active;
+    if (!appActive) {
+      if (bgm && !bgm.paused) bgm.pause();
+      Object.keys(cache).forEach(function (k) { if (!cache[k].paused) cache[k].pause(); });
+    } else if (unlocked && volume > 0) {
+      playBgm();
+    }
+  }
+  document.addEventListener("visibilitychange", function () { setAppActive(!document.hidden); });
+  window.addEventListener("pagehide", function () { setAppActive(false); });
+  window.addEventListener("pageshow", function () { setAppActive(true); });
+
   function play(kind) {
-    if (volume <= 0) return;
+    if (volume <= 0 || !appActive) return;
     var k = FILES[kind] ? kind : "Click";
     var now = Date.now();
     // 중복 재생 방지(PC판 Audio.cs 동일): Click 60ms, HitLight/HitHeavy 300ms
@@ -111,6 +126,7 @@
   window.MCSound = {
     play: play,
     setVolume: setVolume,
-    getVolume: function () { return volume; }
+    getVolume: function () { return volume; },
+    setAppActive: setAppActive
   };
 })();

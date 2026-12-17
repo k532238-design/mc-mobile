@@ -1,6 +1,14 @@
-UX 3차 누적 패치 (지시서 패치+UX1차+UX2차+UX3차, web.pak 제외 — GitHub Actions가 재빌드)
-적용: MarvelChampionsPC.sln 있는 폴더에 새 폴더 만들지 말고 덮어쓰기
-변경 파일 97개:
+UX 4~6차 누적 패치 + 부스트 잔류·영웅 버튼·덱빌더 공용 기본 표시 수정 (web.pak 제외 — GitHub Actions가 재빌드)
+적용: MarvelChampionsPC.sln 있는 폴더에 새 폴더 만들지 말고 덮어쓰기 (이전 패치를 이미 덮었든 안 덮었든 이 누적본 하나로 됨)
+추가 수정:
+- 덱 빌더 공용 카드 확인 버튼 제거: 고유/숙적 세트를 보고 있지 않으면 공용 카드 풀이 기본으로 표시, 토글을 끄면 공용으로 복귀
+- 영웅 선택 버튼 컴팩트: 한 줄 2개→4개, 높이 46→30, 이미지+이름/소속만 표시
+- 게임 종료 시 부스트 공개 큐·대기 프롬프트를 비우고 종료 화면만 표시, 종료 후 도착한 부스트/공개는 무시
+- 알람/반응/조우 창 틀 축소, 버튼은 글씨 크기에 맞게 축소, 창 안 카드는 손패 커팅(crop-hand) 버전으로 확대(조우 156x168, 반응 140x151, 상세 140x196). 음모 카드는 가로 원본 유지
+- 조우 텍스트는 지금 폼(일상/히어로) 문단만 밝게, 반대 폼 문단은 흐리게(opacity .32)
+- 앱을 내리면 BGM·효과음 정지, 돌아오면 BGM 재개 (JS visibility/pagehide + iOS DidEnterBackground 알림)
+- 덱 선택 타일 파란 배경 제거, 영웅 카드 앞면(Cards_Mobile, 이미 번들에 있음)을 타일 전체에 커팅해 표시 — 추가 이미지 불필요
+변경 파일 98개:
 MarvelChampionsPC.Engine.Tests/EncounterAttachmentDiscardRoutingTests.cs
 MarvelChampionsPC.Engine.Tests/GmwExpertSetupOrderTests.cs
 MarvelChampionsPC.Engine.Tests/NewGameHeroSelectionTests.cs
@@ -81,12 +89,14 @@ MarvelChampionsPC.Engine/WreckingCrew.cs
 MarvelChampionsPC.Mobile/Bridge/BoardSnapshot.cs
 MarvelChampionsPC.Mobile/Bridge/EngineBridge.cs
 MarvelChampionsPC.Mobile/Bridge/MenuState.cs
+MarvelChampionsPC.Mobile/MainViewController.cs
 MarvelChampionsPC.Mobile/MarvelChampionsPC.Mobile.csproj
 MarvelChampionsPC.Mobile/Resources/web/css/menu.css
 MarvelChampionsPC.Mobile/Resources/web/css/theme.css
 MarvelChampionsPC.Mobile/Resources/web/index.html
 MarvelChampionsPC.Mobile/Resources/web/js/app.js
 MarvelChampionsPC.Mobile/Resources/web/js/menu.js
+MarvelChampionsPC.Mobile/Resources/web/js/sound.js
 MarvelChampionsPC/Ui/CardHover.cs
 MarvelChampionsPC/Ui/DeckBuilder.cs
 MarvelChampionsPC/Ui/Dialogs2.cs
@@ -97,4 +107,3 @@ build/FULL_USER_PATH_AUDIT.md
 build/RULE_AUDIT_REPORT.md
 build/rule_audit.json
 tools/ko_wave3_gmw_enc.py
-변경파일.txt

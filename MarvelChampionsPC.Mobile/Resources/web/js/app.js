@@ -60,6 +60,16 @@
     t = t.replace(/\[(energy|mental|physical|wild|crisis|acceleration|amplify|hazard|quagmire|per_player|player|per_hero|star|boost)\]/gi, function (_, k) { return sub(k); });
     return t;
   }
+  // 조우 텍스트: 지금 폼(일상/히어로) 문단만 밝게, 반대 폼 문단은 흐리게.
+  function richTextForm(v) {
+    return String(v == null ? "" : v).split(/\n+/).map(function (line) {
+      var alter = /\((일상|Alter-Ego)\)/i.test(line);
+      var hero = /\((히어로|Hero)\)/i.test(line);
+      var dim = (alter && ST.heroForm) || (hero && !ST.heroForm);
+      var html = richText(line);
+      return dim ? '<span class="form-dim">' + html + '</span>' : html;
+    }).join("<br/>");
+  }
   function pct(a, b) { return b > 0 ? Math.max(0, Math.min(1, a / b)) : 0; }
   // 부가 음모 위협 표시(v8): 숫자는 현재 위협 분자만, 게이지는 역대 최대치 기준.
   // peak = max(기존 peak, 시작 위협(baseThreat/threatMax), 현재 threat). 저지로 줄어도 peak 유지.
@@ -1914,13 +1924,14 @@
         : null;
       promptPeekCard = sourceCardOf(p);
       var encText = (promptPeekCard && promptPeekCard.text) || p.previewText || "";
+      var encScheme = /음모|Scheme/i.test((promptPeekCard && (promptPeekCard.type || promptPeekCard.kind)) || p.previewType || "");
       opts.innerHTML = p.previewUid
-        ? '<div class="enc-layout"><span class="enc-img" data-peek="1"' +
+        ? '<div class="enc-layout"><span class="enc-img' + (encScheme ? " wide" : "") + '" data-peek="1"' +
           (found && found.uid ? ' data-uid="' + esc(found.uid) + '"' : "") + '>' +
-          '<img src="' + esc(cardSrc(p.previewUid)) + '" alt=""' +
-          ' onload="if(this.naturalWidth>this.naturalHeight)this.parentNode.classList.add(\'wide\')"' +
-          ' onerror="this.remove()"></span>' +
-          (encText ? '<div class="enc-text">' + richText(encText) + "</div>" : "") + "</div>"
+          (encScheme
+            ? '<img src="' + esc(cardSrc(p.previewUid)) + '" alt="" onerror="this.remove()">'
+            : art({ code: p.previewUid }, { cls: "art", name: false, crop: "hand" })) + '</span>' +
+          (encText ? '<div class="enc-text">' + richTextForm(encText) + "</div>" : "") + "</div>"
         : "";
     } else if (!tapAdvance && !handCards && !p.allowMulti &&
                (p.options || []).length >= 1 && (p.options || []).length <= 6 &&
@@ -1934,7 +1945,7 @@
         ? '<button type="button" class="reaction-hero" data-peek="1"' +
           (srcCard.uid ? ' data-uid="' + esc(srcCard.uid) + '"' : "") +
           ' aria-label="' + esc(srcCard.name || "") + '">' +
-          art(srcCard, { cls: "art", name: false, crop: "full" }) + "</button>"
+          art(srcCard, { cls: "art", name: false, crop: "hand" }) + "</button>"
         : "";
       var cancelHtml = (p.cancelable && !dupCancel)
         ? '<button type="button" class="mcopt reaction-cancel"><span>' + esc(p.cancelLabel || "넘어간다") + "</span></button>" : "";
@@ -2283,6 +2294,7 @@
       .trim();
   }
   function showReveal(cards, caption, extra) {
+    if (ST.gameOver) return;   // 게임이 끝난 뒤 도착한 부스트/공개는 띄우지 않는다
     var isBoost = (caption || "").indexOf("부스트") >= 0;
     if (revealHold && $("#reveal").classList.contains("on")) {
       revealQueue.push({ cards: cards, caption: caption, extra: extra });
@@ -2300,12 +2312,12 @@
       $("#revealCap").textContent = "";
       stack.innerHTML =
         '<div class="reveal-pc ' + capCls + '">' +
-          '<div class="reveal-left' + (isSchemeKind(c) ? " scheme" : "") + '">' + art(c, { cls: "art", name: false, crop: "full" }) + '</div>' +
+          '<div class="reveal-left' + (isSchemeKind(c) ? " scheme" : "") + '">' + art(c, { cls: "art", name: false, crop: isSchemeKind(c) ? "scheme" : "hand" }) + '</div>' +
           '<div class="reveal-right">' +
             (caption ? '<div class="rv-cap ' + capCls + '">' + esc(cleanBoostText(caption)) + '</div>' : '') +
             '<div class="rv-name">' + esc(c.name) + '</div>' +
             (c.stats && c.stats.length ? '<div class="rv-stats">' + esc(c.stats.map(cleanBoostText).join(" · ")) + '</div>' : '') +
-            ((isBoost ? c.boostText : c.text) ? '<div class="rv-text">' + richText(isBoost ? c.boostText : c.text) + '</div>' : '') +
+            ((isBoost ? c.boostText : c.text) ? '<div class="rv-text">' + (isBoost ? richText(c.boostText) : richTextForm(c.text)) + '</div>' : '') +
           '</div>' +
         '</div>';
     } else {
@@ -2604,6 +2616,10 @@
 
   // ── 게임 종료 ─────────────────────────────────────────────────────────────
   function showOver(win, reason) {
+    // 종료 화면이 뜨면 부스트 공개·대기 프롬프트를 모두 비운다(계속 뜨는 것 방지)
+    ST.gameOver = true;
+    revealHold = false; revealQueue = []; heldPrompt = null;
+    clearTimeout(revealTimer); closeSheet("#reveal"); closeSheet("#promptSheet");
     $("#overTitle").textContent = win ? "승리!" : "패배";
     $("#overTitle").style.color = win ? "#F2C14E" : "#E2545C";
     $("#overReason").textContent = reason || "";

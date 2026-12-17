@@ -31,7 +31,7 @@
     modMode: "single",   // single / hood / pick
     deckState: null,
     deckReturn: "deckList",
-    filter: { aspect: "justice", type: "전체", cost: "전체", res: "전체", wave: "전체", q: "", view: "deck" }, // view: deck(추가한 카드만) / pool(공용 풀) / signature(고유) / nemesis(숙적) — PC판 토글과 상호 배타
+    filter: { aspect: "justice", type: "전체", cost: "전체", res: "전체", wave: "전체", q: "", view: "pool" }, // view: pool(공용 풀, 기본) / signature(고유) / nemesis(숙적) / signature(고유) / nemesis(숙적) — PC판 토글과 상호 배타
     deckHeroPick: false,
     keepScroll: false,
     campaign: null,
@@ -494,7 +494,7 @@
       decksOf(heroKey).forEach(function (d) {
         var sel = M.deckPick[i] === d.path ? " on" : "";
         out += '<button class="decktile' + sel + '" data-act="pickdeck" data-i="' + i + '" data-path="' + esc(d.path) + '">' +
-          '<span class="art">' + pimg(h.code, "pt") + ic("i-cards") + '</span>' +
+          '<span class="art">' + cimg(h.code, "cardart") + '</span>' +
           '<b>' + esc(d.name) + '</b>' +
           '<span>' + esc(d.aspect) + ' · ' + num(d.total) + '장</span>' +
           (d.valid ? "" : '<span class="mu-red">' + esc(d.summary) + '</span>') +
@@ -502,7 +502,7 @@
       });
       var recSel = M.deckPick[i] ? "" : " on";
       out += '<button class="decktile' + recSel + '" data-act="pickdeck" data-i="' + i + '" data-path="">' +
-        '<span class="art" style="background:linear-gradient(150deg,#4EA3F2,#173a7c)">' + pimg(h.code, "pt") + ic("i-shield") + '</span>' +
+        '<span class="art">' + cimg(h.code, "cardart") + '</span>' +
         '<b>추천 기본 덱</b><span>' + esc(h.faction || "") + ' · 기본 40장</span></button>';
       out += '<button class="decktile empty" data-act="deckbuilder" data-hero="' + esc(heroKey) + '">' +
         '<b style="font-size:calc(var(--u)*20)">+</b><b>덱 빌딩</b></button>';
@@ -528,7 +528,7 @@
       out += '<div class="decktile" style="padding-top:calc(var(--u)*8)">' +
         '<button class="del" data-act="deckdel" data-path="' + esc(d.path) + '" aria-label="덱 삭제">×</button>' +
         '<button style="display:flex;flex-direction:column;gap:calc(var(--u)*2);text-align:left" data-act="deckopen" data-path="' + esc(d.path) + '">' +
-        '<span class="art">' + pimg((heroOf(d.hero) || {}).code, "pt") + ic("i-cards") + '</span>' +
+        '<span class="art">' + cimg((heroOf(d.hero) || {}).code, "cardart") + '</span>' +
         '<b>' + esc(d.name) + '</b>' +
         '<span>' + esc(d.heroKo) + ' · ' + esc(d.aspect) + '</span>' +
         '<span class="' + (d.valid ? "" : "mu-red") + '">' + num(d.total) + '장' + (d.valid ? "" : " · " + esc(d.summary)) + '</span>' +
@@ -549,19 +549,17 @@
       '<button class="barbtn gold" data-act="decksave">SAVE</button>' +
       '<button class="barbtn sky" data-act="decknew">NEW</button>';
     if (M.filter.aspect === "pool" && !poolUnlocked()) M.filter.aspect = "justice";
-    if (["deck", "pool", "signature", "nemesis"].indexOf(M.filter.view) < 0) M.filter.view = "deck";
+    if (["pool", "signature", "nemesis"].indexOf(M.filter.view) < 0) M.filter.view = "pool";
     var picking = !d || !d.heroChosen || M.deckHeroPick;
     var leftHead, leftBody;
     if (picking) {
       leftHead = '<div class="head">영웅 선택</div>';
       leftBody = editorHeroPicker();
     } else {
-      // 평상시에는 덱에 추가한 카드만 보이고, 공용 카드 확인을 눌러야 공용 풀이 펼쳐진다.
-      // 고유/숙적 보기는 오른쪽 패널 버튼(PC판 구조)으로 전환하고, 켜진 버튼을 다시 누르면 돌아온다.
-      leftHead = '<div class="deckviews">' +
-        '<button class="barbtn' + (M.filter.view === "pool" ? " on" : "") + '" data-act="deckview" data-view="pool">공용 카드 확인</button>' +
-        '</div>' + (M.filter.view === "pool" ? aspectsRow(d) + filtersRow() : "");
-      leftBody = M.filter.view === "deck" ? deckTiles(d) : poolRows(st);
+      // 공용 카드 확인 버튼 없음 — 고유/숙적을 보고 있지 않으면 공용 풀이 기본으로 보인다.
+      // 고유/숙적 보기는 오른쪽 패널 버튼으로 전환하고, 켜진 버튼을 다시 누르면 공용으로 돌아온다.
+      leftHead = aspectsRow(d) + filtersRow();
+      leftBody = poolRows(st);
     }
 
     var body = '<div class="col-panel pool-col">' +
@@ -1290,7 +1288,7 @@
 
   function openDeckEditor(kind, key) {
     M.screen = "deckEditor";
-    M.filter.view = "deck";
+    M.filter.view = "pool";
     M.deckHeroPick = false;
     if (kind === "open") send({ cmd: "deckOpen", path: key });
     else send({ cmd: "deckNew", hero: key || "" , aspect: M.filter.aspect });
@@ -1386,9 +1384,8 @@
         deckCommand({ cmd: "deck" });
         break;
       case "deckview":
-        M.filter.view = M.filter.view === el.getAttribute("data-view") ? "deck" : el.getAttribute("data-view");
-        deckCommand({ cmd: "deck" });
-        if (M.filter.view === "deck") render();   // 추가한 카드 보기는 응답을 기다리지 않고 바로 전환
+        M.filter.view = M.filter.view === el.getAttribute("data-view") ? "pool" : el.getAttribute("data-view");
+        deckCommand({ cmd: "deck" });   // 공용 풀 데이터는 응답으로 받아 그린다
         break;
       case "deckheropick": M.deckHeroPick = !M.deckHeroPick; render(); break;
       case "deckhero":
@@ -1493,7 +1490,7 @@
         var pst = ps ? ps.scrollTop : 0, dst = ds ? ds.scrollTop : 0;
         M.deckState = m;
         // 덱을 열거나 영웅을 바꾼 응답의 성향 탭(덱/영웅 성향)을 따라간다.
-        if (m.filter && m.filter.aspect && M.filter.view === "deck") M.filter.aspect = m.filter.aspect;
+        if (m.filter && m.filter.aspect) M.filter.aspect = m.filter.aspect;
         if (M.screen === "deckEditor") {
           render();
           if (keep) {

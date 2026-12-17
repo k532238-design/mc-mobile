@@ -62,6 +62,12 @@ namespace MarvelChampionsPC.Mobile
 
             _bridge = new EngineBridge(new WebPresenter(this));
 
+            // 앱을 내리면 BGM이 계속 나오지 않게 웹 쪽 사운드를 멈추고, 돌아오면 재개한다.
+            NSNotificationCenter.DefaultCenter.AddObserver(
+                UIApplication.DidEnterBackgroundNotification, _ => NotifyAppActive(false));
+            NSNotificationCenter.DefaultCenter.AddObserver(
+                UIApplication.WillEnterForegroundNotification, _ => NotifyAppActive(true));
+
             if (usePack)
             {
                 web.LoadRequest(new NSUrlRequest(new NSUrl(PackSchemeHandler.StartUrl)));
@@ -83,7 +89,6 @@ namespace MarvelChampionsPC.Mobile
                               " 번들: " + NSBundle.MainBundle.BundlePath);
             web.LoadHtmlString(new NSString(ErrorHtml(
                 "화면 팩(web.pak)을 열지 못했습니다.<br/>" +
-                System.Net.WebUtility.HtmlEncode(pakError ?? "원인 미상") + "<br/>" +
                 "빌드 전에 저장소 루트에서 <b>node tools/pack_mobile_web.mjs</b> 를 실행했는지 확인하세요.")), null);
         }
 
@@ -114,6 +119,15 @@ namespace MarvelChampionsPC.Mobile
             return null;
         }
 #endif
+
+        private void NotifyAppActive(bool active)
+        {
+            WKWebView web = _web;
+            if (web == null) return;
+            string js = "window.MCSound&&window.MCSound.setAppActive(" + (active ? "true" : "false") + ");";
+            try { web.EvaluateJavaScript(new NSString(js), (NSObject r, NSError e) => { }); }
+            catch (Exception ex) { Console.WriteLine("[MC] 사운드 상태 전달 실패: " + ex.Message); }
+        }
 
         // ─────────────────────────────────────────── JS → C#
 
