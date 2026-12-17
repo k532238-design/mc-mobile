@@ -111,7 +111,7 @@
     var cls = "art " + (opt.cls || "") + (crop ? " crop-" + crop : "");
     var code = c && c.code ? c.code : "";
     function img() {
-      return code ? '<img src="' + esc(cardSrc(code)) + '" alt=""' + (opt.eager ? "" : ' loading="lazy"') +
+      return code ? '<img draggable="false" src="' + esc(cardSrc(code)) + '" alt=""' + (opt.eager ? "" : ' loading="lazy"') +
         ' onerror="this.remove()">' : "";
     }
     var pic = crop === "hand"
@@ -137,6 +137,48 @@
       h += '<span class="tokn"><img src="' + uiSrc("tokens/tok_counter") + '" alt="카운터"><b>' + num(c.counters) + '</b></span>';
     }
     return h ? '<span class="toks">' + h + '</span>' : "";
+  }
+  // 보호막/방어 카운터 장착: 장착 카드 밑에 위협 바처럼 파란 바로 수치 표시.
+  // 스냅샷 전용 필드(shield 등)가 오면 우선하고, 없으면 있는 필드로 판단한다.
+  //  · 라이노 슈트류: 피해를 대신 이 카드에 놓고 N 이상이면 버림
+  //    → 쌓인 피해는 counters가 아니라 damage 필드, 남은 보호막 = N - damage
+  //  · 역장 발생기류: 카운터를 제거해 피해 방지 → 남은 카운터가 보호막 수치
+  function shieldView(c) {
+    if (!c) return null;
+    var explicit = [c.shield, c.shieldCounters, c.barrier, c.protectionCounters];
+    for (var i = 0; i < explicit.length; i++) {
+      if (typeof explicit[i] === "number" && isFinite(explicit[i])) {
+        var emax = num(c.shieldMax) || num(c.barrierMax) || explicit[i];
+        return { value: Math.max(0, explicit[i]), max: Math.max(emax, explicit[i], 1) };
+      }
+    }
+    var text = plainText(c.text || "");
+    var absorb = text.match(/피해를\s*(?:대신\s*)?이\s*카드에\s*놓/) ||
+                 text.match(/대신\s*그\s*피해를\s*이\s*카드에/);
+    if (absorb) {
+      var tm = text.match(/피해가\s*(\d+)\s*점?\s*이상/) || text.match(/피해\s*(\d+)\s*점?\s*이상/);
+      var max = tm ? parseInt(tm[1], 10) : 0;
+      if (max > 0) return { value: Math.max(0, max - num(c.damage)), max: max };
+      if (num(c.damage) > 0) return { value: num(c.damage), max: num(c.damage) };
+      return null;
+    }
+    if (num(c.counters) > 0 &&
+        (/카운터[\s\S]*?제거[\s\S]*?피해[\s\S]*?방지/.test(text) ||
+         /피해[\s\S]*?방지[\s\S]*?카운터[\s\S]*?제거/.test(text) ||
+         /보호막|방어막|역장/.test((c.counterName || "") + " " + (c.name || "")))) {
+      var um = text.match(/카운터\s*(\d+)\s*(?:개|를|을)?[^.]*?(?:사용|가진 채|놓)/) ||
+               text.match(/사용\s*\([^)]*카운터\s*(\d+)/);
+      var cmax = um ? parseInt(um[1], 10) : (num(c.defaultCounters) || num(c.counters));
+      return { value: num(c.counters), max: Math.max(cmax, num(c.counters), 1) };
+    }
+    return null;
+  }
+  function shieldBar(c) {
+    var v = shieldView(c);
+    if (!v) return "";
+    var w = pct(v.value, v.max) * 100;
+    return '<span class="shieldwrap"><span class="shieldbar"><i style="width:' + w + '%"></i></span>' +
+      '<span class="shieldnum">' + v.value + "/" + v.max + "</span></span>";
   }
   // 상태 토큰은 스탯 숫자 옆이 아니라 초상화 위에 겹쳐 표시한다(숫자 위치 고정).
   function setPortraitTokens(el, c) {
@@ -525,7 +567,7 @@
     if (m.gameOver) showOver(m.win, m.endReason); else hideOver();
     if (prompt && m.pendingId !== prompt.id) { prompt = null; closeSheet("#promptSheet"); }
     if (heldPrompt && m.pendingId !== heldPrompt.id) heldPrompt = null;
-    if (payReq && m.pendingId !== payReq.id) { payReq = null; closePayUi(); }
+    if (payReq && m.pendingId !== payReq.id) { payReq = null; if (targeting) clearTargeting(); closePayUi(); }
     if (targeting && m.pendingId !== targeting.id) clearTargeting();
     renderAll();
   }
@@ -588,7 +630,7 @@
     row.innerHTML = vs.map(function (v, vi) {
       var atts = (v.attachments || []).map(function (a, i) {
         return '<span class="mini' + (a.exhausted ? " exhausted" : "") + '" data-uid="' + esc(a.uid) + '" style="--i:' + i + '">' +
-          art(a, { cls: "art mini-art", name: false, crop: "tight" }) + tokenRow(a) + "</span>";
+          art(a, { cls: "art mini-art", name: false, crop: "tight" }) + tokenRow(a) + shieldBar(a) + "</span>";
       }).join("");
       var sch = "";
       if (v.scheme) {
@@ -654,7 +696,7 @@
     el.style.display = "";
     el.innerHTML = list.map(function (c) {
       return '<button class="env-card' + (c.exhausted ? " exhausted" : "") + '" data-uid="' + esc(c.uid) + '" aria-label="환경 ' + esc(c.name) + '">' +
-        art(c, { cls: "art", name: false, crop: "scheme" }) + tokenRow(c) + "</button>";
+        art(c, { cls: "art", name: false, crop: "scheme" }) + tokenRow(c) + shieldBar(c) + "</button>";
     }).join("");
   }
   function renderSpecialPile() {
@@ -666,7 +708,7 @@
     el.style.display = "";
     el.innerHTML = list.map(function (c) {
       return '<button class="sp-card' + (c.exhausted ? " exhausted" : "") + '" data-uid="' + esc(c.uid) + '" aria-label="특수 ' + esc(c.name) + '">' +
-        art(c, { cls: "art", name: false, crop: "tight" }) + tokenRow(c) + "</button>";
+        art(c, { cls: "art", name: false, crop: "tight" }) + tokenRow(c) + shieldBar(c) + "</button>";
     }).join("");
   }
 
@@ -694,7 +736,7 @@
     var atts = (v && v.attachments) ? v.attachments : [];
     var html = '<span class="cnt">' + atts.length + '</span>';
     for (var i = 0; i < atts.length; i++) {
-      html += '<span class="mini' + (atts[i].exhausted ? " exhausted" : "") + '" data-uid="' + esc(atts[i].uid) + '" style="--i:' + i + '">' + art(atts[i], { cls: "art mini-art", name: false, crop: "tight" }) + tokenRow(atts[i]) + "</span>";
+      html += '<span class="mini' + (atts[i].exhausted ? " exhausted" : "") + '" data-uid="' + esc(atts[i].uid) + '" style="--i:' + i + '">' + art(atts[i], { cls: "art mini-art", name: false, crop: "tight" }) + tokenRow(atts[i]) + shieldBar(atts[i]) + "</span>";
     }
     pile.innerHTML = html;
     pile.style.setProperty("--n", atts.length);
@@ -755,7 +797,7 @@
           (atts.length > 1 ? '<span class="cnt">' + atts.length + '</span>' : '') +
           atts.map(function (a, i) {
             return '<span class="fatt' + (a.exhausted ? " exhausted" : "") + '" data-uid="' + esc(a.uid) + '" style="--ai:' + i + '" aria-label="' + esc(a.name) + '">' +
-              art(a, { cls: "art", name: false, crop: "tight" }) + tokenRow(a) + '</span>';
+              art(a, { cls: "art", name: false, crop: "tight" }) + tokenRow(a) + shieldBar(a) + '</span>';
           }).join("") +
         '</span>'
       : '';
@@ -783,6 +825,25 @@
     $("#allyField").classList.toggle("empty", !(ST.allies || []).length);
   }
 
+  // 현재 폼에 버튼으로 발동할 영능이 있는가.
+  // 스냅샷에 전용 필드가 오면(hasPower 등) 그것을 우선하고, 없으면 현재 폼
+  // 아이덴티티 본문(hero.text)의 행동/자원 능력 유무로 판단한다.
+  // 반응·난입·셋업·지속 능력만 있는 폼은 프롬프트/자동 처리라 버튼을 숨긴다.
+  // 본문 정보 자체가 없으면 숨기지 않는다(정보 없음으로 기능을 없애지 않음).
+  function hasFormPower() {
+    var h = ST.hero || {};
+    var explicit = ST.heroForm
+      ? [ST.hasHeroPower, ST.heroPower, h.hasHeroPower, h.heroPower]
+      : [ST.hasAlterPower, ST.alterPower, h.hasAlterPower, h.alterPower];
+    explicit = explicit.concat([ST.heroPowerAvailable, ST.hasPower, ST.powerAvailable, h.hasPower, h.powerAvailable]);
+    for (var i = 0; i < explicit.length; i++)
+      if (typeof explicit[i] === "boolean") return explicit[i];
+    if (ST.canPower === true || h.canPower === true) return true;
+    var text = plainText(h.text || ST.heroText || ST.identityText || "");
+    if (!text) return true;
+    return /(히어로 행동|일상 행동|행동|자원)\s*:/.test(text) ||
+           /\b(Hero Action|Alter-Ego Action|Action|Resource)\s*:/i.test(text);
+  }
   function renderHero() {
     var h = ST.hero;
     var btn = $("#heroBtn");
@@ -807,11 +868,12 @@
     setPortraitTokens(btn, h);
     $("#powerBtn").setAttribute("aria-label", ST.heroForm ? "영웅 능력" : "일상 능력");
     var flipOff = (ST.canFlip === false) || !!ST.flippedThisTurn;
-    var powerOff = !!ST.heroExhausted || (ST.canPower === false);
+    var powerOff = !!ST.heroExhausted;
     $("#flipBtn").classList.toggle("used", flipOff);
     $("#flipBtn").disabled = flipOff;
     $("#powerBtn").classList.toggle("used", powerOff);
     $("#powerBtn").disabled = powerOff;
+    $("#powerBtn").style.display = hasFormPower() ? "" : "none";
   }
 
   function renderPiles() {
@@ -839,7 +901,7 @@
       d.dataset.uid = c.uid;
       d.style.setProperty("--i", i);
       d.style.zIndex = i + 1;
-      d.innerHTML = art(c, { cls: "art", name: false, crop: "tight" }) + tokenRow(c);
+      d.innerHTML = art(c, { cls: "art", name: false, crop: "tight" }) + tokenRow(c) + shieldBar(c);
       el.appendChild(d);
     }
     el.style.display = items.length ? "" : "none";
@@ -962,6 +1024,8 @@
     var el = e.target.closest ? e.target.closest("[data-uid]") : null;
     if (!el) {
       if ($("#fanOverlay").classList.contains("on")) return;
+      // 의무 대상 선택(취소 불가)은 빈 공간 탭으로 취소되지 않는다 — 선택 유지.
+      if (targeting && targeting.mandatory && targeting.mode !== "Defense") return;
       if (payReq && !e.target.closest("button") && !e.target.closest("#payBar") &&
           !e.target.closest("#upgradePile") && !e.target.closest("#supportPile") &&
           !e.target.closest(".sheet") && !e.target.closest("#modal")) {
@@ -990,7 +1054,10 @@
         return;
       }
     }
-    if ((el.closest("#upgradePile") || el.closest("#supportPile")) && !(payReq && el.classList.contains("payable"))) return;  // 겹침 더미는 펼치기가 처리(지불 튀어나온 카드는 바로 탭)
+    if ((el.closest("#upgradePile") || el.closest("#supportPile")) && !(payReq && el.classList.contains("payable"))) {
+      if (targeting) { onCardTap(el.dataset.uid, el); return; }  // 버리기 등 대상 선택 중이면 능력 발동이 아니라 대상 선택
+      return;  // 겹침 더미는 펼치기가 처리(지불 튀어나온 카드는 바로 탭)
+    }
     if (el.closest("#handDock")) { raiseHand(); return; }   // 내려간 손패를 탭 → 올라온다
     onCardTap(el.dataset.uid, el);
   });
@@ -1011,6 +1078,7 @@
         var idx = optionIndexForUid(t.id, uid);
         clearTargeting();
         prompt = null;
+        closeFan();
         API.answer(t.id, idx);
       } else {
         toast("지금은 이 카드를 고를 수 없어요.");
@@ -1164,6 +1232,7 @@
   document.addEventListener("contextmenu", function (e) {
     if (e.target.closest && e.target.closest("[data-uid]")) e.preventDefault();
   });
+  document.addEventListener("dragstart", function (e) { e.preventDefault(); });
 
   var targetingOptions = [];
   function optionIndexForUid(id, uid) {
@@ -1234,7 +1303,7 @@
       b.style.marginLeft = i === 0 ? "0" : (step - w) + "px";
       b.style.zIndex = n - i;   // 가장 앞 카드는 무조건 왼쪽
       b.dataset.uid = esc(c.uid);
-      var fanExtra = tokenRow(c);
+      var fanExtra = tokenRow(c) + shieldBar(c);
       if (isSchemeKind(c)) {
         var tlabel, tw;
         if (c.kind === "MainScheme" || c.role === "main") {
@@ -1253,6 +1322,7 @@
       wrap.appendChild(b);
     }
     openSheet("#fanOverlay");
+    markTargets();
     markPayCards();
   }
   function closeFan() { closeSheet("#fanOverlay"); }
@@ -1275,6 +1345,7 @@
   function closeAllSheets() {
     if ($("#fanOverlay").classList.contains("on")) { closeFan(); return; }
     if (payReq) { cancelPay(); return; }
+    if (targeting && targeting.mandatory) return;   // 의무 선택 유지
     if (targeting && targeting.cancelable) { cancelAim(); return; }
     if (prompt && prompt.cancelable) {
       var pid = prompt.id; prompt = null; closeSheet("#promptSheet"); API.cancel(pid); return;
@@ -1311,6 +1382,14 @@
     if (!items.length) { toast(emptyMsg); return; }
     var tappedEl = e && e.target && e.target.closest ? e.target.closest(".stackcard") : null;
     var tapped = tappedEl ? byUid(tappedEl.dataset.uid) : null;
+    if (targeting) {
+      if (tapped && targeting.uids[tapped.uid]) { onCardTap(tapped.uid, tappedEl); return; }
+      var cands = items.filter(function (c) { return c && targeting.uids[c.uid]; });
+      if (cands.length) { openFan("", cands.map(function (c) { return { card: c }; })); return; }
+      toast("지금은 이 카드를 고를 수 없어요.");
+      return;
+    }
+    if (payReq) return;   // 지불 중 더미 탭은 지불 선택 경로가 처리한다
     if (items.length === 1) { activateFieldCard(items[0]); return; }
     if (items.length <= 3 && tapped) { activateFieldCard(tapped); return; }
     var usable = items.filter(function (c) { return c && c.activatable; });
@@ -1558,6 +1637,7 @@
     return !!c && (c.role === "main" || c.role === "scheme" || c.kind === "MainScheme" || c.kind === "SideScheme");
   }
   function cancelAim() {
+    if (targeting && targeting.mandatory) return;   // 의무 선택은 취소 불가
     if (targeting) { var t = targeting; clearTargeting(); API.cancel(t.id); return; }
     if (aim) { aim = null; aimAlly = null; clearHint(); renderAll(); }
   }
@@ -1695,15 +1775,20 @@
         })) uids[c.uid] = true;
       });
     }
-    targeting = { id: p.id, mode: p.mode, title: p.title, uids: uids, cancelable: p.cancelable, options: p.options || [] };
+    targeting = { id: p.id, mode: p.mode, title: p.title, uids: uids, cancelable: p.cancelable,
+      // 의무 버리기 선택은 cancelable=true로 오지만 취소하면 엔진이 첫 후보를 버린다.
+      mandatory: !p.cancelable || /버릴|버리기/.test(p.title || ""),
+      options: p.options || [] };
     $("#hint").classList.remove("on");
     if (isDef) {
       var bar = ensureDefendBar();
       $("#dbTitle").textContent = p.title || "방어 선택";
       var math = (p.attackWord && p.amount != null)
-        ? (p.attackWord + " " + num(p.baseAmount) + (num(p.boostIcons) > 0 ? " + 부스트 " + num(p.boostIcons) : "") + " = " + num(p.amount))
+        ? (esc(p.attackWord) + " " + num(p.baseAmount) +
+           (num(p.boostIcons) > 0 ? ' <span class="boost-plus">+' + num(p.boostIcons) + "</span>" : "") +
+           " = " + num(p.amount))
         : "";
-      $("#dbMath").textContent = math;
+      $("#dbMath").innerHTML = math;
       $("#dbMath").style.display = math ? "" : "none";
       var kws = (p.message || "").split(" · ").map(function (s) { return s.trim(); }).filter(Boolean);
       var kwBox = $("#dbKws");
@@ -1747,6 +1832,11 @@
       if (Object.keys(interruptUids()).length) raiseHand();
     }
     renderAll();
+    if (targeting && targeting.mandatory && /버릴|버리기/.test(p.title || "")) {
+      var pileCands = (ST.upgrades || []).concat(ST.supports || [])
+        .filter(function (c) { return c && targeting.uids[c.uid]; });
+      if (pileCands.length) openFan("", pileCands.map(function (c) { return { card: c }; }));
+    }
     return true;
   }
   function hintTextFor(p) {
@@ -1774,6 +1864,7 @@
 
   // ── 엔진 선택 창 ──────────────────────────────────────────────────────────
   function applyPrompt(p) {
+    if (revealHold && !$("#reveal").classList.contains("on")) revealHold = false;
     if (revealHold) { heldPrompt = p; return; }   // 부스트 카드를 탭하면 그때 다음 단계로
     if (pendingAutoPick) {
       var ap = pendingAutoPick;
@@ -1834,7 +1925,7 @@
     promptTapIndex = null;
     promptPeekCard = null;
     $("#promptSheet").classList.toggle("encounter", isEncounter);
-    $("#promptSheet").classList.remove("reaction", "tap-advance");
+    $("#promptSheet").classList.remove("reaction", "tap-advance", "encounter-card");
     if (isEncounter) {
       $("#prTitle").innerHTML =
         '<span class="enc-title">조우!' +
@@ -1857,7 +1948,7 @@
     var msg = isEncounter ? "" : cleanPromptMsg(p);
     if (p.mode === "Defense" && num(p.amount) > 0) {
       var line = "공격 " + num(p.amount);
-      if (num(p.boostIcons) > 0) line = p.attackWord + " " + num(p.baseAmount) + " + 부스트 " + num(p.boostIcons) + " = " + num(p.amount);
+      if (num(p.boostIcons) > 0) line = p.attackWord + " " + num(p.baseAmount) + " +" + num(p.boostIcons) + " = " + num(p.amount);
       msg = (msg ? msg + "\n" : "") + line;
       if (p.defense) msg += "\n내 방어력 " + num(p.defense);
       if (p.boostStars && p.boostStars.length) {
@@ -1874,6 +1965,8 @@
       (p.options || []).every(function (o) { return o.code; });
     opts.classList.toggle("handcards", handCards);
     $("#promptSheet").classList.toggle("handdiscard", handCards);
+    if (handCards) $("#promptSheet .mcbox").style.setProperty("--hd-n", (p.options || []).length);
+    else $("#promptSheet .mcbox").style.removeProperty("--hd-n");
     var emphasizeFirst = !handCards && (p.options || []).length > 0 && (p.options || []).length <= 3;
     opts.innerHTML = (p.options || []).map(function (o, oi) {
       if (handCards) {
@@ -1918,40 +2011,61 @@
     $("#prCancel").style.display = (!tapAdvance && !handMulti && p.cancelable && !dupCancel) ? "" : "none";
     $("#prCancel").textContent = p.cancelLabel || "취소";
     if (isEncounter) {
-      // 콤팩트하게: 빨간 "조우! (n/m)" → 카드 이름 → 카드 이미지. 확인 버튼 없음.
+      // 왼쪽 절반은 카드로만 채우고, 오른쪽 절반에 제목/이름/효과 텍스트.
       var found = p.previewUid
         ? allCards().filter(function (x) { return x && x.code === p.previewUid; })[0]
         : null;
       promptPeekCard = sourceCardOf(p);
       var encText = (promptPeekCard && promptPeekCard.text) || p.previewText || "";
       var encScheme = /음모|Scheme/i.test((promptPeekCard && (promptPeekCard.type || promptPeekCard.kind)) || p.previewType || "");
+      if (p.previewUid) $("#promptSheet").classList.add("encounter-card");
       opts.innerHTML = p.previewUid
         ? '<div class="enc-layout"><span class="enc-img' + (encScheme ? " wide" : "") + '" data-peek="1"' +
           (found && found.uid ? ' data-uid="' + esc(found.uid) + '"' : "") + '>' +
           (encScheme
-            ? '<img src="' + esc(cardSrc(p.previewUid)) + '" alt="" onerror="this.remove()">'
+            ? '<img draggable="false" src="' + esc(cardSrc(p.previewUid)) + '" alt="" onerror="this.remove()">'
             : art({ code: p.previewUid }, { cls: "art", name: false, crop: "hand" })) + '</span>' +
-          (encText ? '<div class="enc-text">' + richTextForm(encText) + "</div>" : "") + "</div>"
+          '<div class="enc-side">' +
+            '<span class="enc-title">조우!' +
+            (num(p.encounterTotal) > 0 && num(p.encounterIndex) > 0
+              ? " (" + num(p.encounterIndex) + "/" + num(p.encounterTotal) + ")" : "") +
+            "</span>" +
+            (p.title ? '<span class="enc-name">' + esc(p.title) + "</span>" : "") +
+            (encText ? '<div class="enc-text">' + richTextForm(encText) + "</div>" : "") +
+          "</div></div>"
         : "";
     } else if (!tapAdvance && !handCards && !p.allowMulti &&
                (p.options || []).length >= 1 && (p.options || []).length <= 6 &&
                (p.previewUid || /반응|난입|interrupt|response/i.test(
                  (p.title || "") + " " + (p.message || "") + " " + (p.sourceName || "")))) {
-      // 반응 창: 왼쪽은 효과를 일으킨 실제 카드(꾹 누르면 상세), 오른쪽 선택지.
-      $("#promptSheet").classList.add("reaction");
+      // 반응 창: 왼쪽 절반 정중앙에 카드, 오른쪽 절반 맨 위에 카드명,
+      // 줄 띄고 종류(반응/강제 반응 등), 오른쪽 절반 중앙에 선택지들.
       var srcCard = sourceCardOf(p);
+      if (!srcCard) {
+        // 카드 정보가 없으면 빈 절반을 만들지 않고 일반 선택 창으로 둔다.
+        if (p.previewUid) opts.innerHTML = '<img class="pr-preview" src="' + esc(cardSrc(p.previewUid)) + '" alt="" onerror="this.remove()">' + opts.innerHTML;
+      } else {
+      $("#promptSheet").classList.add("reaction");
       promptPeekCard = srcCard;
-      var heroHtml = srcCard
-        ? '<button type="button" class="reaction-hero" data-peek="1"' +
+      var heroHtml = '<button type="button" class="reaction-hero" data-peek="1"' +
           (srcCard.uid ? ' data-uid="' + esc(srcCard.uid) + '"' : "") +
           ' aria-label="' + esc(srcCard.name || "") + '">' +
-          art(srcCard, { cls: "art", name: false, crop: "hand" }) + "</button>"
-        : "";
+          art(srcCard, { cls: "art", name: false, crop: "hand" }) + "</button>";
       var cancelHtml = (p.cancelable && !dupCancel)
         ? '<button type="button" class="mcopt reaction-cancel"><span>' + esc(p.cancelLabel || "넘어간다") + "</span></button>" : "";
       if (cancelHtml) $("#prCancel").style.display = "none";
-      opts.innerHTML = '<div class="reaction-layout">' + heroHtml +
-        '<div class="reaction-opts">' + opts.innerHTML + cancelHtml + "</div></div>";
+      var kindRe = /(강제 반응|강제 난입|히어로 반응|히어로 난입|일상 반응|일상 난입|반응|난입|행동)/;
+      var kindMatch = plainText((p.title || "") + " " + (p.message || "")).match(kindRe) ||
+        plainText(p.previewText || srcCard.text || "").match(kindRe);
+      var srcName = p.sourceName || p.previewName || srcCard.name || "";
+      opts.innerHTML = '<div class="reaction-layout">' +
+        '<div class="reaction-card">' + heroHtml + "</div>" +
+        '<div class="reaction-side">' +
+          (srcName ? '<div class="reaction-name">' + esc(srcName) + "</div>" : "") +
+          (kindMatch ? '<div class="reaction-kind">' + esc(kindMatch[1]) + "</div>" : "") +
+          '<div class="reaction-opts">' + opts.innerHTML + cancelHtml + "</div>" +
+        "</div></div>";
+      }
       // 선택지 하나면 [사용한다]/[넘어간다] 두 버튼으로 즉시 실행.
       if (enabledOpts.length === 1 && p.cancelable) {
         var onlyBtn = opts.querySelector(".reaction-opts .mcopt:not(.reaction-cancel) span");
@@ -2036,14 +2150,12 @@
       '<span class="pb-title" id="pbTitle"></span>' +
       '<span class="pb-cnt" id="pbCnt">0 / 0</span>' +
       '<span class="pb-extras" id="pbExtras"></span>' +
-      '<button type="button" class="pb-ok" id="pbOk" disabled>지불</button>';
+      '<button type="button" class="pb-ok" id="pbOk" disabled>지불하기</button>';
     $(".board").appendChild(bar);
     $("#pbOk").addEventListener("click", function () {
       if (!payReq) return;
       var id = payReq.id, sel = paySelected();
-      payReq = null;
-      closePayUi();
-      API.pay(id, sel);
+      finishPay(function () { API.pay(id, sel); });
     });
     return bar;
   }
@@ -2054,12 +2166,17 @@
     document.body.classList.remove("paying");
     markPayCards();
   }
-  function cancelPay() {
-    if (!payReq) return;
-    var id = payReq.id;
+  // 지불 종료/취소 공통 정리 — payReq·targeting·지불 UI 잔류가 없게 한다.
+  function finishPay(send) {
     payReq = null;
+    if (targeting) clearTargeting();
     closePayUi();
-    API.cancel(id);
+    if (send) send();
+  }
+  function cancelPay() {
+    if (!payReq) { finishPay(null); return; }
+    var id = payReq.id;
+    finishPay(function () { API.cancel(id); });
   }
   function togglePayByUid(uid) {
     if (!payReq || !uid) return;
@@ -2116,6 +2233,7 @@
     // 낼 수 있는 자원 총합이 필요량에 못 미치면 결제 창을 열지 않고 알람만 띄운다.
     var payTotal = (r.options || []).reduce(function (s, o) { return s + num(o.value); }, 0);
     if (payNeed(r) > 0 && payTotal < payNeed(r)) {
+      finishPay(null);
       showResourceAlarm();
       API.cancel(r.id);
       return;
@@ -2132,8 +2250,12 @@
     var bar = ensurePayBar();
     var need = payNeed(r);
     $("#pbTitle").textContent = (r.cardKo ? r.cardKo : (r.title || "비용 지불"));
-    $("#pbOk").textContent = r.confirmLabel || "지불";
-    var extras = (r.options || []).filter(function (o) { return !o.uid; });
+    $("#pbOk").textContent = r.confirmLabel || "지불하기";
+    var extras = (r.options || []).filter(function (o) {
+      // 다른 플레이어 대납처럼 보드에 없는 카드는 지불 창 버튼으로 고를 수 있게 한다.
+      return !o.uid || o.source === "help" ||
+        !document.querySelector('[data-uid="' + String(o.uid).replace(/"/g, '\\"') + '"]');
+    });
     $("#pbExtras").innerHTML = extras.map(function (o) {
       return '<button type="button" class="pb-extra" data-i="' + o.i + '">' + esc(o.name || o.label || resName(o.type)) + "</button>";
     }).join("");
@@ -2197,24 +2319,14 @@
   $("#payOk").addEventListener("click", function () {
     if (!payReq) return;
     var id = payReq.id, sel = paySelected();
-    payReq = null;
-    closeSheet("#paySheet");
-    API.pay(id, sel);
+    finishPay(function () { API.pay(id, sel); });
   });
   $("#payAuto").addEventListener("click", function () {
     if (!payReq) return;
     var id = payReq.id;
-    payReq = null;
-    closeSheet("#paySheet");
-    API.payAuto(id);
+    finishPay(function () { API.payAuto(id); });
   });
-  $("#payCancel").addEventListener("click", function () {
-    if (!payReq) return;
-    var id = payReq.id;
-    payReq = null;
-    closeSheet("#paySheet");
-    API.cancel(id);
-  });
+  $("#payCancel").addEventListener("click", function () { cancelPay(); });
 
   // ── 멀리건(1P·2P 각각) ───────────────────────────────────────────────────
   function mullHands() {
@@ -2300,10 +2412,10 @@
       revealQueue.push({ cards: cards, caption: caption, extra: extra });
       return;
     }
-    revealHold = isBoost;
     var stack = $("#revealStack");
     var list = (cards || []).filter(function (c) { return !!c; });
     if (!list.length && !(extra && extra.length)) return;
+    revealHold = isBoost;
     if (list.length === 1 && !(extra && extra.length)) {
       var c = list[0];
       var isAtk = (caption || "").indexOf("공격") >= 0;
@@ -2316,7 +2428,10 @@
           '<div class="reveal-right">' +
             (caption ? '<div class="rv-cap ' + capCls + '">' + esc(cleanBoostText(caption)) + '</div>' : '') +
             '<div class="rv-name">' + esc(c.name) + '</div>' +
-            (c.stats && c.stats.length ? '<div class="rv-stats">' + esc(c.stats.map(cleanBoostText).join(" · ")) + '</div>' : '') +
+            (c.stats && c.stats.length ? '<div class="rv-stats">' + c.stats.map(function (st) {
+              var bm = String(st).match(/^(\d+)\s*아이콘$/);
+              return bm ? '<span class="boost-plus">+' + bm[1] + "</span>" : esc(cleanBoostText(st));
+            }).join(" · ") + '</div>' : '') +
             ((isBoost ? c.boostText : c.text) ? '<div class="rv-text">' + (isBoost ? richText(c.boostText) : richTextForm(c.text)) + '</div>' : '') +
           '</div>' +
         '</div>';
@@ -2337,7 +2452,11 @@
     openSheet("#reveal");
     clearTimeout(revealTimer);
     if (!revealHold) {
-      revealTimer = setTimeout(function () { closeSheet("#reveal"); }, 2600);
+      revealTimer = setTimeout(function () {
+        closeSheet("#reveal");
+        // 부스트 뒤에 이어진 공개가 자동으로 닫힐 때도 미뤄 둔 프롬프트를 연다.
+        if (heldPrompt) { var hp = heldPrompt; heldPrompt = null; applyPrompt(hp); }
+      }, 2600);
     }
     // 부스트는 자동으로 넘어가지 않는다 — 화면을 탭하면 방어 선택 등 다음 단계로.
   }
@@ -2546,30 +2665,62 @@
   }
 
   // ── 자원 부족 ─────────────────────────────────────────────────────────────
-  // 스냅샷에 손패 카드별 자원 아이콘·할인 정보가 없어 정확한 판정은 안 된다.
-  // 다른 손패(자원 카드는 2, 그 외 1)와 사용 가능한 필드 카드(자원 생성·할인
-  // 가능성)를 넉넉히 세어, 그래도 인쇄 비용에 못 미칠 때만 부족으로 본다.
-  // 엔진이 자원 부족으로 거절한 알림과, 결제 선택지 총합이 필요량에 못 미치는
-  // 경우도 같은 알람으로 보여 준다.
+  // 원칙: 화면 추정으로 플레이를 차단하지 않는다. 엔진이 최종 판정한다.
+  // 할인(헬리캐리어 소진 등)·자원 생성(피터 파커 과학자 등) 가능성을
+  // 보수적으로(넉넉히) 세어, 그래도 확실히 모자랄 때만 알람으로 막는다.
+  // 스냅샷에 할인 반영 비용(effectiveCost 등)이 오면 인쇄 비용보다 우선한다.
   function isResourceBlock(msg) {
     return /자원[^.]*부족|부족[^.]*자원|비용을 지불할 자원/.test(String(msg || ""));
   }
   function resourceValueOf(c) {
     if (!c) return 0;
     if (Array.isArray(c.resources) && c.resources.length) return c.resources.length;
-    var n = num(c.resourceCount) || num(c.resources);
+    var n = num(c.resourceCount) || (typeof c.resources === "number" ? num(c.resources) : 0);
     if (n > 0) return n;
     return c.type === "자원" ? 2 : 1;
   }
+  function effectiveCostOf(c) {
+    if (!c) return 0;
+    var fields = [c.effectiveCost, c.costEffective, c.discountedCost, c.finalCost,
+                  c.playCost, c.costAfterDiscount];
+    for (var i = 0; i < fields.length; i++)
+      if (typeof fields[i] === "number" && isFinite(fields[i]) && fields[i] >= 0) return fields[i];
+    var cost = num(c.cost);
+    if (typeof c.discount === "number" && isFinite(c.discount))
+      cost = Math.max(0, cost - c.discount);
+    return cost;
+  }
+  // 할인/자원 생성 가능성 1건당 넉넉히 센다. 소진 여부·발동 가능 여부로
+  // 제외하지 않는다 — 이미 쓴 할인(헬리캐리어 소진 후 비용 감소)은
+  // 인쇄 비용에 반영돼 있지 않으므로, 제외하면 오탐으로 막는다.
+  function discountOrResourceValue(c) {
+    if (!c) return 0;
+    var text = plainText(c.text || "");
+    if (!text) return 0;
+    var v = 0, m;
+    if ((m = text.match(/비용이\s*(\d+)\s*(?:만큼\s*)?감소/))) v += parseInt(m[1], 10) || 0;
+    else if (/비용[^.]*감소|할인/.test(text)) v += 1;
+    if (/자원을\s*생성|자원\s*1개를\s*생성|\[\w+\]\s*자원을/.test(text) ||
+        /자원\s*:/.test(text)) v += 1;
+    return v;
+  }
   function resourceShortage(c) {
-    if (!c || num(c.cost) <= 0) return false;
-    if (isResourceBlock(c.blockReason)) return true;
+    if (!c) return false;
+    var cost = effectiveCostOf(c);
+    if (cost <= 0) return false;
+    if (typeof c.canAfford === "boolean") return !c.canAfford;  // 엔진 판정(할인·자원 생성 포함)
+    if (isResourceBlock(c.blockReason)) return true;   // 엔진 판정
     var avail = 0;
     (ST.hand || []).forEach(function (h) { if (h && h.uid !== c.uid) avail += resourceValueOf(h); });
-    (ST.upgrades || []).concat(ST.supports || []).forEach(function (f) {
-      if (f && !f.exhausted && f.activatable) avail += 1;
-    });
-    return num(c.cost) > avail;
+    // 필드 카드 전부(업그레이드·서포트·동료·영웅 장착): 할인/자원 생성 가능성
+    var field = (ST.upgrades || []).concat(ST.supports || [], ST.allies || [],
+      (ST.hero && ST.hero.attachments) || []);
+    field.forEach(function (f) { avail += discountOrResourceValue(f); });
+    // 현재 폼 아이덴티티: 피터 파커 과학자(자원 생성)·스티브 로저스(할인) 등
+    avail += discountOrResourceValue(ST.hero);
+    // 낼 카드 자체의 비용 감소 문구
+    avail += discountOrResourceValue(c);
+    return cost > avail;
   }
   var resourceAlarmTimer = null;
   function showResourceAlarm() {
@@ -2703,6 +2854,7 @@
         API.answer(tt.id, idx2);
         return;
       }
+      if (targeting.mandatory) return;   // 의무 선택 중 영웅 탭으로 취소되지 않게
       var t = targeting; clearTargeting(); API.cancel(t.id); return;
     }
     if (aim && aimAlly) { startAim(); return; }
