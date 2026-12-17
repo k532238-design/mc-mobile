@@ -567,7 +567,7 @@ html,body{font-family:"Pretendard",-apple-system,"Apple SD Gothic Neo","Malgun G
   background:linear-gradient(180deg,#1B1F2A,#12151D);border:1px solid #2C3242;border-radius:calc(var(--u)*14);
   box-shadow:0 30px 60px #000c;padding:calc(var(--u)*14) calc(var(--u)*16);
 }
-.mcbox .top{display:flex;align-items:center;gap:calc(var(--u)*8);flex:none}
+.mcbox>.top{display:flex;align-items:center;gap:calc(var(--u)*8);flex:none}
 .mcbox h3{margin:0;font-size:calc(var(--u)*16);font-weight:900;color:#E8EBF2}
 .mcbox .badge{margin-left:auto;background:#F2C14E;color:#231A02;font-size:calc(var(--u)*11);font-weight:900;padding:calc(var(--u)*2) calc(var(--u)*9);border-radius:99px}
 .mcbox .msg{margin:calc(var(--u)*5) 0 calc(var(--u)*8);color:#98A0B3;font-size:calc(var(--u)*12);line-height:1.55;flex:none;white-space:pre-wrap}
@@ -1107,7 +1107,7 @@ body.show-zones .zone{outline:1.5px dashed #f4b94288;outline-offset:1px;border-r
 /* hand: 상단 0~65.87% + 하단 자원 줄 88.54%~100% 이어 붙임 (276:48 비율) */
 .art.crop-hand{display:flex;flex-direction:column}
 .art .cropseg{position:relative;overflow:hidden;flex:none;width:100%}
-.art .cropseg.top{flex:276 1 0}
+.art .cropseg.top{display:block;flex:276 1 0}
 .art .cropseg.bot{flex:48 1 0}
 .art .cropseg img{position:absolute;left:0;width:100%;object-fit:cover}
 .art .cropseg.top img{top:0;height:151.82%}    /* 100 / 65.87 */
@@ -1640,7 +1640,7 @@ body.show-zones .zone{outline:1.5px dashed #f4b94288;outline-offset:1px;border-r
   max-width:340px;white-space:normal!important;text-align:center;
 }
 .defendbar .pb-title{color:#FF6B6B;font-size:11.5px!important;font-weight:900;line-height:1.2}
-.defendbar .pb-cnt{color:#E8EBF2;font-size:10.5px!important;font-weight:800;padding:0;line-height:1.2}
+.defendbar .pb-cnt{color:#E8EBF2;font-size:20px!important;font-weight:900;padding:0;line-height:1.15}
 .defendbar .db-kws{font-size:9.5px!important;line-height:1.25}
 .defendbar .db-stars{display:flex;flex-direction:column;gap:1.5px;margin-top:2px}
 .defendbar .db-star-head{font-size:9.5px!important;font-weight:900;color:#F2C14E;line-height:1.25}
@@ -1989,7 +1989,7 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 /* 조우 알람: 카드 공간에 맞게 콤팩트, 확인 버튼 없이 터치로 넘김 */
 #promptSheet.encounter .mcbox{width:auto;max-width:94%;
   padding:calc(var(--u)*10) calc(var(--u)*16) calc(var(--u)*12)}
-#promptSheet.encounter .top{justify-content:center}
+#promptSheet.encounter .mcbox>.top{justify-content:center}
 #prTitle .enc-title{display:block;color:#FF3B30;font-size:calc(var(--u)*17);
   font-weight:900;line-height:1.2;text-align:center}
 #prTitle .enc-name{display:block;color:#fff;font-size:calc(var(--u)*14);
@@ -2105,7 +2105,7 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
   width:min(calc(var(--u)*308),96%);min-height:calc(var(--u)*175);
   padding:calc(var(--u)*8);display:flex;flex-direction:column;
 }
-#promptSheet.reaction .top,#promptSheet.reaction .msg,#promptSheet.reaction .acts{display:none}
+#promptSheet.reaction .mcbox>.top,#promptSheet.reaction .mcbox>.msg,#promptSheet.reaction .mcbox>.acts{display:none}
 #promptSheet.reaction .opts{flex:1;overflow:visible;align-items:stretch}
 .reaction-layout{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*8);flex:1;align-items:stretch}
 .reaction-card{display:grid;place-items:center;min-width:0}
@@ -2132,7 +2132,7 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 
 /* 9. 조우 창: 왼쪽 절반 카드만, 오른쪽 절반 제목/이름/효과, 빈 공간 최소 */
 #promptSheet.encounter-card .mcbox{width:min(calc(var(--u)*340),96%);padding:calc(var(--u)*8)}
-#promptSheet.encounter-card .top,#promptSheet.encounter-card .msg,#promptSheet.encounter-card .acts{display:none}
+#promptSheet.encounter-card .mcbox>.top,#promptSheet.encounter-card .mcbox>.msg,#promptSheet.encounter-card .mcbox>.acts{display:none}
 #promptSheet.encounter-card .opts{overflow:visible;margin-top:0;align-items:stretch}
 .enc-layout{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*10);align-items:start}
 #promptSheet.encounter-card .enc-img{width:100%;height:auto;aspect-ratio:300/324;margin:0}
@@ -2144,7 +2144,7 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 
 /* 8. 부스트 "2 아이콘" → "+2" 빨간색 크게 */
 .boost-plus{color:#FF3B30;font-size:calc(var(--u)*26);font-weight:900;line-height:1.1;vertical-align:-2px}
-.defendbar .boost-plus{font-size:20px}
+.defendbar .boost-plus{font-size:inherit}
 #promptSheet.reaction .opts{overflow:auto}
 
 /* 10. 보호막 바: 위협 바와 같은 자리·모양, 파란색 */

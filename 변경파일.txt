@@ -1,3 +1,9 @@
+UX 7차 누적 패치 + Phase 컴파일 오류 + 반응/조우 이미지 잘림 + 방어 창 공격 줄 폰트 통일 (web.pak 제외 — GitHub Actions가 재빌드)
+적용: MarvelChampionsPC.sln 있는 폴더에 새 폴더 만들지 말고 덮어쓰기 (이전 패치를 이미 덮었든 안 덮었든 이 누적본 하나로 됨)
+이번 수정(theme.css만):
+- 반응 창·조우 창 카드 이미지가 아래쪽 조각만 크게 보이던 문제 수정. 창 제목 줄을 숨기는 .top 규칙이 카드 커팅 윗부분(cropseg top)까지 숨기고 있었다. 제목 줄 선택자를 .mcbox>.top으로 좁히고 커팅 윗부분 display를 고정.
+- 방어 창 '공격 2 +1 = 3' 줄 전체를 빨간 +1과 같은 20px로 통일.
+---
 UX 7차 누적 패치 + iOS 빌드 오류 수정 (web.pak 제외 — GitHub Actions가 재빌드)
 적용: MarvelChampionsPC.sln 있는 폴더에 새 폴더 만들지 말고 덮어쓰기 (이전 패치를 이미 덮었든 안 덮었든 이 누적본 하나로 됨)
 이번 수정: BoardSnapshot.cs의 Phase.Player를 MarvelChampionsPC.Engine.Phase.Player로 전체 이름 표기.
