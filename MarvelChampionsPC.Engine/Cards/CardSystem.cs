@@ -445,6 +445,12 @@ namespace MarvelChampionsPC.Engine.Cards
                 return true;
             }
 
+            // 2026-12-18 — 효과 출처는 지금 해결 중인 카드다. 메이크 더 콜처럼
+            // 바깥 이벤트 안에서 동료가 들어오면, 동료의 진입 반응 창이 바깥
+            // 이벤트(메이크 더 콜) 반응으로 표시되던 문제. 중첩 디스패치가
+            // 안쪽 카드로 범위를 다시 열어야 출처가 그 카드로 바뀐다.
+            using (game.EffectScope(card))
+            {
             if (hasJson)
             {
                 var rt = new CardRuntime(game) { Ctx = ctx };   // v3.15.8 — 공개/놓기 문맥
@@ -508,6 +514,7 @@ namespace MarvelChampionsPC.Engine.Cards
                     }
                 }
                 return true;
+            }
             }
 
             LegacyFallbacks++;

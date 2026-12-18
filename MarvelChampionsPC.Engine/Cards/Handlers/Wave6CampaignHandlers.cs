@@ -34,7 +34,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int guard = 0;
             while (left > 0 && guard++ < 8 && !rt.GameEnded)
             {
-                Card sch = rt.PickSchemeForThreatRemoval(left);
+                Card sch = rt.PickSchemeForThreatRemoval(left, $"남은 제거량 {left}/{total}");
                 if (sch == null) break;
                 int before = sch == rt.MainScheme ? rt.Threat : sch.Threat;
                 int max = Math.Min(left, before);

@@ -215,7 +215,9 @@ namespace MarvelChampionsPC.Engine
             {
                 Villain.Status &= ~Status.Confused;
                 Say($"{Villain.Name}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거) ({source})");
+                Ui.Animate(AnimKind.Status, Villain.Uid, "혼란!");
                 Ui.Refresh();
+                Ui.Pause(320);
                 return;
             }
             W6BeforeVillainScheme();

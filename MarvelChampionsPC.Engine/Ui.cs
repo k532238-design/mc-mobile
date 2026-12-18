@@ -67,7 +67,19 @@ namespace MarvelChampionsPC.Engine
         public string Message { get; set; } = "";
         public List<Choice> Options { get; } = new List<Choice>();
         public string PreviewCode { get; set; }
-        public bool Cancelable { get; set; } = true;
+        private bool _cancelable = true;
+        /// <summary>
+        /// 취소할 수 있는가. CancelLabel을 null로 둔 창은 "반드시 골라야 한다"는
+        /// 뜻으로 쓰여 왔는데(새롭고 개선된·사기 진작·폭탄 피해 분배 등),
+        /// Cancelable 기본값이 true라 모바일에 취소 버튼이 뜨고 취소하면
+        /// 첫 후보/기본값이 대신 적용됐다(2026-12-18). 문구가 없으면
+        /// 취소 자체가 없는 것으로 본다.
+        /// </summary>
+        public bool Cancelable
+        {
+            get => _cancelable && CancelLabel != null;
+            set => _cancelable = value;
+        }
         public ChoiceMode Mode { get; set; } = ChoiceMode.Dialog;
 
         /// <summary>
@@ -124,6 +136,15 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>방어 창 위에 크게 띄우는 제목 — "빌런 공격!" 또는 "하수인 공격!"(v1.8.3).</summary>
         public string AttackTitle { get; set; } = "";
+
+        /// <summary>
+        /// 방어 창에 함께 보여 줄 공격자 카드 코드·이름(2026-12-18) — 누가
+        /// 공격하는지 창만 봐서는 알 수 없다는 제보로, 모바일 방어 창 옆에
+        /// 공격자 카드 커팅 이미지를 작게 붙인다. 이름 텍스트 매칭이 아니라
+        /// 실제 공격자 인스턴스에서 채운다.
+        /// </summary>
+        public string AttackerCode { get; set; } = "";
+        public string AttackerName { get; set; } = "";
 
         /// <summary>반응 창에 '공격 + 부스트 = 최종' 계산 줄을 보여 줄 수 있는가.</summary>
         public bool ShowBoostMath => BoostIcons > 0 && Amount > 0;
@@ -248,6 +269,12 @@ namespace MarvelChampionsPC.Engine
         /// <summary>특정 자원을 하나씩 요구한다(예: "emp" = 에너지·정신·육체 각 1).</summary>
         public string RequireMix { get; set; } = "";
         public string CancelLabel { get; set; } = "취소";
+        /// <summary>
+        /// 결제를 취소할 수 있는가. CancelLabel이 null이면 취소 불가
+        /// (음파 폭발처럼 다른 선택지가 없어 반드시 내야 하는 결제).
+        /// 모바일은 빈 공간 탭이 취소라, 이 값이 false면 그 탭도 막아야 한다.
+        /// </summary>
+        public bool Cancelable => CancelLabel != null;
         /// <summary>확인 버튼 문구(에너지 채널 등 여러 개를 고르는 결제).</summary>
         public string ConfirmLabel { get; set; } = "지불하기";
         /// <summary>정해진 비용 없이 원하는 만큼(최소 MinAmount) 지불한다 — 에너지 채널의 X개 소비.</summary>

@@ -1801,9 +1801,7 @@ namespace MarvelChampionsPC.Engine
             // 전수 재검사 — 카드 효과 전환은 형태 변경 반응(10009 무한한 분노 등)을
             //   태우고 '형태를 바꿀 수 없음' 효과도 지키되, 라운드 1회 자발 전환에는
             //   세지 않는다(RRG Form).
-            bool saved = FormChangedThisRound;
-            if (ChangeFormByEffect()) FormChangedThisRound = saved;
-            else Say("형태를 바꿀 수 없습니다.");
+            if (!ChangeFormByEffect()) Say("형태를 바꿀 수 없습니다.");
         }
 
         /// <summary>

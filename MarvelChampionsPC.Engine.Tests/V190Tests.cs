@@ -330,8 +330,8 @@ namespace MarvelChampionsPC.EngineTests
             Check(CardDatabase.Get("04159a").Permanent, "영속 키워드 데이터");
             Check(CardDatabase.Get("04009").Traits.Contains("Arrow"), "화살 특성");
 
-            // ══════════════════════════════════════════ 8. TODO 1 — 간접 피해 우클릭 되돌리기
-            Section("v1.9.0 — 간접 피해: 모아서 적용·우클릭 되돌리기 (8)");
+            // ══════════════════════════════════════════ 8. 간접 피해 강제 배분(취소 없음)
+            Section("간접 피해: 모아서 적용·취소 버튼 없음 (8)");
             g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "hawkeye");
             g.Form = Form.AlterEgo;
             g.Play.Clear();
@@ -341,19 +341,24 @@ namespace MarvelChampionsPC.EngineTests
             ui.Chooser = p =>
             {
                 prompts.Add(p);
-                // 1점 동료 → 되돌리기 → 1점 동료 → 1점 히어로(3/3 → 즉시 적용)
+                // 취소(-1)를 줘도 배분이 끝나지 않고 다시 묻는다.
+                // 1점 동료 → 취소 시도 → 1점 히어로 → 1점 히어로(3/3 → 즉시 적용)
                 int n = prompts.Count(q => q.Title == "테스트");
                 if (n == 1) return 1;                                      // 동료
-                if (n == 2) return -1;                                     // 되돌리기: 1점 취소
-                if (n == 3) return 1;                                      // 동료
+                if (n == 2) return -1;                                     // 취소 시도 — 무시되고 재질문
                 return 0;                                                  // 히어로
             };
             g.AssignDamage(3, "테스트");
             Check(ally.Damage == 1 && g.Identity.Damage == heroDamage + 2,
-                "되돌린 1점이 빠지고 배분대로 적용된다 (동료 1, 히어로 2)",
+                "취소해도 남은 피해가 히어로에게 몰리지 않고 배분대로 적용된다 (동료 1, 히어로 2)",
                 "동료 " + ally.Damage + " / 히어로 " + (g.Identity.Damage - heroDamage));
-            Check(prompts.All(p => p.CancelLabel == "되돌리기"), "취소 버튼 이름이 '되돌리기'");
-            Check(prompts.Count == 5, "3/3 에서 재확인 없이 바로 적용(되돌리기 재입력 포함 5번)", prompts.Count.ToString());
+            Check(prompts.All(p => !p.Cancelable && p.CancelLabel == null), "간접 피해 배분에는 취소 버튼이 없다");
+            Check(prompts.Count == 4, "3/3 에서 재확인 없이 바로 적용(취소 재질문 포함 4번)", prompts.Count.ToString());
+            // 취소 문구가 없는 선택·결제는 취소 불가로 본다(2026-12-18 전수 수정).
+            Check(!new ChoicePrompt { CancelLabel = null }.Cancelable, "CancelLabel=null 선택은 취소 불가");
+            Check(new ChoicePrompt { CancelLabel = "넘어간다" }.Cancelable, "취소 문구가 있는 선택은 취소 가능");
+            Check(!new PaymentRequest { CancelLabel = null }.Cancelable, "CancelLabel=null 결제는 취소 불가");
+            Check(new PaymentRequest().Cancelable, "기본 결제는 취소 가능");
             Check(!prompts.Any(p => p.Mode == ChoiceMode.Dialog), "확정 창이 없다(재확인 없음)");
             // v1.9.7 — 진행률이 매 창에서 실시간으로 올라간다(0/3 → 1/3 → 2/3).
             Check(prompts[0].Message.Contains("0/3") && prompts[1].Message.Contains("1/3")

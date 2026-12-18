@@ -665,6 +665,10 @@ namespace MarvelChampionsPC.Engine
             Say("테크노(부스트): 이번 공격은 관통을 얻습니다.");
         }
 
+        /// <summary>클릭 활성화 가능 여부(중앙 CanActivate 훅용, 2026-12-18).</summary>
+        public bool W97IsActivatable(Card c) => c != null && c.Def != null &&
+            (c.Def.Code == "53040" || c.Def.Code == "53029");
+
         /// <summary>장착물·의무 클릭 라우팅 — 테크 팩(53040) 히어로 행동, 할렘의 수호자(53029) 일상 행동.</summary>
         public bool W97CardAction(Card c)
         {

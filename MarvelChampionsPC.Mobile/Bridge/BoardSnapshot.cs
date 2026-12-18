@@ -34,7 +34,12 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["text"] = d != null ? (d.Text ?? "") : "";
             o["boostText"] = d != null ? (d.BoostText ?? "") : "";
             o["flavor"] = d != null ? (d.Flavor ?? "") : "";
-            o["traits"] = d != null ? (d.Traits ?? "") : "";
+            o["traits"] = TraitsKo(c, g);
+            // 인쇄 공격/암약 보너스(장착 카드 왼쪽 아래 +1 아이콘) — 본문에 안 적혀
+            // 있어 상세 맨 아래에 크게 표시한다(2026-12-18). 캐릭터의 공격/암약
+            // 수치와 섞이지 않게 장착 카드만, 부호 그대로(음수도 있다).
+            o["atkBonus"] = AtkBonusOf(d);
+            o["schBonus"] = SchBonusOf(d);
             o["icon"] = IconOf(d);
             o["color"] = ColorOf(d);
             o["role"] = role;
@@ -59,7 +64,12 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["tough"] = c.Tough;
             o["pendingStun"] = c.PendingStun;
             o["pendingConfuse"] = c.PendingConfuse;
-            o["guard"] = d != null && d.Guard;
+            // 경호는 인쇄 키워드만이 아니라 동적 부여(방어 프로그래밍 장착·환경·음모 등)와
+            // 상실(사냥당함)까지 엔진 단일 판정으로 보낸다(PC판 경호 마크와 동일, 2026-12-18).
+            // 플레이 영역 밖 카드(버린 더미 등)는 인쇄 경호만 본다.
+            o["guard"] = g != null && g.Minions.Contains(c)
+                ? g.MinionHasGuard(c)
+                : d != null && d.Guard;
             o["patrol"] = d != null && d.PatrolKeyword;
             o["unique"] = d != null && d.Unique;
             // v3 — 카드에 인쇄된 심볼(위기·가속·증폭·수렁). 화면은 ui/symbols/*.png 를 얹는다.
@@ -68,7 +78,24 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["hazard"] = d != null ? d.Hazard : 0;
             o["amplify"] = d != null ? d.Amplify : 0;
             o["revealed"] = !c.FaceDown;
-            o["attachments"] = CardList(c.Attachments, g, "attachment");
+            // 보드 카드 클릭 행동(2026-12-18) — 빌런 장착물 히어로 행동 해제,
+            // GMW 음모·환경의 첫 번째 플레이어 행동(밀라노) 등. 전에는 플레이어
+            // 카드(동료·업그레이드·서포트)에만 activatable을 실어, 장착·음모 카드는
+            // 눌러도 확대 창만 열리고 행동을 쓸 방법이 없었다. 상세는 롱프레스.
+            if (role == "attachment" || role == "main" || role == "scheme" ||
+                role == "env" || role == "minion" || role == "villain" || role == "special")
+            {
+                bool playerPhase = g != null && !g.GameEnded &&
+                    g.Phase == MarvelChampionsPC.Engine.Phase.Player;
+                o["activatable"] = playerPhase && ActivatableOf(g, c);
+                o["blockReason"] = SafeAbilityBlock(g, c);
+            }
+            // 카드 밑에 쌓인/붙은 카드 보기(2026-12-18) — 뒷면으로 끼운 카드,
+            // 따로 둠(SetAside)으로 붙인 카드(브루노 카렐리), 장착이 아닌
+            // 종류가 음모 아래 놓인 경우(포로 동료 등)를 tucked로 표시한다.
+            o["tucked"] = c.Host != null && (c.FaceDown || c.Zone == Zone.SetAside ||
+                (d != null && d.Kind != CardType.Attachment && d.Kind != CardType.Upgrade));
+            o["attachments"] = AttachmentsOf(c, g);
             o["note"] = noteOverride ?? NoteOf(c, d);
 
             JsonArray stats = new JsonArray();
@@ -79,6 +106,44 @@ namespace MarvelChampionsPC.Mobile.Bridge
             JsonArray forms = IdentityForms(c, d);
             if (forms != null) o["forms"] = forms;
             return o;
+        }
+
+        /// <summary>장착 카드 인쇄 공격 보너스(+1 아이콘). 그 외 종류는 0.</summary>
+        public static int AtkBonusOf(CardDef d)
+        {
+            return d != null && d.Kind == CardType.Attachment ? d.Atk : 0;
+        }
+
+        /// <summary>장착 카드 인쇄 암약 보너스(+1 아이콘). 그 외 종류는 0.</summary>
+        public static int SchBonusOf(CardDef d)
+        {
+            return d != null && d.Kind == CardType.Attachment ? d.Sch : 0;
+        }
+
+        /// <summary>상세 표시용 한국어 특성 — 인쇄 특성 + 부여된 특성(2026-12-18).</summary>
+        public static string TraitsKo(CardDef d)
+        {
+            if (d == null) return "";
+            var list = new List<string>();
+            foreach (string t in Game.TraitList(d.Traits))
+            {
+                string ko = Game.TraitNameKo(t);
+                if (!string.IsNullOrEmpty(ko) && !list.Contains(ko)) list.Add(ko);
+            }
+            return string.Join(" · ", list);
+        }
+
+        public static string TraitsKo(Card c, Game g)
+        {
+            if (c == null || c.Def == null) return "";
+            if (g == null) return TraitsKo(c.Def);
+            var list = new List<string>();
+            foreach (string t in g.GetTraits(c))
+            {
+                string ko = Game.TraitNameKo(t);
+                if (!string.IsNullOrEmpty(ko) && !list.Contains(ko)) list.Add(ko);
+            }
+            return string.Join(" · ", list);
         }
 
         /// <summary>
@@ -121,6 +186,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 ["name"] = hd.Ko ?? "",
                 ["stats"] = $"공격 {hd.Atk} · 저지 {hd.Thw} · 방어 {hd.Def} · 손패 {hd.Hand}",
                 ["text"] = hd.Text ?? "",
+                ["traits"] = TraitsKo(hd),
                 ["current"] = heroNow
             };
             JsonObject alterSec = new JsonObject
@@ -131,11 +197,36 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 ["name"] = ad.Ko ?? "",
                 ["stats"] = $"회복 {ad.Rec} · 손패 {ad.Hand}",
                 ["text"] = ad.Text ?? "",
+                ["traits"] = TraitsKo(ad),
                 ["current"] = !heroNow
             };
             JsonArray a = new JsonArray();
             if (heroNow) { a.Add(heroSec); a.Add(alterSec); }
             else { a.Add(alterSec); a.Add(heroSec); }
+            return a;
+        }
+
+        /// <summary>
+        /// 붙은 카드 목록. 실크·에코처럼 아이덴티티 아래 끼운 카드를 별도
+        /// 목록(W96TuckedOf·W111EchoTucked)에 보관하는 경우도 합쳐 보낸다.
+        /// </summary>
+        private static JsonArray AttachmentsOf(Card c, Game g)
+        {
+            var list = new List<Card>();
+            if (c.Attachments != null) list.AddRange(c.Attachments);
+            if (g != null && c.Owner != null &&
+                (c.Def != null && (c.Def.Kind == CardType.Hero || c.Def.Kind == CardType.AlterEgo)))
+            {
+                foreach (Card t in g.W96TuckedOf(c.Owner))
+                    if (t != null && !list.Contains(t)) list.Add(t);
+                foreach (Card t in g.W111EchoTucked(c.Owner))
+                    if (t != null && t.Host == c && !list.Contains(t)) list.Add(t);
+            }
+            JsonArray a = CardList(list, g, "attachment");
+            // 별도 목록 카드는 Host가 비어 있을 수 있어 tucked를 강제한다.
+            for (int i = 0; i < list.Count && i < a.Count; i++)
+                if (c.Attachments == null || !c.Attachments.Contains(list[i]))
+                    ((JsonObject)a[i])["tucked"] = true;
             return a;
         }
 
@@ -154,7 +245,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
         private static string SubOf(CardDef d)
         {
             if (d == null) return "";
-            if (!string.IsNullOrEmpty(d.Subname)) return d.Subname;
+            if (!string.IsNullOrEmpty(d.Subname)) return Game.SubnameKo(d.Subname);
             if (!string.IsNullOrEmpty(d.Stage)) return d.Stage;
             return d.TypeName;
         }
@@ -390,6 +481,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["encounterDiscard"] = g.EncounterDiscard != null ? g.EncounterDiscard.Count : 0;
             o["victory"] = CardList(g.VictoryDisplay, g, "victory");
             o["victoryCount"] = g.VictoryDisplay != null ? g.VictoryDisplay.Count : 0;
+            // 컬렉터 수집품 — 전에는 스냅샷에 없어 화면에서 볼 방법이 없었다.
+            o["collection"] = CardList(g.Collection, g, "collection");
+            o["collectionCount"] = g.Collection != null ? g.Collection.Count : 0;
 
             // 플레이어 영역
             JsonObject hero = null;
@@ -440,6 +534,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     foreach (Card c in p.Play)
                     {
                         if (c.Def == null) continue;
+                        // 환경 카드는 위쪽 envShelf(environments)에만 표시한다.
+                        // p.Play에도 들어 있어 여기서 거르지 않으면 else 분기로
+                        // 업그레이드 더미(히어로 왼쪽)에도 중복 표시됐다(2026-12-18).
+                        if (c.Def.Kind == CardType.Environment) continue;
                         string role = "upgrade";
                         if (c.Def.Kind == CardType.Ally) role = "ally";
                         else if (c.Def.Kind == CardType.Support) role = "support";
@@ -453,6 +551,25 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         else if (role == "event") events.Add(co);
                         else upgrades.Add(co);
                     }
+                // 아이덴티티(히어로)에게 장착된 업그레이드(명예 어벤져 03025 ·
+                // 명예 엑스맨 33035 · 명예 가디언 22035 · 위대한 거미줄의 전사 30029 등)는
+                // 장착 시 p.Play에 들어가지 않고 Identity.Attachments에만 들어가는데,
+                // 화면은 히어로 장착물을 끼운 카드(tucked)만 배지로 보여줘서
+                // 히어로에게 달면 카드가 사라져 보였다(2026-12-18).
+                // PC판처럼 업그레이드 더미에 함께 실어 보낸다.
+                // 동료에게 붙은 장착 업그레이드는 동료 장착으로 그대로 둔다.
+                if (p.Identity != null && p.Identity.Attachments != null)
+                    foreach (Card c in p.Identity.Attachments)
+                    {
+                        if (c == null || c.Def == null || c.Def.Kind != CardType.Upgrade) continue;
+                        if (c.FaceDown) continue;   // 뒷면으로 끼운 카드는 히어로 밑 배지로
+                        if (p.Play != null && p.Play.Contains(c)) continue;   // 중복 방지
+                        JsonObject co = Card(c, g, "upgrade");
+                        if (co == null) continue;
+                        co["activatable"] = ActivatableOf(g, c);
+                        co["blockReason"] = SafeAbilityBlock(g, c);
+                        upgrades.Add(co);
+                    }
             }
             o["hero"] = hero;
             o["heroName"] = heroName;
@@ -460,18 +577,22 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["heroForm"] = heroForm;
             o["heroExhausted"] = exhausted;
             // 현재 폼에 직접 발동하는 영능(행동 능력)이 있는가 — 없으면 화면이 영능 버튼을 숨긴다.
-            // heroPowerAvailable 은 '존재'만 본다(소진·라운드 1회 사용 여부·자원 유무는 안 봄).
-            // canPower 는 거기에 플레이어 단계인지를 더한 값(기존 화면의 비활성 판정용).
+            // heroPowerAvailable 은 '존재'만 본다.
+            // powerUsed 는 이번 기간(라운드/단계)에 이미 써서 다시 못 쓰는가(2026-12-18 —
+            //   사령관처럼 소진 없이 라운드 1회인 영능을 쓰고도 버튼이 밝게 남던 문제).
+            // canPower 는 존재 + 플레이어 단계 + 미사용을 합친 값(화면 비활성 판정용).
             string powerName;
             bool powerExists = HeroPowerOf(p, out powerName);
+            bool powerUsed = powerExists && PowerUsedOf(g, p);
             o["heroPowerAvailable"] = powerExists;
             o["heroPowerName"] = powerName;
+            o["powerUsed"] = powerUsed;
             // 주의: Phase 를 맨이름으로 쓰면 iOS(Microsoft.iOS.dll)의 Apple Phase 프레임워크
             // 네임스페이스가 엔진 Phase 열거형을 가려 CS0234 로 빌드가 깨진다. 반드시 전체 이름으로 쓸 것.
-            o["canPower"] = powerExists && g.Phase == MarvelChampionsPC.Engine.Phase.Player && !g.GameEnded;
+            o["canPower"] = powerExists && !powerUsed
+                && g.Phase == MarvelChampionsPC.Engine.Phase.Player && !g.GameEnded;
             o["flippedThisTurn"] = p != null && p.FormChangedThisRound;
-            o["canFlip"] = g.Phase == MarvelChampionsPC.Engine.Phase.Player && !g.GameEnded
-                && !(p != null && p.FormChangedThisRound);
+            o["canFlip"] = CanFlipOf(g, p);
             o["heroStats"] = new JsonObject
             {
                 ["thw"] = heroThw,
@@ -497,10 +618,28 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 foreach (Card c in p.Discard)
                 {
                     JsonObject co = Card(c, g, "discard");
-                    if (co != null) discard.Add(co);
+                    if (co != null)
+                    {
+                        // PC판 버린 카드 창과 동일 — 록죠처럼 버린 더미에서 바로
+                        // 플레이할 수 있는 카드는 강조하고 탭하면 플레이한다.
+                        try { co["playableFromDiscard"] = g.CanPlayFromDiscard(c); }
+                        catch { co["playableFromDiscard"] = false; }
+                        discard.Add(co);
+                    }
                 }
             }
             o["discard"] = discard;
+            // 인보케이션 버린 더미도 PC판처럼 버린 카드 창 아래 칸으로 붙인다.
+            JsonArray invocationDiscard = new JsonArray();
+            if (p != null && p.InvocationDiscard != null)
+            {
+                foreach (Card c in p.InvocationDiscard)
+                {
+                    JsonObject co = Card(c, g, "discard");
+                    if (co != null) invocationDiscard.Add(co);
+                }
+            }
+            o["invocationDiscard"] = invocationDiscard;
             o["deckCards"] = new JsonArray();   // 내 덱 목록 보기 삭제 — 항상 비어 있다
 
             // v3 — 듀오: 플레이어별 요약 + (멀리건 때) 두 사람의 첫 손패.
@@ -894,6 +1033,111 @@ namespace MarvelChampionsPC.Mobile.Bridge
             if (dash > 0) before = before.Substring(0, dash);
             name = before.Replace("<i>", "").Replace("</i>", "")
                          .Replace("<b>", "").Replace("</b>", "").Trim();
+            return true;
+        }
+
+        /// <summary>
+        /// 지금 폼 영능을 이번 기간에 이미 썼는가 — 화면 버튼 비활성 표시용.
+        /// 판정은 PC판 능력 버튼의 Used 표시와 같은 플래그를 보고, 거기에
+        /// Limit once per 공용 추적기(LimitUsage)에서 행동 능력 한도가 찬 경우를 더한다.
+        /// 반응·난입·자원 능력의 한도는 영능 버튼과 무관하므로 제외한다
+        /// (예: 가모라 기교/정밀함 반응을 썼다고 영능 버튼이 꺼지면 안 된다).
+        /// </summary>
+        private static bool PowerUsedOf(Game g, PlayerState p)
+        {
+            if (g == null || p == null || p.Identity == null || p.Identity.Def == null) return false;
+            string code = p.Identity.Def.Code ?? "";
+            bool exhausted = p.Identity.Exhausted;
+            switch (code)
+            {
+                // 소진이 비용인 영능 — 소진 중이면 못 쓴다(PC판 Used 와 동일).
+                case "04001a":   // 호크아이 쾌속 사격
+                case "09001a":   // 닥터 스트레인지 주문 숙련
+                case "37001b":   // 레미 르보 뛰어난 도둑
+                case "50001b":   // 마리아 힐 — 소진해서 S.H.I.E.L.D. 서포트 탐색
+                case "51001b":   // 슈리 발명가 — 소진해서 업그레이드 탐색
+                    if (exhausted) return true;
+                    break;
+                case "01001b": if (p.ScientistUsed) return true; break;
+                case "01029b": if (p.FuturistUsed) return true; break;
+                case "04001b": if (p.WeaponOfChoiceUsed) return true; break;
+                case "04031b": if (p.Wave2PhaseUsed) return true; break;
+                case "06001b": if (p.OdinsonUsed) return true; break;
+                case "09001b": if (p.Wave1BPhaseUsed) return true; break;
+                case "10001b": if (p.BannerResearchUsed) return true; break;
+                case "13001b": if (p.WspGirlUsed) return true; break;
+                case "14001b":
+                case "15001b": if (p.W2SiblingsUsed) return true; break;
+                case "21031a": if (p.BattleMageUsed) return true; break;
+                case "23001b": if (p.WmAlterUsed) return true; break;
+                case "26001a": if (p.VisionDensityUsed) return true; break;
+                case "32030b": if (p.W6PhaseControlUsed) return true; break;
+                case "33001a": if (p.W63OpticBlastUsed) return true; break;
+                case "33001b": if (p.W63TrainingUsed) return true; break;
+                case "36001a": if (p.W64WeatherUsed) return true; break;
+                case "37001a": if (p.W65ChargeUsed) return true; break;
+                case "38001a": if (p.W65SkinContactUsed) return true; break;
+            }
+            // 주의: 공용 플래그 HeroAbilityUsed 는 일상/히어로 영능이 공유하므로 쓰지 않는다.
+            // (사령관을 쓰고 전환하면 재충전까지 꺼져 버린다 — 둘은 별개 능력이라 각각
+            //  라운드 1회다. 해당 영능들은 전부 아래 공용 한도 추적기에 규칙이 있다.)
+            // 공용 한도 추적기 — 행동 능력 한도가 찼으면 사용 완료다.
+            // (매직 덱 맨 위 플레이·나이트크롤러 순간이동·매그니토 끌어당기기·
+            //  주빌리 몰 타운·커트 바그너 밤프! 찾기처럼 플래그가 없는 영능 포함)
+            try
+            {
+                List<MarvelChampionsPC.Engine.Cards.LimitRule> rules;
+                if (MarvelChampionsPC.Engine.Cards.LimitRegistry.ByCode.TryGetValue(code, out rules))
+                    foreach (MarvelChampionsPC.Engine.Cards.LimitRule r in rules)
+                    {
+                        if (r == null || !r.Enforced) continue;
+                        if (NonActionLimitAbilities.Contains(r.Ability ?? "")) continue;
+                        if (!g.LimitUsage.CanUse(r, p.Identity, p)) return true;
+                    }
+            }
+            catch { }
+            return false;
+        }
+
+        // 영능 버튼(행동 능력)이 아닌 한도 — 반응·난입·자원·전환 반응이라 버튼 표시와 무관하다.
+        private static readonly HashSet<string> NonActionLimitAbilities = new HashSet<string>
+        {
+            "scientist",        // 피터 파커 자원
+            "object",           // 제니퍼 월터스 난입
+            "have-at-thee",     // 토르 반응
+            "super-speed",      // 퀵실버 반응
+            "chaos-control",    // 스칼렛 위치 난입
+            "finesse",          // 가모라 반응
+            "precision",        // 가모라 반응
+            "symbiotic-bond",   // 베놈 자원
+            "cybernetic-upgrades", // 네뷸라 반응
+            "dizzying-reflexes",   // 고스트 스파이더 반응
+            "superhuman-agility",  // 스파이더우먼 반응
+            "hero-form",        // 일리아나 라스푸틴 전환 반응
+        };
+
+        /// <summary>
+        /// 지금 폼체인지(기본 전환)를 할 수 있는가 — 화면 버튼 비활성 표시용.
+        /// FlipForm 의 차단 조건 중 비용 지불이 필요한 것(외출 금지·워라밸)은
+        /// 눌러서 결제 창이 뜨는 경로라 여기서 막지 않는다.
+        /// </summary>
+        private static bool CanFlipOf(Game g, PlayerState p)
+        {
+            if (g == null || p == null) return false;
+            // 주의: Phase 전체 이름 필수(iOS Phase 네임스페이스 충돌 — 위 canPower 주석 참조).
+            if (g.Phase != MarvelChampionsPC.Engine.Phase.Player || g.GameEnded) return false;
+            if (p.FormChangedThisRound) return false;
+            if (p.SmFormLockedNextTurn || p.V192FormLockedNextTurn) return false;
+            try
+            {
+                if (g.TiedUpInPlay) return false;                    // 꽁꽁 묶인
+                if (g.W64CannotChangeToHero()) return false;         // 폐소공포증
+                if (g.W6TargetedBlocksFlip()) return false;          // 제거 대상 지정
+                if (g.Form == Form.Hero && g.W113CannotChangeForm()) return false; // 투옥됨·베어 허그
+                // 잠행 모드 복귀 금지 — W114FormChangeBlocked()는 안내 문구를 내므로 직접 본다.
+                if (g.Form == Form.Hero && g.W114NoChangeBack.Contains(p)) return false;
+            }
+            catch { }
             return true;
         }
 

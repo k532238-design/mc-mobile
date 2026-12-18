@@ -809,7 +809,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             var energy = g.Hand.Where(x => x.Def.Res.Contains("energy")).ToList();
-            foreach (Card e in energy) g.DiscardFromHand(e);
+            foreach (Card e in energy) g.DiscardFromHand(e, "욘 로그의 배신");
             if (energy.Count == 0) g.Surge(treachery.Name);
             else g.Say($"욘 로그의 배신: [energy] 카드 {energy.Count}장을 버립니다.");
         }

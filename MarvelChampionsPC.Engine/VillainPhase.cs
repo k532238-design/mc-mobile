@@ -2099,7 +2099,7 @@ namespace MarvelChampionsPC.Engine
                     Villain.Status &= ~Status.Confused;
                     Say($"{vname}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거)");
                     Ui.Animate(AnimKind.Status, Villain.Uid, "혼란!");
-                    Ui.Animate(AnimKind.Banner, null, "혼란 — 암약 취소!");
+                    Ui.Animate(AnimKind.Banner, null, "혼란!");
                     Ui.Sound(SoundKind.Thwart);
                     Ui.Refresh();
                     Ui.Pause(360);
@@ -2498,7 +2498,7 @@ namespace MarvelChampionsPC.Engine
             {
                 Villain.Status &= ~Status.Confused;
                 Say($"{Villain.Name}이(가) 혼란 상태라 암약하지 못합니다. ({source}, 혼란 제거)");
-                Ui.Animate(AnimKind.Banner, null, "혼란 — 암약 취소!");
+                Ui.Animate(AnimKind.Banner, null, "혼란!");
                 Ui.Sound(SoundKind.Thwart);
                 Ui.Refresh();
                 Ui.Pause(300);
@@ -2923,6 +2923,8 @@ namespace MarvelChampionsPC.Engine
                 BaseAmount = shownBase,
                 BoostIcons = shownBoost,
                 AttackWord = "공격",
+                AttackerCode = src != null && src.Def != null ? (src.Def.Code ?? "") : "",
+                AttackerName = src != null && src.Def != null ? (src.Def.Ko ?? "") : "",
                 // v2.0 Phase 4 — 듀오 UI 가 이 공격의 대상 플레이어 매트로 자동 전환한다(D-4).
                 PlayerIndex = ActiveIndex,
                 PlayerLabel = Active.Label
@@ -4488,6 +4490,7 @@ namespace MarvelChampionsPC.Engine
                     // 기절로 취소된 활성화는 활성화가 아니다(24018 전례) — 39029·39049·39050 미발동.
                     W66AfterMinionActivation(minion, activationCancelled: true);
                     Ui.Refresh();
+                    Ui.Pause(320);
                     return;
                 }
                 // v1.8.5 — 거미줄 포획은 하수인에게도 장착할 수 있다(공격 취소 + 기절).
@@ -4694,9 +4697,11 @@ namespace MarvelChampionsPC.Engine
             {
                 minion.Status &= ~Status.Confused;
                 Say($"{minion.Name}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거)");
+                Ui.Animate(AnimKind.Status, minion.Uid, "혼란!");
                 // 혼란으로 취소된 활성화는 활성화가 아니다(24018 전례) — 39029·39049·39050 미발동.
                 W66AfterMinionActivation(minion, activationCancelled: true);
                 Ui.Refresh();
+                Ui.Pause(320);
                 return;
             }
             // Wave 11 구간 C — 경찰(60182)은 암약하는 대신 빌런을 공격한다.

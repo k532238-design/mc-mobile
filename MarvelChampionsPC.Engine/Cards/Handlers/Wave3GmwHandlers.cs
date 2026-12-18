@@ -1579,7 +1579,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     if (fp.Hand.Count > 0)
                     {
                         Card lost = fp.Hand[rt.Game.Rng.Next(fp.Hand.Count)];
-                        rt.Game.DiscardFromHand(lost);
+                        rt.Game.DiscardFromHand(lost, "동력 흡수");
                         rt.Say($"동력 흡수: 첫 번째 플레이어의 손에서 {lost.Name}을(를) 무작위로 버립니다.");
                     }
                     else rt.Say("동력 흡수: 첫 번째 플레이어의 손패가 없습니다.");
@@ -1685,7 +1685,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             else
             {
                 Card lost = rt.Hand[rt.Game.Rng.Next(rt.Hand.Count)];
-                rt.DiscardCardFromHand(lost);
+                rt.DiscardCardFromHand(lost, "추격 중");
                 rt.Say($"추격 중: {lost.Name}을(를) 무작위로 버립니다.");
             }
         }

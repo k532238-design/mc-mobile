@@ -50,7 +50,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (rt.Hand.Count == 0) { rt.Say($"{reason}: 손패가 없습니다."); return; }
             Card lost = rt.Hand[rt.Game.Rng.Next(rt.Hand.Count)];
-            rt.DiscardCardFromHand(lost);
+            rt.DiscardCardFromHand(lost, reason);
             rt.Say($"{reason}: 손에서 {lost.Name}을(를) 무작위로 버립니다.");
         }
 

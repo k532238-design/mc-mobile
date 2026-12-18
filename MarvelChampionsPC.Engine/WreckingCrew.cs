@@ -421,7 +421,9 @@ namespace MarvelChampionsPC.Engine
                 {
                     v.Status &= ~Status.Confused;
                     Say($"{v.Name}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거)");
+                    Ui.Animate(AnimKind.Status, v.Uid, "혼란!");
                     Ui.Refresh();
+                    Ui.Pause(320);
                     return;
                 }
                 int icons = DrawBoostCards(1, v.Def.Ko + " 활성화", BoostKind.Scheme, CrewSch(v));
@@ -441,7 +443,9 @@ namespace MarvelChampionsPC.Engine
             {
                 v.Status &= ~Status.Stunned;
                 Say($"{v.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                Ui.Animate(AnimKind.Status, v.Uid, "기절!");
                 Ui.Refresh();
+                Ui.Pause(320);
                 return;
             }
 
@@ -778,6 +782,9 @@ namespace MarvelChampionsPC.Engine
             {
                 v.Status &= ~Status.Confused;
                 Say($"{v.Name}이(가) 혼란 상태라 암약하지 못합니다.");
+                Ui.Animate(AnimKind.Status, v.Uid, "혼란!");
+                Ui.Refresh();
+                Ui.Pause(320);
                 return 0;
             }
             int placed = 0;
@@ -807,6 +814,9 @@ namespace MarvelChampionsPC.Engine
             {
                 v.Status &= ~Status.Stunned;
                 Say($"{v.Name}이(가) 기절 상태라 공격하지 못합니다.");
+                Ui.Animate(AnimKind.Status, v.Uid, "기절!");
+                Ui.Refresh();
+                Ui.Pause(320);
                 return 0;
             }
             bool overkill = v.Def.Set == "bulldozer";

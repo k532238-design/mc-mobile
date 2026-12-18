@@ -1183,7 +1183,9 @@ namespace MarvelChampionsPC.EngineTests
                 str.Zone = Zone.Hand; g.Hand.Add(str);
             }
             Check(g.IsRemovableAttachment(horn), "강화 상아 뿔은 해제 가능");
-            g.ActivateAttachment(horn);
+            // 모바일·봇은 공용 ActivateCard로 온다 — 장착 해제도 그 경로로 돼야 한다(2026-12-18).
+            Check(g.CanActivate(horn), "강화 상아 뿔은 공용 클릭 발동(CanActivate) 대상이다");
+            g.ActivateCard(horn);
             Check(!g.Villain.Attachments.Contains(horn), "육체 자원 3개로 강화 상아 뿔 버리기");
             Check(g.EncounterDiscard.Contains(horn), "조우 버린 더미로 이동 (v1.8.3)");
             Check(!g.Discard.Contains(horn), "플레이어 버린 더미로 가지 않음");
@@ -1936,6 +1938,42 @@ namespace MarvelChampionsPC.EngineTests
             Check(DeckRules.LimitOf("01088") == 1, "기본 자원 카드(에너지)는 덱당 1장");
             Check(DeckRules.LimitOf("01085") == 3, "비상사태는 덱당 3장");
             Check(DeckRules.LimitOf("01075") == 1, "블랙 위도우 — 고유라 1장");
+
+            // 성향 흑백 표시 판정(AspectBlockReason) + 다중 성향 영웅 덱빌딩 검토
+            bool AspectBlocked(DeckDefinition dd, string code) =>
+                DeckRules.AspectBlockReason(dd, CardDatabase.Get(code)) != null;
+            var swDeck = new DeckDefinition { HeroKey = "spider-woman" };
+            swDeck.Set("01052", 1);
+            Check(!AspectBlocked(swDeck, "01060"), "스파이더우먼 — 두 번째 성향은 허용");
+            swDeck.Set("01060", 1);
+            Check(AspectBlocked(swDeck, "01071"), "스파이더우먼 — 세 번째 성향 차단(흑백)");
+            Check(!AspectBlocked(swDeck, "01053") && !AspectBlocked(swDeck, "01085"),
+                "스파이더우먼 — 고른 두 성향·공용은 허용");
+            var adamDeck = new DeckDefinition { HeroKey = "adam-warlock" };
+            Check(!AspectBlocked(adamDeck, "01060") && !AspectBlocked(adamDeck, "01071") &&
+                  !AspectBlocked(adamDeck, "01052") && !AspectBlocked(adamDeck, "01077"),
+                "아담 워록 — 4개 성향 모두 허용");
+            Check(AspectBlocked(adamDeck, "44018"), "아담 워록 — Pool 성향 차단(흑백)");
+            var gamDeck = new DeckDefinition { HeroKey = "gamora", AspectKey = "aggression" };
+            gamDeck.Set("01053", 1);
+            Check(!AspectBlocked(gamDeck, "01060"), "가모라 — 타 성향 저지 이벤트 허용");
+            Check(AspectBlocked(gamDeck, "01058"), "가모라 — 타 성향 동료 차단(흑백)");
+            gamDeck.Set("01060", 3); gamDeck.Set("04049", 3);
+            Check(AspectBlocked(gamDeck, "04038"), "가모라 — 타 성향 이벤트 6장 초과 차단(흑백)");
+            var cycDeck = new DeckDefinition { HeroKey = "cyclops", AspectKey = "leadership" };
+            Check(!AspectBlocked(cycDeck, "33014"), "사이클롭스 — 타 성향 엑스맨 동료 허용");
+            Check(AspectBlocked(cycDeck, "01060"), "사이클롭스 — 타 성향 이벤트 차단(흑백)");
+            var cableDeck = new DeckDefinition { HeroKey = "cable", AspectKey = "leadership" };
+            Check(!AspectBlocked(cableDeck, "40054"), "케이블 — 타 성향 플레이어 부가 음모 허용");
+            Check(AspectBlocked(cableDeck, "01060"), "케이블 — 타 성향 이벤트 차단(흑백)");
+            var mariaDeck = new DeckDefinition { HeroKey = "maria-hill", AspectKey = "leadership" };
+            Check(!AspectBlocked(mariaDeck, "01064"), "마리아 힐 — 타 성향 S.H.I.E.L.D. 서포트 허용");
+            Check(AspectBlocked(mariaDeck, "01058"), "마리아 힐 — 타 성향 동료 차단(흑백)");
+            var wmDeck = new DeckDefinition { HeroKey = "wonder-man", AspectKey = "aggression" };
+            Check(!AspectBlocked(wmDeck, "01060"), "원더맨 — 타 성향 인쇄 에너지 이벤트 허용");
+            Check(AspectBlocked(wmDeck, "01058"), "원더맨 — 타 성향 동료 차단(흑백)");
+            Check(AspectBlocked(deck, "01060") && !AspectBlocked(deck, "01053") && !AspectBlocked(deck, "01085"),
+                "일반 영웅 — 다른 성향만 차단(흑백), 같은 성향·공용 허용");
 
             // ────────────────────────────── 44. 덱 저장 / 불러오기
             Section("v1.4.0 — 덱 저장·불러오기");
@@ -4297,6 +4335,7 @@ namespace MarvelChampionsPC.EngineTests
             ComplexCardTestsSegment3(ui);  // 테스트 없는 복잡한 카드 구간 3 — 코드 39~55 상위 30장
             ComplexCardTestsSegment2(ui); // 복잡 카드 구간 2 — 웨이브4~6 테스트 없던 30장(코드 21~38)
             DamageCostTough(ui);           // 피해 비용+강인함 지불 인정 + 크로스본즈 기관총×동력 건틀릿
+            FormChangeLimit(ui);           // 폼 전환 횟수 — 카드 효과 전환은 기본 전환 미소모(RRG)
             TopLookRefill(ui);             // 덱 맨 위 N장 보기 재순환 + 04053 의무 일상 전환
             ObligationAudit(ui);           // 의무 카드 115장 전수 감사 확정 문제 회귀
             V31643Wave11ExternalAudit(ui); // 웨이브11 외부 감사 — 60113a 인당 위협·60210 승리 -1·자원·textEn
@@ -4318,6 +4357,7 @@ namespace MarvelChampionsPC.EngineTests
             HeroResponseAudit(ui);          // 기습(44051) 장착·난입 · 제한 카드 세 번째 선택 버리기
             SpiderWomanSurpriseAndEndPhaseDiscard(ui);   // 스파이더우먼 전환+기습 · 턴 종료 선택 손패 버림
             FirstPlayerAction(ui);         // 첫 번째 플레이어 행동 — 압제의 함대 카드 자체 클릭(솔로)
+            EncounterActionTap(ui);        // 조우 카드 행동 탭 발동 — 하수인·음모·환경 전수(2026-12-18)
             BoostDiscardRouting(ui);       // 부스트 카드 조우 버린 더미행 정리 — 우회 경로 증발 방지
             EncounterAttachmentDiscardRouting(ui); // 장착물 버리기 소유권 라우팅 — 조우 장착물은 조우 버린 더미로
             ComplexUntestedWave13(ui); // 복잡 카드 구간 1 — 웨이브 1~3 테스트 없던 30장(코드 01~20)

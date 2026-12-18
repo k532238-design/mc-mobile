@@ -42,10 +42,10 @@
       .replace(/\[energy\]/gi, "에너지")
       .replace(/\[wild\]/gi, "만능")
       .replace(/\[per_hero\]|\[per_player\]/gi, "인당")
-      .replace(/\[crisis\]/gi, "위기")
-      .replace(/\[acceleration\]/gi, "가속")
-      .replace(/\[amplify\]/gi, "증폭")
-      .replace(/\[hazard\]|\[quagmire\]/gi, "수렁")
+      .replace(/\{\{crisis\}\}|\[crisis\]/gi, "위기")
+      .replace(/\{\{(?:accel|acceleration)\}\}|\[(?:accel|acceleration)\]/gi, "가속")
+      .replace(/\{\{amplify\}\}|\[amplify\]/gi, "증폭")
+      .replace(/\{\{(?:hazard|quagmire)\}\}|\[(?:hazard|quagmire)\]/gi, "수렁")
       .replace(/\[star\]/gi, "★")
       .replace(/\[boost\]/gi, "✦");
   }
@@ -67,22 +67,24 @@
       mental: { src: uiSrc("res/res_mental"), alt: "정신" },
       physical: { src: uiSrc("res/res_physical"), alt: "육체" },
       wild: { src: uiSrc("res/res_wild"), alt: "만능" },
-      crisis: { src: uiSrc("symbols/sym_crisis"), alt: "위기" },
-      acceleration: { src: uiSrc("symbols/sym_acceleration"), alt: "가속" },
-      amplify: { src: uiSrc("symbols/sym_amplify"), alt: "증폭" },
-      hazard: { src: uiSrc("symbols/sym_quagmire"), alt: "수렁" },
-      quagmire: { src: uiSrc("symbols/sym_quagmire"), alt: "수렁" }
+      crisis: { src: uiSrc("symbols/sym_crisis"), alt: "위기", sym: true },
+      acceleration: { src: uiSrc("symbols/sym_acceleration"), alt: "가속", sym: true },
+      // 카드 본문 토큰은 {{accel}} 형태다(24장). 별칭이 없어 [accel]로 새던 것 수정(2026-12-18).
+      accel: { src: uiSrc("symbols/sym_acceleration"), alt: "가속", sym: true },
+      amplify: { src: uiSrc("symbols/sym_amplify"), alt: "증폭", sym: true },
+      hazard: { src: uiSrc("symbols/sym_quagmire"), alt: "수렁", sym: true },
+      quagmire: { src: uiSrc("symbols/sym_quagmire"), alt: "수렁", sym: true }
     };
     function sub(key) {
       var k = String(key || "").toLowerCase();
-      if (map[k]) return '<img class="inline-ico" src="' + map[k].src + '" alt="' + map[k].alt + '">';
+      if (map[k]) return '<img class="inline-ico' + (map[k].sym ? " sym-ico" : "") + '" src="' + map[k].src + '" alt="' + map[k].alt + '">';
       if (k === "per_player" || k === "player" || k === "per_hero") return "👤";
       if (k === "star") return "★";
       if (k === "boost") return "✦";
       return "";
     }
     t = t.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, function (_, k) { return sub(k) || ("[" + k + "]"); });
-    t = t.replace(/\[(energy|mental|physical|wild|crisis|acceleration|amplify|hazard|quagmire|per_player|player|per_hero|star|boost)\]/gi, function (_, k) { return sub(k); });
+    t = t.replace(/\[(energy|mental|physical|wild|crisis|accel|acceleration|amplify|hazard|quagmire|per_player|player|per_hero|star|boost)\]/gi, function (_, k) { return sub(k); });
     return t;
   }
   // 조우 텍스트: 지금 폼(일상/히어로) 문단만 밝게, 반대 폼 문단은 흐리게.
@@ -99,6 +101,9 @@
   // 본문에 실제로 등장하는 키워드만 본문 아래에 작은 글씨로 붙인다.
   // 판정은 PC와 동일하게 순수 텍스트 부분 문자열 일치 — {{hazard}} 같은
   // 아이콘 토큰은 PC Plain 처럼 키워드 단어로 바꿔서 본다.
+  // 단, 일반 단어로도 쓰이는 키워드(제한=1회 제한, 승리=승리합니다,
+  // 순찰=하이드라 순찰 세트명, 위기=카드명, 관통 피해=압살, 돌진=카드명)는
+  // 아래 패턴에 걸릴 때만 키워드로 본다(2026-12-18 오부착 수정).
   var KEYWORD_GLOSSARY = [
     ["기절", "다음번 공격을 할 수 없습니다. 암약은 막지 못합니다. (공격 대신 기절이 제거됩니다)"],
     ["혼란", "빌런은 다음 암약을, 아군은 다음 저지를 취소합니다. (해당 행동 대신 혼란이 제거됩니다)"],
@@ -130,6 +135,14 @@
     "위기": "purple", "가속": "purple", "방해": "purple", "쇄도": "purple", "승리": "purple",
     "증폭": "purple", "수렁": "purple", "제한": "white"
   };
+  var KEYWORD_PATTERN = {
+    "제한": /(^|[.|]\s*)제한\.|제한 카드|제한 키워드|제한을 얻/,
+    "승리": /승리\s*-?\d|승리 영역|승리 표시/,
+    "순찰": /순찰\.|순찰을|순찰 키워드|순찰,|경호와 순찰|순찰도/,
+    "위기": /위기(?=[\s.,)]|$)/,
+    "관통": /관통을|관통과|관통도|관통,|관통·|관통 중|관통 공격/,
+    "돌진": /돌진\.|돌진을 얻|돌진 키워드/
+  };
   function keywordGlossHtml(text) {
     if (!text) return "";
     var plain = String(text)
@@ -137,13 +150,14 @@
       .replace(/\s*<i>\(가속 아이콘:[^)]*\)<\/i>/g, " 가속")
       .replace(/\s*<i>\(위기 아이콘:[^)]*\)<\/i>/g, " 위기")
       .replace(/\{\{crisis\}\}|\[crisis\]/gi, "위기")
-      .replace(/\{\{accel\}\}|\[acceleration\]/gi, "가속")
+      .replace(/\{\{(?:accel|acceleration)\}\}|\[(?:accel|acceleration)\]/gi, "가속")
       .replace(/\{\{hazard\}\}|\[(?:hazard|quagmire)\]/gi, "수렁")
       .replace(/\{\{amplify\}\}|\[amplify\]/gi, "증폭")
       .replace(/<[^>]*>/g, " ");
     var rows = [];
     KEYWORD_GLOSSARY.forEach(function (row) {
-      if (plain.indexOf(row[0]) >= 0)
+      var pat = KEYWORD_PATTERN[row[0]];
+      if (pat ? pat.test(plain) : plain.indexOf(row[0]) >= 0)
         rows.push('<div class="kwline"><b class="kw kw-' + (KEYWORD_CAT[row[0]] || "gold") + '">' +
           esc(row[0]) + "</b>: " + esc(row[1]) + "</div>");
     });
@@ -158,9 +172,34 @@
       return '<div class="idsec' + (f.current ? " active" : " dim") + '">' +
         '<div class="idhead"><b>' + esc(f.label + " — " + (f.name || "")) + "</b>" +
         (f.stats ? '<span class="idstats"> ' + esc(f.stats) + "</span>" : "") + "</div>" +
+        traitsHtml(f, "idtraits") +
         (f.text ? '<div class="idtext">' + richText(f.text) + "</div>" : "") +
         keywordGlossHtml(f.text) + "</div>";
     }).join("");
+  }
+  // 종류·성향 줄 — 같으면 하나만(히어로·히어로), 성향이 아닌 값(조우)과
+  // 아이덴티티 면의 히어로 성향(일상·히어로)은 붙이지 않는다(2026-12-18).
+  // 동료·이벤트 등의 히어로 성향은 영웅 고유 카드 표시라 그대로 둔다.
+  function typeFactionLine(c) {
+    var type = (c && c.type) || "", faction = (c && c.faction) || "";
+    if (!faction || faction === type || faction === "조우") return type;
+    if (faction === "히어로" && (type === "히어로" || type === "일상")) return type;
+    return type ? type + " · " + faction : faction;
+  }
+  // 카드 특성 줄 — 종류·성향 줄 바로 아래, 같은 크기·흰색(2026-12-18).
+  function traitsHtml(c, cls) {
+    return c && c.traits ? '<span class="' + cls + '">' + esc(c.traits) + "</span>" : "";
+  }
+  // 인쇄 공격/암약 보너스(장착 카드 +1 아이콘) — 본문에 없어 상세 맨 아래에
+  // 본문보다 크게 박는다. 공격 빨강, 암약 파랑(2026-12-18).
+  function statBonusHtml(c) {
+    if (!c) return "";
+    var parts = [];
+    if (num(c.atkBonus)) parts.push('<span class="sb-atk">공격 ' +
+      (num(c.atkBonus) > 0 ? "+" : "") + num(c.atkBonus) + "</span>");
+    if (num(c.schBonus)) parts.push('<span class="sb-sch">암약 ' +
+      (num(c.schBonus) > 0 ? "+" : "") + num(c.schBonus) + "</span>");
+    return parts.length ? '<div class="statbonus">' + parts.join(" · ") + "</div>" : "";
   }
   function pct(a, b) { return b > 0 ? Math.max(0, Math.min(1, a / b)) : 0; }
   // 부가 음모 위협 표시(v8): 숫자는 현재 위협 분자만, 게이지는 역대 최대치 기준.
@@ -246,17 +285,24 @@
     if (c.tough) h += '<img class="tok" src="' + uiSrc("tokens/tok_tough") + '" alt="강인함" title="강인함">';
     if (c.stunned) h += '<img class="tok" src="' + uiSrc("tokens/tok_stun") + '" alt="기절" title="기절">';
     if (c.confused) h += '<img class="tok" src="' + uiSrc("tokens/tok_confuse") + '" alt="혼란" title="혼란">';
-    if (c.guard) h += '<img class="tok" src="' + uiSrc("tokens/tok_guard") + '" alt="경호" title="경호">';
     if (num(c.counters) > 0) {
       h += '<span class="tokn"><img src="' + uiSrc("tokens/tok_counter") + '" alt="카운터"><b>' + num(c.counters) + '</b></span>';
     }
     return h ? '<span class="toks">' + h + '</span>' : "";
   }
-  // 보호막/방어 카운터 장착: 장착 카드 밑에 위협 바처럼 파란 바로 수치 표시.
-  // 스냅샷 전용 필드(shield 등)가 오면 우선하고, 없으면 있는 필드로 판단한다.
-  //  · 라이노 슈트류: 피해를 대신 이 카드에 놓고 N 이상이면 버림
-  //    → 쌓인 피해는 counters가 아니라 damage 필드, 남은 보호막 = N - damage
-  //  · 역장 발생기류: 카운터를 제거해 피해 방지 → 남은 카운터가 보호막 수치
+  // 경호 아이콘은 작은 토큰 줄이 아니라 카드 한가운데 크게 박는다(2026-12-18
+  // 사용자 요청, PC판 CardView 경호 토큰과 같은 방식). 크기는 CSS에서 카드
+  // 폭의 68%·높이 82%를 넘지 않게 잡아 카드 밖으로 나가지 않는다.
+  function guardMark(c) {
+    if (!c || !c.guard) return "";
+    return '<img class="guard-mark" src="' + uiSrc("tokens/tok_guard") + '" alt="경호" title="경호">';
+  }
+  // 보호막 바는 피해를 대신 이 카드에 쌓는 진짜 보호막에만 붙인다(2026-12-18
+  // 전수조사): 라이노 슈트·염동 방패·자기 방울·얼음 벽류 — 쌓인 피해는
+  // counters가 아니라 damage 필드, 남은 보호막 = 기준치 N - damage.
+  // 에너지 배리어·역장 발생기·현장 요원·작전 통제실처럼 카운터를 제거해
+  // 피해를 방지하는 카드는 카운터 토큰 표시만으로 충분해 바를 붙이지 않는다
+  // (토큰과 바가 같은 수치를 중복 표시했음).
   function shieldView(c) {
     if (!c) return null;
     var explicit = [c.shield, c.shieldCounters, c.barrier, c.protectionCounters];
@@ -267,23 +313,17 @@
       }
     }
     var text = plainText(c.text || "");
-    var absorb = text.match(/피해를\s*(?:대신\s*)?이\s*카드에\s*놓/) ||
-                 text.match(/대신\s*그\s*피해를\s*이\s*카드에/);
+    // "이 카드에"뿐 아니라 "여기에/이곳에 놓습니다" 표기도 같은 흡수 보호막이다
+    // (사이오닉 역장·마크 V 아머·얼음 벽·자기 방울 장착판 등이 이 표기라
+    // 전에는 바가 아예 안 떴음).
+    var absorb = text.match(/피해를?\s*(?:대신\s*)?(?:이\s*카드|여기|이곳)에\s*놓/) ||
+                 text.match(/대신\s*그\s*피해를\s*(?:이\s*카드|여기|이곳)에/);
     if (absorb) {
       var tm = text.match(/피해가\s*(\d+)\s*점?\s*이상/) || text.match(/피해\s*(\d+)\s*점?\s*이상/);
       var max = tm ? parseInt(tm[1], 10) : 0;
       if (max > 0) return { value: Math.max(0, max - num(c.damage)), max: max };
       if (num(c.damage) > 0) return { value: num(c.damage), max: num(c.damage) };
       return null;
-    }
-    if (num(c.counters) > 0 &&
-        (/카운터[\s\S]*?제거[\s\S]*?피해[\s\S]*?방지/.test(text) ||
-         /피해[\s\S]*?방지[\s\S]*?카운터[\s\S]*?제거/.test(text) ||
-         /보호막|방어막|역장/.test((c.counterName || "") + " " + (c.name || "")))) {
-      var um = text.match(/카운터\s*(\d+)\s*(?:개|를|을)?[^.]*?(?:사용|가진 채|놓)/) ||
-               text.match(/사용\s*\([^)]*카운터\s*(\d+)/);
-      var cmax = um ? parseInt(um[1], 10) : (num(c.defaultCounters) || num(c.counters));
-      return { value: num(c.counters), max: Math.max(cmax, num(c.counters), 1) };
     }
     return null;
   }
@@ -307,13 +347,22 @@
     el.appendChild(s);
   }
 
-  function symRow(c) {
+  // 음모 심볼(수렁/위기/가속/증폭) — 같은 아이콘이 여러 개면 하나만 그리고 ×n으로 합쳐
+  // 카드 안에 다 들어오게 한다(2026-12-18 사용자 요청).
+  function symIcons(c) {
     if (!c) return "";
-    var h = "";
-    if (num(c.hazard) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_quagmire") + '" alt="수렁" title="수렁 ' + num(c.hazard) + '">';
-    if (c.crisis) h += '<img class="sym" src="' + uiSrc("symbols/sym_crisis") + '" alt="위기" title="위기">';
-    if (num(c.accel) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_acceleration") + '" alt="가속" title="가속 ' + num(c.accel) + '">';
-    if (num(c.amplify) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_amplify") + '" alt="증폭" title="증폭 ' + num(c.amplify) + '">';
+    function one(src, alt, n) {
+      if (!(n > 0)) return "";
+      return '<span class="symn"><img class="sym" src="' + uiSrc(src) + '" alt="' + alt + '" title="' + alt + " " + n + '">' +
+        (n > 1 ? '<span class="sym-num">×' + n + "</span>" : "") + "</span>";
+    }
+    return one("symbols/sym_quagmire", "수렁", num(c.hazard)) +
+      one("symbols/sym_crisis", "위기", c.crisis ? 1 : 0) +
+      one("symbols/sym_acceleration", "가속", num(c.accel)) +
+      one("symbols/sym_amplify", "증폭", num(c.amplify));
+  }
+  function symRow(c) {
+    var h = symIcons(c);
     return h ? '<span class="syms">' + h + '</span>' : "";
   }
 
@@ -335,6 +384,13 @@
   var overDismissed = false; // 종료 화면을 탭해 시작 화면으로 넘어간 뒤 스냅샷이 다시 띄우지 않게
   var overShownAt = 0;
   var revealQueue = [];      // 부스트 공개 중 도착한 다음 공개들
+  var heldPay = null;        // 버린 카드 확인 창을 탭할 때까지 미뤄 둔 결제 프롬프트
+  var discardBatch = [];     // 한 번에 버려진 손패 카드들(모아서 한 창으로)
+  var discardTimer = null;
+  var discardPending = false; // 버린 카드 창이 뜨기 전(모으는 중)에도 다음 프롬프트를 미룬다
+  var strikeHidden = {};     // uid -> 진행 중인 타격 연출 수. 복제본이 날아가는 동안
+                             // 원본이 제자리에 남아 복제처럼 보이지 않게 숨긴다(2026-12-18).
+                             // 스냅샷 재렌더로 원본 DOM이 새로 생겨도 renderAll이 다시 숨긴다.
   var handUp = false;
   var mulliganSel = [{}, {}];
   var mulliganTab = 0;
@@ -349,6 +405,7 @@
       gameOver: false, win: false, endReason: "",
       villain: null, mainScheme: null, mainThreat: 0, mainMax: 0, mainAccel: 0,
       minions: [], sideSchemes: [], environments: [], specialCards: [], victory: [], encounterCount: 0, victoryCount: 0,
+      collection: [], collectionCount: 0,
       hero: null, heroName: "", alterName: "", heroForm: false, heroExhausted: false,
       heroStats: { thw: 0, atk: 0, def: 0, rec: 0, hand: 0 },
       hand: [], allies: [], upgrades: [], supports: [], events: [],
@@ -361,6 +418,7 @@
     ST = emptyState();
     targeting = null; prompt = null; payReq = null; aim = null; aimAlly = null;
     pendingAutoPick = null; heldPrompt = null; revealHold = false; revealBoostId = null; heldGameOver = null; revealQueue = [];
+    heldPay = null; discardBatch = []; clearTimeout(discardTimer); discardTimer = null; discardPending = false;
     handUp = false; mulliganOpen = false; prevStage = null; peakThreatByUid = {};
     try { closeAllSheets(); } catch (e) {}
     try { renderAll(); } catch (e) {}
@@ -375,6 +433,7 @@
 
   var engineApi = {
     play: function (u) { cmd("play", { uid: u }); },
+    playFromDiscard: function (u) { cmd("playFromDiscard", { uid: u }); },
     activate: function (u) { cmd("activate", { uid: u }); },
     allyAttack: function (u) { cmd("allyAttack", { uid: u }); },
     allyThwart: function (u) { cmd("allyThwart", { uid: u }); },
@@ -407,6 +466,15 @@
       if (!c) return;
       if (i >= 0) ST.hand.splice(i, 1);
       log("'" + c.name + "'을(를) 사용했습니다. (예시)");
+      toast(c.name + " 사용 (예시 화면)");
+      renderAll();
+    },
+    playFromDiscard: function (u) {
+      var c = byUid(u);
+      if (!c) return;
+      ST.discard = (ST.discard || []).filter(function (x) { return x.uid !== u; });
+      ST.discardCount = ST.discard.length;
+      log("'" + c.name + "'을(를) 버린 더미에서 사용했습니다. (예시)");
       toast(c.name + " 사용 (예시 화면)");
       renderAll();
     },
@@ -516,7 +584,7 @@
   function card(o) {
     return {
       uid: o.uid, code: o.code || "", name: o.name, sub: o.sub || "", type: o.type || "",
-      kind: o.kind || "", text: o.text || "", flavor: o.flavor || "",
+      kind: o.kind || "", text: o.text || "", flavor: o.flavor || "", traits: o.traits || "", faction: o.faction || "",
       icon: o.icon || "i-cards", color: o.color || (g150() + "#2C3242,#171A23)"),
       cost: typeof o.cost === "number" ? o.cost : -1,
       sch: num(o.sch), atk: num(o.atk), thw: num(o.thw), def: num(o.def),
@@ -584,19 +652,27 @@
   // ── 카드 찾기 ─────────────────────────────────────────────────────────────
   function allCards() {
     var list = [];
-    function add(arr) { if (arr) for (var i = 0; i < arr.length; i++) list.push(arr[i]); }
+    // 붙은/밑에 쌓인 카드까지 재귀해 롱프레스 상세·byUid가 찾게 한다(2026-12-18).
+    // 전에는 업그레이드·서포트·음모 아래 카드가 목록에 없어 상세를 못 봤다.
+    function add(arr) {
+      if (!arr) return;
+      for (var i = 0; i < arr.length; i++) {
+        if (!arr[i]) continue;
+        list.push(arr[i]);
+        add(arr[i].attachments);
+      }
+    }
     add(ST.hand); add(ST.allies); add(ST.upgrades); add(ST.supports); add(ST.events);
     // 멀리건 손패(2P 손패는 ST.hand에 없다) — 롱프레스 상세 조회용
     (ST.mulliganHands || []).forEach(function (h) { if (h) add(h.hand); });
-    add(ST.minions); add(ST.sideSchemes); add(ST.environments); add(ST.specialCards); add(ST.victory); add(ST.discard); add(ST.deckCards);
-    (ST.minions || []).forEach(function (m) { if (m) add(m.attachments); });
-    (ST.allies || []).forEach(function (a) { if (a) add(a.attachments); });
-    if (ST.hero) { list.push(ST.hero); add(ST.hero.attachments); }
-    if (ST.villain) { list.push(ST.villain); add(ST.villain.attachments); }
-    if (ST.mainScheme) list.push(ST.mainScheme);
+    add(ST.minions); add(ST.sideSchemes); add(ST.environments); add(ST.specialCards);
+    add(ST.victory); add(ST.collection); add(ST.discard); add(ST.invocationDiscard); add(ST.deckCards);
+    if (ST.hero) add([ST.hero]);
+    if (ST.villain) add([ST.villain]);
+    if (ST.mainScheme) add([ST.mainScheme]);
     multiVillains().forEach(function (v) {
-      list.push(v); add(v.attachments);
-      if (v.scheme) { list.push(v.scheme); add(v.scheme.attachments); }
+      add([v]);
+      if (v.scheme) add([v.scheme]);
     });
     return list;
   }
@@ -605,6 +681,68 @@
     var list = allCards();
     for (var i = 0; i < list.length; i++) if (list[i] && list[i].uid === uid) return list[i];
     return null;
+  }
+  // ── 카드 밑에 쌓인/붙은 카드 보기(2026-12-18) ─────────────────────────────
+  // 브루노 카렐리 밑에 뒷면으로 붙인 카드처럼, 호스트 카드 아래 쌓인 카드를
+  // 볼 방법이 없었다. 호스트를 탭하면 나열 창이 뜨고(꾹 누르면 상세, 탭하면
+  // 확대 상세), 행동 발동·조준은 창 안 버튼으로 이어진다. 대상 선택·결제·
+  // 조준 중에는 가로채지 않는다.
+  function underCards(c) { return (c && c.attachments) || []; }
+  function tuckedCards(c) {
+    return underCards(c).filter(function (a) { return a && (a.tucked || a.faceDown); });
+  }
+  function hasUnder(c) {
+    if (!c || !underCards(c).length) return false;
+    // 동료·하수인·빌런·영웅은 장착물이 따로 보이므로 끼운 카드가 있을 때만.
+    if (c.role === "ally" || c.role === "minion" || c.role === "villain" || c.role === "hero")
+      return tuckedCards(c).length > 0;
+    return true;
+  }
+  function underBadge(c) {
+    if (!hasUnder(c)) return "";
+    var n = (c.role === "ally" || c.role === "minion" || c.role === "villain" || c.role === "hero")
+      ? tuckedCards(c).length : underCards(c).length;
+    return '<span class="underbadge" data-under-host="' + esc(c.uid) +
+      '" aria-label="밑에 놓인 카드 ' + n + '장 보기">밑 ' + n + "</span>";
+  }
+  function openPileList(title, cards, acts) {
+    $("#listTitle").textContent = title;
+    $("#listDesc").textContent = "";
+    var body = $("#listBody");
+    body.innerHTML = "";
+    (acts || []).forEach(function (a) {
+      var b = document.createElement("button");
+      b.className = "under-act";
+      b.textContent = a.label;
+      b.addEventListener("click", function () { closeSheet("#listSheet"); a.fn(); });
+      body.appendChild(b);
+    });
+    var grid = document.createElement("div");
+    grid.className = "pilegrid";
+    (cards || []).forEach(function (c) { grid.appendChild(discardCardEl(c)); });
+    if (!grid.children.length) grid.innerHTML = '<p class="pileempty">—</p>';
+    body.appendChild(grid);
+    $("#listSheet").classList.add("pilecards");
+    openSheet("#listSheet");
+    $("#listSheet").scrollTop = 0;
+  }
+  function openUnder(host) {
+    var cards = underCards(host);
+    if (!cards.length) return;
+    closeFan();
+    var acts = [];
+    if (host.role === "ally" && !host.exhausted)
+      acts.push({ label: "공격·저지 조준", fn: function () { startAllyAim(host); } });
+    if (host.activatable)
+      acts.push({ label: "능력 사용", fn: function () {
+        clearAimState(); refreshPickDim();
+        if (host.role === "upgrade" || host.role === "support") activateFieldCard(host);
+        else API.activate(host.uid);
+      } });
+    acts.push({ label: host.name + " 상세", fn: function () { openCardModal(host); } });
+    var tucked = tuckedCards(host).length;
+    openPileList(host.name + (tucked ? " 밑에 놓인 카드" : "에 붙은 카드") +
+      " (" + cards.length + "장)", cards, acts);
   }
   function indexOfHand(uid) {
     for (var i = 0; i < ST.hand.length; i++) if (ST.hand[i].uid === uid) return i;
@@ -632,10 +770,20 @@
         showReveal([m.card], m.caption, m.extra, m.boostId, m);
         break;
       case "reveal":
-        showReveal(m.cards || [], m.caption);
+        showReveal(m.cards || [], m.caption, null, m.boostId, m);
         break;
       case "notice":
-        if (/카드 버림|버린 카드/.test((m.title || "") + " " + (m.message || ""))) { /* 버림 알람 없음 */ }
+        if ((m.title || "") === "버린 카드" && m.code && !/덱 맨 위/.test(m.message || "")) {
+          // 강제·무작위 손패 버림 — 뭐가 버려졌는지 확인 창을 띄우고 탭해야 넘어간다.
+          // 한 번에 여러 장 버려지면 잠깐 모아 한 창으로 다 보여 준다(PC판 배치와 동일).
+          discardBatch.push({ code: m.code, name: m.name || "" });
+          discardPending = true;
+          clearTimeout(discardTimer);
+          discardTimer = setTimeout(function () {
+            var cards = discardBatch; discardBatch = []; discardTimer = null; discardPending = false;
+            if (cards.length) showReveal(cards, "버린 카드!", null, null, null, true);
+          }, 150);
+        }
         else if (isResourceBlock((m.title || "") + " " + (m.message || ""))) showResourceAlarm();
         else toast((m.title ? m.title + " — " : "") + (m.message || ""));
         log((m.title ? m.title + ": " : "") + (m.message || ""));
@@ -648,7 +796,7 @@
         showOver(m.win, m.unlockScenario, m.unlockHero);
         break;
       case "victoryProgress":
-        toast("승리 기록 — " + (m.hero || "") + " · " + (m.scenario || ""));
+        // 승리 기록 알람은 띄우지 않는다(2026-12-18). 종료 화면이 이미 뜬다.
         break;
       case "error":
         showError(m.message);
@@ -674,6 +822,18 @@
 
   function applySnapshot(m) {
     var wasMulligan = ST.mulligan;
+    // 드로우 연출 대상 — 직전 손패에 없던 카드가 새로 들어온 경우만(PC판
+    // RefreshHand의 isNew 판정과 같다). 멀리건 중에는 미루고, 멀리건이
+    // 끝나면 시작 손패 전체가 날아온다(PC판 _suppressDrawAnim/_startDraw).
+    // 활성 플레이어가 바뀐 스냅샷은 상대 손패로 갈아탄 것이라 연출하지 않는다.
+    var prevHandUids = {};
+    (ST.hand || []).forEach(function (c) { if (c && c.uid) prevHandUids[c.uid] = true; });
+    var drawFresh = [];
+    if (!m.mulligan && m.loaded) {
+      if (wasMulligan) drawFresh = (m.hand || []).slice();
+      else if (ST.loaded && m.activePlayer === ST.activePlayer)
+        drawFresh = (m.hand || []).filter(function (c) { return c && c.uid && !prevHandUids[c.uid]; });
+    }
     ST = m;
     window.MCState = function () { return ST; };
     if (!ST.discard) ST.discard = [];
@@ -694,7 +854,19 @@
     if (heldPrompt && m.pendingId !== heldPrompt.id) heldPrompt = null;
     if (payReq && m.pendingId !== payReq.id) { payReq = null; if (targeting) clearTargeting(); closePayUi(); }
     if (targeting && m.pendingId !== targeting.id) clearTargeting();
+    // 조준 유효성 검증 — 조준한 공격자가 이미 소진됐거나(행동 완료) 형태가
+    // 바뀌었거나 플레이어 단계가 아니면 조준은 끝난 것이다. 어느 행동
+    // 경로로든 조준 해제를 빠뜨려도 스냅샷에서 흐림이 잔류하지 않게 한다.
+    if (aim) {
+      var aimAllyCard = aim === "ally"
+        ? (ST.allies || []).filter(function (a) { return a && a.uid === aimAlly; })[0] : null;
+      if (ST.phase !== "Player" ||
+          (aim === "hero" && (!ST.heroForm || ST.heroExhausted)) ||
+          (aim === "ally" && (!aimAllyCard || aimAllyCard.exhausted)))
+        clearAimState();
+    }
     renderAll();
+    if (drawFresh.length) playDrawFx(drawFresh);
   }
 
   // ── 렌더 ──────────────────────────────────────────────────────────────────
@@ -714,6 +886,7 @@
     if (handUp) renderHandUp();
     markTargets();
     markPayCards();
+    applyStrikeHidden();
   }
 
   function renderHud() {
@@ -721,8 +894,19 @@
     $("#victoryCount").textContent = num(ST.victoryCount);
     // 승리는 승점이 0보다 클 때만 보인다.
     $("#victoryBtn").style.display = num(ST.victoryCount) > 0 ? "" : "none";
+    var colBtn = $("#collectionBtn");
+    if (colBtn) {
+      $("#collectionCount").textContent = num(ST.collectionCount);
+      colBtn.style.display = num(ST.collectionCount) > 0 ? "" : "none";
+    }
     $("#deckCount").textContent = num(ST.deckCount);
+    // 덱이 0장이면(턴 종료 손패 채우기로 바닥난 경우 포함) 덱 칩 테두리를
+    // 빨갛게 점등해 다음 드로우 때 재셔플+조우 카드가 오는 걸 알린다.
+    $("#deckChip").classList.toggle("deck-empty", num(ST.deckCount) <= 0);
     $("#discardCount").textContent = num(ST.discardCount);
+    // 턴 종료도 사용 불가면 비활성화 표시(플레이어 단계가 아니거나 멀리건·게임 종료).
+    var et = $("#endTurnBtn");
+    if (et) et.disabled = ST.phase !== "Player" || !!ST.mulligan || !!ST.gameOver;
   }
 
 
@@ -754,7 +938,7 @@
     row.className = "multirow n" + vs.length + (ST.mainScheme && !multiSchemeUids()[ST.mainScheme.uid] ? " withmain" : "");
     setHtml(row, vs.map(function (v, vi) {
       var atts = (v.attachments || []).map(function (a, i) {
-        return '<span class="mini' + (a.exhausted ? " exhausted" : "") + '" data-uid="' + esc(a.uid) + '" style="--i:' + i + '">' +
+        return '<span class="mini' + (a.exhausted ? " exhausted" : "") + (a.activatable ? " actionable" : "") + '" data-uid="' + esc(a.uid) + '" style="--i:' + i + '">' +
           art(a, { cls: "art mini-art", name: false, crop: "tight" }) + tokenRow(a) + shieldBar(a) + "</span>";
       }).join("");
       var sch = "";
@@ -768,8 +952,8 @@
             fdHtml += '<span class="fd-card"><img src="' + esc(cardSrc("back_encounter")) + '" alt="" onerror="this.remove()"></span>';
           fdHtml = '<span class="mv-fd-shelf">' + fdHtml + '</span>';
         }
-        sch = '<button class="mv-scheme" data-uid="' + esc(v.scheme.uid) + '" aria-label="음모 ' + esc(v.scheme.name) + '">' +
-          art(v.scheme, { cls: "art mini-art", name: false, crop: "scheme" }) + symRow(v.scheme) + tokenRow(v.scheme) +
+        sch = '<button class="mv-scheme' + (v.scheme.activatable ? " actionable" : "") + '" data-uid="' + esc(v.scheme.uid) + '" aria-label="음모 ' + esc(v.scheme.name) + '">' +
+          art(v.scheme, { cls: "art mini-art", name: false, crop: "scheme" }) + symRow(v.scheme) + tokenRow(v.scheme) + underBadge(v.scheme) +
           '<span class="threatwrap"><span class="threat">' + label + '</span>' +
           '<span class="threatbar"><i style="width:' + w + '%"></i></span></span></button>' + fdHtml;
       }
@@ -781,7 +965,7 @@
       var arcOff = 0;   // v8: 왼쪽 끝 고정, 오른쪽부터 줄어든다(양쪽 줄어듦 금지)
       return '<div class="mv-unit' + (v.active ? " active" : "") + '">' +
         '<span class="mv-portwrap">' +
-          '<button class="mv-port' + (v.exhausted ? " exhausted" : "") + '" data-uid="' + esc(v.uid) + '" aria-label="빌런 ' + esc(v.name) + '">' +
+          '<button class="mv-port' + (v.exhausted ? " exhausted" : "") + (v.activatable ? " actionable" : "") + '" data-uid="' + esc(v.uid) + '" aria-label="빌런 ' + esc(v.name) + '">' +
             (v.code ? '<img src="' + esc(portSrc(v.portraitCode || v.code)) + '" alt="" onerror="this.remove()">' : "") +
             boosts +
             (tokenRow(v) ? '<span class="port-toks">' + tokenRow(v) + "</span>" : "") +
@@ -820,8 +1004,8 @@
     if (!list.length) { el.style.display = "none"; setHtml(el, ""); return; }
     el.style.display = "";
     setHtml(el, list.map(function (c) {
-      return '<button class="env-card' + (c.exhausted ? " exhausted" : "") + '" data-uid="' + esc(c.uid) + '" aria-label="환경 ' + esc(c.name) + '">' +
-        art(c, { cls: "art", name: false, crop: "scheme" }) + tokenRow(c) + shieldBar(c) + "</button>";
+      return '<button class="env-card' + (c.exhausted ? " exhausted" : "") + (c.activatable ? " actionable" : "") + '" data-uid="' + esc(c.uid) + '" aria-label="환경 ' + esc(c.name) + '">' +
+        art(c, { cls: "art", name: false, crop: "scheme" }) + tokenRow(c) + shieldBar(c) + underBadge(c) + "</button>";
     }).join(""));
   }
   function renderSpecialPile() {
@@ -832,8 +1016,8 @@
     if (!list.length) { el.style.display = "none"; setHtml(el, ""); return; }
     el.style.display = "";
     setHtml(el, list.map(function (c) {
-      return '<button class="sp-card' + (c.exhausted ? " exhausted" : "") + '" data-uid="' + esc(c.uid) + '" aria-label="특수 ' + esc(c.name) + '">' +
-        art(c, { cls: "art", name: false, crop: "tight" }) + tokenRow(c) + shieldBar(c) + "</button>";
+      return '<button class="sp-card' + (c.exhausted ? " exhausted" : "") + (c.activatable ? " actionable" : "") + '" data-uid="' + esc(c.uid) + '" aria-label="특수 ' + esc(c.name) + '">' +
+        art(c, { cls: "art", name: false, crop: "tight" }) + tokenRow(c) + shieldBar(c) + underBadge(c) + "</button>";
     }).join(""));
   }
 
@@ -850,19 +1034,28 @@
     btn.setAttribute("aria-label", "빌런 " + (v ? v.name : ""));
     if (v) { btn.dataset.uid = v.uid; } else { delete btn.dataset.uid; }
     btn.classList.toggle("exhausted", !!(v && v.exhausted));
+    btn.classList.toggle("actionable", !!(v && v.activatable));
     var va = v ? pct(num(v.hp), num(v.maxHp)) * 84.19 : 0; $("#villainArc").style.strokeDasharray = va + " 84.19"; $("#villainArc").style.strokeDashoffset = 0;   // v8: 왼쪽 고정
     setHtml($("#villainStats"), v
       ? '<span class="st atk" title="공격">' + num(v.atk) + '</span>' +
         '<span class="st sch" title="암약">' + num(v.sch) + '</span>'
       : "");
     setPortraitTokens(btn, v);
+    var vu = $("#villainUnder");
+    if (vu) {
+      if (v && hasUnder(v)) {
+        vu.textContent = "밑 " + tuckedCards(v).length;
+        vu.dataset.underHost = v.uid;
+        vu.style.display = "";
+      } else vu.style.display = "none";
+    }
 
     // 빌런 장착 카드(겹침)
     var pile = $("#attachPile");
     var atts = (v && v.attachments) ? v.attachments : [];
     var html = ""; // 장착 장수 배지 제거(2026-12-17 사용자 지시)
     for (var i = 0; i < atts.length; i++) {
-      html += '<span class="mini' + (atts[i].exhausted ? " exhausted" : "") + '" data-uid="' + esc(atts[i].uid) + '" style="--i:' + i + '">' + art(atts[i], { cls: "art mini-art", name: false, crop: "tight" }) + tokenRow(atts[i]) + shieldBar(atts[i]) + "</span>";
+      html += '<span class="mini' + (atts[i].exhausted ? " exhausted" : "") + (atts[i].activatable ? " actionable" : "") + '" data-uid="' + esc(atts[i].uid) + '" style="--i:' + i + '">' + art(atts[i], { cls: "art mini-art", name: false, crop: "tight" }) + tokenRow(atts[i]) + shieldBar(atts[i]) + "</span>";
     }
     setHtml(pile, html);
     pile.style.setProperty("--n", atts.length);
@@ -879,23 +1072,25 @@
     var img = $("#schemeImg");
     if (m && m.code) { var msrc = cardSrc(m.code); warmImg(msrc); if (img.getAttribute("src") !== msrc) img.src = msrc; img.style.display = ""; } else img.style.display = "none";
     var btn = $("#mainSchemeBtn");
+    btn.classList.toggle("actionable", !!(m && m.activatable));
     if (m) { btn.dataset.uid = m.uid; btn.setAttribute("aria-label", "메인 음모 " + m.name); }
     else { delete btn.dataset.uid; }
-    // 메인 음모의 심볼 — 위기/가속/수렁/증폭(엔진 값)
-    var syms = document.createElement("span");
-    var h = "";
-    if (num(ST.mainAccel) > 0) {
-      var ac = num(ST.mainAccel);
-      var show = ac <= 4 ? ac : 1;
-      for (var ai = 0; ai < show; ai++) h += '<img class="sym" src="' + uiSrc("symbols/sym_acceleration") + '" alt="가속" title="가속 ' + ac + '">';
-      if (ac > 4) h += '<span class="accel-num">×' + ac + '</span>';
+    var su = $("#schemeUnder");
+    if (su) {
+      if (m && hasUnder(m)) {
+        su.textContent = "밑 " + underCards(m).length;
+        su.dataset.underHost = m.uid;
+        su.style.display = "";
+      } else su.style.display = "none";
     }
-    if (m) {
-      if (m.crisis) h += '<img class="sym" src="' + uiSrc("symbols/sym_crisis") + '" alt="위기" title="위기">';
-      if (num(m.hazard) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_quagmire") + '" alt="수렁" title="수렁">';
-      if (num(m.amplify) > 0) h += '<img class="sym" src="' + uiSrc("symbols/sym_amplify") + '" alt="증폭" title="증폭">';
-    }
-    setHtml($("#schemeSyms"), h);
+    // 메인 음모의 심볼 — 부가 음모와 같은 위치(오른쪽 위)·같은 순서, 여러 개면 ×n으로 합침.
+    // 가속은 플레이 영역 전체 합계(mainAccel), 나머지는 메인 음모 자체 값.
+    setHtml($("#schemeSyms"), symIcons({
+      hazard: m ? num(m.hazard) : 0,
+      crisis: !!(m && m.crisis),
+      accel: num(ST.mainAccel),
+      amplify: m ? num(m.amplify) : 0
+    }));
 
     var side = $("#sidePile");
     var hs = "";
@@ -905,8 +1100,8 @@
       var tv = sideThreatView(c);
       var label = tv.label;
       var w = tv.width;
-      hs += '<span class="mini scheme" data-uid="' + esc(c.uid) + '" style="--i:' + i + ";z-index:" + (20 - i) + '">' +
-        art(c, { cls: "art mini-art", name: false, crop: "scheme" }) + symRow(c) +
+      hs += '<span class="mini scheme' + (c.activatable ? " actionable" : "") + '" data-uid="' + esc(c.uid) + '" style="--i:' + i + ";z-index:" + (20 - i) + '">' +
+        art(c, { cls: "art mini-art", name: false, crop: "scheme" }) + symRow(c) + underBadge(c) +
         '<span class="threatwrap"><span class="threat">' + label + '</span>' +
         '<span class="threatbar"><i style="width:' + w + '%"></i></span></span></span>';
     }
@@ -916,12 +1111,12 @@
   }
 
   function battlefieldCard(c, kind) {
-    var cls = "fcard " + kind + (c.exhausted ? " exhausted" : "");
+    var cls = "fcard " + kind + (c.exhausted ? " exhausted" : "") + (kind === "minion" && c.activatable ? " actionable" : "");
     var atts = (c.attachments && c.attachments.length) ? c.attachments : [];
     var attHtml = atts.length
       ? '<span class="fatt-pile" data-owner-uid="' + esc(c.uid) + '">' +
           atts.map(function (a, i) {
-            return '<span class="fatt' + (a.exhausted ? " exhausted" : "") + '" data-uid="' + esc(a.uid) + '" style="--ai:' + i + '" aria-label="' + esc(a.name) + '">' +
+            return '<span class="fatt' + (a.exhausted ? " exhausted" : "") + (a.activatable ? " actionable" : "") + '" data-uid="' + esc(a.uid) + '" style="--ai:' + i + '" aria-label="' + esc(a.name) + '">' +
               art(a, { cls: "art", name: false, crop: "tight" }) + tokenRow(a) + shieldBar(a) + '</span>';
           }).join("") +
         '</span>'
@@ -929,7 +1124,7 @@
     return '<span class="funit">' +
       '<button class="' + cls + '" data-uid="' + esc(c.uid) + '" aria-label="' + esc(c.name) + '">' +
         art(c, { cls: "fart", name: false, crop: "hand" }) +
-        tokenRow(c) + symRow(c) +
+        tokenRow(c) + guardMark(c) + symRow(c) + underBadge(c) +
         '<span class="fb">' +
           '<span class="hpwrap">' +
             '<span class="hpbar"><i style="width:' + (pct(num(c.hp), num(c.maxHp)) * 100) + '%"></i></span>' +
@@ -947,6 +1142,11 @@
   function renderAllies() {
     var row = $("#allyRow");
     setHtml(row, (ST.allies || []).map(function (c) { return battlefieldCard(c, "ally"); }).join(""));
+    // armed는 조준 시작 때 수동으로 붙으므로, HTML이 안 바뀌어 재렌더가 생략돼도
+    // 조준 취소 뒤 표시가 남지 않게 매 렌더마다 조준 상태와 맞춘다.
+    $$("#allyRow .fcard.ally").forEach(function (el) {
+      el.classList.toggle("armed", aim === "ally" && el.dataset.uid === aimAlly);
+    });
     $("#allyField").classList.toggle("empty", !(ST.allies || []).length);
   }
 
@@ -991,9 +1191,25 @@
         '<span class="st def" title="방어">' + num(s.def) + '</span>'
       : '<span class="st rec" title="회복">' + num(s.rec) + '</span>');
     setPortraitTokens(btn, h);
+    var hu = $("#heroUnder");
+    if (hu) {
+      if (h && hasUnder(h)) {
+        hu.textContent = "밑 " + tuckedCards(h).length;
+        hu.dataset.underHost = h.uid;
+        hu.style.display = "";
+      } else hu.style.display = "none";
+    }
     $("#powerBtn").setAttribute("aria-label", ST.heroForm ? "영웅 능력" : "일상 능력");
+    // 사용 불가면 비활성화 표시(.used 회색)로 교체한다.
+    // 폼체인지: 이번 라운드 이미 전환했거나 잠금 효과·빌런 단계면 꺼진다(canFlip).
+    // 영능: 이번 기간에 이미 썼으면(powerUsed) 꺼진다(사령관처럼 소진 없이
+    //   라운드 1회인 영능 포함). canPower 가 false 인 경우(빌런 단계·게임
+    //   종료 등)도 꺼진다. 단 소진 자체로는 끄지 않는다 — 소진이 비용이
+    //   아닌 영능(사령관 등)은 소진 중에도 쓸 수 있고, 소진이 비용인
+    //   영능(쾌속 사격·주문 숙련·뛰어난 도둑·마리아 힐·슈리)은 스냅샷
+    //   powerUsed 판정에 이미 들어 있다(2026-12-18 오표시 수정).
     var flipOff = (ST.canFlip === false) || !!ST.flippedThisTurn;
-    var powerOff = !!ST.heroExhausted;
+    var powerOff = !!ST.powerUsed || ST.canPower === false;
     $("#flipBtn").classList.toggle("used", flipOff);
     $("#flipBtn").disabled = flipOff;
     $("#powerBtn").classList.toggle("used", powerOff);
@@ -1013,7 +1229,8 @@
     return (extra || "") + "|" + (items || []).map(function (c) {
       return [c.uid, c.code, c.exhausted ? 1 : 0, c.playable === false ? 0 : 1,
         num(c.counters), num(c.damage), num(c.hp), c.tough ? 1 : 0,
-        c.stunned ? 1 : 0, c.confused ? 1 : 0, c.guard ? 1 : 0].join(":");
+        c.stunned ? 1 : 0, c.confused ? 1 : 0, c.guard ? 1 : 0,
+        (c.attachments || []).length].join(":");
     }).join(",");
   }
   function renderStack(el, items) {
@@ -1036,7 +1253,7 @@
       d.dataset.uid = c.uid;
       d.style.setProperty("--i", i);
       d.style.zIndex = i + 1;
-      d.innerHTML = art(c, { cls: "art", name: false, crop: "tight" }) + tokenRow(c) + shieldBar(c);
+      d.innerHTML = art(c, { cls: "art", name: false, crop: "tight" }) + tokenRow(c) + guardMark(c) + shieldBar(c) + underBadge(c);
       el.appendChild(d);
     }
     el.style.display = items.length ? "" : "none";
@@ -1149,6 +1366,21 @@
     $("#handDock").classList.remove("down");
   }
 
+  // 대상 선택 중 손패 위치 — 손패에서 고르는 선택(TargetHand, 손패 후보가
+  // 섞인 선택, 손패 난입/방어 수단이 있는 방어 선택)일 때만 손패를 올리고,
+  // 캐릭터·적·음모를 보드에서 고르는 선택에서는 자동으로 내린다.
+  // 올라온 손패가 영웅 초상 가운데를 가려 치료 대상 등을 탭할 수 없던 문제
+  // (의료팀 대상 선택, 2026-12-18 봇 e2e에서 확인).
+  function syncHandForTargeting() {
+    if (!targeting) return;
+    var handUids = {};
+    (ST.hand || []).forEach(function (c) { if (c) handUids[c.uid] = true; });
+    var needHand = targeting.mode === "TargetHand" ||
+      Object.keys(targeting.uids || {}).some(function (uid) { return handUids[uid]; }) ||
+      (targeting.mode === "Defense" && Object.keys(interruptUids()).length > 0);
+    if (needHand) raiseHand(); else lowerHand();
+  }
+
   function markTargets() {
     $$(".targetable,.defendable").forEach(function (el) { el.classList.remove("targetable", "defendable"); });
     if (!targeting) { refreshPickDim(); return; }
@@ -1197,9 +1429,22 @@
       el.classList.toggle("pick-dim", active && !inSheet && !keep[el.dataset.uid]);
     });
   }
+  // 조준 해제 공통 — 행동을 시작하는 모든 경로(확대 창 행동 버튼·영능·
+  // 대상 선택/결제/선택 창 진입 등)는 조준을 먼저 풀어야 한다. 안 풀면
+  // 행동이 끝나 스냅샷이 와도 aim이 남아 빌런·음모만 밝고 나머지가 흐린
+  // 상태로 굳고, 빈 공간을 탭해야만 풀렸다(2026-12-18).
+  function clearAimState() {
+    if (!aim && !aimAlly) return;
+    aim = null; aimAlly = null; clearHint();
+  }
 
   // ── 카드 탭 & 빈 공간 취소 ────────────────────────────────────────────────
   document.addEventListener("click", function (e) {
+    var ub = e.target.closest ? e.target.closest("[data-under-host]") : null;
+    if (ub && !targeting && !payReq && !aim) {
+      var host = byUid(ub.dataset.underHost);
+      if (host) { openUnder(host); return; }
+    }
     var el = e.target.closest ? e.target.closest("[data-uid]") : null;
     if (!el) {
       if ($("#fanOverlay").classList.contains("on")) return;
@@ -1229,7 +1474,7 @@
       var owner = byUid(fp.dataset.ownerUid);
       var atts = (owner && owner.attachments) ? owner.attachments : [];
       if (atts.length > 1) {
-        openFan("", atts.map(function (a) { return { card: a }; }));
+        openPileFan("", atts, true);   // 하수인 장착 더미도 전부 + 히어로 행동 가능 카드 앞
         return;
       }
     }
@@ -1266,7 +1511,15 @@
     }
     if (aim) {
       if (isEnemy(c) || isSchemeCard(c)) { executeAimTarget(c); return; }
-      if (aimAlly && uid === aimAlly) { cancelAim(); return; }
+      if (aimAlly && uid === aimAlly) {
+        // PC 방식: 조준 중인 동료를 다시 탭하면 행동 능력 발동(가능할 때), 아니면 조준 취소.
+        if (c.activatable) {
+          aim = null; aimAlly = null; clearHint();
+          API.activate(uid);
+          renderAll();
+        } else cancelAim();
+        return;
+      }
       if (c.role === "ally" && !c.exhausted) { startAllyAim(c); return; }
       if (c.role !== "hand" && c.role !== "upgrade" && c.role !== "support") {
         toast("적을 탭하면 공격, 음모를 탭하면 저지해요.");
@@ -1274,6 +1527,8 @@
       }
       aim = null; aimAlly = null; clearHint(); refreshPickDim();   // 손패/필드 카드를 탭하면 조준을 풀고 그 카드를 쓴다
     }
+    // 밑에 쌓인/붙은 카드가 있으면 나열 창 먼저 — 능력 사용·조준은 창 안 버튼으로.
+    if (hasUnder(c)) { openUnder(c); return; }
     // 즉시 사용 — 상세/확인 창 없이 바로. 상세는 롱프레스.
     if (c.role === "hand") {
       if (c.playable === false) {
@@ -1287,7 +1542,12 @@
       return;
     }
     if (c.role === "ally") {
-      if (c.exhausted) { toast(c.name + "은(는) 이미 소진됐어요."); return; }
+      if (c.exhausted) {
+        // PC 방식: 소진 동료라도 행동 능력이 가능하면(소진 비용이 아닌 능력 등) 발동한다.
+        if (c.activatable) API.activate(uid);
+        else toast(c.name + "은(는) 이미 소진됐어요.");
+        return;
+      }
       startAllyAim(c);
       return;
     }
@@ -1295,6 +1555,16 @@
       activateFieldCard(c);
       return;
     }
+    // 보드 카드 클릭 행동(2026-12-18) — 빌런 장착물 히어로 행동 해제,
+    // GMW 음모·환경의 첫 번째 플레이어 행동(밀라노로 위협 제거) 등.
+    // 장착 더미를 눌러 펼친 뒤 카드를 다시 누르면 행동이 발동하고,
+    // 상세는 꾹 누르기(롱프레스)로 본다. 전에는 확대 창만 열렸다.
+    if (c.activatable) {
+      closeFan();
+      API.activate(uid);
+      return;
+    }
+    if (c.blockReason) { toast(c.blockReason); return; }
     openCardModal(c);
   }
 
@@ -1351,9 +1621,10 @@
     peek.classList.toggle("identity", !!idHtml);
     peek.innerHTML = '<span class="peekrow">' + image +
       '<span class="pinfo"><b>' + esc(c.name || "") + "</b>" +
-      (c.type ? '<span class="ptype">' + esc(c.type + (c.faction ? " · " + c.faction : "")) + "</span>" : "") +
+      (c.type ? '<span class="ptype">' + esc(typeFactionLine(c)) + "</span>" : "") +
+      (idHtml ? "" : traitsHtml(c, "ptraits")) +
       (idHtml || (c.text ? '<span class="ptext">' + richText(c.text) + "</span>" : "")) +
-      "</span></span>" + (idHtml ? "" : keywordGlossHtml(c.text));
+      "</span></span>" + (idHtml ? "" : keywordGlossHtml(c.text)) + statBonusHtml(c);
     peek.classList.add("on");
     peek.setAttribute("aria-hidden", "false");
     // 기본: 포인터 우상단 = 상세 좌하단. 화면 밖으로 나가면 맞닿는 모서리를 반전시킨다.
@@ -1384,7 +1655,8 @@
     var o = (list || []).filter(function (x) { return x && x.i === idx; })[0];
     if (!o || !o.code) return null;
     return (o.uid ? byUid(o.uid) : null) ||
-      { code: o.code, name: o.name || stripTags(o.label || ""), type: o.type || "", text: o.text || "" };
+      { code: o.code, name: o.name || stripTags(o.label || "").replace(/\s*\(HP [^)]*\)\s*$/, ""), type: o.typeName || o.type || "", text: o.text || "", traits: o.traits || "",
+        atkBonus: o.atkBonus || 0, schBonus: o.schBonus || 0 };
   }
   document.addEventListener("pointerdown", function (e) {
     if (e.button != null && e.button !== 0) return;
@@ -1448,10 +1720,12 @@
     big.innerHTML = image +
       "<div class=\"binfo\"><h3>" + esc(c.name) + "</h3>" +
       (c.sub && c.sub !== c.type ? '<div class="sub">' + esc(c.sub) + "</div>" : "") +
-      '<div class="btype">' + esc((c.type || "") + (c.faction ? " · " + c.faction : "")) + "</div>" +
+      '<div class="btype">' + esc(typeFactionLine(c)) + "</div>" +
+      (idHtml ? "" : traitsHtml(c, "btraits")) +
       (idHtml || '<p class="btext">' + richText(c.text || "문구가 없습니다.") + "</p>") +
       (c.flavor ? '<div class="flavor">' + richText(c.flavor) + "</div>" : "") +
       (idHtml ? "" : keywordGlossHtml(c.text)) +
+      statBonusHtml(c) +
       "</div>";
 
     var acts = $("#modalActs");
@@ -1462,7 +1736,9 @@
       b.className = ghost ? "ghost" : "primary";
       b.textContent = label;
       b.disabled = !enabled;
-      b.addEventListener("click", fn);
+      // 확대 창 행동(공격·저지·능력 사용·사용하기)은 조준을 끝낸다 —
+      // 꾹 눌러 연 창에서 행동하면 조준이 남아 흐림이 굳던 문제.
+      b.addEventListener("click", function () { clearAimState(); refreshPickDim(); fn(); });
       acts.appendChild(b);
     }
 
@@ -1474,8 +1750,8 @@
     } else if (c.role === "ally") {
       addAct("공격", !c.exhausted, function () { closeModal(); API.allyAttack(c.uid); });
       addAct(c.exhausted ? "저지 (소진)" : "저지", !c.exhausted, function () { closeModal(); API.allyThwart(c.uid); }, true);
-    } else if (c.role === "upgrade" || c.role === "support") {
-      addAct(c.activatable ? "능력 사용" : (c.blockReason || "지금은 사용할 수 없음"), !!c.activatable, function () { closeModal(); API.activate(c.uid); });
+    } else if (c.role === "upgrade" || c.role === "support" || c.activatable || c.blockReason) {
+      addAct(c.activatable ? "능력 사용" : (c.blockReason || "지금은 사용할 수 없음"), !!c.activatable, function () { closeModal(); closeFan(); API.activate(c.uid); });
     }
     // 닫기 버튼은 없다(2026-12-17) — 창을 다시 탭하면 꺼진다.
     // 행동 버튼이 없으면 빈 acts 줄이 여백만 차지하므로 숨긴다.
@@ -1491,18 +1767,17 @@
     ft.style.display = title ? "" : "none";
     var wrap = $("#fanCards");
     wrap.innerHTML = "";
+    wrap.scrollLeft = 0;
     var n = items.length;
-    var w = (n && isSchemeKind(items[0].card)) ? 210 : 150;
-    var step = n > 1 ? Math.min(w * 0.7, (Math.max(360, window.innerWidth - 80) - w) / (n - 1)) : 0;
-    wrap.style.width = (w + step * (n - 1)) + "px";
+    // 카드는 겹치지 않게 좌우로 나열하고, 넘치면 터치 슬라이드(가로 스크롤)로
+    // 움직여 고른다(2026-12-18). 예전에는 화면 폭에 맞춰 겹쳐서 카드가
+    // 많아지면 고르기 어려웠다. 슬라이드바는 CSS로 숨긴다.
     for (var i = 0; i < n; i++) {
       var it = items[i], c = it.card;
       var b = document.createElement("button");
-      b.className = "fan-card" + (c.exhausted ? " exhausted" : "") + (isSchemeKind(c) ? " scheme" : "");
-      b.style.marginLeft = i === 0 ? "0" : (step - w) + "px";
-      b.style.zIndex = n - i;   // 가장 앞 카드는 무조건 왼쪽
+      b.className = "fan-card" + (c.exhausted ? " exhausted" : "") + (c.activatable ? " actionable" : "") + (it.usable === false ? " fan-unusable" : "") + (isSchemeKind(c) ? " scheme" : "");
       b.dataset.uid = esc(c.uid);
-      var fanExtra = tokenRow(c) + shieldBar(c);
+      var fanExtra = tokenRow(c) + guardMark(c) + shieldBar(c);
       if (isSchemeKind(c)) {
         var tlabel, tw;
         if (c.kind === "MainScheme" || c.role === "main") {
@@ -1517,7 +1792,7 @@
         fanExtra += '<span class="threatwrap"><span class="threat">' + tlabel + '</span>' +
           '<span class="threatbar"><i style="width:' + tw + '%"></i></span></span>';
       }
-      b.innerHTML = art(c, { cls: "art", name: false, crop: isSchemeKind(c) ? "scheme" : "tight" }) + fanExtra;
+      b.innerHTML = art(c, { cls: "art", name: false, crop: isSchemeKind(c) ? "scheme" : "tight" }) + fanExtra + underBadge(c);
       wrap.appendChild(b);
     }
     openSheet("#fanOverlay");
@@ -1531,9 +1806,11 @@
     if (sel === "#listSheet" || sel === "#modal" || sel === "#paySheet" || sel === "#promptSheet" || sel === "#gameMenuModal" || sel === "#logModal") { $("#scrim").classList.add("on"); }
     else if (sel === "#fanOverlay") { $("#scrim").classList.add("on", "clear"); }
     $(sel).classList.add("on");
+    syncBoardPeek();
   }
   function closeSheet(sel) {
     $(sel).classList.remove("on");
+    syncBoardPeek();
     var gm = $("#gameMenuModal"), lm = $("#logModal");
     if (!$("#listSheet").classList.contains("on") && !$("#fanOverlay").classList.contains("on") &&
         !$("#modal").classList.contains("on") && !$("#paySheet").classList.contains("on") && !$("#promptSheet").classList.contains("on") &&
@@ -1561,6 +1838,28 @@
   $("#fanOverlay").addEventListener("click", function (e) {
     if (!(e.target.closest && e.target.closest(".fan-card"))) closeFan();
   });
+  // 펼침 가로 슬라이드 뒤에 따라오는 클릭이 카드 선택·창 닫기로 이어지지
+  // 않게 막는다. 꾹 누르기 상세는 이동 10px에서 기존 롱프레스 처리가
+  // 취소하므로 슬라이드와 충돌하지 않는다.
+  var fanDrag = null;   // {id, x, y, moved}
+  $("#fanCards").addEventListener("pointerdown", function (e) {
+    fanDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+  });
+  $("#fanCards").addEventListener("pointermove", function (e) {
+    if (fanDrag && e.pointerId === fanDrag.id &&
+        (Math.abs(e.clientX - fanDrag.x) > 10 || Math.abs(e.clientY - fanDrag.y) > 10))
+      fanDrag.moved = true;
+  });
+  function endFanDrag(e) {
+    if (!fanDrag || e.pointerId !== fanDrag.id) return;
+    if (fanDrag.moved) suppressClickUntil = Date.now() + 350;
+    fanDrag = null;
+  }
+  $("#fanCards").addEventListener("pointerup", endFanDrag);
+  $("#fanCards").addEventListener("pointercancel", endFanDrag);
+  $("#fanCards").addEventListener("scroll", function () {
+    if (fanDrag) fanDrag.moved = true;
+  });
   // 카드 상세는 닫기 버튼 없이 창을 다시 탭하면 꺼진다(2026-12-17).
   // 정보 칸 스크롤 드래그로는 꺼지지 않게, 눌렀다 뗄 때까지의 최대 이동과
   // 누른 시간을 보고 탭일 때만 닫는다. 행동 버튼 탭은 닫기로 오작동하지 않게 제외.
@@ -1582,15 +1881,167 @@
     closeModal();
   });
 
+  // ── 플레이매트 보기 눈 버튼 (2026-12-18, PC판 AddPeekToggle 대응) ─────────
+  // PC판은 창 아래 왼쪽의 글씨 없는 □ 버튼으로 창을 숨겨 플레이매트를 보고,
+  // 다시 누르면 창이 돌아온다(버튼 위치는 숨긴 동안에도 그대로). 모바일은
+  // 눈 모양 버튼 하나로 통일한다 — 선택·반응·확인 창이 떠 있을 때만 창
+  // 아래 왼쪽에 붙고, 누르면 떠 있는 창 전부(어둡게 깔린 배경 포함)를
+  // 자리 그대로 숨겨 보드가 보인다. 숨긴 동안에는 꾹 눌러 카드 상세만 볼 수
+  // 있고, 보드 탭이 게임 행동으로 이어지지 않게 클릭을 막는다(PC판 호버
+  // 상세만 되는 것과 같은 취지). 다시 누르면 창이 그대로 돌아온다.
+  // 숨긴 사이 새 창이 뜨면(엔진이 기다리는 선택 등) 자동으로 창을 되돌린다.
+  var PEEK_WINDOWS = [
+    { sel: "#logModal", box: ".log-box" },
+    { sel: "#gameMenuModal", box: ".gmenu-box" },
+    { sel: "#modal", box: ".box" },
+    { sel: "#promptSheet", box: ".mcbox" },
+    { sel: "#mullSheet", box: ".mcbox" },
+    { sel: "#paySheet", box: ".mcbox" },
+    { sel: "#overSheet", box: ".in" },
+    { sel: "#payBar", box: null },
+    { sel: "#defendBar", box: null },
+    { sel: "#reveal", box: "#revealStack" },
+    { sel: ".ingame-options", box: ".ingame-options-box", ingame: true },
+    { sel: "#fanOverlay", box: "#fanCards", fan: true },
+    { sel: "#listSheet", box: null }
+  ];
+  var boardPeek = false;       // 지금 창을 숨기고 보드를 보고 있는가
+  var boardPeekSig = "";       // 숨길 때 떠 있던 창 목록(새 창 감지용)
+  var boardPeekLastSig = null; // 마지막으로 본 창 목록(열림 애니메이션 뒤 재배치용)
+  var peekBtn = document.createElement("button");
+  peekBtn.type = "button";
+  peekBtn.id = "boardPeekBtn";
+  peekBtn.setAttribute("aria-label", "플레이매트 보기");
+  peekBtn.setAttribute("aria-pressed", "false");
+  peekBtn.innerHTML = icon("i-eye");
+  document.body.appendChild(peekBtn);
+
+  function peekWindowsOn() {
+    var out = [];
+    PEEK_WINDOWS.forEach(function (w) {
+      var el = $(w.sel);
+      if (!el) return;
+      if (w.ingame) {
+        var root = $("#menuRoot");
+        if (!root || !root.classList.contains("on") ||
+            !root.classList.contains("ingame-options-root")) return;
+      } else if (!el.classList.contains("on")) return;
+      out.push({ w: w, el: el });
+    });
+    return out;
+  }
+  function peekBoxRect(top) {
+    if (top.w.fan) {
+      // 펼침 카드는 가로 슬라이드라 보이는 카드들의 합집합이 창 자리다.
+      var cards = $$("#fanCards .fan-card");
+      var r = null;
+      cards.forEach(function (c) {
+        var cr = c.getBoundingClientRect();
+        if (cr.width === 0) return;
+        if (!r) r = { left: cr.left, top: cr.top, right: cr.right, bottom: cr.bottom };
+        else {
+          r.left = Math.min(r.left, cr.left); r.top = Math.min(r.top, cr.top);
+          r.right = Math.max(r.right, cr.right); r.bottom = Math.max(r.bottom, cr.bottom);
+        }
+      });
+      if (r) return r;
+    }
+    var box = top.w.box ? top.el.querySelector(top.w.box) : top.el;
+    return (box || top.el).getBoundingClientRect();
+  }
+  function placePeekBtn(top) {
+    var r = peekBoxRect(top);
+    var size = 36;
+    var left = Math.max(4, Math.min(r.left, window.innerWidth - size - 4));
+    var topPx;
+    if (r.bottom + 6 + size <= window.innerHeight - 4) topPx = r.bottom + 6;
+    else if (r.top - 6 - size >= 4) topPx = r.top - 6 - size;
+    else topPx = Math.max(4, r.bottom - size - 6);   // 화면 꽉 찬 창은 안쪽 아래 왼쪽
+    var l = Math.round(left) + "px", t = Math.round(topPx) + "px";
+    if (peekBtn.style.left !== l) peekBtn.style.left = l;
+    if (peekBtn.style.top !== t) peekBtn.style.top = t;
+  }
+  function syncBoardPeek() {
+    var wins = peekWindowsOn();
+    var sig = wins.map(function (x) { return x.w.sel; }).join(",");
+    if (boardPeek && sig !== boardPeekSig) {
+      // 숨긴 사이 창 구성이 바뀌었다(새 선택이 떴거나 창이 닫혔다) —
+      // 새 창을 못 보고 지나치지 않게 보기를 풀고 창을 되돌린다.
+      boardPeek = false;
+      peekBtn.setAttribute("aria-pressed", "false");
+    }
+    // 숨김 클래스는 지금 상태에 맞게 전부 다시 맞춘다(잔류 방지).
+    PEEK_WINDOWS.forEach(function (w) {
+      var el = $(w.sel);
+      if (el) el.classList.toggle("peek-hidden", boardPeek && sig.split(",").indexOf(w.sel) >= 0);
+    });
+    var scrim = $("#scrim");
+    if (scrim) scrim.classList.toggle("peek-hidden", boardPeek);
+    if (!wins.length) {
+      peekBtn.classList.remove("on");
+      boardPeekLastSig = sig;
+      return;
+    }
+    peekBtn.classList.add("on");
+    if (!boardPeek) {
+      placePeekBtn(wins[0]);
+      if (sig !== boardPeekLastSig) {
+        // 열림 애니메이션(popIn 등)이 끝난 뒤 최종 자리로 한 번 더 맞춘다.
+        setTimeout(function () {
+          if (boardPeek) return;
+          var now = peekWindowsOn();
+          if (now.length) placePeekBtn(now[0]);
+        }, 280);
+      }
+    }
+    boardPeekLastSig = sig;
+  }
+  peekBtn.addEventListener("click", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    var wins = peekWindowsOn();
+    if (!wins.length) return;
+    boardPeek = !boardPeek;
+    if (boardPeek) boardPeekSig = wins.map(function (x) { return x.w.sel; }).join(",");
+    peekBtn.setAttribute("aria-pressed", boardPeek ? "true" : "false");
+    syncBoardPeek();
+  });
+  // 숨긴 동안 보드 탭이 카드 사용·대상 선택·취소로 이어지지 않게 막는다.
+  // 꾹 누르기 상세(pointerdown)는 그대로 된다.
+  document.addEventListener("click", function (e) {
+    if (!boardPeek) return;
+    if (e.target.closest && e.target.closest("#boardPeekBtn")) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  // openSheet를 안 거치는 창(지불·방어 바, 종료 화면, 게임 내 옵션 등)도
+  // 눈 버튼이 따라붙게 DOM 변화를 본다. 눈 버튼 자신의 변화는 무시한다.
+  var peekSyncing = false;
+  new MutationObserver(function (muts) {
+    if (peekSyncing) return;
+    for (var i = 0; i < muts.length; i++) {
+      if (muts[i].target === peekBtn) continue;
+      // rAF로 미루면 새 창이 뜬 프레임에 눈 버튼이 늦게 붙거나, 숨긴 사이
+      // 뜬 창이 한 박자 늦게 되돌아온다 — 바로 맞춘다(동기화가 만드는
+      // 클래스 변화는 peekSyncing으로 한 번만 더 돌고 멈춘다).
+      peekSyncing = true;
+      try { syncBoardPeek(); } finally { peekSyncing = false; }
+      return;
+    }
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  window.addEventListener("resize", function () { if (!boardPeek) syncBoardPeek(); });
+
   // ── 손패 열기/닫기 ────────────────────────────────────────────────────────
   $("#handUp").addEventListener("click", function (e) {
-    if (e.target === this || e.target.id === "fanRow") lowerHand();
+    // 자원 결제 중에는 빈 곳을 눌러도 손패를 내리지 않는다(자원 아이콘 유지).
+    if (!payReq && (e.target === this || e.target.id === "fanRow")) lowerHand();
   });
 
   // ── 더미/칩 ───────────────────────────────────────────────────────────────
   function activateFieldCard(c) {
     if (!c) return;
     if (!c.activatable) { toast(c.blockReason || "지금은 사용할 수 없어요."); return; }
+    clearAimState(); refreshPickDim();
     closeFan();
     API.activate(c.uid);
   }
@@ -1600,8 +2051,24 @@
   function pileFanItems(cards) {
     return (cards || []).slice().reverse().map(function (c) { return { card: c }; });
   }
-  // 업그레이드·서포트 더미: 장수가 적어 카드를 직접 짚을 수 있으면 펼침 창 없이
-  // 바로 사용하고, 여러 장이라 선택 창이 필요하면 지금 사용 가능한 카드만 보여 준다.
+  // 더미 펼침은 사용 가능한 카드만 거르지 않고 전부 보여 준다(2026-12-18).
+  // 지금 사용 가능한(activatable) 카드를 앞에 배치하고, 나머지는 뒤에
+  // 원래 보이는 순서 그대로 둔다. dimUnusable이면 못 쓰는 카드를 흐리게
+  // 표시한다(부가 음모처럼 원래 발동 개념이 없는 더미는 흐리게 하지 않는다).
+  function openPileFan(title, visibleCards, dimUnusable) {
+    var usable = [], rest = [];
+    (visibleCards || []).forEach(function (c) {
+      if (!c) return;
+      (c.activatable ? usable : rest).push(c);
+    });
+    openFan(title, usable.concat(rest).map(function (c) {
+      return { card: c, usable: dimUnusable ? !!c.activatable : undefined };
+    }));
+  }
+  // 업그레이드·서포트 더미: 누르면 가로 슬라이드 펼침으로 전부 보여 주고
+  // 사용 가능한 카드를 앞에 둔다(2026-12-18). 한 장뿐이면 펼침 없이 바로
+  // 사용한다. 밑에 쌓인 카드가 있는 카드는 펼침에서 그 카드를 누르면
+  // 나열 창이 먼저 열린다(onCardTap).
   function fieldPileTap(items, emptyMsg, e) {
     if (!items.length) { toast(emptyMsg); return; }
     var tappedEl = e && e.target && e.target.closest ? e.target.closest(".stackcard") : null;
@@ -1614,16 +2081,12 @@
       return;
     }
     if (payReq) return;   // 지불 중 더미 탭은 지불 선택 경로가 처리한다
-    if (items.length === 1) { activateFieldCard(items[0]); return; }
-    if (items.length <= 3 && tapped) { activateFieldCard(tapped); return; }
-    var usable = items.filter(function (c) { return c && c.activatable; });
-    if (usable.length === 1) { activateFieldCard(usable[0]); return; }
-    if (!usable.length) {
-      var blocked = tapped || items[0];
-      toast((blocked && blocked.blockReason) || "지금은 사용할 수 없어요.");
-      return;
+    if (e && e.target && e.target.closest && e.target.closest("[data-under-host]")) return;
+    if (items.length === 1) {
+      if (hasUnder(items[0])) { openUnder(items[0]); return; }
+      activateFieldCard(items[0]); return;
     }
-    openFan("", pileFanItems(usable));
+    openPileFan("", items.slice().reverse(), true);
   }
   $("#upgradePile").addEventListener("click", function (e) {
     if (payReq && e.target && e.target.closest && e.target.closest(".stackcard.payable")) return;
@@ -1636,33 +2099,76 @@
   $("#attachPile").addEventListener("click", function () {
     var atts = (ST.villain && ST.villain.attachments) ? ST.villain.attachments : [];
     if (!atts.length) { toast("빌런에 붙은 카드가 없어요."); return; }
-    openFan("", pileFanItems(atts));   // 장착 더미도 왼쪽이 맨 앞(배열 역순으로 보임)
+    openPileFan("", atts.slice().reverse(), true);   // 장착 더미도 왼쪽이 맨 앞(배열 역순으로 보임), 히어로 행동 가능 카드 앞
   });
   $("#sidePile").addEventListener("click", function (e) {
     var el = e.target.closest ? e.target.closest("[data-uid]") : null;
     if (el) return;   // 카드 자체 탭은 위임 처리로
     if (!ST.sideSchemes.length) { toast("부가 음모가 없어요."); return; }
-    openFan("부가 음모", ST.sideSchemes.map(function (c) { return { card: c }; }));
+    openPileFan("부가 음모", ST.sideSchemes, false);   // 발동 가능(GMW 등) 음모 앞, 나머지는 흐리게 하지 않음
   });
 
   // 버린 더미만 누르면 목록을 본다. 내 덱은 남은 장수 숫자만 표시한다(목록 보기 없음).
-  function pileList(title, cards, desc) {
-    var items = (cards || []).map(function (c) { return { card: c, note: (c.type || "") + (c.cost >= 0 ? " · 비용 " + c.cost : "") }; });
-    openList(title, desc, items);
+  // PC판 버린 카드 창처럼 이름 목록이 아니라 손패 모양(잘린 크기) 카드를
+  // 쭈욱 나열한다(2026-12-18). 꾹 누르면 상세(data-uid 롱프레스 공용 경로),
+  // 탭하면 확대 상세. 록죠처럼 버린 더미에서 플레이 가능한 카드는 금색으로
+  // 강조하고 탭하면 비용을 지불하고 플레이한다(PC판과 동일).
+  // 인보케이션 버린 더미는 PC판처럼 아래 칸으로 붙인다.
+  function discardCardEl(c) {
+    var b = document.createElement("button");
+    b.className = "pilecard" + (c.playableFromDiscard ? " playable" : "");
+    b.dataset.uid = esc(c.uid);
+    b.setAttribute("aria-label", c.name + (c.playableFromDiscard ? " — 탭하면 비용을 지불하고 플레이합니다" : ""));
+    b.innerHTML = art(c, { cls: "art", name: false, crop: "hand" });
+    b.addEventListener("click", function () {
+      if (c.playableFromDiscard) { clearAimState(); refreshPickDim(); closeAllSheets(); API.playFromDiscard(c.uid); return; }
+      openCardModal(c);
+    });
+    return b;
   }
-  $("#discardChip").addEventListener("click", function () {
-    pileList("버린 더미 " + num(ST.discardCount) + "장", ST.discard, "사용·버림으로 버린 더미에 간 카드입니다.");
-  });
+  function openDiscardList() {
+    $("#listTitle").textContent = "버린 카드 " + num(ST.discardCount) + "장";
+    $("#listDesc").textContent = "";
+    var body = $("#listBody");
+    body.innerHTML = "";
+    var grid = document.createElement("div");
+    grid.className = "pilegrid";
+    (ST.discard || []).forEach(function (c) { grid.appendChild(discardCardEl(c)); });
+    if (!grid.children.length) grid.innerHTML = '<p class="pileempty">—</p>';
+    body.appendChild(grid);
+    var inv = ST.invocationDiscard || [];
+    if (inv.length) {
+      var head = document.createElement("h3");
+      head.className = "pilehead";
+      head.textContent = "인보케이션 버린 카드 (" + inv.length + "장)";
+      body.appendChild(head);
+      var igrid = document.createElement("div");
+      igrid.className = "pilegrid";
+      inv.forEach(function (c) { igrid.appendChild(discardCardEl(c)); });
+      body.appendChild(igrid);
+    }
+    $("#listSheet").classList.add("pilecards");
+    openSheet("#listSheet");
+    $("#listSheet").scrollTop = 0;
+  }
+  $("#discardChip").addEventListener("click", openDiscardList);
   $("#encounterChip").addEventListener("click", function () {
     openList("조우 덱", "남은 조우 카드 " + num(ST.encounterCount) + "장 · 버린 조우 " + num(ST.encounterDiscard || 0) + "장", []);
   });
+  // 승리 영역도 버린 더미처럼 손패 모양 카드 나열로 보여 준다(2026-12-18).
+  // 이름·종류 목록이 아니라 카드만, 꾹 누르면 상세(data-uid), 탭하면 확대 상세.
   $("#victoryBtn").addEventListener("click", function () {
-    var items = (ST.victory || []).map(function (c) { return { card: c, note: c.type }; });
-    openList("승리 (" + items.length + "장)", "격파되어 승리 영역으로 간 카드입니다.", items);
+    var cards = ST.victory || [];
+    openPileList("승리 (" + cards.length + "장)", cards);
+  });
+  $("#collectionBtn").addEventListener("click", function () {
+    var cards = ST.collection || [];
+    openPileList("수집품 (" + cards.length + "장)", cards);
   });
 
   // ── 목록 시트 ─────────────────────────────────────────────────────────────
   function openList(title, desc, items, actions) {
+    $("#listSheet").classList.remove("pilecards");
     $("#listTitle").textContent = title;
     $("#listDesc").textContent = desc || "";
     var body = $("#listBody");
@@ -1807,12 +2313,14 @@
     if (ST.heroExhausted) { toast("이미 소진됐어요. 다음 라운드에 준비됩니다."); return; }
     aim = "hero";
     aimAlly = null;
+    lowerHand();   // 적·음모 대상 선택 — 올라온 손패가 보드를 가리지 않게 내린다
     renderAll();
     markAimTargets();
   }
   function startAllyAim(c) {
     aim = "ally";
     aimAlly = c.uid;
+    lowerHand();   // 적·음모 대상 선택 — 올라온 손패가 보드를 가리지 않게 내린다
     renderAll();
     markAimTargets();
     $$('#allyRow [data-uid="' + String(c.uid).replace(/"/g, '\\"') + '"]').forEach(function (el) {
@@ -1873,6 +2381,7 @@
   // ── 드래그 조준: 캐릭터를 누른 채 끌면 화살표, 대상 위에서 떼면 즉시 실행 ──
   var dragAim = null;   // {kind:"hero"|"ally", uid, x, y, id, active, svg, line, head}
   function dragCandidate(e) {
+    if (boardPeek) return null;   // 플레이매트 보기 중에는 상세만, 조준 드래그는 막는다
     if (payReq || targeting || prompt || mulliganOpen || heldPrompt) return null;
     if ($("#fanOverlay").classList.contains("on") || $("#modal").classList.contains("on") ||
         $("#promptSheet").classList.contains("on") || $("#mullSheet").classList.contains("on")) return null;
@@ -1965,11 +2474,14 @@
     bar.id = "defendBar";
     bar.className = "pay-bar defendbar";
     bar.innerHTML =
+      '<span class="db-attacker" id="dbAttacker"></span>' +
+      '<span class="db-main">' +
       '<span class="pb-title" id="dbTitle">방어 선택</span>' +
       '<span class="pb-cnt" id="dbMath"></span>' +
       '<div class="db-kws" id="dbKws"></div>' +
       '<div class="db-stars" id="dbStars"></div>' +
-      '<span class="pb-extras" id="dbBtns"></span>';
+      '<span class="pb-extras" id="dbBtns"></span>' +
+      '</span>';
     document.body.appendChild(bar);
     return bar;
   }
@@ -2017,6 +2529,7 @@
         })) uids[c.uid] = true;
       });
     }
+    clearAimState();   // 엔진 대상 선택이 시작되면 로컬 조준은 끝난다
     targeting = { id: p.id, mode: p.mode, title: p.title, uids: uids, cancelable: p.cancelable,
       // 의무 여부는 엔진의 cancelable을 그대로 따른다. 제목에 '버릴'이 있는지로
       // 추측하면 선택 가능한 버리기는 취소가 막히고, 제목이 다른 의무 선택은
@@ -2043,18 +2556,27 @@
       $("#hintCancel").textContent = stripTags(p.cancelLabel || "취소");
       $("#hintCancel").style.display = p.cancelable ? "" : "none";
       $("#hint").classList.add("on");
-      // 손패에서 고르는 선택은 손패를 자동으로 올려 준다 — 내려간 손패를
-      // 먼저 탭해야 하는 줄 모르고 멈추던 문제.
-      if (p.mode === "TargetHand") raiseHand();
+      // 손패에서 고르는 선택은 손패를 올리고, 보드 대상 선택은 내린다.
+      syncHandForTargeting();
     }
     if (isDef) {
       var bar = ensureDefendBar();
       $("#dbTitle").textContent = (p.playerLabel ? p.playerLabel + " — " : "") +
         stripTags(p.title || "방어 선택");
+      // 누가 공격하는지 창만 봐서는 알 수 없어, 창 왼쪽에 공격자 카드
+      // 커팅(hand 비율)을 창 높이에 맞게 작게 붙인다(2026-12-18).
+      var atkBox = $("#dbAttacker");
+      if (atkBox) {
+        atkBox.innerHTML = p.attackerCode
+          ? art({ code: p.attackerCode, name: p.attackerName || "" }, { crop: "hand", name: false })
+          : "";
+        atkBox.title = p.attackerName || "";
+        atkBox.style.display = p.attackerCode ? "" : "none";
+      }
+      // "공격 2 + 0 = 2" — 부스트가 없어도 +0까지 항상 표시, 흰색에 결과값만 빨강.
       var math = (p.attackWord && p.amount != null)
-        ? ('<span class="boost-plus">' + esc(p.attackWord) + " " + num(p.baseAmount) + "</span>" +
-           (num(p.boostIcons) > 0 ? ' <span class="boost-plus">+' + num(p.boostIcons) + "</span>" : "") +
-           " = " + num(p.amount))
+        ? (esc(p.attackWord) + " " + num(p.baseAmount) + " + " + num(p.boostIcons) +
+           ' = <span class="math-result">' + num(p.amount) + "</span>")
         : "";
       $("#dbMath").innerHTML = math;
       $("#dbMath").style.display = math ? "" : "none";
@@ -2102,7 +2624,7 @@
         });
       });
       bar.classList.add("on");
-      if (Object.keys(interruptUids()).length) raiseHand();
+      syncHandForTargeting();   // 손패 방어 수단이 있을 때만 올리고, 아니면 내려 영웅/동료를 가리지 않는다
     }
     renderAll();
     if (targeting && !isDef) {
@@ -2142,13 +2664,13 @@
 
   // ── 엔진 선택 창 ──────────────────────────────────────────────────────────
   function applyPrompt(p) {
-    if (revealHold && !$("#reveal").classList.contains("on")) revealHold = false;
-    if (revealHold) { heldPrompt = p; return; }   // 부스트 카드를 탭하면 그때 다음 단계로
+    if (revealHold && !$("#reveal").classList.contains("on") && !discardPending) revealHold = false;
+    if (discardPending || revealHold) { heldPrompt = p; return; }   // 확인 창을 탭하면 그때 다음 단계로
     if (pendingAutoPick) {
       var ap = pendingAutoPick;
       pendingAutoPick = null;
       var hit = (p.options || []).filter(function (o) { return o.enabled && o.uid === ap.uid; })[0];
-      if (hit && ap.titles.indexOf(p.title || "") >= 0) { API.answer(p.id, hit.i); return; }
+      if (hit && ap.titles.indexOf(p.title || "") >= 0) { clearAimState(); refreshPickDim(); API.answer(p.id, hit.i); return; }
       // 예상과 다른 프롬프트면 자동 응답을 버리고 평소대로 보여 준다.
     }
     prompt = p;
@@ -2159,6 +2681,8 @@
       if (setTargeting(p)) { prompt = null; closeSheet("#promptSheet"); return; }
     }
     clearTargeting();
+    clearAimState();   // 선택 창이 뜨면 로컬 조준은 끝난다(흐림 잔류 방지)
+    refreshPickDim();  // 조준만 풀고 표시를 안 맞추면 창을 닫은 뒤에도 흐림이 남는다
     renderPromptSheet(p);
     refreshHand();
   }
@@ -2179,14 +2703,33 @@
     return out;
   }
 
+  // 능력 종류 판정 — 이 창의 제목·설명에 적힌 종류만 쓴다. 제목·설명에
+  // 없으면 카드 본문에서 "능력명 — 종류:" 머리말이 제목과 일치할 때만
+  // 그 종류를 쓴다. 본문 전체를 훑으면 다른 능력의 종류까지 걸린다
+  // (미즈 마블 일상 행동인데 히어로 반응 문구가 있어 "반응!"으로 뜨던 문제).
+  function abilityKind(p) {
+    var kindRe = /(강제 반응|강제 난입|히어로 반응|히어로 난입|일상 반응|일상 난입|히어로 행동|일상 행동|★\s*부스트|반응|난입|행동|부스트)/;
+    var m = plainText((p.title || "") + " " + (p.message || "")).match(kindRe);
+    if (m) return m[1];
+    var title = String(p.title || "").trim();
+    var text = plainText(p.previewText || p.effectSourceText || "");
+    if (title.length >= 2 && text) {
+      var idx = text.indexOf(title);
+      while (idx >= 0) {
+        var head = text.substr(idx + title.length, 40)
+          .match(/^[\s"'“”‘’]*[—\-–:：]?[\s"'“”‘’]*(강제 반응|강제 난입|히어로 반응|히어로 난입|일상 반응|일상 난입|히어로 행동|일상 행동|반응|난입|행동)/);
+        if (head) return head[1];
+        idx = text.indexOf(title, idx + 1);
+      }
+    }
+    return "";
+  }
   function effectTitle(p) {
     var title = String(p.title || "").trim();
     var src = String(p.effectSource || p.sourceName || p.previewName || "").trim();
     if (!src || title.indexOf("—") >= 0) return title || "선택";
-    var hay = (p.previewText || "") + " " + title + " " + (p.message || "");
-    var kw = /강제 반응/.test(hay) ? "강제 반응" : /강제 난입/.test(hay) ? "강제 난입"
-      : /난입/.test(hay) ? "난입" : /반응/.test(hay) ? "반응"
-      : /(히어로 행동|일상 행동|행동)/.test(hay) ? "행동" : "";
+    var kw = abilityKind(p);
+    if (/행동$/.test(kw)) kw = "행동";
     if (!kw) return title || src;
     if (title === src || !title || /반응|난입/.test(title)) return src + " — " + kw + "!";
     return title;
@@ -2218,10 +2761,14 @@
     if (p.effectSourceCode) return { code: code,
       name: p.effectSource || p.previewName || p.sourceName || p.title || "",
       type: p.effectSourceType || p.previewType || "",
+      traits: p.effectSourceTraits || p.previewTraits || "",
+      atkBonus: p.effectSourceAtkBonus || p.previewAtkBonus || 0,
+      schBonus: p.effectSourceSchBonus || p.previewSchBonus || 0,
       text: p.effectSourceText || p.previewText || "",
       boostText: p.previewBoostText || "" };
     return { code: code, name: p.previewName || p.sourceName || p.title || "",
-      type: p.previewType || "", text: p.previewText || "", boostText: p.previewBoostText || "" };
+      type: p.previewType || "", traits: p.previewTraits || "", text: p.previewText || "", boostText: p.previewBoostText || "",
+      atkBonus: p.previewAtkBonus || 0, schBonus: p.previewSchBonus || 0 };
   }
   // 조우 공개 멘트 — "조우카드 공개! (1/3)", 수렁/쇄도 추가분은 뒤에 사유를 붙인다.
   function encounterTitle(p) {
@@ -2242,7 +2789,7 @@
     // 선택 창이 종료 화면 위에 얹히는 것과 같은 순서. 안 그러면 보상 선택이
     // 종료 화면 아래 깔려 고를 수 없고 엔진이 영원히 기다린다(소프트락).
     $("#promptSheet").classList.toggle("after-game", !!p.afterGame);
-    $("#promptSheet").classList.remove("reaction", "tap-advance", "encounter-card");
+    $("#promptSheet").classList.remove("reaction", "tap-advance", "encounter-card", "notice-card");
     var playerHtml = p.playerLabel
       ? '<span class="player-label">' + esc(p.playerLabel) + "</span>" : "";
     if (isEncounter) {
@@ -2267,14 +2814,18 @@
     // 출처가 있는 효과 창은 설명 문장을 지우지 않고 그대로 보여 준다.
     var msg = isEncounter ? "" : (p.effectSource ? effectMsg(p) : cleanPromptMsg(p));
     if (p.mode === "Defense" && num(p.amount) > 0) {
-      var line = "공격 " + num(p.amount);
-      if (num(p.boostIcons) > 0) line = p.attackWord + " " + num(p.baseAmount) + " +" + num(p.boostIcons) + " = " + num(p.amount);
+      var line = (p.attackWord || "공격") + " " + num(p.baseAmount) + " + " + num(p.boostIcons) + " = " + num(p.amount);
       msg = (msg ? msg + "\n" : "") + line;
       if (p.defense) msg += "\n내 방어력 " + num(p.defense);
       if (p.boostStars && p.boostStars.length) {
         msg += "\n" + p.boostStars.map(function (b) { return "★ " + b.card + ": " + b.text; }).join("\n");
       }
     }
+    // 강제 반응 확인 창의 "→ …기절시켰습니다" 같은 결과 줄은 보여 주지 않는다
+    // (초인적 힘·태스크마스터). 비용→효과처럼 줄 중간에 있는 화살표는 그대로다.
+    msg = msg.split("\n").filter(function (line) {
+      return !/^\s*→/.test(line);
+    }).join("\n").trim();
     $("#prMsg").textContent = stripTags(msg);
     $("#prMsg").style.display = msg ? "" : "none";
 
@@ -2311,15 +2862,31 @@
     var confirmOnly = !handCards && !p.allowMulti && !p.cancelable &&
       (!(p.options || []).length || (enabledOpts.length === 1 &&
         /^(확인|닫기|넘어간다|넘기기|계속|알겠다|ok)$/i.test(String(enabledOpts[0].label || "").trim())));
-    // 카드 선택 창 — PC판 ShowCardChoice와 같은 기준: 덱 탐색(forceCardChoice)은
-    // 전 옵션이 비활성이어도 본 카드를 그림으로 보여 주고, 일반(Dialog) 선택도
-    // 선택지가 전부 카드면 이름 목록이 아니라 카드 그림으로 고른다.
+    // 카드 선택 창 — 선택지가 카드면 이름 목록이 아니라 버린 더미 창처럼
+    // 손패 모양 카드만 나열해 고른다(2026-12-18). 덱 탐색(forceCardChoice)은
+    // 전 옵션이 비활성이어도 본 카드를 그림으로 보여 준다. 대상 선택
+    // (TargetCharacter 등 PickCharacter/PickSchemeList)도 보드에 없는 후보
+    // (아미르 칸의 버린 더미, 슈리의 덱 속 업그레이드, 조우 덱 맨 위 등)라
+    // 선택 창으로 떨어지면 같은 카드 나열로 보여 준다 — 예전에는 모드가
+    // Dialog가 아니라는 이유로 "카드명 (HP 0/0) 종류" 목록 버튼이 떴고,
+    // 눌러서 쓴 출처 카드까지 크게 함께 떴다. 반응/난입(Interrupt)과
+    // 방어(Defense)는 기존 창을 유지한다. 카드 선택지에 '넘어간다' 같은
+    // 거절 선택지만 섞인 경우도 카드 나열 + 거절 버튼으로 보여 준다.
+    var cardOpts = (p.options || []).filter(function (o) { return o.code; });
+    var skipOpts = (p.options || []).filter(function (o) { return !o.code && isSkipOpt(o); });
     var cardChoice = !isEncounter && !handCards && !multiInterrupt && !confirmOnly &&
-      (p.options || []).length >= 1 &&
-      (p.options || []).every(function (o) { return o.code; }) &&
-      (!!p.forceCardChoice || p.mode === "Dialog");
+      cardOpts.length >= 1 &&
+      (cardOpts.length === (p.options || []).length ||
+        (cardOpts.length >= 2 && !p.allowMulti &&
+          cardOpts.length + skipOpts.length === (p.options || []).length)) &&
+      (!!p.forceCardChoice || p.mode === "Dialog" ||
+        p.mode === "TargetCharacter" || p.mode === "TargetEnemy" ||
+        p.mode === "TargetScheme" || p.mode === "TargetHand");
     opts.classList.toggle("cardchoice", cardChoice);
     $("#promptSheet").classList.toggle("cardchoice", cardChoice);
+    // 창 폭은 카드 장수에 맞게 늘어난다(theme.css --cc-n, 최대 화면 가로 76%).
+    if (cardChoice) $("#promptSheet .mcbox").style.setProperty("--cc-n", cardOpts.length);
+    else $("#promptSheet .mcbox").style.removeProperty("--cc-n");
     // 동명 카드 구분 — 라벨이 겹치면 종류를 함께 적는다(그림·롱프레스 상세와 병행).
     var labelCount = {};
     (p.options || []).forEach(function (o) {
@@ -2338,16 +2905,22 @@
           art({ code: o.code, name: o.label }, { cls: "art", name: false, crop: "hand" }) +
           "</button>";
       }
+      if (cardChoice && !o.code) {
+        // 카드 선택지에 섞인 거절 선택지('넘어간다' 등)만 글자 버튼으로 남긴다.
+        return '<button class="mcopt skip-opt pr-skip" data-i="' + o.i + '"' +
+          (o.enabled ? "" : " disabled") + ">" +
+          '<span class="opt-label">' + esc(stripTags(o.label)) + "</span></button>";
+      }
       if (cardChoice) {
+        // 카드만 보여 준다 — 이름·HP·종류 글자는 붙이지 않는다(꾹 누르면 상세).
         return '<button class="mcopt pr-card" data-i="' + o.i + '" data-optpeek="' + o.i + '"' +
+          (o.uid ? ' data-uid="' + esc(o.uid) + '"' : "") +
           (o.enabled ? "" : " disabled") +
           (p.allowMulti ? ' aria-pressed="false"' : "") +
-          ' aria-label="' + esc(stripTags(o.label + (sub ? " " + sub : ""))) + '">' +
+          ' aria-label="' + esc(o.name || stripTags(o.label)) + '">' +
           '<span class="pr-card-art">' +
             art({ code: o.code, name: o.name || o.label }, { cls: "art", name: false, crop: "hand" }) +
           "</span>" +
-          '<span class="opt-label pr-card-name">' + esc(stripTags(o.label)) +
-            (sub ? '<span class="d">' + esc(stripTags(sub)) + "</span>" : "") + "</span>" +
           (o.playerIndex >= 0 ? '<span class="k">P' + (o.playerIndex + 1) + "</span>" : "") +
           "</button>";
       }
@@ -2412,6 +2985,31 @@
             (encText ? '<div class="enc-text">' + richTextForm(encText) + "</div>" : "") +
           "</div></div>"
         : "";
+    } else if (tapAdvance && (p.effectSourceCode || p.previewUid)) {
+      // 확인만 있는 알람(강제 반응·강제 난입 등)도 다른 알림창처럼 왼쪽에
+      // 카드 이미지를 넣는다. 예전에는 tapAdvance라 선택지를 지우면서
+      // 미리보기 이미지까지 함께 사라져 글자만 떴다(초인적 힘·태스크마스터).
+      // 제목·설명은 오른쪽 칸으로 옮기고, 터치하면 넘어가는 동작은 그대로다.
+      var noticeCard = sourceCardOf(p);
+      if (noticeCard && noticeCard.code) {
+        promptPeekCard = noticeCard;
+        $("#promptSheet").classList.add("notice-card");
+        var noticeWide = /음모|Scheme/i.test(noticeCard.type || p.previewType || "");
+        opts.innerHTML = '<div class="notice-layout">' +
+          '<div class="notice-img-wrap"><button type="button" class="notice-img' +
+            (noticeWide ? " wide" : "") + '" data-peek="1"' +
+            (noticeCard.uid ? ' data-uid="' + esc(noticeCard.uid) + '"' : "") +
+            ' aria-label="' + esc(noticeCard.name || "") + '">' +
+            (noticeWide
+              ? '<img draggable="false" src="' + esc(cardSrc(noticeCard.code)) + '" alt="" onerror="this.remove()">'
+              : art(noticeCard, { cls: "art", name: false, crop: "hand" })) +
+          "</button></div>" +
+          '<div class="notice-side">' +
+            '<div class="notice-title">' + esc(stripTags(effectTitle(p))) + "</div>" +
+            (p.playerLabel ? '<div class="player-label">' + esc(p.playerLabel) + "</div>" : "") +
+            (msg ? '<div class="notice-msg">' + esc(stripTags(msg)) + "</div>" : "") +
+          "</div></div>";
+      }
     } else if (!tapAdvance && !handCards && !cardChoice && (!p.allowMulti || multiInterrupt) &&
                (p.options || []).length >= 1 && (p.options || []).length <= 6 &&
                (p.previewUid || /반응|난입|interrupt|response/i.test(
@@ -2438,16 +3036,32 @@
       var cancelHtml = (p.cancelable && !dupCancel)
         ? '<button type="button" class="mcopt reaction-cancel"><span>' + esc(p.cancelLabel || "넘어간다") + "</span></button>" : "";
       if (cancelHtml) $("#prCancel").style.display = "none";
-      var kindRe = /(강제 반응|강제 난입|히어로 반응|히어로 난입|일상 반응|일상 난입|반응|난입|행동)/;
-      var kindMatch = plainText((p.title || "") + " " + (p.message || "")).match(kindRe) ||
-        plainText(p.previewText || srcCard.text || "").match(kindRe);
+      var kindFound = abilityKind(p);
+      var kindMatch = kindFound ? [kindFound, kindFound] : null;
       var srcName = p.effectSource || p.sourceName || p.previewName || srcCard.name || "";
+      // 반응 창은 제목/설명을 숨기고 이름·종류·버튼만 보여 준다. 그래서
+      // ★부스트 선택(극한의 위험 등)이나 종류를 알 수 없는 선택은 왜 고르는지
+      // 화면에서 사라진다 — 이 경우에만 설명 문장을 오른쪽 칸에 함께 보여 준다.
+      // 메시지 앞부분의 일반 단어 "부스트 카드"가 먼저 걸려 종류가 그냥
+      // "부스트"로 나올 수 있다 — ★가 있으면 ★부스트로 표시한다.
+      var kindLabel = kindMatch ? kindMatch[1] : "";
+      if (kindLabel === "부스트" &&
+          /★/.test(String(p.message || "") + " " + String(p.previewBoostText || srcCard.boostText || "")))
+        kindLabel = "★부스트";
+      var reactionMsg = "";
+      if (!kindMatch || /부스트/.test(kindMatch[1])) {
+        reactionMsg = stripTags(String(p.message || "")).trim()
+          .replace(/\s*\(\s*★?\s*부스트\s*\)\s*$/, "");
+        if (reactionMsg === srcName || reactionMsg === stripTags(String(p.title || "")).trim())
+          reactionMsg = "";
+      }
       opts.innerHTML = '<div class="reaction-layout">' +
         '<div class="reaction-card">' + heroHtml + "</div>" +
         '<div class="reaction-side">' +
           (srcName ? '<div class="reaction-name">' + esc(srcName) + "</div>" : "") +
           (p.playerLabel ? '<div class="player-label">' + esc(p.playerLabel) + "</div>" : "") +
-          (kindMatch ? '<div class="reaction-kind">' + esc(kindMatch[1]) + "</div>" : "") +
+          (kindLabel ? '<div class="reaction-kind">' + esc(kindLabel) + "</div>" : "") +
+          (reactionMsg ? '<div class="reaction-msg">' + esc(reactionMsg) + "</div>" : "") +
           '<div class="reaction-opts">' + opts.innerHTML + cancelHtml + "</div>" +
         "</div></div>";
       }
@@ -2465,7 +3079,8 @@
       if (promptPeekCard && promptPeekCard.code)
         opts.innerHTML = '<span class="pr-preview-wrap" data-peek="1"><img class="pr-preview" src="' + esc(cardSrc(promptPeekCard.code)) + '" alt="" onerror="this.remove()"></span>' + opts.innerHTML;
     }
-    if (tapAdvance && !isEncounter) opts.innerHTML = "";
+    if (tapAdvance && !isEncounter && !$("#promptSheet").classList.contains("notice-card"))
+      opts.innerHTML = "";
     openSheet("#promptSheet");
   }
 
@@ -2487,6 +3102,7 @@
     var id = prompt.id;
     prompt = null;
     closeSheet("#promptSheet");
+    clearAimState(); refreshPickDim();
     refreshHand();
     API.answer(id, i);
   });
@@ -2498,6 +3114,7 @@
     var multi = prompt.allowMulti;
     prompt = null;
     closeSheet("#promptSheet");
+    clearAimState(); refreshPickDim();
     refreshHand();
     if (multi) API.answerMulti(id, sel); else API.answer(id, -1);
   });
@@ -2507,6 +3124,7 @@
     prompt = null;
     promptTapIndex = null;
     closeSheet("#promptSheet");
+    clearAimState(); refreshPickDim();
     refreshHand();
     API.cancel(id);
   });
@@ -2520,6 +3138,7 @@
     promptTapIndex = null;
     promptPeekCard = null;
     closeSheet("#promptSheet");
+    clearAimState(); refreshPickDim();
     refreshHand();
     API.answer(id, idx);
   });
@@ -2540,17 +3159,16 @@
       '<span class="pb-req" id="pbReq"></span>' +
       '<span class="pb-cnt" id="pbCnt">0 / 0</span>' +
       '<span class="pb-extras" id="pbExtras"></span>' +
-      '<button type="button" class="pb-ok" id="pbOk" disabled>지불하기</button>' +
-      '<button type="button" class="pb-cancel" id="pbCancel">취소</button>';
+      '<button type="button" class="pb-ok" id="pbOk" disabled>지불하기</button>';
     $(".board").appendChild(bar);
     $("#pbOk").addEventListener("click", function () {
       if (!payReq || !paySatisfied(payReq, paySelectedOptions())) return;
       var id = payReq.id, sel = paySelected();
       finishPay(function () { API.pay(id, sel); });
     });
-    // 취소는 바깥 탭에만 기대지 않고 바 안에 명시 버튼으로 둔다.
-    // 자동 지불 버튼은 넣지 않는다 — 자원은 전부 수동으로 고른다.
-    $("#pbCancel").addEventListener("click", function () { cancelPay(); });
+    // 취소 버튼은 두지 않는다 — 창이 서포트를 가려서, 빈 공간 탭으로 취소한다
+    // (문서 클릭 핸들러의 payReq 분기). 자동 지불 버튼도 넣지 않는다 —
+    // 자원은 전부 수동으로 고른다.
     return bar;
   }
   function closePayUi() {
@@ -2564,11 +3182,15 @@
   function finishPay(send) {
     payReq = null;
     if (targeting) clearTargeting();
+    clearAimState();
     closePayUi();
     if (send) send();
   }
   function cancelPay() {
     if (!payReq) { finishPay(null); return; }
+    // 취소 불가 결제(음파 폭발 등 다른 선택지가 없는 경우)는 빈 공간 탭으로도
+    // 취소되지 않는다 — 반드시 자원을 골라 지불해야 한다.
+    if (payReq.cancelable === false) return;
     var id = payReq.id;
     finishPay(function () { API.cancel(id); });
   }
@@ -2655,6 +3277,8 @@
     return parts.join(" ");
   }
   function applyPay(r) {
+    // 버린 카드 확인 창이 떠 있으면 탭한 뒤에 결제 창을 연다(위에 겹쳐 뜨지 않게).
+    if (discardPending || (revealHold && $("#reveal").classList.contains("on"))) { heldPay = r; return; }
     // 낼 수 있는 자원으로 요구(총액·종류)를 채울 수 없으면 결제 창을 열지 않고
     // 알람만 띄운다. 총합만 보면 육체 요구에 정신 자원만 있는 경우를 놓친다.
     if (!paySatisfied(r, r.options || [])) {
@@ -2665,6 +3289,7 @@
     }
     payReq = r;
     clearTargeting();
+    clearAimState();   // 결제가 시작되면 로컬 조준은 끝난다
     clearHint();
     $("#payOpts").innerHTML = (r.options || []).map(function (o) {
       var label = o.name || o.label || "자원";
@@ -2679,10 +3304,11 @@
     var bar = ensurePayBar();
     // 혼합 요구는 제목에 종류를 붙여 보여 준다(예: 카드명 (에너지 + 정신 + 육체)).
     // 육체/에너지 단일 요구는 아래 개수 표시 앞에 종류가 붙는다(육체 0 / 1).
-    $("#pbTitle").textContent = stripTags(r.cardKo ? r.cardKo : (r.title || "비용 지불"));
-    $("#pbReq").textContent = payRequirementText(r);
+    var pbTitleText = stripTags(r.cardKo ? r.cardKo : (r.title || "비용 지불"));
+    var pbReqText = payRequirementText(r);
+    $("#pbTitle").textContent = pbTitleText;
+    $("#pbReq").textContent = pbReqText;
     $("#pbOk").textContent = stripTags(r.confirmLabel || "지불하기");
-    $("#pbCancel").textContent = stripTags(r.cancelLabel || "취소");
     var extras = (r.options || []).filter(function (o) {
       if (num(o.value) <= 0) return false;   // 0값 옵션은 버튼으로도 고를 수 없다
       // 다른 플레이어 대납처럼 보드에 없는 카드는 지불 창 버튼으로 고를 수 있게 한다.
@@ -2699,6 +3325,12 @@
       return '<button type="button" class="pb-extra" data-i="' + o.i + '"' +
         (o.code ? ' data-paypeek="' + o.i + '"' : "") + ">" + esc(text) + "</button>";
     }).join("");
+    // 설명 문장이 길거나 보조 버튼이 여럿이면 창을 가로로 넓혀 세로 높이를
+    // 줄인다 — 좁은 창(152u)에서는 문장이 여러 줄로 쌓여 창이 커지고
+    // 서포트 더미를 가렸다. 넓혀도 오른쪽 고정·지불하기 중심=가운데 규칙은
+    // 그대로라 창 아래쪽이 서포트 위에서 끝난다.
+    bar.classList.toggle("wide",
+      pbReqText.length > 26 || pbTitleText.length > 14 || extras.length >= 2);
     $$("#pbExtras .pb-extra").forEach(function (eb) {
       eb.addEventListener("click", function () {
         // 같은 카드의 양수 옵션은 함께 토글된다(대납 다중 자원 카드 포함).
@@ -2708,7 +3340,14 @@
     updatePayTotal();
     bar.classList.add("on");
     document.body.classList.add("paying");
-    if ((r.options || []).some(function (o) { return o.source === "hand"; })) raiseHand();
+    // 자원 선택이 필요한 프롬프트(카드 비용·의무 자원 소모 등)는 손패를
+    // 올려 카드 아래 자원 아이콘이 보이게 한다. 출처 표기가 hand가 아니어도
+    // 내 손패 카드가 후보면 올린다.
+    var handUids = {};
+    (ST.hand || []).forEach(function (c) { if (c) handUids[c.uid] = true; });
+    if ((r.options || []).some(function (o) {
+      return o.source === "hand" || (o.uid && handUids[o.uid]);
+    })) raiseHand();
     markPayCards();
   }
   // ── 결제 요구 검증 — PC판 UpdatePayText/PaymentRules와 같은 판정 ──────────
@@ -2892,19 +3531,19 @@
       .replace(/\s*\(\s*[^)]*(?:->|→)[^)]*\)/g, "")
       .trim();
   }
-  function showReveal(cards, caption, extra, boostId, boostInfo) {
+  function showReveal(cards, caption, extra, boostId, boostInfo, hold) {
     // 부스트는 엔진이 탭 확인(boostAck)을 기다리며 멈춰 있다. 띄울 수 없는
     // 상황이면 즉시 확인을 보내 엔진이 영원히 기다리지 않게 한다.
     if (ST.gameOver) { if (boostId != null) API.boostAck(boostId); return; }
     var isBoost = boostId != null || (caption || "").indexOf("부스트") >= 0;
     if (revealHold && $("#reveal").classList.contains("on")) {
-      revealQueue.push({ cards: cards, caption: caption, extra: extra, boostId: boostId, boostInfo: boostInfo });
+      revealQueue.push({ cards: cards, caption: caption, extra: extra, boostId: boostId, boostInfo: boostInfo, hold: hold });
       return;
     }
     var stack = $("#revealStack");
     var list = (cards || []).filter(function (c) { return !!c; });
     if (!list.length && !(extra && extra.length)) { if (boostId != null) API.boostAck(boostId); return; }
-    revealHold = isBoost;
+    revealHold = true;   // 모든 공개/확인 창은 탭할 때까지 유지 — 저절로 넘어가지 않는다
     revealBoostId = boostId != null ? boostId : null;
     if (list.length === 1 && !(extra && extra.length)) {
       var c = list[0];
@@ -2917,10 +3556,11 @@
       if (isBoost && boostInfo && boostInfo.baseValue != null && boostInfo.totalIcons != null) {
         var bAtk = boostInfo.boostKind ? boostInfo.boostKind === "attack" : isAtk;
         var bTotal = num(boostInfo.baseValue) + num(boostInfo.totalIcons);
+        // 방어 창과 같은 형식 — "공격 2 + 0 = 2" / "암약 2 + 1 = 3", 흰색에 결과값만 빨강.
         boostMath = '<div class="rv-boostmath">' +
           (bAtk ? "공격 " : "암약 ") + num(boostInfo.baseValue) +
-          ' + <span class="boost-plus">부스트 ' + num(boostInfo.totalIcons) + "</span> = " +
-          '<b>' + (bAtk ? "총 피해 " + bTotal : "총 위협 +" + bTotal) + "</b></div>";
+          " + " + num(boostInfo.totalIcons) + " = " +
+          '<span class="math-result">' + bTotal + "</span></div>";
       }
       // ★ 문구는 실제 ★ 부스트 효과가 있을 때만(브릿지 hasBoostStar 판정).
       // 구버전 메시지처럼 판정값이 없으면 기존처럼 boostText를 보여 준다.
@@ -2958,15 +3598,8 @@
     }
     openSheet("#reveal");
     clearTimeout(revealTimer);
-    if (!revealHold) {
-      revealTimer = setTimeout(function () {
-        closeSheet("#reveal");
-        // 부스트 뒤에 이어진 공개가 자동으로 닫힐 때도 미뤄 둔 프롬프트를 연다.
-        if (heldPrompt) { var hp = heldPrompt; heldPrompt = null; applyPrompt(hp); }
-      }, 2600);
-    }
-    // 부스트는 자동으로 넘어가지 않는다 — 화면을 탭하면 그때 엔진이 다음 단계로
-    // 진행한다(boostAck). 암약으로 게임이 끝나도 종료 화면은 탭한 뒤에야 뜬다.
+    // 공개/확인 창은 자동으로 넘어가지 않는다 — 화면을 탭하면 그때 엔진이 다음
+    // 단계로 진행한다(boostAck). 게임이 끝나도 종료 화면은 탭한 뒤에야 뜬다.
   }
   $("#reveal").addEventListener("click", function () {
     clearTimeout(revealTimer);
@@ -2975,7 +3608,7 @@
     if (revealQueue.length) {
       var next = revealQueue.shift();
       revealHold = false;
-      showReveal(next.cards, next.caption, next.extra, next.boostId, next.boostInfo);
+      showReveal(next.cards, next.caption, next.extra, next.boostId, next.boostInfo, next.hold);
       if (ackId != null) API.boostAck(ackId);
       return;
     }
@@ -2993,6 +3626,11 @@
       var p = heldPrompt;
       heldPrompt = null;
       applyPrompt(p);
+    }
+    if (wasHold && heldPay) {
+      var hpay2 = heldPay;
+      heldPay = null;
+      applyPay(hpay2);
     }
   });
 
@@ -3012,6 +3650,11 @@
     }
     if (kind === "Damage" || kind === "ToughBreak" || kind === "Defeat" || kind === "Status") {
       flash(m.target, m.text);
+      // 기절/혼란으로 활성화가 취소되면 화면 가운데에도 크게 띄운다(2026-12-18).
+      if (kind === "Status" && /^(기절|혼란)!$/.test(m.text || "")) {
+        banner(m.text, "");
+        setTimeout(hideBanner, 1200);
+      }
       return;
     }
     if (kind === "Strike") {
@@ -3094,6 +3737,18 @@
       }
     } catch (e) { /* 연출 실패는 무시 */ }
   }
+  // 타격 연출 중인 공격자 원본 숨기기. 복제본만 날아가고 원본이 제자리에
+  // 남아 있으면 카드가 두 장으로 보인다(2026-12-18). 스냅샷이 오면 원본
+  // DOM이 새로 그려지므로, renderAll 끝에서 이걸 다시 불러 계속 숨긴다.
+  // 복제본은 body에 붙어 .board 밖이라 여기서 같이 숨겨지지 않는다.
+  function applyStrikeHidden() {
+    for (var uid in strikeHidden) {
+      if (!strikeHidden[uid]) continue;
+      $$('.board [data-uid="' + String(uid).replace(/"/g, '\\"') + '"]').forEach(function (el) {
+        el.classList.add("strike-src-hidden");
+      });
+    }
+  }
   // 원본 DOM은 스냅샷 갱신으로 다시 그려지므로, 복제본을 body에 띄워 움직인다.
   // 실패해도 게임 진행에는 영향이 없다.
   function strikeFx(attackerUid, targetUid, amount) {
@@ -3114,6 +3769,8 @@
       if (!a.width || !t.width) return;
       var clone = atkEl.cloneNode(true);
       clone.removeAttribute("id");
+      clone.removeAttribute("data-uid");   // 연출 중 다른 효과가 복제본을 원본으로 찾지 않게
+      clone.classList.remove("strike-src-hidden");
       clone.classList.add("strike-clone");
       // --u 는 .board 에만 정의돼 있다. 복제본을 body 에 붙이면 var(--u) 를
       // 쓰는 내부 크기(상태 토큰 calc(var(--u)*19) 등)가 전부 무효가 돼,
@@ -3131,10 +3788,29 @@
       clone.style.width = a.width + "px";
       clone.style.height = a.height + "px";
       document.body.appendChild(clone);
+      // 복제본이 뜬 뒤 원본을 숨긴다 — 날아가는 동안 제자리에 카드가 남지 않게.
+      if (attackerUid) strikeHidden[attackerUid] = (strikeHidden[attackerUid] || 0) + 1;
+      atkEl.classList.add("strike-src-hidden");
+      applyStrikeHidden();
       var dx = (t.left + t.width / 2) - (a.left + a.width / 2);
       var dy = (t.top + t.height / 2) - (a.top + a.height / 2);
       var hitX = dx * 0.82, hitY = dy * 0.82;
-      var done = function () { if (clone.parentNode) clone.parentNode.removeChild(clone); };
+      var finished = false;
+      var done = function () {
+        if (finished) return;
+        finished = true;
+        if (clone.parentNode) clone.parentNode.removeChild(clone);
+        if (attackerUid && strikeHidden[attackerUid]) {
+          strikeHidden[attackerUid]--;
+          if (!strikeHidden[attackerUid]) {
+            delete strikeHidden[attackerUid];
+            $$('.board [data-uid="' + String(attackerUid).replace(/"/g, '\\"') + '"]').forEach(function (el) {
+              el.classList.remove("strike-src-hidden");
+            });
+          }
+        }
+        atkEl.classList.remove("strike-src-hidden");
+      };
       // 약 0.3초 대기 → 빠르게 날아가 타격 → 약간 느리게 복귀.
       var WAIT = 300, FLY = 150, HOLD = 70, BACK = 330;
       var total = WAIT + FLY + HOLD + BACK;
@@ -3166,6 +3842,70 @@
       '<img class="shuffle-card right" src="' + src + '" alt="셔플">';
     board.appendChild(fx);
     setTimeout(function () { if (fx.parentNode) fx.parentNode.removeChild(fx); }, 580);
+  }
+
+  // 드로우 연출 — PC판 SlideIn 그대로: 오른쪽 화면 밖에서 한 장씩 55ms
+  // 간격으로 날아와 손패 자리에 앉는다(360ms, 축소 0.82→1, 페이드인).
+  // 손패가 내려가 있으면 아래 띠(42u)만 보여 띠째 날리면 카드가 안 보이므로,
+  // 올라온 손패 크기(99×107) 복제본을 날리고 원본은 도착할 때까지 숨긴다
+  // (타격 연출과 같은 복제 방식 — 스냅샷 재렌더에도 원본 DOM이 새로 생겨
+  // applyStrikeHidden이 계속 숨긴다). 실패해도 게임 진행에는 영향이 없다.
+  function playDrawFx(cards) {
+    try {
+      var boardEl = document.querySelector(".board");
+      var bw = boardEl ? boardEl.getBoundingClientRect().width : window.innerWidth;
+      var u = bw / 852;
+      var rowSel = handUp ? "#fanRow" : "#peekFan";
+      cards.forEach(function (c, i) {
+        if (!c || !c.uid) return;
+        var el = document.querySelector(rowSel + ' [data-uid="' + String(c.uid).replace(/"/g, '\\"') + '"]');
+        if (!el) return;
+        var r = el.getBoundingClientRect();
+        if (!r.width) return;
+        var w = handUp ? r.width : 99 * u;
+        var h = handUp ? r.height : 107 * u;
+        var left = handUp ? r.left : r.left + (r.width - w) / 2;
+        var top = r.top;
+        var clone = document.createElement("div");
+        clone.className = "hcard draw-clone";
+        clone.style.setProperty("--u", u + "px");   // body에 붙으면 --u가 없어 내부 크기가 무효가 된다
+        clone.style.left = left + "px";
+        clone.style.top = top + "px";
+        clone.style.width = w + "px";
+        clone.style.height = h + "px";
+        clone.innerHTML = art(c, { cls: "art", name: false, crop: "hand" });
+        document.body.appendChild(clone);
+        // 복제본이 뜬 뒤 원본을 숨긴다 — 도착 전에 제자리에 카드가 보이지 않게.
+        strikeHidden[c.uid] = (strikeHidden[c.uid] || 0) + 1;
+        applyStrikeHidden();
+        var fromX = window.innerWidth - left + 16;   // 오른쪽 화면 밖에서 출발
+        var finished = false;
+        var done = function () {
+          if (finished) return;
+          finished = true;
+          if (clone.parentNode) clone.parentNode.removeChild(clone);
+          if (strikeHidden[c.uid]) {
+            strikeHidden[c.uid]--;
+            if (!strikeHidden[c.uid]) {
+              delete strikeHidden[c.uid];
+              $$('.board [data-uid="' + String(c.uid).replace(/"/g, '\\"') + '"]').forEach(function (n) {
+                n.classList.remove("strike-src-hidden");
+              });
+            }
+          }
+        };
+        if (clone.animate) {
+          var anim = clone.animate([
+            { transform: "translateX(" + fromX + "px) scale(.82)", opacity: 0, offset: 0 },
+            { opacity: 1, offset: 0.61 },
+            { transform: "translateX(0) scale(1)", opacity: 1, offset: 1 }
+          ], { duration: 360, delay: i * 55, easing: "cubic-bezier(.2,.7,.25,1)", fill: "backwards" });
+          anim.onfinish = done;
+          anim.oncancel = done;
+        }
+        setTimeout(done, i * 55 + 560);
+      });
+    } catch (e) { /* 연출 실패는 무시 */ }
   }
 
   function flash(uid, text) {
@@ -3269,6 +4009,9 @@
   }
 
   // ── 배너/토스트 ───────────────────────────────────────────────────────────
+  // 게임 중 토스트는 아래 알약이 아니라 화면 가운데 알람 문구로 띄운다
+  // (2026-12-18, 배경 없이 글자만 — theme.css 말미 .toast 규칙).
+  // 메뉴 토스트(menu.js .mtoast)는 그대로 아래에 뜬다.
   var toastTimer = null;
   function toast(msg) {
     if (!msg) return;
@@ -3297,7 +4040,7 @@
   // ── 게임 종료 ─────────────────────────────────────────────────────────────
   function showOver(win, unlockScenario, unlockHero) {
     // 부스트 화면을 아직 확인하지 않았으면 종료 화면을 탭한 뒤로 미룬다.
-    if (revealBoostId != null && $("#reveal").classList.contains("on")) {
+    if (revealHold && $("#reveal").classList.contains("on")) {
       heldGameOver = { win: win, unlockScenario: !!unlockScenario, unlockHero: !!unlockHero };
       return;
     }
@@ -3308,7 +4051,7 @@
     revealQueue.forEach(function (q) { if (q.boostId != null) API.boostAck(q.boostId); });
     ST.gameOver = true;
     var keepAfterGame = (prompt && prompt.afterGame) || (heldPrompt && heldPrompt.afterGame);
-    revealHold = false; revealBoostId = null; revealQueue = [];
+    revealHold = false; revealBoostId = null; revealQueue = []; heldPay = null;
     if (!keepAfterGame) heldPrompt = null;
     clearTimeout(revealTimer); closeSheet("#reveal");
     if (!keepAfterGame) closeSheet("#promptSheet");
@@ -3363,7 +4106,11 @@
     API.flip();
   });
   $("#powerBtn").addEventListener("click", function () {
-    if (ST.heroExhausted) { toast("이미 소진됐어요. 다음 라운드에 준비됩니다."); return; }
+    // 소진 자체로는 막지 않는다 — 소진이 비용이 아닌 영능(사령관 등)은 소진
+    // 중에도 쓸 수 있고, 소진이 비용인 영능은 스냅샷 powerUsed 판정에 이미
+    // 들어 있다. 버튼 표시(powerOff)와 같은 판정으로 통일(2026-12-18).
+    if (ST.powerUsed || ST.canPower === false) return;
+    clearAimState(); refreshPickDim();   // 조준 중 영능을 쓰면 조준은 끝난다
     if (ST.heroForm) API.heroAbility(); else API.alterAbility();
   });
 

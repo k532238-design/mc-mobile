@@ -45,6 +45,18 @@ namespace MarvelChampionsPC.EngineTests
                 "밀라노 클릭 행동으로 압제의 함대 위협이 제거된다",
                 g.SideSchemes.Contains(scheme) ? scheme.Threat.ToString() : "격파");
             ui.Chooser = p => 0;
+
+            // 메인 음모(지구 침공 1B) 자체를 눌러도 밀라노 행동으로 위협이 줄어든다(2026-12-18 모바일 연결).
+            milano.Exhausted = false;
+            g.Threat = 5;   // 메인 음모 위협은 Game.Threat에 있다
+            Check(g.CanActivate(g.MainScheme), "지구 침공 (1B) 메인 음모 자체를 눌러 첫 번째 플레이어 행동을 쓸 수 있다");
+            g.ActivateCard(g.MainScheme);
+            Check(milano.Exhausted, "메인 음모 행동으로 밀라노가 소진된다");
+            Check(g.Threat == 2, "메인 음모에서 위협 3이 제거된다", g.Threat.ToString());
+            Check(g.AbilityBlockReason(g.MainScheme) != null &&
+                  g.AbilityBlockReason(g.MainScheme).Contains("밀라노"),
+                "밀라노 소진 중에는 메인 음모 행동 차단 이유가 밀라노 소진으로 표시된다",
+                g.AbilityBlockReason(g.MainScheme) ?? "null");
         }
     }
 }

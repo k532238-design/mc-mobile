@@ -212,7 +212,7 @@ namespace MarvelChampionsPC.Engine
             for (int i = 0; i < n; i++)
             {
                 if (GameEnded) return;
-                Card sch = PickSchemeForThreatRemoval(2, true);
+                Card sch = PickSchemeForThreatRemoval(2, true, n > 1 ? $"{i + 1}/{n}" : null);
                 if (sch == null) break;
                 Say($"세 걸음 앞서: '{sch.Name}'에서 위협 2 제거");
                 RemoveThreat(sch, 2, "세 걸음 앞서", ThreatRemovalSource.HeroThwart);
@@ -1507,7 +1507,7 @@ namespace MarvelChampionsPC.Engine
             int guard = 0;
             while (left > 0 && guard++ < 20 && !GameEnded)
             {
-                Card sch = PickSchemeForThreatRemoval(left, true);
+                Card sch = PickSchemeForThreatRemoval(left, true, $"남은 제거량 {left}/{x}");
                 if (sch == null) break;
                 int max = Math.Min(left, SchemeThreatOf(sch));
                 if (max <= 0) break;

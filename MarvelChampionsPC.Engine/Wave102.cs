@@ -292,7 +292,9 @@ namespace MarvelChampionsPC.Engine
                     {
                         Villain.Status &= ~Status.Stunned;
                         Say($"{Villain.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                        Ui.Animate(AnimKind.Status, Villain.Uid, "기절!");
                         Ui.Refresh();
+                        Ui.Pause(320);
                         return;
                     }
                     int icons = skipBoost ? 0 : DrawBoostCards(1 + VillainExtraBoostCards, source, BoostKind.Attack, VillainAtk);

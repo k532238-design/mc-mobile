@@ -90,7 +90,7 @@ namespace MarvelChampionsPC.Engine
                 case "60023": // 적을 알라 — 위협 1 제거, 위협 1 제거
                     for (int i = 0; i < 2 && !GameEnded; i++)
                     {
-                        Card sch = PickSchemeForThreatRemoval(1);
+                        Card sch = PickSchemeForThreatRemoval(1, $"{i + 1}/2");
                         if (sch == null) break;
                         RemoveThreat(sch, 1, "적을 알라", ThreatRemovalSource.HeroThwart);
                     }

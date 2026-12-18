@@ -1,182 +1,72 @@
-마딱 2026-12-17 전수검사 누적 패치 (web.pak 제외)
-기준: 사용자 최신 코드. 이전 누적 패치(킵수정 150개)까지 포함한 전체 누적본이라 중간 패치는 건너뛰어도 됩니다.
-적용: MarvelChampionsPC.sln 있는 폴더에 새 폴더 만들지 말고 덮어 풀기 → git add . / git commit -m "패치" / git push (Actions가 web.pak·IPA 재빌드)
+마딱 v3.17.0 누적 패치 (2026-12-18, web.pak 제외)
+기준: 2026-12-17 전수검사 누적 패치 + web.pak 암호 수정 패치가 적용된 코드.
+적용: MarvelChampionsPC.sln 있는 폴더에 새 폴더 만들지 말고 덮어 풀기
+      -> git add . / git commit -m "패치" / git push (Actions가 web.pak·IPA 재빌드)
 
-킵수정 패치 이후 추가분:
-- 멀리건: 폴백 아이콘 제거, 손패 크기 커팅, 꾹 누르기 상세
-- 영웅 상세 양면 표시(현재 폼 밝게·반대 폼 흐리게)
-- 메이크 더 콜: 버린 더미 동료 선택 창 전환, 결제 취소·자원 부족 시 카드 롤백
-- 모바일 프롬프트 감사 수정 1~9·11·12번 (AfterGame 보상 소프트락, 결제 자원 종류 검증,
-  같은 uid 다중 자원, 듀오 교차 방어, ForceCardChoice 카드 창, 옵션 카드 썸네일·상세,
-  결제 바 취소·요구 설명·할인·대납 표시, 의무 대상 선택 취소 규칙, 손패 대상 자동 올리기,
-  자원 태그 한글화·플레이어/출처 표시, 부스트 합산 표시)
-- 전수 카드 검사 고장 수정: 끌림의 법칙(55021) 무한 루프와 같은 탐색 루프 전수 교체,
-  팀워크(59021) 재판 별칭, 난입/반응 전용 29장 직접 플레이 차단, 멀리건(44048) 자기 차단,
-  방어 에너지(32018) 형태 조건 통일
-- 전수 검사기 도구 tools/card_sweep 포함 (재실행: 빌드 후 python3 tools/card_sweep/run_sweep.py --fresh --timeout 60)
+버전 넘버링 (v3.17.0부터):
+- Display 3.17.0: 주.부.패치. 주=큰 구조 변경(멀티 도입 등), 부=기능 추가 묶음, 패치=버그 수정 묶음.
+- Protocol 1: 멀티 호환성 번호. 규칙·카드 데이터·통신 형식이 바뀌어 옛 버전과
+  같이 플레이하면 안 될 때마다 올린다. 멀티 접속 시 Protocol이 다르면 막는다.
+- 단일 출처: MarvelChampionsPC.Engine/AppVersion.cs (Display/Protocol/IsCompatible)
+- 타이틀 화면 오른쪽 아래에 v3.17.0 표시. PC csproj Version, 모바일
+  ApplicationDisplayVersion도 3.17.0, ApplicationVersion(빌드 번호) 3170.
 
-검증: 전수 검사 3,942장 fault 0 / suspect 0, 엔진 테스트 7,237 통과 / 0 실패,
-WPF 컴파일 오류 0, 모바일 JS 7개 문법 통과, 모바일 브릿지 컴파일 오류 0.
-미실행: 윈도우 실플레이, iOS 실기기, web.pak 재빌드(CI 몫).
+포함: 2026-12-18 킵 수정 전부 (모바일 UI·창 규칙·눈 버튼·드로우 모션·배경,
+폼 전환 횟수 룰 수정, 명예 어벤저 장착 표시, 보호막 바 전수, web.pak 옛 v2 읽기 등)
+검증: 모바일 봇 e2e 8판 전부 통과(JS 에러 0, 교착 0), 엔진 테스트 7,288 통과/0 실패(폼 전환 수정 시점)
+미실행: iOS 실기기, 윈도우 실플레이
 
-파일 192개 (변경파일.txt 포함)
-MarvelChampionsPC.Engine.Tests/CardSweepFaultTests.cs
+파일 66개 (변경파일.txt 포함)
 MarvelChampionsPC.Engine.Tests/EffectSourcePromptTests.cs
-MarvelChampionsPC.Engine.Tests/EmergencyInterruptTests.cs
-MarvelChampionsPC.Engine.Tests/EncounterAttachmentDiscardRoutingTests.cs
-MarvelChampionsPC.Engine.Tests/GmwExpertSetupOrderTests.cs
-MarvelChampionsPC.Engine.Tests/LogRefTests.cs
+MarvelChampionsPC.Engine.Tests/EncounterActionTapTests.cs
+MarvelChampionsPC.Engine.Tests/FirstPlayerActionTests.cs
+MarvelChampionsPC.Engine.Tests/FormChangeLimitTests.cs
 MarvelChampionsPC.Engine.Tests/MakeTheCallTests.cs
-MarvelChampionsPC.Engine.Tests/NewGameHeroSelectionTests.cs
-MarvelChampionsPC.Engine.Tests/ObligationAuditTests.cs
-MarvelChampionsPC.Engine.Tests/PermanentDiscardCandidateTests.cs
 MarvelChampionsPC.Engine.Tests/Program.cs
-MarvelChampionsPC.Engine.Tests/SurgeEncounterCountTests.cs
-MarvelChampionsPC.Engine.Tests/Ux2Section5Tests.cs
-MarvelChampionsPC.Engine.Tests/V27GmwTests.cs
-MarvelChampionsPC.Engine.Tests/V31614Wave93Tests.cs
-MarvelChampionsPC.Engine.Tests/V37BatchATests.cs
-MarvelChampionsPC.Engine.Tests/V383Tests.cs
-MarvelChampionsPC.Engine.Tests/V384Tests.cs
-MarvelChampionsPC.Engine.Tests/VillainAttachmentStatBonusTests.cs
-MarvelChampionsPC.Engine.Tests/VillainPhaseMinionActivationTests.cs
-MarvelChampionsPC.Engine/CardText.cs
-MarvelChampionsPC.Engine/Cards/CardEffectInterpreter.cs
+MarvelChampionsPC.Engine.Tests/V190Tests.cs
+MarvelChampionsPC.Engine.Tests/V197Tests.cs
+MarvelChampionsPC.Engine/AppVersion.cs
 MarvelChampionsPC.Engine/Cards/CardRuntime.cs
 MarvelChampionsPC.Engine/Cards/CardSystem.cs
-MarvelChampionsPC.Engine/Cards/Handlers/CoreEncounterEnterHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/CoreEncounterHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/CoreHeroHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/CorePlayerHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/CoreVillainHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/KangHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/V192Handlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/SpecialCardHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave1BHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave1EncounterHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave1Handlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave2Handlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave2VillainHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave3GamoraHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave3GmwHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave4BBoostHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave3StarLordHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave4BPlayerHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave4HeroHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave4HoodHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave4MtsBoostHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave4MtsEncounterHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave4MtsNemesisHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave4MtsPlayerHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave5FinalEncounterHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave5IronheartHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave5SmEncounterHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave5SpiderHamHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave6ColossusHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave6M62EncounterHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave6ProtectionHandlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave6ShadowcatHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave5SmPlayerHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave6CampaignHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave72Handlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave73Handlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave83Handlers.cs
-MarvelChampionsPC.Engine/Cards/Handlers/Wave84Handlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/WreckingCrewHandlers.cs
-MarvelChampionsPC.Engine/Core.cs
-MarvelChampionsPC.Engine/Data/DATA_FIXES.md
-MarvelChampionsPC.Engine/Data/cards.json
 MarvelChampionsPC.Engine/Deck.cs
-MarvelChampionsPC.Engine/Duo.cs
-MarvelChampionsPC.Engine/DuoCards.cs
 MarvelChampionsPC.Engine/Encounter.cs
 MarvelChampionsPC.Engine/Game.cs
 MarvelChampionsPC.Engine/Gmw.cs
-MarvelChampionsPC.Engine/GmwCampaign.cs
-MarvelChampionsPC.Engine/GmwScenarios.cs
 MarvelChampionsPC.Engine/Hood.cs
-MarvelChampionsPC.Engine/KangDuo.cs
-MarvelChampionsPC.Engine/LogCardNames.cs
-MarvelChampionsPC.Engine/LogRefs.cs
-MarvelChampionsPC.Engine/Mts.cs
-MarvelChampionsPC.Engine/MtsScenarios.cs
 MarvelChampionsPC.Engine/PlayerActions.cs
-MarvelChampionsPC.Engine/Players.cs
-MarvelChampionsPC.Engine/Progress.cs
 MarvelChampionsPC.Engine/Reactions.cs
-MarvelChampionsPC.Engine/Sm.cs
-MarvelChampionsPC.Engine/SmScenarios.cs
 MarvelChampionsPC.Engine/Ui.cs
-MarvelChampionsPC.Engine/V192Cards.cs
-MarvelChampionsPC.Engine/V192Extra.cs
-MarvelChampionsPC.Engine/V193.cs
-MarvelChampionsPC.Engine/V311.cs
-MarvelChampionsPC.Engine/V311Campaign.cs
-MarvelChampionsPC.Engine/V311Cards.cs
-MarvelChampionsPC.Engine/V31512Mts.cs
-MarvelChampionsPC.Engine/V38Audit.cs
 MarvelChampionsPC.Engine/VillainPhase.cs
 MarvelChampionsPC.Engine/Wave1.cs
-MarvelChampionsPC.Engine/Wave101.cs
 MarvelChampionsPC.Engine/Wave102.cs
-MarvelChampionsPC.Engine/Wave102Cards.cs
-MarvelChampionsPC.Engine/Wave103.cs
-MarvelChampionsPC.Engine/Wave103Cards.cs
-MarvelChampionsPC.Engine/Wave104.cs
-MarvelChampionsPC.Engine/Wave104Cards.cs
-MarvelChampionsPC.Engine/Wave105.cs
-MarvelChampionsPC.Engine/Wave106.cs
-MarvelChampionsPC.Engine/Wave106Cards.cs
-MarvelChampionsPC.Engine/Wave111.cs
 MarvelChampionsPC.Engine/Wave111Cards.cs
-MarvelChampionsPC.Engine/Wave112Cards.cs
-MarvelChampionsPC.Engine/Wave113.cs
-MarvelChampionsPC.Engine/Wave113Cards.cs
-MarvelChampionsPC.Engine/Wave114.cs
-MarvelChampionsPC.Engine/Wave114Cards.cs
-MarvelChampionsPC.Engine/Wave116Cards.cs
-MarvelChampionsPC.Engine/Wave117Cards.cs
 MarvelChampionsPC.Engine/Wave1B.cs
-MarvelChampionsPC.Engine/Wave2.cs
 MarvelChampionsPC.Engine/Wave3Hero.cs
 MarvelChampionsPC.Engine/Wave5Final.cs
-MarvelChampionsPC.Engine/Wave6.cs
-MarvelChampionsPC.Engine/Wave63.cs
-MarvelChampionsPC.Engine/Wave63Cards.cs
 MarvelChampionsPC.Engine/Wave64.cs
-MarvelChampionsPC.Engine/Wave65.cs
-MarvelChampionsPC.Engine/Wave651.cs
 MarvelChampionsPC.Engine/Wave66.cs
-MarvelChampionsPC.Engine/Wave66Cards.cs
-MarvelChampionsPC.Engine/Wave6Campaign.cs
-MarvelChampionsPC.Engine/Wave6Cards.cs
 MarvelChampionsPC.Engine/Wave6Responses.cs
-MarvelChampionsPC.Engine/Wave6RoleUpgrades.cs
-MarvelChampionsPC.Engine/Wave6Scenarios.cs
-MarvelChampionsPC.Engine/Wave71.cs
-MarvelChampionsPC.Engine/Wave72Campaign.cs
 MarvelChampionsPC.Engine/Wave72Cards.cs
-MarvelChampionsPC.Engine/Wave72Scenarios.cs
 MarvelChampionsPC.Engine/Wave73.cs
-MarvelChampionsPC.Engine/Wave74.cs
-MarvelChampionsPC.Engine/Wave74Cards.cs
-MarvelChampionsPC.Engine/Wave81Cards.cs
-MarvelChampionsPC.Engine/Wave82.cs
-MarvelChampionsPC.Engine/Wave82Cards.cs
-MarvelChampionsPC.Engine/Wave83.cs
-MarvelChampionsPC.Engine/Wave83Campaign.cs
 MarvelChampionsPC.Engine/Wave83Cards.cs
-MarvelChampionsPC.Engine/Wave84.cs
 MarvelChampionsPC.Engine/Wave84Cards.cs
-MarvelChampionsPC.Engine/Wave91Cards.cs
-MarvelChampionsPC.Engine/Wave92.cs
 MarvelChampionsPC.Engine/Wave92Cards.cs
-MarvelChampionsPC.Engine/Wave93Cards.cs
-MarvelChampionsPC.Engine/Wave94.cs
-MarvelChampionsPC.Engine/Wave94Cards.cs
-MarvelChampionsPC.Engine/Wave96.cs
-MarvelChampionsPC.Engine/Wave97.cs
-MarvelChampionsPC.Engine/Wave98Cards.cs
-MarvelChampionsPC.Engine/Wave99.cs
+MarvelChampionsPC.Engine/Wave97Cards.cs
 MarvelChampionsPC.Engine/Wave99Cards.cs
 MarvelChampionsPC.Engine/WreckingCrew.cs
-MarvelChampionsPC.Mobile/AppDelegate.cs
 MarvelChampionsPC.Mobile/Bridge/BoardSnapshot.cs
 MarvelChampionsPC.Mobile/Bridge/EngineBridge.cs
 MarvelChampionsPC.Mobile/Bridge/MenuState.cs
@@ -187,28 +77,8 @@ MarvelChampionsPC.Mobile/Resources/web/css/menu.css
 MarvelChampionsPC.Mobile/Resources/web/css/theme.css
 MarvelChampionsPC.Mobile/Resources/web/index.html
 MarvelChampionsPC.Mobile/Resources/web/js/app.js
-MarvelChampionsPC.Mobile/Resources/web/js/board_preview.js
 MarvelChampionsPC.Mobile/Resources/web/js/menu.js
-MarvelChampionsPC.Mobile/Resources/web/js/sound.js
-MarvelChampionsPC/Ui/CardHover.cs
-MarvelChampionsPC/Ui/CardView.cs
-MarvelChampionsPC/Ui/DeckBuilder.cs
-MarvelChampionsPC/Ui/Dialogs.cs
+MarvelChampionsPC/MarvelChampionsPC.csproj
 MarvelChampionsPC/Ui/Dialogs2.cs
 MarvelChampionsPC/Ui/MainWindow.cs
-MarvelChampionsPC/Ui/Menu.cs
 MarvelChampionsPC/Ui/RichText.cs
-build/FULL_USER_PATH_AUDIT.md
-build/RULE_AUDIT_REPORT.md
-build/rule_audit.json
-tools/card_sweep/Program.cs
-tools/card_sweep/card_sweep.csproj
-tools/card_sweep/run_sweep.py
-tools/fix_v382_data.py
-tools/gen_core_v150.py
-tools/ko_wave3_gmw_enc.py
-tools/mobile_bot_e2e.py
-tools/mobile_bridge/Program.cs
-tools/rule_audit_baseline.json
-tools/scheme_icons_reference.json
-변경파일.txt

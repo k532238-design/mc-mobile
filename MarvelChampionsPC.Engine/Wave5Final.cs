@@ -147,7 +147,7 @@ namespace MarvelChampionsPC.Engine
         public Card W5FInactiveSuit => Play.FirstOrDefault(c => c.Def.Code == "31001b");
 
         /// <summary>SP//dr의 4면 전환 — 활동 슈트 ↔ 페니 파커.</summary>
-        public void W5FSpdrFlip()
+        public void W5FSpdrFlip(bool voluntary = true)
         {
             if (!IsSpDr) return;
             if (Form == Form.Hero)
@@ -209,7 +209,7 @@ namespace MarvelChampionsPC.Engine
                     Say("슈트 업!: SP//dr 슈트를 [[활성]] 면으로 뒤집고 조종 업그레이드를 장착합니다.");
                 }
             }
-            FormChangedThisRound = true;
+            if (voluntary) FormChangedThisRound = true;   // RRG — 카드 효과 전환은 기본 전환을 소모하지 않는다
             OnFormChanged();
             Wave2OnFormChanged();
             Wave3OnFormChanged();
@@ -2089,8 +2089,9 @@ namespace MarvelChampionsPC.Engine
                 var dist = new Dictionary<Card, int>();
                 foreach (Card ch in chars) dist[ch] = 0;
                 int remaining = atk;
+                int guard = 0;
                 Say($"폭탄: 공격 피해 {atk}점을 캐릭터 각각에게 최대한 균등하게 나눕니다.");
-                while (remaining > 0 && !GameEnded)
+                while (remaining > 0 && !GameEnded && guard++ < atk + 80)
                 {
                     // '최대한 균등' — 지금 가장 적게 받은 캐릭터 중에서 플레이어가 1점씩 고른다.
                     int min = dist.Values.Min();
@@ -2101,14 +2102,17 @@ namespace MarvelChampionsPC.Engine
                         Title = "폭탄",
                         Message = $"남은 피해 {remaining}점 — 이번 1점을 받을 캐릭터를 고르세요.",
                         PreviewCode = "31031",
+                        // 강제 분배라 취소 버튼 없이 화면 위 안내만 띄운다(2026-12-18).
+                        Mode = ChoiceMode.TargetCharacter,
+                        Cancelable = false,
                         CancelLabel = null
                     };
                     foreach (Card ch in pool)
                         p.Add($"{NameOfChar(ch)} ({dist[ch]}점)", ch);
                     int i = Choose(p);
-                    if (i < 0 || i >= p.Options.Count) i = 0;
+                    if (i < 0 || i >= p.Options.Count) continue;   // 취소로 첫 후보/히어로에게 몰지 않는다
                     Card pick = (Card)p.Options[i].Tag;
-                    if (pick == null) pick = pool[0];
+                    if (pick == null) continue;
                     dist[pick]++;
                     remaining--;
                 }
@@ -2121,10 +2125,7 @@ namespace MarvelChampionsPC.Engine
                     DealDamage(ch, share, false, source, true);
                 }
                 if (remaining > 0 && !GameEnded)
-                {
-                    Say($"폭탄: 남은 피해 {remaining}점은 히어로가 받습니다.");
-                    DealDamage(Identity, remaining, false, source, true);
-                }
+                    Say($"폭탄: 남은 피해 {remaining}점은 배분할 캐릭터가 없어 무시됩니다.");
                 return true;
             }
             if (minion.Def.Code == "31033")

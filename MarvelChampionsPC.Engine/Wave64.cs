@@ -967,7 +967,7 @@ namespace MarvelChampionsPC.Engine
             int left = 3;
             while (left > 0 && !GameEnded)
             {
-                Card s = PickSchemeForThreatRemoval(left);
+                Card s = PickSchemeForThreatRemoval(left, $"남은 제거량 {left}/3");
                 if (s == null) break;
                 int before = s.Threat;
                 Say($"폭우: '{s.Name}'에서 위협 최대 {left} 제거");
@@ -1515,7 +1515,7 @@ namespace MarvelChampionsPC.Engine
             }
             Card lost = Hand[Rng.Next(Hand.Count)];
             int cost = lost.Def.Res != null ? lost.Def.Res.Count : 0;
-            DiscardFromHand(lost);
+            DiscardFromHand(lost, "베고 가르기");
             Say($"베고 가르기: '{lost.Name}'을(를) 무작위로 버립니다. 인쇄 자원 {cost}개만큼 피해.");
             if (cost > 0) DealDamage(Identity, cost, false, "베고 가르기");
             Ui.Refresh();

@@ -149,6 +149,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         else Mulligan(g, s, IntArray(o, "indexes"), StrArray(o, "uids"));
                         break;
                     case "play": { Card c = FindCard(g, uid); if (c != null) g.PlayCard(c); break; }
+                    case "playFromDiscard": { Card c = FindCard(g, uid); if (c != null && g.CanPlayFromDiscard(c)) g.PlayFromDiscard(c); break; }
                     case "activate": { Card c = FindCard(g, uid); if (c != null) g.ActivateCard(c); break; }
                     case "allyAttack": { Card c = FindCard(g, uid); if (c != null) g.AllyAttack(c); break; }
                     case "allyThwart": { Card c = FindCard(g, uid); if (c != null) g.AllyThwart(c); break; }
@@ -1467,13 +1468,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 }
             }
 
-            public void ShowBoost(Card boost, int icons, BoostKind kind, int baseValue, int totalIcons)
+            // 확인 창(부스트·음모 진행·빌런 단계 전환·카드 확인 등)은 PC판 Pump()와
+            // 같다 — 플레이어가 화면을 탭해 확인할 때까지 엔진 스레드가 여기서 멈춘다.
+            // 저절로 다음으로 넘어가는 창은 없다(2026-12-18).
+            private void PostAndWaitAck(JsonObject o)
             {
-                if (S.Dead || boost == null) return;
-                // PC판 ShowBoost 의 Pump() 와 같다 — 사용자가 부스트 화면을 탭해
-                // 확인할 때까지 엔진 스레드가 여기서 멈춘다. 예전에는 메시지만 보내고
-                // 바로 진행해서, 암약으로 게임이 끝나면 부스트 화면이 종료 화면에
-                // 덮여 버리고 탭할 새도 없이 넘어갔다(2026-12-17).
                 int id;
                 lock (S.AnswerLock)
                 {
@@ -1483,9 +1482,27 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 }
                 try
                 {
+                    o["boostId"] = id;
+                    B._web.Post(o.ToJsonString());
+                    S.BoostAnswer.Wait();
+                }
+                finally
+                {
+                    lock (S.AnswerLock)
+                    {
+                        if (S.PendingBoostId == id) S.PendingBoostId = -1;
+                    }
+                }
+            }
+
+            public void ShowBoost(Card boost, int icons, BoostKind kind, int baseValue, int totalIcons)
+            {
+                if (S.Dead || boost == null) return;
+                // 예전에는 메시지만 보내고 바로 진행해서, 암약으로 게임이 끝나면
+                // 부스트 화면이 종료 화면에 덮여 버리고 탭할 새도 없이 넘어갔다(2026-12-17).
+                {
                     JsonObject o = new JsonObject();
                     o["t"] = "bigcard";
-                    o["boostId"] = id;
                     o["caption"] = (kind == BoostKind.Attack ? "공격 부스트" : "암약 부스트");
                     // PC판 부스트 창처럼 기본값 + 부스트 = 총합을 보여 준다.
                     o["boostKind"] = kind == BoostKind.Attack ? "attack" : "scheme";
@@ -1505,15 +1522,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         c["boostText"] = c["text"].DeepClone();
                     }
                     o["card"] = c;
-                    B._web.Post(o.ToJsonString());
-                    S.BoostAnswer.Wait();
-                }
-                finally
-                {
-                    lock (S.AnswerLock)
-                    {
-                        if (S.PendingBoostId == id) S.PendingBoostId = -1;
-                    }
+                    PostAndWaitAck(o);
                 }
             }
 
@@ -1561,7 +1570,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     }
                     o["extra"] = a;
                 }
-                B._web.Post(o.ToJsonString());
+                // 음모 진행·빌런 단계 전환·큰 카드 공개 — 탭할 때까지 멈춘다.
+                PostAndWaitAck(o);
             }
 
             public void Notify(string title, string message, string cardCode = null)
@@ -1572,6 +1582,13 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 o["title"] = Game.Ko(title ?? "");
                 o["message"] = Game.Ko(message ?? "");
                 o["code"] = cardCode ?? "";
+                // 버린 카드 확인 창에 카드 이름을 함께 보여 주기 위해 코드로 조회해 싣는다.
+                string cardName = "";
+                if (!string.IsNullOrEmpty(cardCode))
+                {
+                    try { cardName = CardDatabase.Get(cardCode).Ko ?? ""; } catch { }
+                }
+                o["name"] = cardName;
                 B._web.Post(o.ToJsonString());
             }
 
@@ -1588,7 +1605,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     if (co != null) a.Add(co);
                 }
                 o["cards"] = a;
-                B._web.Post(o.ToJsonString());
+                // 카드 확인 창 — 탭할 때까지 멈춘다.
+                PostAndWaitAck(o);
             }
 
             public void ShowVictoryProgress(VictoryReport report)
@@ -1638,6 +1656,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["boostIcons"] = p.BoostIcons;
             o["attackWord"] = p.AttackWord ?? "";
             o["attackTitle"] = Game.Ko(p.AttackTitle ?? "");
+            o["attackerCode"] = p.AttackerCode ?? "";
+            o["attackerName"] = p.AttackerName ?? "";
             o["sourceName"] = p.SourceName ?? "";
             o["effectSource"] = p.EffectSource ?? "";
             o["effectSourceCode"] = p.EffectSourceCode ?? "";
@@ -1650,6 +1670,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
             }
             o["effectSourceType"] = srcDef != null ? (srcDef.TypeName ?? "") : "";
             o["effectSourceText"] = srcDef != null ? (srcDef.Text ?? "") : "";
+            o["effectSourceTraits"] = BoardSnapshot.TraitsKo(srcDef);
+            o["effectSourceAtkBonus"] = BoardSnapshot.AtkBonusOf(srcDef);
+            o["effectSourceSchBonus"] = BoardSnapshot.SchBonusOf(srcDef);
             o["effectSummary"] = Game.Ko(p.EffectSummary ?? "");
             o["playerIndex"] = p.PlayerIndex;
             o["playerLabel"] = p.PlayerLabel ?? "";
@@ -1668,6 +1691,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["previewType"] = previewDef != null ? (previewDef.TypeName ?? "") : "";
             o["previewText"] = previewDef != null ? (previewDef.Text ?? "") : "";
             o["previewBoostText"] = previewDef != null ? (previewDef.BoostText ?? "") : "";
+            o["previewTraits"] = BoardSnapshot.TraitsKo(previewDef);
+            o["previewAtkBonus"] = BoardSnapshot.AtkBonusOf(previewDef);
+            o["previewSchBonus"] = BoardSnapshot.SchBonusOf(previewDef);
             JsonArray opts = new JsonArray();
             for (int i = 0; i < p.Options.Count; i++)
             {
@@ -1706,6 +1732,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 // 버린 더미)도 종류와 본문으로 구분할 수 있게 실어 보낸다.
                 co["type"] = def != null ? (def.TypeName ?? "") : "";
                 co["text"] = def != null ? (def.Text ?? "") : "";
+                co["traits"] = BoardSnapshot.TraitsKo(def);
+                co["atkBonus"] = BoardSnapshot.AtkBonusOf(def);
+                co["schBonus"] = BoardSnapshot.SchBonusOf(def);
                 opts.Add(co);
             }
             o["options"] = opts;
@@ -1741,6 +1770,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["energyNeeded"] = r.EnergyNeeded;
             o["requireMix"] = r.RequireMix ?? "";
             o["confirmLabel"] = Game.Ko(r.ConfirmLabel ?? "지불하기");
+            o["cancelable"] = r.Cancelable;
             o["cancelLabel"] = Game.Ko(r.CancelLabel ?? "취소");
             o["playingUid"] = r.PlayingCard != null ? r.PlayingCard.Uid : "";
             JsonArray opts = new JsonArray();
@@ -1757,6 +1787,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 co["uid"] = ro.Card != null ? ro.Card.Uid : "";
                 co["code"] = ro.Card != null && ro.Card.Def != null ? ro.Card.Def.Code : "";
                 co["name"] = ro.Card != null && ro.Card.Def != null ? ro.Card.Def.Ko : "";
+                co["traits"] = ro.Card != null ? BoardSnapshot.TraitsKo(ro.Card.Def) : "";
+                co["atkBonus"] = ro.Card != null ? BoardSnapshot.AtkBonusOf(ro.Card.Def) : 0;
+                co["schBonus"] = ro.Card != null ? BoardSnapshot.SchBonusOf(ro.Card.Def) : 0;
+                co["typeName"] = ro.Card != null && ro.Card.Def != null ? (ro.Card.Def.TypeName ?? "") : "";
+                co["text"] = ro.Card != null && ro.Card.Def != null ? (ro.Card.Def.Text ?? "") : "";
                 // 대납은 어느 플레이어의 자원인지 구분해서 보여 준다.
                 co["helpFromIndex"] = ro.HelpFromIndex;
                 co["helpFromLabel"] = ro.HelpFrom != null ? (ro.HelpFrom.Label ?? "") : "";

@@ -519,7 +519,10 @@ namespace MarvelChampionsPC.Engine
             {
                 Villain.Status &= ~Status.Confused;
                 Say($"{vname}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거)");
+                Ui.Animate(AnimKind.Status, Villain.Uid, "혼란!");
                 W66SpiralAfterActivation();
+                Ui.Refresh();
+                Ui.Pause(320);
                 return;
             }
             int icons = DrawBoostCards(1, vname + " 암약", BoostKind.Scheme, VillainScheme);

@@ -1027,8 +1027,12 @@ namespace MarvelChampionsPC.Engine
             // v3.7 (0-10) — 새 카드 등록 시스템에 발동(Activate) 처리기가 있으면 화이트리스트 없이도 클릭으로 쓸 수 있다.
             //  (로켓의 권총 16038 · 배터리 팩 16034 · 입자 포 16036 처럼 목록에 빠져 '발동 불가'가 되던 카드를 전수로 막는다.)
             return Cards.CardSystem.IsRegistered(c.Def.Code, Cards.CardTrigger.Activate)
+                || IsRemovableAttachment(c)   // 빌런·아이덴티티 장착물 히어로/일상 행동 해제(2026-12-18 — 모바일 탭 연결)
                 || GmwIsFirstPlayerActionCard(c)   // GMW — 행동이 적힌 음모·환경 카드 자체 클릭
+                || (c.Def.Code == "16073b" && c == MainScheme)   // 위대한 수집품 (1B) 히어로 행동 — 메인 음모 자체 클릭(2026-12-18)
+                || W72IsActivatable(c)   // 웨이브7 — 의무·장착·환경·메인 음모(뮤턴트 대학살) 클릭 행동
                 || W99IsActivatable(c)   // Wave 9 코드 55
+                || W97IsActivatable(c)   // Wave 9 코드 53 — 테크 팩·할렘의 수호자 클릭 행동
                 || W98IsActivatable(c)   // Wave 9 — 첨단 무장·얼음에 갇히다 클릭 행동
                 || W102IsActivatable(c) || W103IsActivatable(c) || W104IsActivatable(c)   // Wave 10 — 리더부 클릭 행동
                 || W111IsActivatable(c) || W112IsActivatable(c) || W113IsActivatable(c)   // Wave 11 — 감각/의무·부하 빌런·구간 C 클릭 행동
@@ -1157,6 +1161,32 @@ namespace MarvelChampionsPC.Engine
         {
             if (c == null || c.Def == null) return "카드가 없습니다.";
             if (!CanActivate(c)) return null;
+            // GMW 첫 번째 플레이어 행동은 밀라노 소진이 비용이다 — 밀라노가 없거나
+            // 이미 소진됐으면 눌러도 아무 일이 없으므로 이유를 먼저 알려 준다(2026-12-18).
+            if (GmwIsFirstPlayerActionCard(c))
+            {
+                Card milano = GmwMilano;
+                if (milano == null) return $"{c.Def.Ko}: 밀라노가 플레이에 없어 첫 번째 플레이어 행동을 쓸 수 없습니다.";
+                if (milano.Exhausted) return "밀라노는 이미 소진되었습니다.";
+            }
+            // 위대한 수집품 (1B) 히어로 행동 — 비용이 '히어로 소진 또는 자원 2개'라
+            // 아래 자원 부족 판정만으로는 소진으로 낼 수 있는 경우까지 막는다(2026-12-18).
+            if (c.Def.Code == "16073b")
+            {
+                if (GmwCollectionActionAvailable) return null;
+                if (Collection.Count == 0) return "수집품에 버릴 카드가 없습니다.";
+                if (Form != Form.Hero) return "위대한 수집품은(는) 히어로 형태에서만 발동할 수 있습니다.";
+                return "위대한 수집품: 히어로가 소진됐고 자원 2개도 낼 수 없거나 이번 라운드에 이미 사용했습니다.";
+            }
+            // 뮤턴트 대학살 (2B) 행동 — 준비된 몰록 동료와 조우 버린 더미의 '숨어!'가 있어야 한다.
+            if (c.Def.Code == "40078" || c.Def.Code == "40078b")
+            {
+                if (!EncounterDiscard.Any(x => x.Def != null && x.Def.Code == "40080"))
+                    return "조우 버린 더미에 '숨어!'가 없습니다.";
+                if (!AllPlay.Any(x => x.Def != null && x.Def.Code == "40079" && !x.Exhausted))
+                    return "소진할 수 있는 몰록 동료가 없습니다.";
+                return null;
+            }
             // v1.9.3 — 기술 절도(12026): [[기술]] 플레이어 카드의 본문은 없는 것으로 친다.
             string blanked = TextBlankBlock(c);
             if (blanked != null) return blanked;
@@ -2941,15 +2971,23 @@ namespace MarvelChampionsPC.Engine
             if (ally != null && IsMansionScenario && MainScheme != null && MainScheme.Def.Code == "32128b" && !ally.Tough)
                 AddStatus(ally, Status.Tough, "강인함");
             W98OnAllyEntered(ally);   // Wave 9 — 미끄러운 지면(54036) 강제 반응
+            // 2026-12-18 — 진입한 동료 자신의 능력은 그 동료가 출처다. 메이크 더 콜 등
+            // 바깥 효과 안에서 들어와도 반응 창이 바깥 카드로 표시되지 않게 범위를 연다.
+            // (다른 카드가 동료 등장에 반응하는 아래 호출들은 범위 밖이라 각자 출처를 쓴다.)
+            bool handled;
+            using (EffectScope(ally)) handled = Cards.CardSystem.TryAllyEnter(this, ally);
             // v2.1 — 새 카드 등록 시스템이 먼저 처리한다(등록된 동료만).
-            if (Cards.CardSystem.TryAllyEnter(this, ally)) { Wave4BOnAllyPlayedFor(Active, ally); W96OnAllyEntered(ally); W102OnAllyEntered(ally); W104OnAllyEntered(ally); W111OnAllyEntered(ally); return; }   // Wave 11 — 클록/대거 상호 작용 안내
+            if (handled) { Wave4BOnAllyPlayedFor(Active, ally); W96OnAllyEntered(ally); W102OnAllyEntered(ally); W104OnAllyEntered(ally); W111OnAllyEntered(ally); return; }   // Wave 11 — 클록/대거 상호 작용 안내
             Wave4BOnAllyPlayedFor(Active, ally);   // v3.15.12 노웨어(22021) — 가디언 동료를 플레이한 뒤
             W96OnAllyEntered(ally);   // Wave 9 — 스파이더우먼(52033)
             W102OnAllyEntered(ally);  // Wave 10 — 돌이킬 수 없다(56124b) 소진 상태로 등장
             W104OnAllyEntered(ally);  // Wave 10 — 월권 폭로(57045b) 소진 상태로 등장
             W111OnAllyEntered(ally);  // Wave 11 — 클록/대거 상호 작용 안내
-            OnWave1BAllyEnter(ally);
-            OnWave2AllyEnter(ally);
+            using (EffectScope(ally))
+            {
+                OnWave1BAllyEnter(ally);
+                OnWave2AllyEnter(ally);
+            }
             // v2.4 — 코어 동료 등장 효과(01084 닉 퓨리)는 카드 핸들러(AllyEnter)로 옮겼다.
         }
 
@@ -4041,12 +4079,12 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             // v3.4 — SP//dr 4면: 활성 슈트 ↔ 페니 파커는 슈트 카드까지 함께 뒤집는다.
-            if (IsSpDr) { W5FSpdrFlip(); return; }
+            if (IsSpDr) { W5FSpdrFlip(voluntary: true); return; }
             // 47023 외출 금지 — 자기 차례 히어로 전환 추가 비용(같은 종류 자원 2개).
             if (Form == Form.AlterEgo && !W84PayGroundedCost()) return;
             if (W114FormChangeBlocked()) return;        // Wave 11 구간 D — 잠행 모드 복귀 금지
             if (!W114PayFormChangeCost()) return;       // Wave 11 구간 D — 워라밸(61030) 추가 비용
-            ApplyFormChange();
+            ApplyFormChange(voluntary: true);
         }
 
         /// <summary>
@@ -4097,23 +4135,25 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Deny);
                 return false;
             }
-            if (IsSpDr) { W5FSpdrFlip(); return true; }
+            if (IsSpDr) { W5FSpdrFlip(voluntary: false); return true; }
             // 47023 외출 금지 — 자기 차례(플레이어 단계) 히어로 전환이면 카드 효과 전환도 추가 비용을 낸다.
             if (Form == Form.AlterEgo && Phase == Phase.Player && !W84PayGroundedCost()) return false;
             if (W114FormChangeBlocked()) return false;  // Wave 11 구간 D — 잠행 모드 복귀 금지
             if (!W114PayFormChangeCost()) return false; // Wave 11 구간 D — 워라밸(61030) 추가 비용
-            ApplyFormChange();
+            ApplyFormChange(voluntary: false);
             return true;
         }
 
         /// <summary>
         /// 형태를 실제로 뒤집고 변신 반응을 모두 처리한다 — 기본 변신(FlipForm)과
         /// 카드 효과 변신(ChangeFormByEffect)이 같은 경로를 쓴다(v3.15.2).
+        /// RRG v1.8 FORM: 카드 능력이 형태를 바꾸게 하면 라운드 기본 자발적 전환
+        /// 1회를 소모하지 않는다 — voluntary 일 때만 FormChangedThisRound 를 세운다.
         /// </summary>
-        private void ApplyFormChange()
+        private void ApplyFormChange(bool voluntary)
         {
             Form = Form == Form.Hero ? Form.AlterEgo : Form.Hero;
-            FormChangedThisRound = true;
+            if (voluntary) FormChangedThisRound = true;
             OnFormChanged();
             W63AfterFormChanged();   // v3.12 정신 마비 — 일상으로 전환하면 버린다
             W64AfterFormChanged();   // v3.13 광전사의 광란 — 일상으로 전환하면 버린다
@@ -5690,6 +5730,13 @@ namespace MarvelChampionsPC.Engine
             // GMW — '첫 번째 플레이어 행동'이 적힌 음모·환경 카드를 직접 눌러도 그 행동을 쓴다.
             // (전에는 밀라노를 눌러 목록에서 골라야만 해서, 압제의 함대를 눌러도 아무 일도 없었다.)
             if (GmwFirstPlayerAction(c)) { Ui.Refresh(); return; }
+            // 위대한 수집품 (1B) 히어로 행동 — 메인 음모 자체를 눌러 수집품 카드를 고른다(2026-12-18).
+            // 전에는 PC판에서 수집품 카드를 직접 눌러야만 했고 모바일에는 경로가 없었다.
+            if (GmwCollectionSchemeAction(c)) { Ui.Refresh(); return; }
+            // 빌런·아이덴티티 장착물 해제(히어로/일상 행동) — PC판은 ActivateAttachment를
+            // 직접 부르지만 모바일·봇은 공용 ActivateCard로 오므로 여기서 연결한다(2026-12-18).
+            // 전에는 모바일에서 장착 카드를 눌러도 확대 창만 열리고 제거할 방법이 없었다.
+            if (IsRemovableAttachment(c)) { ActivateAttachment(c); Ui.Refresh(); return; }
             // v3.5 — 27131 흔한 범죄자: 하수인을 클릭해 쓰는 일상 행동.
             if (V35AlterEgoMinionAction(c)) { Ui.Refresh(); return; }
             // v3.5 — 21185 시스템 충격: 손에서 쓰는 일상 행동.

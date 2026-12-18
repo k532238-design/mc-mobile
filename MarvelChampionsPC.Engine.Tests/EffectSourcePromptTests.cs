@@ -45,6 +45,28 @@ namespace MarvelChampionsPC.EngineTests
                     "효과 요약(위협 3 제거)이 실린다", pick.EffectSummary);
             }
 
+            Section("효과 출처 문구 — 미즈 마블 형태 유전은 이벤트가 아니라 미즈 마블이 출처");
+            Game mg = NewSetup(ui, "mutagen_formula", Difficulty.Normal, "goblin_gimmicks", "ms-marvel");
+            mg.Form = Form.Hero;
+            mg.Minions.Clear();
+            mg.Threat = 5;
+            Card sneakBy = GiveCard(mg, "05004");   // 몰래 지나가기 (저지 이벤트)
+            ui.Prompts.Clear();
+            ui.Chooser = p => 0;
+            mg.PlayCard(sneakBy);
+            ChoicePrompt morph = ui.Prompts.LastOrDefault(p => p.Title == "형태 유전");
+            Check(morph != null, "형태 유전 반응 창이 떴다");
+            if (morph != null)
+            {
+                Check(morph.EffectSource == "미즈 마블" && morph.EffectSourceCode == "05001a",
+                    "형태 유전 출처는 몰래 지나가기가 아니라 미즈 마블",
+                    morph.EffectSource + "/" + morph.EffectSourceCode);
+                Check(morph.PreviewCode == "05001a",
+                    "형태 유전 미리보기 카드도 미즈 마블", morph.PreviewCode);
+            }
+            Check(mg.Hand.Contains(sneakBy) && mg.Identity.Exhausted,
+                "형태 유전 사용 시 몰래 지나가기가 손으로 돌아오고 미즈 마블 소진");
+
             Section("효과 출처 문구 — PreviewCode만 있는 프롬프트도 출처가 채워진다");
             ui.Prompts.Clear();
             var p2 = new ChoicePrompt { Title = "반응", PreviewCode = "01063" };

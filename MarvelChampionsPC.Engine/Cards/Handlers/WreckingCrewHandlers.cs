@@ -407,7 +407,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.Hand.Count == 0) { g.Say("박치기: 손에 카드가 없어 아무 일도 일어나지 않습니다."); return; }
             Card drop = g.Hand[g.Rng.Next(g.Hand.Count)];
             int cost = Math.Max(0, drop.Def.Cost);
-            g.DiscardFromHand(drop);
+            g.DiscardFromHand(drop, "박치기");
             g.Say($"박치기: 손에서 '{drop.Name}'을(를) 버립니다. (비용 {cost})");
             if (g.Form == Form.Hero) { if (cost > 0) g.HitIdentity(cost, "박치기"); }
             else

@@ -804,7 +804,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 웨이브5 재검사 C — 어느 형태에서든 먼저 바꿀지 고르고, 그 뒤 형태를 본다.
             var p = new ChoicePrompt { Title = treachery.Name, PreviewCode = "27134", CancelLabel = "그대로 둔다" };
             p.Add(rt.Form == Form.Hero ? "일상 형태로 전환한다" : "히어로 형태로 전환한다");
-            if (rt.Choose(p) == 0) g.FlipForm();
+            if (rt.Choose(p) == 0) g.ChangeFormByEffect();   // 카드 능력 전환 — 기본 전환 소모 안 함(RRG)
             if (g.GameEnded) return;
             if (rt.Form == Form.Hero)
             {
@@ -1209,7 +1209,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Form == Form.AlterEgo)
             {
                 rt.Say("스윙 강습 (일상): 히어로 형태로 전환하고 빌런이 공격합니다.");
-                g.FlipForm();
+                g.ChangeFormByEffect();   // 카드 능력 전환 — 기본 전환 소모 안 함(RRG)
                 if (g.GameEnded) return;
             }
             else

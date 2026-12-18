@@ -441,7 +441,7 @@ namespace MarvelChampionsPC.Engine
                             {
                                 Card lost = Hand[Rng.Next(Hand.Count)];
                                 Say($"블랙버드 펠릿: 손에서 {lost.Name}을(를) 무작위로 버립니다.");
-                                DiscardFromHand(lost);
+                                DiscardFromHand(lost, "블랙버드 펠릿");
                             }
                             HoodDealFacedown("블랙버드 펠릿");
                             break;
@@ -502,7 +502,7 @@ namespace MarvelChampionsPC.Engine
             if (enemy == null || enemy.Def == null || GameEnded) return;
             if (enemy.Def.Code != "24047" || Hand.Count == 0) return;
             Card lost = Hand[Rng.Next(Hand.Count)];
-            DiscardFromHand(lost);
+            DiscardFromHand(lost, "화이트 래빗");
             Say($"화이트 래빗: 손에서 {lost.Name}을(를) 무작위로 버립니다.");
             Ui.Refresh();
         }

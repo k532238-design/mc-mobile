@@ -125,6 +125,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
             // 'Pool 성향 탭은 데드풀 해금 후에만 보여 준다(PC판 DeckBuilder 와 같다).
             try { o["poolUnlocked"] = progress.IsHeroUnlocked("deadpool"); } catch { o["poolUnlocked"] = false; }
             o["cardCount"] = SafeCount(() => CardDatabase.All.Count);
+            o["appVersion"] = AppVersion.Display;
+            o["protocolVersion"] = AppVersion.Protocol;
             o["progress"] = ProgressInfo(progress);
             o["heroes"] = Heroes(progress);
             o["scenarios"] = Scenarios(progress, hero != null ? hero.Key : "");
@@ -254,7 +256,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         ["heroStats"] = hd != null ? $"공격 {hd.Atk} · 저지 {hd.Thw} · 방어 {hd.Def} · 손패 {hd.Hand}" : "",
                         ["alterStats"] = ad != null ? $"회복 {ad.Rec} · 손패 {ad.Hand}" : "",
                         ["heroText"] = hd != null ? (hd.Text ?? "") : "",
-                        ["alterText"] = ad != null ? (ad.Text ?? "") : ""
+                        ["alterText"] = ad != null ? (ad.Text ?? "") : "",
+                        ["heroTraits"] = BoardSnapshot.TraitsKo(hd),
+                        ["alterTraits"] = BoardSnapshot.TraitsKo(ad)
                     });
                 }
             }
@@ -703,14 +707,17 @@ namespace MarvelChampionsPC.Mobile.Bridge
             {
                 ["code"] = d.Code,
                 ["name"] = d.Ko,
-                ["sub"] = string.IsNullOrEmpty(d.Subname) ? d.Stage : d.Subname,
+                ["sub"] = string.IsNullOrEmpty(d.Subname) ? d.Stage : Game.SubnameKo(d.Subname),
                 ["type"] = d.TypeName,
                 ["faction"] = d.FactionName,
                 ["cost"] = d.Cost,
                 ["count"] = count,
                 // 상세(롱프레스/탭)에 본문 전체와 키워드 설명을 붙이려면 잘린 문구로는
                 // 뒤쪽 키워드를 놓친다 — 덱/고유 카드도 본문을 그대로 보낸다(2026-12-17).
-                ["text"] = d.Text ?? ""
+                ["text"] = d.Text ?? "",
+                ["traits"] = BoardSnapshot.TraitsKo(d),
+                ["atkBonus"] = BoardSnapshot.AtkBonusOf(d),
+                ["schBonus"] = BoardSnapshot.SchBonusOf(d)
             };
             JsonArray res = new JsonArray();
             if (d.Res != null) foreach (string r in d.Res) res.Add(r);
@@ -747,7 +754,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     {
                         CardDef d = CardDatabase.Get(e.Code);
                         if (d == null) continue;
-                        a.Add(PoolCard(d, e.Count, true));
+                        a.Add(PoolCard(deck, d, e.Count, true));
                     }
                     return a;
                 }
@@ -777,7 +784,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         CardDef d = null;
                         try { d = CardDatabase.Get(code); } catch { }
                         if (d == null) continue;
-                        a.Add(PoolCard(d, 0, true));
+                        a.Add(PoolCard(deck, d, 0, true));
                     }
                     return a;
                 }
@@ -831,18 +838,21 @@ namespace MarvelChampionsPC.Mobile.Bridge
                             || (d.En ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
                         if (!hit) continue;
                     }
-                    a.Add(PoolCard(d, deck.CountOf(d.Code), false));
+                    a.Add(PoolCard(deck, d, deck.CountOf(d.Code), false));
                 }
             }
             catch { }
             return a;
         }
 
-        private static JsonObject PoolCard(CardDef d, int inDeck, bool readOnly)
+        private static JsonObject PoolCard(DeckDefinition deck, CardDef d, int inDeck, bool readOnly)
         {
             JsonObject o = CardBrief(d, 1);
             o["inDeck"] = inDeck;
             o["readOnly"] = readOnly;
+            // 성향 때문에 못 넣는 카드는 화면에서 흑백으로 보여 준다(실제 차단과 같은 판정).
+            try { o["aspectBlocked"] = !readOnly && DeckRules.AspectBlockReason(deck, d) != null; }
+            catch { o["aspectBlocked"] = false; }
             int w = 1;
             try { w = DeckRules.WaveOf(d); } catch { }
             o["wave"] = w;
@@ -967,7 +977,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
                             ["name"] = CardName(code),
                             ["cost"] = cost,
                             ["type"] = md != null ? md.TypeName : "",
-                            ["text"] = md != null ? (md.Text ?? "") : ""
+                            ["text"] = md != null ? (md.Text ?? "") : "",
+                            ["traits"] = BoardSnapshot.TraitsKo(md),
+                            ["atkBonus"] = BoardSnapshot.AtkBonusOf(md),
+                            ["schBonus"] = BoardSnapshot.SchBonusOf(md)
                         });
                     }
                 }

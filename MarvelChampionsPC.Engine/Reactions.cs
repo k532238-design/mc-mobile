@@ -615,7 +615,9 @@ namespace MarvelChampionsPC.Engine
             if (offer == null || offer.Use == null) return false;
             var p = new ChoicePrompt
             {
-                Title = string.IsNullOrEmpty(offer.Title) ? StageLabel + " 반응!" : offer.Title,
+                Title = string.IsNullOrEmpty(offer.Title)
+                    ? StageLabel + " " + (offer.IsForced ? "강제 " : "") + (offer.Kind == TriggerKind.Interrupt ? "난입!" : "반응!")
+                    : offer.Title,
                 Message = offer.CurrentMessage() ?? "",
                 PreviewCode = offer.Code ?? (offer.Card != null && offer.Card.Def != null ? offer.Card.Def.Code : null),
                 SourceName = offer.Name,

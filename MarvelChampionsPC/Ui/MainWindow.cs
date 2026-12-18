@@ -540,7 +540,7 @@ namespace MarvelChampionsPC.Ui
             sp.Children.Add(_paySub);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
             _btnPay = Theme.Button("지불하기", PaymentConfirm, Theme.Green, 13);
-            _btnPayCancel = Theme.Button("취소", PaymentCancel, Theme.Line, 13);
+            _btnPayCancel = Theme.Button("취소", () => PaymentCancel(), Theme.Line, 13);
             buttons.Children.Add(_btnPay);
             buttons.Children.Add(_btnPayCancel);
             sp.Children.Add(buttons);
@@ -3471,6 +3471,12 @@ namespace MarvelChampionsPC.Ui
             _pay = session;
             _payBar.Visibility = Visibility.Visible;
             SetButtonText(_btnPay, string.IsNullOrEmpty(request.ConfirmLabel) ? "지불하기" : request.ConfirmLabel);
+            // 취소 불가 결제(음파 폭발 등)는 취소 버튼 자체를 숨긴다(2026-12-18).
+            if (_btnPayCancel != null)
+            {
+                SetButtonText(_btnPayCancel, string.IsNullOrEmpty(request.CancelLabel) ? "취소" : request.CancelLabel);
+                _btnPayCancel.Visibility = request.Cancelable ? Visibility.Visible : Visibility.Collapsed;
+            }
             // v3.6 — 2인 대납: 상대 손패 카드로 낼 수 있으면 매트 전환 안내를 붙인다(부가 설명 없이 한 줄).
             bool helpSuffix = request != null && request.Options.Any(o => o.Source == "help" && o.Value > 0);
             SetPaymentRequirement(request, helpSuffix);
@@ -5447,9 +5453,12 @@ namespace MarvelChampionsPC.Ui
             Release();
         }
 
-        private void PaymentCancel()
+        private void PaymentCancel(bool force = false)
         {
             if (_pay == null) return;
+            // 취소 불가 결제는 버튼·Esc·우클릭으로 취소되지 않는다.
+            // 재시작(ArmRestart)만 force로 풀어 준다.
+            if (!force && _pay.Req != null && !_pay.Req.Cancelable) return;
             _pay.Result = new PaymentResult { Cancelled = true };
             Audio.Play(SoundKind.Click);
             Release();

@@ -148,7 +148,7 @@ namespace MarvelChampionsPC.Ui
             // v3.7 (1-3) — 리셋하는 동안 예전 엔진 호출이 새 화면에 부스트 창 같은 오버레이를 다시 띄우지 않게 막는다.
             _restarting = true;
             _suppressOverlays = true;
-            if (_pay != null) { PaymentCancel(); }
+            if (_pay != null) { PaymentCancel(force: true); }
             if (_choice != null) { _choiceResult = -1; Release(); }
             // v2.0.1 — 부스트 창·카드 창처럼 Pump 로 기다리는 창이 겹쳐 있으면 모두 깨워 닫는다.
             ReleaseAllPumps();

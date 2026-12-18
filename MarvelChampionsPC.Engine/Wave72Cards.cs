@@ -558,7 +558,9 @@ namespace MarvelChampionsPC.Engine
             {
                 Villain.Status &= ~Status.Stunned;
                 Say($"{Villain.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                Ui.Animate(AnimKind.Status, Villain.Uid, "기절!");
                 Ui.Refresh();
+                Ui.Pause(320);
                 return;
             }
             int icons = DrawBoostCards(1 + ExtraBoostCards() + VillainExtraBoostCards, source, BoostKind.Attack, VillainAtk);
@@ -1078,7 +1080,26 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        /// <summary>카드 클릭 행동(40160·40161 의무 · 40171·40173 장착 · 40190b 환경).</summary>
+        /// <summary>클릭 활성화 가능 여부(중앙 CanActivate 훅용, 2026-12-18).</summary>
+        public bool W72IsActivatable(Card c)
+        {
+            if (c == null || c.Def == null) return false;
+            switch (c.Def.Code)
+            {
+                case "40160":   // 꾸며낸 드라마(의무 일상 행동)
+                case "40161":   // 불화의 씨앗(의무 일상 행동)
+                case "40171":   // 정신의 덫(장착 일상 행동)
+                case "40173":   // 사이킥 관성(장착 히어로 행동)
+                case "40190b":  // 팀 결성 완료(환경 행동)
+                case "40078":   // 뮤턴트 대학살 (2B) 행동
+                case "40078b":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>카드 클릭 행동(40160·40161 의무 · 40171·40173 장착 · 40190b 환경 · 40078b 메인 음모).</summary>
         public bool W72CardAction(Card c)
         {
             if (c == null || c.Def == null || GameEnded) return false;
@@ -1158,6 +1179,27 @@ namespace MarvelChampionsPC.Engine
                     }
                 case "40190b":
                     return W72TeamAssembledAction(c);
+                case "40078":
+                case "40078b":
+                    {
+                        // 뮤턴트 대학살 (2B) 행동: 몰록 동료 1명을 소진 →
+                        // 조우 버린 더미의 '숨어!'를 조우 덱에 섞는다(2026-12-18 구현).
+                        Card hide = EncounterDiscard.FirstOrDefault(x => x.Def != null && x.Def.Code == "40080");
+                        if (hide == null) { Say("뮤턴트 대학살: 조우 버린 더미에 '숨어!'가 없습니다."); Ui.Sound(SoundKind.Deny); return true; }
+                        var morlocks = AllPlay.Where(x => x.Def != null && x.Def.Code == "40079" && !x.Exhausted).ToList();
+                        if (morlocks.Count == 0) { Say("뮤턴트 대학살: 소진할 수 있는 몰록 동료가 없습니다."); Ui.Sound(SoundKind.Deny); return true; }
+                        Card pick = morlocks.Count == 1 ? morlocks[0]
+                            : PickCharacter("뮤턴트 대학살 — 소진할 몰록 동료", morlocks);
+                        if (pick == null) return true;
+                        pick.Exhausted = true;
+                        EncounterDiscard.Remove(hide);
+                        hide.Zone = Zone.EncounterDeck;
+                        EncounterDeck.Add(hide);
+                        Shuffle(EncounterDeck);
+                        Say("뮤턴트 대학살: 몰록 동료를 소진해 '숨어!'를 조우 덱에 섞습니다.");
+                        Ui.Refresh();
+                        return true;
+                    }
                 default:
                     return false;
             }

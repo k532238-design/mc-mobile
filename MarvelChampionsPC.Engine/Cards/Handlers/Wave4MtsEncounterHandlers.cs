@@ -213,7 +213,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             if (rt.Hand.Count == 0) return;
             Card lost = rt.Hand[rt.Game.Rng.Next(rt.Hand.Count)];
-            rt.DiscardCardFromHand(lost);
+            rt.DiscardCardFromHand(lost, "아웃라이더");
             rt.Say($"아웃라이더: 손에서 {lost.Name}을(를) 무작위로 버립니다.");
         }
     }

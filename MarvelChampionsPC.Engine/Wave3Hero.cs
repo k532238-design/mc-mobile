@@ -797,7 +797,7 @@ namespace MarvelChampionsPC.Engine
         private void FlipFormQuiet()
         {
             Form = Form == Form.Hero ? MarvelChampionsPC.Engine.Form.AlterEgo : MarvelChampionsPC.Engine.Form.Hero;
-            FormChangedThisRound = true;
+            // RRG — 카드 효과 전환(죽기엔 너무 고집스러워)은 기본 자발적 전환을 소모하지 않는다.
             OnFormChanged();
             Wave2OnFormChanged();
             Wave3OnFormChanged();

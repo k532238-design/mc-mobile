@@ -1074,7 +1074,9 @@ namespace MarvelChampionsPC.Engine
                 {
                     Villain.Status &= ~Status.Stunned;
                     Say($"{Villain.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거) ({source})");
+                    Ui.Animate(AnimKind.Status, Villain.Uid, "기절!");
                     Ui.Refresh();
+                    Ui.Pause(320);
                     return;
                 }
                 int inf = Villain.Def.Code == "02003a" ? 3 : Villain.Def.Code == "02002a" ? 2 : 1;
@@ -1094,7 +1096,9 @@ namespace MarvelChampionsPC.Engine
             {
                 Villain.Status &= ~Status.Stunned;
                 Say($"{Villain.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                Ui.Animate(AnimKind.Status, Villain.Uid, "기절!");
                 Ui.Refresh();
+                Ui.Pause(320);
                 return;
             }
             // 스파이럴 [[도주]] 면 강제 난입 — 카드 효과 공격도 암약으로 대체된다.
@@ -1969,9 +1973,11 @@ namespace MarvelChampionsPC.Engine
         /// <summary>
         /// 히어로/동료에게 피해를 나누어 배분한다(간접 피해).
         /// v1.9.0 (TODO-1) — 1점씩 바로 적용하지 않고 **임시 배분량을 모았다가**
-        /// 우클릭(되돌리기)으로 1점씩 되돌린다.
-        /// v1.9.7 — 마지막 1점까지 배분하면(전체 도달) 확인 창 없이 곧바로 적용한다.
+        /// 마지막 1점까지 배분하면(전체 도달) 확인 창 없이 곧바로 적용한다.
         ///          진행률은 모든 대상 선택 창에서 `1/3` 처럼 실시간으로 보여 준다.
+        /// 2026-12-18 — 배분은 강제라 취소/되돌리기 버튼을 두지 않는다.
+        /// 전에는 처음에 취소하면 남은 피해가 전부 히어로에게 몰렸다.
+        /// 화면 위 안내(알람)만 뜨고 캐릭터를 탭해 끝까지 나눈다.
         /// </summary>
         /// <param name="amongHeroesAndAllies">
         /// 코어 재검사 — 폭발(01111)처럼 "assign X damage among heroes and allies"인 경우.
@@ -2012,7 +2018,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"{source}: 배분할 히어로·동료가 없어 피해 {total}점은 무시됩니다.");
                 return;
             }
-            while (!GameEnded && guard++ < 80)
+            while (!GameEnded && guard++ < total + 80)
             {
                 var chars = eligible();
                 if (chars.Count == 0)
@@ -2026,7 +2032,8 @@ namespace MarvelChampionsPC.Engine
                     Title = source,
                     Message = $"{total - left}/{total} — 남은 피해 {left}점",
                     Mode = ChoiceMode.TargetCharacter,
-                    CancelLabel = "되돌리기"
+                    Cancelable = false,
+                    CancelLabel = null
                 };
                 foreach (Card ch in chars)
                 {
@@ -2038,23 +2045,11 @@ namespace MarvelChampionsPC.Engine
                     p.Add($"{name} (HP {ch.MaxHp - ch.Damage}/{ch.MaxHp})" + (got > 0 ? $" +{got}" : ""), ch);
                 }
                 int i = Choose(p);
-                if (i < 0)
+                if (i < 0 || i >= p.Options.Count)
                 {
-                    // 우클릭(되돌리기) — 방금 배분한 1점을 되돌린다. 아무것도 배분하지 않았다면 그대로 끝낸다.
-                    // 단, 그룹 배분(폭발)은 배분 자체가 강제라 취소로 끝낼 수 없다.
-                    if (left >= total && !amongHeroesAndAllies) break;
-                    if (left >= total) { Ui.Refresh(); continue; }
-                    for (int k = order.Count - 1; k >= 0; k--)
-                    {
-                        Card c = order[k];
-                        int have = alloc.TryGetValue(c, out int n) ? n : 0;
-                        if (have <= 0) continue;
-                        alloc[c] = have - 1;
-                        if (alloc[c] <= 0) order.RemoveAt(k);
-                        left++;
-                        Say($"배분 취소: {NameOf(c)} 1점 (남은 {left})");
-                        break;
-                    }
+                    // 취소 버튼이 없는 강제 배분이라 취소 결과는 오지 않는다.
+                    // (봇·테스트 선택기가 -1을 줘도 남은 피해를 히어로에게
+                    //  몰지 않고 다시 묻는다. guard가 무한 반복을 막는다.)
                     Ui.Refresh();
                     continue;
                 }
@@ -2095,14 +2090,10 @@ namespace MarvelChampionsPC.Engine
                     ApplyIndirectDamage(kv.Key, kv.Value, source);
                 }
             }
-            if (left > 0 && !GameEnded && !amongHeroesAndAllies)
-            {
-                Say($"남은 피해 {left}점을 {IdentityName}이(가) 받습니다.");
-                ApplyIndirectDamage(Identity, left, source);
-            }
-            else if (left > 0 && !GameEnded)
+            if (left > 0 && !GameEnded)
             {
                 // 배분할 남은 체력이 없어 남은 피해는 배분할 수 없다(RRG Indirect Damage).
+                // 취소로 남은 피해를 히어로에게 몰던 경로는 없앴다(2026-12-18).
                 Say($"남은 피해 {left}점은 배분할 히어로·동료가 없어 무시됩니다.");
             }
             Ui.Refresh();

@@ -849,7 +849,7 @@ body.noart .fan-card{padding-top:calc(var(--u)*8)}
 .schemecard .threat,.sidepile .threat{position:absolute;right:calc(var(--u)*-4);bottom:calc(var(--u)*-7);z-index:5;background:#ED8A2C;
   color:#1A1203;border:1.5px solid #0E1016;border-radius:99px;padding:0 calc(var(--u)*6);font-size:calc(var(--u)*10);
   font-weight:900;white-space:nowrap}
-.schemecard .syms{position:absolute;left:calc(var(--u)*3);top:calc(var(--u)*3)}
+.schemecard .syms{position:absolute;right:calc(var(--u)*3);top:calc(var(--u)*3)}
 
 /* 필드(하수인·동료) — 카드 그림이 크게 */
 .field{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;background:transparent;border:0;padding:0}
@@ -948,6 +948,7 @@ body.noart .fan-card{padding-top:calc(var(--u)*8)}
 .bigcard h3{margin:0;font-size:calc(var(--u)*18);font-weight:900;color:#F2C14E}
 .bigcard .sub{font-size:calc(var(--u)*11);color:var(--mut);font-weight:700}
 .bigcard .btype{font-size:calc(var(--u)*10.5);font-weight:900;color:#9FC3F5;letter-spacing:.05em;margin-top:calc(var(--u)*6)}
+.bigcard .btraits,.bigcard .idtraits{font-size:calc(var(--u)*10.5);font-weight:700;color:#fff;letter-spacing:.05em;display:block;margin-top:calc(var(--u)*2)}
 .bigcard .btext{font-size:calc(var(--u)*12);line-height:1.55;margin:calc(var(--u)*6) 0 0;color:#D7DCEA;overflow:auto}
 .bigcard .bstats{display:flex;gap:calc(var(--u)*5);margin-top:calc(var(--u)*8);flex-wrap:wrap}
 .bigcard .bstats span{background:#ffffff10;border:1px solid var(--line);border-radius:calc(var(--u)*6);
@@ -1144,6 +1145,7 @@ body.show-zones .zone{outline:1.5px dashed #f4b94288;outline-offset:1px;border-r
 .cardpeek .pinfo{display:flex;flex-direction:column;gap:calc(var(--u)*3);min-width:0}
 .cardpeek .pinfo b{font-size:calc(var(--u)*15);font-weight:900;color:#F2C14E;line-height:1.2}
 .cardpeek .ptype{font-size:calc(var(--u)*10.5);font-weight:900;color:#9FC3F5;letter-spacing:.04em}
+.cardpeek .ptraits,.cardpeek .idtraits{font-size:calc(var(--u)*10.5);font-weight:700;color:#fff;letter-spacing:.04em;display:block}
 .cardpeek .ptext{font-size:calc(var(--u)*11.5);line-height:1.5;color:#D7DCEA;overflow:hidden}
 .cardpeek .ptext b{color:#FFE7A8;font-size:inherit}
 .cardpeek .pstats{display:flex;gap:calc(var(--u)*4);flex-wrap:wrap;margin-top:calc(var(--u)*2)}
@@ -1522,6 +1524,9 @@ body.show-zones .zone{outline:1.5px dashed #f4b94288;outline-offset:1px;border-r
 /* ── 2. 턴 종료: 맨 아래 바닥 밀착(bottom 34→2), 크기 85%(104×38→88×32) ── */
 .railfoot{bottom:calc(var(--u)*-4)}  /* 보드 패딩 6을 빼면 화면 바닥에서 2 */
 .endturn{width:calc(var(--u)*88);height:calc(var(--u)*32);font-size:calc(var(--u)*12)}
+/* 사용 불가(빌런 단계·멀리건·게임 종료)면 비활성화 표시 — 영능/폼체인지 버튼과 같은 회색 */
+.endturn:disabled{background:#222631!important;color:#6E768A!important;border-color:#ffffff18!important;
+  filter:grayscale(1) brightness(.65);opacity:.55;box-shadow:none!important;cursor:default}
 
 /* ── 3. 업그레이드·서포트 동적 겹침: 간격(--step)은 app.js renderStack이
       할당 폭(252) 안에서 계산한다. 여유 있으면 안 겹치고 많아지면 겹친다. ── */
@@ -1598,9 +1603,13 @@ body.show-zones .zone{outline:1.5px dashed #f4b94288;outline-offset:1px;border-r
 .hrow .stats .st.thw,.hrow .stats .st.rec{transform:translateY(calc(var(--u)*3))}
 .stats .st.rec{color:#F2C14E!important}
 
-/* 4. 토큰 위치 오른쪽 위로 이동 (음모 심볼은 왼쪽 위로 피해 겹침 방지) */
+/* 4. 토큰 위치 오른쪽 위로 이동. 음모 심볼(가속·수렁·위기·증폭)은 오른쪽 위,
+   음모 카드의 토큰은 왼쪽 위로 피해 겹침 방지 (2026-12-18 사용자 요청) */
 .toks{left:auto!important;right:calc(var(--u)*3)!important;top:calc(var(--u)*3)!important;justify-content:flex-end}
-.schemecard .syms,.sidepile .syms,.mv-scheme .syms{left:calc(var(--u)*3)!important;right:auto!important}
+.schemecard .syms,.sidepile .syms,.mv-scheme .syms{position:absolute;right:calc(var(--u)*3)!important;left:auto!important;top:calc(var(--u)*3);z-index:2}
+.schemecard .toks,.sidepile .toks,.mv-scheme .toks{left:calc(var(--u)*3)!important;right:auto!important;justify-content:flex-start}
+.schemecard .toks,.mv-scheme .toks{position:absolute;top:calc(var(--u)*3);z-index:2;margin:0}
+.schemecard .syms .sym{width:calc(var(--u)*15);height:calc(var(--u)*15)}
 
 /* 5. 환경 카드 (조우덱 밑, 메인 음모 정도 크기) */
 .env-shelf{
@@ -1641,7 +1650,7 @@ body.show-zones .zone{outline:1.5px dashed #f4b94288;outline-offset:1px;border-r
   max-width:340px;white-space:normal!important;text-align:center;
 }
 .defendbar .pb-title{color:#FF6B6B;font-size:11.5px!important;font-weight:900;line-height:1.2}
-.defendbar .pb-cnt{color:#E8EBF2;font-size:20px!important;font-weight:900;padding:0;line-height:1.15}
+.defendbar .pb-cnt{color:#fff;font-size:20px!important;font-weight:900;padding:0;line-height:1.15}
 .defendbar .db-kws{font-size:9.5px!important;line-height:1.25}
 .defendbar .db-stars{display:flex;flex-direction:column;gap:1.5px;margin-top:2px}
 .defendbar .db-star-head{font-size:9.5px!important;font-weight:900;color:#F2C14E;line-height:1.25}
@@ -1730,6 +1739,10 @@ body.show-zones .zone{outline:1.5px dashed #f4b94288;outline-offset:1px;border-r
 .modal .bimg{position:relative}
 .modal .bimg .ico{display:none}
 .inline-ico{display:inline-block;width:calc(var(--u)*13);height:calc(var(--u)*13);vertical-align:-2px;margin:0 1px}
+/* 카드 상세(롱프레스·확대·조우 공개·공개 창)의 음모 심볼(가속·위기·수렁·증폭)은
+   검은 글리프라 어두운 배경에서 안 보여 흰색으로 반전(2026-12-18). 보드 위 .sym은 기존 색 유지. */
+.cardpeek .sym-ico,.bigcard .sym-ico,.enc-layout .sym-ico,.enc-detail .sym-ico,
+.reveal-pc .sym-ico,.defendbar .sym-ico{filter:invert(1)}
 
 /* ── v14~v15: PC식 필드·손패 직접 비용 지불 (사용 카드 강조 + 서폿/업글 튀어나옴) ─ */
 .payable{box-shadow:0 0 0 2.5px #4DABF7,0 0 16px #4dabf788!important;border-radius:calc(var(--u)*6)}
@@ -1786,7 +1799,8 @@ button.portrait.payable,button.portrait.pay-selected{border-radius:50%!important
 .pay-bar .pb-extra.on{background:#51CF66;color:#0E131D;border-color:#51CF66}
 .handup.on{pointer-events:none}
 .handup.on #fanRow,.handup.on .hcard{pointer-events:auto}
-body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transition:transform .18s ease}
+/* 결제 중에도 올라온 손패를 내리지 않는다 — 내리면 카드 아래 자원 줄이
+   화면 밖으로 잘려 자원 아이콘이 안 보인다(2026-12-18 음파 폭발 의무). */
 
 
 
@@ -1803,7 +1817,9 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
   width:auto;height:auto;aspect-ratio:300/419;padding:0;overflow:hidden;
   border-radius:calc(var(--u)*8);border:2px solid #2C3242;background:#171A23}
 .mull .mcard .art{position:absolute;inset:0;width:100%;height:100%}
-.mull .mcard .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* crop-hand(상단+하단 이어붙이기)의 cropseg 안 img까지 덮으면 커팅 높이가
+   100%로 뭉개져 이미지가 깨진다 — 직계 img(커팅 없는 경우)에만 적용. */
+.mull .mcard .art>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .mull .mcard .mt,.mull .mcard .mx{display:none}
 .mull .mcard[aria-pressed="true"]{border-color:#F2C14E;box-shadow:inset 0 0 0 calc(var(--u)*3) #F2C14E}
 .mull .mcard[aria-pressed="true"]::after{content:"✓";position:absolute;z-index:2;
@@ -1840,6 +1856,9 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
    혼란 아이콘이 원본 크기로 초상화를 덮던 문제(2026-12-17). JS 가 --u 를
    px 로 복사해 주지만, 날아가는 동안 상태 아이콘은 아예 숨겨 이중으로 막는다. */
 .strike-clone .port-toks,.strike-clone .toks{display:none!important}
+/* 타격 연출 중 원본 숨김 — 복제본이 날아가는 동안 제자리에 카드가 남아
+   두 장으로 보이지 않게(2026-12-18). 자리(레이아웃)는 그대로 둔다. */
+.strike-src-hidden{visibility:hidden!important}
 
 /* ── 4-1 선택 모달 간소화: 폭 축소, 제목 노란색, 첫 선택지 강조 ──
    (손패 버림 창은 기존 확정 UI 유지 — 버튼은 58×17) */
@@ -2070,9 +2089,10 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 /* 2. 멀리건 교체 선택 카드 흑백 */
 .mull .mcard[aria-pressed="true"] .art{filter:grayscale(1) brightness(.85)}
 
-/* 3. 지불 창: 화면 오른쪽 중간, 카드명 → 지불 현황 → 지불하기 세로 쌓기 */
+/* 3. 지불 창: 화면 오른쪽, 서포트 더미를 가리지 않게 중간보다 위(40%)에.
+   카드명 → 지불 현황 → 지불하기 세로 쌓기. 취소 버튼 없음(빈 공간 탭 취소). */
 #payBar{
-  left:auto!important;right:calc(var(--u)*10 + var(--safe-r));top:50%!important;
+  left:auto!important;right:calc(var(--u)*10 + var(--safe-r));top:40%!important;
   transform:translateY(-50%);flex-direction:column;align-items:stretch;
   gap:calc(var(--u)*5);width:calc(var(--u)*152);padding:calc(var(--u)*10) calc(var(--u)*12);
   border-radius:calc(var(--u)*14);white-space:normal;text-align:center;
@@ -2115,6 +2135,7 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 .reaction-side{display:flex;flex-direction:column;min-width:0}
 .reaction-name{font-size:calc(var(--u)*15);font-weight:900;color:#fff;line-height:1.2;word-break:keep-all}
 .reaction-kind{margin-top:calc(var(--u)*12);font-size:calc(var(--u)*15);font-weight:900;color:#F2C14E;line-height:1.2}
+.reaction-msg{margin-top:calc(var(--u)*6);font-size:calc(var(--u)*11.5);line-height:1.45;color:#E8EBF2;white-space:pre-line;word-break:keep-all;overflow:auto;max-height:calc(var(--u)*110)}
 .reaction-opts{
   /* 선택지 높이는 옆 칸을 꽉 채우지 않는다(기존 약 50u의 75%인 38u).
      행을 auto로 둬 긴 문구는 내용만큼 늘어나 잘리지 않는다. */
@@ -2149,6 +2170,9 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 /* 8. 부스트 "2 아이콘" → "+2" 빨간색 크게 */
 .boost-plus{color:#FF3B30;font-size:calc(var(--u)*26);font-weight:900;line-height:1.1;vertical-align:-2px}
 .defendbar .boost-plus{font-size:inherit}
+/* 공격/암약 계산 줄 — 본문 흰색, 결과값만 빨강, 같은 크기·줄높이로 정렬 */
+.math-result{color:#FF3B30;font-size:inherit;font-weight:900;line-height:inherit;vertical-align:baseline}
+#defendBar .pb-cnt{color:#fff} /* 뒤쪽 .pay-bar .pb-cnt 금색 규칙보다 우선 */
 #promptSheet.reaction .opts{overflow:auto}
 
 /* 10. 보호막 바: 위협 바와 같은 자리·모양, 파란색 */
@@ -2209,10 +2233,15 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
    (alpha .22→.07)을 얹고, 검은 외곽선+강조색 2px 테두리, 모서리 45° 모따기,
    글자는 흰색(#E8EBF2) 굵게다. 역할별 강조색도 PC 기준:
    확정/사용=금색(#F2C14E), 일반 선택지=테두리색(#2C3242, 바탕 #1E2230 계열),
-   넘어간다/취소=테두리색. 반응 창 선택지는 PC처럼 전부 금색 테두리. */
+   넘어간다/취소=테두리색. 반응 창 선택지는 PC처럼 전부 금색 테두리.
+   게임 종료 화면 버튼(.over .acts button)과 카드 상세 행동 버튼
+   (#modalActs .primary/.ghost)도 같은 모양인데, 이 겹층 규칙 밖에 있어
+   단순 border+clip-path라 모따기 대각선에 테두리가 없어 모서리가 잘려
+   보였다(2026-12-18). 같은 겹층 규칙에 넣어 외곽선이 끊기지 않게 한다. */
 #promptSheet .mcopt:not(.pr-handcard),
 #promptSheet.reaction .reaction-opts .mcopt,
-.mcbox .acts .mcb,.mcbox .acts .mcl{
+.mcbox .acts .mcb,.mcbox .acts .mcl,
+.over .acts button,#modalActs .primary,#modalActs .ghost{
   --acc:#2C3242;--acc22:rgba(44,50,66,.22);--acc07:rgba(44,50,66,.07);
   position:relative;isolation:isolate;
   background:#000;border:none;border-radius:0;box-shadow:none;
@@ -2227,7 +2256,8 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
   min-height:calc(var(--u)*34);padding:calc(var(--u)*6) calc(var(--u)*14);
 }
 #promptSheet .mcopt:not(.pr-handcard)::before,
-.mcbox .acts .mcb::before,.mcbox .acts .mcl::before{
+.mcbox .acts .mcb::before,.mcbox .acts .mcl::before,
+.over .acts button::before,#modalActs .primary::before,#modalActs .ghost::before{
   content:"";position:absolute;inset:calc(var(--u)*1);z-index:-2;background:var(--acc);
   clip-path:polygon(
     calc(var(--u)*7) 0,calc(100% - var(--u)*7) 0,100% calc(var(--u)*7),
@@ -2235,7 +2265,8 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
     0 calc(100% - var(--u)*7),0 calc(var(--u)*7));
 }
 #promptSheet .mcopt:not(.pr-handcard)::after,
-.mcbox .acts .mcb::after,.mcbox .acts .mcl::after{
+.mcbox .acts .mcb::after,.mcbox .acts .mcl::after,
+.over .acts button::after,#modalActs .primary::after,#modalActs .ghost::after{
   content:"";position:absolute;inset:calc(var(--u)*3);z-index:-1;
   background:linear-gradient(180deg,var(--acc22),var(--acc07)),#0F121A;
   clip-path:polygon(
@@ -2247,7 +2278,7 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 #promptSheet .mcopt.primary-opt,
 #promptSheet.reaction .reaction-opts .mcopt,
 #promptSheet.reaction .reaction-opts .mcopt.primary-opt,
-.mcbox .acts .mcb{
+.mcbox .acts .mcb,#modalActs .primary{
   --acc:#F2C14E;--acc22:rgba(242,193,78,.22);--acc07:rgba(242,193,78,.07);
   background:#000;color:#E8EBF2;box-shadow:none;
 }
@@ -2255,7 +2286,7 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 #promptSheet .mcopt.skip-opt,
 #promptSheet.reaction .reaction-opts .mcopt.skip-opt,
 #promptSheet.reaction .reaction-opts .mcopt.reaction-cancel,
-.mcbox .acts .mcl{
+.mcbox .acts .mcl,.over .acts button,#modalActs .ghost{
   --acc:#2C3242;--acc22:rgba(44,50,66,.22);--acc07:rgba(44,50,66,.07);
   background:#000;color:#E8EBF2;box-shadow:none;
 }
@@ -2265,8 +2296,14 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
   color:#FFE7A8;
 }
 #promptSheet .mcopt:not(.pr-handcard):active,
-.mcbox .acts .mcb:active,.mcbox .acts .mcl:active{filter:brightness(1.35)}
-.mcbox .acts .mcb:disabled{
+.mcbox .acts .mcb:active,.mcbox .acts .mcl:active,
+.over .acts button:active,#modalActs .primary:active,#modalActs .ghost:active{filter:brightness(1.35)}
+/* 카드 상세 행동 버튼은 기존 크기(높이 50·글자 16/14) 유지 */
+#modalActs .primary,#modalActs .ghost{
+  min-height:calc(var(--u)*50);padding:calc(var(--u)*6) calc(var(--u)*22)}
+#modalActs .primary{font-size:calc(var(--u)*16)}
+#modalActs .ghost{font-size:calc(var(--u)*14)}
+.mcbox .acts .mcb:disabled,#modalActs .primary:disabled,#modalActs .ghost:disabled{
   --acc:#2C3242;--acc22:rgba(44,50,66,.22);--acc07:rgba(44,50,66,.07);
   background:#000;color:#6B7383;
 }
@@ -2310,6 +2347,12 @@ body.paying .handup.on #fanRow{transform:translateY(calc(var(--u)*44));transitio
 body.picking .board::before{opacity:.4}
 body.picking .main::before{opacity:.35}
 .pick-dim{filter:brightness(.4) saturate(.45)!important}
+/* 업그레이드·서포트 더미는 옛 예외 규칙(.heropile .stackcard{filter:none!important},
+   선택자 2클래스)이 .pick-dim(1클래스)을 이겨서 준비 상태 카드만 선택 중에도
+   밝게 남았다(동료 조준 때 트리스켈리온만 불 들어온 것처럼 보임, 2026-12-18).
+   더미 카드도 선택 대상이 아니면 어둡게 — 결제 가능 카드는 keep이라 안 붙는다. */
+body.picking .heropile .stackcard.pick-dim{filter:brightness(.4) saturate(.45)!important}
+body.picking .heropile .stackcard.pick-dim.exhausted{filter:brightness(.22) saturate(.35)!important}
 body.picking .pick-dim.exhausted,
 body.picking #heroBtn.pick-dim.exhausted,
 body.picking #villainBtn.pick-dim.exhausted{filter:brightness(.22) saturate(.35)!important}
@@ -2348,7 +2391,7 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
   font-size:calc(var(--u)*10.5);font-weight:900;vertical-align:middle;white-space:nowrap}
 .reaction-side .player-label{align-self:flex-start;margin:calc(var(--u)*4) 0 0}
 .enc-side .player-label{align-self:flex-start;margin-left:0}
-/* 카드 선택 창 — 본 카드를 그림으로 나란히, 이름은 카드 아래 */
+/* 카드 선택 창 — 본 카드를 그림으로 나란히, 이름·HP 글자는 붙이지 않는다 */
 #promptSheet.cardchoice .mcbox{width:min(calc(var(--u)*700),97%)}
 .mcbox .opts.cardchoice{flex-direction:row;flex-wrap:wrap;justify-content:center;
   align-content:flex-start;gap:calc(var(--u)*8)}
@@ -2358,7 +2401,6 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
 .mcbox .opts.cardchoice .pr-card-art{position:relative;display:block;width:100%;
   aspect-ratio:300/324;border-radius:calc(var(--u)*6);overflow:hidden;background:#171A23}
 .mcbox .opts.cardchoice .pr-card-art .art{position:absolute;inset:0}
-.mcbox .opts.cardchoice .pr-card-name{font-size:calc(var(--u)*11);line-height:1.25;word-break:keep-all}
 .mcbox .opts.cardchoice .pr-card[aria-pressed="true"]{border-color:#F2C14E;
   box-shadow:inset 0 0 0 calc(var(--u)*3) #F2C14E}
 .mcbox .opts.cardchoice .pr-card[aria-pressed="true"] .pr-card-art{filter:grayscale(1) brightness(.85)}
@@ -2367,14 +2409,323 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
   border-radius:calc(var(--u)*4);overflow:hidden;background:#171A23}
 .mcopt .opt-thumb .art{position:absolute;inset:0}
 #promptSheet.reaction .reaction-opts .mcopt .opt-thumb{width:calc(var(--u)*26)}
-/* 결제 바 요구 설명·취소 버튼 */
+/* 결제 바 요구 설명 */
 #payBar .pb-req{display:block;font-size:calc(var(--u)*11);font-weight:700;color:#B9C4D8;
   line-height:1.35;word-break:keep-all}
 #payBar .pb-req:empty{display:none}
-#payBar .pb-cancel{height:calc(var(--u)*32);font-size:calc(var(--u)*12);font-weight:800;
-  border-radius:calc(var(--u)*10);background:#2A3040;color:#E8EBF2;border:1px solid #98A0B366}
 /* 부스트 기본값 + 부스트 = 총합 / ★ 머리말 */
-.rv-boostmath{font-size:calc(var(--u)*13.5);font-weight:800;color:#E8EBF2;line-height:1.3}
-.rv-boostmath .boost-plus{font-size:calc(var(--u)*15)}
-.rv-boostmath b{color:#FFD24A;font-size:calc(var(--u)*15)}
+.rv-boostmath{font-size:calc(var(--u)*13.5);font-weight:800;color:#fff;line-height:1.3}
 .rv-star-head{font-size:calc(var(--u)*12.5);font-weight:900;color:#FFD24A}
+
+/* ── 카드 선택 창: 버린 더미 창처럼 카드만 나열(2026-12-18) ───────────
+   아미르 칸(버린 더미에서 고르기)·슈리(덱 탐색)·메이크 더 콜 등 카드
+   선택지는 이름·HP 목록이 아니라 올라온 손패(.hcard 99×107, crop-hand)
+   모양 카드만 줄바꿈해 나열하고, 넘치면 세로로 스크롤한다. 창은 장수만큼
+   늘어나되 화면 가로 76%(버린 더미 창과 같음)를 넘지 않는다.
+   꾹 누르면 상세(data-optpeek 롱프레스). 거절 선택지만 글자 버튼으로
+   카드 아래 한 줄을 차지한다. 손패 버림(.handdiscard)은 기존 가로 규칙 유지. */
+#promptSheet.cardchoice .mcbox{
+  width:min(max(calc(var(--u)*320),calc(var(--u)*(var(--cc-n,3)*107 + 24))),76%)}
+#promptSheet.cardchoice .opts.cardchoice{
+  flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:flex-start;
+  overflow-x:hidden;overflow-y:auto;padding:calc(var(--u)*2) 0 calc(var(--u)*4)}
+#promptSheet.cardchoice .opts.cardchoice .pr-card{
+  position:relative;flex:none;width:calc(var(--u)*99);height:calc(var(--u)*107);
+  min-height:0;padding:0;overflow:hidden;border-radius:calc(var(--u)*8);
+  /* 선택지 버튼 모따기(clip-path)·겹층 배경이 카드 모서리를 자르지 않게 */
+  clip-path:none;background:#171A23;border:1.5px solid #0006;
+  touch-action:pan-y}
+#promptSheet.cardchoice .opts.cardchoice .pr-card::before{content:none}
+#promptSheet.cardchoice .opts.cardchoice .pr-card::after{clip-path:none}
+#promptSheet.cardchoice .opts.cardchoice .pr-card-art{
+  position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;flex:none;
+  border-radius:0}
+#promptSheet.cardchoice .opts.cardchoice .pr-card .k{
+  position:absolute;top:calc(var(--u)*3);right:calc(var(--u)*5);z-index:2;
+  text-shadow:0 1px 3px #000,0 0 4px #000}
+#promptSheet.cardchoice .opts.cardchoice .pr-card[aria-pressed="true"]{
+  border-color:#F2C14E;box-shadow:inset 0 0 0 calc(var(--u)*3) #F2C14E}
+#promptSheet.cardchoice .opts.cardchoice .pr-card[aria-pressed="true"]::after{
+  content:"✓";position:absolute;z-index:2;top:calc(var(--u)*4);right:calc(var(--u)*4);
+  width:calc(var(--u)*20);height:calc(var(--u)*20);border-radius:50%;
+  background:rgba(242,193,78,.95);color:#231A02;font-weight:900;
+  font-size:calc(var(--u)*12);line-height:calc(var(--u)*20);text-align:center}
+#promptSheet.cardchoice .opts.cardchoice .pr-skip{
+  flex:1 1 100%;justify-content:center;text-align:center}
+#promptSheet.handdiscard .mcbox{
+  width:min(calc(var(--u)*(var(--hd-n,5)*105 + 24)),70%)}
+#promptSheet.handdiscard .opts.handcards{
+  justify-content:flex-start;overflow-x:auto;overflow-y:hidden;
+  padding:calc(var(--u)*4) 0}
+#promptSheet.handdiscard .opts.handcards .pr-handcard{
+  flex:none;width:calc(var(--u)*99);height:calc(var(--u)*107);max-width:none}
+#promptSheet.handdiscard .opts.handcards .pr-handcard:first-child{margin-left:auto}
+#promptSheet.handdiscard .opts.handcards .pr-handcard:last-child{margin-right:auto}
+
+/* ── 버린 더미: PC판 버린 카드 창처럼 손패 모양 카드 나열(2026-12-18) ──
+   이름 목록 대신 올라온 손패(.hcard 99×107, crop-hand)와 같은 크기의
+   카드를 줄바꿈해 쭈욱 나열하고, 넘치면 세로로 스크롤한다.
+   꾹 누르면 상세(data-uid 롱프레스), 탭하면 확대 상세.
+   버린 더미에서 플레이 가능한 카드(록죠)는 금색 테두리로 강조. */
+.list-sheet.pilecards{width:min(calc(var(--u)*560),76%)}
+#listDesc:empty{display:none}
+.pilegrid{display:flex;flex-wrap:wrap;gap:calc(var(--u)*8);
+  justify-content:center;padding-top:calc(var(--u)*4)}
+.pilecard{position:relative;flex:none;width:calc(var(--u)*99);height:calc(var(--u)*107);
+  padding:0;border-radius:calc(var(--u)*8);overflow:hidden;
+  border:1.5px solid #0006;background:#171A23;touch-action:pan-y}
+.pilecard .art{position:absolute;inset:0;width:100%;height:100%}
+.pilecard.playable{border-color:#F2C14E;box-shadow:0 0 0 calc(var(--u)*2) #F2C14E,0 0 calc(var(--u)*14) #f2c14e66}
+.pilehead{margin:calc(var(--u)*16) 0 calc(var(--u)*6);text-align:center;
+  font-size:calc(var(--u)*14);font-weight:900;color:#7FB0FF}
+.pileempty{color:var(--mut);font-size:calc(var(--u)*14);margin:calc(var(--u)*8) 0}
+
+/* ── 메인 음모 심볼 크기·×n 표기(2026-12-18) ─────────────────────────────
+   원인: .schemecard img{width:100%;height:100%}(카드 그림 규칙, 선택자
+   1클래스+1요소)가 .sym{15u}(1클래스)를 이겨서 메인 음모 아이콘이 카드
+   전체 크기로 늘어났음. 그림 규칙은 직계 그림에만, 심볼은 다른 카드
+   아이콘(부가 음모 15u)보다 조금 작은 12u로 고정한다. 위치는 부가 음모와
+   같은 오른쪽 위. 같은 아이콘 여러 개는 app.js가 ×n으로 합쳐 카드 안에
+   다 들어온다. */
+.schemecard>img{width:100%;height:111.11%;object-fit:cover;display:block;border-radius:calc(var(--u)*6);border:1px solid #0006}
+.schemecard .syms,.mv-scheme .syms{max-width:calc(100% - var(--u)*6);flex-wrap:wrap;justify-content:flex-end}
+.schemecard .syms .sym,.mv-scheme .syms .sym{
+  width:calc(var(--u)*12);height:calc(var(--u)*12);object-fit:contain;
+  border:0;border-radius:0;flex:none}
+.symn{display:inline-flex;align-items:center;gap:1px;flex:none}
+.sym-num{font-size:calc(var(--u)*9);font-weight:900;color:#F2C14E;line-height:1;
+  text-shadow:0 1px 3px #000,0 0 4px #000}
+
+/* ── 환경 카드 커팅(2026-12-18) ───────────────────────────────────────
+   환경 카드 그림은 세로 파일(300×419)인데 가로 상자(78×52)에
+   crop-scheme(높이 111%·가운데 정렬)로 넣으면 가운데 띠만 보여
+   제목이 잘리고 효과 칸만 나왔다. 위쪽 기준으로 맞춰 제목+일러스트가
+   보이게 한다(가로 파일인 환경 카드도 위쪽 93%가 보여 문제 없음). */
+.env-card .art img{height:100%;object-position:50% 0}
+
+/* ── 보드 카드 클릭 행동 표시(2026-12-18) ─────────────────────────────
+   빌런 장착물 히어로 행동 해제·GMW 음모/환경 첫 번째 플레이어 행동처럼
+   눌러서 행동을 쓸 수 있는 카드는 PC판 SetActionable처럼 금색 테두리로
+   표시한다. 상세는 꾹 누르기, 탭은 행동 발동. */
+.actionable{box-shadow:0 0 0 2.5px var(--gold),0 0 14px #f4b94277!important;border-radius:calc(var(--u)*6)}
+
+/* ── 창 위치 규칙(2026-12-18) ─────────────────────────────────────────────
+   선택지 버튼이 있는 창(반응 사용/넘어간다·카드 선택·손패 버림·멀리건·
+   카드 상세 행동·게임 메뉴)은 한가운데(.mcsheet/.modal/.center-modal 기존).
+   선택지가 아닌 버튼만 있는 창(지불하기·맞는다)은 오른쪽에 띄워 터치하기
+   편하게 하고, 서포트 더미(오른쪽 아래)를 가리지 않게 창은 조금 위에 두되
+   버튼 중심이 화면 세로 가운데쯤 오게 한다 — 창 아래쪽이 가운데+버튼
+   반높이 지점에 오도록 translateY(-100% + 버튼중심까지 거리)로 맞춘다. */
+#payBar{
+  top:50%!important;
+  transform:translateY(calc(-100% + var(--u)*31)); /* 지불하기(42u) 중심=가운데, 아래 여백 10u */
+}
+#defendBar{
+  left:auto!important;right:calc(10px + var(--safe-r));top:50%!important;
+  transform:translateY(calc(-100% + 25px)); /* 맞는다(34px) 중심=가운데, 아래 여백 8px */
+  width:min(300px,44vw);
+}
+
+/* ── 반응 창 오른쪽 칸·버튼 너비(2026-12-18) ─────────────────────────────
+   오른쪽 칸이 카드와 같은 141u인데 버튼 열은 글자만큼(사용한다 68u)만
+   잡혀 양옆이 36u씩 비었다(.reaction-opts 그리드 열이 auto라 내용 폭으로
+   줄고, 옛 flex 규칙의 justify-content:center가 가운데로 밀었다).
+   창을 308→284u로 줄여 오른쪽 칸을 ~112u로 좁히고, 버튼 열을 1fr로
+   고정해 버튼이 오른쪽 칸을 가로로 꽉 채우게 한다(68→112u). 왼쪽 카드
+   칸은 카드 폭 140u 그대로. 긴 이름·선택지는 오른쪽 칸 안에서 줄바꿈. */
+#promptSheet.reaction .mcbox{width:min(calc(var(--u)*284),96%)}
+#promptSheet.reaction .reaction-layout{
+  grid-template-columns:calc(var(--u)*140) minmax(0,1fr)}
+#promptSheet.reaction .reaction-opts{
+  grid-template-columns:minmax(0,1fr);justify-content:stretch}
+#promptSheet.reaction .reaction-opts .mcopt{width:100%;justify-self:stretch}
+
+/* ── 손패 사용 불가 카드 흐림 강화(2026-12-18) ───────────────────────────
+   기존에는 올라온 손패 grayscale(.55) brightness(.85), 아래 손패 띠
+   grayscale(.6) brightness(.9)라 낼 수 있는 카드와 구분이 애매하다는 지적.
+   흑백 + 밝기 .45로 확실히 어둡게 한다(소진 .42와 비슷한 어두움, 색이
+   완전히 빠지는 점으로 구분). 단, 결제 자원으로 고를 수 있는 카드
+   (.payable/.pay-selected)와 대상 선택 중인 카드(.targetable)는 지금
+   고를 수 있는 카드라 밝게 유지한다 — playable=false여도 자원으로는
+   낼 수 있어 같이 어두워지면 결제 선택이 어려워진다. 난입 가능 카드는
+   기존 .interrupt 규칙(filter:none!important)이 이미 밝게 둔다. */
+.dockcard.unplayable{filter:grayscale(1) brightness(.45)}
+.hcard.unplayable .art{filter:grayscale(1) brightness(.45)}
+.dockcard.unplayable.payable,.dockcard.unplayable.pay-selected,
+.dockcard.unplayable.targetable{filter:none}
+.hcard.unplayable.payable .art,.hcard.unplayable.pay-selected .art,
+.hcard.unplayable.targetable .art{filter:none}
+
+/* 카드 밑에 쌓인/붙은 카드 배지+나열 창 행동 버튼(2026-12-18) */
+.mini,.env-card,.sp-card,.mv-scheme,.schemecard,.portwrap{position:relative}
+.underbadge{position:absolute;right:calc(var(--u)*-4);bottom:calc(var(--u)*-4);z-index:6;
+  background:#F2C14E;color:#231a02;border:1.5px solid #0E1016;border-radius:99px;
+  font-size:calc(var(--u)*10);font-weight:900;line-height:1.35;
+  padding:calc(var(--u)*1) calc(var(--u)*7);white-space:nowrap;cursor:pointer}
+.underbadge.port-under{right:calc(var(--u)*-6);bottom:calc(var(--u)*2)}
+.schemecard .underbadge{right:calc(var(--u)*3);bottom:calc(var(--u)*16)}
+.under-act{display:block;width:100%;margin:0 0 calc(var(--u)*8);padding:calc(var(--u)*9);
+  border-radius:calc(var(--u)*10);border:1.5px solid #F2C14E;background:#2a2110;
+  color:#F2C14E;font-size:calc(var(--u)*13);font-weight:900;cursor:pointer}
+
+/* ── 더미 펼침 가로 슬라이드(2026-12-18) ───────────────────────────────────
+   업그레이드·서포트·장착·부가 음모 펼침 창: 카드를 겹치지 않게 좌우로
+   나열하고, 화면보다 많으면 터치 슬라이드(가로 스크롤)로 움직여 고른다.
+   슬라이드바는 숨긴다. 카드가 적어 다 들어가면 가운데 정렬(양끝 auto
+   마진이라 넘칠 때도 왼쪽이 잘리지 않는다). */
+#fanCards{left:0;right:0;transform:none;width:auto;
+  justify-content:flex-start;gap:calc(var(--u)*10);
+  padding:calc(var(--u)*34) calc(var(--u)*24) 0;
+  overflow-x:auto;overflow-y:hidden;
+  touch-action:pan-x;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+#fanCards::-webkit-scrollbar{display:none;width:0;height:0}
+.fan-card{margin:0;touch-action:pan-x}
+.fan-card:first-child{margin-left:auto}
+.fan-card:last-child{margin-right:auto}
+/* 더미 펼침에서 지금 못 쓰는 카드(2026-12-18) — 전부 보이되 사용 가능한
+   카드(금색 테두리·앞 배치)와 구분되게 흐리게. 소진 카드(.42)는 기존
+   규칙이 더 어둡게 유지한다. */
+.fan-card.fan-unusable:not(.exhausted){filter:grayscale(.65) brightness(.68)}
+
+/* ── 지불 창 가로 넓히기(2026-12-18) ───────────────────────────────────────
+   의무 자원처럼 설명 문장이 긴 결제(예: "자원 2개 원하는 종류의 자원 2개를
+   소비하지 않으면 빌런이 부스트 카드를 1장 더 받습니다.")는 좁은 창(152u)에서
+   문장이 여러 줄로 쌓여 창이 세로로 커지고 서포트 더미를 가렸다.
+   app.js가 문장 길이·보조 버튼 수로 .wide를 붙이면 창을 252u로 넓혀
+   문장 줄 수를 줄인다. 오른쪽 고정·지불하기 버튼 중심=화면 세로 가운데
+   규칙(#payBar transform)은 그대로라, 넓혀도 창 아래쪽은 서포트 더미
+   위에서 끝나고 버튼 위치도 안 바뀐다. 보조 버튼은 가로로 나란히 둔다. */
+#payBar.wide{width:min(calc(var(--u)*252),62vw)}
+#payBar.wide .pb-extras{flex-direction:row;flex-wrap:wrap}
+#payBar.wide .pb-extra{flex:1 1 calc(var(--u)*104)}
+
+/* ── 경호 아이콘 카드 한가운데 크게(2026-12-18) ─────────────────────────────
+   예전에는 상태 토큰 줄 오른쪽 위에 15u 작은 아이콘으로 붙어 있었다.
+   PC판처럼 카드 정중앙에 크게 박되, 카드 크기는 넘지 않게 폭 68%·
+   높이 82%로 상한을 둔다(필드 하수인·펼침·더미 카드 공통). */
+.guard-mark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:68%;max-width:82%;max-height:82%;height:auto;object-fit:contain;
+  z-index:5;pointer-events:none;filter:drop-shadow(0 2px 4px #000c)}
+
+/* 카드 상세: 왼쪽 카드는 키워드 설명 영역을 뺀 위 영역 안에서 세로 가운데
+   (2026-12-18). 음모처럼 가로 카드라 정보 칸보다 짧으면 위에 붙어 보였다.
+   롱프레스 상세는 키워드 설명이 peekrow 아래 따로 있어 그 위에서 가운데,
+   확대 창은 정보 칸 높이에 맞춰 가운데. */
+.cardpeek .peekrow{align-items:center}
+.bigcard{align-items:center}
+
+/* ── 방어 창 공격자 이미지(2026-12-18) ────────────────────────────────────
+   공격이 누가 하는지 창만 봐서는 모르겠다는 제보. 방어 창 왼쪽에 공격자
+   카드 커팅(hand 비율 300:324)을 창 높이에 맞게 작게 붙인다. 창은 오른쪽
+   고정·맞는다 버튼 중심=화면 세로 가운데 규칙 그대로라, 이미지가 붙어
+   창이 왼쪽으로 넓어져도 아래쪽은 서포트 더미 위에서 끝난다. */
+#defendBar{flex-direction:row!important;align-items:stretch!important;
+  gap:10px!important;padding:8px 10px!important;
+  width:auto;max-width:min(360px,66vw)}
+#defendBar .db-main{display:flex;flex-direction:column;align-items:center;
+  gap:3px;min-width:0;max-width:232px;text-align:center}
+#defendBar .db-attacker{position:relative;flex:none;width:64px;height:69px;
+  align-self:center;border-radius:7px;overflow:hidden;
+  border:1px solid #E2545C88;background:#171A23}
+#defendBar .db-attacker .art{position:absolute;inset:0}
+#defendBar .db-attacker .art .ico{display:none}
+
+/* ── 손패 버림 넘기기/버린다 버튼 통일(2026-12-18) ─────────────────────────
+   손패 버림 버튼만 58×17·글자 6.5u로 따로 줄여 둬서, 모따기(8u)가 높이의
+   절반 가까이 먹어 다른 선택 창 버튼과 모양이 달라 보였다. 멀리건 시작·
+   조우 확인 버튼과 같은 116×34·글자 13u로 통일한다. 손패 1장이면 창
+   폭(129u)이 버튼보다 좁아지므로 창 최소 폭을 156u로 둔다. */
+#promptSheet.handdiscard .mcbox{
+  width:min(max(calc(var(--u)*156),calc(var(--u)*(var(--hd-n,5)*105 + 24))),70%)}
+#promptSheet.handdiscard .mcbox .acts .mcb{
+  flex:0 0 auto;min-width:calc(var(--u)*116);
+  min-height:calc(var(--u)*34);padding:0 calc(var(--u)*18);
+  font-size:calc(var(--u)*13)}
+
+/* ── 인쇄 공격/암약 보너스(2026-12-18) ────────────────────────────────────
+   장착 카드 +1 아이콘은 본문에 안 적혀 있어 상세 맨 아래에 본문(11.5~13.5u)
+   보다 크게 박는다. 공격 빨강, 암약 파랑. */
+.statbonus{margin-top:calc(var(--u)*8);font-size:calc(var(--u)*18);
+  font-weight:900;line-height:1.25;letter-spacing:.01em}
+.statbonus .sb-atk{color:#FF5147}
+.statbonus .sb-sch{color:#4EA3F2}
+.cardpeek .statbonus{margin-top:calc(var(--u)*6)}
+
+/* ── 덱 0장 경고 + 칩 문구(2026-12-18) ─────────────────────────────────
+   "내 덱"→"덱", "버린 더미"→"버린 카드". 덱이 0장이면 덱 칩 테두리가
+   빨갛게 점등된다(턴 종료에 손패를 채우다 바닥난 경우 포함). */
+#deckChip.deck-empty{border-color:#FF3B30;box-shadow:0 0 0 1px #FF3B30,0 0 12px #FF3B3088}
+#deckChip.deck-empty small,#deckChip.deck-empty b{color:#FF5147}
+
+/* ── 게임 중 토스트 → 가운데 알람 문구(2026-12-18) ─────────────────────────
+   알람이 아래 알약 토스트와 가운데 배너로 나뉘어 보기 별로라는 지적.
+   게임 중 토스트(차단 사유·엔진 알림 등)는 전부 화면 가운데에 배경 없이
+   글자만 보이는 알람 문구로 편입한다. 배너 제목과 같은 금색·굵은 글자에
+   그림자만으로 카드 위에서도 읽히게 하고, 긴 사유 문장이라 배너 제목
+   (34u)보다 작은 20u로 둔다. 메뉴 토스트(.mtoast, menu.css)는 그대로. */
+.toast{left:50%;top:50%;bottom:auto;transform:translate(-50%,-46%) scale(.96);
+  background:none;border:none;box-shadow:none;padding:0;border-radius:0;
+  color:#F2C14E;font-size:calc(var(--u)*20);font-weight:900;letter-spacing:.01em;
+  width:max-content;max-width:78%;line-height:1.4;
+  text-shadow:0 2px 0 #000,0 0 14px #000,0 4px 26px #000,0 0 42px #000c}
+.toast.on{transform:translate(-50%,-50%) scale(1)}
+
+/* ── 강제 반응 등 확인 알람 카드 이미지(2026-12-18) ─────────────────────
+   확인만 있는 알람(초인적 힘·태스크마스터 강제 반응)은 선택지를 지우는
+   tapAdvance 경로라 미리보기 카드까지 사라져 글자만 떴다. 다른 알림창
+   (반응·조우)처럼 왼쪽에 카드 커팅, 오른쪽에 제목·설명을 둔다.
+   "→ …" 결과 줄은 app.js에서 지운다. 터치하면 넘어가는 동작은 그대로. */
+#promptSheet.notice-card .mcbox{width:min(calc(var(--u)*420),96%);padding:calc(var(--u)*8)}
+#promptSheet.notice-card .mcbox>.top,#promptSheet.notice-card .mcbox>.msg,
+#promptSheet.notice-card .mcbox>.acts{display:none}
+#promptSheet.notice-card .opts{overflow:visible;margin-top:0;align-items:stretch}
+.notice-layout{display:grid;grid-template-columns:calc(var(--u)*140) minmax(0,1fr);
+  gap:calc(var(--u)*12);align-items:center}
+.notice-img-wrap{display:grid;place-items:center;min-width:0}
+.notice-img{position:relative;width:calc(var(--u)*140);height:calc(var(--u)*151);
+  border-radius:calc(var(--u)*9);overflow:hidden;border:1px solid #0007;
+  background:#171A23;box-shadow:0 14px 30px #000b;padding:0;cursor:pointer}
+.notice-img .art{position:absolute;inset:0}
+.notice-img.wide{width:calc(var(--u)*140);height:calc(var(--u)*100)}
+.notice-img.wide img{width:100%;height:100%;object-fit:cover;display:block}
+.notice-side{display:flex;flex-direction:column;min-width:0;gap:calc(var(--u)*6)}
+.notice-title{font-size:calc(var(--u)*16);font-weight:900;color:#F2C14E;
+  line-height:1.25;word-break:keep-all}
+.notice-msg{font-size:calc(var(--u)*12.5);line-height:1.55;color:#E8EBF2;
+  white-space:pre-line;word-break:keep-all}
+
+/* ── 플레이매트 보기 눈 버튼(2026-12-18) ───────────────────────────────────
+   PC판 창 아래 왼쪽 □ 토글 대응. 설명 글자 없이 눈 모양만, 창 아래 왼쪽에
+   붙고(app.js가 자리 계산) 누르면 창이 숨겨져 보드가 보인다. 숨긴 동안에도
+   버튼 자리는 그대로라 다시 누르면 창이 돌아온다. 보는 중에는 금색으로
+   채워 상태를 보여 준다. */
+#boardPeekBtn{position:fixed;z-index:150;width:36px;height:36px;padding:0;
+  display:none;place-items:center;border-radius:9px;cursor:pointer;
+  background:rgba(15,18,26,.96);border:1.5px solid #F2C14E;color:#F2C14E;
+  font-size:20px;box-shadow:0 8px 20px #000a}
+#boardPeekBtn.on{display:grid}
+#boardPeekBtn[aria-pressed="true"]{background:#F2C14E;color:#231A02}
+.peek-hidden{opacity:0!important;pointer-events:none!important}
+
+/* ── 드로우 연출 복제 카드(2026-12-18) ────────────────────────────────────
+   PC판 SlideIn 대응: 오른쪽 화면 밖에서 한 장씩 날아와 손패 자리에 앉는다.
+   복제본은 body에 fixed로 띄우고(app.js playDrawFx가 자리·크기 계산),
+   올라온 손패 카드(.hcard) 모양 그대로 쓰되 손패 등장 애니메이션과
+   음수 마진은 끈다. */
+.draw-clone{position:fixed!important;z-index:210!important;pointer-events:none!important;
+  margin:0!important;animation:none!important;transition:none!important}
+
+/* ── 배경 빌딩 밑선 화면 하단 맞춤 + 아군 필드 파랑 하단까지(2026-12-18) ──
+   screen_bg(1400×891)는 빌딩 밑선이 이미지 높이 76.77% 지점이라, cover로
+   이미지 밑을 화면 밑에 맞추면 밑선은 화면 위쪽에 떠 있고 아래는 빈 땅만
+   남았다. 배경 층(::before)을 화면보다 아래로 늘려 그 안에서 cover·하단
+   정렬하면 밑선이 화면 밑에 닿는다. 늘리는 양은 화면 비율에 따라 달라서
+   두 경우 중 큰 쪽을 쓴다: 가로로 긴 화면은 땅 높이(너비의 14.78%)만큼,
+   세로로 긴 화면은 높이의 1.3026배(=1/0.7677)까지. 어느 쪽이든 위쪽이
+   비지 않는다. 늘어난 아래쪽은 .phone의 overflow clip으로 잘린다.
+   아군 필드 파랑(.main::before)은 .main 밑에서 끝나 보드 아래 여백
+   (세이프 에어리어+손패 띠)만큼 검은 띠가 남았다. 아래로 넉넉히 늘려
+   화면 맨 밑까지 파랑이 닿게 한다(그라데이션 경계 180u는 그대로). */
+.board::before{bottom:auto;
+  height:max(calc(100% * 1.3026),calc(100% + 14.78cqw))}
+.main::before{bottom:calc(var(--u)*-90)}

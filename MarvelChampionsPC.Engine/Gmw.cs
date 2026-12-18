@@ -591,6 +591,34 @@ namespace MarvelChampionsPC.Engine
             return true;
         }
 
+        /// <summary>
+        /// 위대한 수집품 (1B) 메인 음모 자체를 눌렀을 때 — 수집품에서 버릴 카드를
+        /// 고르게 한 뒤 히어로 행동을 해결한다(2026-12-18 모바일 탭 연결).
+        /// 처리했으면 true.
+        /// </summary>
+        public bool GmwCollectionSchemeAction(Card c)
+        {
+            if (c == null || c.Def == null || c.Def.Code != "16073b" || c != MainScheme) return false;
+            if (!GmwCollectionActionAvailable)
+            {
+                Say(AbilityBlockReason(c) ?? "위대한 수집품: 지금은 히어로 행동을 쓸 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return true;
+            }
+            var ask = new ChoicePrompt
+            {
+                Title = "위대한 수집품",
+                Message = "수집품에서 버릴 카드를 고르세요.",
+                PreviewCode = "16073b",
+                CancelLabel = "취소"
+            };
+            foreach (Card x in Collection) ask.Add(x.Name, x);
+            int idx = Choose(ask);
+            if (idx < 0 || idx >= Collection.Count) return true;
+            GmwCollectionAction(Collection[idx]);
+            return true;
+        }
+
         public void GmwCheckCollectionLoss()
         {
             if (!GmwCollectionActive || GameEnded) return;

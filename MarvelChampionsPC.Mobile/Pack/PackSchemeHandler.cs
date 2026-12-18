@@ -45,8 +45,10 @@ namespace MarvelChampionsPC.Mobile.Pack
     /// cryptography). net8 iOS 실기기에서는 PlatformNotSupportedException
     /// ("Cryptography_AlgorithmNotSupported, AesGcm")이 난다(2026-12-18 확인).
     /// AES-CBC 와 HMAC-SHA256 은 모든 플랫폼에서 지원된다.
-    /// v1/v2(AES-GCM) 팩도 읽을 수 있게 남겨 두지만 iOS 에서는 열리지 않으므로,
-    /// 팩 생성 스크립트는 v3 만 만든다.
+    /// 옛 팩도 읽는다: v2 는 헤더가 v3 와 같은 61바이트지만 키 파생 없이
+    /// 마스터 키를 그대로 AES-CBC+HMAC 에 쓴 형식이고(주석만 GCM 으로 낡아
+    /// 있었음, 2026-12-18 옛 핸들러·스크립트로 확인), v1 만 AES-GCM 이라
+    /// iOS 에서는 열리지 않는다. 팩 생성 스크립트는 v3 만 만든다.
     ///   페이로드: uint32 항목 수, 항목마다 uint16 경로 길이 + 경로(UTF-8, "js/app.js" 꼴)
     ///             + uint32 데이터 길이 + 데이터
     /// </summary>
@@ -144,7 +146,13 @@ namespace MarvelChampionsPC.Mobile.Pack
             {
                 gz = DecodeV3(pak);
             }
-            else if (pak[8] == 1 || pak[8] == 2)
+            else if (pak[8] == 2)
+            {
+                // 옛 v2 팩: v3 와 같은 61바이트 헤더, 키 파생 없이 마스터 키를
+                // 그대로 AES-CBC+HMAC 에 쓴다. GCM 이 아니므로 iOS 에서도 열린다.
+                gz = DecodeV2(pak);
+            }
+            else if (pak[8] == 1)
             {
                 // 옛 AES-GCM 팩. 데스크톱에서는 열리지만 net8 iOS 에서는
                 // AesGcm 미지원으로 예외가 난다. 스크립트는 이제 v3 만 만든다.
@@ -181,7 +189,23 @@ namespace MarvelChampionsPC.Mobile.Pack
 
         // v3: AES-256-CBC(PKCS7) + HMAC-SHA256(encrypt-then-MAC).
         // 헤더 61바이트: 매직8 + 버전1 + IV16 + HMAC32 + 암호문길이4.
+        // 암호·MAC 키는 마스터 키에서 라벨로 분리 파생한다.
         private static byte[] DecodeV3(byte[] pak)
+        {
+            byte[] master = AssembleKey();
+            return DecodeCbc(pak,
+                DeriveKey(master, "MCPAK003-enc"),
+                DeriveKey(master, "MCPAK003-mac"));
+        }
+
+        // v2: 헤더는 v3 와 같지만 키 파생 없이 마스터 키를 암호·MAC 에 그대로 쓴다.
+        private static byte[] DecodeV2(byte[] pak)
+        {
+            byte[] master = AssembleKey();
+            return DecodeCbc(pak, master, master);
+        }
+
+        private static byte[] DecodeCbc(byte[] pak, byte[] encKey, byte[] macKey)
         {
             const int headerLen = 61;
             if (pak.Length < headerLen) throw new InvalidDataException("팩이 너무 짧습니다");
@@ -191,10 +215,6 @@ namespace MarvelChampionsPC.Mobile.Pack
             if (headerLen + cipherLen != pak.Length)
                 throw new InvalidDataException("암호문 길이 불일치");
             byte[] cipher = Slice(pak, headerLen, (int)cipherLen);
-
-            byte[] master = AssembleKey();
-            byte[] encKey = DeriveKey(master, "MCPAK003-enc");
-            byte[] macKey = DeriveKey(master, "MCPAK003-mac");
 
             // MAC 먼저 검증(상수 시간 비교) — 통과 전에는 복호화하지 않는다.
             byte[] expected;
@@ -224,7 +244,7 @@ namespace MarvelChampionsPC.Mobile.Pack
                 return hmac.ComputeHash(Encoding.ASCII.GetBytes(label));
         }
 
-        // v1/v2: AES-256-GCM. 헤더 41바이트: 매직8 + 버전1 + nonce12 + 태그16 + 암호문길이4.
+        // v1: AES-256-GCM. 헤더 41바이트: 매직8 + 버전1 + nonce12 + 태그16 + 암호문길이4.
         private static byte[] DecodeGcm(byte[] pak)
         {
             const int headerLen = 41;

@@ -25,8 +25,8 @@
     <RootNamespace>MarvelChampionsPC.Mobile</RootNamespace>
     <AssemblyName>MarvelChampionsPC.Mobile</AssemblyName>
     <ApplicationTitle>마블 챔피언스</ApplicationTitle>
-    <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>3170</ApplicationVersion>
+    <ApplicationDisplayVersion>3.17.0</ApplicationDisplayVersion>
   </PropertyGroup>
 
   <!-- 기기(아이폰)용 기본 런타임. 시뮬레이터로 돌릴 때는 -p:RuntimeIdentifier=iossimulator-arm64 를 준다. -->

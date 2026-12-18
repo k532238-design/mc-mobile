@@ -1115,7 +1115,7 @@ namespace MarvelChampionsPC.Engine
                         int knives = W73KnifeCount;
                         for (int i = 0; i < knives; i++)
                         {
-                            Card sch = PickSchemeForThreatRemoval(1);
+                            Card sch = PickSchemeForThreatRemoval(1, knives > 1 ? $"{i + 1}/{knives}" : null);
                             if (sch == null) break;
                             RemoveThreat(sch, 1, "텔레파시 암시");
                         }

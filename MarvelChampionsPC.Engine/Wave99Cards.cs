@@ -957,7 +957,7 @@ namespace MarvelChampionsPC.Engine
             else other();
         }
         public bool W99IsActivatable(Card c) => c != null && c.Def != null &&
-            (W99IsTrance(c) || new[] { "55012", "55013", "55014", "55015", "55016", "55034a", "55034b", "55062",
+            (W99IsTrance(c) || new[] { "55012", "55013", "55014", "55015", "55016", "55034a", "55034b", "55035", "55062",
                 "55052", "55053", "55054", "55055" }.Contains(c.Def.Code));
 
         /// <summary>꼭두각시 조종자(55061): 동료는 빌런의 공격을 방어할 수 없다.

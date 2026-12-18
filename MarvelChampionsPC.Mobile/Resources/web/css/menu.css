@@ -19,6 +19,7 @@
 /* 공통 글자 */
 .mu{font-size:calc(var(--u)*12.5); font-weight:700}
 .mu-sm{font-size:calc(var(--u)*10.5); color:var(--mut); font-weight:600}
+.mu-traits{font-size:calc(var(--u)*10.5);color:#fff;font-weight:700;display:block}
 .mu-gold{color:var(--gold)}
 .mu-dim{color:var(--dim)}
 .mu-red{color:var(--red2)}
@@ -480,6 +481,8 @@
 .pcard .ct{width:100%;height:100%;object-fit:cover;display:block;transform:scale(1.07);pointer-events:none}
 .pcard:active{transform:scale(.97)}
 .pcard.sig{opacity:.8}
+/* 이미 쓰는 성향과 달라 못 넣는 카드 — 흑백으로 가시화(탭하면 성향 변경 확인은 그대로) */
+.pcard.aspect-blocked{filter:grayscale(1);opacity:.55}
 .pcard .n{
   position:absolute;right:calc(var(--u)*3);bottom:calc(var(--u)*3);
   min-width:calc(var(--u)*18);height:calc(var(--u)*16);padding:0 calc(var(--u)*4);
@@ -567,6 +570,23 @@
 .options-panel{flex:none; align-self:center; width:min(calc(var(--u)*300),100%); margin:auto}
 .options-panel .optrow{flex-direction:column; align-items:stretch; gap:calc(var(--u)*4);
   padding:calc(var(--u)*12) calc(var(--u)*16)}
+
+/* 게임 내 옵션: 전체 화면 대신 게임 화면 위 작은 창(볼륨+닫기) */
+.menu-root.ingame-options-root{background:transparent}
+.ingame-options{position:absolute; inset:0; display:flex; align-items:center; justify-content:center}
+.ingame-options-backdrop{position:absolute; inset:0; background:rgba(6,8,12,.55)}
+.ingame-options-box{
+  position:relative; width:min(calc(var(--u)*280),calc(100% - calc(var(--u)*32)));
+  padding:calc(var(--u)*12) calc(var(--u)*16) calc(var(--u)*14);
+  background:linear-gradient(180deg,rgba(30,34,48,.97),rgba(18,21,30,.97));
+  border:1px solid var(--gold); border-radius:calc(var(--u)*12);
+  box-shadow:0 0 calc(var(--u)*24) rgba(242,193,78,.22),0 calc(var(--u)*12) calc(var(--u)*28) rgba(0,0,0,.55);
+}
+.ingame-options-box h3{margin:0; font-size:calc(var(--u)*13); font-weight:900;
+  color:var(--gold); letter-spacing:.08em}
+.ingame-options-box .optrow{flex-direction:column; align-items:stretch; gap:calc(var(--u)*4);
+  padding:calc(var(--u)*10) 0 calc(var(--u)*8)}
+.ingame-options-close{width:100%; min-width:0; height:calc(var(--u)*30); font-size:calc(var(--u)*13)}
 
 /* ── GMW 마켓(PC판 ShowCampaignPanel 통일) · 영웅 양면 상세 · 시나리오 마켓 버튼 ── */
 .unitcost{
@@ -663,3 +683,31 @@
 .reward-card .cbot .ct{bottom:0;height:872.92%}
 .reward-name{font-size:calc(var(--u)*11.5);font-weight:900;color:var(--ink);line-height:1.2}
 .reward-sub{font-size:calc(var(--u)*9.5);font-weight:700;color:var(--mut);line-height:1.2}
+
+/* 게임 내 옵션(닫기 버튼만 있는 창)도 오른쪽 조금 위 — 선택지 창은 가운데 유지.
+   닫기 버튼이 화면 세로 가운데쯤 오게 창을 위로 올린다. */
+.ingame-options{justify-content:flex-end;padding-right:calc(var(--u)*14)}
+.ingame-options-box{transform:translateY(calc(var(--u)*-28))}
+
+/* 카드 상세: 왼쪽 카드는 키워드 설명 영역을 뺀 위 영역 안에서 세로 가운데
+   (2026-12-18). 덱 빌더 롱프레스 상세는 설명이 lprow 아래 따로 있어
+   그 위에서 가운데, 상세 모달은 정보 칸 높이에 맞춰 가운데. */
+.lpdetail .lprow{align-items:center}
+.peekwrap{align-items:center}
+
+/* 인쇄 공격/암약 보너스 — 상세 맨 아래, 본문(10.5u)보다 크게(2026-12-18).
+   공격 빨강, 암약 파랑. */
+.statbonus{margin-top:calc(var(--u)*8);font-size:calc(var(--u)*18);
+  font-weight:900;line-height:1.25;letter-spacing:.01em}
+.statbonus .sb-atk{color:#FF5147}
+.statbonus .sb-sch{color:#4EA3F2}
+
+/* 시나리오 타일: 이름 위 · 사진 · 클리어 기록 아래(2026-12-18).
+   기록은 턴수만 쓰고 색으로 구분(초록=스탠다드, 빨강=익스퍼트).
+   기록이 없어도 기록 칸 높이를 남겨 타일이 늘어나지 않는다. */
+.scen .st{min-height:calc(var(--u)*14);align-items:center;flex-wrap:nowrap}
+.scen .st i{display:inline-flex;align-items:center;height:calc(var(--u)*14)}
+
+/* 타이틀 오른쪽 아래 버전 표시(v3.17.0부터, 멀티 호환 확인용) */
+.title .appver{position:absolute;right:calc(var(--u)*12);bottom:calc(var(--u)*8);
+  font-size:calc(var(--u)*11);color:rgba(255,255,255,.55);pointer-events:none}

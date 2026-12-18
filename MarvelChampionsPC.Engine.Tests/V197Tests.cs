@@ -120,7 +120,7 @@ namespace MarvelChampionsPC.EngineTests
             ui.Chooser = p => { prompts.Add(p); return 0; };
             g.AssignDamage(3, "간접");
             Check(prompts.Count == 3, "3점이면 선택 창 3번(재확인 없음)", prompts.Count.ToString());
-            Check(prompts.All(p => p.CancelLabel == "되돌리기"), "취소 버튼 이름은 '되돌리기'");
+            Check(prompts.All(p => !p.Cancelable && p.CancelLabel == null), "간접 피해 배분에는 취소 버튼이 없다");
             Check(prompts[0].Message.StartsWith("0/3") && prompts[2].Message.StartsWith("2/3"),
                 "진행률이 0/3 → 2/3 로 올라간다", string.Join(" | ", prompts.Select(p => p.Message)));
             Check(g.Identity.Damage == before + 3, "마지막 배분에서 바로 적용", (g.Identity.Damage - before).ToString());

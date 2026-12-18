@@ -502,7 +502,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (peek.Count > 0) g.Ui.RevealTaken(peek, "팔콘 — 반응!");
             for (int i = 0; i < treach; i++)
             {
-                Card sch = g.PickSchemeForThreatRemoval(1);
+                Card sch = g.PickSchemeForThreatRemoval(1, treach > 1 ? $"{i + 1}/{treach}" : null);
                 if (sch != null) g.RemoveThreat(sch, 1, "팔콘");
             }
             if (treach == 0) g.Say("팔콘: 배반 카드가 없어 위협을 제거하지 못합니다.");

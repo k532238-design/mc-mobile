@@ -611,6 +611,162 @@ namespace MarvelChampionsPC.Engine
             return names.Count == 0 ? "" : string.Join(", ", names);
         }
 
+        /// <summary>
+        /// 동료 부제(원래 이름)의 한국어 표시 이름. 데이터의 subname은 고유 카드 판정에
+        /// 영문으로 쓰이므로 그대로 두고, 화면 표시만 이 표로 바꾼다(2026-12-18).
+        /// 일상 형태 한글명·카드명 괄호 표기가 있는 인물은 그 표기를 따른다.
+        /// </summary>
+        public static string SubnameKo(string subname)
+        {
+            if (string.IsNullOrEmpty(subname)) return "";
+            switch (subname.Trim())
+            {
+                case "Aaron Stack": return "아론 스택";
+                case "Abby Boylen": return "애비 보일런";
+                case "Adam Brashear": return "애덤 브라셔";
+                case "Addy Brock": return "애디 브록";
+                case "Aldrif Odinsdottir": return "알드리프 오딘스도티르";
+                case "Alex Summers": return "알렉스 서머스";
+                case "Alexis": return "알렉시스";
+                case "All-Father": return "올파더";
+                case "Amadeus Cho": return "아마데우스 조";
+                case "Amka Aliyak": return "암카 알리야크";
+                case "Angela Del Toro": return "안젤라 델 토로";
+                case "Anya Corazon": return "아냐 코라손";
+                case "Aquaria Neptunia": return "아콰리아 넵투니아";
+                case "Ava Ayala": return "아바 아얄라";
+                case "Ben Reilly": return "벤 라일리";
+                case "Betsy Braddock": return "벳시 브래독";
+                case "Bill Foster": return "빌 포스터";
+                case "Billy Braddock": return "빌리 브래독";
+                case "Bobbi Morse": return "바비 모스";
+                case "Bonita Juarez": return "보니타 후아레스";
+                case "Bruce Banner": return "브루스 배너";
+                case "Brunnhilde": return "브룬힐데";
+                case "Bucky Barnes": return "버키 반스";
+                case "Carol Danvers": return "캐럴 댄버스";
+                case "Cassie Lang": return "캐시 랭";
+                case "Charles Xavier": return "찰스 자비에";
+                case "Cindy Moon": return "신디 문";
+                case "Clint Barton": return "클린트 바튼";
+                case "Daisy Johnson": return "데이지 존슨";
+                case "Dane Whitman": return "데인 휘트먼";
+                case "Dani Moonstar": return "대니 문스타";
+                case "Danny Rand": return "대니 랜드";
+                case "Doreen Green": return "도린 그린";
+                case "Eddie Brock": return "에디 브록";
+                case "Eden Fesi": return "에덴 페시";
+                case "Elektra Natchios": return "엘렉트라 나치오스";
+                case "Elijah Bradley": return "일라이자 브래들리";
+                case "Eric Brooks": return "에릭 브룩스";
+                case "Erik Lehnsherr": return "에릭 렌셔";
+                case "Felicia Hardy": return "펠리시아 하디";
+                case "Fernanda Rodriguez": return "페르난다 로드리게스";
+                case "Flash Thompson": return "플래시 톰슨";
+                case "Greer Grant Nelson": return "그리어 그랜트 넬슨";
+                case "Gwen Stacy": return "그웬 스테이시";
+                case "Hank McCoy": return "행크 맥코이";
+                case "Hank Pym": return "행크 핌";
+                case "Heather Douglas": return "헤더 더글러스";
+                case "Hobie Brown": return "호비 브라운";
+                case "Hunter": return "헌터";
+                case "Illyana Rasputin": return "일리아나 라스푸틴";
+                case "Jack Harrison": return "잭 해리슨";
+                case "Jacques Duquesne": return "자크 뒤케인";
+                case "James Rhodes": return "제임스 로즈";
+                case "Jane Foster": return "제인 포스터";
+                case "Janet Van Dyne": return "재닛 반 다인";
+                case "Jean Grey": return "진 그레이";
+                case "Jennifer Walters": return "제니퍼 월터스";
+                case "Jericho Drumm": return "제리코 드럼";
+                case "Jessica Drew": return "제시카 드류";
+                case "Joaquin Torres": return "호아킨 토레스";
+                case "John Walker": return "존 워커";
+                case "Johnny Blaze": return "조니 블레이즈";
+                case "Jubilation Lee": return "주빌레이션 리";
+                case "Julia Carpenter": return "줄리아 카펜터";
+                case "Julio Richter": return "훌리오 릭터";
+                case "Kaine": return "케인";
+                case "Kamala Khan": return "카말라 칸";
+                case "Kate Bishop": return "케이트 비숍";
+                case "Kitty Pryde": return "키티 프라이드";
+                case "Kurt Wagner": return "커트 바그너";
+                case "Lana Baumgartner": return "라나 바움가르트너";
+                case "Lin Lie": return "린 리";
+                case "Logan": return "로건";
+                case "Lorna Dane": return "로나 데인";
+                case "Lunella Lafayette": return "루넬라 라파예트";
+                case "Marc Spector": return "마크 스펙터";
+                case "Margo Kess": return "마고 케스";
+                case "Mary Walker": return "메리 워커";
+                case "Matt Murdock": return "맷 머독";
+                case "Matthew Hawk": return "매튜 호크";
+                case "Mattie Franklin": return "매티 프랭클린";
+                case "May Reilly": return "메이 라일리";
+                case "Maya Lopez": return "마야 로페즈";
+                case "Megan Gwynn": return "메건 그윈";
+                case "Miguel O'Hara": return "미겔 오하라";
+                case "Miles Morales": return "마일스 모랄레스";
+                case "Nadia Van Dyne": return "나디아 반 다인";
+                case "Natasha Romanoff": return "나타샤 로마노프";
+                case "Nathaniel Richards": return "너새니얼 리처즈";
+                case "Nezhno Abidemi": return "네즈노 아비데미";
+                case "Noh-Varr": return "노-바르";
+                case "Odinson": return "오딘손";
+                case "Ororo Munroe": return "오로로 먼로";
+                case "Otto Octavius": return "오토 옥타비우스";
+                case "Patsy Walker": return "패치 워커";
+                case "Pavitr Prabhakar": return "파비트르 프라바카르";
+                case "Peni Parker": return "페니 파커";
+                case "Peter Parker": return "피터 파커";
+                case "Peter Porker": return "피터 포커";
+                case "Peter Quill": return "피터 퀼";
+                case "Phyla-Vell": return "파일라-벨";
+                case "Pietro Maximoff": return "피에트로 막시모프";
+                case "Puddlegulp": return "퍼들걸프";
+                case "Qureshi Gupta": return "쿠레시 굽타";
+                case "Rachel Summers": return "레이철 서머스";
+                case "Rahne Sinclair": return "레인 싱클레어";
+                case "Rayshaun Lucas": return "레이숀 루카스";
+                case "Raz Malhotra": return "라즈 말호트라";
+                case "Richard Rider": return "리처드 라이더";
+                case "Robert Reynolds": return "로버트 레이놀즈";
+                case "Ruth Aldine": return "루스 알딘";
+                case "Sam Alexander": return "샘 알렉산더";
+                case "Sam Chung": return "샘 청";
+                case "Sam Guthrie": return "샘 거스리";
+                case "Sam Wilson": return "샘 윌슨";
+                case "Santo Vaccarro": return "산토 바카로";
+                case "Scott Lang": return "스콧 랭";
+                case "Scott Summers": return "스콧 서머스";
+                case "Sean Cassidy": return "숀 캐시디";
+                case "Sharon Carter": return "샤론 카터";
+                case "Sharra Neramani": return "샤라 네라마니";
+                case "Shiro Yoshida": return "시로 요시다";
+                case "Simon Williams": return "사이먼 윌리엄스";
+                case "Sooraya Qadir": return "수라야 카디르";
+                case "Stakar Ogord": return "스타카르 오고르드";
+                case "Steve Mouser": return "스티브 마우서";
+                case "Steve Rogers": return "스티브 로저스";
+                case "T'Challa": return "티찰라";
+                case "T'Naga": return "티나가";
+                case "Tabitha Smith": return "태비사 스미스";
+                case "Tandy Bowen": return "탠디 보웬";
+                case "Thomas Shepherd": return "토머스 셰퍼드";
+                case "Tony Stark": return "토니 스타크";
+                case "Tyrone Johnson": return "타이론 존슨";
+                case "Vance Astro": return "밴스 아스트로";
+                case "Victor Alvarez": return "빅터 알바레즈";
+                case "Wanda Maximoff": return "완다 막시모프";
+                case "Warren Worthington III": return "워런 워딩턴 3세";
+                case "Wendell Vaughn": return "웬델 본";
+                case "William Kaplan": return "윌리엄 캐플런";
+                case "Yo-Yo Rodriguez": return "요요 로드리게스";
+                case "Zak-Del": return "자크-델";
+                default: return subname.Trim();
+            }
+        }
+
         /// <summary>최대 체력을 다시 계산하는 중인가 — 계산 안에서 동료를 격파할 때 재진입을 막는다.</summary>
         private bool _refreshingGrantedTraits;
 
@@ -5021,16 +5177,35 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 선택 창에 효과 출처(카드 이름·요약)를 실어 준다(2026-12-17).
-        /// 우선순위: 프롬프트에 직접 적힌 값 → 지금 해결 중인 효과 범위(EffectScope)
-        /// → PreviewCode 카드. 반응/난입 창(Mode=Interrupt)은 그 카드 자체가
-        /// 창에 크게 나오고, 조우 공개·방어 창도 출처가 이미 표시되므로
-        /// 바깥 효과 범위를 덧씌우지 않는다.
+        /// 우선순위: 프롬프트에 직접 적힌 값 → 제목과 같은 PreviewCode 카드
+        /// → 지금 해결 중인 효과 범위(EffectScope) → PreviewCode 카드.
+        /// 반응/난입 창(Mode=Interrupt)은 그 카드 자체가 창에 크게 나오고,
+        /// 조우 공개·방어 창도 출처가 이미 표시되므로 바깥 효과 범위를 덧씌우지 않는다.
+        /// 제목이 미리보기 카드 이름으로 시작하면 그 카드 자신의 반응 창이다
+        /// (예: 메이크 더 콜로 들어온 모킹버드의 반응 — 바깥 이벤트가 출처가 아니다).
         /// </summary>
         private void FillEffectSource(ChoicePrompt p)
         {
             if (p == null) return;
             if (p.Mode == ChoiceMode.Interrupt || p.Mode == ChoiceMode.EncounterReveal ||
                 p.Mode == ChoiceMode.Defense) return;
+            if (string.IsNullOrEmpty(p.EffectSource) && !string.IsNullOrEmpty(p.PreviewCode)
+                && !string.IsNullOrEmpty(p.Title))
+            {
+                try
+                {
+                    CardDef def = CardDatabase.Get(p.PreviewCode);
+                    string ko = def != null ? (def.Ko ?? "") : "";
+                    string title = p.Title.Trim();
+                    if (ko.Length > 0 && (title == ko || title.StartsWith(ko + " ") || title.StartsWith(ko + "—")))
+                    {
+                        p.EffectSource = ko;
+                        if (string.IsNullOrEmpty(p.EffectSourceCode)) p.EffectSourceCode = def.Code ?? "";
+                        return;
+                    }
+                }
+                catch { }
+            }
             var cur = CurrentEffect;
             if (string.IsNullOrEmpty(p.EffectSource) && !string.IsNullOrEmpty(cur.Name))
             {
@@ -5084,11 +5259,21 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
+        /// 반복 선택 진행도 표시용. <paramref name="progress"/>가 "1/2" 같은
+        /// 순번이면 "위협 1/2을(를) 제거할 음모…"로, 그 외 문구(예: "남은 제거량 2/3")면
+        /// 뒤에 괄호로 붙여 전체 중 어디까지 왔는지 보여 준다(2026-12-18 팔콘 보고).
+        /// </summary>
+        public Card PickSchemeForThreatRemoval(int amount, string progress)
+        {
+            return PickSchemeForThreatRemoval(amount, false, progress);
+        }
+
+        /// <summary>
         /// 웨이브7 검수 — <paramref name="thwart"/>면 저지 능력이라 순찰(메인 음모)과
         /// 위협 제거 제한(테크노바이러스 정화·과거로 되돌리기) 음모를 후보에서 뺀다.
         /// 전에는 막힌 음모를 골라 이벤트가 그대로 낭비됐다.
         /// </summary>
-        public Card PickSchemeForThreatRemoval(int amount, bool thwart)
+        public Card PickSchemeForThreatRemoval(int amount, bool thwart, string progress = null)
         {
             var schemes = new List<Card>();
             bool patrolBlocks = thwart && PatrolBlocksMainAgainstActive() &&
@@ -5113,10 +5298,20 @@ namespace MarvelChampionsPC.Engine
                 Say("위협을 제거할 음모가 없습니다.");
                 return null;
             }
+            // 반복 선택이면 진행도를 함께 보여 준다. 한 번에 1씩 제거하는 반복은
+            // "위협 1/2 → 2/2" 순번으로, 나눠 제거는 남은 제거량 문구를 괄호로 붙인다.
+            string message = $"위협 {amount}을(를) 제거할 음모를 고르세요.";
+            if (!string.IsNullOrEmpty(progress))
+            {
+                bool ordinal = amount == 1 && progress.Length > 0 && char.IsDigit(progress[0]) && progress.Contains("/");
+                message = ordinal
+                    ? $"위협 {progress}을(를) 제거할 음모를 고르세요."
+                    : $"위협 {amount}을(를) 제거할 음모를 고르세요. ({progress})";
+            }
             ChoicePrompt p = new ChoicePrompt
             {
                 Title = "음모 선택",
-                Message = $"위협 {amount}을(를) 제거할 음모를 고르세요.",
+                Message = message,
                 Mode = ChoiceMode.TargetScheme,
                 // 위협 제거가 확정된 뒤의 선택이라 취소로 피할 수 없다.
                 // 플레이/발동 트랜잭션 안에서는 취소가 전체 롤백이라 허용한다.

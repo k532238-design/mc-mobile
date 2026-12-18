@@ -99,6 +99,64 @@ namespace MarvelChampionsPC.EngineTests
                 Check(g.Hand.Contains(mtc) && g.Discard.Contains(nick),
                     "자원 부족 시 메이크 더 콜을 잃지 않는다");
             }
+
+            // ④ 모킹버드 진입 반응 — 출처는 메이크 더 콜이 아니라 모킹버드다.
+            //    (2026-12-18: 바깥 이벤트 효과 범위가 동료 반응 창을 덮던 문제)
+            {
+                Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-man");
+                g.Form = Form.Hero;
+                g.Play.Clear(); g.Minions.Clear();
+                foreach (Card c in g.Hand.ToList()) g.DiscardFromHand(c);
+                g.Discard.Clear();
+                Card mock = g.NewCard("01083");   // 모킹버드 동료 비용 3, 진입 반응: 적 기절
+                mock.Zone = Zone.Discard; g.Discard.Add(mock);
+                Card mtc = g.NewCard("01071");
+                mtc.Zone = Zone.Hand; g.Hand.Add(mtc);
+                foreach (string code in new[] { "01088", "01089" })
+                {
+                    Card r = g.NewCard(code); r.Zone = Zone.Hand; g.Hand.Add(r);
+                }
+                ui.Chooser = p => 0;   // 동료 선택 → 반응 사용 → 대상(빌런)
+                ui.Prompts.Clear(); ui.Pays.Clear();
+                g.PlayCard(mtc);
+                ChoicePrompt react = ui.Prompts.FirstOrDefault(p => p.PreviewCode == "01083");
+                Check(react != null && react.EffectSource == "모킹버드" && react.EffectSourceCode == "01083",
+                    "모킹버드 진입 반응 창의 출처는 모킹버드다",
+                    react == null ? "프롬프트 없음" : react.Title + "/" + react.EffectSource + "/" + react.EffectSourceCode);
+                Check(g.Play.Contains(mock) && g.Villain != null && g.Villain.Stunned,
+                    "모킹버드 반응으로 빌런이 기절한다");
+            }
+
+            // ⑤ 퀸젯으로 팔콘을 뽑으면 위협 제거 창의 출처는 퀸젯이 아니라 팔콘이고,
+            //    반복 선택 진행도가 "위협 1/2 → 2/2"로 보인다. (2026-12-18 보고)
+            {
+                Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-man");
+                g.Form = Form.Hero;
+                g.Play.Clear(); g.Minions.Clear();
+                foreach (Card c in g.Hand.ToList()) g.DiscardFromHand(c);
+                Card falcon = g.NewCard("03011");   // 팔콘 [[어벤져]] 비용 4
+                falcon.Zone = Zone.Hand; g.Hand.Add(falcon);
+                Card quin = g.NewCard("03019");
+                quin.Zone = Zone.Play; quin.MaxHp = quin.Def.Hp; quin.Counters = 4;
+                g.Play.Add(quin);
+                // 조우 덱 맨 위 3장 중 배반 2장.
+                g.EncounterDeck.Insert(0, g.NewCard("01102"));   // 하수인
+                g.EncounterDeck.Insert(0, g.NewCard("01106"));   // 배반
+                g.EncounterDeck.Insert(0, g.NewCard("01106"));   // 배반
+                g.Threat = 5;
+                ui.Chooser = p => 0;
+                ui.Prompts.Clear();
+                g.ActivateCard(quin);
+                var picks = ui.Prompts.Where(p => p.Title == "음모 선택").ToList();
+                Check(picks.Count == 2 && picks.All(p => p.EffectSource == "팔콘" && p.EffectSourceCode == "03011"),
+                    "팔콘 위협 제거 창의 출처는 퀸젯이 아니라 팔콘이다",
+                    string.Join(" | ", picks.Select(p => p.EffectSource + "/" + p.EffectSourceCode)));
+                Check(picks.Count == 2 && picks[0].Message.Contains("위협 1/2") && picks[1].Message.Contains("위협 2/2"),
+                    "반복 선택 진행도가 위협 1/2 → 2/2로 보인다",
+                    string.Join(" | ", picks.Select(p => p.Message)));
+                Check(g.Play.Contains(falcon) && g.Threat == 3,
+                    "팔콘으로 위협 2가 제거된다", "threat=" + g.Threat);
+            }
         }
     }
 }

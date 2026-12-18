@@ -1305,9 +1305,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     // 전수 재검사 — 카드 효과 전환은 형태 변경 반응을 태우되
                     //   라운드 1회 자발 전환에는 세지 않는다(RRG Form).
-                    bool saved = g.FormChangedThisRound;
-                    if (g.ChangeFormByEffect()) g.FormChangedThisRound = saved;
-                    else g.Say("신체적 피로: 형태를 바꿀 수 없습니다.");
+                    if (!g.ChangeFormByEffect()) g.Say("신체적 피로: 형태를 바꿀 수 없습니다.");
                 }
             }
             bool canRemove = g.Form == Form.AlterEgo && !g.Identity.Exhausted;

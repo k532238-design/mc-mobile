@@ -561,6 +561,22 @@ namespace MarvelChampionsPC.Ui
             return null;
         }
 
+        /// <summary>
+        /// 일반 단어로도 쓰이는 키워드의 판정 패턴(2026-12-18 오부착 수정).
+        /// 제한=1회 제한·덱당 제한, 승리=승리합니다, 순찰=하이드라 순찰 세트명,
+        /// 위기=카드명(하프월드의 위기), 관통 피해=압살, 돌진=카드명은 키워드가 아니다.
+        /// 모바일 app.js/menu.js KEYWORD_PATTERN 과 같은 규칙을 유지한다.
+        /// </summary>
+        private static readonly Dictionary<string, Regex> KeywordPattern = new Dictionary<string, Regex>
+        {
+            { "제한", new Regex(@"(^|[.|]\s*)제한\.|제한 카드|제한 키워드|제한을 얻", RegexOptions.Compiled) },
+            { "승리", new Regex(@"승리\s*-?\d|승리 영역|승리 표시", RegexOptions.Compiled) },
+            { "순찰", new Regex(@"순찰\.|순찰을|순찰 키워드|순찰,|경호와 순찰|순찰도", RegexOptions.Compiled) },
+            { "위기", new Regex(@"위기(?=[\s.,)]|$)", RegexOptions.Compiled) },
+            { "관통", new Regex(@"관통을|관통과|관통도|관통,|관통·|관통 중|관통 공격", RegexOptions.Compiled) },
+            { "돌진", new Regex(@"돌진\.|돌진을 얻|돌진 키워드", RegexOptions.Compiled) },
+        };
+
         /// <summary>효과문에 등장하는 설명이 필요한 키워드 목록.</summary>
         public static List<string> KeywordsOf(string markup)
         {
@@ -568,7 +584,12 @@ namespace MarvelChampionsPC.Ui
             string plain = Plain(markup);
             if (plain.Length == 0) return list;
             foreach (string[] row in Glossary)
-                if (plain.IndexOf(row[0], StringComparison.Ordinal) >= 0 && !list.Contains(row[0])) list.Add(row[0]);
+            {
+                bool hit = KeywordPattern.TryGetValue(row[0], out Regex pat)
+                    ? pat.IsMatch(plain)
+                    : plain.IndexOf(row[0], StringComparison.Ordinal) >= 0;
+                if (hit && !list.Contains(row[0])) list.Add(row[0]);
+            }
             return list;
         }
 

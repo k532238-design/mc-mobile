@@ -95,6 +95,7 @@ namespace MarvelChampionsPC.Engine.Cards
                               bool ignoreGuard = false, IList<Card> exclude = null)
         { return G.PickEnemy(title, allowVillain, allowMinions, ignoreGuard, exclude); }
         public Card PickSchemeForThreatRemoval(int amount) { return G.PickSchemeForThreatRemoval(amount); }
+        public Card PickSchemeForThreatRemoval(int amount, string progress) { return G.PickSchemeForThreatRemoval(amount, progress); }
         public Card PickCharacter(string title, List<Card> candidates, bool mandatory = false) { return G.PickCharacter(title, candidates, mandatory); }
         public Card PickAlly(string title, bool requireReady = true, bool forceChoice = true)
         { return G.PickAlly(title, requireReady, forceChoice); }
@@ -138,6 +139,6 @@ namespace MarvelChampionsPC.Engine.Cards
         public void ForEachPlayer(Action<PlayerState> action) { G.ForEachPlayer(action); }
         public PlayerState ChooseOnePlayer(string title, string message) { return G.ChooseOnePlayer(title, message); }
         public Card NewCard(string code) { return G.NewCard(code); }
-        public void DiscardCardFromHand(Card c) { G.DiscardFromHand(c); }
+        public void DiscardCardFromHand(Card c, string reason = null) { G.DiscardFromHand(c, reason); }
     }
 }

@@ -915,6 +915,55 @@ namespace MarvelChampionsPC.Engine
             return MarvelChampionsPC.Engine.Game.TraitsContain(traits, want);
         }
 
+        /// <summary>
+        /// 성향 규칙만으로 이 카드를 넣을 수 없는 이유(넣을 수 있으면 null).
+        /// 덱 빌더 흑백 표시(모바일 풀 카드)와 실제 담기 차단이 같은 판정을 쓰게 분리했다.
+        /// 다중 성향 영웅 예외(스파이더우먼 2성향·아담 워록 4성향·가모라/마리아 힐/
+        /// 사이클롭스/케이블/원더맨 타 성향 허용)도 여기서 한 번에 판정한다.
+        /// </summary>
+        public static string AspectBlockReason(DeckDefinition deck, CardDef d)
+        {
+            if (deck == null || d == null) return null;
+            if (IsAdamWarlock(deck.HeroKey))
+            {
+                // 4개 성향을 모두 쓸 수 있고, 성향을 바꾸라고 묻지 않는다(덱이 초기화되던 버그 수정).
+                if (d.Faction != Faction.Basic && !IsAdamAspect(d.Faction))
+                    return $"{d.Ko}: 아담 워록은 정·지·공·보 4개 성향 카드만 넣을 수 있습니다.";
+                return null;
+            }
+            if (IsDoubleAgent(deck.HeroKey))
+            {
+                if (d.Faction != Faction.Basic && d.Faction != Faction.Hero && d.Faction != Faction.Encounter)
+                {
+                    List<Faction> used = deck.AspectsUsed;
+                    if (!used.Contains(d.Faction) && used.Count >= 2)
+                        return $"스파이더우먼은 성향을 두 개만 씁니다. 지금은 {FactionKo(used[0])}·{FactionKo(used[1])}입니다.";
+                }
+                return null;
+            }
+            Faction aspect = deck.Aspect;
+            if (IsCyclops(deck.HeroKey) && IsAnyAspectXMenAlly(d)) return null;
+            if (IsCableDeck(deck.HeroKey) && d.Kind == CardType.PlayerSideScheme) return null;
+            if (IsWonderManDeck(deck.HeroKey) && IsWonderManAllowedOffAspect(d)) return null;
+            if (d.Faction == Faction.Basic || aspect == Faction.Basic || d.Faction == aspect) return null;
+            if (IsGamora(deck.HeroKey) && IsGamoraAllowedOffAspect(d))
+            {
+                int used = GamoraOffAspectCount(deck);
+                if (used + 1 > GamoraOffAspectLimit)
+                    return $"가모라는 타 성향 공격/저지 이벤트를 최대 {GamoraOffAspectLimit}장까지 넣을 수 있습니다. (현재 {used}장)";
+                return null;
+            }
+            if (IsMariaHill(deck.HeroKey) && IsMariaAllowedOffAspect(d))
+            {
+                // v3.16.14 — 마리아 힐(50001b): 타 성향 S.H.I.E.L.D. 서포트 3종까지.
+                int kinds = MariaOffAspectSupportKinds(deck);
+                if (deck.CountOf(d.Code) == 0 && kinds + 1 > MariaOffAspectSupportLimit)
+                    return $"마리아 힐은 타 성향 S.H.I.E.L.D. 서포트를 최대 {MariaOffAspectSupportLimit}종까지 넣을 수 있습니다. (현재 {kinds}종)";
+                return null;
+            }
+            return $"이 덱은 {FactionKo(aspect)} 성향입니다. {FactionKo(d.Faction)} 카드를 넣으려면 성향을 바꿔야 합니다.";
+        }
+
         /// <summary>지금 덱에 이 카드를 1장 더 넣을 수 없는 이유(넣을 수 있으면 null).</summary>
         public static string AddBlockReason(DeckDefinition deck, string code)
         {
@@ -956,46 +1005,8 @@ namespace MarvelChampionsPC.Engine
                 string uniqueBlock = UniqueMatchBlockReason(deck, d);
                 if (uniqueBlock != null) return uniqueBlock;
             }
-            if (IsAdamWarlock(deck.HeroKey))
-            {
-                // 4개 성향을 모두 쓸 수 있고, 성향을 바꾸라고 묻지 않는다(덱이 초기화되던 버그 수정).
-                if (d.Faction != Faction.Basic && !IsAdamAspect(d.Faction))
-                    return $"{d.Ko}: 아담 워록은 정·지·공·보 4개 성향 카드만 넣을 수 있습니다.";
-            }
-            else if (IsDoubleAgent(deck.HeroKey))
-            {
-                if (d.Faction != Faction.Basic && d.Faction != Faction.Hero && d.Faction != Faction.Encounter)
-                {
-                    List<Faction> used = deck.AspectsUsed;
-                    if (!used.Contains(d.Faction) && used.Count >= 2)
-                        return $"스파이더우먼은 성향을 두 개만 씁니다. 지금은 {FactionKo(used[0])}·{FactionKo(used[1])}입니다.";
-                }
-            }
-            else
-            {
-                Faction aspect = deck.Aspect;
-                if (IsCyclops(deck.HeroKey) && IsAnyAspectXMenAlly(d)) { /* 사이클롭스 — 성향 무관 엑스맨 */ }
-                else if (IsCableDeck(deck.HeroKey) && d.Kind == CardType.PlayerSideScheme) { /* 웨이브7 검수(40001b) — 케이블은 아무 성향 플레이어 부가 음모 가능 */ }
-                else if (IsWonderManDeck(deck.HeroKey) && IsWonderManAllowedOffAspect(d)) { /* Wave 10 — 원더맨은 인쇄 [energy] 이벤트 성향 무관 */ }
-                else if (d.Faction != Faction.Basic && aspect != Faction.Basic && d.Faction != aspect)
-                {
-                    if (IsGamora(deck.HeroKey) && IsGamoraAllowedOffAspect(d))
-                    {
-                        int used = GamoraOffAspectCount(deck);
-                        if (used + 1 > GamoraOffAspectLimit)
-                            return $"가모라는 타 성향 공격/저지 이벤트를 최대 {GamoraOffAspectLimit}장까지 넣을 수 있습니다. (현재 {used}장)";
-                    }
-                    else if (IsMariaHill(deck.HeroKey) && IsMariaAllowedOffAspect(d))
-                    {
-                        // v3.16.14 — 마리아 힐(50001b): 타 성향 S.H.I.E.L.D. 서포트 3종까지.
-                        int kinds = MariaOffAspectSupportKinds(deck);
-                        if (deck.CountOf(code) == 0 && kinds + 1 > MariaOffAspectSupportLimit)
-                            return $"마리아 힐은 타 성향 S.H.I.E.L.D. 서포트를 최대 {MariaOffAspectSupportLimit}종까지 넣을 수 있습니다. (현재 {kinds}종)";
-                    }
-                    else
-                        return $"이 덱은 {FactionKo(aspect)} 성향입니다. {FactionKo(d.Faction)} 카드를 넣으려면 성향을 바꿔야 합니다.";
-                }
-            }
+            string aspectBlock = AspectBlockReason(deck, d);
+            if (aspectBlock != null) return aspectBlock;
             if (deck.EntryTotal >= MaxEntries)
                 return $"덱은 최대 {MaxSize}장까지입니다.";
             return null;

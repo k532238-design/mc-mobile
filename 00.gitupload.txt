@@ -1,4 +1,3 @@
 git add .
-git add -f MarvelChampionsPC.Mobile/web.pak
-git commit -m "261218p3"
+git commit -m "v3.17.0"
 git push

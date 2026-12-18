@@ -384,7 +384,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             for (int n = 0; n < treacheries && !rt.GameEnded; n++)
             {
-                Card s = rt.PickSchemeForThreatRemoval(1);
+                Card s = rt.PickSchemeForThreatRemoval(1, treacheries > 1 ? $"{n + 1}/{treacheries}" : null);
                 if (s == null) break;
                 rt.Say($"팔콘: 배반 {treacheries}장 → '{s.Name}'에서 위협 1을 제거합니다.");
                 rt.RemoveThreat(s, 1, "팔콘", true);

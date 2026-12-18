@@ -422,9 +422,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             bool physical = pay != null && pay.HasType("physical");
             // 웨이브5 검수 A — 카드 효과 변신은 기본 변신(라운드당 1회)을 소모하지 않는다.
-            bool wasChanged = rt.Active.FormChangedThisRound;
             bool changed = g.ChangeFormByEffect();
-            rt.Active.FormChangedThisRound = wasChanged;
             if (changed && physical && !g.GameEnded && rt.Identity != null)
             {
                 rt.TryReady(rt.Identity, "준비");

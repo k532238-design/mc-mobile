@@ -293,7 +293,7 @@ namespace MarvelChampionsPC.Engine
             else
             {
                 Say("하운드: 당신의 아이덴티티를 히어로 형태로 바꿉니다.");
-                FlipForm();
+                ChangeFormByEffect();   // 카드 능력 전환 — 기본 전환 소모 안 함(RRG)
             }
             Ui.Refresh();
         }

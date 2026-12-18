@@ -26,7 +26,7 @@
     pickTurn: 0,         // 듀오 — 다음 클릭이 정할 플레이어(0=1P, 1=2P). 클릭마다 번갈아 바뀐다.
     mode: 1,             // 1 = SOLO, 2 = DUO
     scenario: "", difficulty: "normal", module: "",
-    deckPick: ["", ""],
+    deckPick: [null, null],   // null = 아직 안 고름(가장 왼쪽 덱이 초기 선택), "" = 추천 기본 덱을 직접 고름
     mods: [],            // 다중 모듈러 선택(더 후드 7/9 · 모조매니아 등)
     modMode: "single",   // single / hood / pick
     deckState: null,
@@ -101,6 +101,14 @@
   }
   function decksOf(heroKey) {
     return (M.data ? M.data.decks : []).filter(function (d) { return d.hero === heroKey; });
+  }
+  // 덱 선택 초기값 — 아직 직접 고르지 않았으면 가장 왼쪽 덱(저장 덱이 있으면 첫 저장 덱,
+  // 없으면 추천 기본 덱). 직접 고른 뒤에는 그 선택(기본 덱 포함)을 그대로 유지한다.
+  function deckPickOf(i) {
+    var path = M.deckPick[i];
+    if (path != null) return path;
+    var ds = decksOf(i === 0 ? M.hero : M.hero2);
+    return ds.length ? ds[0].path : "";
   }
   function openScenarios() {
     return (M.data ? M.data.scenarios : []).filter(function (s) { return s.open; });
@@ -193,6 +201,7 @@
       '<button class="titem" data-act="options">OPTIONS</button>' +
       '</div>' +
       (pending ? '<button class="badgePending" data-act="reward">영웅 해금 보상 ' + pending + '</button>' : '') +
+      '<div class="appver">v' + esc((M.data && M.data.appVersion) || "") + '</div>' +
       '<div class="mtoast" id="mtoast"></div>' +
       '</div>';
     if (M.modal === "reward") renderReward();
@@ -333,21 +342,21 @@
       list.forEach(function (s) {
         var sel = s.key === M.scenario;
         var cls = "scen" + (sel ? " on" : "") + (s.open ? "" : " locked");
-        var st = "";
-        if (s.recN || s.recE) {
-          st = '<span class="st">' +
-            (s.recN ? '<i>' + (s.recNT ? "스탠 " + s.recNT + "턴" : "스탠") + '</i>' : "") +
-            (s.recE ? '<i class="e">' + (s.recET ? "익스 " + s.recET + "턴" : "익스") + '</i>' : "") +
-            '</span>';
-        }
+        // 클리어 기록: 스탠/익스 글자 없이 턴수만, 색으로 구분(초록=스탠다드, 빨강=익스퍼트).
+        // 기록이 없어도 빈 칸을 남겨 타일 높이가 늘어나지 않게 한다.
+        var st = '<span class="st">' +
+          (s.recN ? '<i>' + (s.recNT ? s.recNT + "턴" : "✓") + '</i>' : "") +
+          (s.recE ? '<i class="e">' + (s.recET ? s.recET + "턴" : "✓") + '</i>' : "") +
+          '</span>';
         var lk = s.open ? "" : '<span class="lk">🔒</span>';
         var camp = s.campaign && s.order ? '<span class="campord">' + s.order + '</span>' : "";
         // GMW 시나리오는 이름 옆 '마켓' 버튼으로 시나리오 사이사이 바로 마켓을 연다.
         var market = (s.open && (s.campKey === "gmw" || (!s.campKey && s.pack === "gmw" && s.campaign))
           ? '<button class="marketbtn" data-act="market" data-key="' + esc(s.key) + '">마켓</button>' : "");
         out += '<span class="scenwrap"><button class="' + cls + '" data-act="scenario" data-key="' + esc(s.key) + '">' +
+          '<b>' + esc(s.ko) + '</b>' +
           '<span class="face">' + pimg(s.villain, "pt") + camp + lk + '</span>' +
-          '<b>' + esc(s.ko) + '</b>' + st + '</button>' + market + '</span>';
+          st + '</button>' + market + '</span>';
       });
       out += '</div>';
     });
@@ -467,11 +476,9 @@
   //  덱 선택(2단계)
   // ══════════════════════════════════════════════════════════════════════════
   function renderDeckSetup() {
-    var sc = scenOf(M.scenario);
     var right = "";
 
     var body = '<div class="col-panel" style="flex:1">' +
-      '<div class="head">덱 선택 — ' + esc(sc ? sc.ko : "") + '</div>' +
       '<div class="scroll">' + deckSetupBody() + '</div>' +
       '</div>';
 
@@ -487,7 +494,7 @@
   function deckNote() {
     var parts = [];
     for (var i = 0; i < M.mode; i++) {
-      var path = M.deckPick[i];
+      var path = deckPickOf(i);
       if (!path) { parts.push((i + 1) + "P 추천 기본 덱"); continue; }
       var d = (M.data.decks || []).filter(function (x) { return x.path === path; })[0];
       parts.push((i + 1) + "P " + (d ? d.name : "내 덱") + (d && !d.valid ? " ⚠ " + d.summary : ""));
@@ -503,7 +510,7 @@
       out += '<div class="head" style="padding-left:0">' + (i + 1) + 'P ' + esc(h.ko || "") + '</div>';
       out += '<div class="deckrow" style="margin-bottom:calc(var(--u)*8)">';
       decksOf(heroKey).forEach(function (d) {
-        var sel = M.deckPick[i] === d.path ? " on" : "";
+        var sel = deckPickOf(i) === d.path ? " on" : "";
         out += '<button class="decktile' + sel + '" data-act="pickdeck" data-i="' + i + '" data-path="' + esc(d.path) + '">' +
           '<span class="art">' + cimg(h.code, "cardart") + '</span>' +
           '<b>' + esc(d.name) + '</b>' +
@@ -511,7 +518,7 @@
           (d.valid ? "" : '<span class="mu-red">' + esc(d.summary) + '</span>') +
           '</button>';
       });
-      var recSel = M.deckPick[i] ? "" : " on";
+      var recSel = deckPickOf(i) ? "" : " on";
       out += '<button class="decktile' + recSel + '" data-act="pickdeck" data-i="' + i + '" data-path="">' +
         '<span class="art">' + cimg(h.code, "cardart") + '</span>' +
         '<b>추천 기본 덱</b><span>' + esc(h.faction || "") + ' · 기본 40장</span></button>';
@@ -655,7 +662,7 @@
     if (!cards.length) return "";
     var out = '<div class="poolgrid">';
     cards.forEach(function (c) {
-      var sig = c.readOnly ? " sig" : "";
+      var sig = (c.readOnly ? " sig" : "") + (c.aspectBlocked ? " aspect-blocked" : "");
       var n = num(c.inDeck);
       out += '<div class="pcard' + sig + '"' +
         (c.readOnly ? "" : ' data-act="addcard"') + ' data-code="' + esc(c.code) +
@@ -840,11 +847,20 @@
   // ══════════════════════════════════════════════════════════════════════════
   function renderOptions() {
     var vol = window.MCSound ? MCSound.getVolume() : 100;
-    var body = '<div class="col-panel options-panel">' +
-      '<div class="optrow" style="border:0">' +
+    var slider = '<div class="optrow" style="border:0">' +
       '<input type="range" class="vol-slider" id="volSlider" min="0" max="100" value="' + vol + '" aria-label="볼륨">' +
-      '<span class="vol-val" id="volVal">' + vol + '%</span></div>' +
-      '</div>';
+      '<span class="vol-val" id="volVal">' + vol + '%</span></div>';
+    if (M.inGameOptions) {
+      // 게임 내 옵션은 전체 화면으로 넘어가지 않고 게임 화면 위 작은 창으로 띄운다.
+      layer.innerHTML = '<div class="ingame-options">' +
+        '<div class="ingame-options-backdrop" data-act="back-title"></div>' +
+        '<div class="ingame-options-box" role="dialog" aria-modal="true" aria-label="설정">' +
+        '<h3>OPTIONS</h3>' + slider +
+        '<button class="go ingame-options-close" data-act="back-title">닫기</button>' +
+        '</div></div>';
+      return;
+    }
+    var body = '<div class="col-panel options-panel">' + slider + '</div>';
     var foot = '<div class="foot"><span class="sp"></span><button class="go" data-act="back-title">닫기</button></div>';
     layer.innerHTML = screenFrame("options", "OPTIONS", "back-title", "", body, foot);
   }
@@ -958,8 +974,10 @@
       .replace(/\[per_hero\]|\[per_player\]/g, "인당")
       .replace(/\[energy\]/g, "에너지").replace(/\[mental\]/g, "정신")
       .replace(/\[physical\]/g, "육체").replace(/\[wild\]/g, "만능")
-      .replace(/\{\{accel\}\}/g, "가속").replace(/\{\{hazard\}\}/g, "수렁")
-      .replace(/\{\{crisis\}\}/g, "위기").replace(/\{\{amplify\}\}/g, "증폭")
+      .replace(/\{\{(?:accel|acceleration)\}\}|\[(?:accel|acceleration)\]/gi, "가속")
+      .replace(/\{\{(?:hazard|quagmire)\}\}|\[(?:hazard|quagmire)\]/gi, "수렁")
+      .replace(/\{\{crisis\}\}|\[crisis\]/gi, "위기")
+      .replace(/\{\{amplify\}\}|\[amplify\]/gi, "증폭")
       .replace(/\n+/g, "<br/>");
   }
 
@@ -967,6 +985,9 @@
   // 본문에 실제로 등장하는 키워드만 본문 아래에 작은 글씨로 붙인다.
   // 판정은 PC와 동일하게 순수 텍스트 부분 문자열 일치 — {{hazard}} 같은
   // 아이콘 토큰은 PC Plain 처럼 키워드 단어로 바꿔서 본다.
+  // 단, 일반 단어로도 쓰이는 키워드(제한=1회 제한, 승리=승리합니다,
+  // 순찰=하이드라 순찰 세트명, 위기=카드명, 관통 피해=압살, 돌진=카드명)는
+  // 아래 패턴에 걸릴 때만 키워드로 본다(2026-12-18 오부착 수정).
   var KEYWORD_GLOSSARY = [
     ["기절", "다음번 공격을 할 수 없습니다. 암약은 막지 못합니다. (공격 대신 기절이 제거됩니다)"],
     ["혼란", "빌런은 다음 암약을, 아군은 다음 저지를 취소합니다. (해당 행동 대신 혼란이 제거됩니다)"],
@@ -998,6 +1019,14 @@
     "위기": "purple", "가속": "purple", "방해": "purple", "쇄도": "purple", "승리": "purple",
     "증폭": "purple", "수렁": "purple", "제한": "white"
   };
+  var KEYWORD_PATTERN = {
+    "제한": /(^|[.|]\s*)제한\.|제한 카드|제한 키워드|제한을 얻/,
+    "승리": /승리\s*-?\d|승리 영역|승리 표시/,
+    "순찰": /순찰\.|순찰을|순찰 키워드|순찰,|경호와 순찰|순찰도/,
+    "위기": /위기(?=[\s.,)]|$)/,
+    "관통": /관통을|관통과|관통도|관통,|관통·|관통 중|관통 공격/,
+    "돌진": /돌진\.|돌진을 얻|돌진 키워드/
+  };
   function keywordGlossHtml(text) {
     if (!text) return "";
     var plain = String(text)
@@ -1005,30 +1034,52 @@
       .replace(/\s*<i>\(가속 아이콘:[^)]*\)<\/i>/g, " 가속")
       .replace(/\s*<i>\(위기 아이콘:[^)]*\)<\/i>/g, " 위기")
       .replace(/\{\{crisis\}\}|\[crisis\]/gi, "위기")
-      .replace(/\{\{accel\}\}|\[acceleration\]/gi, "가속")
+      .replace(/\{\{(?:accel|acceleration)\}\}|\[(?:accel|acceleration)\]/gi, "가속")
       .replace(/\{\{hazard\}\}|\[(?:hazard|quagmire)\]/gi, "수렁")
       .replace(/\{\{amplify\}\}|\[amplify\]/gi, "증폭")
       .replace(/<[^>]*>/g, " ");
     var rows = [];
     KEYWORD_GLOSSARY.forEach(function (row) {
-      if (plain.indexOf(row[0]) >= 0)
+      var pat = KEYWORD_PATTERN[row[0]];
+      if (pat ? pat.test(plain) : plain.indexOf(row[0]) >= 0)
         rows.push('<div class="kwline"><b class="kw kw-' + (KEYWORD_CAT[row[0]] || "gold") + '">' +
           esc(row[0]) + "</b>: " + esc(row[1]) + "</div>");
     });
     return rows.length ? '<div class="kwgloss">' + rows.join("") + "</div>" : "";
   }
 
+  // 종류·성향 줄 — 같으면 하나만(히어로·히어로), 성향이 아닌 값(조우)과
+  // 아이덴티티 면의 히어로 성향(일상·히어로)은 붙이지 않는다(2026-12-18).
+  // 동료·이벤트 등의 히어로 성향은 영웅 고유 카드 표시라 그대로 둔다.
+  function typeFactionLine(c) {
+    var type = (c && c.type) || "", faction = (c && c.faction) || "";
+    if (!faction || faction === type || faction === "조우") return type;
+    if (faction === "히어로" && (type === "히어로" || type === "일상")) return type;
+    return type ? type + " · " + faction : faction;
+  }
+  // 인쇄 공격/암약 보너스(장착 카드 +1 아이콘) — 본문에 없어 상세 맨 아래에
+  // 본문보다 크게 박는다. 공격 빨강, 암약 파랑(2026-12-18).
+  function statBonusHtml(c) {
+    if (!c) return "";
+    var parts = [];
+    if (num(c.atkBonus)) parts.push('<span class="sb-atk">공격 ' +
+      (num(c.atkBonus) > 0 ? "+" : "") + num(c.atkBonus) + "</span>");
+    if (num(c.schBonus)) parts.push('<span class="sb-sch">암약 ' +
+      (num(c.schBonus) > 0 ? "+" : "") + num(c.schBonus) + "</span>");
+    return parts.length ? '<div class="statbonus">' + parts.join(" · ") + "</div>" : "";
+  }
   // 영웅 상세 — 인게임이 아니므로 일상·히어로 두 면 모두 활성(밝은 헤더/텍스트)으로 표시한다.
   function heroDetailHtml(h) {
     if (!h) return "";
-    function sec(label, name, stats, text) {
+    function sec(label, name, stats, text, traits) {
       return '<div class="idsec active"><b>' + esc(label) + " — " + esc(name || h.ko || "") + "</b>" +
         (stats ? '<span class="mu-sm"> ' + esc(stats) + "</span>" : "") +
+        (traits ? '<span class="mu-traits">' + esc(traits) + "</span>" : "") +
         (text ? '<p class="peektext">' + plainText(text) + "</p>" : "") +
         keywordGlossHtml(text) + "</div>";
     }
-    return sec("일상", h.alterName, h.alterStats, h.alterText) +
-      sec("히어로", h.heroName, h.heroStats, h.heroText);
+    return sec("일상", h.alterName, h.alterStats, h.alterText, h.alterTraits) +
+      sec("히어로", h.heroName, h.heroStats, h.heroText, h.heroTraits);
   }
 
   function showMarketPeek(code) {
@@ -1040,8 +1091,9 @@
       '<span class="bigart">' + cimg(code, "ct") + '</span>' +
       '<div class="peekinfo"><b>' + esc(m.name) + '</b>' +
       '<span class="mu-sm">' + esc((m.type || "") + " · 유닛 " + num(m.cost)) + '</span>' +
+      (m.traits ? '<span class="mu-traits">' + esc(m.traits) + '</span>' : "") +
       (m.text ? '<p class="peektext">' + plainText(m.text) + '</p>' : "") +
-      keywordGlossHtml(m.text) +
+      keywordGlossHtml(m.text) + statBonusHtml(m) +
       '</div></div>';
     // 카드 상세는 닫기 버튼 없이 창을 다시 탭하면 꺼진다(2026-12-17).
     layer.insertAdjacentHTML("beforeend", modalBox(m.name, html, "", "detailmodal"));
@@ -1053,12 +1105,14 @@
     var html = '<div class="peekwrap">' +
       '<span class="bigart">' + cimg(code, "ct") + '</span>' +
       '<div class="peekinfo"><b>' + esc(c.name) + '</b>' +
-      '<span class="mu-sm">' + esc((c.type || "") + (c.faction ? " · " + c.faction : "")) + (c.cost >= 0 ? " · 비용 " + c.cost : "") + '</span>' +
+      '<span class="mu-sm">' + esc(typeFactionLine(c)) + (c.cost >= 0 ? " · 비용 " + c.cost : "") + '</span>' +
+      (c.traits ? '<span class="mu-traits">' + esc(c.traits) + '</span>' : "") +
       (c.sub ? '<span class="mu-sm">' + esc(c.sub) + '</span>' : "") +
       ((c.res || []).length ? '<span class="rs">' + c.res.map(dres).join("") + '</span>' : "") +
       (c.text ? '<p class="peektext">' + plainText(c.text) + '</p>' : "") +
       keywordGlossHtml(c.text) +
       (c.count ? '<span class="mu-gold">덱에 ' + num(c.count) + '장</span>' : "") +
+      statBonusHtml(c) +
       '</div></div>';
     // 카드 상세는 닫기 버튼 없이 창을 다시 탭하면 꺼진다(2026-12-17).
     layer.insertAdjacentHTML("beforeend", modalBox(c.name, html, "", "detailmodal"));
@@ -1093,19 +1147,21 @@
       inner = '<div class="lprow"><span class="bigart">' + cimg(code, "ct") + '</span>' +
         '<div class="peekinfo"><b>' + esc(m.name) + '</b>' +
         '<span class="mu-sm">' + esc((m.type || "") + " · 유닛 " + num(m.cost)) + '</span>' +
+      (m.traits ? '<span class="mu-traits">' + esc(m.traits) + '</span>' : "") +
         (m.text ? '<p class="peektext">' + plainText(m.text) + '</p>' : "") + '</div></div>' +
-        keywordGlossHtml(m.text);
+        keywordGlossHtml(m.text) + statBonusHtml(m);
     } else {
       var c = findCard(code);
       if (!c) return;
       inner = '<div class="lprow"><span class="bigart">' + cimg(code, "ct") + '</span>' +
         '<div class="peekinfo"><b>' + esc(c.name) + '</b>' +
-        '<span class="mu-sm">' + esc((c.type || "") + (c.faction ? " · " + c.faction : "")) +
+        '<span class="mu-sm">' + esc(typeFactionLine(c)) +
         (c.cost >= 0 ? " · 비용 " + c.cost : "") + '</span>' +
-        (c.sub ? '<span class="mu-sm">' + esc(c.sub) + '</span>' : "") +
+        (c.traits ? '<span class="mu-traits">' + esc(c.traits) + '</span>' : "") +
+      (c.sub ? '<span class="mu-sm">' + esc(c.sub) + '</span>' : "") +
         ((c.res || []).length ? '<span class="rs">' + c.res.map(dres).join("") + '</span>' : "") +
         (c.text ? '<p class="peektext">' + plainText(c.text) + '</p>' : "") +
-        '</div></div>' + keywordGlossHtml(c.text);
+        '</div></div>' + keywordGlossHtml(c.text) + statBonusHtml(c);
     }
     lpHide();
     var el = document.createElement("div");
@@ -1227,6 +1283,8 @@
   function render() {
     lpHide();
     if (!M.open) return;
+    // 게임 내 옵션(볼륨만)은 메뉴 데이터 없이도 바로 띄운다.
+    if (M.inGameOptions && M.screen === "options") return renderOptions();
     if (!M.data) {
       layer.innerHTML = '<div class="screen"><div class="bgveil"></div>' +
         '<div style="margin:auto;color:var(--mut);font-size:calc(var(--u)*12);font-weight:800">불러오는 중…</div></div>';
@@ -1247,8 +1305,10 @@
   // ══════════════════════════════════════════════════════════════════════════
   function open() {
     M.open = true;
+    M.inGameOptions = false;
     M.screen = "title";
     M.modal = null;
+    root.classList.remove("ingame-options-root");
     root.classList.add("on");
     document.body.classList.add("in-menu");
     render();
@@ -1259,7 +1319,9 @@
   function hide() {
     lpHide();
     M.open = false;
+    M.inGameOptions = false;
     root.classList.remove("on");
+    root.classList.remove("ingame-options-root");
     document.body.classList.remove("in-menu");
   }
 
@@ -1293,6 +1355,7 @@
     M.mode = mode;
     M.player = 0;
     M.pickTurn = 0;
+    M.deckPick = [null, null];
     if (mode === 2) {
       if (!M.hero2 || M.hero2 === M.hero || !(heroOf(M.hero2) || {}).unlocked) {
         var one = unlockedHeroes().filter(function (h) { return h.key !== M.hero; })[0];
@@ -1314,9 +1377,9 @@
         return;
       }
       if (target === 0) {
-        if (M.hero !== key) { M.hero = key; M.deckPick = ["", ""]; }
+        if (M.hero !== key) { M.hero = key; M.deckPick = [null, null]; }
       } else {
-        if (M.hero2 !== key) { M.hero2 = key; M.deckPick = ["", ""]; }
+        if (M.hero2 !== key) { M.hero2 = key; M.deckPick = [null, null]; }
       }
       M.pickTurn = 1 - target;
       if (target === 0) refreshScenarios(M.hero);
@@ -1324,7 +1387,7 @@
       return;
     }
     M.hero = key;
-    M.deckPick = ["", ""];
+    M.deckPick = [null, null];
     refreshScenarios(key);
   }
 
@@ -1378,7 +1441,7 @@
       difficulty: M.difficulty,
       module: M.module,
       players: M.mode,
-      decks: [M.deckPick[0] || "", M.deckPick[1] || ""]
+      decks: [deckPickOf(0), deckPickOf(1)]
     };
     if (M.modMode !== "single" && M.mods.length) req.modules = M.mods.slice();
     if (M.mode === 2) req.hero2 = M.hero2;
@@ -1452,7 +1515,7 @@
       case "start-menu": toggleModes(); break;
       case "mode": beginSetup(Number(el.getAttribute("data-mode")) || 1); break;
       case "deckbuilder": openDeckList("deckList"); break;
-      case "options": M.screen = "options"; M.modal = null; render(); break;
+      case "options": M.inGameOptions = false; root.classList.remove("ingame-options-root"); M.screen = "options"; M.modal = null; render(); break;
       case "reward": M.modal = "reward"; renderReward(); break;
       case "pickreward":
         send({ cmd: "chooseHero", pack: el.getAttribute("data-pack"), hero: el.getAttribute("data-key") });
@@ -1590,7 +1653,10 @@
     if (M.screen === "title") return;
     if (M.screen === "setup") { M.screen = "title"; render(); return; }
     if (M.screen === "deckSetup") { M.screen = "setup"; render(); return; }
-    if (M.screen === "options") { M.screen = "title"; render(); return; }
+    if (M.screen === "options") {
+      if (M.inGameOptions) { hide(); return; }
+      M.screen = "title"; render(); return;
+    }
     if (M.screen === "deckEditor") { openDeckList(M.deckReturn); return; }
     if (M.screen === "deckList") { M.screen = "title"; render(); }
   });
@@ -1852,9 +1918,9 @@
     M.screen = "options";
     M.modal = null;
     root.classList.add("on");
+    root.classList.add("ingame-options-root");
     root.setAttribute("aria-hidden", "false");
     render();
-    if (!M.data) send({ t: "menu" });
   }
   // ── 바깥에 공개 ────────────────────────────────────────────────────────────
   window.MCMenu = {

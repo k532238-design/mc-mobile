@@ -692,7 +692,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         for (int i = 0; i < count && rt.Hand.Count > 0; i++)
                         {
                             Card card = rt.Hand[rt.Game.Rng.Next(rt.Hand.Count)];
-                            g.DiscardFromHand(card);
+                            g.DiscardFromHand(card, n);
                             g.Say($"{n}: 손에서 '{card.Name}'을(를) 버립니다.");
                         }
                         break;

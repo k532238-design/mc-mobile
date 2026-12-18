@@ -126,7 +126,7 @@ namespace MarvelChampionsPC.Engine
                     Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
                     Wave3GiveFacedownEncounter(Active, "덱 재순환");
                 }
-                if (discardedList.Count > 0) Ui.RevealTaken(discardedList, "십 대의 기운 — 반응!");
+                if (discardedList.Count > 0) Ui.RevealTaken(discardedList, "카드 버림!");
                 if (found == null) Say("십 대의 기운: 미즈 마블 카드를 찾지 못했습니다.");
                 Ui.Refresh();
                 return true;
@@ -299,6 +299,12 @@ namespace MarvelChampionsPC.Engine
                 Title = "형태 유전",
                 Message = $"'{eventCard.Name}'을(를) 손으로 되돌릴까요? (미즈 마블 소진)",
                 PreviewCode = "05001a",
+                // 출처는 방금 플레이한 이벤트가 아니라 미즈 마블 본인이다.
+                // 이 창은 이벤트 플레이 범위(EffectScope=이벤트 카드) 안에서 뜨고
+                // 제목이 카드명이 아닌 능력명이라, 명시하지 않으면 FillEffectSource가
+                // 바깥 이벤트(몰래 지나가기 등)를 출처로 실어 반응 창에 그 카드가 뜬다.
+                EffectSource = "미즈 마블",
+                EffectSourceCode = "05001a",
                 CancelLabel = "넘어간다"
             };
             p.Add("형태 유전 사용 — 이벤트를 손으로");
@@ -620,6 +626,7 @@ namespace MarvelChampionsPC.Engine
                         Say($"{vname}이(가) 기절 상태라 활성화하지 못합니다. (기절 제거)");
                         Ui.Animate(AnimKind.Status, Villain.Uid, "기절!");
                         Ui.Refresh();
+                        Ui.Pause(320);
                         return true;
                     }
                     // v3.15.6 — 악명 수치가 단계별로 다르다: (I) 1 / (II) 2 / (III) 3 (조우 카드 공격 경로와 같은 계산).
@@ -634,7 +641,9 @@ namespace MarvelChampionsPC.Engine
                 {
                     Villain.Status &= ~Status.Confused;
                     Say($"{vname}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거)");
+                    Ui.Animate(AnimKind.Status, Villain.Uid, "혼란!");
                     Ui.Refresh();
+                    Ui.Pause(320);
                     return true;
                 }
                 int icons = DrawBoostCards(1 + VillainExtraBoostCards, vname + " 활성화", BoostKind.Scheme, VillainScheme);
@@ -664,6 +673,7 @@ namespace MarvelChampionsPC.Engine
                     Say($"{vname}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거)");
                     Ui.Animate(AnimKind.Status, Villain.Uid, "혼란!");
                     Ui.Refresh();
+                    Ui.Pause(320);
                     return true;
                 }
                 int n = Villain.Def.Code == "02003b" ? 2 : 1;
@@ -678,7 +688,9 @@ namespace MarvelChampionsPC.Engine
             {
                 Villain.Status &= ~Status.Stunned;
                 Say("그린 고블린이 기절 상태라 공격하지 못합니다. (기절 제거)");
+                Ui.Animate(AnimKind.Status, Villain.Uid, "기절!");
                 Ui.Refresh();
+                Ui.Pause(320);
                 return true;
             }
             // v1.8.5 — 위험한 사업에서도 거미줄 포획이 공격을 취소한다(예전에는 이 경로에서 검사가 빠졌다).
@@ -1018,7 +1030,7 @@ namespace MarvelChampionsPC.Engine
             //   공용 큐로 해결한다. 1장뿐이라 옛 RunReactions(interrupt=false)와 보이는 동작이 같다
             //   (1장이면 OfferSingle로 그 카드 창이 뜬다). 종류 태그만 원문대로 Interrupt로 바로잡았다.
             ResolveOffersViaQueue(new List<ReactionOffer> { NovaInterruptOffer(attacker) }, "공격받으려 할 때",
-                TriggerKind.Interrupt, StageLabel + " 반응!");
+                TriggerKind.Interrupt, StageLabel + " 난입!");
             return amount;
         }
 
@@ -1225,7 +1237,7 @@ namespace MarvelChampionsPC.Engine
             Play.Add(target);
             InitEntryCounters(target);
             Say($"메이크 더 콜: 버린 더미에서 {target.Name}을(를) 불러냅니다!");
-            Ui.Animate(AnimKind.Banner, null, target.Name + " 참전!");
+            // 동료 진입 시 "○○ 참전!" 배너는 띄우지 않는다(사용자 요청 2026-12-18).
             // v3.15.17 — 동료 한도(RRG p.7): "This occurs before abilities that resolve upon
             //   entering play." 진입 능력을 해결하기 전에 한도 초과 동료를 먼저 버린다.
             //   PlayCardCore 동료 분기(v3.15.15)와 같은 순서. 새로 낸 동료가 버려지면
