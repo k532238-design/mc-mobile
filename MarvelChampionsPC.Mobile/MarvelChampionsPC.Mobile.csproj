@@ -25,8 +25,11 @@
     <RootNamespace>MarvelChampionsPC.Mobile</RootNamespace>
     <AssemblyName>MarvelChampionsPC.Mobile</AssemblyName>
     <ApplicationTitle>마블 챔피언스</ApplicationTitle>
-    <ApplicationVersion>3170</ApplicationVersion>
-    <ApplicationDisplayVersion>3.17.0</ApplicationDisplayVersion>
+    <ApplicationVersion>3171</ApplicationVersion>
+    <ApplicationDisplayVersion>3.17.1</ApplicationDisplayVersion>
+    <!-- 앱 아이콘: Assets.xcassets/AppIcon.appiconset (MARVEL CHAMPIONS 로고, 크기별 PNG).
+         SDK가 **/*.xcassets/** 를 ImageAsset으로 자동 포함하고 actool이 컴파일한다. -->
+    <AppIcon>AppIcon</AppIcon>
   </PropertyGroup>
 
   <!-- 기기(아이폰)용 기본 런타임. 시뮬레이터로 돌릴 때는 -p:RuntimeIdentifier=iossimulator-arm64 를 준다. -->

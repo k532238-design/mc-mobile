@@ -390,6 +390,15 @@
 .modal .box .mcdbStatus{color:var(--gold);font-size:calc(var(--u)*10);white-space:pre-line;max-height:calc(var(--u)*70);overflow:auto}
 .barbtn.mcdb{font-weight:900}
 
+/* 키보드 열림(menu.js 가 --kb 에 가려진 높이를 넣음) — 모달·화면을 키보드 위
+   영역 안에 다시 앉혀 닫기·불러오기 버튼이 키보드 뒤로 숨지 않게 한다.
+   입력칸은 남은 높이만큼 줄고, 불러오기 안내문은 자리 확보를 위해 접는다. */
+.menu-root.kb-open .modal{padding-top:calc(var(--u)*8);padding-bottom:calc(var(--kb,0px) + calc(var(--u)*8))}
+.menu-root.kb-open .modal.importmodal .box p.mu-sm{display:none}
+.menu-root.kb-open .modal .box textarea{flex:0 1 auto;min-height:calc(var(--u)*44)}
+.menu-root.kb-open .modal .box .mcdbStatus{min-height:0}
+.menu-root.kb-open .screen{padding-bottom:calc(var(--kb,0px) + calc(var(--u)*7))}
+
 /* ── 카드 미리보기 ─────────────────────────────────────────────────────── */
 .peekwrap{display:flex;gap:calc(var(--u)*10);margin-top:calc(var(--u)*7)}
 .peekwrap .bigart{width:calc(var(--u)*150);height:calc(var(--u)*210);border-radius:calc(var(--u)*8);overflow:hidden;
@@ -695,12 +704,13 @@
 .lpdetail .lprow{align-items:center}
 .peekwrap{align-items:center}
 
-/* 인쇄 공격/암약 보너스 — 상세 맨 아래, 본문(10.5u)보다 크게(2026-12-18).
-   공격 빨강, 암약 파랑. */
+/* 인쇄 공격/암약 보너스 — 본문 바로 밑, 본문(10.5u)보다 크게(2026-12-18).
+   키워드 설명이 맨 아래로 간다. 공격 빨강, 암약 파랑. */
 .statbonus{margin-top:calc(var(--u)*8);font-size:calc(var(--u)*18);
   font-weight:900;line-height:1.25;letter-spacing:.01em}
 .statbonus .sb-atk{color:#FF5147}
 .statbonus .sb-sch{color:#4EA3F2}
+.statbonus + .kwgloss{margin-top:calc(var(--u)*6)}
 
 /* 시나리오 타일: 이름 위 · 사진 · 클리어 기록 아래(2026-12-18).
    기록은 턴수만 쓰고 색으로 구분(초록=스탠다드, 빨강=익스퍼트).

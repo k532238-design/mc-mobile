@@ -80,6 +80,54 @@
     M.toTimer = setTimeout(function () { t.classList.remove("on"); }, 2200);
   }
 
+  // ── 키보드 가림 ──────────────────────────────────────────────────────────
+  // iOS 키보드는 화면 위에 겹쳐 뜨고 웹뷰 스크롤도 꺼져 있어(MainViewController
+  // ScrollEnabled=false) 덱 불러오기 창의 닫기·불러오기 버튼이 키보드 뒤로 숨었다.
+  // visualViewport 로 가려진 높이를 재서 --kb 로 넘기면 CSS(.kb-open)가 모달·
+  // 화면을 키보드 위 영역 안에 다시 앉힌다. vv 가 안 변하는 기기용 폴백은
+  // iOS 터치에서만 화면 높이 52% 로 잡는다(데스크톱 미리보기 오작동 방지).
+  var kbTimer = 0;
+  var kbFallback = false;   // vv 가 키보드를 못 재서 추정치로 올린 상태
+  function kbApply() {
+    var vv = window.visualViewport;
+    var kb = 0;
+    if (vv) kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    if (kb > 40) {
+      kbFallback = false;
+      root.style.setProperty("--kb", Math.round(kb) + "px");
+      root.classList.add("kb-open");
+    } else if (!kbFallback) {
+      root.classList.remove("kb-open");
+      root.style.removeProperty("--kb");
+    }
+    return kb;
+  }
+  root.addEventListener("focusin", function (e) {
+    var t = e.target;
+    if (!t || !/^(INPUT|TEXTAREA)$/.test(t.tagName) || t.type === "range") return;
+    kbApply();
+    clearTimeout(kbTimer);
+    kbTimer = setTimeout(function () {
+      kbTimer = 0;
+      if (kbApply() > 40) return;
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent) && document.activeElement === t) {
+        kbFallback = true;
+        root.style.setProperty("--kb", Math.round(window.innerHeight * 0.52) + "px");
+        root.classList.add("kb-open");
+      }
+    }, 350);
+  });
+  root.addEventListener("focusout", function () {
+    clearTimeout(kbTimer);
+    kbTimer = 0;
+    kbFallback = false;
+    setTimeout(kbApply, 50);
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", kbApply);
+    window.visualViewport.addEventListener("scroll", kbApply);
+  }
+
   // ── 데이터 도우미 ─────────────────────────────────────────────────────────
   function heroOf(key) {
     if (!M.data) return null;
@@ -1057,8 +1105,8 @@
     if (faction === "히어로" && (type === "히어로" || type === "일상")) return type;
     return type ? type + " · " + faction : faction;
   }
-  // 인쇄 공격/암약 보너스(장착 카드 +1 아이콘) — 본문에 없어 상세 맨 아래에
-  // 본문보다 크게 박는다. 공격 빨강, 암약 파랑(2026-12-18).
+  // 인쇄 공격/암약 보너스(장착 카드 +1 아이콘) — 본문에 없어 본문 바로 밑에
+  // 본문보다 크게 박고, 키워드 설명이 맨 아래로 간다. 공격 빨강, 암약 파랑.
   function statBonusHtml(c) {
     if (!c) return "";
     var parts = [];
@@ -1093,7 +1141,7 @@
       '<span class="mu-sm">' + esc((m.type || "") + " · 유닛 " + num(m.cost)) + '</span>' +
       (m.traits ? '<span class="mu-traits">' + esc(m.traits) + '</span>' : "") +
       (m.text ? '<p class="peektext">' + plainText(m.text) + '</p>' : "") +
-      keywordGlossHtml(m.text) + statBonusHtml(m) +
+      statBonusHtml(m) + keywordGlossHtml(m.text) +
       '</div></div>';
     // 카드 상세는 닫기 버튼 없이 창을 다시 탭하면 꺼진다(2026-12-17).
     layer.insertAdjacentHTML("beforeend", modalBox(m.name, html, "", "detailmodal"));
@@ -1110,9 +1158,9 @@
       (c.sub ? '<span class="mu-sm">' + esc(c.sub) + '</span>' : "") +
       ((c.res || []).length ? '<span class="rs">' + c.res.map(dres).join("") + '</span>' : "") +
       (c.text ? '<p class="peektext">' + plainText(c.text) + '</p>' : "") +
-      keywordGlossHtml(c.text) +
-      (c.count ? '<span class="mu-gold">덱에 ' + num(c.count) + '장</span>' : "") +
       statBonusHtml(c) +
+      (c.count ? '<span class="mu-gold">덱에 ' + num(c.count) + '장</span>' : "") +
+      keywordGlossHtml(c.text) +
       '</div></div>';
     // 카드 상세는 닫기 버튼 없이 창을 다시 탭하면 꺼진다(2026-12-17).
     layer.insertAdjacentHTML("beforeend", modalBox(c.name, html, "", "detailmodal"));
@@ -1149,7 +1197,7 @@
         '<span class="mu-sm">' + esc((m.type || "") + " · 유닛 " + num(m.cost)) + '</span>' +
       (m.traits ? '<span class="mu-traits">' + esc(m.traits) + '</span>' : "") +
         (m.text ? '<p class="peektext">' + plainText(m.text) + '</p>' : "") + '</div></div>' +
-        keywordGlossHtml(m.text) + statBonusHtml(m);
+        statBonusHtml(m) + keywordGlossHtml(m.text);
     } else {
       var c = findCard(code);
       if (!c) return;
@@ -1161,7 +1209,7 @@
       (c.sub ? '<span class="mu-sm">' + esc(c.sub) + '</span>' : "") +
         ((c.res || []).length ? '<span class="rs">' + c.res.map(dres).join("") + '</span>' : "") +
         (c.text ? '<p class="peektext">' + plainText(c.text) + '</p>' : "") +
-        '</div></div>' + keywordGlossHtml(c.text) + statBonusHtml(c);
+        '</div></div>' + statBonusHtml(c) + keywordGlossHtml(c.text);
     }
     lpHide();
     var el = document.createElement("div");
@@ -1233,7 +1281,7 @@
       '<p class="mcdbStatus" id="mcdbStatus">' + esc(M.importStatus || "") + '</p>';
     layer.insertAdjacentHTML("beforeend", modalBox("MarvelCDB 덱 불러오기", html,
       '<button data-act="closemodal">닫기</button>' +
-      '<button class="ok" data-act="importok">불러오기</button>'));
+      '<button class="ok" data-act="importok">불러오기</button>', "importmodal"));
     var ta = $("#mcdbInput");
     if (ta) { ta.value = M.importText || ""; ta.focus(); }
   }

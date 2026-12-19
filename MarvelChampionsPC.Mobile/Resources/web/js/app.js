@@ -190,8 +190,8 @@
   function traitsHtml(c, cls) {
     return c && c.traits ? '<span class="' + cls + '">' + esc(c.traits) + "</span>" : "";
   }
-  // 인쇄 공격/암약 보너스(장착 카드 +1 아이콘) — 본문에 없어 상세 맨 아래에
-  // 본문보다 크게 박는다. 공격 빨강, 암약 파랑(2026-12-18).
+  // 인쇄 공격/암약 보너스(장착 카드 +1 아이콘) — 본문에 없어 본문 바로 밑에
+  // 본문보다 크게 박고, 키워드 설명이 맨 아래로 간다. 공격 빨강, 암약 파랑.
   function statBonusHtml(c) {
     if (!c) return "";
     var parts = [];
@@ -1624,7 +1624,7 @@
       (c.type ? '<span class="ptype">' + esc(typeFactionLine(c)) + "</span>" : "") +
       (idHtml ? "" : traitsHtml(c, "ptraits")) +
       (idHtml || (c.text ? '<span class="ptext">' + richText(c.text) + "</span>" : "")) +
-      "</span></span>" + (idHtml ? "" : keywordGlossHtml(c.text)) + statBonusHtml(c);
+      "</span></span>" + statBonusHtml(c) + (idHtml ? "" : keywordGlossHtml(c.text));
     peek.classList.add("on");
     peek.setAttribute("aria-hidden", "false");
     // 기본: 포인터 우상단 = 상세 좌하단. 화면 밖으로 나가면 맞닿는 모서리를 반전시킨다.
@@ -1724,8 +1724,8 @@
       (idHtml ? "" : traitsHtml(c, "btraits")) +
       (idHtml || '<p class="btext">' + richText(c.text || "문구가 없습니다.") + "</p>") +
       (c.flavor ? '<div class="flavor">' + richText(c.flavor) + "</div>" : "") +
-      (idHtml ? "" : keywordGlossHtml(c.text)) +
       statBonusHtml(c) +
+      (idHtml ? "" : keywordGlossHtml(c.text)) +
       "</div>";
 
     var acts = $("#modalActs");
@@ -1860,6 +1860,29 @@
   $("#fanCards").addEventListener("scroll", function () {
     if (fanDrag) fanDrag.moved = true;
   });
+  // 버린 카드 목록(.pilegrid) 가로 슬라이드도 마찬가지 — 슬라이드 뒤
+  // 클릭이 카드 확대·플레이로 이어지지 않게 막는다. 목록은 열 때마다
+  // 새로 만들어지므로 #listBody에 위임한다.
+  var pileDrag = null;   // {id, x, y, moved}
+  $("#listBody").addEventListener("pointerdown", function (e) {
+    if (!(e.target.closest && e.target.closest(".pilegrid"))) return;
+    pileDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+  });
+  $("#listBody").addEventListener("pointermove", function (e) {
+    if (pileDrag && e.pointerId === pileDrag.id &&
+        (Math.abs(e.clientX - pileDrag.x) > 10 || Math.abs(e.clientY - pileDrag.y) > 10))
+      pileDrag.moved = true;
+  });
+  function endPileDrag(e) {
+    if (!pileDrag || e.pointerId !== pileDrag.id) return;
+    if (pileDrag.moved) suppressClickUntil = Date.now() + 350;
+    pileDrag = null;
+  }
+  $("#listBody").addEventListener("pointerup", endPileDrag);
+  $("#listBody").addEventListener("pointercancel", endPileDrag);
+  $("#listBody").addEventListener("scroll", function () {
+    if (pileDrag) pileDrag.moved = true;
+  }, true);
   // 카드 상세는 닫기 버튼 없이 창을 다시 탭하면 꺼진다(2026-12-17).
   // 정보 칸 스크롤 드래그로는 꺼지지 않게, 눌렀다 뗄 때까지의 최대 이동과
   // 누른 시간을 보고 탭일 때만 닫는다. 행동 버튼 탭은 닫기로 오작동하지 않게 제외.
@@ -2491,6 +2514,24 @@
     if (kw.indexOf("원거리") >= 0) return "#F2C14E";
     return "#9FC3F5";
   }
+  // 보드에서 실제로 탭할 수 있는 카드 요소인가 — 닫힌 창의 잔재는 보드가 아니다.
+  // 로그 창 카드 링크·더미 펼침·목록·상세 등 창 안 요소는 창을 닫아도 DOM에
+  // 남아 있어서, 제외 목록이 하나라도 빠지면 버린 더미 카드가 보드에 있는
+  // 것으로 오판돼 안내만 뜨고 탭할 카드가 없어진다(아미르 칸, 2026-12-19:
+  // 로그를 한 번 열었다 닫으면 버린 카드 3장이 전부 로그 링크로 잡혔다).
+  // 그래서 창 종류를 나열하는 대신, 지금 화면에 실제로 그려진 요소만 인정한다.
+  function boardElForUid(uid) {
+    if (!uid) return null;
+    var els = document.querySelectorAll('[data-uid="' + String(uid).replace(/"/g, '\\"') + '"]');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.closest("#promptSheet,#listSheet,#modal,#paySheet,#mullSheet," +
+                     "#fanOverlay,#logModal,#gameMenuModal,#reveal,#cardPeek,.center-modal")) continue;
+      if (!el.getClientRects().length) continue;   // display:none 조상 아래(닫힌 창·빈 더미)
+      return el;
+    }
+    return null;
+  }
   function setTargeting(p) {
     var uids = {};
     targetingOptions = [];
@@ -2506,10 +2547,7 @@
       var offBoard = (p.options || []).some(function (o) {
         if (!o.enabled) return false;
         if (!o.uid) return true;
-        var els = document.querySelectorAll('[data-uid="' + String(o.uid).replace(/"/g, '\\"') + '"]');
-        for (var i = 0; i < els.length; i++)
-          if (!els[i].closest("#promptSheet,#listSheet,#modal,#paySheet,#mullSheet")) return false;
-        return true;
+        return !boardElForUid(o.uid);
       });
       if (offBoard) { targetingOptions = []; return false; }
     }
@@ -3159,16 +3197,20 @@
       '<span class="pb-req" id="pbReq"></span>' +
       '<span class="pb-cnt" id="pbCnt">0 / 0</span>' +
       '<span class="pb-extras" id="pbExtras"></span>' +
-      '<button type="button" class="pb-ok" id="pbOk" disabled>지불하기</button>';
+      '<button type="button" class="pb-ok" id="pbOk" disabled>지불하기</button>' +
+      '<button type="button" class="pb-decline" id="pbDecline" hidden></button>';
     $(".board").appendChild(bar);
     $("#pbOk").addEventListener("click", function () {
       if (!payReq || !paySatisfied(payReq, paySelectedOptions())) return;
       var id = payReq.id, sel = paySelected();
       finishPay(function () { API.pay(id, sel); });
     });
-    // 취소 버튼은 두지 않는다 — 창이 서포트를 가려서, 빈 공간 탭으로 취소한다
-    // (문서 클릭 핸들러의 payReq 분기). 자동 지불 버튼도 넣지 않는다 —
-    // 자원은 전부 수동으로 고른다.
+    $("#pbDecline").addEventListener("click", function () { cancelPay(); });
+    // 일반 취소 버튼은 두지 않는다 — 창이 서포트를 가려서, 빈 공간 탭으로 취소한다
+    // (문서 클릭 핸들러의 payReq 분기). 다만 취소 문구가 "자원을 쓰지 않는다"처럼
+    // 대안 결과를 고르는 선택지인 결제(위협·음파 폭발·방해 공작)는 그 버튼을
+    // 보여 줘야 한다 — 안 보이면 지불 거부 쪽을 고를 방법이 없어 보인다(2026-12-19).
+    // 자동 지불 버튼도 넣지 않는다 — 자원은 전부 수동으로 고른다.
     return bar;
   }
   function closePayUi() {
@@ -3309,11 +3351,20 @@
     $("#pbTitle").textContent = pbTitleText;
     $("#pbReq").textContent = pbReqText;
     $("#pbOk").textContent = stripTags(r.confirmLabel || "지불하기");
+    // 대안 선택지(취소 문구가 "취소"가 아닌 결제)만 거부 버튼을 보여 준다.
+    // 취소 불가(cancelable=false, 음파 폭발에서 소진 선택지가 없을 때 등)는 숨긴다.
+    var declineLabel = stripTags(r.cancelLabel || "");
+    var declineBtn = $("#pbDecline");
+    if (declineBtn) {
+      var showDecline = r.cancelable !== false && !!declineLabel && declineLabel !== "취소";
+      declineBtn.hidden = !showDecline;
+      declineBtn.textContent = showDecline ? declineLabel : "";
+    }
     var extras = (r.options || []).filter(function (o) {
       if (num(o.value) <= 0) return false;   // 0값 옵션은 버튼으로도 고를 수 없다
       // 다른 플레이어 대납처럼 보드에 없는 카드는 지불 창 버튼으로 고를 수 있게 한다.
-      return !o.uid || o.source === "help" ||
-        !document.querySelector('[data-uid="' + String(o.uid).replace(/"/g, '\\"') + '"]');
+      // 닫힌 로그·펼침 창의 잔재를 보드 카드로 오판하면 버튼이 사라진다(아미르 칸과 같은 경로).
+      return !o.uid || o.source === "help" || !boardElForUid(o.uid);
     });
     $("#pbExtras").innerHTML = extras.map(function (o) {
       // 대납·보드 밖 자원은 플레이어와 자원 종류까지 적어 동명 카드를 구분한다.
