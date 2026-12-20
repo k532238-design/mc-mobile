@@ -102,7 +102,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             var p = new ChoicePrompt { Title = "조지 스테이시", PreviewCode = "27007", CancelLabel = "넘어간다" };
-            p.Add("소진하고 손의 이벤트를 장착한다");
+            // 소진 중에도 장착 이벤트 사용은 가능하므로(2026-12-19), 장착 쪽만 비활성으로 보여 준다.
+            p.Add("소진하고 손의 이벤트를 장착한다", null, null, !card.Exhausted && card.Attachments.Count < 3);
             if (card.Attachments.Count > 0) p.Add($"장착된 이벤트를 사용한다 ({card.Attachments.Count}장)");
             int pick = rt.Choose(p);
             if (pick == 0) g.SmGeorgeStacyAttachAction();

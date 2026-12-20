@@ -1,45 +1,65 @@
-마딱 v3.17.1 누적 패치 (2026-12-19, web.pak 제외)
+마딱 v3.17.2 누적 패치 (2026-12-20, web.pak 제외)
 기준: 2026-12-17 전수검사 누적 패치 + web.pak 암호 수정 패치가 적용된 코드.
-      (v3.17.0 누적 패치 내용 전부 + 2026-12-19 킵 수정 7건 포함 누적본)
+      (v3.17.1 누적 패치 내용 전부 + 2026-12-19 오후·저녁 킵 수정 전부 포함 누적본)
 적용: MarvelChampionsPC.sln 있는 폴더에 새 폴더 만들지 말고 덮어 풀기
       -> git add . / git commit -m "패치" / git push (Actions가 web.pak·IPA 재빌드)
       web.pak이 들어 있지 않아 git add -f 줄은 필요 없음.
 
-버전: Display 3.17.1 (버그 수정 묶음), Protocol 1 유지
-      (규칙·카드 데이터·통신 형식 변경 없음). 빌드 번호 3171.
-      단일 출처 MarvelChampionsPC.Engine/AppVersion.cs, 타이틀 오른쪽 아래 v3.17.1 표시.
+버전: Display 3.17.2 (버그 수정 묶음), Protocol 1 유지. 빌드 번호 3172.
+      단일 출처 MarvelChampionsPC.Engine/AppVersion.cs, 타이틀 오른쪽 아래 v3.17.2 표시.
 
-2026-12-19 킵 수정 7건:
-- 아미르 칸 버린 카드 더미 안 보임 (로그 창 제외 누락으로 보드 오판)
-- 버린 카드 목록 한 줄 가로 슬라이드 (인보케이션·승리 영역·컬렉터·밑 카드 통일)
-- 덱 코드 입력 창 iOS 키보드 가림 (visualViewport 대응)
-- 의무 자원 지불 '자원을 쓰지 않는다' 거부 버튼 (위협·음파 폭발·방해 공작)
-- 카드 상세 공격/암약 보너스 본문 밑, 키워드 맨 아래 순서
-- 조우 공개·큰 카드 공개 창 카드 세로 가운데 정렬
-- 앱 아이콘 교체 (iOS Assets.xcassets 신설, PC ico 연결)
+2026-12-19 오후·저녁 킵 수정:
+- 렉킹 크루 메인 음모를 빌런 행 오른쪽 빈 슬롯으로 이동 (시니스터 식스 동일)
+- 빌런 장착·하수인·음모 겹침 해소 (장착은 초상화 왼쪽 위 작은 더미)
+- 플레이매트 보기 눈 버튼이 큰 창 바깥 자리를 찾음 (로그 창 안으로 안 들어감)
+- 도발 장착 카드 그림 칸 높이 0 수정
+- 동료 공격·저지 조준 대상을 명령에 직접 실음 (빌런별 음모 저지)
+- 앱 복귀 시 사운드 사라짐 복구 (iOS WebAudio interrupted + 네이티브 오디오 세션)
+- 빌런별 음모 터치 가림 해소 (하수인 줄 투명 영역)
+- 동률 선택 창 '첫 번째' 취소 버튼 제거 (렉킹 크루 2곳·광기의 천재 02013)
+- 음모 완성 등 효과·패배 전 확인 창 (터치 후 적용, 타워 디펜스·베놈 고블린·메인 음모 최종 완성 등 동일 형태 전부)
+- 앱 아이콘 Info.plist XSAppIconAssets 추가 + CI 아이콘 검증
+- 덱 코드 입력 창 첫 탭 화면 밀림 수정, 덱 불러오기 클립보드 자동 붙여넣기(붙여넣기 버튼 포함)
+- 다중 빌런 공격·암약 숫자를 양옆으로 밀어 체력 곡선에 안 가림
+- 한국 정식 표기 골리앗으로 전수 교체 (카드 3장 04013·23015·56152, 본문·로그·스크립트)
+- 동료 호크아이(케이트 비숍 04011) 버린 카드 확인 창 탭이 대상 선택을 취소하던 버그 수정
+- 동료 부제(일반 이름)를 상세·반응·공개 창·PC 상세에 추가 (185장)
+- 호크아이 화살통(04003) 소진돼도 밑 화살 플레이 가능 (조지 스테이시 27007 동일)
 
 검증: 패치 전 모바일 봇 e2e 8판 전부 교착 없이 종료(JS 에러 0, 프롬프트 먹통 0;
-      solo 4R, duo 7R, multi 4R, invocation 4R, environment 2R, hood 5R,
-      sinister 2R, mysterio 5R, 전부 패배 종료=봇 약함.
+      solo 4R, duo 7R, multi 3R, invocation 4R, environment 3R, hood 6R,
+      sinister 5R, mysterio 7R, 전부 패배 종료=봇 약함.
       깨진 카드/초상화 이미지는 VM 하네스에 에셋이 없어서 뜨는 것으로 실기기 무관)
-미실행: iOS 실기기(아이콘·키보드 포함), 윈도우 실플레이, 엔진 테스트 전체(JS/CSS/아이콘만 변경)
+      엔진 테스트 7,327 통과 / 0 실패.
+미실행: iOS 실기기, 윈도우 실플레이.
 
-파일 82개 (변경파일.txt 포함)
+파일 110개 (변경파일.txt 포함)
+.github/workflows/ios-ipa.yml
+MarvelChampionsPC.Engine.Tests/CrewAllyThwartTests.cs
+MarvelChampionsPC.Engine.Tests/CrewSchemeCompletionConfirmTests.cs
+MarvelChampionsPC.Engine.Tests/CrewTauntTests.cs
+MarvelChampionsPC.Engine.Tests/CrewTieBreakPromptTests.cs
 MarvelChampionsPC.Engine.Tests/EffectSourcePromptTests.cs
 MarvelChampionsPC.Engine.Tests/EncounterActionTapTests.cs
 MarvelChampionsPC.Engine.Tests/FirstPlayerActionTests.cs
 MarvelChampionsPC.Engine.Tests/FormChangeLimitTests.cs
+MarvelChampionsPC.Engine.Tests/KateBishopTests.cs
 MarvelChampionsPC.Engine.Tests/MakeTheCallTests.cs
 MarvelChampionsPC.Engine.Tests/Program.cs
+MarvelChampionsPC.Engine.Tests/QuiverExhaustedArrowTests.cs
+MarvelChampionsPC.Engine.Tests/StubUi.cs
 MarvelChampionsPC.Engine.Tests/V190Tests.cs
 MarvelChampionsPC.Engine.Tests/V197Tests.cs
+MarvelChampionsPC.Engine.Tests/V31517LimitPiercingTests.cs
 MarvelChampionsPC.Engine/AppVersion.cs
 MarvelChampionsPC.Engine/Cards/CardRuntime.cs
 MarvelChampionsPC.Engine/Cards/CardSystem.cs
 MarvelChampionsPC.Engine/Cards/Handlers/CoreEncounterHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/SpecialCardHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave1BHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave1EncounterHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave1Handlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave2Handlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave3GmwHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave3StarLordHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave4BPlayerHandlers.cs
@@ -49,19 +69,28 @@ MarvelChampionsPC.Engine/Cards/Handlers/Wave5SmPlayerHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave6CampaignHandlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/Wave72Handlers.cs
 MarvelChampionsPC.Engine/Cards/Handlers/WreckingCrewHandlers.cs
+MarvelChampionsPC.Engine/Cards/LimitTracker.cs
+MarvelChampionsPC.Engine/Data/DATA_FIXES.md
+MarvelChampionsPC.Engine/Data/cards.json
 MarvelChampionsPC.Engine/Deck.cs
 MarvelChampionsPC.Engine/Encounter.cs
 MarvelChampionsPC.Engine/Game.cs
 MarvelChampionsPC.Engine/Gmw.cs
 MarvelChampionsPC.Engine/Hood.cs
+MarvelChampionsPC.Engine/MtsScenarios.cs
 MarvelChampionsPC.Engine/PlayerActions.cs
+MarvelChampionsPC.Engine/Players.cs
 MarvelChampionsPC.Engine/Reactions.cs
+MarvelChampionsPC.Engine/Sm.cs
 MarvelChampionsPC.Engine/Ui.cs
 MarvelChampionsPC.Engine/VillainPhase.cs
 MarvelChampionsPC.Engine/Wave1.cs
 MarvelChampionsPC.Engine/Wave102.cs
+MarvelChampionsPC.Engine/Wave103Cards.cs
 MarvelChampionsPC.Engine/Wave111Cards.cs
+MarvelChampionsPC.Engine/Wave113.cs
 MarvelChampionsPC.Engine/Wave1B.cs
+MarvelChampionsPC.Engine/Wave2Cards.cs
 MarvelChampionsPC.Engine/Wave3Hero.cs
 MarvelChampionsPC.Engine/Wave5Final.cs
 MarvelChampionsPC.Engine/Wave64.cs
@@ -69,12 +98,14 @@ MarvelChampionsPC.Engine/Wave66.cs
 MarvelChampionsPC.Engine/Wave6Responses.cs
 MarvelChampionsPC.Engine/Wave72Cards.cs
 MarvelChampionsPC.Engine/Wave73.cs
+MarvelChampionsPC.Engine/Wave83.cs
 MarvelChampionsPC.Engine/Wave83Cards.cs
 MarvelChampionsPC.Engine/Wave84Cards.cs
 MarvelChampionsPC.Engine/Wave92Cards.cs
 MarvelChampionsPC.Engine/Wave97Cards.cs
 MarvelChampionsPC.Engine/Wave99Cards.cs
 MarvelChampionsPC.Engine/WreckingCrew.cs
+MarvelChampionsPC.Mobile/AppDelegate.cs
 MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/Contents.json
 MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-1024.png
 MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-120.png
@@ -93,6 +124,7 @@ MarvelChampionsPC.Mobile/Assets.xcassets/Contents.json
 MarvelChampionsPC.Mobile/Bridge/BoardSnapshot.cs
 MarvelChampionsPC.Mobile/Bridge/EngineBridge.cs
 MarvelChampionsPC.Mobile/Bridge/MenuState.cs
+MarvelChampionsPC.Mobile/Info.plist
 MarvelChampionsPC.Mobile/MainViewController.cs
 MarvelChampionsPC.Mobile/MarvelChampionsPC.Mobile.csproj
 MarvelChampionsPC.Mobile/Pack/PackSchemeHandler.cs
@@ -101,8 +133,13 @@ MarvelChampionsPC.Mobile/Resources/web/css/theme.css
 MarvelChampionsPC.Mobile/Resources/web/index.html
 MarvelChampionsPC.Mobile/Resources/web/js/app.js
 MarvelChampionsPC.Mobile/Resources/web/js/menu.js
+MarvelChampionsPC.Mobile/Resources/web/js/sound.js
 MarvelChampionsPC/MarvelChampions.ico
 MarvelChampionsPC/MarvelChampionsPC.csproj
+MarvelChampionsPC/Ui/CardHover.cs
 MarvelChampionsPC/Ui/Dialogs2.cs
 MarvelChampionsPC/Ui/MainWindow.cs
 MarvelChampionsPC/Ui/RichText.cs
+tools/ko_wave4_warm.py
+tools/wave10_56c_fragment.json
+tools/wave2_ko.py

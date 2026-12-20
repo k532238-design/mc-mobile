@@ -242,7 +242,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             return a;
         }
 
-        private static string SubOf(CardDef d)
+        public static string SubOf(CardDef d)
         {
             if (d == null) return "";
             if (!string.IsNullOrEmpty(d.Subname)) return Game.SubnameKo(d.Subname);

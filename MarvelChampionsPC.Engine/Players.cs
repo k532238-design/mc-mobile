@@ -166,7 +166,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>라운드당 1회 능력의 사용 여부(스파이더우먼 이중 요원).</summary>
         public bool Wave2PhaseUsed;
-        /// <summary>골라이어스의 이번 페이즈 버프 — 페이즈 끝에 버린다.</summary>
+        /// <summary>골리앗의 이번 페이즈 버프 — 페이즈 끝에 버린다.</summary>
         public Card GoliathBoosted;
         /// <summary>이번 라운드에 이미 쓴 성향(스파이더우먼).</summary>
         public readonly HashSet<Faction> Wave2AspectUsedThisRound = new HashSet<Faction>();

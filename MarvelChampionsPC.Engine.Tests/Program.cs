@@ -4374,6 +4374,12 @@ namespace MarvelChampionsPC.EngineTests
             EmergencyInterrupt(ui); // 비상사태 난입 — 암약 경로별 제안·즉시 실행(2026-12-17)
             MakeTheCall(ui);       // 메이크 더 콜 — 버린 더미 동료 선택 창·결제 취소 롤백(2026-12-17)
             CardSweepFaults(ui);   // 전수 검사 고장 — 끌림의 법칙 무한 루프·팀워크 별칭·탐색 루프(2026-12-17)
+            CrewTaunt(ui);         // 렉킹 크루 도발(07035) 반응 제시 — 난투·기본 공격·자원 부족(2026-12-19)
+            CrewAllyThwart(ui);    // 렉킹 크루 동료 빌런별 음모 직접 저지·비활성 빌런 공격(2026-12-19)
+            CrewTieBreakPrompt(ui); // 렉킹 크루 동률 선택 창 "첫 번째" 취소 버튼 제거(2026-12-19)
+            CrewSchemeCompletionConfirm(ui); // 음모 완성 효과 확인 창 — 효과·패배 전에 음모 카드 표시(2026-12-19)
+            QuiverExhaustedArrow(ui); // 화살통 소진 중 장착 화살 플레이 + 조지 스테이시 같은 구조(2026-12-19)
+            KateBishopDiscardDamage(ui); // 케이트 비숍(04011) 버리고 피해 — 모바일 확인 탭 취소 수정(2026-12-19)
 
             // ────────────────────────────── 결과
             Console.WriteLine();

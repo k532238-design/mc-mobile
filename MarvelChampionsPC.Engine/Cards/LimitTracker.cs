@@ -279,7 +279,7 @@ namespace MarvelChampionsPC.Engine.Cards
             Add(Ab("01068", "action", LimitPeriod.Round, "비전(동료) — 행동 — v3.15.17 공용 게이트로 이관(직접 호출)"));
             Add(Ab("03001a", "all-day", LimitPeriod.Round, "캡틴 아메리카 — 오늘 하루 종일 할 수 있어! — v3.15.17 공용 게이트로 이관(직접 호출)"));
             Add(Ab("04001b", "weapon-of-choice", LimitPeriod.Phase, "클린트 바튼 — 애착 무기 — v3.15.18 공용 게이트로 이관(직접 호출)"));
-            Add(Ab("04013", "action", LimitPeriod.Phase, "골라이어스 — 행동(Max once per phase) — v3.15.17 공용 게이트로 이관(직접 호출)"));
+            Add(Ab("04013", "action", LimitPeriod.Phase, "골리앗 — 행동(Max once per phase) — v3.15.17 공용 게이트로 이관(직접 호출)"));
             Add(Ab("04031b", "double-agent", LimitPeriod.Round, "제시카 드류 — 이중 요원 — v3.15.18 공용 게이트로 이관(직접 호출)"));
             Add(Ab("05001b", "teen-spirit", LimitPeriod.Round, "카말라 칸 — 십 대의 기운 — v3.15.17 공용 게이트로 이관(직접 호출)"));
             Add(Ab("06001a", "have-at-thee", LimitPeriod.Phase, "토르 — 덤벼라(반응) — v3.15.18 공용 게이트로 이관(직접 호출)"));
@@ -305,7 +305,7 @@ namespace MarvelChampionsPC.Engine.Cards
             Add(Ab("21031a", "battle-mage", LimitPeriod.Phase, "아담 워록 — 전투 마법사 — v3.15.18 공용 게이트로 이관(직접 호출)"));
             Add(Ab("22001b", "cybernetic-upgrades", LimitPeriod.Round, "네뷸라 — 사이버 개조(반응) — v3.15.18 공용 게이트로 이관(직접 호출)"));
             Add(Ab("23001b", "action", LimitPeriod.Phase, "제임스 로즈 — 행동 — v3.15.18 공용 게이트로 이관(직접 호출)"));
-            Add(Ab("23015", "action", LimitPeriod.Phase, "골라이어스 — 행동(Max once per phase) — v3.15.17 공용 게이트로 이관(직접 호출) — 기존 강제 없음(신규)"));
+            Add(Ab("23015", "action", LimitPeriod.Phase, "골리앗 — 행동(Max once per phase) — v3.15.17 공용 게이트로 이관(직접 호출) — 기존 강제 없음(신규)"));
             Add(Ab("26001a", "density-manipulation", LimitPeriod.Round, "비전(히어로) — 밀도 조작 — v3.15.18 공용 게이트로 이관(직접 호출)"));
             Add(Ab("26014", "interrupt", LimitPeriod.Round, "프로텍터 — 난입 — v3.15.18 공용 게이트로 이관(직접 호출)"));
             Add(Ab("27001a", "dizzying-reflexes", LimitPeriod.Phase, "고스트 스파이더 — 어지러운 반사신경(반응) — v3.15.18 공용 게이트로 이관(직접 호출)"));

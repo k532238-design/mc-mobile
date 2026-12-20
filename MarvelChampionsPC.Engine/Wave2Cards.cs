@@ -777,15 +777,15 @@ namespace MarvelChampionsPC.Engine
             return true;
         }
 
-        /// <summary>플레이어 페이즈가 끝날 때 — 골라이어스(04013)는 버린다.</summary>
+        /// <summary>플레이어 페이즈가 끝날 때 — 골리앗(04013)는 버린다.</summary>
         public void Wave2EndOfPlayerPhase()
         {
             if (GoliathBoosted != null && Play.Contains(GoliathBoosted))
             {
                 Card g = GoliathBoosted;
                 GoliathBoosted = null;
-                DiscardFromPlay(g, "골라이어스 (페이즈 끝)");
-                Say("골라이어스: 페이즈가 끝나 버려집니다.");
+                DiscardFromPlay(g, "골리앗 (페이즈 끝)");
+                Say("골리앗: 페이즈가 끝나 버려집니다.");
             }
             // v3.15.7 — 의료 응급 상환(04164): "턴이 끝날 때 히어로 형태라면 피해 1".
             int medical = Play.Count(c => c.Def != null && c.Def.Code == "04164");

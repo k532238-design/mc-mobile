@@ -392,12 +392,22 @@
 
 /* 키보드 열림(menu.js 가 --kb 에 가려진 높이를 넣음) — 모달·화면을 키보드 위
    영역 안에 다시 앉혀 닫기·불러오기 버튼이 키보드 뒤로 숨지 않게 한다.
-   입력칸은 남은 높이만큼 줄고, 불러오기 안내문은 자리 확보를 위해 접는다. */
-.menu-root.kb-open .modal{padding-top:calc(var(--u)*8);padding-bottom:calc(var(--kb,0px) + calc(var(--u)*8))}
+   입력칸은 남은 높이만큼 줄고, 불러오기 안내문은 자리 확보를 위해 접는다.
+   --kboff 는 처음 포커스 때 iOS 가 visualViewport 를 위로 민 양이다.
+   그만큼 위 여백을 더해야 제목·입력칸이 화면 밖으로 잘리지 않고
+   실제로 보이는 영역 안에 창 전체가 들어온다. */
+.menu-root.kb-open .modal{padding-top:calc(var(--kboff,0px) + calc(var(--u)*8));padding-bottom:calc(var(--kb,0px) + calc(var(--u)*8))}
 .menu-root.kb-open .modal.importmodal .box p.mu-sm{display:none}
 .menu-root.kb-open .modal .box textarea{flex:0 1 auto;min-height:calc(var(--u)*44)}
 .menu-root.kb-open .modal .box .mcdbStatus{min-height:0}
-.menu-root.kb-open .screen{padding-bottom:calc(var(--kb,0px) + calc(var(--u)*7))}
+/* 폴백 추정치 + 화면 밀림이 겹치면 보이는 높이가 130px 안팎까지 줄어
+   버튼이 상자 밖으로 넘쳤다. 불러오기 창만 여백·입력칸 최소 높이를
+   줄이고 빈 상태줄은 접어 제목·입력칸·버튼이 다 들어가게 한다. */
+.menu-root.kb-open .modal.importmodal .box{padding:calc(var(--u)*8) calc(var(--u)*12)}
+.menu-root.kb-open .modal.importmodal .box textarea{min-height:calc(var(--u)*32)}
+.menu-root.kb-open .modal.importmodal .box .mcdbStatus:empty{display:none}
+.menu-root.kb-open .modal.importmodal .box .acts{margin-top:calc(var(--u)*6)}
+.menu-root.kb-open .screen{padding-top:calc(var(--kboff,0px) + calc(var(--u)*7));padding-bottom:calc(var(--kb,0px) + calc(var(--u)*7))}
 
 /* ── 카드 미리보기 ─────────────────────────────────────────────────────── */
 .peekwrap{display:flex;gap:calc(var(--u)*10);margin-top:calc(var(--u)*7)}

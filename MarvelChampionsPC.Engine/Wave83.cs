@@ -674,6 +674,7 @@ namespace MarvelChampionsPC.Engine
             if (!IsApocalypseScenario || MainScheme == null || MainScheme.Def == null) return false;
             if (MainScheme.Def.Code != "45103b" && MainScheme.Def.Code != "45103") return false;
             if (Villain == null) return false;
+            ConfirmSchemeCompletion(MainScheme, "메인 음모 완성!");
             MainScheme.Threat = 0;
             Threat = 0;
             string code = Villain.Def.Code;

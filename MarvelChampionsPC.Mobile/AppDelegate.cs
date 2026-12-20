@@ -55,6 +55,25 @@ namespace MarvelChampionsPC.Mobile
             }
         }
 
+        /// <summary>
+        /// 백그라운드에서 돌아올 때 오디오 세션을 다시 활성화한다.
+        /// 앱을 내리거나 통화 인터럽트가 오면 세션이 비활성화될 수 있어,
+        /// 실행 때 한 번만 켜 두면 복귀 뒤 소리가 안 날 수 있다.
+        /// (2026-12-19: 내렸다 올리면 사운드가 사라짐 — 웹 쪽 interrupted
+        /// 컨텍스트 복구는 sound.js recoverAudio 가 맡는다.)
+        /// </summary>
+        public override void WillEnterForeground(UIApplication application)
+        {
+            base.WillEnterForeground(application);
+            ConfigureAudioSession();
+        }
+
+        public override void OnActivated(UIApplication application)
+        {
+            base.OnActivated(application);
+            ConfigureAudioSession();
+        }
+
         /// <summary>아이폰·아이패드 모두 가로만 허용한다.</summary>
         public override UIInterfaceOrientationMask GetSupportedInterfaceOrientations(UIApplication application, UIWindow forWindow)
         {

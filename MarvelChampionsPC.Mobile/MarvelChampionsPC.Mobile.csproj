@@ -25,10 +25,12 @@
     <RootNamespace>MarvelChampionsPC.Mobile</RootNamespace>
     <AssemblyName>MarvelChampionsPC.Mobile</AssemblyName>
     <ApplicationTitle>마블 챔피언스</ApplicationTitle>
-    <ApplicationVersion>3171</ApplicationVersion>
-    <ApplicationDisplayVersion>3.17.1</ApplicationDisplayVersion>
+    <ApplicationVersion>3172</ApplicationVersion>
+    <ApplicationDisplayVersion>3.17.2</ApplicationDisplayVersion>
     <!-- 앱 아이콘: Assets.xcassets/AppIcon.appiconset (MARVEL CHAMPIONS 로고, 크기별 PNG).
-         SDK가 **/*.xcassets/** 를 ImageAsset으로 자동 포함하고 actool이 컴파일한다. -->
+         SDK가 **/*.xcassets/** 를 ImageAsset으로 자동 포함하고 actool이 컴파일한다.
+         v3.17.2에서 이 속성만으로 홈 화면이 빈 아이콘 그대로였던 적이 있어,
+         Info.plist의 XSAppIconAssets와 병행하고 CI가 Assets.car·CFBundleIconName을 검증한다. -->
     <AppIcon>AppIcon</AppIcon>
   </PropertyGroup>
 

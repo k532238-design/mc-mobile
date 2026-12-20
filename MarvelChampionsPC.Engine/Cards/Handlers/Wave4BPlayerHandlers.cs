@@ -392,7 +392,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>23015 골라이어스 — 행동: 공격 +4(이번 단계), 단계가 끝나면 버린다(단계당 1회).</summary>
+    /// <summary>23015 골리앗 — 행동: 공격 +4(이번 단계), 단계가 끝나면 버린다(단계당 1회).</summary>
     [CardHandler("23015", Trigger = CardTrigger.Activate)]
     public sealed class W4BGoliath : IActivateHandler
     {
@@ -401,11 +401,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 웨이브4 재검사(23) — 행동에 소진 비용이 없다. 소진 상태여도 쓸 수 있고,
             //   쓴 뒤에도 소진되지 않아 그 단계에 공격 +4로 기본 공격할 수 있다.
             // v3.15.17 — Limit once per 공용 게이트로 이관(RRG p.26-27).
-            if (!rt.Game.LimitUsage.CanUse(LimitRegistry.ForAbility("23015", "action"), card, rt.Game.Active)) { rt.Say("골라이어스의 행동은 단계당 1회만 사용할 수 있습니다."); return; }
+            if (!rt.Game.LimitUsage.CanUse(LimitRegistry.ForAbility("23015", "action"), card, rt.Game.Active)) { rt.Say("골리앗의 행동은 단계당 1회만 사용할 수 있습니다."); return; }
             rt.Game.LimitUsage.TryConsume(LimitRegistry.ForAbility("23015", "action"), card, rt.Game.Active);
             card.TempAtk += 4;
             if (!rt.Game.Wave4BPhaseEndDiscard.Contains(card)) rt.Game.Wave4BPhaseEndDiscard.Add(card);
-            rt.Say("골라이어스: 이번 단계가 끝날 때까지 공격 +4. (단계가 끝나면 버립니다)");
+            rt.Say("골리앗: 이번 단계가 끝날 때까지 공격 +4. (단계가 끝나면 버립니다)");
             rt.Refresh();
         }
     }

@@ -127,7 +127,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                             Title = "광기의 천재",
                             Message = "남은 체력이 가장 적은 히어로가 여럿입니다. 첫 번째 플레이어가 공격 대상을 고릅니다.",
                             PreviewCode = "02013",
-                            CancelLabel = "첫 번째"
+                            CancelLabel = null   // 동률이면 반드시 골라야 한다 — 취소 버튼 없음
                         };
                         foreach (PlayerState tp in tied) prompt.Add(tp.Label);
                         int k = g.Choose(prompt);

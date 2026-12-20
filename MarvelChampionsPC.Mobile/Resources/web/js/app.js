@@ -435,8 +435,8 @@
     play: function (u) { cmd("play", { uid: u }); },
     playFromDiscard: function (u) { cmd("playFromDiscard", { uid: u }); },
     activate: function (u) { cmd("activate", { uid: u }); },
-    allyAttack: function (u) { cmd("allyAttack", { uid: u }); },
-    allyThwart: function (u) { cmd("allyThwart", { uid: u }); },
+    allyAttack: function (u, targetUid) { cmd("allyAttack", { uid: u, targetUid: targetUid || "" }); },
+    allyThwart: function (u, targetUid) { cmd("allyThwart", { uid: u, targetUid: targetUid || "" }); },
     attack: function () { cmd("attack"); },
     attackTarget: function (u) { cmd("attackTarget", { uid: u }); },
     thwart: function () { cmd("thwart"); },
@@ -776,7 +776,7 @@
         if ((m.title || "") === "버린 카드" && m.code && !/덱 맨 위/.test(m.message || "")) {
           // 강제·무작위 손패 버림 — 뭐가 버려졌는지 확인 창을 띄우고 탭해야 넘어간다.
           // 한 번에 여러 장 버려지면 잠깐 모아 한 창으로 다 보여 준다(PC판 배치와 동일).
-          discardBatch.push({ code: m.code, name: m.name || "" });
+          discardBatch.push({ code: m.code, name: m.name || "", sub: m.sub || "" });
           discardPending = true;
           clearTimeout(discardTimer);
           discardTimer = setTimeout(function () {
@@ -946,16 +946,13 @@
         var tv = sideThreatView(v.scheme, true);
         var label = tv.label;
         var w = tv.width;
-        var fdHtml = "";
-        if (v.active && ST.facedownEncounters && num(ST.facedownEncounters.count) > 0) {
-          for (var fi = 0; fi < num(ST.facedownEncounters.count); fi++)
-            fdHtml += '<span class="fd-card"><img src="' + esc(cardSrc("back_encounter")) + '" alt="" onerror="this.remove()"></span>';
-          fdHtml = '<span class="mv-fd-shelf">' + fdHtml + '</span>';
-        }
+        // 뒷면 조우 카드는 빌런 음모 아래에 붙이지 않는다. 음모 밑에 쌓으면
+        // 하수인 줄까지 내려와 겹치므로, 메인 음모 아래 공용 선반
+        // (renderFacedown)에 둔다(2026-12-19).
         sch = '<button class="mv-scheme' + (v.scheme.activatable ? " actionable" : "") + '" data-uid="' + esc(v.scheme.uid) + '" aria-label="음모 ' + esc(v.scheme.name) + '">' +
           art(v.scheme, { cls: "art mini-art", name: false, crop: "scheme" }) + symRow(v.scheme) + tokenRow(v.scheme) + underBadge(v.scheme) +
           '<span class="threatwrap"><span class="threat">' + label + '</span>' +
-          '<span class="threatbar"><i style="width:' + w + '%"></i></span></span></button>' + fdHtml;
+          '<span class="threatbar"><i style="width:' + w + '%"></i></span></span></button>';
       }
       var boosts = "";
       for (var i = 0; i < num(v.facedownBoostCount); i++)
@@ -987,8 +984,7 @@
     var fd = ST.facedownEncounters;
     var n = fd ? num(fd.count) : 0;
     var shelf = $("#facedownShelf");
-    var hasActiveMultiScheme = multiVillains().some(function (v) { return v.active && v.scheme; });
-    if (!n || hasActiveMultiScheme) { shelf.style.display = "none"; setHtml(shelf, ""); return; }
+    if (!n) { shelf.style.display = "none"; setHtml(shelf, ""); return; }
     var html = "";
     for (var i = 0; i < n; i++)
       html += '<span class="fd-card"><img src="' + esc(cardSrc("back_encounter")) + '" alt="" onerror="this.remove()"></span>';
@@ -1452,12 +1448,15 @@
       if (targeting && targeting.mandatory && targeting.mode !== "Defense") return;
       if (payReq && !e.target.closest("button") && !e.target.closest("#payBar") &&
           !e.target.closest("#upgradePile") && !e.target.closest("#supportPile") &&
-          !e.target.closest(".sheet") && !e.target.closest("#modal")) {
+          !e.target.closest(".mcsheet,.list-sheet,#reveal,#fanOverlay,#logModal,#gameMenuModal,#overSheet,.center-modal,#cardPeek") &&
+          !e.target.closest("#modal")) {
         cancelPay();
         return;
       }
       if ((aim || (targeting && targeting.cancelable)) &&
-          !e.target.closest("button") && !e.target.closest(".sheet") && !e.target.closest("#modal")) {
+          !e.target.closest("button") &&
+          !e.target.closest(".mcsheet,.list-sheet,#reveal,#fanOverlay,#logModal,#gameMenuModal,#overSheet,.center-modal,#cardPeek") &&
+          !e.target.closest("#modal")) {
         cancelAim();
         return;
       }
@@ -1621,6 +1620,7 @@
     peek.classList.toggle("identity", !!idHtml);
     peek.innerHTML = '<span class="peekrow">' + image +
       '<span class="pinfo"><b>' + esc(c.name || "") + "</b>" +
+      (c.sub && c.sub !== c.type ? '<span class="psub">' + esc(c.sub) + "</span>" : "") +
       (c.type ? '<span class="ptype">' + esc(typeFactionLine(c)) + "</span>" : "") +
       (idHtml ? "" : traitsHtml(c, "ptraits")) +
       (idHtml || (c.text ? '<span class="ptext">' + richText(c.text) + "</span>" : "")) +
@@ -1655,7 +1655,7 @@
     var o = (list || []).filter(function (x) { return x && x.i === idx; })[0];
     if (!o || !o.code) return null;
     return (o.uid ? byUid(o.uid) : null) ||
-      { code: o.code, name: o.name || stripTags(o.label || "").replace(/\s*\(HP [^)]*\)\s*$/, ""), type: o.typeName || o.type || "", text: o.text || "", traits: o.traits || "",
+      { code: o.code, name: o.name || stripTags(o.label || "").replace(/\s*\(HP [^)]*\)\s*$/, ""), sub: o.sub || "", type: o.typeName || o.type || "", text: o.text || "", traits: o.traits || "",
         atkBonus: o.atkBonus || 0, schBonus: o.schBonus || 0 };
   }
   document.addEventListener("pointerdown", function (e) {
@@ -1974,12 +1974,27 @@
   }
   function placePeekBtn(top) {
     var r = peekBoxRect(top);
-    var size = 36;
-    var left = Math.max(4, Math.min(r.left, window.innerWidth - size - 4));
-    var topPx;
-    if (r.bottom + 6 + size <= window.innerHeight - 4) topPx = r.bottom + 6;
-    else if (r.top - 6 - size >= 4) topPx = r.top - 6 - size;
-    else topPx = Math.max(4, r.bottom - size - 6);   // 화면 꽉 찬 창은 안쪽 아래 왼쪽
+    var size = 36, gap = 6, edge = 4;
+    var W = window.innerWidth, H = window.innerHeight;
+    function clampX(x) { return Math.max(edge, Math.min(x, W - size - edge)); }
+    function clampY(y) { return Math.max(edge, Math.min(y, H - size - edge)); }
+    // 창 바깥에 붙이는 자리만 순서대로 본다: 아래 왼쪽 → 위 왼쪽 →
+    // 왼쪽 아래(창 왼쪽 바깥, 아래끝 맞춤) → 오른쪽 아래. 로그 창처럼
+    // 세로로 큰 창은 위·아래 공간이 없어도 옆 공간이 남는데, 예전에는
+    // 그 경우 창 안쪽 아래 왼쪽으로 들어가 로그 글자를 가렸다(2026-12-19).
+    var left, topPx;
+    if (r.bottom + gap + size <= H - edge) {
+      left = clampX(r.left); topPx = r.bottom + gap;
+    } else if (r.top - gap - size >= edge) {
+      left = clampX(r.left); topPx = r.top - gap - size;
+    } else if (r.left - gap - size >= edge) {
+      left = r.left - gap - size; topPx = clampY(r.bottom - size);
+    } else if (r.right + gap + size <= W - edge) {
+      left = r.right + gap; topPx = clampY(r.bottom - size);
+    } else {
+      // 사방 다 막힌 화면 꽉 찬 창만 안쪽 아래 왼쪽(붙일 바깥이 없음).
+      left = clampX(r.left + gap); topPx = clampY(r.bottom - size - gap);
+    }
     var l = Math.round(left) + "px", t = Math.round(topPx) + "px";
     if (peekBtn.style.left !== l) peekBtn.style.left = l;
     if (peekBtn.style.top !== t) peekBtn.style.top = t;
@@ -2350,7 +2365,11 @@
       el.classList.add("armed");
     });
   }
-  // 조준 상태에서 대상 확정 — 영웅은 직접 명령, 동료는 명령 뒤 대상 프롬프트에 자동 응답
+  // 조준 상태에서 대상 확정 — 영웅·동료 모두 대상 uid를 명령에 실어 보낸다.
+  // 동료는 전에는 명령 뒤 "공격 대상/음모 선택" 프롬프트에 자동 응답했는데,
+  // 그 전에 다른 선택 창(리더십 스킬 등 저지 보정 제안)이 먼저 뜨면 자동
+  // 응답이 버려져 조준한 음모가 저지되지 않았다(렉킹 크루 빌런별 음모,
+  // 2026-12-19). PC판처럼 대상을 직접 넘긴다.
   function executeAimTarget(c) {
     var allyUid = aimAlly;
     var guard = (ST.minions || []).some(function (m) { return m.guard; });
@@ -2362,15 +2381,11 @@
     aim = null; aimAlly = null; clearHint();
     closeFan();
     if (isEnemy(c)) {
-      if (allyUid) {
-        pendingAutoPick = { uid: c.uid, titles: ["공격 대상"] };
-        API.allyAttack(allyUid, c.uid);
-      } else API.attackTarget(c.uid);
+      if (allyUid) API.allyAttack(allyUid, c.uid);
+      else API.attackTarget(c.uid);
     } else if (isSchemeCard(c)) {
-      if (allyUid) {
-        pendingAutoPick = { uid: c.uid, titles: ["음모 선택"] };
-        API.allyThwart(allyUid, c.uid);
-      } else API.thwartTarget(c.uid);
+      if (allyUid) API.allyThwart(allyUid, c.uid);
+      else API.thwartTarget(c.uid);
     }
     renderAll();
   }
@@ -2798,6 +2813,7 @@
     if (found) return found;
     if (p.effectSourceCode) return { code: code,
       name: p.effectSource || p.previewName || p.sourceName || p.title || "",
+      sub: p.effectSourceSub || p.previewSub || "",
       type: p.effectSourceType || p.previewType || "",
       traits: p.effectSourceTraits || p.previewTraits || "",
       atkBonus: p.effectSourceAtkBonus || p.previewAtkBonus || 0,
@@ -2805,6 +2821,7 @@
       text: p.effectSourceText || p.previewText || "",
       boostText: p.previewBoostText || "" };
     return { code: code, name: p.previewName || p.sourceName || p.title || "",
+      sub: p.previewSub || "",
       type: p.previewType || "", traits: p.previewTraits || "", text: p.previewText || "", boostText: p.previewBoostText || "",
       atkBonus: p.previewAtkBonus || 0, schBonus: p.previewSchBonus || 0 };
   }
@@ -3097,6 +3114,7 @@
         '<div class="reaction-card">' + heroHtml + "</div>" +
         '<div class="reaction-side">' +
           (srcName ? '<div class="reaction-name">' + esc(srcName) + "</div>" : "") +
+          (srcCard.sub && srcCard.sub !== srcCard.type ? '<div class="reaction-sub">' + esc(srcCard.sub) + "</div>" : "") +
           (p.playerLabel ? '<div class="player-label">' + esc(p.playerLabel) + "</div>" : "") +
           (kindLabel ? '<div class="reaction-kind">' + esc(kindLabel) + "</div>" : "") +
           (reactionMsg ? '<div class="reaction-msg">' + esc(reactionMsg) + "</div>" : "") +
@@ -3168,8 +3186,9 @@
   });
   // 조우 알람·확인만 있는 알람: 확인 버튼 없이 화면 어디를 터치해도 넘어간다.
   // (이미지를 꾹 눌러 상세를 본 뒤의 클릭은 롱프레스 억제가 막는다.)
-  $("#promptSheet").addEventListener("click", function () {
+  $("#promptSheet").addEventListener("click", function (e) {
     if (!prompt || promptTapIndex == null) return;
+    e.stopPropagation();   // 확인 탭이 보드 빈 공간 취소로 새지 않게
     var id = prompt.id;
     var idx = promptTapIndex;
     prompt = null;
@@ -3586,7 +3605,11 @@
     // 부스트는 엔진이 탭 확인(boostAck)을 기다리며 멈춰 있다. 띄울 수 없는
     // 상황이면 즉시 확인을 보내 엔진이 영원히 기다리지 않게 한다.
     if (ST.gameOver) { if (boostId != null) API.boostAck(boostId); return; }
-    var isBoost = boostId != null || (caption || "").indexOf("부스트") >= 0;
+    // 탭 대기 id(boostId)는 부스트뿐 아니라 음모 완성 확인 창 등 모든
+    // 확인 창이 쓴다 — id가 있다고 부스트로 보면 확인 창의 카드 본문이
+    // 숨겨져 뭐가 발동하는지 알 수 없다(2026-12-19 렉킹 크루 음모 완성).
+    // 실제 부스트는 브릿지가 boostKind를 실어 보낸다.
+    var isBoost = !!(boostInfo && boostInfo.boostKind) || (caption || "").indexOf("부스트") >= 0;
     if (revealHold && $("#reveal").classList.contains("on")) {
       revealQueue.push({ cards: cards, caption: caption, extra: extra, boostId: boostId, boostInfo: boostInfo, hold: hold });
       return;
@@ -3624,6 +3647,7 @@
           '<div class="reveal-right">' +
             (caption ? '<div class="rv-cap ' + capCls + '">' + esc(stripTags(cleanBoostText(caption))) + '</div>' : '') +
             '<div class="rv-name">' + esc(c.name) + '</div>' +
+            (c.sub && c.sub !== c.type ? '<div class="rv-sub">' + esc(c.sub) + '</div>' : '') +
             (c.stats && c.stats.length ? '<div class="rv-stats">' + c.stats.map(function (st) {
               var bm = String(st).match(/^(\d+)\s*아이콘$/);
               return bm ? '<span class="boost-plus">+' + bm[1] + "</span>" : esc(cleanBoostText(st));
@@ -3652,7 +3676,11 @@
     // 공개/확인 창은 자동으로 넘어가지 않는다 — 화면을 탭하면 그때 엔진이 다음
     // 단계로 진행한다(boostAck). 게임이 끝나도 종료 화면은 탭한 뒤에야 뜬다.
   }
-  $("#reveal").addEventListener("click", function () {
+  $("#reveal").addEventListener("click", function (e) {
+    // 확인 창 탭이 보드 빈 공간 탭으로 새면 안 된다 — 여기서 미뤄 둔
+    // 대상 선택/결제를 여는 즉시 같은 클릭이 문서 핸들러까지 올라가
+    // 취소로 처리됐다(케이트 비숍: 버린 카드 확인 탭 → 피해 대상 취소).
+    e.stopPropagation();
     clearTimeout(revealTimer);
     var ackId = revealBoostId;
     revealBoostId = null;
@@ -4121,7 +4149,8 @@
   function hideOver() { $("#overSheet").classList.remove("on"); }
   // 종료 화면은 어디를 터치해도 시작 화면으로 넘어간다(버튼 포함).
   // 뜨자마자 닿은 탭(부스트 확인 탭 등)으로 해금 문구를 못 보고 넘어가지 않게 잠깐 막는다.
-  $("#overSheet").addEventListener("click", function () {
+  $("#overSheet").addEventListener("click", function (e) {
+    e.stopPropagation();   // 종료 화면 탭이 보드 빈 공간 취소로 새지 않게
     if (Date.now() - overShownAt < 350) return;
     // 캠페인 보상 선택이 남아 있으면 종료 화면을 닫지 않는다(선택 뒤에 닫힌다).
     if ((prompt && prompt.afterGame) || (heldPrompt && heldPrompt.afterGame)) return;

@@ -1190,6 +1190,14 @@ namespace MarvelChampionsPC.Engine
             // v1.9.3 — 기술 절도(12026): [[기술]] 플레이어 카드의 본문은 없는 것으로 친다.
             string blanked = TextBlankBlock(c);
             if (blanked != null) return blanked;
+            // 2026-12-19 — 호크아이의 화살통(04003)·조지 스테이시(27007): 장착된 카드를
+            // "손에 있는 것처럼 플레이"하는 것은 소진 행동이 아니다. 소진은 화살 찾기/
+            // 이벤트 장착만 막으므로, 밑에 카드가 있으면 소진 중에도 클릭 발동을 연다
+            // (선택 창에서 소진 행동 쪽은 비활성으로 표시된다). 화살은 전부 히어로
+            // 행동 이벤트라 일상 형태에서는 아래 폼 검사가 그대로 막는다.
+            if ((c.Def.Code == "04003" || c.Def.Code == "27007") && c.Attachments.Count > 0 &&
+                (c.Def.Code != "04003" || Form == Form.Hero))
+                return null;
             string text = c.Def.Text ?? "";
             string cost = ArrowCostText(text);
 
@@ -4937,6 +4945,30 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             if (scheme == null && Threat <= 0 && !SideSchemes.Any(s2 => s2.Threat > 0)) { Say("위협을 제거할 음모가 없습니다."); Ui.Sound(SoundKind.Deny); return; }
+            // 보드에서 음모를 직접 골라 저지할 때(PC 클릭·모바일 조준)도
+            // 음모 선택 창과 같은 제한을 소진·보정 제안 전에 적용한다.
+            // 전에는 위기·순찰로 막힌 메인 음모를 직접 골라도 동료가 소진된
+            // 뒤 위협만 안 지워졌다. 렉킹 크루 빌런별 음모는 SideSchemes에
+            // 있어 그대로 저지 대상이 된다(2026-12-19).
+            if (scheme != null && scheme != MainScheme && !SideSchemes.Contains(scheme) &&
+                !TdSchemes.Contains(scheme) && !SmMains.Contains(scheme)) return;
+            bool allyIgnoresCrisis = ally.Def != null && (ally.Def.Code == "21191" ||
+                (ally.Def.Code == "29034" && !IsTextBlanked(ally)) ||
+                (ally.Def.Code == "32002" && !IsTextBlanked(ally)));
+            if (scheme != null && ReferenceEquals(scheme, MainScheme) && CrisisInPlay &&
+                !allyIgnoresCrisis && !MtsIgnoreCrisis && !Wave4IgnoresCrisis && !W6IgnoresCrisis && !W73IgnoreCrisisThisThwart)
+            {
+                Say("위기 아이콘 때문에 메인 음모를 저지할 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return;
+            }
+            if (scheme != null && ReferenceEquals(scheme, MainScheme) && PatrolBlocksMainAgainstActive() &&
+                !SmIgnorePatrol && !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart)
+            {
+                Say("순찰: 교전 중인 하수인이 있어 메인 음모를 저지할 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return;
+            }
             // 웨이브7 검수 C — 스트라이프의 손아귀: 호프는 이 음모에만 저지할 수 있다.
             if (ally.Def.Code == "40130" && SideSchemes.Any(x => x.Def != null && x.Def.Code == "40168a") &&
                 (scheme == null || scheme.Def.Code != "40168a"))

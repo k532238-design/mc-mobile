@@ -202,15 +202,19 @@ namespace MarvelChampionsPC.Engine
             return hit;
         }
 
-        /// <summary>부가 음모의 위협이 10 이상 — 강타자 계열 효과 후 3만 남긴다.</summary>
+        /// <summary>부가 음모의 위협이 10 이상 — 강타자 계열 효과 후 3만 남긴다.
+        /// 효과(피해·기절·버리기 등)가 적용되기 전에 음모 카드를 확인 창으로
+        /// 보여 주고 탭할 때까지 멈춘다 — 피해로 쓰러져도 원인을 알 수 있게.</summary>
         private void TriggerHardHitter(int index)
         {
             Card scheme = CrewSchemes[index];
             Card villain = CrewVillains[index];
+            Say($"'{scheme.Name}' 위협 {scheme.Threat} — {villain.Name}의 음모가 완성되어 효과가 발동합니다.");
+            ConfirmSchemeCompletion(scheme, villain.Name + "의 음모 완성!");
             Cards.CardSystem.TryHardHitter(this, scheme, index, "crew");
-            
+
             scheme.Threat = CrewHardHitterRemainder;
-            Ui.Animate(AnimKind.Banner, null, "강타자!");
+            Ui.Animate(AnimKind.Banner, null, "음모 완성!");
             Ui.Refresh();
         }
 
@@ -283,7 +287,7 @@ namespace MarvelChampionsPC.Engine
                 Message = most
                     ? "부가 음모 위협이 가장 많은 빌런이 여럿입니다. 첫 번째 플레이어가 고릅니다."
                     : "부가 음모 위협이 가장 적은 빌런이 여럿입니다. 첫 번째 플레이어가 고릅니다.",
-                CancelLabel = "첫 번째"
+                CancelLabel = null   // 동률이면 반드시 골라야 한다 — 취소 버튼 없음
             };
             foreach (int i in tied)
                 p.Add(i < CrewVillains.Count ? CrewVillains[i].Def.Ko : CrewSchemes[i].Name);
@@ -311,7 +315,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Title = "활성 카운터",
                     Message = "부가 음모 위협이 가장 많은 빌런이 여럿입니다. 첫 번째 플레이어가 고릅니다.",
-                    CancelLabel = "첫 번째"
+                    CancelLabel = null   // 동률이면 반드시 골라야 한다 — 취소 버튼 없음
                 };
                 foreach (int i in tied) p.Add(CrewVillains[i].Def.Ko);
                 int k = Choose(p);

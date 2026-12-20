@@ -219,6 +219,7 @@ namespace MarvelChampionsPC.Engine
         {
             Card s = TdSchemes[index];
             Say($"{s.Name}: 단계가 완료되려 하므로 대신 이 단계의 위협을 모두 제거합니다.");
+            ConfirmSchemeCompletion(s, "메인 음모 완성!");   // 타워 피해로 패배하기 전에 원인 확인
             if (index == 0) Threat = 0; else s.Threat = 0;
             Ui.Animate(AnimKind.Banner, null, "위협 초기화!");
             if (index == 0)

@@ -1271,6 +1271,7 @@ namespace MarvelChampionsPC.Engine
             if (s.Def.Kind == CardType.Environment) return;
             string flip = s.Def.Code == "27117a" ? "27117b" : s.Def.Code == "27118a" ? "27118b" : "27119b";
             Say($"메인 음모 '{s.Name}' 완료 — 환경 면으로 뒤집습니다. ({source})");
+            ConfirmSchemeCompletion(s, "메인 음모 완성!");   // 뒤집기·패배 전에 원인 확인
             Card env = NewCard(flip);
             env.Zone = Zone.Play;
             FirstPlayer.Play.Add(env);

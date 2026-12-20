@@ -217,6 +217,15 @@ namespace MarvelChampionsPC.Ui
             var title = Theme.Txt(d.Ko, 21, Theme.Gold, true);
             _info.Children.Add(title);
 
+            // 동료 부제(일반 이름) — 호크아이 밑 케이트 비숍처럼 이름 바로 아래.
+            // 부제가 있는 카드는 동료 185장뿐이라 그 경우에만 한 줄 붙는다.
+            if (!string.IsNullOrEmpty(d.Subname))
+            {
+                var realName = Theme.Txt(Game.SubnameKo(d.Subname), 12.5, Theme.Dim);
+                realName.Margin = new Thickness(0, 2, 0, 0);
+                _info.Children.Add(realName);
+            }
+
             var sub = Theme.Txt(Subtitle(card), 12.5, Theme.Dim);
             sub.Margin = new Thickness(0, 3, 0, 0);
             _info.Children.Add(sub);

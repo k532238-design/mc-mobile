@@ -11,7 +11,7 @@ namespace MarvelChampionsPC.EngineTests
     ///
     /// A — 직접 호출로 이관한 23개 능력(RRG p.26-27 Limit) 중 대표 케이스:
     ///  1. 과학자(01001b) — 결제 경로 직접 호출, 게이트 차감 + 라운드 초기화.
-    ///  2. 골라이어스(23015) — 기존 강제 없음 → 게이트가 새로 막는다(준비돼도 같은 단계 재사용 불가).
+    ///  2. 골리앗(23015) — 기존 강제 없음 → 게이트가 새로 막는다(준비돼도 같은 단계 재사용 불가).
     ///  3. 초고속(14001a) vs 퀵실버(동료)(15002) — 옛 V192PhaseUsed 공용 bool 은 서로를 막았으나,
     ///     원문은 능력별 한도라 각자 따로 쓴다.
     ///  4. 스파이더우먼 초인적 민첩(04031a) — 성향마다 라운드 1회(scopeKey=성향).
@@ -53,8 +53,8 @@ namespace MarvelChampionsPC.EngineTests
             g.EndOfVillainPhase();
             Check(g.ScientistAvailable, "과학자 — 다음 라운드에는 다시 사용 가능");
 
-            // ══════════════════════════════════════════ A2. 골라이어스(23015) — 신규 강제
-            Section("v3.15.17 — 골라이어스(23015): 단계 1회 신규 강제");
+            // ══════════════════════════════════════════ A2. 골리앗(23015) — 신규 강제
+            Section("v3.15.17 — 골리앗(23015): 단계 1회 신규 강제");
             g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "captain-marvel");
             g.Form = Form.Hero;
             ui.Chooser = p => 0;
@@ -64,14 +64,14 @@ namespace MarvelChampionsPC.EngineTests
             g.RefreshGrantedTraits();
             rule = LimitRegistry.ForAbility("23015", "action");
             g.ActivateCard(gol);
-            Check(gol.TempAtk == 4, "골라이어스 — 첫 사용 공격 +4", gol.TempAtk.ToString());
-            Check(g.LimitUsage.Used(rule, gol, g.Active) == 1, "골라이어스 — 게이트에 1회 차감");
+            Check(gol.TempAtk == 4, "골리앗 — 첫 사용 공격 +4", gol.TempAtk.ToString());
+            Check(g.LimitUsage.Used(rule, gol, g.Active) == 1, "골리앗 — 게이트에 1회 차감");
             gol.Exhausted = false;   // 준비 효과로 다시 준비됐다고 가정
             g.ActivateCard(gol);
-            Check(gol.TempAtk == 4, "골라이어스 — 준비돼도 같은 단계 두 번째는 막힌다", gol.TempAtk.ToString());
-            Check(g.LimitUsage.Used(rule, gol, g.Active) == 1, "골라이어스 — 두 번째 차감 없음");
+            Check(gol.TempAtk == 4, "골리앗 — 준비돼도 같은 단계 두 번째는 막힌다", gol.TempAtk.ToString());
+            Check(g.LimitUsage.Used(rule, gol, g.Active) == 1, "골리앗 — 두 번째 차감 없음");
             g.EndOfPlayerPhase();
-            Check(g.LimitUsage.CanUse(rule, gol, g.Active), "골라이어스 — 페이즈가 끝나면 다시 사용 가능");
+            Check(g.LimitUsage.CanUse(rule, gol, g.Active), "골리앗 — 페이즈가 끝나면 다시 사용 가능");
 
             // ══════════════════════════════════════════ A3. 초고속 vs 퀵실버(동료) — 공유 플래그 분리
             Section("v3.15.17 — 초고속(14001a)/퀵실버 동료(15002): 능력별 한도 분리");

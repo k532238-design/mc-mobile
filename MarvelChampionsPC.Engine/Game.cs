@@ -960,6 +960,7 @@ namespace MarvelChampionsPC.Engine
             if (W66MagogMainSchemeInterrupt()) return;
             if (stage != null && stage.Lose)
             {
+                ConfirmSchemeCompletion(MainScheme, "메인 음모 완성!");
                 Lose("메인 음모의 임계치에 도달했습니다.");
                 return;
             }
@@ -3491,6 +3492,7 @@ namespace MarvelChampionsPC.Engine
             // v3.12 — 세계를 삼키다(34030): 이곳에 위협이 12 이상이면 플레이어들이 패배한다.
             if (!GameEnded && scheme.Def != null && scheme.Def.Code == "34030" && scheme.Threat >= 12)
             {
+                ConfirmSchemeCompletion(scheme, "음모 완성!");
                 Lose("세계를 삼키다에 위협이 12 이상 쌓였습니다.");
                 return;
             }
@@ -3503,6 +3505,7 @@ namespace MarvelChampionsPC.Engine
                 MainStageInfo stage = CurrentMainStage;
                 if (stage != null && stage.Lose)
                 {
+                    ConfirmSchemeCompletion(MainScheme, "메인 음모 완성!");
                     Lose("메인 음모의 임계치에 도달했습니다.");
                     return;
                 }
@@ -3549,6 +3552,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (MainStageIndex + 1 >= MainStages.Count)
             {
+                ConfirmSchemeCompletion(MainScheme, "메인 음모 완성!");
                 Lose("메인 음모의 임계치에 도달했습니다.");
                 return;
             }
@@ -5083,6 +5087,21 @@ namespace MarvelChampionsPC.Engine
             {
                 Say("진행도 기록 실패: " + ex.Message);
             }
+        }
+
+        /// <summary>
+        /// 음모 완성 효과 확인 창(2026-12-19) — 음모가 꽉 차 효과가 발동하기 전에
+        /// 그 음모 카드를 크게 보여 주고 탭(클릭)할 때까지 멈춘다. 전에는 로그와
+        /// 배너만 남기고 효과가 바로 적용돼, 피해로 쓰러지면 뭐 때문에 죽었는지
+        /// 패배 화면만 보고는 알 수 없었다(렉킹 크루 빌런별 음모 강타자 보고).
+        /// ShowBigCard는 모바일·PC 모두 확인을 기다리는 경로다.
+        /// </summary>
+        public void ConfirmSchemeCompletion(Card scheme, string caption)
+        {
+            if (GameEnded || Abandoned || scheme == null || scheme.Def == null) return;
+            Ui.Refresh();
+            Ui.ShowBigCard(scheme, caption);
+            Ui.Refresh();
         }
 
         public void Lose(string reason)

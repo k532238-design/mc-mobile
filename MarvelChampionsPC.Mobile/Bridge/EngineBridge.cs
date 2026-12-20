@@ -138,6 +138,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
 
             // 나머지는 게임 스레드에서 실행한다(엔진은 스레드 안전하지 않다).
             string uid = Str(o, "uid");
+            // 동료 조준 대상(적·음모) — PC판처럼 대상을 직접 넘긴다. 전에는
+            // 대상을 버리고 뒤이어 뜨는 선택 창에 자동 응답했는데, 보정 제안
+            // 창이 먼저 뜨면 자동 응답이 버려져 조준한 음모가 저지되지 않았다
+            // (렉킹 크루 빌런별 음모, 2026-12-19).
+            string targetUid = Str(o, "targetUid");
             Enqueue(s, () =>
             {
                 Game g = s.Game;
@@ -151,8 +156,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     case "play": { Card c = FindCard(g, uid); if (c != null) g.PlayCard(c); break; }
                     case "playFromDiscard": { Card c = FindCard(g, uid); if (c != null && g.CanPlayFromDiscard(c)) g.PlayFromDiscard(c); break; }
                     case "activate": { Card c = FindCard(g, uid); if (c != null) g.ActivateCard(c); break; }
-                    case "allyAttack": { Card c = FindCard(g, uid); if (c != null) g.AllyAttack(c); break; }
-                    case "allyThwart": { Card c = FindCard(g, uid); if (c != null) g.AllyThwart(c); break; }
+                    case "allyAttack": { Card c = FindCard(g, uid); if (c != null) g.AllyAttack(c, FindCard(g, targetUid)); break; }
+                    case "allyThwart": { Card c = FindCard(g, uid); if (c != null) g.AllyThwart(c, FindCard(g, targetUid)); break; }
                     case "attack": g.HeroBasicAttack(); break;
                     case "attackTarget": { Card c = FindCard(g, uid); if (c != null) g.HeroAttackTarget(c); break; }
                     case "thwart": g.HeroBasicThwart(); break;
@@ -1128,6 +1133,20 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 Card a = SearchZones(uid, g.Villain.Attachments, g.Villain.FacedownBoosts);
                 if (a != null) return a;
             }
+            // 다중 빌런(렉킹 크루·타워 디펜스·시니스터 식스)의 비활성 빌런과
+            // 빌런별 음모, 타워 디펜스 두 번째 메인 음모, 베놈 고블린 메인
+            // 음모 3장 — 활성 빌런/메인 음모만 찾으면 조준 대상이 null이 돼
+            // 공격·저지가 조용히 무효가 된다(2026-12-19).
+            if (g.CrewVillains != null)
+                foreach (Card cv in g.CrewVillains)
+                {
+                    if (cv == null) continue;
+                    if (cv.Uid == uid) return cv;
+                    Card a = SearchZones(uid, cv.Attachments, cv.FacedownBoosts);
+                    if (a != null) return a;
+                }
+            Card extra = SearchZones(uid, g.CrewSchemes, g.TdSchemes, g.SmMains);
+            if (extra != null) return extra;
             if (g.MainScheme != null && g.MainScheme.Uid == uid) return g.MainScheme;
             return null;
         }
@@ -1589,6 +1608,13 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     try { cardName = CardDatabase.Get(cardCode).Ko ?? ""; } catch { }
                 }
                 o["name"] = cardName;
+                // 동료 부제(일반 이름) — 버린 카드 확인 창 이름 아래 표시용.
+                string cardSub = "";
+                if (!string.IsNullOrEmpty(cardCode))
+                {
+                    try { cardSub = BoardSnapshot.SubOf(CardDatabase.Get(cardCode)); } catch { }
+                }
+                o["sub"] = cardSub;
                 B._web.Post(o.ToJsonString());
             }
 
@@ -1669,6 +1695,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 try { srcDef = CardDatabase.Get(p.EffectSourceCode); } catch { }
             }
             o["effectSourceType"] = srcDef != null ? (srcDef.TypeName ?? "") : "";
+            o["effectSourceSub"] = BoardSnapshot.SubOf(srcDef);
             o["effectSourceText"] = srcDef != null ? (srcDef.Text ?? "") : "";
             o["effectSourceTraits"] = BoardSnapshot.TraitsKo(srcDef);
             o["effectSourceAtkBonus"] = BoardSnapshot.AtkBonusOf(srcDef);
@@ -1689,6 +1716,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             if (previewDef == null && p.PickedCard != null) previewDef = p.PickedCard.Def;
             o["previewName"] = previewDef != null ? (previewDef.Ko ?? "") : "";
             o["previewType"] = previewDef != null ? (previewDef.TypeName ?? "") : "";
+            o["previewSub"] = BoardSnapshot.SubOf(previewDef);
             o["previewText"] = previewDef != null ? (previewDef.Text ?? "") : "";
             o["previewBoostText"] = previewDef != null ? (previewDef.BoostText ?? "") : "";
             o["previewTraits"] = BoardSnapshot.TraitsKo(previewDef);
@@ -1731,6 +1759,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 // 동명 카드 구분·롱프레스 상세용 — 보드에 없는 카드(덱 탐색·
                 // 버린 더미)도 종류와 본문으로 구분할 수 있게 실어 보낸다.
                 co["type"] = def != null ? (def.TypeName ?? "") : "";
+                co["sub"] = BoardSnapshot.SubOf(def);
                 co["text"] = def != null ? (def.Text ?? "") : "";
                 co["traits"] = BoardSnapshot.TraitsKo(def);
                 co["atkBonus"] = BoardSnapshot.AtkBonusOf(def);
@@ -1791,6 +1820,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 co["atkBonus"] = ro.Card != null ? BoardSnapshot.AtkBonusOf(ro.Card.Def) : 0;
                 co["schBonus"] = ro.Card != null ? BoardSnapshot.SchBonusOf(ro.Card.Def) : 0;
                 co["typeName"] = ro.Card != null && ro.Card.Def != null ? (ro.Card.Def.TypeName ?? "") : "";
+                co["sub"] = ro.Card != null ? BoardSnapshot.SubOf(ro.Card.Def) : "";
                 co["text"] = ro.Card != null && ro.Card.Def != null ? (ro.Card.Def.Text ?? "") : "";
                 // 대납은 어느 플레이어의 자원인지 구분해서 보여 준다.
                 co["helpFromIndex"] = ro.HelpFromIndex;

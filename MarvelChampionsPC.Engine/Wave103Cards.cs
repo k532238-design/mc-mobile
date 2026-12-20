@@ -741,10 +741,10 @@ namespace MarvelChampionsPC.Engine
                         AddStatus(Identity, Status.Stunned, "헤라클레스");
                     else Say("헤라클레스: 이미 기절 상태라 이 카드는 [boost][boost]를 얻습니다.");
                     break;
-                case "56152": // 골라이어스 — 적 리더 강인함, 이미 강인하면 [boost][boost]
+                case "56152": // 골리앗 — 적 리더 강인함, 이미 강인하면 [boost][boost]
                     if (Villain != null && !Villain.Tough)
-                        AddStatus(Villain, Status.Tough, "골라이어스");
-                    else Say("골라이어스: 적 리더가 이미 강인함 상태라 이 카드는 [boost][boost]를 얻습니다.");
+                        AddStatus(Villain, Status.Tough, "골리앗");
+                    else Say("골리앗: 적 리더가 이미 강인함 상태라 이 카드는 [boost][boost]를 얻습니다.");
                     break;
                 case "56153": // 자유의 투사 — 당신과 교전 중인 각 하수인의 부스트 능력
                 case "56157":

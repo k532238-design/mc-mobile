@@ -638,6 +638,7 @@ namespace MarvelChampionsPC.Engine
             {
                 if (!GameEnded && s.Threat >= 10)
                 {
+                    ConfirmSchemeCompletion(s, "메인 음모 완성!");
                     Lose($"메인 음모 '{s.Name}'이(가) 완료됐습니다.");
                     return;
                 }

@@ -86,8 +86,20 @@
   // visualViewport 로 가려진 높이를 재서 --kb 로 넘기면 CSS(.kb-open)가 모달·
   // 화면을 키보드 위 영역 안에 다시 앉힌다. vv 가 안 변하는 기기용 폴백은
   // iOS 터치에서만 화면 높이 52% 로 잡는다(데스크톱 미리보기 오작동 방지).
+  // 주의: 처음 포커스할 때 iOS 가 입력칸을 보이려고 visualViewport 자체를
+  // 위로 밀어(offsetTop>0) 레이아웃 위쪽이 화면 밖으로 잘린다. --kb 만
+  // 맞추면 창 제목·입력칸이 잘리고 버튼만 보이는 상태가 되므로(2026-12-19
+  // 실기기 보고), 밀린 양을 --kboff 로 넘겨 CSS 가 그만큼 아래로 내려
+  // 실제로 보이는 영역 안에 창을 앉힌다.
   var kbTimer = 0;
   var kbFallback = false;   // vv 가 키보드를 못 재서 추정치로 올린 상태
+  function kbSetOff() {
+    var vv = window.visualViewport;
+    var off = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+    if (off > 0) root.style.setProperty("--kboff", off + "px");
+    else root.style.removeProperty("--kboff");
+    return off;
+  }
   function kbApply() {
     var vv = window.visualViewport;
     var kb = 0;
@@ -95,10 +107,14 @@
     if (kb > 40) {
       kbFallback = false;
       root.style.setProperty("--kb", Math.round(kb) + "px");
+      kbSetOff();
       root.classList.add("kb-open");
-    } else if (!kbFallback) {
+    } else if (kbFallback) {
+      kbSetOff();   // 폴백 중에도 iOS 가 더 밀면 그만큼 따라 내린다
+    } else {
       root.classList.remove("kb-open");
       root.style.removeProperty("--kb");
+      root.style.removeProperty("--kboff");
     }
     return kb;
   }
@@ -113,6 +129,7 @@
       if (/iPhone|iPad|iPod/.test(navigator.userAgent) && document.activeElement === t) {
         kbFallback = true;
         root.style.setProperty("--kb", Math.round(window.innerHeight * 0.52) + "px");
+        kbSetOff();
         root.classList.add("kb-open");
       }
     }, 350);
@@ -1274,6 +1291,54 @@
   });
 
   // ── MarvelCDB 덱 가져오기(주소/ID 또는 덱 텍스트) ───────────────────────
+  // 클립보드 자동 붙여넣기 — 창을 열 때 복사해 둔 텍스트가 있으면 채운다.
+  // iOS WKWebView(mc-app://)에서는 navigator.clipboard 가 없을 수 있어
+  // 네이티브 브릿지(clipboardRead → UIPasteboard)로 폴백한다. 다른 앱에서
+  // 복사한 내용은 iOS 가 붙여넣기 허용 프롬프트를 띄울 수 있다(시스템 동작).
+  // 자동으로는 입력칸이 비었거나, 클립보드가 덱 주소/텍스트로 보일 때만
+  // 교체해 손으로 고친 내용을 덮지 않는다. "붙여넣기" 버튼은 항상 교체한다.
+  function looksLikeDeck(t) {
+    t = String(t || "").trim();
+    if (!t) return false;
+    if (/marvelcdb\.com\/(decklist|deck)\/view\//i.test(t)) return true;
+    if (/^\d{3,}$/.test(t)) return true;
+    return /(^|\n)\s*\d+\s*x\s+\S/.test(t);
+  }
+  function applyClipboard(text, force, before) {
+    var ta = $("#mcdbInput");
+    if (!ta || M.modal !== "import") return false;
+    text = String(text == null ? "" : text);
+    if (!text.trim()) {
+      if (force) setImportStatus("클립보드에 복사한 텍스트가 없습니다.");
+      return false;
+    }
+    if (!force) {
+      if (before != null && ta.value !== before) return false;   // 그새 직접 입력했으면 덮지 않음
+      if (ta.value.trim() && !(looksLikeDeck(text) && text.trim() !== ta.value.trim())) return false;
+    }
+    ta.value = text;
+    M.importText = text;
+    setImportStatus("클립보드에서 붙여넣었습니다.");
+    return true;
+  }
+  function setImportStatus(msg) {
+    M.importStatus = msg;
+    var st = $("#mcdbStatus");
+    if (st) st.textContent = msg;
+  }
+  function requestClipboard(force) {
+    var ta = $("#mcdbInput");
+    var before = ta ? ta.value : "";
+    function nativeFallback() {
+      if (live) { M.clipForce = !!force; M.clipBefore = before; send({ cmd: "clipboardRead", force: force ? 1 : 0 }); return; }
+      if (force) setImportStatus("자동 붙여넣기를 사용할 수 없습니다. 입력칸을 길게 눌러 붙여넣으세요.");
+    }
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function (t) {
+        if (!applyClipboard(t, force, before) && !String(t || "").trim()) nativeFallback();
+      }, nativeFallback);
+    } else nativeFallback();
+  }
   function renderImport() {
     var html = '<p class="mu-sm">덱 주소(marvelcdb.com/decklist/view/… 또는 /deck/view/…)나 덱 ID 숫자를 넣거나,' +
       ' 덱 텍스트(첫 줄에 영웅 이름, 그 아래 “2x 카드이름” 줄)를 붙여넣으세요.</p>' +
@@ -1281,9 +1346,18 @@
       '<p class="mcdbStatus" id="mcdbStatus">' + esc(M.importStatus || "") + '</p>';
     layer.insertAdjacentHTML("beforeend", modalBox("MarvelCDB 덱 불러오기", html,
       '<button data-act="closemodal">닫기</button>' +
+      '<button data-act="importpaste">붙여넣기</button>' +
       '<button class="ok" data-act="importok">불러오기</button>', "importmodal"));
     var ta = $("#mcdbInput");
-    if (ta) { ta.value = M.importText || ""; ta.focus(); }
+    if (ta) {
+      ta.value = M.importText || "";
+      // 자동 포커스 때 iOS 가 입력칸을 보이려고 화면을 위로 미는 것을
+      // 줄인다. 그래도 밀리면 kbApply 의 --kboff 보상이 받는다.
+      try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); }
+      // 복사해 둔 덱 주소/텍스트가 있으면 저절로 채운다. 키보드·프롬프트가
+      // 겹치지 않게 살짝 늦추고, 그새 창을 닫았으면 아무것도 하지 않는다.
+      setTimeout(function () { if (M.modal === "import") requestClipboard(false); }, 250);
+    }
   }
 
   function renderReward() {
@@ -1650,6 +1724,9 @@
         M.importStatus = "";
         renderImport();
         break;
+      case "importpaste":
+        requestClipboard(true);
+        break;
       case "importok":
         var ta = $("#mcdbInput");
         M.importText = ta ? ta.value : "";
@@ -1781,6 +1858,10 @@
       case "campaign":
         M.campaign = m;
         if (M.modal === "campaign") { closeModal(); renderCampaign(); }
+        break;
+      case "clipboard":
+        applyClipboard(m.text || "", !!(m.force || M.clipForce), M.clipBefore);
+        M.clipForce = false; M.clipBefore = null;
         break;
       case "deckImport":
         M.importStatus = m.message || (m.ok ? "불러왔습니다." : "불러오지 못했습니다.");

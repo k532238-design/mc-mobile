@@ -2763,3 +2763,94 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
    center)·카드 상세(.cardpeek .peekrow/.bigcard center)·방어 창 공격자
    (align-self:center)는 이미 가운데라 그대로 둔다. */
 .enc-layout,.reveal-pc,.enc-detail{align-items:center}
+
+/* ── 다중 빌런 메인 음모 가림 수정(2026-12-19) ─────────────────────────────
+   렉킹 크루는 빌런 4명 아래 각자 음모가 있고 메인 음모가 따로 있는데,
+   메인 음모가 단일 빌런 자리(가운데+50u)에 그대로 있어 네 번째 빌런
+   초상화 뒤에 깔렸다(실측 겹침 45×52). 다중 빌런일 때는 메인 음모를
+   빌런 행 오른쪽 빈 슬롯으로 옮기고, 부가 음모는 그 오른쪽에 둔다.
+   부가 음모 기존 자리(right:44u)는 로그·메뉴 버튼과도 겹쳐서(실측
+   24×28) 버튼 왼쪽으로 함께 당긴다. 뒷면 조우 선반은 메인 음모 아래,
+   메인 음모가 없을 때(spare)는 부가 음모 아래에 맞춘다.
+   시니스터 식스(2~3명+메인 음모)·타워 디펜스(메인 음모가 빌런 음모라
+   별도 카드 없음)도 같은 규칙을 탄다. */
+.vrow.multi .schemecard{position:absolute;left:auto;right:calc(var(--u)*158)}
+.vrow.multi .sidepile{right:calc(var(--u)*82)}
+.vrow.multi .facedown-shelf{left:calc(100% - var(--u)*250);right:auto}
+.vrow.multi .facedown-shelf.spare{left:auto;right:calc(var(--u)*82)}
+
+/* ── 다중 빌런 장착·음모·하수인 겹침 수정(2026-12-19) ─────────────────────
+   빌런 행 높이가 96u로 고정인데 다중 빌런 유닛은 초상화 60 + 스탯 27 +
+   음모 46 = 133u라 음모가 하수인 줄로 35u 내려와 겹쳤다. 장착 행이
+   스탯과 음모 사이에 끼면 165u까지 내려가 장착·음모·하수인이 전부
+   겹쳤고, 활성 빌런 음모 아래 뒷면 조우 선반은 195u까지 내려갔다.
+   · 빌런별 음모가 있는 다중 빌런(렉킹 크루·타워 디펜스)은 초상화·스탯·
+     음모를 조금 줄이고 빌런 행 높이를 118u로 예약해 음모 아래끝이
+     하수인 줄 시작 전에 끝나게 한다(하수인·동료 줄은 각 64u로 줄어듦).
+   · 장착은 흐름에서 빼 초상화 왼쪽 위 모서리에 작은 더미로 붙인다.
+     음모를 아래로 밀지 않고, 여러 장이면 조금씩 겹쳐 쌓인다.
+   · 뒷면 조우 카드는 app.js에서 메인 음모 아래 공용 선반으로 옮겼다.
+   · 부가 음모가 2장 이상이면 메인 음모를 덮지 않게 메인 음모 아래로
+     내리고, 뒷면 조우 선반은 그 오른쪽 빈자리로 비킨다. */
+.vrow.multi:has(.mv-scheme){height:calc(var(--u)*118)}
+.vrow.multi:has(.mv-scheme) .mv-portwrap{width:calc(var(--u)*56);height:calc(var(--u)*54)}
+.vrow.multi:has(.mv-scheme) .mv-port{left:calc(var(--u)*4);top:0;
+  width:calc(var(--u)*48);height:calc(var(--u)*48)}
+.vrow.multi:has(.mv-scheme) .mv-arc{left:calc(var(--u)*-4);top:calc(var(--u)*-4);
+  width:calc(var(--u)*64);height:calc(var(--u)*64)}
+.vrow.multi .mv-stats{height:calc(var(--u)*14);line-height:1}
+.vrow.multi:has(.mv-scheme) .mv-stats{margin-top:calc(var(--u)*1)}
+.vrow.multi:has(.mv-scheme) .mv-stats .st{font-size:calc(var(--u)*13)}
+.vrow.multi:has(.mv-scheme) .mv-scheme{height:calc(var(--u)*42);margin-top:calc(var(--u)*2)}
+.mv-unit .mv-atts{position:absolute;left:0;top:0;z-index:6;
+  width:calc(var(--u)*48);height:calc(var(--u)*25);margin:0}
+.mv-unit .mv-atts .mini{left:calc(min(var(--i),2)*var(--u)*8);top:0;
+  width:calc(var(--u)*32);height:calc(var(--u)*25);
+  border:1px solid #f2c14e99;box-shadow:0 3px 8px #000a}
+.vrow.multi .sidepile .mini+.mini{margin-left:calc(var(--u)*-44)}
+.vrow.multi:has(#sidePile .mini:nth-child(2)) .sidepile{
+  left:calc(100% - var(--u)*250);right:auto;top:calc(var(--u)*70)}
+.vrow.multi:has(#sidePile .mini:nth-child(2)) .facedown-shelf{
+  left:auto;right:calc(var(--u)*6)}
+.vrow.multi .sidepile{height:calc(var(--u)*44)}
+
+/* ── 다중 빌런 장착 카드 그림 안 보임 수정(2026-12-19) ───────────────────
+   렉킹 크루 도발(07035)이 보라색 빈 사각형으로만 보였다. 다중 빌런
+   장착(.mv-atts .mini) 안 그림 칸(.art)에 크기 규칙이 없어 높이가 0이
+   됐고, 그림(img absolute)이 그 0 높이 안에 갇혀 안 그려졌다. 단일
+   빌런 장착(.attach .mini .art)·부가 음모(.sidepile .mini .art)는
+   inset:0 규칙이 있는데 다중 빌런 장착만 빠져 있었다. 그림 칸을
+   미니 카드 전체로 채우고, 토큰도 그 위에 얹는다. */
+.mv-atts .mini{overflow:hidden;padding:0;border-radius:calc(var(--u)*4)}
+.mv-atts .mini .art{position:absolute;inset:0}
+.mv-atts .mini .toks{position:absolute;left:calc(var(--u)*2);top:calc(var(--u)*2);z-index:2;margin:0}
+
+/* ── 빌런별 음모 꾹 누르기 상세 안 뜸 수정(2026-12-19) ───────────────────
+   렉킹 크루 빌런 각각의 음모를 꾹 눌러도 상세가 안 떴다. 음모 카드가
+   빌런 행(96u) 아래 하수인 줄까지 내려와 있었는데, 하수인 줄(.field)은
+   빌런 행보다 뒤에 그려지는 형제라 투명한 빈 영역까지 음모 위에 얹혀
+   터치를 먹었다(실측: 음모 y87~131 중 행 아래 96~131 구간이 전부
+   cards-row에 막혀 눌리는 면적 38/209, 가운데 꾹 누르기는 하수인 줄이
+   받았다). 앞선 겹침 수정으로 음모는 행 안(71~113/118)에 들어왔지만,
+   환경 카드 두 줄째·뒷면 조우 선반처럼 행 아래로 넘치는 카드가 또
+   생기면 같은 일이 반복되므로 빌런 행 자체를 하수인 줄 위로 올린다.
+   행과 하수인 줄은 배치상 겹치지 않아 넘친 카드만 위로 오고, 보이는
+   카드와 눌리는 자리가 일치한다. */
+.main>.vrow{z-index:2}
+
+/* ── 다중 빌런 공격·암약 숫자 양옆으로 밀기(2026-12-19) ─────────────────
+   렉킹 크루처럼 빌런별 음모가 있는 다중 빌런은 초상화 아래 곡선 체력바
+   끝부분이 공격·암약 알약 위쪽을 덮어 숫자가 가려 보였다. 두 알약 사이
+   간격을 넓히고 알약 좌우 여백을 조금 줄여, 숫자는 체력 곡선 바깥쪽에
+   놓이되 이웃 빌런 숫자와는 겹치지 않게 한다. 타워 디펜스도 같은
+   다중 빌런 구조라 함께 적용된다. */
+.vrow.multi .mv-stats{gap:calc(var(--u)*36)}
+.vrow.multi .mv-stats .st{padding-left:calc(var(--u)*6);padding-right:calc(var(--u)*6)}
+
+/* ── 동료 부제(일반 이름) 표시(2026-12-19) ─────────────────────────────
+   호크아이 밑 케이트 비숍처럼, 동료 히어로 이름 아래 일반 이름을
+   꾹 누르기 상세·반응 창·공개 창에도 넣는다(확대 창·덱 빌더에는
+   이미 있었다). 종류 줄보다 한 단계 흐린 회색으로 이름 바로 아래. */
+.cardpeek .psub{font-size:calc(var(--u)*11);font-weight:700;color:var(--mut);line-height:1.2}
+.rv-sub{font-size:calc(var(--u)*11);font-weight:700;color:var(--mut)}
+.reaction-sub{font-size:calc(var(--u)*11);font-weight:700;color:var(--mut);line-height:1.2}

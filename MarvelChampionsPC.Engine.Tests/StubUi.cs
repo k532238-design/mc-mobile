@@ -174,9 +174,12 @@ namespace MarvelChampionsPC.EngineTests
         }
         /// <summary>화면 중앙 큰 카드 연출 기록 — "코드|제목".</summary>
         public readonly List<string> BigCards = new List<string>();
+        /// <summary>큰 카드 확인 창이 뜨는 순간의 게임 상태를 보는 테스트 훅(효과 적용 전인지 검증).</summary>
+        public System.Action<Card, string> BigCardHook;
         public void ShowBigCard(Card card, string caption)
         {
             BigCards.Add((card == null || card.Def == null ? "-" : card.Def.Code) + "|" + caption);
+            if (BigCardHook != null) BigCardHook(card, caption);
         }
         public void Notify(string title, string message, string cardCode = null) { Notices.Add(title + "|" + message + "|" + (cardCode ?? "")); }
         public readonly List<string> Reveals = new List<string>();

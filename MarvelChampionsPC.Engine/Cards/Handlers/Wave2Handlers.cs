@@ -471,7 +471,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             return;
         }
     }
-    /// <summary>04013 — 골라이어스 — 행동 (단계당 최대 1회)</summary>
+    /// <summary>04013 — 골리앗 — 행동 (단계당 최대 1회)</summary>
     [CardHandler("04013", Trigger = CardTrigger.Activate, Pack = "wave2")]
     public sealed class Wave2Activate_04013 : IActivateHandler
     {
@@ -483,12 +483,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //  소진시키면 정작 +4로 기본 공격을 할 수 없으므로 소진 검사·소진을 하지 않는다.
             // v3.15.7 — "(단계당 최대 1회)" — 재준비되어도 같은 플레이어 페이즈에 두 번 쓸 수 없다.
             // v3.15.17 — Limit once per 공용 게이트로 이관(RRG p.26-27). 카드별 인스턴스 한도(PerInstance)라
-            //   골라이어스가 2장 있어도 각각 단계당 1회씩 쓸 수 있다(옛 공용 bool 은 둘째 장까지 막았다).
-            if (!g.LimitUsage.CanUse(LimitRegistry.ForAbility("04013", "action"), c, g.Active)) { g.Say("골라이어스의 행동은 단계당 1회만 사용할 수 있습니다."); g.Ui.Sound(SoundKind.Deny); return; }
+            //   골리앗이 2장 있어도 각각 단계당 1회씩 쓸 수 있다(옛 공용 bool 은 둘째 장까지 막았다).
+            if (!g.LimitUsage.CanUse(LimitRegistry.ForAbility("04013", "action"), c, g.Active)) { g.Say("골리앗의 행동은 단계당 1회만 사용할 수 있습니다."); g.Ui.Sound(SoundKind.Deny); return; }
             g.LimitUsage.TryConsume(LimitRegistry.ForAbility("04013", "action"), c, g.Active);
             c.TempAtk += 4;
             g.GoliathBoosted = c;
-            g.Say("골라이어스: 페이즈 끝까지 공격 +4 (페이즈 끝에 버립니다)");
+            g.Say("골리앗: 페이즈 끝까지 공격 +4 (페이즈 끝에 버립니다)");
             return;
         }
     }

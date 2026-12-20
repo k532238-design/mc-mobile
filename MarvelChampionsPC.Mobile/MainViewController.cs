@@ -67,6 +67,10 @@ namespace MarvelChampionsPC.Mobile
                 UIApplication.DidEnterBackgroundNotification, _ => NotifyAppActive(false));
             NSNotificationCenter.DefaultCenter.AddObserver(
                 UIApplication.WillEnterForegroundNotification, _ => NotifyAppActive(true));
+            // WillEnterForeground 시점엔 오디오가 아직 안 풀릴 수 있어,
+            // 완전히 활성화된 뒤에도 한 번 더 알려 웹 쪽 복구를 다시 건다.
+            NSNotificationCenter.DefaultCenter.AddObserver(
+                UIApplication.DidBecomeActiveNotification, _ => NotifyAppActive(true));
 
             if (usePack)
             {
@@ -141,8 +145,52 @@ namespace MarvelChampionsPC.Mobile
             if (s != null) body = s.ToString();
             else if (message.Body != null) body = message.Body.ToString();
             if (string.IsNullOrEmpty(body)) return;
+            // 클립보드 읽기는 엔진이 아니라 여기서 처리한다 — 덱 불러오기 창을
+            // 열 때 복사해 둔 덱 주소/텍스트를 저절로 채우기 위한 것.
+            // 다른 앱에서 복사한 내용은 iOS가 붙여넣기 허용 프롬프트를 띄울 수
+            // 있다(시스템 동작). 문자열이 아예 없으면 읽지 않아 프롬프트도 없다.
+            if (TryHandleClipboardRead(body)) return;
             try { _bridge.SendCommand(body); }
             catch (Exception ex) { Console.WriteLine("[MC] 명령 처리 실패: " + ex); }
+        }
+
+        private bool TryHandleClipboardRead(string body)
+        {
+            bool force = false;
+            try
+            {
+                using (JsonDocument doc = JsonDocument.Parse(body))
+                {
+                    JsonElement root = doc.RootElement;
+                    JsonElement cmd;
+                    if (root.ValueKind != JsonValueKind.Object ||
+                        !root.TryGetProperty("cmd", out cmd) ||
+                        cmd.ValueKind != JsonValueKind.String ||
+                        cmd.GetString() != "clipboardRead")
+                        return false;
+                    JsonElement f;
+                    if (root.TryGetProperty("force", out f) && f.ValueKind == JsonValueKind.Number)
+                        force = f.GetInt32() != 0;
+                }
+            }
+            catch { return false; }
+
+            string text = "";
+            try
+            {
+                UIPasteboard board = UIPasteboard.General;
+                if (board != null && board.HasStrings) text = board.String ?? "";
+            }
+            catch (Exception ex) { Console.WriteLine("[MC] 클립보드 읽기 실패: " + ex.Message); }
+
+            string json = JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                { "t", "clipboard" },
+                { "text", text },
+                { "force", force ? 1 : 0 }
+            });
+            PostToWeb(json);
+            return true;
         }
 
         // ─────────────────────────────────────────── C# → JS
