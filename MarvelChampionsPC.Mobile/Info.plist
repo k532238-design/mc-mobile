@@ -23,6 +23,10 @@
 	     구버전 방식인 XSAppIconAssets도 함께 적어 actool이 확실히 컴파일하게 한다. -->
 	<key>XSAppIconAssets</key>
 	<string>Assets.xcassets/AppIcon.appiconset</string>
+	<!-- actool 부분 Info.plist는 CFBundleIcons만 넣고 최상위 CFBundleIconName은 안 넣을 수 있어 직접 적는다.
+	     CI 아이콘 검증이 이 키를 찾으므로, 없으면 아이콘이 멀쩡해도 빌드가 실패한다. -->
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>MinimumOSVersion</key>

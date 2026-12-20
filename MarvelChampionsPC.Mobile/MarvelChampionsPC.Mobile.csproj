@@ -44,6 +44,14 @@
     <EnableCodeSigning>false</EnableCodeSigning>
   </PropertyGroup>
 
+  <!-- 앱 아이콘 에셋 카탈로그를 명시 포함한다. SDK 기본 글롭에만 맡기면 환경에 따라
+       actool이 안 돌아 Assets.car가 빠지고 홈 화면이 빈 아이콘이 된다.
+       기본 글롭과 중복되지 않게 Remove 후 Include 한다. -->
+  <ItemGroup>
+    <ImageAsset Remove="Assets.xcassets\**\*" />
+    <ImageAsset Include="Assets.xcassets\**\*" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\MarvelChampionsPC.Engine\MarvelChampionsPC.Engine.csproj" />
   </ItemGroup>

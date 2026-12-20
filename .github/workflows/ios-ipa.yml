@@ -117,13 +117,23 @@ jobs:
           # CFBundleIconName이 없으면 iOS가 아이콘을 찾지 못해 빈 아이콘을 띄운다.
           if [ ! -f "$APP/Assets.car" ]; then
             echo "Assets.car가 .app 안에 없습니다. MarvelChampionsPC.Mobile/Assets.xcassets가 git에 올라갔는지 확인하세요."
+            echo "--- 저장소의 Assets.xcassets ---"
+            find MarvelChampionsPC.Mobile/Assets.xcassets -type f 2>/dev/null || echo "(없음 — git add -f MarvelChampionsPC.Mobile/Assets.xcassets 필요)"
+            echo "--- .app 내용 ---"
+            ls -la "$APP"
             exit 1
           fi
           ICON_NAME=$(plutil -extract CFBundleIconName raw "$APP/Info.plist" 2>/dev/null || true)
           if [ -z "$ICON_NAME" ]; then
-            echo "Info.plist에 CFBundleIconName이 없습니다. 앱 아이콘이 빈 아이콘으로 뜹니다."
-            plutil -p "$APP/Info.plist" | head -40
-            exit 1
+            # actool 부분 Info.plist는 최상위 CFBundleIconName 없이 CFBundleIcons 사전만 넣기도 한다.
+            # 그 경우도 아이콘은 정상이므로, CFBundleIcons가 있으면 통과시킨다.
+            if plutil -extract CFBundleIcons raw "$APP/Info.plist" >/dev/null 2>&1; then
+              ICON_NAME="(CFBundleIcons)"
+            else
+              echo "Info.plist에 CFBundleIconName/CFBundleIcons가 없습니다. 앱 아이콘이 빈 아이콘으로 뜹니다."
+              plutil -p "$APP/Info.plist" | head -40
+              exit 1
+            fi
           fi
           echo "앱 아이콘 확인 (Assets.car 있음, CFBundleIconName=$ICON_NAME)"
           rm -rf Payload MarvelChampionsPC.Mobile.ipa
