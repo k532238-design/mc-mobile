@@ -111,31 +111,22 @@ jobs:
             exit 1
           fi
           echo "web.pak 임베드 확인 (MCPAK001 발견)"
-          # 앱 아이콘이 실제로 컴파일돼 들어갔는지 확인. v3.17.1에서 아이콘 파일은 있었는데
-          # 홈 화면이 빈 아이콘 그대로였던 적이 있어, 조용히 넘어가지 않고 빌드를 멈춘다.
-          # Assets.car가 없으면 에셋 카탈로그가 git에 안 올라갔거나 actool이 안 돈 것이고,
-          # CFBundleIconName이 없으면 iOS가 아이콘을 찾지 못해 빈 아이콘을 띄운다.
-          if [ ! -f "$APP/Assets.car" ]; then
-            echo "Assets.car가 .app 안에 없습니다. MarvelChampionsPC.Mobile/Assets.xcassets가 git에 올라갔는지 확인하세요."
-            echo "--- 저장소의 Assets.xcassets ---"
-            find MarvelChampionsPC.Mobile/Assets.xcassets -type f 2>/dev/null || echo "(없음 — git add -f MarvelChampionsPC.Mobile/Assets.xcassets 필요)"
+          # 앱 아이콘 확인. actool(Assets.car)을 쓰지 않고 icon-*.png를 번들에 직접 넣으므로,
+          # 아이콘 파일과 Info.plist CFBundleIcons가 둘 다 있어야 홈 화면에 뜬다.
+          if [ ! -f "$APP/icon-180.png" ]; then
+            echo "icon-180.png가 .app 안에 없습니다. MarvelChampionsPC.Mobile/Icons가 git에 올라갔는지 확인하세요."
+            echo "--- 저장소의 Icons ---"
+            find MarvelChampionsPC.Mobile/Icons -type f 2>/dev/null || echo "(없음 — git add -f MarvelChampionsPC.Mobile/Icons 필요)"
             echo "--- .app 내용 ---"
             ls -la "$APP"
             exit 1
           fi
-          ICON_NAME=$(plutil -extract CFBundleIconName raw "$APP/Info.plist" 2>/dev/null || true)
-          if [ -z "$ICON_NAME" ]; then
-            # actool 부분 Info.plist는 최상위 CFBundleIconName 없이 CFBundleIcons 사전만 넣기도 한다.
-            # 그 경우도 아이콘은 정상이므로, CFBundleIcons가 있으면 통과시킨다.
-            if plutil -extract CFBundleIcons raw "$APP/Info.plist" >/dev/null 2>&1; then
-              ICON_NAME="(CFBundleIcons)"
-            else
-              echo "Info.plist에 CFBundleIconName/CFBundleIcons가 없습니다. 앱 아이콘이 빈 아이콘으로 뜹니다."
-              plutil -p "$APP/Info.plist" | head -40
-              exit 1
-            fi
+          if ! plutil -extract CFBundleIcons raw "$APP/Info.plist" >/dev/null 2>&1; then
+            echo "Info.plist에 CFBundleIcons가 없습니다. 앱 아이콘이 빈 아이콘으로 뜹니다."
+            plutil -p "$APP/Info.plist" | head -40
+            exit 1
           fi
-          echo "앱 아이콘 확인 (Assets.car 있음, CFBundleIconName=$ICON_NAME)"
+          echo "앱 아이콘 확인 (icon-180.png 있음, CFBundleIcons 있음)"
           rm -rf Payload MarvelChampionsPC.Mobile.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/

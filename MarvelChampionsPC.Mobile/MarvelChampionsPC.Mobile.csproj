@@ -27,11 +27,9 @@
     <ApplicationTitle>마블 챔피언스</ApplicationTitle>
     <ApplicationVersion>3172</ApplicationVersion>
     <ApplicationDisplayVersion>3.17.2</ApplicationDisplayVersion>
-    <!-- 앱 아이콘: Assets.xcassets/AppIcon.appiconset (MARVEL CHAMPIONS 로고, 크기별 PNG).
-         SDK가 **/*.xcassets/** 를 ImageAsset으로 자동 포함하고 actool이 컴파일한다.
-         v3.17.2에서 이 속성만으로 홈 화면이 빈 아이콘 그대로였던 적이 있어,
-         Info.plist의 XSAppIconAssets와 병행하고 CI가 Assets.car·CFBundleIconName을 검증한다. -->
-    <AppIcon>AppIcon</AppIcon>
+    <!-- 앱 아이콘은 actool(에셋 카탈로그)을 쓰지 않는다. 2026-12-21 CI(macos-15/Xcode 16.1)에서
+         Assets.xcassets actool 단계가 3 Errors로 빌드를 떨어뜨려, 아이콘 PNG를 번들에 직접 넣고
+         Info.plist의 CFBundleIcons로 지정하는 방식으로 바꿨다. 아래 Icons 그룹 참조. -->
   </PropertyGroup>
 
   <!-- 기기(아이폰)용 기본 런타임. 시뮬레이터로 돌릴 때는 -p:RuntimeIdentifier=iossimulator-arm64 를 준다. -->
@@ -44,12 +42,15 @@
     <EnableCodeSigning>false</EnableCodeSigning>
   </PropertyGroup>
 
-  <!-- 앱 아이콘 에셋 카탈로그를 명시 포함한다. SDK 기본 글롭에만 맡기면 환경에 따라
-       actool이 안 돌아 Assets.car가 빠지고 홈 화면이 빈 아이콘이 된다.
-       기본 글롭과 중복되지 않게 Remove 후 Include 한다. -->
+  <!-- Assets.xcassets는 저장소에 남아 있어도 빌드에서 제외한다(actool 오류 회피, 위 주석 참조).
+       SDK 기본 글롭(**/*.xcassets/**)으로 다시 들어오지 않게 두 패턴 모두 Remove 한다. -->
   <ItemGroup>
     <ImageAsset Remove="Assets.xcassets\**\*" />
-    <ImageAsset Include="Assets.xcassets\**\*" />
+    <ImageAsset Remove="**\*.xcassets\**\*" />
+    <!-- 앱 아이콘 PNG를 .app 루트에 직접 넣는다. Info.plist CFBundleIcons가 이 파일들을 가리킨다. -->
+    <BundleResource Include="Icons\icon-*.png">
+      <Link>%(Filename)%(Extension)</Link>
+    </BundleResource>
   </ItemGroup>
 
   <ItemGroup>
