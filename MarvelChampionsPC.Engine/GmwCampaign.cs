@@ -695,6 +695,9 @@ namespace MarvelChampionsPC.Engine
                 int ev = ship != null ? ship.Counters : 0;
                 bool headhunter = VictoryDisplay.Any(c => c.Def.Code == "16183");
                 var playerKeys = Players.Select(pl => CampaignPlayerKey(pl.Index)).ToList();
+                // 셋업 회복 유닛 차감은 여기서 반영한다(스냅샷·마켓 잔액에 포함되도록
+                // ApplyGmwVictory 전에). 버린 판에서는 차감되지 않아 재시작 때 다시 묻는다.
+                CommitPendingGmwHealUnits(GmwSlot);
                 GmwVictory gv = Progress.ApplyGmwVictory(Setup.HeroKey, Scenario, units, party,
                     collectionCards, artifacts, ev, holder, headhunter, PlayerCount > 1, playerKeys);
                 if (!gv.Applied) return;

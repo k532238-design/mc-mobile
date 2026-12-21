@@ -96,6 +96,7 @@ namespace MarvelChampionsPC.Engine.Cards
         { return G.PickEnemy(title, allowVillain, allowMinions, ignoreGuard, exclude); }
         public Card PickSchemeForThreatRemoval(int amount) { return G.PickSchemeForThreatRemoval(amount); }
         public Card PickSchemeForThreatRemoval(int amount, string progress) { return G.PickSchemeForThreatRemoval(amount, progress); }
+        public Card PickSchemeForThreatRemoval(int amount, string progress, bool mandatory) { return G.PickSchemeForThreatRemoval(amount, progress, mandatory); }
         public Card PickCharacter(string title, List<Card> candidates, bool mandatory = false) { return G.PickCharacter(title, candidates, mandatory); }
         public Card PickAlly(string title, bool requireReady = true, bool forceChoice = true)
         { return G.PickAlly(title, requireReady, forceChoice); }

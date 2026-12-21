@@ -170,6 +170,10 @@ namespace MarvelChampionsPC.Ui
             b.MouseLeftButtonUp += (s, e) =>
             {
                 if (!b.IsEnabled) return;
+                // 버튼 클릭은 여기서 끝낸다 — 부모(모달·보드)로 번지면 선택지를
+                // 고른 클릭이 다음 대상 선택을 취소하는 쪽으로 새어 나갈 수 있다
+                // (2026-12-21 눈에 띄지 않기 남은 제거량 제보).
+                e.Handled = true;
                 Action a = b.Tag as Action;
                 if (a != null) a();
             };

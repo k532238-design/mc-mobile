@@ -2439,6 +2439,17 @@ namespace MarvelChampionsPC.Ui
             //  멀리건 대기가 두 번 열려 먼저 열린 대기가 풀리지 않는다(='멈춤' 현상).
             if (_startingGame)
             {
+                // 시작 도중(멀리건·셋업 선택 대기) Esc 메뉴에서 '처음부터'를 누르면
+                // ArmRestart 가 지금 판을 버리고 60ms 뒤 여기로 다시 들어온다.
+                // 그냥 거부하면 재시작 의도가 사라지고, 풀린 멀리건 대기가 버려진 판에
+                // Mulligan→Say 를 불러 GameAbandonedException 이 전역 오류 창으로 떴다.
+                // 버려진 판일 때만 큐에 넣어 지금 시작이 끝난 뒤 이어서 시작한다.
+                // (판이 멀쩡한 연타는 기존처럼 거부 — 멀리건이 두 번 열리는 것 방지.)
+                if (_game != null && _game.Abandoned)
+                {
+                    _pendingStartSetup = setup;
+                    return;
+                }
                 Audio.Play(SoundKind.Deny);
                 return;
             }
@@ -2447,9 +2458,24 @@ namespace MarvelChampionsPC.Ui
             {
                 StartGameCore(setup);
             }
+            catch (GameAbandonedException)
+            {
+                // 시작 도중 판을 버렸다(메인 메뉴·처음부터) — 오류가 아니라 조용히 끝낸다.
+                _suppressDrawAnim = false;
+                _suppressDiscardAnim = false;
+                _restarting = false;
+                _suppressOverlays = false;
+                if (_handBox != null) _handBox.Visibility = Visibility.Visible;
+            }
             finally
             {
                 _startingGame = false;
+                if (_pendingStartSetup != null)
+                {
+                    GameSetup pending = _pendingStartSetup;
+                    _pendingStartSetup = null;
+                    StartGame(pending);
+                }
             }
         }
 
@@ -2505,6 +2531,15 @@ namespace MarvelChampionsPC.Ui
                 //   부른다 — 셋업으로 손에 넣은 카드(캡틴 방패 등)를 멀리건으로 버릴 수 없다.
                 _game.NewGame(setup, deferPlayerSetupAbilities: true);
             }
+            catch (GameAbandonedException)
+            {
+                // 셋업 선택 대기 중 판을 버렸다 — 시작 실패가 아니므로 창 없이 끝낸다.
+                _suppressDrawAnim = false;
+                _suppressDiscardAnim = false;
+                _restarting = false;
+                _suppressOverlays = false;
+                return;
+            }
             catch (Exception ex)
             {
                 _suppressDrawAnim = false;
@@ -2553,6 +2588,15 @@ namespace MarvelChampionsPC.Ui
                 {
                     _handBox.Visibility = Visibility.Visible;
                     _viewIndex = 0;
+                }
+                // 멀리건 대기 중 Esc 메뉴로 판을 버렸으면 여기서 조용히 끝낸다.
+                // (그대로 Mulligan 을 부르면 Say 가 GameAbandonedException 을 던져
+                //  난독화 스택만 보이는 전역 오류 창이 떴다 — 2026-12-21 보고.)
+                if (_game.Abandoned)
+                {
+                    _suppressDrawAnim = false;
+                    _suppressDiscardAnim = false;
+                    return;
                 }
                 // v1.8.9 — 멀리건으로 덱에 돌아간 카드가 '버려지는 카드'처럼 날아가던 연출을 막는다.
                 // (Game.Mulligan 내부에서 Ui.Refresh 를 부르는데, 그 순간 손패 뷰가 사라지며 버림 연출이 붙었다.)

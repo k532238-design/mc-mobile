@@ -9,6 +9,41 @@ namespace MarvelChampionsPC.Engine
     /// </summary>
     public sealed partial class Game
     {
+        // 셋업 회복 비용(유닛·의무)은 승리 기록 때 캠페인 세이브에 반영한다.
+        // 셋업에서 바로 차감/기록하면 치료하고 판을 껐다가 같은 시나리오를 다시
+        // 켰을 때 비용만 사라져 치료 선택지가 안 뜨거나(GMW 유닛 0) 의무가
+        // 한 장 더 쌓인다(레드 스컬). 버린 판·패배한 판은 비용을 내지 않고
+        // 같은 시나리오 재시작에서 치료 선택을 다시 받는다.
+        private readonly List<string> _pendingGmwHealUnits = new List<string>();
+        private readonly Dictionary<string, string> _pendingRsHealObligations =
+            new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>GMW 셋업 회복 유닛 차감을 승리 기록에 반영한다.</summary>
+        public void CommitPendingGmwHealUnits(GmwCampaign save)
+        {
+            if (save == null || _pendingGmwHealUnits.Count == 0) return;
+            foreach (string playerKey in _pendingGmwHealUnits.Distinct())
+            {
+                GmwPlayerRecord rec = save.RecordFor(playerKey);
+                rec.Units = Math.Max(0, rec.Units - 1);
+            }
+            _pendingGmwHealUnits.Clear();
+            if (Setup != null) save.SyncLegacy(Setup.HeroKey);
+        }
+
+        /// <summary>레드 스컬 셋업 회복 의무 기록을 승리 기록에 반영한다.</summary>
+        public void CommitPendingRsHealObligations(CampaignSave save)
+        {
+            if (save == null || _pendingRsHealObligations.Count == 0) return;
+            foreach (KeyValuePair<string, string> kv in _pendingRsHealObligations)
+            {
+                CampaignPlayerRecord rec = save.RecordFor(kv.Key);
+                if (!rec.Obligations.Contains(kv.Value)) rec.Obligations.Add(kv.Value);
+            }
+            _pendingRsHealObligations.Clear();
+            if (Setup != null) save.SyncLegacy(Setup.HeroKey);
+        }
+
         private Card V311PickPrompt(string title, string message, List<Card> cards)
         {
             if (cards == null || cards.Count == 0) return null;
@@ -48,8 +83,10 @@ namespace MarvelChampionsPC.Engine
                 };
                 pr.Add("유닛 1개 써서 회복한다");
                 if (Choose(pr) != 0) continue;
-                rec.Units--;
-                if (Setup != null) save.SyncLegacy(Setup.HeroKey);
+                // 유닛 차감은 승리 기록 때 반영한다(판을 끄고 같은 시나리오를
+                // 다시 켜면 치료 선택지가 다시 떠야 한다).
+                string playerKey = CampaignPlayerKey(p.Index);
+                if (!_pendingGmwHealUnits.Contains(playerKey)) _pendingGmwHealUnits.Add(playerKey);
                 using (As(p)) V311HealToFull(p, "익스퍼트 캠페인");
             }
         }
@@ -398,7 +435,6 @@ namespace MarvelChampionsPC.Engine
             {
                 if (p == null || p.Defeated) continue;
                 // 의무는 플레이어마다 따로 기록한다(자기 덱에 들어간 것만 자기 기록에).
-                CampaignPlayerRecord rec = save.RecordFor(CampaignPlayerKey(p.Index));
                 // 이미 투입된 의무는 빼고 남은 것 중에서 무작위로 고른다.
                 // 남은 의무가 없으면 넣을 카드가 없어 이 회복 선택 자체가 없다.
                 HashSet<string> used = RsV311UsedObligations(save);
@@ -417,8 +453,9 @@ namespace MarvelChampionsPC.Engine
                 };
                 pr.Add("의무 카드를 넣고 회복한다");
                 if (Choose(pr) != 0) continue;
-                if (!rec.Obligations.Contains(obl)) rec.Obligations.Add(obl);
-                if (Setup != null) save.SyncLegacy(Setup.HeroKey);
+                // 의무 기록은 승리 기록 때 반영한다(판을 끄고 같은 시나리오를
+                // 다시 켜면 의무가 한 장 더 쌓이지 않고 치료 선택부터 다시 받는다).
+                _pendingRsHealObligations[CampaignPlayerKey(p.Index)] = obl;
                 // 고른 의무가 이미 어느 구역에든 있으면 또 만들지 않는다(중복 투입 방지).
                 if (CardDatabase.All.ContainsKey(obl) && !RsV311UsedObligations(null).Contains(obl))
                 {

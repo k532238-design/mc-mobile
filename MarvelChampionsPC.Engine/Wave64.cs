@@ -967,12 +967,14 @@ namespace MarvelChampionsPC.Engine
             int left = 3;
             while (left > 0 && !GameEnded)
             {
-                Card s = PickSchemeForThreatRemoval(left, $"남은 제거량 {left}/3");
+                Card s = PickSchemeForThreatRemoval(left, $"남은 제거량 {left}/3", left < 3);
                 if (s == null) break;
-                int before = s.Threat;
+                // 메인 음모 위협은 카드의 Threat가 아니라 Game.Threat에 있다 —
+                // 전에는 메인에서 제거한 양을 0으로 세어 남은 제거량이 지나갔다.
+                int before = SchemeThreatOf(s);
                 Say($"폭우: '{s.Name}'에서 위협 최대 {left} 제거");
                 RemoveThreat(s, left, "폭우", ThreatRemovalSource.HeroThwart);
-                int removed = Math.Max(0, before - s.Threat);
+                int removed = Math.Max(0, before - SchemeThreatOf(s));
                 if (removed <= 0) break;
                 left -= removed;
             }

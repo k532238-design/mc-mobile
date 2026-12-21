@@ -1,17 +1,152 @@
-마딱 v3.17.2 아이콘 CI 수정 패치 (2026-12-21)
-v3.17.2 누적 패치 적용 후 iOS 빌드 실패 수정용. 표시 버전 3.17.2 유지, web.pak 없음.
-
-변경 파일 3개:
-- .github/workflows/ios-ipa.yml — 아이콘 검증이 CFBundleIcons도 인정, Assets.car 없을 때 진단 로그 출력
-- MarvelChampionsPC.Mobile/Info.plist — CFBundleIconName=AppIcon 명시 (XSAppIconAssets 유지)
-- MarvelChampionsPC.Mobile/MarvelChampionsPC.Mobile.csproj — Assets.xcassets를 ImageAsset으로 명시 포함
-
+마딱 v3.17.3 누적 패치 (2026-12-21, web.pak 제외)
+기준: v3.17.2 누적 패치 + 아이콘 빌드 수정 패치 내용 전부 + 2026-12-21 킵 수정 전부 포함 누적본.
 적용: MarvelChampionsPC.sln 있는 폴더에 새 폴더 만들지 말고 덮어 풀기
-  git add .
-  git commit -m "패치"
-  git push
-web.pak이 없어 git add -f 줄은 필요 없음.
-단, 그래도 Assets.car 없음으로 실패하면 로그 확인 후:
-  git add -f MarvelChampionsPC.Mobile/Assets.xcassets
-  git commit -m "패치"
-  git push
+      -> git add . / git commit -m "패치" / git push (Actions가 web.pak·IPA 재빌드)
+      web.pak이 들어 있지 않아 git add -f 줄은 필요 없음.
+
+버전: Display 3.17.3, Protocol 1 유지. 빌드 번호 3173.
+
+2026-12-21 킵 수정:
+- 앱 아이콘 actool 방식 폐기, Icons PNG 직접 번들 + CFBundleIcons 지정 (iOS 빌드 실패 수정)
+- PC 오류 창 'A.k' 수정 (멀리건 중 처음부터/메인 메뉴)
+- 캠페인 셋업 치료 비용을 승리 기록 때 반영 (재시작 시 치료 선택지 재제시)
+- 눈에 띄지 않기 등 나눠 제거의 남은 제거량 의무 선택 (취소로 지나가지 않음)
+- 조우 공개 창 카드 그림 탭이 선택지 영역에서 막히던 회귀 수정 (봇 e2e에서 발견)
+
+검증: 패치 전 모바일 봇 e2e 8판 전부 교착 없이 종료(JS 에러 0, 프롬프트 먹통 0; solo 5R, duo 6R, multi 2R, invocation 3R, environment 4R, hood 3R, sinister 4R, mysterio 5R, 전부 패배 종료=봇 약함. 깨진 카드 이미지는 VM 하네스에 에셋이 없어 뜨는 것으로 실기기 무관)
+      엔진 테스트 7,343 통과 / 0 실패.
+미실행: iOS 실기기, 윈도우 실플레이.
+
+파일 133개 (변경파일.txt 포함)
+.github/workflows/ios-ipa.yml
+MarvelChampionsPC.Engine.Tests/CampaignHealRestartTests.cs
+MarvelChampionsPC.Engine.Tests/CrewAllyThwartTests.cs
+MarvelChampionsPC.Engine.Tests/CrewSchemeCompletionConfirmTests.cs
+MarvelChampionsPC.Engine.Tests/CrewTauntTests.cs
+MarvelChampionsPC.Engine.Tests/CrewTieBreakPromptTests.cs
+MarvelChampionsPC.Engine.Tests/DuoP5Tests.cs
+MarvelChampionsPC.Engine.Tests/EffectSourcePromptTests.cs
+MarvelChampionsPC.Engine.Tests/EncounterActionTapTests.cs
+MarvelChampionsPC.Engine.Tests/FirstPlayerActionTests.cs
+MarvelChampionsPC.Engine.Tests/FormChangeLimitTests.cs
+MarvelChampionsPC.Engine.Tests/GmwExpertSetupOrderTests.cs
+MarvelChampionsPC.Engine.Tests/InconspicuousTeapotTests.cs
+MarvelChampionsPC.Engine.Tests/KateBishopTests.cs
+MarvelChampionsPC.Engine.Tests/MakeTheCallTests.cs
+MarvelChampionsPC.Engine.Tests/Program.cs
+MarvelChampionsPC.Engine.Tests/QuiverExhaustedArrowTests.cs
+MarvelChampionsPC.Engine.Tests/StubUi.cs
+MarvelChampionsPC.Engine.Tests/V190Tests.cs
+MarvelChampionsPC.Engine.Tests/V197Tests.cs
+MarvelChampionsPC.Engine.Tests/V31517LimitPiercingTests.cs
+MarvelChampionsPC.Engine/AppVersion.cs
+MarvelChampionsPC.Engine/Cards/CardRuntime.cs
+MarvelChampionsPC.Engine/Cards/CardSystem.cs
+MarvelChampionsPC.Engine/Cards/Handlers/CoreEncounterHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/SpecialCardHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave1BHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave1EncounterHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave1Handlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave2Handlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave3GmwHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave3StarLordHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave4BPlayerHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave4MtsEncounterHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave5SmEncounterHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave5SmPlayerHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave6CampaignHandlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/Wave72Handlers.cs
+MarvelChampionsPC.Engine/Cards/Handlers/WreckingCrewHandlers.cs
+MarvelChampionsPC.Engine/Cards/LimitTracker.cs
+MarvelChampionsPC.Engine/Data/DATA_FIXES.md
+MarvelChampionsPC.Engine/Data/cards.json
+MarvelChampionsPC.Engine/Deck.cs
+MarvelChampionsPC.Engine/Encounter.cs
+MarvelChampionsPC.Engine/Game.cs
+MarvelChampionsPC.Engine/Gmw.cs
+MarvelChampionsPC.Engine/GmwCampaign.cs
+MarvelChampionsPC.Engine/Hood.cs
+MarvelChampionsPC.Engine/MtsScenarios.cs
+MarvelChampionsPC.Engine/PlayerActions.cs
+MarvelChampionsPC.Engine/Players.cs
+MarvelChampionsPC.Engine/Reactions.cs
+MarvelChampionsPC.Engine/Sm.cs
+MarvelChampionsPC.Engine/Ui.cs
+MarvelChampionsPC.Engine/V311Campaign.cs
+MarvelChampionsPC.Engine/VillainPhase.cs
+MarvelChampionsPC.Engine/Wave1.cs
+MarvelChampionsPC.Engine/Wave102.cs
+MarvelChampionsPC.Engine/Wave103Cards.cs
+MarvelChampionsPC.Engine/Wave111Cards.cs
+MarvelChampionsPC.Engine/Wave113.cs
+MarvelChampionsPC.Engine/Wave1B.cs
+MarvelChampionsPC.Engine/Wave2.cs
+MarvelChampionsPC.Engine/Wave2Cards.cs
+MarvelChampionsPC.Engine/Wave3Hero.cs
+MarvelChampionsPC.Engine/Wave5Final.cs
+MarvelChampionsPC.Engine/Wave64.cs
+MarvelChampionsPC.Engine/Wave66.cs
+MarvelChampionsPC.Engine/Wave6Responses.cs
+MarvelChampionsPC.Engine/Wave72Cards.cs
+MarvelChampionsPC.Engine/Wave73.cs
+MarvelChampionsPC.Engine/Wave83.cs
+MarvelChampionsPC.Engine/Wave83Cards.cs
+MarvelChampionsPC.Engine/Wave84Cards.cs
+MarvelChampionsPC.Engine/Wave92Cards.cs
+MarvelChampionsPC.Engine/Wave97Cards.cs
+MarvelChampionsPC.Engine/Wave99Cards.cs
+MarvelChampionsPC.Engine/WreckingCrew.cs
+MarvelChampionsPC.Mobile/AppDelegate.cs
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/Contents.json
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-120.png
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-152.png
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-167.png
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-180.png
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-20.png
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-29.png
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-40.png
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-58.png
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-60.png
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-76.png
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-80.png
+MarvelChampionsPC.Mobile/Assets.xcassets/AppIcon.appiconset/icon-87.png
+MarvelChampionsPC.Mobile/Assets.xcassets/Contents.json
+MarvelChampionsPC.Mobile/Bridge/BoardSnapshot.cs
+MarvelChampionsPC.Mobile/Bridge/EngineBridge.cs
+MarvelChampionsPC.Mobile/Bridge/MenuState.cs
+MarvelChampionsPC.Mobile/Icons/icon-1024.png
+MarvelChampionsPC.Mobile/Icons/icon-120.png
+MarvelChampionsPC.Mobile/Icons/icon-152.png
+MarvelChampionsPC.Mobile/Icons/icon-167.png
+MarvelChampionsPC.Mobile/Icons/icon-180.png
+MarvelChampionsPC.Mobile/Icons/icon-20.png
+MarvelChampionsPC.Mobile/Icons/icon-29.png
+MarvelChampionsPC.Mobile/Icons/icon-40.png
+MarvelChampionsPC.Mobile/Icons/icon-58.png
+MarvelChampionsPC.Mobile/Icons/icon-60.png
+MarvelChampionsPC.Mobile/Icons/icon-76.png
+MarvelChampionsPC.Mobile/Icons/icon-80.png
+MarvelChampionsPC.Mobile/Icons/icon-87.png
+MarvelChampionsPC.Mobile/Info.plist
+MarvelChampionsPC.Mobile/MainViewController.cs
+MarvelChampionsPC.Mobile/MarvelChampionsPC.Mobile.csproj
+MarvelChampionsPC.Mobile/Pack/PackSchemeHandler.cs
+MarvelChampionsPC.Mobile/Resources/web/css/menu.css
+MarvelChampionsPC.Mobile/Resources/web/css/theme.css
+MarvelChampionsPC.Mobile/Resources/web/index.html
+MarvelChampionsPC.Mobile/Resources/web/js/app.js
+MarvelChampionsPC.Mobile/Resources/web/js/menu.js
+MarvelChampionsPC.Mobile/Resources/web/js/sound.js
+MarvelChampionsPC/MarvelChampions.ico
+MarvelChampionsPC/MarvelChampionsPC.csproj
+MarvelChampionsPC/Program.cs
+MarvelChampionsPC/Ui/CardHover.cs
+MarvelChampionsPC/Ui/Dialogs2.cs
+MarvelChampionsPC/Ui/MainWindow.cs
+MarvelChampionsPC/Ui/Menu.cs
+MarvelChampionsPC/Ui/RichText.cs
+MarvelChampionsPC/Ui/Theme.cs
+tools/ko_wave4_warm.py
+tools/wave10_56c_fragment.json
+tools/wave2_ko.py

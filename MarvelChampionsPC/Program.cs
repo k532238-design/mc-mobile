@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Threading;
+using MarvelChampionsPC.Engine;
 using MarvelChampionsPC.Ui;
 
 namespace MarvelChampionsPC
@@ -24,6 +25,13 @@ namespace MarvelChampionsPC
             var window = new MainWindow();
             app.DispatcherUnhandledException += (s, e) =>
             {
+                // 버려진 판의 엔진 루프를 끊는 내부 신호 — 사용자 오류가 아니므로 창 없이 삼킨다.
+                // (난독화 빌드에서는 'A.k' 같은 이름만 보여 원인 파악이 안 됐다.)
+                if (e.Exception is GameAbandonedException)
+                {
+                    e.Handled = true;
+                    return;
+                }
                 // v3.8 — 대기 창(Pump)이 열린 채 예외가 나면 그 창의 버튼 핸들러가 실행되지 못해
                 //  프레임이 영원히 남는다(게임이 멈춘 것처럼 보인다). 알리기 전에 대기를 모두 풀어 둔다.
                 try { window.AbortPumps(); } catch { }

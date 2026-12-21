@@ -32,8 +32,9 @@ namespace MarvelChampionsPC.EngineTests
             Check(g.Identity.Damage == 3,
                 "전체 회복 뒤 콜렉터 (II) 피해 3만 남는다(피해까지 메꿀 수 없음)",
                 "피해 " + g.Identity.Damage + "/" + g.Identity.MaxHp);
-            Check(g.Progress.FindGmw("spider-woman").RecordFor("spider-woman").Units == 1,
-                "유닛 1개 차감");
+            // 유닛 차감은 승리 기록 때 반영된다(치료하고 끄고 재시작하면 다시 묻기 위해).
+            Check(g.Progress.FindGmw("spider-woman").RecordFor("spider-woman").Units == 2,
+                "유닛 차감은 승리 기록 전까지 보류");
 
             // 회복을 거른 경우: 남은 체력 5/11(피해 6) + 콜렉터 (II) 피해 3 = 피해 9, 유닛 그대로.
             titles = new List<string>();

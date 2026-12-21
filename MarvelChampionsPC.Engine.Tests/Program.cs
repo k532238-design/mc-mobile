@@ -4380,6 +4380,8 @@ namespace MarvelChampionsPC.EngineTests
             CrewSchemeCompletionConfirm(ui); // 음모 완성 효과 확인 창 — 효과·패배 전에 음모 카드 표시(2026-12-19)
             QuiverExhaustedArrow(ui); // 화살통 소진 중 장착 화살 플레이 + 조지 스테이시 같은 구조(2026-12-19)
             KateBishopDiscardDamage(ui); // 케이트 비숍(04011) 버리고 피해 — 모바일 확인 탭 취소 수정(2026-12-19)
+            CampaignHealRestart();   // 캠페인 셋업 치료 후 재시작 시 선택지 재제시(2026-12-21)
+            InconspicuousTeapot(ui); // 눈에 띄지 않기 — 찻주전자 격파 후 남은 제거량 이어서 사용(2026-12-21)
 
             // ────────────────────────────── 결과
             Console.WriteLine();

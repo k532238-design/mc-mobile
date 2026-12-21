@@ -3141,6 +3141,13 @@
   }
 
   $("#prOpts").addEventListener("click", function (e) {
+    // 선택지를 고른 탭이 문서 핸들러까지 올라가면, 답을 받아 바로 열린
+    // 다음 대상 선택(나눠 제거의 남은 제거량 등)을 빈 공간 취소로 먹을 수
+    // 있다(2026-12-21 눈에 띄지 않기·찻주전자 제보). 선택지 탭만 창 안에서 끝낸다.
+    // 조우 공개처럼 카드 그림이 선택지 영역 안에 있는 탭-진행 창은 그림 탭이
+    // #promptSheet 핸들러까지 올라가야 넘어간다.
+    if (!e.target.closest(".mcopt,.reaction-cancel")) return;
+    e.stopPropagation();
     if (e.target.closest(".reaction-cancel")) { $("#prCancel").click(); return; }
     var b = e.target.closest(".mcopt");
     if (!b || b.disabled || !prompt) return;
@@ -3162,7 +3169,8 @@
     refreshHand();
     API.answer(id, i);
   });
-  $("#prOk").addEventListener("click", function () {
+  $("#prOk").addEventListener("click", function (e) {
+    e.stopPropagation();
     if (!prompt || $("#prOk").disabled) return;
     var sel = [];
     $$("#prOpts .mcopt[aria-pressed='true']").forEach(function (b) { sel.push(parseInt(b.dataset.i, 10)); });
@@ -3174,7 +3182,8 @@
     refreshHand();
     if (multi) API.answerMulti(id, sel); else API.answer(id, -1);
   });
-  $("#prCancel").addEventListener("click", function () {
+  $("#prCancel").addEventListener("click", function (e) {
+    if (e) e.stopPropagation();
     if (!prompt) return;
     var id = prompt.id;
     prompt = null;

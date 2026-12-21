@@ -146,6 +146,9 @@ namespace MarvelChampionsPC.Ui
         /// </summary>
         private int _uiGen;
         private bool _startingGame;
+        /// <summary>시작(멀리건 대기) 도중 '처음부터'로 판을 버려 재시작이 겹친 경우,
+        /// 지금 시작이 조용히 끝난 뒤 이어서 시작할 셋업. 연타(판이 안 버려진 경우)는 큐에 넣지 않는다.</summary>
+        private GameSetup _pendingStartSetup;
         /// <summary>v3.8 — 멀리건 창이 이미 열려 있는가(겹침 방지).</summary>
         private bool _mulliganOpen;
 

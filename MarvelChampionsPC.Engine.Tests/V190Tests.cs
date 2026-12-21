@@ -245,6 +245,8 @@ namespace MarvelChampionsPC.EngineTests
 
             // 다음 시나리오 — 기록된 의무가 덱에 다시 들어가고, 회복을 또 고르면
             // 같은 의무가 아니라 남은 의무 중 다른 1장이 들어간다(졸라의 알고리즘 2장 버그).
+            // 의무 기록은 승리 기록 때 반영되므로, 승리한 것으로 치고 먼저 반영한다.
+            eg2.CommitPendingRsHealObligations(prog3.FindCampaign("hawkeye"));
             prog3.FindCampaign("hawkeye").Hp = 4;
             var egUi3 = new StubUi { Chooser = p => p.Title == "체력 회복 선택" ? 0 : 0 };
             var eg3 = new Game(egUi3, 6) { Progress = prog3 };

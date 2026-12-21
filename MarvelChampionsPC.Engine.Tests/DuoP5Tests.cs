@@ -85,10 +85,14 @@ namespace MarvelChampionsPC.EngineTests
                 int hp2 = g.Players[1].Identity.MaxHp - g.Players[1].Identity.Damage;
                 Check(hp1 == g.Players[0].Identity.MaxHp && hp2 == g.Players[1].Identity.MaxHp,
                     "P5-D1 익스퍼트: 의무를 받아 두 플레이어 모두 전체 회복", hp1 + " / " + hp2);
+                // 의무 카드는 각자 덱에 들어가지만, 세이브 기록은 승리 기록 때 반영된다
+                // (치료하고 끄고 재시작하면 의무가 쌓이지 않고 선택부터 다시 받는다).
+                Check(g.Players.All(pl => pl.Deck.Concat(pl.Hand).Concat(pl.Play).Any(c => Progress.CampaignObligations.Contains(c.Def.Code))),
+                    "P5-D1 익스퍼트: 의무 카드가 각 플레이어 덱에 들어간다");
+                g.CommitPendingRsHealObligations(save);
                 int obligationTotal = save.Players.Values.Sum(r => r.Obligations.Count);
-                Check(obligationTotal == 2 &&
-                      g.Players.All(pl => pl.Deck.Concat(pl.Hand).Concat(pl.Play).Any(c => Progress.CampaignObligations.Contains(c.Def.Code))),
-                    "P5-D1 익스퍼트: 의무 카드가 각 플레이어 덱에 들어간다", obligationTotal.ToString());
+                Check(obligationTotal == 2,
+                    "P5-D1 익스퍼트: 의무 기록은 승리 기록 때 플레이어별로 남는다", obligationTotal.ToString());
                 encBefore = g.EncounterDeck.Count;
                 Check(encBefore > 0, "P5-D1 익스퍼트: 조우 덱 구성 정상", encBefore.ToString());
             }

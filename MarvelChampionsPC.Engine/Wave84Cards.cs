@@ -1507,7 +1507,7 @@ namespace MarvelChampionsPC.Engine
             int guard = 0;
             while (left > 0 && guard++ < 20 && !GameEnded)
             {
-                Card sch = PickSchemeForThreatRemoval(left, true, $"남은 제거량 {left}/{x}");
+                Card sch = PickSchemeForThreatRemoval(left, true, $"남은 제거량 {left}/{x}", left < x);
                 if (sch == null) break;
                 int max = Math.Min(left, SchemeThreatOf(sch));
                 if (max <= 0) break;

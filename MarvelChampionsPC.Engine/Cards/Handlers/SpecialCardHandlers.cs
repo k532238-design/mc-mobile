@@ -29,7 +29,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int guard = 0;
             while (left > 0 && guard++ < 6 && !rt.GameEnded)
             {
-                Card sch = rt.PickSchemeForThreatRemoval(left, $"남은 제거량 {left}/3");
+                // 두 번째부터는 의무 선택 — 첫 음모 격파 선택지(찻주전자 치료 등)를
+                // 고른 뒤 남은 제거량 창이 취소로 지나가 버리던 제보(2026-12-21).
+                Card sch = rt.PickSchemeForThreatRemoval(left, $"남은 제거량 {left}/3", left < 3);
                 if (sch == null) break;
                 int before = sch == rt.MainScheme ? rt.Threat : sch.Threat;
                 int max = Math.Min(left, before);

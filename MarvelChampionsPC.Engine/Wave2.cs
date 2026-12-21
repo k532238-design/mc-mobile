@@ -126,6 +126,9 @@ namespace MarvelChampionsPC.Engine
                 int delay = MainScheme != null ? MainScheme.Counters : 0;
                 RsV311ZolaRecords(save, out bool prisonInPlay, out List<int> engaged, out List<string> removedAllies);
                 RsV311RecordExperiments(save);
+                // 셋업 회복 의무 기록은 여기서 반영한다(스냅샷에 포함되도록
+                // ApplyCampaignVictory 전에). 버린 판에서는 기록되지 않아 재시작 때 다시 묻는다.
+                CommitPendingRsHealObligations(save);
                 CampaignVictory cv = Progress.ApplyCampaignVictory(Setup.HeroKey, Scenario, hpLeft, delay,
                     prisonInPlay, V311ExperimentsEntered, engaged, removedAllies);
                 if (!cv.Applied) return;

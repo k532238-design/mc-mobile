@@ -180,14 +180,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (rt.MainScheme != null && rt.Threat > 0) schemes.Add(rt.MainScheme);
                 schemes.AddRange(rt.SideSchemes.Where(s => s.Threat > 0));
                 if (schemes.Count == 0) break;
-                Card sch = rt.PickSchemeForThreatRemoval(left);
+                Card sch = rt.PickSchemeForThreatRemoval(left, $"남은 제거량 {left}/5", left < 5);
                 if (sch == null) break;
                 int now = rt.Game.SchemeThreatOf(sch);
                 int maxUse = Math.Min(left, Math.Max(1, now));
                 int use = maxUse;
                 if (maxUse > 1)
                 {
-                    var ap = new ChoicePrompt { Title = "민첩한 비행", Message = $"{sch.Name}에서 위협을 몇 개 제거할까요? (남은 총량 {left})", PreviewCode = "17029" };
+                    var ap = new ChoicePrompt { Title = "민첩한 비행", Message = $"{sch.Name}에서 위협을 몇 개 제거할까요? (남은 총량 {left})", PreviewCode = "17029", Cancelable = false };
                     for (int n = 1; n <= maxUse; n++) ap.Add($"위협 {n} 제거", n);
                     int ai = rt.Choose(ap);
                     if (ai >= 0) use = (int)ap.Options[ai].Tag;

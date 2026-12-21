@@ -5288,11 +5288,24 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
+        /// 2026-12-21 — 나눠 제거(눈에 띄지 않기 등)의 두 번째부터는
+        /// <paramref name="mandatory"/>로 부른다. 첫 음모를 격파해 격파될 때
+        /// 선택지(마법 찻주전자 치료 등)가 끼어든 뒤 남은 제거량을 고르는
+        /// 창까지 취소 가능하면, 그 선택지를 고른 클릭/탭이 빈 공간 취소로
+        /// 새거나 취소 버튼을 눌러 남은 제거량이 통째로 지나가 버린다.
+        /// 이미 일부가 적용된 뒤라 전체 롤백도 맞지 않으므로 반드시 고르게 한다.
+        /// </summary>
+        public Card PickSchemeForThreatRemoval(int amount, string progress, bool mandatory)
+        {
+            return PickSchemeForThreatRemoval(amount, false, progress, mandatory);
+        }
+
+        /// <summary>
         /// 웨이브7 검수 — <paramref name="thwart"/>면 저지 능력이라 순찰(메인 음모)과
         /// 위협 제거 제한(테크노바이러스 정화·과거로 되돌리기) 음모를 후보에서 뺀다.
         /// 전에는 막힌 음모를 골라 이벤트가 그대로 낭비됐다.
         /// </summary>
-        public Card PickSchemeForThreatRemoval(int amount, bool thwart, string progress = null)
+        public Card PickSchemeForThreatRemoval(int amount, bool thwart, string progress = null, bool mandatory = false)
         {
             var schemes = new List<Card>();
             bool patrolBlocks = thwart && PatrolBlocksMainAgainstActive() &&
@@ -5333,8 +5346,10 @@ namespace MarvelChampionsPC.Engine
                 Message = message,
                 Mode = ChoiceMode.TargetScheme,
                 // 위협 제거가 확정된 뒤의 선택이라 취소로 피할 수 없다.
-                // 플레이/발동 트랜잭션 안에서는 취소가 전체 롤백이라 허용한다.
-                Cancelable = _playTxn != null
+                // 플레이/발동 트랜잭션 안에서는 취소가 전체 롤백이라 허용하되,
+                // 나눠 제거의 두 번째부터(mandatory)는 이미 일부가 적용된 뒤라
+                // 취소 자체를 막는다(남은 제거량이 지나가 버리는 제보, 2026-12-21).
+                Cancelable = !mandatory && _playTxn != null
             };
             foreach (Card s in schemes)
             {
@@ -5359,7 +5374,9 @@ namespace MarvelChampionsPC.Engine
                 p.Add(label, s, s == MainScheme ? "임계치 도달 시 패배" : "부가 음모");
             }
             int i = Choose(p);
-            AbortPlayIfCanceled(i);
+            // mandatory인데 취소가 돌아오면(UI 누수 등) 롤백하지 않고 첫 후보로
+            // 남은 제거량을 마저 적용한다 — 이미 적용된 앞부분까지 되돌리면 안 된다.
+            if (!mandatory) AbortPlayIfCanceled(i);
             if (i < 0) return schemes[0];
             return (Card)p.Options[i].Tag;
         }
@@ -5464,6 +5481,8 @@ namespace MarvelChampionsPC.Engine
     /// <summary>버려진 판의 엔진 루프를 즉시 빠져나오기 위한 예외(v1.8.3).</summary>
     public sealed class GameAbandonedException : Exception
     {
+        // 난독화 빌드에서 타입명이 'A.k'처럼 보여도 메시지로 정체를 알 수 있게 한다.
+        public GameAbandonedException() : base("버려진 판의 실행을 중단했습니다.") { }
     }
 
     /// <summary>난입 카드를 쓸 수 있는 상황.</summary>
