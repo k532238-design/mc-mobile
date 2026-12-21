@@ -34,6 +34,25 @@ namespace MarvelChampionsPC.Mobile
         public override void ViewDidLoad()
         {
             base.ViewDidLoad();
+            try { ViewDidLoadCore(); }
+            catch (Exception ex)
+            {
+                // 시작 단계 예외로 그냥 튕기지 않게 사유를 화면에 남긴다.
+                Console.WriteLine("[MC] 화면 시작 실패: " + ex);
+                UILabel label = new UILabel(View.Bounds)
+                {
+                    Text = "시작 실패: " + ex.Message,
+                    TextColor = UIColor.White,
+                    BackgroundColor = UIColor.Black,
+                    Lines = 0,
+                    TextAlignment = UITextAlignment.Center
+                };
+                View.AddSubview(label);
+            }
+        }
+
+        private void ViewDidLoadCore()
+        {
             View.BackgroundColor = UIColor.Black;
 
             Dictionary<string, byte[]> pakEntries;

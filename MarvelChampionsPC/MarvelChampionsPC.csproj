@@ -11,7 +11,7 @@
     <AssemblyName>MarvelChampionsPC</AssemblyName>
     <StartupObject>MarvelChampionsPC.Program</StartupObject>
     <ApplicationIcon>MarvelChampions.ico</ApplicationIcon>
-    <Version>3.17.3</Version>
+    <Version>3.17.4</Version>
     <Product>마블 챔피언스 (영웅 17명 · 시나리오 12개 · 레드 스컬의 부상 캠페인) — v3.6(타워 디펜스 두 빌런 격파 · 메인 음모 시작 위협 · 2인 대납 · 매드 타이탄 뒷면 9장) · v2.0.0(듀오 모드 완성: 레드 스컬 2인 캠페인(1P 기준 저장) · 캉 시간대 분리/합류 · 렉킹 크루 2인 세부 · 타이틀 SOLO/DUO · 1P/2P 셋업 · ◀ P1 P2 ▶ 매트 전환 · 보고 있는 플레이어 기준 보드/흐린 핸드 · 턴 종료 자동 전환 · 반대편 반응 화살표 · 모든 화면 스크롤바 제거) · v1.9.14([per_hero] 위협 목록 정리·몰린 직원들 공개 효과·고용된 살인자 공개 효과·위험한 사업 악명 [per_hero]) · 덱 빌딩 · MarvelCDB · 테스트 모드 · v2.0.1(피드백 20건 패치: 매트 화살표 손패 양옆·Tab 전환·선턴 칸 정렬·부스트 전 매트 전환·난입 인라인 통일·중복 거절 선택지 제거·맨션/에너지 채널/쇄도 정정·로그 태그 오매칭·동료 카드 고정·빌런 장착 선반·헬리캐리어 행동 전용·덱 빌딩 복귀·재시작 잔존 창 정리·수렁 아이콘)</Product>
     <AssemblyTitle>Marvel Champions Solo - 7 heroes vs Rhino / Klaw / Ultron / Green Goblin (deck builder, test mode)</AssemblyTitle>
     <SatelliteResourceLanguages>ko;en</SatelliteResourceLanguages>

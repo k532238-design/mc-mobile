@@ -18,41 +18,9 @@
 	<string>1.0</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ko</string>
-	<!-- 앱 아이콘: actool 없이 번들 루트의 icon-*.png를 직접 지정한다(csproj Icons 그룹).
-	     2026-12-21 CI에서 Assets.xcassets actool이 3 Errors로 실패해 이 방식으로 바꿨다. -->
-	<key>CFBundleIcons</key>
-	<dict>
-		<key>CFBundlePrimaryIcon</key>
-		<dict>
-			<key>CFBundleIconFiles</key>
-			<array>
-				<string>icon-180</string>
-				<string>icon-120</string>
-				<string>icon-87</string>
-				<string>icon-80</string>
-				<string>icon-60</string>
-				<string>icon-58</string>
-				<string>icon-40</string>
-			</array>
-		</dict>
-	</dict>
-	<key>CFBundleIcons~ipad</key>
-	<dict>
-		<key>CFBundlePrimaryIcon</key>
-		<dict>
-			<key>CFBundleIconFiles</key>
-			<array>
-				<string>icon-167</string>
-				<string>icon-152</string>
-				<string>icon-76</string>
-				<string>icon-80</string>
-				<string>icon-40</string>
-				<string>icon-58</string>
-				<string>icon-29</string>
-				<string>icon-20</string>
-			</array>
-		</dict>
-	</dict>
+	<!-- 앱 아이콘: 2026-12-21 실행 튕김 보고로 CFBundleIcons 직접 지정을 일단 제거했다.
+	     v3.17.1(아이콘 키 없음)은 실행됐고, 직접 번들 방식이 유일한 네이티브 변경이라
+	     실행 복구를 우선한다. 아이콘은 빈 아이콘으로 돌아갈 수 있다. -->
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>MinimumOSVersion</key>

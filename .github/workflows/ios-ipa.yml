@@ -111,22 +111,9 @@ jobs:
             exit 1
           fi
           echo "web.pak 임베드 확인 (MCPAK001 발견)"
-          # 앱 아이콘 확인. actool(Assets.car)을 쓰지 않고 icon-*.png를 번들에 직접 넣으므로,
-          # 아이콘 파일과 Info.plist CFBundleIcons가 둘 다 있어야 홈 화면에 뜬다.
-          if [ ! -f "$APP/icon-180.png" ]; then
-            echo "icon-180.png가 .app 안에 없습니다. MarvelChampionsPC.Mobile/Icons가 git에 올라갔는지 확인하세요."
-            echo "--- 저장소의 Icons ---"
-            find MarvelChampionsPC.Mobile/Icons -type f 2>/dev/null || echo "(없음 — git add -f MarvelChampionsPC.Mobile/Icons 필요)"
-            echo "--- .app 내용 ---"
-            ls -la "$APP"
-            exit 1
-          fi
-          if ! plutil -extract CFBundleIcons raw "$APP/Info.plist" >/dev/null 2>&1; then
-            echo "Info.plist에 CFBundleIcons가 없습니다. 앱 아이콘이 빈 아이콘으로 뜹니다."
-            plutil -p "$APP/Info.plist" | head -40
-            exit 1
-          fi
-          echo "앱 아이콘 확인 (icon-180.png 있음, CFBundleIcons 있음)"
+          # 앱 아이콘: 2026-12-21 실행 튕김 보고로 직접 번들 아이콘을 일단 뺐다.
+          # 아이콘 파일 유무로 빌드를 떨어뜨리지 않는다(실행 복구 우선).
+          ls "$APP"/icon-*.png 2>/dev/null || echo "아이콘 파일 없음 (의도된 상태 — 실행 복구 우선)"
           rm -rf Payload MarvelChampionsPC.Mobile.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/

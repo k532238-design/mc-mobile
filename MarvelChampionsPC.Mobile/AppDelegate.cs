@@ -19,7 +19,26 @@ namespace MarvelChampionsPC.Mobile
             ConfigureAudioSession();
             _window = new UIWindow(UIScreen.MainScreen.Bounds);
             _window.BackgroundColor = UIColor.Black;
-            _window.RootViewController = new MainViewController();
+            try
+            {
+                _window.RootViewController = new MainViewController();
+            }
+            catch (Exception ex)
+            {
+                // 시작 단계 예외로 그냥 튕기지 않게, 사유를 화면에 남긴다.
+                Console.WriteLine("[MC] 시작 실패: " + ex);
+                UIViewController vc = new UIViewController();
+                UILabel label = new UILabel(UIScreen.MainScreen.Bounds)
+                {
+                    Text = "시작 실패: " + ex.Message,
+                    TextColor = UIColor.White,
+                    BackgroundColor = UIColor.Black,
+                    Lines = 0,
+                    TextAlignment = UITextAlignment.Center
+                };
+                vc.View.AddSubview(label);
+                _window.RootViewController = vc;
+            }
             _window.MakeKeyAndVisible();
             return true;
         }
