@@ -106,13 +106,11 @@ namespace MarvelChampionsPC.Mobile
         /// </summary>
         public override void WillEnterForeground(UIApplication application)
         {
-            base.WillEnterForeground(application);
             ConfigureAudioSession();
         }
 
         public override void OnActivated(UIApplication application)
         {
-            base.OnActivated(application);
             ConfigureAudioSession();
         }
 
