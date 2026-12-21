@@ -27,9 +27,8 @@
     <ApplicationTitle>마블 챔피언스</ApplicationTitle>
     <ApplicationVersion>3174</ApplicationVersion>
     <ApplicationDisplayVersion>3.17.4</ApplicationDisplayVersion>
-    <!-- 앱 아이콘은 actool(에셋 카탈로그)을 쓰지 않는다. 2026-12-21 CI(macos-15/Xcode 16.1)에서
-         Assets.xcassets actool 단계가 3 Errors로 빌드를 떨어뜨려, 아이콘 PNG를 번들에 직접 넣고
-         Info.plist의 CFBundleIcons로 지정하는 방식으로 바꿨다. 아래 Icons 그룹 참조. -->
+    <!-- 앱 아이콘은 actool(에셋 카탈로그)을 쓰지 않는다(v3.17.3 실행 튕김 보고로 직접 번들 아이콘도 일단 뺐다).
+         아이콘 파일·CFBundleIcons 를 다시 넣기 전에 원인 확인이 필요하다. -->
   </PropertyGroup>
 
   <!-- 기기(아이폰)용 기본 런타임. 시뮬레이터로 돌릴 때는 -p:RuntimeIdentifier=iossimulator-arm64 를 준다. -->
@@ -47,6 +46,8 @@
   <ItemGroup>
     <ImageAsset Remove="Assets.xcassets\**\*" />
     <ImageAsset Remove="**\*.xcassets\**\*" />
+    <!-- 기본 BundleResource 글롭(**/*.png)으로도 아이콘이 번들 루트에 들어가지 않게 막는다(2026-12-21). -->
+    <BundleResource Remove="Icons\**\*.*" />
     <!-- 앱 아이콘 PNG(Icons/)는 저장소에 남겨 두지만 번들에는 넣지 않는다.
          2026-12-21 v3.17.3 실행 튕김 보고 — 직접 번들+CFBundleIcons가 유일한 네이티브
          변경이라 실행 복구를 우선해 일단 뺐다. 원인 확정 후 다시 넣을 것. -->

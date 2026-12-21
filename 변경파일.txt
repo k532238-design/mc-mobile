@@ -1,32 +1,53 @@
-마딱 v3.17.4 모바일 튕김 수정 패치 (2026-12-21, web.pak 제외)
-기준: v3.17.3 누적 패치 적용 상태 위에 덮는 작은 수정 패치.
+마딱 v3.17.4 모바일 실행 수정 + 안전 보완 패치 (2026-12-21, web.pak 포함)
+기준: v3.17.3 누적 패치가 적용된 상태 위에 덮는 수정 패치.
 적용: MarvelChampionsPC.sln 있는 폴더에 새 폴더 만들지 말고 덮어 풀기
-      -> git add . / git commit -m "패치" / git push (Actions가 web.pak·IPA 재빌드)
-      web.pak이 들어 있지 않아 git add -f 줄은 필요 없음.
+      -> git add . / git commit -m "v3.17.4" / git push (Actions가 web.pak·IPA 재빌드)
 
-버전: Display 3.17.3 -> 3.17.4, Protocol 1 유지. 빌드 번호 3174.
+버전: Display 3.17.4 (3.17.3 -> 3.17.4), Protocol 1 유지. 빌드 번호 3174.
 
-증상: v3.17.3 새 IPA 설치 후 실행하면 튕김. 홈 화면 아이콘은 제대로 떴음.
-수정:
-- 앱 아이콘 직접 번들(Icons PNG + Info.plist CFBundleIcons)을 일단 제거.
-  v3.17.1(아이콘 키 없음)은 실행됐고 직접 번들이 유일한 네이티브 변경이라
-  실행 복구를 우선함. 대신 홈 화면 아이콘은 빈 아이콘으로 돌아갈 수 있음.
-  원인 확정 후 아이콘은 다시 넣을 것.
-- AppDelegate·MainViewController: 시작 단계 예외를 잡아 그냥 튕기지 않고
-  "시작 실패: 사유"를 화면에 표시. 그래도 튕기거나 이 화면이 뜨면 그 문구를
-  알려 주면 원인 확정에 바로 쓰임.
-- CI: 아이콘 파일 유무로 빌드를 떨어뜨리지 않음.
+■ v3.17.3 실행 튕김 원인 정리
+v3.17.3 이 v3.17.1 과 다르게 바꾼 시작 경로(네이티브)는 세 가지:
+ 1) 앱 아이콘을 asset catalog(actool) 대신 Icons/*.png 직접 번들 + Info.plist CFBundleIcons 로
+    바꾸고, csproj 에서 ImageAsset(Assets.xcassets) 을 Remove 하고 <AppIcon> 을 뺐다.
+ 2) AppDelegate.FinishedLaunching 에 AVAudioSession(.ambient) 설정을 추가.
+ 3) MainViewController 에 클립보드 브릿지(clipboardRead -> UIPasteboard)와 DidBecomeActive 옵저버 추가.
+그중 실기기에서 실행 즉시 튕긴 것을 막기 위해 3.17.4 는 (1) 아이콘 직접 번들을 되돌린다.
 
-검증: Info.plist 파싱, csproj XML 파싱, workflow YAML 파싱 통과.
-      패치 zip 해시 대조 검증 완료.
+■ v3.17.4 (뮤쟈 패치) 내용
+- Info.plist: CFBundleIcons / CFBundleIcons~ipad 제거 (v3.17.1 처럼 아이콘 키 없음).
+- MarvelChampionsPC.Mobile.csproj: Icons PNG 직접 번들 Include 제거, Assets.xcassets ImageAsset 제외 유지
+  (actool 안 돌게), ApplicationVersion 3174 / Display 3.17.4.
+- AppDelegate.cs / MainViewController.cs: 시작 단계 예외를 잡아 튕기지 않고 "시작 실패: 사유" 화면 표시.
+- .github/workflows/ios-ipa.yml: 아이콘 파일 유무 검사 제거(실행 복구 우선), web.pak --check·MCPAK001 임베드
+  확인은 유지.
+
+■ 이 ZIP 에서 추가로 손본 것 (2026-12-21)
+- AppDelegate.cs: FinishedLaunching 전체(오디오 세션·UIWindow·MainViewController·MakeKeyAndVisible)를
+  try/catch 로 감싸고, AppDomain.UnhandledException / TaskScheduler.UnobservedTaskException 로그 추가.
+  실패 화면을 그리다 또 실패해도 앱이 죽지 않게 이중 보호.
+- MainViewController.cs: 클립보드 처리(TryHandleClipboardRead)를 DidReceiveScriptMessage 의 try 안으로 옮기고,
+  클립보드 응답 JsonSerializer.Serialize 를 try/catch 로 감싸 메인 스레드 예외로 앱이 죽지 않게 함.
+- MarvelChampionsPC.Mobile.csproj: <BundleResource Remove="Icons\**\*.*" /> 추가
+  (기본 번들 글롭으로 Icons PNG 가 .app 루트에 남지 않게. 남은 Icons·xcassets PNG 는 무해하지만 정리).
+- MarvelChampionsPC.Mobile/web.pak: v3.17.3 의 바뀐 모바일 웹(app.js·menu.js·sound.js·css)으로 재생성
+  (MCPAK001 v3, 12항목). CI 가 push 때 다시 만들지만 로컬 Release 빌드용으로 포함.
+- 기존 유지 확인: .csproj <BundleResource Remove="Resources\web\**\*.*" />,
+  MainViewController.PostToWeb 의 JsonSerializer.Serialize, PackSchemeHandler MCPAK003 v3,
+  ios-ipa.yml Pin .NET 8 / CheckEolWorkloads=false / Xcode 16.1.
+
+검증: 엔진·테스트 빌드·WPF 컴파일 오류 0 (build_check.sh, 기준본에 없는 LogNameTracker 등은 임시 스텁으로
+      컴파일 확인만 하고 ZIP 에는 미포함), 모바일 Bridge 컴파일 0, web.pak --check 복호화 OK,
+      ios-ipa.yml YAML 파싱 OK, Info.plist plistlib 파싱 OK, csproj XML 파싱 OK,
+      AppDelegate/MainViewController 문법 오류(CS1xxx) 0.
 미실행: iOS CI 빌드, iOS 실기기 실행, 윈도우 실플레이.
-      (모바일 봇 e2e·엔진 테스트는 이번 수정이 네이티브 시작 경로뿐이라 미실행)
+주의: 이 패치 적용 후 홈 화면 아이콘은 빈(기본) 아이콘으로 돌아갈 수 있다.
 
-파일 8개 (변경파일.txt 포함)
+파일 목록 (변경파일.txt 포함)
 .github/workflows/ios-ipa.yml
 MarvelChampionsPC.Engine/AppVersion.cs
-MarvelChampionsPC/MarvelChampionsPC.csproj
 MarvelChampionsPC.Mobile/AppDelegate.cs
 MarvelChampionsPC.Mobile/Info.plist
 MarvelChampionsPC.Mobile/MainViewController.cs
 MarvelChampionsPC.Mobile/MarvelChampionsPC.Mobile.csproj
+MarvelChampionsPC/MarvelChampionsPC.csproj
+MarvelChampionsPC.Mobile/web.pak

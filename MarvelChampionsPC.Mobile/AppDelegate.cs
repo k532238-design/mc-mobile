@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using AVFoundation;
 using Foundation;
 using UIKit;
@@ -16,30 +17,52 @@ namespace MarvelChampionsPC.Mobile
 
         public override bool FinishedLaunching(UIApplication application, NSDictionary launchOptions)
         {
-            ConfigureAudioSession();
-            _window = new UIWindow(UIScreen.MainScreen.Bounds);
-            _window.BackgroundColor = UIColor.Black;
             try
             {
+                // 처리되지 않은 예외를 콘솔(기기 로그)에 남긴다 — 시작 실패 원인 추적용.
+                AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+                    Console.WriteLine("[MC] 처리되지 않은 예외: " + e.ExceptionObject);
+                TaskScheduler.UnobservedTaskException += (s, e) =>
+                {
+                    Console.WriteLine("[MC] 관찰되지 않은 Task 예외: " + e.Exception);
+                    e.SetObserved();
+                };
+            }
+            catch { }
+            try
+            {
+                ConfigureAudioSession();
+                _window = new UIWindow(UIScreen.MainScreen.Bounds);
+                _window.BackgroundColor = UIColor.Black;
                 _window.RootViewController = new MainViewController();
             }
             catch (Exception ex)
             {
                 // 시작 단계 예외로 그냥 튕기지 않게, 사유를 화면에 남긴다.
                 Console.WriteLine("[MC] 시작 실패: " + ex);
-                UIViewController vc = new UIViewController();
-                UILabel label = new UILabel(UIScreen.MainScreen.Bounds)
+                try
                 {
-                    Text = "시작 실패: " + ex.Message,
-                    TextColor = UIColor.White,
-                    BackgroundColor = UIColor.Black,
-                    Lines = 0,
-                    TextAlignment = UITextAlignment.Center
-                };
-                vc.View.AddSubview(label);
-                _window.RootViewController = vc;
+                    UIViewController vc = new UIViewController();
+                    UILabel label = new UILabel(UIScreen.MainScreen.Bounds)
+                    {
+                        Text = "시작 실패: " + ex.Message,
+                        TextColor = UIColor.White,
+                        BackgroundColor = UIColor.Black,
+                        Lines = 0,
+                        TextAlignment = UITextAlignment.Center
+                    };
+                    vc.View.AddSubview(label);
+                    if (_window == null) _window = new UIWindow(UIScreen.MainScreen.Bounds);
+                    _window.BackgroundColor = UIColor.Black;
+                    _window.RootViewController = vc;
+                }
+                catch (Exception ex2)
+                {
+                    Console.WriteLine("[MC] 시작 실패 화면도 그리지 못했습니다: " + ex2);
+                }
             }
-            _window.MakeKeyAndVisible();
+            try { _window.MakeKeyAndVisible(); }
+            catch (Exception ex) { Console.WriteLine("[MC] 창 표시 실패: " + ex); }
             return true;
         }
 

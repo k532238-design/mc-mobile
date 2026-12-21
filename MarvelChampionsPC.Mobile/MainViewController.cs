@@ -168,8 +168,11 @@ namespace MarvelChampionsPC.Mobile
             // 열 때 복사해 둔 덱 주소/텍스트를 저절로 채우기 위한 것.
             // 다른 앱에서 복사한 내용은 iOS가 붙여넣기 허용 프롬프트를 띄울 수
             // 있다(시스템 동작). 문자열이 아예 없으면 읽지 않아 프롬프트도 없다.
-            if (TryHandleClipboardRead(body)) return;
-            try { _bridge.SendCommand(body); }
+            try
+            {
+                if (TryHandleClipboardRead(body)) return;
+                _bridge.SendCommand(body);
+            }
             catch (Exception ex) { Console.WriteLine("[MC] 명령 처리 실패: " + ex); }
         }
 
@@ -202,13 +205,17 @@ namespace MarvelChampionsPC.Mobile
             }
             catch (Exception ex) { Console.WriteLine("[MC] 클립보드 읽기 실패: " + ex.Message); }
 
-            string json = JsonSerializer.Serialize(new Dictionary<string, object>
+            try
             {
-                { "t", "clipboard" },
-                { "text", text },
-                { "force", force ? 1 : 0 }
-            });
-            PostToWeb(json);
+                string json = JsonSerializer.Serialize(new Dictionary<string, object>
+                {
+                    { "t", "clipboard" },
+                    { "text", text },
+                    { "force", force ? 1 : 0 }
+                });
+                PostToWeb(json);
+            }
+            catch (Exception ex) { Console.WriteLine("[MC] 클립보드 응답 실패: " + ex.Message); }
             return true;
         }
 
