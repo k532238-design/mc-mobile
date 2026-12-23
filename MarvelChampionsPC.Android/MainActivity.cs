@@ -71,7 +71,7 @@ namespace MarvelChampionsPC.Android
             try
             {
                 CardImageCache.CacheDirectory =
-                    Path.Combine(CacheDir.AbsolutePath, "cards");
+                    System.IO.Path.Combine(CacheDir.AbsolutePath, "cards");
             }
             catch (Exception ex) { Log.Warn("MC", "캐시 폴더 설정 실패: " + ex.Message); }
 
@@ -258,9 +258,8 @@ namespace MarvelChampionsPC.Android
                     GetSystemService(ClipboardService) as ClipboardManager;
                 if (board != null && board.HasPrimaryClip && board.PrimaryClip.ItemCount > 0)
                 {
-                    Java.Lang.ICharSequence seq =
-                        board.PrimaryClip.GetItemAt(0).CoerceToText(this);
-                    if (seq != null) text = seq.ToString() ?? "";
+                    string seq = board.PrimaryClip.GetItemAt(0).CoerceToText(this);
+                    if (seq != null) text = seq;
                 }
             }
             catch (Exception ex) { Log.Warn("MC", "클립보드 읽기 실패: " + ex.Message); }

@@ -160,7 +160,7 @@ namespace MarvelChampionsPC.Android
         private static string CardCodeFromPath(string path)
         {
             if (path == null || !path.StartsWith("cards/", StringComparison.Ordinal)) return null;
-            string name = Path.GetFileNameWithoutExtension(path);
+            string name = System.IO.Path.GetFileNameWithoutExtension(path);
             if (string.IsNullOrEmpty(name)) return null;
             foreach (char c in name)
                 if (!char.IsLetterOrDigit(c) && c != '_') return null;
@@ -296,7 +296,7 @@ namespace MarvelChampionsPC.Android
         // MIME 에 섞지 않고 encoding 인자로 따로 받으므로 여기서는 빼고 돌려준다.
         private static string MimeFor(string path)
         {
-            string ext = Path.GetExtension(path ?? "").ToLowerInvariant();
+            string ext = System.IO.Path.GetExtension(path ?? "").ToLowerInvariant();
             switch (ext)
             {
                 case ".html": return "text/html";
