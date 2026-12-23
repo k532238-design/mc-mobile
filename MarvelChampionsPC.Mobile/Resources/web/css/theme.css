@@ -1862,7 +1862,11 @@ button.portrait.payable,button.portrait.pay-selected{border-radius:50%!important
 
 /* ── 4-1 선택 모달 간소화: 폭 축소, 제목 노란색, 첫 선택지 강조 ──
    (손패 버림 창은 기존 확정 UI 유지 — 버튼은 58×17) */
-#promptSheet .mcbox{width:min(calc(var(--u)*440),94%);padding:calc(var(--u)*12) calc(var(--u)*14)}
+/* 일반 선택창은 내용(제목·설명·버튼)만큼만 — 고정 440이라 작은 선택지
+   몇 개에도 창이 훨씬 컸다(2026-12-22 활성 카운터 제보). 카드 나열·반응·
+   조우·손패 버림 창은 각자 규칙이 폭을 정하므로 영향 없다. */
+#promptSheet .mcbox{width:fit-content;max-width:min(calc(var(--u)*440),94%);padding:calc(var(--u)*12) calc(var(--u)*14)}
+#promptSheet .mcbox .msg{max-width:calc(var(--u)*400)}
 #promptSheet.handdiscard .mcbox{width:min(calc(var(--u)*640),96%)}
 #promptSheet.encounter .mcbox{width:min(calc(var(--u)*620),96%)}
 .mcbox h3{color:#F2C14E}
@@ -2172,6 +2176,8 @@ button.portrait.payable,button.portrait.pay-selected{border-radius:50%!important
 .defendbar .boost-plus{font-size:inherit}
 /* 공격/암약 계산 줄 — 본문 흰색, 결과값만 빨강, 같은 크기·줄높이로 정렬 */
 .math-result{color:#FF3B30;font-size:inherit;font-weight:900;line-height:inherit;vertical-align:baseline}
+/* 암약 부스트 공개 창: +N·결과값도 암약 파랑(2026-12-22) */
+.reveal-pc.sch .boost-plus,.reveal-pc.sch .math-result{color:#4DABF7}
 #defendBar .pb-cnt{color:#fff} /* 뒤쪽 .pay-bar .pb-cnt 금색 규칙보다 우선 */
 #promptSheet.reaction .opts{overflow:auto}
 

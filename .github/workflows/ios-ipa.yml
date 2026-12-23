@@ -111,9 +111,10 @@ jobs:
             exit 1
           fi
           echo "web.pak 임베드 확인 (MCPAK001 발견)"
-          # 앱 아이콘: 2026-12-21 실행 튕김 보고로 직접 번들 아이콘을 일단 뺐다.
-          # 아이콘 파일 유무로 빌드를 떨어뜨리지 않는다(실행 복구 우선).
-          ls "$APP"/icon-*.png 2>/dev/null || echo "아이콘 파일 없음 (의도된 상태 — 실행 복구 우선)"
+          # 앱 아이콘: 번들 루트 icon-*.png 직접 지정 방식(Info.plist CFBundleIcons).
+          # 2026-12-21 실행 튕김 원인은 아이콘이 아니라 AppDelegate base.OnActivated 호출로
+          # 확인돼 아이콘을 복구했다. 유무로 빌드를 떨어뜨리지는 않는다.
+          ls "$APP"/icon-*.png 2>/dev/null || echo "아이콘 파일 없음"
           rm -rf Payload MarvelChampionsPC.Mobile.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/

@@ -319,7 +319,7 @@ namespace MarvelChampionsPC.Engine
             else if (pool.Count > 1)
             {
                 var prompt = new ChoicePrompt { Title = "쇼핑몰의 뮤턴트들", Message = "공개할 센티넬 하수인을 고르세요.", PreviewCode = "32088a" };
-                foreach (Card c in pool) prompt.Add($"{c.Name} (공격 {c.Def.Atk} · 암약 {c.Def.Sch} · 체력 {c.Def.Hp})");
+                foreach (Card c in pool) { prompt.Add($"{c.Name} (공격 {c.Def.Atk} · 암약 {c.Def.Sch} · 체력 {c.Def.Hp})"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                 int idx = Choose(prompt);
                 sentinel = pool[Math.Max(0, Math.Min(idx, pool.Count - 1))];
             }

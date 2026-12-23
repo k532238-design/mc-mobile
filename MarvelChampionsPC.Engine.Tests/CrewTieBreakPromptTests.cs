@@ -45,6 +45,12 @@ namespace MarvelChampionsPC.EngineTests
             Check(p2 != null && p2.CancelLabel == null && !p2.Cancelable,
                 "활성 카운터 창에도 \"첫 번째\" 취소 버튼이 없다");
             Check(g.ActiveCrewIndex == 2, "고른 빌런으로 활성 카운터가 옮겨간다", g.ActiveCrewIndex.ToString());
+            // 2026-12-22 — 선택지에 빌런 카드 코드가 실려야 모바일에서 카드 그림+
+            // 롱프레스 상세로 뜬다(없으면 이름 버튼만 뜨고 창이 훨씬 컸다).
+            Check(p1 != null && p1.Options.All(o => !string.IsNullOrEmpty(o.CardCode)),
+                "동률 선택지마다 빌런 카드 코드가 있다");
+            Check(p2 != null && p2.Options.All(o => !string.IsNullOrEmpty(o.CardCode)),
+                "활성 카운터 선택지마다 빌런 카드 코드가 있다");
 
             ui.Chooser = p => 0;
         }

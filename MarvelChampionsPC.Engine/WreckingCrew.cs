@@ -290,7 +290,12 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = null   // 동률이면 반드시 골라야 한다 — 취소 버튼 없음
             };
             foreach (int i in tied)
+            {
                 p.Add(i < CrewVillains.Count ? CrewVillains[i].Def.Ko : CrewSchemes[i].Name);
+                // 빌런 카드 그림+롱프레스 상세용 코드(2026-12-22) — 코드가 없으면
+                // 모바일에서 이름 버튼만 뜨고 창이 선택지보다 훨씬 컸다.
+                if (i < CrewVillains.Count) p.Options[p.Options.Count - 1].CardCode = CrewVillains[i].Def.Code;
+            }
             int k = Choose(p);
             return k >= 0 && k < tied.Count ? tied[k] : tied[0];
         }
@@ -317,7 +322,12 @@ namespace MarvelChampionsPC.Engine
                     Message = "부가 음모 위협이 가장 많은 빌런이 여럿입니다. 첫 번째 플레이어가 고릅니다.",
                     CancelLabel = null   // 동률이면 반드시 골라야 한다 — 취소 버튼 없음
                 };
-                foreach (int i in tied) p.Add(CrewVillains[i].Def.Ko);
+                foreach (int i in tied)
+                {
+                    p.Add(CrewVillains[i].Def.Ko);
+                    // 빌런 카드 그림+롱프레스 상세용 코드(2026-12-22).
+                    p.Options[p.Options.Count - 1].CardCode = CrewVillains[i].Def.Code;
+                }
                 int k = Choose(p);
                 if (k >= 0 && k < tied.Count) pick = tied[k];
             }
@@ -634,13 +644,16 @@ namespace MarvelChampionsPC.Engine
         public bool CrewAttackBlocked(Card target, bool silent = false)
         {
             if (target == null) return false;
+            // 도발(07035)·팀을 위한 희생(27106) 모두 "다른 빌런"만 막는다 —
+            // 하수인 공격은 제한이 없다(2026-12-22 제보: 하수인도 못 때림).
+            if (!CrewVillains.Contains(target)) return false;
             if (IsSinisterSix)
             {
                 // 팀을 위한 희생(27106) — 이 카드가 붙지 않은 빌런은 공격할 수 없다.
                 Card host6 = CrewVillains.FirstOrDefault(v => v.Attachments.Any(a => a.Def.Code == "27106"));
                 if (host6 != null && host6 != target)
                 {
-                    if (!silent) Say($"팀을 위한 희생: {host6.Name}만 공격할 수 있습니다.");
+                    if (!silent) Say($"팀을 위한 희생: {host6.Name} 외의 빌런은 공격할 수 없습니다.");
                     return true;
                 }
                 return false;
@@ -650,7 +663,7 @@ namespace MarvelChampionsPC.Engine
             Card host = CrewVillains.FirstOrDefault(v => v.Attachments.Any(a => a.Def.Code == "07035"));
             if (host != null && host != target)
             {
-                if (!silent) Say("도발: 파일드라이버만 공격할 수 있습니다.");
+                if (!silent) Say("도발: 파일드라이버 외의 빌런은 공격할 수 없습니다.");
                 return true;
             }
             return false;

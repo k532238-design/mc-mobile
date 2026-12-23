@@ -64,7 +64,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "52003",
                     CancelLabel = "버리지 않는다"
                 };
-                foreach (Card c in cands) prompt.Add($"'{c.Name}'을(를) 버린다 — 피해 9·압살");
+                foreach (Card c in cands) { prompt.Add($"'{c.Name}'을(를) 버린다 — 피해 9·압살"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                 int idx = Choose(prompt);
                 if (idx >= 0 && idx < cands.Count)
                 {
@@ -113,7 +113,7 @@ namespace MarvelChampionsPC.Engine
                 PreviewCode = "52004",
                 CancelLabel = "버리지 않는다"
             };
-            foreach (Card c in cands) prompt.Add($"'{c.Name}'을(를) 버린다 — 위협 3 제거");
+            foreach (Card c in cands) { prompt.Add($"'{c.Name}'을(를) 버린다 — 위협 3 제거"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
             int idx = Choose(prompt);
             if (idx < 0 || idx >= cands.Count) return;
             W96DiscardTucked(Active, cands[idx], true);
@@ -148,7 +148,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "52034",
                     CancelLabel = "그만둔다"
                 };
-                foreach (Card e in enemies) prompt.Add($"{e.Name}에게 혼란");
+                foreach (Card e in enemies) { prompt.Add($"{e.Name}에게 혼란"); prompt.Options[prompt.Options.Count - 1].CardCode = e.Def != null ? e.Def.Code : null; }
                 int idx = Choose(prompt);
                 if (idx < 0 || idx >= enemies.Count) break;
                 Say($"재빠른 한마디: {enemies[idx].Name}을(를) 혼란 상태로 만듭니다.");
@@ -214,7 +214,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "52005",
                     Cancelable = false
                 };
-                foreach (Card c in top) prompt.Add($"'{c.Name}'을(를) 끼워 넣는다");
+                foreach (Card c in top) { prompt.Add($"'{c.Name}'을(를) 끼워 넣는다"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                 int idx = Choose(prompt);
                 pick = idx >= 0 && idx < top.Count ? top[idx] : top[0];
             }
@@ -477,7 +477,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "52021",
                     CancelLabel = "버리지 않는다"
                 };
-                foreach (Card c in top) prompt.Add($"'{c.Name}'을(를) 버린다");
+                foreach (Card c in top) { prompt.Add($"'{c.Name}'을(를) 버린다"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                 int idx = Choose(prompt);
                 if (idx >= 0 && idx < top.Count)
                 {
@@ -497,7 +497,7 @@ namespace MarvelChampionsPC.Engine
                         PreviewCode = "52021",
                         CancelLabel = "지금 순서대로 둔다"
                     };
-                    foreach (Card c in top) order.Add($"'{c.Name}'을(를) 맨 위에");
+                    foreach (Card c in top) { order.Add($"'{c.Name}'을(를) 맨 위에"); order.Options[order.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                     int oi = Choose(order);
                     if (oi < 0 || oi >= top.Count) break;
                     ordered.Add(top[oi]);

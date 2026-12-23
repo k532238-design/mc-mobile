@@ -189,7 +189,7 @@ namespace MarvelChampionsPC.Engine
                         PreviewCode = "52001a",
                         Cancelable = false
                     };
-                    foreach (Card c in list) prompt.Add($"'{c.Name}' 버린다");
+                    foreach (Card c in list) { prompt.Add($"'{c.Name}' 버린다"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                     int idx = Choose(prompt);
                     drop = idx >= 0 && idx < list.Count ? list[idx] : list[list.Count - 1];
                 }
@@ -232,7 +232,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "52001a",
                     CancelLabel = "취소"
                 };
-                foreach (Card c in cands) prompt.Add($"'{c.Name}'");
+                foreach (Card c in cands) { prompt.Add($"'{c.Name}'"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                 int idx = Choose(prompt);
                 return idx >= 0 && idx < cands.Count ? cands[idx] : null;
             }
@@ -305,7 +305,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "52008",
                     CancelLabel = "사용하지 않음"
                 };
-                foreach (Card c in cands) prompt.Add($"'{c.Name}'와 바꾼다");
+                foreach (Card c in cands) { prompt.Add($"'{c.Name}'와 바꾼다"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                 int idx = Choose(prompt);
                 if (idx < 0 || idx >= cands.Count) return false;
                 pick = cands[idx];
@@ -820,7 +820,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "52032",
                     CancelLabel = "넘어간다"
                 };
-                foreach (Card c in cands) prompt.Add($"'{c.Name}'을(를) 손으로 되돌린다");
+                foreach (Card c in cands) { prompt.Add($"'{c.Name}'을(를) 손으로 되돌린다"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                 int idx = Choose(prompt);
                 if (idx < 0 || idx >= cands.Count) return;
                 Card pick = cands[idx];

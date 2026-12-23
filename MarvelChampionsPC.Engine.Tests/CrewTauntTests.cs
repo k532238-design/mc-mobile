@@ -85,6 +85,28 @@ namespace MarvelChampionsPC.EngineTests
                 Check(!pile.Attachments.Any(a => a.Def.Code == "07035"),
                     "기본 공격 뒤에도 육체 2개로 도발을 버린다");
             }
+
+            // ④ 도발은 다른 빌런만 막는다 — 하수인 공격은 가능(2026-12-22 제보).
+            {
+                Game g = CrewTauntSetup(ui, 0, false);
+                Card pile = PiledriverOf(g);
+                Card other = g.CrewVillains.First(v => v != pile);
+                Card minion = g.NewCard("01101");   // 하이드라 용병
+                minion.Zone = Zone.Play;
+                minion.EngagedWith = g.Active;
+                minion.MaxHp = minion.Def.Hp;
+                g.Minions.Add(minion);
+                Check(!g.CrewAttackBlocked(minion, true),
+                    "도발이 있어도 하수인은 공격할 수 있다");
+                Check(g.CrewAttackBlocked(other, true),
+                    "도발이 있으면 다른 빌런은 공격할 수 없다");
+                Check(!g.CrewAttackBlocked(pile, true),
+                    "파일드라이버 본인은 공격할 수 있다");
+                int dmgBefore = minion.Damage;
+                g.HeroAttackTarget(minion);
+                Check(minion.Damage > dmgBefore || !g.Minions.Contains(minion),
+                    "기본 공격으로 하수인을 실제로 때릴 수 있다");
+            }
         }
     }
 }
