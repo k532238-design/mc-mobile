@@ -300,7 +300,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.StrikeAndRetaliate(g.Identity, target, 5, "마법 폭발", true);
             // v3.14.3 — 대상이 이 피해로 격파되어도 덮 맨 위 카드를 버리고 자원을 판정한다(원문 순서).
             if (g.GameEnded) return;
-            bool targetAlive = g.Enemies.Contains(target);
+            // 단계가 넘어갔으면 같은 캐릭터인 새 단계에 상태·추가 피해가 적용된다.
+            bool targetAlive = g.EnemyAsSameCharacter(target) != null;
             Card top = g.TopDiscardCandidate();
             if (top == null) return;
             string res = top.Def.Res.Count == 0 ? "없음" : string.Join("·", top.Def.Res.Select(Game.ResName));
@@ -463,7 +464,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.Ui.Animate(AnimKind.HeroStrike, target.Uid, "4");
             g.Ui.Pause(220);
             g.StrikeAndRetaliate(g.Identity, target, 4, "드롭 킥", true);
-            if (allPhysical && target != null && g.Enemies.Contains(target))
+            if (allPhysical && target != null && g.EnemyAsSameCharacter(target) != null)
             {
                 g.AddStatus(target, Status.Stunned, "기절");
                 g.DrawToHand(1);

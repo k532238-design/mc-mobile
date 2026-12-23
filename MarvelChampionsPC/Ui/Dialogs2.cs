@@ -104,8 +104,8 @@ namespace MarvelChampionsPC.Ui
             {
                 CloseModal(layer);
                 RestartCurrentGame();
-            }, Theme.Blue, 20);
-            restart.Margin = new Thickness(0, 0, 0, 10);
+            }, Theme.Blue);
+            restart.Margin = new Thickness(0, 0, 0, 8);
             restart.MinWidth = 260;
             sp.Children.Add(restart);
 
@@ -113,8 +113,8 @@ namespace MarvelChampionsPC.Ui
             {
                 CloseModal(layer);
                 ShowOptions();
-            }, Theme.Line, 20);
-            options.Margin = new Thickness(0, 0, 0, 10);
+            }, Theme.Line);
+            options.Margin = new Thickness(0, 0, 0, 8);
             options.MinWidth = 260;
             sp.Children.Add(options);
 
@@ -122,7 +122,8 @@ namespace MarvelChampionsPC.Ui
             {
                 CloseModal(layer);
                 ShowMainMenu();
-            }, Theme.Gold, 20);
+            }, Theme.Gold);
+            main.Margin = new Thickness(0);
             main.MinWidth = 260;
             sp.Children.Add(main);
 
@@ -386,15 +387,14 @@ namespace MarvelChampionsPC.Ui
                     _choiceResult = idx;
                     CloseModal((Grid)dim.Parent);
                     Release();
-                }, Theme.Gold, offerList ? 15.5 : 17);
+                }, Theme.Gold);
                 b.Margin = new Thickness(0, 0, 0, 8);
                 b.MinWidth = offerList ? 430 : 300;
                 if (offerList)
                 {
                     // 카드 이름 + 효과가 한 줄을 넘으면 두 줄로 접는다.
                     var lbl = b.Child as TextBlock;
-                    if (lbl != null) { lbl.TextWrapping = TextWrapping.Wrap; lbl.MaxWidth = 380; lbl.LineHeight = 20; }
-                    b.Padding = new Thickness(16, 10, 16, 10);
+                    if (lbl != null) { lbl.TextWrapping = TextWrapping.Wrap; lbl.MaxWidth = 380; }
                 }
                 CardDef od = DefOf(opt) ?? InterruptOptionCard(opt);   // v3.15.5 — ReactionOffer 목록도 카드 미리보기
                 if (od != null)
@@ -416,7 +416,8 @@ namespace MarvelChampionsPC.Ui
                     _choiceResult = -1;
                     CloseModal((Grid)dim.Parent);
                     Release();
-                }, Theme.Line, 17);
+                }, Theme.Line);
+                cancel.Margin = new Thickness(0);
                 cancel.MinWidth = offerList ? 430 : 300;
                 side.Children.Add(cancel);
             }
@@ -667,9 +668,8 @@ namespace MarvelChampionsPC.Ui
             {
                 if (picked.Count == 0) return;
                 close();
-            }, Theme.Gold, 19);
+            }, Theme.Gold);
             useBtn.MinWidth = 200;
-            useBtn.Padding = new Thickness(28, 12, 28, 12);
             buttons.Children.Add(useBtn);
 
             var skip = Theme.BigButton(string.IsNullOrEmpty(prompt.CancelLabel) ? "넘어간다" : prompt.CancelLabel, () =>
@@ -680,9 +680,9 @@ namespace MarvelChampionsPC.Ui
                 _choiceResult = -1;
                 CloseModal(root);
                 Release();
-            }, Theme.Line, 19);
+            }, Theme.Line);
+            skip.Margin = new Thickness(0);
             skip.MinWidth = 200;
-            skip.Padding = new Thickness(28, 12, 28, 12);
             buttons.Children.Add(skip);
 
             col.Children.Add(buttons);
@@ -960,7 +960,7 @@ namespace MarvelChampionsPC.Ui
                     _choiceResult = result;
                     CloseModal((Grid)dim.Parent);
                     Release();
-                }, Theme.Gold, 17);
+                }, Theme.Gold);
                 confirmBtn.HorizontalAlignment = HorizontalAlignment.Right;
                 confirmBtn.Margin = new Thickness(0, 14, 0, 0);
                 confirmBtn.MinWidth = 180;
@@ -975,7 +975,7 @@ namespace MarvelChampionsPC.Ui
                     _choiceResult = -1;
                     CloseModal((Grid)dim.Parent);
                     Release();
-                }, Theme.Line, 17);
+                }, Theme.Line);
                 cancel.HorizontalAlignment = HorizontalAlignment.Right;
                 cancel.Margin = new Thickness(0, 14, 0, 0);
                 cancel.MinWidth = 180;

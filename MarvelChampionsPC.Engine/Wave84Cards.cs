@@ -135,7 +135,7 @@ namespace MarvelChampionsPC.Engine
             Ui.Animate(AnimKind.HeroStrike, target.Uid, "4");
             Ui.Pause(220);
             StrikeAndRetaliate(Identity, target, 4, "폭죽", false);
-            if (!GameEnded && stun && Enemies.Contains(target)) AddStatus(target, Status.Stunned, "기절");
+            if (!GameEnded && stun && EnemyAsSameCharacter(target) != null) AddStatus(target, Status.Stunned, "기절");
             Ui.Refresh();
         }
 
@@ -954,7 +954,7 @@ namespace MarvelChampionsPC.Engine
             Ui.Animate(AnimKind.HeroStrike, enemy.Uid, "8");
             Ui.Pause(240);
             StrikeAndRetaliate(Identity, enemy, 8, "순간이동 강하", true);
-            if (!GameEnded && Enemies.Contains(enemy)) AddStatus(enemy, Status.Stunned, "기절");
+            if (!GameEnded && EnemyAsSameCharacter(enemy) != null) AddStatus(enemy, Status.Stunned, "기절");
             Ui.Refresh();
         }
 
@@ -1959,7 +1959,7 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || !Enemies.Contains(target)) return;
             Say($"자기 미사일: {target.Name}에게 피해 5점 (기절)");
             DealDamage(target, 5, false, "자기 미사일", true);
-            if (!GameEnded && Enemies.Contains(target)) AddStatus(target, Status.Stunned, "기절");
+            if (!GameEnded && EnemyAsSameCharacter(target) != null) AddStatus(target, Status.Stunned, "기절");
             Ui.Refresh();
         }
 

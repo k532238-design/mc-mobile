@@ -14,6 +14,10 @@
     <EmbeddedResource Include="Data\cards.json" />
     <!-- v2.1 — 새 카드 등록 시스템의 정형 효과 선언(단일 EXE 배포를 위해 포함 리소스로 넣는다). -->
     <EmbeddedResource Include="Data\card_effects.json" />
+    <!-- v3.17.7 — 카드 이미지 URL 매핑표(앱 내 카드 이미지 0장, 기기 캐시 다운로드). -->
+    <EmbeddedResource Include="Data\card_image_sources.json" />
+    <!-- 초상화 커팅 좌표(300x419 기준, 411장). 초상화 이미지는 번들에 넣지 않고 카드 캐시에서 잘라낸다. -->
+    <EmbeddedResource Include="Data\portrait_crops.json" />
   </ItemGroup>
 
 </Project>

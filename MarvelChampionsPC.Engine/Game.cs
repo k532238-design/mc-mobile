@@ -2565,6 +2565,10 @@ namespace MarvelChampionsPC.Engine
 
         public int DealDamage(Card target, int amount, bool overkill = false, string source = null, bool heavy = false)
         {
+            // 빌런 단계가 넘어간 뒤 "그 적에게 피해"가 이어지면 같은 캐릭터인 새 단계가 받는다
+            // (마법 폭발 09004의 추가 피해 등). 격파된 하수인·제목이 다른 새 단계는 그대로 둔다.
+            Card sameChar = EnemyAsSameCharacter(target);
+            if (sameChar != null) target = sameChar;
             // Wave 11 중앙 검수 — 방지할 수 없는 피해(루크 케이지 등)는 방지·감소·대신 받기
             //   난입을 모두 건너뛴다. 면역("피해를 받을 수 없다")은 방지와 별개라 그대로 둔다.
             bool unprev = W115UnpreventableGuard;
@@ -3185,6 +3189,15 @@ namespace MarvelChampionsPC.Engine
         public void AddStatus(Card target, Status st, string name)
         {
             if (target == null) return;
+            // 피해로 빌런 단계가 넘어간 뒤의 상태 부여는 같은 캐릭터인 새 단계에 건다
+            // (영웅적 일격 03004 기절 등, 2026-12-23). 이미 격파된 적(하수인·제목이 다른
+            // 새 단계)에게는 걸지 않는다 — 옛 카드 객체에 붙어 로그만 남던 것도 막는다.
+            if (target.Def != null && (target.Def.Kind == CardType.Villain || target.Def.Kind == CardType.Minion))
+            {
+                Card sameChar = EnemyAsSameCharacter(target);
+                if (sameChar == null) return;
+                target = sameChar;
+            }
             // v3.16.14 — 고체 음파 구조물(50144): 상태 카드를 얻으려 하면 대신 버린다.
             if (W93ConstructPreventsStatus(target, st)) return;
             if (W103TryContaminantImmunity(target, st)) return;   // Wave 10 — 감염 면역(56175) 강제 난입
@@ -4883,6 +4896,24 @@ namespace MarvelChampionsPC.Engine
             string a = VillainTitle(oldStage.Def);
             string b = VillainTitle(nextStage.Def);
             return !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// 피해 뒤 이어지는 효과("그 적을 기절시킨다" 등)의 대상이 지금도 플레이에 있는가.
+        /// 빌런 단계가 넘어갔으면 옛 단계 카드는 Enemies에 없지만, RRG v1.8 Villain Defeat
+        /// p.47 — 새 단계와 제목이 같으면 같은 캐릭터로 취급하므로 새 단계 카드를 돌려준다
+        /// (영웅적 일격 03004로 단계를 넘기면 기절이 새 단계에 걸린다, 2026-12-23 보고).
+        /// 하수인이 격파됐거나 제목이 다른 새 단계면 null — 후속 효과는 적용되지 않는다.
+        /// </summary>
+        public Card EnemyAsSameCharacter(Card target)
+        {
+            if (target == null) return null;
+            if (Enemies.Contains(target)) return target;
+            if (target.Def != null && target.Def.Kind == CardType.Villain
+                && Villain != null && Villain != target && Enemies.Contains(Villain)
+                && VillainTitlesMatch(target, Villain))
+                return Villain;
+            return null;
         }
 
         private static string VillainTitle(CardDef def)

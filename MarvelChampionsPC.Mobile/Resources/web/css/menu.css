@@ -731,3 +731,23 @@
 /* 타이틀 오른쪽 아래 버전 표시(v3.17.0부터, 멀티 호환 확인용) */
 .title .appver{position:absolute;right:calc(var(--u)*12);bottom:calc(var(--u)*8);
   font-size:calc(var(--u)*11);color:rgba(255,255,255,.55);pointer-events:none}
+
+/* ── 설정창 가운데 + 창 버튼 통일(2026-12-23) ─────────────────────────────
+   인게임 설정창이 오른쪽 위로 밀려 있던 규칙(justify-content:flex-end +
+   translateY)을 되돌려 선택지 창과 같은 한가운데로 둔다.
+   설정·메뉴 모달 버튼은 theme.css 창 버튼 기준(높이 34u·글자 13u·
+   좌우 여백 14u·간격 6u)에 맞추고, 세로로 쌓이는 설정 버튼은 너비를
+   전부 같게 가로 꽉 채운다(전에는 닫기만 100%, 나머지는 최소 150u). */
+.ingame-options{justify-content:center;padding-right:0}
+.ingame-options-box{transform:none;display:flex;flex-direction:column;
+  gap:calc(var(--u)*6)}
+.ingame-options-box .optrow{padding:calc(var(--u)*6) 0 calc(var(--u)*2)}
+.ingame-options-box .go,.options-panel .go{
+  width:100%;min-width:0;height:calc(var(--u)*34);
+  padding:0 calc(var(--u)*14);font-size:calc(var(--u)*13)}
+.ingame-options-close{height:calc(var(--u)*34);font-size:calc(var(--u)*13)}
+.options-panel .optrow{gap:calc(var(--u)*6)}
+.modal .box .acts{gap:calc(var(--u)*6)}
+.modal .box .acts button{height:calc(var(--u)*34);
+  padding:0 calc(var(--u)*14);font-size:calc(var(--u)*13)}
+.go{height:calc(var(--u)*34);padding:0 calc(var(--u)*14);font-size:calc(var(--u)*13)}

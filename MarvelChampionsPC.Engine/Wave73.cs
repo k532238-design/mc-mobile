@@ -574,7 +574,7 @@ namespace MarvelChampionsPC.Engine
                         Say($"사이 도리깨 강타: {attacker.Name}에게 피해 3점");
                         // 웨이브7 검수 — (attack) 반응이라 보복을 받는다.
                         StrikeAndRetaliate(Identity, attacker, 3, "사이 도리깨 강타", true);
-                        if (!GameEnded && Enemies.Contains(attacker))
+                        if (!GameEnded && EnemyAsSameCharacter(attacker) != null)
                         {
                             AddStatus(attacker, Status.Stunned, "기절");
                             Say($"사이 도리깨 강타: {attacker.Name}을(를) 기절 상태로 만듭니다.");

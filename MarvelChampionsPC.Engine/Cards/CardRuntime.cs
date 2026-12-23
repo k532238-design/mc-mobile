@@ -114,6 +114,8 @@ namespace MarvelChampionsPC.Engine.Cards
         public void StrikeAndRetaliateRanged(Card attacker, Card target, int amount, string source, bool heavy)
         { G.StrikeAndRetaliate(attacker, target, amount, source, heavy, false, false, true); }
         public bool EnemiesContain(Card c) { return c != null && G.Enemies.Contains(c); }
+        /// <summary>피해 뒤 후속 효과 대상 — 빌런 단계가 넘어갔으면 같은 캐릭터인 새 단계 카드.</summary>
+        public Card EnemyAsSameCharacter(Card c) { return G.EnemyAsSameCharacter(c); }
         public void DealDamage(Card target, int amount, string source, bool heavy = false)
         { G.DealDamage(target, amount, false, source, heavy); }
         public void RemoveThreat(Card scheme, int amount, string source, bool viaHeroThwart)

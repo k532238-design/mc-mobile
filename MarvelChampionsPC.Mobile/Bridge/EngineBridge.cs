@@ -40,6 +40,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
         {
             if (web == null) throw new ArgumentNullException("web");
             _web = web;
+            CardImageCache.DownloadAllProgressChanged += PostImageCacheProgress;
         }
 
         /// <summary>엔진이 읽은 카드 수(데이터가 실제로 번들에 실렸는지 확인용).</summary>
@@ -118,6 +119,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
             if (cmd == "unlockAll") { UnlockAll(); return; }
             if (cmd == "resetProgress") { ResetProgress(); return; }
             if (cmd == "quit") { QuitToMenu(); return; }
+            // v3.17.7 — 카드 이미지 기기 캐시 비우기 / 백그라운드 전체 다운로드(이어받기).
+            if (cmd == "clearImageCache") { CardImageCache.ClearCache(); return; }
+            if (cmd == "downloadAllImages") { CardImageCache.StartDownloadAll(); return; }
+            if (cmd == "cancelDownloadAllImages") { CardImageCache.CancelDownloadAll(); return; }
+            if (cmd == "imageCacheStatus") { PostImageCacheProgress(CardImageCache.GetDownloadAllStatus()); return; }
 
             Session s = _session;
             if (s == null) return;
@@ -431,6 +437,19 @@ namespace MarvelChampionsPC.Mobile.Bridge
         private void Post(JsonObject o)
         {
             if (o != null) _web.Post(o.ToJsonString());
+        }
+
+        private void PostImageCacheProgress(CardImageCache.DownloadAllProgress p)
+        {
+            Post(new JsonObject
+            {
+                ["t"] = "imageCacheProgress",
+                ["running"] = p.Running,
+                ["canceled"] = p.Canceled,
+                ["done"] = p.Done,
+                ["total"] = p.Total,
+                ["failed"] = p.Failed
+            });
         }
 
         private void SaveProgressNow()

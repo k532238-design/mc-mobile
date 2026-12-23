@@ -5,6 +5,7 @@ using System.Text.Json;
 using Foundation;
 using UIKit;
 using WebKit;
+using MarvelChampionsPC.Engine;
 using MarvelChampionsPC.Mobile.Bridge;
 using MarvelChampionsPC.Mobile.Pack;
 
@@ -15,7 +16,7 @@ namespace MarvelChampionsPC.Mobile
     ///
     ///  · 기본 경로는 보호 팩이다: 난독화·암호화된 web.pak(EmbeddedResource)을
     ///    <see cref="PackSchemeHandler"/> 가 복호화해 mc-app://local/index.html 로 서빙한다.
-    ///    cards/ · portraits/ · ui/ 그림은 번들 파일에서 같은 스킴으로 스트리밍한다.
+    ///    cards/ 그림은 기기 캐시에서, ui/ 그림은 번들 파일에서 같은 스킴으로 스트리밍한다.
     ///  · 팩이 없을 때만(Debug 빌드에서 팩을 아직 안 만든 경우) 번들의
     ///    Resources/web/index.html 파일을 직접 여는 옛 경로로 폴백한다.
     ///    Release 번들에는 평문 web 이 들어가지 않으므로(.csproj 조건부) 폴백도 없다.
@@ -54,6 +55,16 @@ namespace MarvelChampionsPC.Mobile
         private void ViewDidLoadCore()
         {
             View.BackgroundColor = UIColor.Black;
+
+            // v3.17.7 — 카드 이미지 캐시는 Library/Caches/cards (시스템이 비울 수 있는 자리).
+            try
+            {
+                NSUrl[] caches = NSFileManager.DefaultManager.GetUrls(
+                    NSSearchPathDirectory.CachesDirectory, NSSearchPathDomain.User);
+                if (caches != null && caches.Length > 0 && caches[0].Path != null)
+                    CardImageCache.CacheDirectory = Path.Combine(caches[0].Path, "cards");
+            }
+            catch { }
 
             Dictionary<string, byte[]> pakEntries;
             string pakError;

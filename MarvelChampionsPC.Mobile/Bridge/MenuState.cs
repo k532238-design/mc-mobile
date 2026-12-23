@@ -387,7 +387,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     JsonArray villains = new JsonArray();
                     try { foreach (string v in sc.Villains(Difficulty.Normal)) villains.Add(v); } catch { }
                     so["villains"] = villains;
-                    // v3 — 시나리오 타일 그림: 첫 빌런 초상화(portraits/{code}.webp), 첫 메인 음모 카드(cards/{code}.webp).
+                    // v3 — 시나리오 타일 그림: 첫 빌런 초상화(카드 이미지에서 커팅), 첫 메인 음모 카드(cards/{code}.webp).
                     try { so["villain"] = sc.Villains(Difficulty.Normal).Count > 0 ? sc.Villains(Difficulty.Normal)[0] : ""; } catch { so["villain"] = ""; }
                     try { so["scheme"] = sc.Main.Count > 0 ? sc.Main[0].Code : ""; } catch { so["scheme"] = ""; }
                     a.Add(so);

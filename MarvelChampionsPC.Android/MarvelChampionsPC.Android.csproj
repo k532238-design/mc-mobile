@@ -1,0 +1,92 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    마블 챔피언스 — Android 하이브리드 앱 (가로 화면 고정)
+
+    · iOS판(MarvelChampionsPC.Mobile)과 같은 구조다. 화면은 WebView 안의 index.html 이
+      그리고, C# 은 브릿지(Mobile/Bridge 링크)로 상태 JSON 을 밀어 주며 JS 명령을 받는다.
+    · 게임 규칙·카드 데이터는 MarvelChampionsPC.Engine 을 그대로 참조한다.
+    · 화면 자산 보호: 평문 Resources/web 은 넣지 않는다. tools/pack_mobile_web.mjs 가
+      만든 web.pak(MCPAK003)을 EmbeddedResource 로 넣고 PackWebViewClient 가 복호화해
+      서빙한다. 복호화 코어(WebPak)는 iOS 파일 Pack/PackSchemeHandler.cs 를 링크해
+      공유한다(그 파일의 iOS 핸들러 부분은 #if 로 Android 빌드에서 제외된다).
+    · 카드 이미지(Cards_Mobile)는 넣지 않는다. 기기 캐시(CacheDir/cards)에 받아 쓰는
+      CardImageCache(엔진 계층)가 서빙한다. Portraits/Ui_Mobile/Sounds 만 링크한다.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>MarvelChampionsPC.Android</RootNamespace>
+    <AssemblyName>MarvelChampionsPC.Android</AssemblyName>
+    <ApplicationId>com.kwonosang.marvelchampions</ApplicationId>
+    <ApplicationTitle>마블 챔피언스</ApplicationTitle>
+    <ApplicationVersion>3178</ApplicationVersion>
+    <ApplicationDisplayVersion>3.17.8</ApplicationDisplayVersion>
+    <AndroidManifest>Properties\AndroidManifest.xml</AndroidManifest>
+    <!-- 스토어 배포가 아니라 APK 직접 설치용이라 publish 기본값도 apk 로 둔다. -->
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <!-- 트리밍/AOT 는 실기기 검증 전이라 끈다. 켜면 APK 는 줄지만 리플렉션·JSON 경로가
+         조용히 깨질 수 있어, 검증 후 따로 켜는 쪽이 안전하다. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <RunAOTCompilation>false</RunAOTCompilation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MarvelChampionsPC.Engine\MarvelChampionsPC.Engine.csproj" />
+  </ItemGroup>
+
+  <!-- 브릿지 전체와 web.pak 복호화 코어는 iOS 프로젝트에서 링크해 공유한다(복사본 금지). -->
+  <ItemGroup>
+    <Compile Include="..\MarvelChampionsPC.Mobile\Bridge\*.cs">
+      <Link>Bridge\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\MarvelChampionsPC.Mobile\Pack\PackSchemeHandler.cs">
+      <Link>Pack\PackSchemeHandler.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!--
+    web.pak — tools/pack_mobile_web.mjs 산출물(생성 파일, 손으로 고치지 말 것).
+    CI(.github/workflows/android-apk.yml)가 빌드 전에 만들고, 로컬 Release 빌드 전에도
+    저장소 루트에서 `node tools/pack_mobile_web.mjs` 를 먼저 실행해야 한다.
+    iOS 와 같은 파일을 임베드하므로 LogicalName 도 "web.pak" 으로 맞춘다.
+  -->
+  <ItemGroup>
+    <None Remove="..\MarvelChampionsPC.Mobile\web.pak" />
+    <EmbeddedResource Include="..\MarvelChampionsPC.Mobile\web.pak"
+                      Condition="Exists('..\MarvelChampionsPC.Mobile\web.pak')">
+      <LogicalName>web.pak</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <!-- Release 인데 팩이 없으면 평문도 팩도 없는 빈 앱이 나가므로 빌드를 멈춘다. -->
+  <Target Name="RequireMobileWebPak" BeforeTargets="BeforeBuild"
+          Condition="'$(Configuration)' == 'Release'">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)\..\MarvelChampionsPC.Mobile\web.pak')"
+           Text="web.pak 이 없습니다. Release 빌드 전에 저장소 루트에서 'node tools/pack_mobile_web.mjs' 를 실행하세요 (난독화+암호화된 화면 팩 생성)." />
+  </Target>
+
+  <!--
+    그림·사운드 에셋은 복사하지 않고 PC판 Assets 를 링크해 APK assets/web/ 아래로 맞춘다.
+            · MarvelChampionsPC/Assets/Ui_Mobile/**/*.png       → assets/web/ui/...
+      · MarvelChampionsPC/Assets/Sounds/*.*               → assets/web/sounds/...
+    화면(js/app.js)은 index.html 기준 상대 경로(ui/…, sounds/…)로 읽고,
+    PackWebViewClient 가 그 경로를 APK assets 에서 스트리밍한다.
+    Cards_Mobile·Portraits 는 의도적으로 넣지 않는다(기기 캐시 다운로드+좌표 커팅으로 대체).
+  -->
+  <ItemGroup>
+    <!-- 초상화도 APK에 넣지 않는다. 카드 캐시 이미지에서 좌표 비율로 잘라낸다(js/menu.js MCPortrait). -->
+    <AndroidAsset Include="..\MarvelChampionsPC\Assets\Ui_Mobile\**\*.png">
+      <Link>Assets\web\ui\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </AndroidAsset>
+    <AndroidAsset Include="..\MarvelChampionsPC\Assets\Sounds\*.*">
+      <Link>Assets\web\sounds\%(Filename)%(Extension)</Link>
+    </AndroidAsset>
+  </ItemGroup>
+
+</Project>

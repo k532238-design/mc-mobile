@@ -1436,7 +1436,7 @@ namespace MarvelChampionsPC.Engine
         public static readonly string[] CampaignObligations = { "04163", "04164", "04165", "04166" };
 
         /// <summary>구형식(플레이어별 기록 없음) 저장을 슬롯 주인(1P) 기록으로 마이그레이션한다.</summary>
-        internal static void MigrateCampaignPlayers(string ownerKey, CampaignSave c)
+        internal static void MigrateCampaignPlayers(string ownerKey, CampaignSave c, bool repairObligations = false)
         {
             if (c == null || string.IsNullOrEmpty(ownerKey)) return;
             if (c.Players.Count == 0 && (c.Upgrades.Count > 0 || c.Allies.Count > 0 || c.Obligations.Count > 0))
@@ -1448,15 +1448,40 @@ namespace MarvelChampionsPC.Engine
                 };
             foreach (CampaignSnapshot snap in c.Snapshots.Values)
             {
-                if (snap == null || snap.Players.Count > 0) continue;
-                if (snap.Upgrades.Count > 0 || snap.Allies.Count > 0 || snap.Obligations.Count > 0)
+                if (snap == null) continue;
+                if (snap.Players.Count == 0
+                    && (snap.Upgrades.Count > 0 || snap.Allies.Count > 0 || snap.Obligations.Count > 0))
                     snap.Players[ownerKey] = new CampaignPlayerRecord
                     {
                         Upgrades = new List<string>(snap.Upgrades),
                         Allies = new List<string>(snap.Allies),
                         Obligations = new List<string>(snap.Obligations)
                     };
+                if (!repairObligations) continue;
+                int snapMax = Math.Max(0, snap.Stage - 1);
+                foreach (CampaignPlayerRecord rec in snap.Players.Values)
+                {
+                    if (rec != null && rec.Obligations.Count > snapMax)
+                        rec.Obligations.RemoveRange(snapMax, rec.Obligations.Count - snapMax);
+                }
+                if (snap.Obligations.Count > snapMax)
+                    snap.Obligations.RemoveRange(snapMax, snap.Obligations.Count - snapMax);
             }
+            // 구세이브 복구(2026-12-23) — 셋업 치료 비용이 선택 즉시 기록되던 시절
+            // (2026-12-21 수정 전) 치료하고 끄기를 반복하면 의무가 단계상 가능한 수보다
+            // 많이 쌓여, 의무 4장이 다 소모된 것으로 보여 치료 선택지가 영영 안 떴다.
+            // 플레이어 한 명이 승리로 확정할 수 있는 의무는 최대 (Stage-1)장이다
+            // (치료는 2~5단계 셋업에서 단계마다 1장, 확정은 그 단계 승리 때).
+            // 그보다 많은 기록은 버린 판에서 새어 들어간 것이므로 뒤쪽부터 덜어 낸다.
+            if (!repairObligations) return;
+            int maxObligations = Math.Max(0, c.Stage - 1);
+            foreach (CampaignPlayerRecord rec in c.Players.Values)
+            {
+                if (rec != null && rec.Obligations.Count > maxObligations)
+                    rec.Obligations.RemoveRange(maxObligations, rec.Obligations.Count - maxObligations);
+            }
+            if (c.Obligations.Count > maxObligations)
+                c.Obligations.RemoveRange(maxObligations, c.Obligations.Count - maxObligations);
         }
 
         /// <summary>이 영웅의 레드 스컬 캠페인 저장(없으면 만든다).</summary>
@@ -3860,7 +3885,7 @@ namespace MarvelChampionsPC.Engine
                                     cs.Snapshots[snapKey] = snap;
                                 }
                             }
-                            Progress.MigrateCampaignPlayers(hero.Name, cs);   // 구형식이면 1P 기록으로
+                            Progress.MigrateCampaignPlayers(hero.Name, cs, true);   // 구형식이면 1P 기록으로 + 의무 초과 기록 복구
                             hp.Campaign = cs;
                         }
 

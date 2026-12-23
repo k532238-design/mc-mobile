@@ -615,7 +615,7 @@ namespace MarvelChampionsPC.Engine
             Ui.Animate(AnimKind.HeroStrike, target.Uid, "2");
             Ui.Pause(200);
             DealDamage(target, 2, false, reason, true);
-            if (Enemies.Contains(target)) AddStatus(target, Status.Stunned, "기절");
+            if (EnemyAsSameCharacter(target) != null) AddStatus(target, Status.Stunned, "기절");
             Ui.Refresh();
         }
 

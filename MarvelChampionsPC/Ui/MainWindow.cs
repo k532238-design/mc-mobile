@@ -241,6 +241,9 @@ namespace MarvelChampionsPC.Ui
 
             BuildLayout();
 
+            // v3.17.7 — 카드 이미지 다운로드가 끝나면 게임 화면을 다시 그린다.
+            CardView.OnImageDownloaded = () => { if (_game != null && _menuLayer == null && !_game.GameEnded) Refresh(); };
+
             _game = new Game(new GameUiGate(this, _uiGen));
 
             // 진행도(progress.json) — 실행 파일 옆에 영구 저장한다.
@@ -544,6 +547,7 @@ namespace MarvelChampionsPC.Ui
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
             _btnPay = Theme.Button("지불하기", PaymentConfirm, Theme.Green, 13);
             _btnPayCancel = Theme.Button("취소", () => PaymentCancel(), Theme.Line, 13);
+            _btnPayCancel.Margin = new Thickness(0);
             buttons.Children.Add(_btnPay);
             buttons.Children.Add(_btnPayCancel);
             sp.Children.Add(buttons);
@@ -596,6 +600,7 @@ namespace MarvelChampionsPC.Ui
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
             _btnTakeHit = Theme.Button("그냥 맞기", ChoiceTakeHit, Theme.Red, 13);
             _btnChoiceCancel = Theme.Button("취소", ChoiceCancel, Theme.Line, 13);
+            _btnChoiceCancel.Margin = new Thickness(0);
             buttons.Children.Add(_btnTakeHit);
             buttons.Children.Add(_btnChoiceCancel);
             sp.Children.Add(buttons);
@@ -693,7 +698,8 @@ namespace MarvelChampionsPC.Ui
             g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             var head = new Grid();
             head.Children.Add(Theme.Txt("전투 로그", 16, Theme.Blue, true));
-            var close = Theme.Button("닫기", ToggleLog, Theme.Line, 12);
+            var close = Theme.Button("닫기", ToggleLog, Theme.Line, 13);
+            close.Margin = new Thickness(0);
             close.HorizontalAlignment = HorizontalAlignment.Right;
             head.Children.Add(close);
             g.Children.Add(head);
@@ -798,7 +804,10 @@ namespace MarvelChampionsPC.Ui
             outer.Children.Add(wrap);
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-            buttons.Children.Add(Theme.Button("시작", () => Release(), Theme.Green, 16));
+            var startBtn = Theme.BigButton("시작", () => Release(), Theme.Green);
+            startBtn.Margin = new Thickness(0);
+            startBtn.MinWidth = 180;
+            buttons.Children.Add(startBtn);
             outer.Children.Add(buttons);
 
             var root = new Grid();
@@ -1034,7 +1043,7 @@ namespace MarvelChampionsPC.Ui
         {
             try
             {
-                BitmapImage bmp = CardView.LoadImage(code);
+                BitmapSource bmp = CardView.LoadImage(code);
                 if (bmp == null || r.Width <= 4) return;
                 var ghost = new Image
                 {
@@ -1097,7 +1106,7 @@ namespace MarvelChampionsPC.Ui
         {
             try
             {
-                BitmapImage bmp = CardView.LoadImage(code);
+                BitmapSource bmp = CardView.LoadImage(code);
                 if (bmp == null || r.Width <= 4) return;
                 var ghost = new Image
                 {
@@ -3731,10 +3740,9 @@ namespace MarvelChampionsPC.Ui
                         _overlay.Children.Remove(grid);
                         if (_gameOverLayer == grid) _gameOverLayer = null;
                         RestartCurrentGame();
-                    }, Theme.Blue, 20);
+                    }, Theme.Blue);
                     retry.MinWidth = 200;
-                    retry.Margin = new Thickness(0, 0, 12, 0);
-                    retry.Padding = new Thickness(28, 14, 28, 14);
+                    retry.Margin = new Thickness(0, 0, 8, 0);
                     buttons.Children.Add(retry);
                 }
                 var ok = Theme.BigButton(win ? "확인" : "메인 메뉴", () =>
@@ -3743,9 +3751,9 @@ namespace MarvelChampionsPC.Ui
                     if (_gameOverLayer == grid) _gameOverLayer = null;
                     if (win) ShowVictoryRewards(rep);
                     else ShowMainMenu();
-                }, win ? Theme.Gold : Theme.Red, 20);
+                }, win ? Theme.Gold : Theme.Red);
+                ok.Margin = new Thickness(0);
                 ok.MinWidth = win ? 240 : 200;
-                ok.Padding = new Thickness(32, 14, 32, 14);
                 buttons.Children.Add(ok);
                 sp.Children.Add(buttons);
 
@@ -5651,7 +5659,7 @@ namespace MarvelChampionsPC.Ui
             if (r.IsEmpty) return;
             try
             {
-                BitmapImage bmp = CardView.LoadImage(v.Card.Def.Code);
+                BitmapSource bmp = CardView.LoadImage(v.Card.Def.Code);
                 var ghost = new Image { Source = bmp, Width = r.Width, Height = r.Height, Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
                 RenderOptions.SetBitmapScalingMode(ghost, BitmapScalingMode.HighQuality);
                 ghost.Effect = new DropShadowEffect { Color = Colors.Red, BlurRadius = 40, ShadowDepth = 0, Opacity = 0.95 };
@@ -6491,7 +6499,7 @@ namespace MarvelChampionsPC.Ui
         {
             try
             {
-                BitmapImage bmp = code != null ? CardView.LoadImage(code) : null;
+                BitmapSource bmp = code != null ? CardView.LoadImage(code) : null;
                 if (bmp == null || _ghostLayer == null) return;
                 var ghost = new Image
                 {
@@ -7303,6 +7311,7 @@ namespace MarvelChampionsPC.Ui
             var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = body };
             sp.Children.Add(scroll);
             var close = Theme.Button("닫기", () => dlg.Close(), Theme.Gold);
+            close.Margin = new Thickness(0);
             close.HorizontalAlignment = HorizontalAlignment.Right;
             sp.Children.Add(close);
             dlg.Content = sp;

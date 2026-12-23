@@ -12,7 +12,7 @@
      손패·필드 카드를 꾹 누르면(롱프레스) 포인터 우상단에 카드 상세가 뜨고 떼면 사라진다.
 
    그림
-     · 초상화 portraits/{code}.webp · 카드 cards/{code}.webp · 토큰/심볼/자원 ui/*.png
+     · 초상화는 cards/{code}.webp에서 좌표로 잘라냄(MCPortrait) · 카드 cards/{code}.webp · 토큰/심볼/자원 ui/*.png
      · 그림이 없는 카드(01137a~01139a 3장)는 그림 자리에 색 타일+이름으로 대신한다.
    ═══════════════════════════════════════════════════════════════════════════ */
 (function () {
@@ -224,9 +224,8 @@
   }
 
   // ── 그림 경로(번들: Resources/web/ 아래 같은 이름) ───────────────────────
-  var IMG = { card: "cards/", portrait: "portraits/", ui: "ui/" };
-  function cardSrc(code) { return code ? IMG.card + code + ".webp" : ""; }
-  function portSrc(code) { return code ? IMG.portrait + code + ".webp" : ""; }
+  var IMG = { card: "cards/", ui: "ui/" };
+  function cardSrc(code) { return code ? IMG.card + code + ".webp?v=2" : ""; }
   function uiSrc(name) { return IMG.ui + name + ".png"; }
 
   /* 색 타일(그림이 없을 때 뒤에 깔린다) + 그 위에 실제 카드 그림.
@@ -963,7 +962,7 @@
       return '<div class="mv-unit' + (v.active ? " active" : "") + '">' +
         '<span class="mv-portwrap">' +
           '<button class="mv-port' + (v.exhausted ? " exhausted" : "") + (v.activatable ? " actionable" : "") + '" data-uid="' + esc(v.uid) + '" aria-label="빌런 ' + esc(v.name) + '">' +
-            (v.code ? '<img src="' + esc(portSrc(v.portraitCode || v.code)) + '" alt="" onerror="this.remove()">' : "") +
+            (v.code ? '<img alt="" data-port="' + esc(v.portraitCode || v.code) + '" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" onload="MCPortrait.crop(this,this.dataset.port)" onerror="this.remove()">' : "") +
             boosts +
             (tokenRow(v) ? '<span class="port-toks">' + tokenRow(v) + "</span>" : "") +
           "</button>" +
@@ -1023,8 +1022,7 @@
     $("#villainHp").textContent = v ? num(v.hp) + " | " + num(v.maxHp) : "0 | 0";
     var img = $("#villainImg");
     if (v && v.code) {
-      var vsrc = portSrc(v.code); warmImg(vsrc);
-      if (img.getAttribute("src") !== vsrc) img.src = vsrc;
+      if (img.dataset.port !== v.code) { img.dataset.port = v.code; delete img.dataset.portDone; MCPortrait.crop(img, v.code); }
       img.style.display = "";
     } else img.style.display = "none";
     btn.setAttribute("aria-label", "빌런 " + (v ? v.name : ""));
@@ -1170,7 +1168,7 @@
     var btn = $("#heroBtn");
     $("#heroHp").textContent = h ? num(h.hp) + " | " + num(h.maxHp) : "0 | 0";
     var img = $("#heroImg");
-    if (h && h.code) { var hsrc = portSrc(h.code); warmImg(hsrc); if (img.getAttribute("src") !== hsrc) img.src = hsrc; img.style.display = ""; } else img.style.display = "none";
+    if (h && h.code) { if (img.dataset.port !== h.code) { img.dataset.port = h.code; delete img.dataset.portDone; MCPortrait.crop(img, h.code); } img.style.display = ""; } else img.style.display = "none";
     btn.classList.toggle("alter", !ST.heroForm);
     btn.classList.toggle("exhausted", !!ST.heroExhausted);
     btn.classList.toggle("armed", aim === "hero");
@@ -3320,15 +3318,10 @@
         if (selectedUids[uid]) el.classList.add("pay-selected");
       });
     });
-    ["#upgradePile", "#supportPile"].forEach(function (pileSel) {
-      var pops = $$(pileSel + " .stackcard.payable");
-      for (var i = 0; i < pops.length; i++) {
-        pops[i].classList.add("pay-pop");
-        // 업그레이드 지불 튀어나옴은 왼쪽→오른쪽으로 벌어져 DOM(배열) 순서면
-        // 더미에서 보이는 순서와 반대가 된다. 서포트는 오른쪽 기준이라 그대로 맞다.
-        pops[i].style.setProperty("--pi", pileSel === "#upgradePile" ? pops.length - 1 - i : i);
-      }
-    });
+    // 업그레이드·서포트는 지불 중에도 제자리에 둔다(2026-12-23).
+    // 예전에는 pay-pop으로 위로 튀어나와 벌어졌는데, 서포트는 오른쪽
+    // 지불 확인 칸 뒤로 올라가 가려졌다. 제자리에서 파란 테두리(.payable)로만
+    // 표시하고, 겹친 더미에서는 z-index로 위로 올려 탭할 수 있게 한다.
     refreshPickDim();
   }
   // 결제 요구 설명 — 무엇을 내야 하는지 한 줄로(PC판 PaymentRequirementLine 대응).

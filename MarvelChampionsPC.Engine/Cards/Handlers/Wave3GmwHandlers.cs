@@ -687,7 +687,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (e != null)
             {
                 rt.DealDamage(e, 1, "붙잡기");
-                if (rt.EnemiesContain(e)) rt.AddStatus(e, Status.Stunned, "기절");
+                if (rt.EnemyAsSameCharacter(e) != null) rt.AddStatus(e, Status.Stunned, "기절");
             }
             if (rt.Identity != null) rt.AddStatus(rt.Identity, Status.Stunned, "기절");
             rt.Draw(1);
@@ -704,7 +704,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (e != null)
             {
                 rt.DealDamage(e, 1, "즉흥적으로");
-                if (rt.EnemiesContain(e)) rt.AddStatus(e, Status.Confused, "혼란");
+                if (rt.EnemyAsSameCharacter(e) != null) rt.AddStatus(e, Status.Confused, "혼란");
             }
             if (rt.Identity != null) rt.AddStatus(rt.Identity, Status.Confused, "혼란");
             rt.Draw(1);

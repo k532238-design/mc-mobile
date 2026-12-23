@@ -332,7 +332,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say($"캡틴 마블: {t.Name}에게 피해 3점");
             // 공격이 아닌 피해라 경호·보복이 적용되지 않는다.
             rt.DealDamage(t, 3, "캡틴 마블", true);
-            if (energy > 1 && t != null && rt.Game.Enemies.Contains(t))
+            if (energy > 1 && t != null && rt.Game.EnemyAsSameCharacter(t) != null)
             {
                 rt.Say("캡틴 마블: 기본 [energy] 자원이 2개 이상 → 그 적을 기절시킵니다.");
                 rt.AddStatus(t, Status.Stunned, "기절");

@@ -33,7 +33,7 @@ namespace MarvelChampionsPC.Ui
     /// <summary>카드 한 장을 그리는 컨트롤 (이미지 + 게이지 + 상태 토큰 + 애니메이션).</summary>
     public sealed class CardView : Border
     {
-        private static readonly Dictionary<string, BitmapImage> ImageCache = new Dictionary<string, BitmapImage>();
+        private static readonly Dictionary<string, BitmapSource> ImageCache = new Dictionary<string, BitmapSource>();
 
         // 원본 카드 픽셀 기준 잘라낼 위치 (300x419 카드)
         // ArtEnd — 일러스트(이름 띠·좌측 스탯·우하단 체력 원)까지. 동료 체력이 잘리지 않게 조금 길게 잡는다.
@@ -139,7 +139,7 @@ namespace MarvelChampionsPC.Ui
             _root = new Grid { ClipToBounds = true };
             Child = _root;
 
-            BitmapImage bmp = LoadImage(card.Def.Code);
+            BitmapSource bmp = LoadImage(card.Def.Code);
             if (bmp != null)
             {
                 string code = card != null && card.Def != null ? card.Def.Code : null;
@@ -460,7 +460,7 @@ namespace MarvelChampionsPC.Ui
         /// <summary>원본 카드 이미지가 가로형(419×300)인가 — 음모·환경 등.</summary>
         public static bool IsLandscape(string code)
         {
-            BitmapImage bmp = LoadImage(code);
+            BitmapSource bmp = LoadImage(code);
             return bmp != null && bmp.PixelWidth > bmp.PixelHeight;
         }
 
@@ -471,7 +471,7 @@ namespace MarvelChampionsPC.Ui
         /// </summary>
         public static double CropRatio(string code, CardCrop crop)
         {
-            BitmapImage bmp = LoadImage(code);
+            BitmapSource bmp = LoadImage(code);
             if (bmp == null || bmp.PixelWidth <= 0 || bmp.PixelHeight <= 0)
             {
                 switch (crop)
@@ -1018,7 +1018,7 @@ namespace MarvelChampionsPC.Ui
         }
 
         /// <summary>v3.8 — 공용 카드 뒷면 그림(Assets/Cards/back_player.png · back_encounter.png).</summary>
-        public static BitmapImage LoadBackImage(bool encounter)
+        public static BitmapSource LoadBackImage(bool encounter)
         {
             return LoadImage(encounter ? "back_encounter" : "back_player");
         }
@@ -1030,7 +1030,7 @@ namespace MarvelChampionsPC.Ui
         {
             if (encounter && _backOrange != null) return _backOrange;
             if (!encounter && _backBlue != null) return _backBlue;
-            BitmapImage bmp = LoadBackImage(encounter);
+            BitmapSource bmp = LoadBackImage(encounter);
             if (bmp == null) return Theme.Alpha(Theme.Ink, 0.94);
             var brush = new ImageBrush(bmp)
             {
@@ -1063,51 +1063,145 @@ namespace MarvelChampionsPC.Ui
 
         // ────────────────────────────────────────── 이미지
 
-        public static BitmapImage LoadImage(string code)
+        /// <summary>
+        /// v3.17.7 — 카드 이미지 기기 캐시 전환. 다운로드가 끝나면 호출되는 콜백
+        /// (MainWindow가 화면 갱신으로 연결한다). 다운로드 중에는 텍스트 폴백이 보인다.
+        /// </summary>
+        public static Action OnImageDownloaded;
+
+        private static readonly HashSet<string> Downloading = new HashSet<string>();
+
+        public static BitmapSource LoadImage(string code)
         {
             if (code == null) return null;
-            if (ImageCache.TryGetValue(code, out BitmapImage cached)) return cached;
-            BitmapImage bmp = null;
-            string[] exts = { ".png", ".jpg" };
+            if (ImageCache.TryGetValue(code, out BitmapSource cached)) return cached;
+            BitmapSource bmp = LoadFromDisk(code);
+            // v3.4 — 이미지가 없는 카드의 B면은 A면 이미지로 대체(실물 스캔이 빠진 면).
+            if (bmp == null && code.Length > 1 && code.EndsWith("b", StringComparison.Ordinal))
+                bmp = LoadFromDisk(code.Substring(0, code.Length - 1) + "a");
+            if (bmp == null) QueueDownload(code);
+            ImageCache[code] = bmp;
+            return bmp;
+        }
+
+        /// <summary>
+        /// 기기 캐시 → 기존 실행 폴더 Assets/Cards(호환 읽기) 순으로 찾는다.
+        /// v3.17.8 — HoH 카드일 때만 로드 직후 흰 스캔 테두리를 자동으로 잘라낸다.
+        /// 원본 캐시 파일은 그대로 두고(모바일 초상화 좌표가 원본 기준), 화면 표시용 BitmapSource 만 자른다.
+        /// </summary>
+        private static BitmapSource LoadFromDisk(string code)
+        {
+            bool trimHoh = CardImageCache.IsHohSource(code);
+            string cachedPath = CardImageCache.TryGetCachedPath(code);
+            if (cachedPath != null)
+            {
+                BitmapSource fromCache = LoadBitmap(cachedPath, trimHoh);
+                if (fromCache != null) return fromCache;
+            }
+            string[] exts = { ".png", ".jpg", ".webp" };
             foreach (string ext in exts)
             {
                 string path = Path.Combine(AppContext.BaseDirectory, "Assets", "Cards", code + ext);
                 if (!File.Exists(path)) continue;
+                BitmapSource bmp = LoadBitmap(path, trimHoh);
+                if (bmp != null) return bmp;
+            }
+            return null;
+        }
+
+        private static BitmapSource LoadBitmap(string path, bool trimHoh)
+        {
+            try
+            {
+                // 확장자와 실제 바이트가 어긋나도(MarvelCDB .png에 JPEG) WPF 디코더가
+                // 내용으로 판정하게 스트림으로 읽는다.
+                byte[] bytes = File.ReadAllBytes(path);
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.StreamSource = new MemoryStream(bytes);
+                bmp.EndInit();
+                bmp.Freeze();
+                if (trimHoh)
+                {
+                    BitmapSource trimmed = TrimWhiteBorder(bmp);
+                    if (trimmed != null) return trimmed;
+                }
+                return bmp;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// v3.17.8 — HoH 카드 스캔의 흰 테두리를 자동으로 잘라낸다.
+        /// 픽셀 판정·탐색 규칙은 Engine 의 CardImageCache.ComputeWhiteBorderTrim 하나를 공유한다.
+        /// </summary>
+        private static BitmapSource TrimWhiteBorder(BitmapSource src)
+        {
+            if (src == null) return null;
+            try
+            {
+                var conv = new FormatConvertedBitmap();
+                conv.BeginInit();
+                conv.Source = src;
+                conv.DestinationFormat = PixelFormats.Bgra32;
+                conv.EndInit();
+                conv.Freeze();
+                int w = conv.PixelWidth;
+                int h = conv.PixelHeight;
+                if (w <= 0 || h <= 0) return src;
+                int stride = w * 4;
+                byte[] pixels = new byte[stride * h];
+                conv.CopyPixels(pixels, stride, 0);
+                int left, top, right, bottom;
+                CardImageCache.ComputeWhiteBorderTrim(pixels, w, h, out left, out top, out right, out bottom);
+                if (left == 0 && top == 0 && right == 0 && bottom == 0) return src;
+                int nw = w - left - right;
+                int nh = h - top - bottom;
+                if (nw <= 0 || nh <= 0) return src;
+                var crop = new CroppedBitmap(conv, new Int32Rect(left, top, nw, nh));
+                crop.Freeze();
+                return crop;
+            }
+            catch { return src; }
+        }
+
+        private static void QueueDownload(string code)
+        {
+            lock (Downloading)
+            {
+                if (!Downloading.Add(code)) return;
+            }
+            _ = System.Threading.Tasks.Task.Run(async () =>
+            {
                 try
                 {
-                    bmp = new BitmapImage();
-                    bmp.BeginInit();
-                    bmp.CacheOption = BitmapCacheOption.OnLoad;
-                    bmp.UriSource = new Uri(path);
-                    bmp.EndInit();
-                    bmp.Freeze();
-                }
-                catch { bmp = null; }
-                if (bmp != null) break;
-            }
-            // v3.4 — 이미지가 없는 카드의 B면은 A면 이미지로 대체(실물 스캔이 빠진 면).
-            if (bmp == null && code.Length > 1 && code.EndsWith("b", StringComparison.Ordinal))
-            {
-                string alt = code.Substring(0, code.Length - 1) + "a";
-                foreach (string ext in exts)
-                {
-                    string path = Path.Combine(AppContext.BaseDirectory, "Assets", "Cards", alt + ext);
-                    if (!File.Exists(path)) continue;
-                    try
+                    string path = await CardImageCache.GetOrDownloadAsync(code).ConfigureAwait(false);
+                    if (path == null) return;
+                    var dispatcher = Application.Current != null ? Application.Current.Dispatcher : null;
+                    if (dispatcher == null) return;
+                    dispatcher.BeginInvoke(new Action(() =>
                     {
-                        bmp = new BitmapImage();
-                        bmp.BeginInit();
-                        bmp.CacheOption = BitmapCacheOption.OnLoad;
-                        bmp.UriSource = new Uri(path);
-                        bmp.EndInit();
-                        bmp.Freeze();
-                    }
-                    catch { bmp = null; }
-                    if (bmp != null) break;
+                        ImageCache.Remove(code);
+                        RegionCache.Clear();
+                        if (OnImageDownloaded != null) OnImageDownloaded();
+                    }));
                 }
-            }
-            ImageCache[code] = bmp;
-            return bmp;
+                catch { /* 오프라인이면 텍스트 폴백 유지 */ }
+                finally
+                {
+                    lock (Downloading) Downloading.Remove(code);
+                }
+            });
+        }
+
+        /// <summary>캐시 비우기 후 메모리 이미지 캐시도 함께 비운다.</summary>
+        public static void ClearImageCaches()
+        {
+            ImageCache.Clear();
+            RegionCache.Clear();
+            _backBlue = null;
+            _backOrange = null;
         }
 
         /// <summary>원본 카드에서 세로 구간(0~1)만 잘라 낸다 — 예전 호출부 호환용.</summary>

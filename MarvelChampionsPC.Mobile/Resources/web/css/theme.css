@@ -2737,21 +2737,19 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
   height:max(calc(100% * 1.3026),calc(100% + 14.78cqw))}
 .main::before{bottom:calc(var(--u)*-90)}
 
-/* ── 버린 카드 목록 가로 슬라이드(2026-12-19) ────────────────────────────
-   버려진 카드가 많으면 줄바꿈 세로 나열로는 뭔 카드가 버려졌는지 한눈에
-   안 보인다는 지적. 더미 펼침(#fanCards)과 같은 방식으로 한 줄 가로
-   나열 + 터치 슬라이드(가로 스크롤)로 바꾼다. 슬라이드바는 숨기고,
-   카드가 적어 다 들어가면 가운데 정렬(양끝 auto 마진이라 넘칠 때도
-   왼쪽이 잘리지 않는다). 같은 .pilegrid를 쓰는 인보케이션 버린 카드·
-   승리 영역·컬렉터 수집품·밑 카드 목록도 같은 방식으로 통일된다. */
-.pilegrid{flex-wrap:nowrap;justify-content:flex-start;
-  overflow-x:auto;overflow-y:hidden;
-  padding:calc(var(--u)*4) calc(var(--u)*2);
-  touch-action:pan-x;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-.pilegrid::-webkit-scrollbar{display:none;width:0;height:0}
-.pilegrid .pilecard:first-child{margin-left:auto}
-.pilegrid .pilecard:last-child{margin-right:auto}
-.pilecard{touch-action:pan-x}
+/* ── 버린 카드 목록 5장씩 세로 스크롤(2026-12-23) ───────────────────────
+   가로 한 줄 슬라이드는 카드가 잘려 보인다는 지적. 한 줄에 5장씩 놓고
+   줄바꿈해 창(.list-sheet) 자체를 위아래로 스크롤한다. 스크롤바는
+   보이지 않게 숨기고, 카드 크기(99×107)는 그대로 유지한다.
+   같은 .pilegrid를 쓰는 인보케이션 버린 카드·승리 영역·컬렉터 수집품·
+   밑 카드 목록도 같은 방식으로 통일된다. */
+.pilegrid{display:grid;grid-template-columns:repeat(5,calc(var(--u)*99));
+  justify-content:center;overflow:visible;
+  padding:calc(var(--u)*4) calc(var(--u)*2);touch-action:pan-y}
+.list-sheet.pilecards{overflow-y:auto;overflow-x:hidden;scrollbar-width:none;
+  -webkit-overflow-scrolling:touch}
+.list-sheet.pilecards::-webkit-scrollbar{display:none;width:0;height:0}
+.pilecard{touch-action:pan-y}
 
 /* ── 의무 자원 지불 거부 버튼(2026-12-19) ────────────────────────────────
    위협·음파 폭발·방해 공작처럼 취소 문구가 대안 결과("자원을 쓰지 않는다")인
@@ -2860,3 +2858,70 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
 .cardpeek .psub{font-size:calc(var(--u)*11);font-weight:700;color:var(--mut);line-height:1.2}
 .rv-sub{font-size:calc(var(--u)*11);font-weight:700;color:var(--mut)}
 .reaction-sub{font-size:calc(var(--u)*11);font-weight:700;color:var(--mut);line-height:1.2}
+
+/* ── 지불 중 업그레이드·서포트 제자리(2026-12-23) ─────────────────────
+   pay-pop 튀어나옴(위로 58u + 좌우 벌어짐)을 없애 원래 플레이 영역
+   자리에 그대로 둔다. 서포트가 오른쪽 지불 확인 칸(#payBar) 뒤로
+   올라가 가려지던 문제 해소. 선택 표시는 파란 테두리(.payable)와
+   초록 테두리(.pay-selected)만으로 하고, 겹친 더미에서 탭이 닿도록
+   지불 가능한 카드만 z-index를 올린다(이동·확대 없음). */
+#upgradePile .stackcard.pay-pop,
+#supportPile .stackcard.pay-pop{
+  transform:none!important;z-index:auto!important}
+#upgradePile .stackcard.payable,
+#supportPile .stackcard.payable{z-index:30!important}
+#upgradePile .stackcard.pay-selected,
+#supportPile .stackcard.pay-selected{transform:none!important}
+
+/* ── 창 버튼 크기·간격 통일(2026-12-23) ───────────────────────────────────
+   전수 조사 결과 창마다 버튼 높이(17~50u)·글자(6.5~16u)·간격(3~10u)이
+   제각각이었다. 모든 창의 글자 버튼을 한 기준으로 통일한다:
+   높이 34u · 글자 13u · 좌우 여백 14u · 버튼 사이 간격 6u.
+   너비는 창 레이아웃을 따른다(세로 쌓기 창은 가로 꽉, 가로 나열은 글자
+   만큼이되 확인류는 기존 최소 폭 116u 유지).
+   제외: 카드 모양 선택(손패·멀리건·카드 나열 — 카드 크기 유지),
+   아이콘 버튼(눈·닫기 X·로그 닫기), 보드 HUD(턴 종료·칩 등 창이 아님).
+   body에 붙는 방어 창·게임 메뉴는 --u가 없어 px로 같은 값을 쓴다
+   (설계 폭 852에서 1u=1px). */
+.mcbox .opts{gap:calc(var(--u)*6)}
+#promptSheet .mcopt:not(.pr-handcard),
+#promptSheet.reaction .reaction-opts .mcopt{
+  min-height:calc(var(--u)*34);padding:calc(var(--u)*6) calc(var(--u)*14);
+  font-size:calc(var(--u)*13)}
+.reaction-opts{gap:calc(var(--u)*6)}
+.mcbox .acts{gap:calc(var(--u)*6)}
+.mcbox .acts .mcb,.mcbox .acts .mcl,
+#promptSheet.encounter .mcbox .acts .mcb,
+.mull .mcbox .acts .mcb,
+#promptSheet.handdiscard .mcbox .acts .mcb{
+  min-height:calc(var(--u)*34);padding:calc(var(--u)*6) calc(var(--u)*14);
+  font-size:calc(var(--u)*13)}
+.mulltabs{gap:calc(var(--u)*6)}
+.mulltabs button{height:calc(var(--u)*34);padding:0 calc(var(--u)*14);
+  font-size:calc(var(--u)*13)}
+.modal .acts{gap:calc(var(--u)*6)}
+#modalActs .primary,#modalActs .ghost{
+  min-height:calc(var(--u)*34);padding:calc(var(--u)*6) calc(var(--u)*14);
+  font-size:calc(var(--u)*13)}
+.over .acts{gap:calc(var(--u)*6)}
+.over .acts button{min-height:calc(var(--u)*34);
+  padding:calc(var(--u)*6) calc(var(--u)*14);font-size:calc(var(--u)*13)}
+.under-act{min-height:calc(var(--u)*34);padding:calc(var(--u)*6) calc(var(--u)*14);
+  font-size:calc(var(--u)*13);margin:0 0 calc(var(--u)*6)}
+/* 지불 창: 지불하기 42u·보조 30u·거부 36u → 전부 34u.
+   버튼 중심=화면 세로 가운데 규칙의 translate도 새 높이로 맞춘다
+   (아래 여백 10u + 버튼 반높이 17u = 27u). */
+#payBar{gap:calc(var(--u)*6);
+  transform:translateY(calc(-100% + var(--u)*27))}
+#payBar .pb-extras{gap:calc(var(--u)*6)}
+#payBar .pb-ok,#payBar .pb-extra,#payBar .pb-decline{
+  height:calc(var(--u)*34);padding:0 calc(var(--u)*14);
+  font-size:calc(var(--u)*13)}
+/* 방어 창(body 부착, px): 맞는다 34px·교차 방어 18px → 전부 34px·13px */
+.pay-bar button.db-pass,.pay-bar button.db-take{
+  height:34px!important;padding:0 14px!important;font-size:13px!important}
+#defendBar .db-main{gap:6px}
+#defendBar .pb-extras{display:flex;flex-direction:column;gap:6px;align-items:center}
+/* 게임 메뉴(body 부착, px): 42px·15px·간격 10px → 34px·13px·6px */
+.gmenu-box{gap:6px}
+.gmenu-btn{height:34px;font-size:13px;padding:0 14px}

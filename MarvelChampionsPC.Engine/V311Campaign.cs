@@ -433,14 +433,22 @@ namespace MarvelChampionsPC.Engine
             if (save == null || !IsExpertCampaignMode) return;   // v3.15.3 — 캠페인 저장값을 따른다
             foreach (PlayerState p in Players)
             {
-                if (p == null || p.Defeated) continue;
+                if (p == null || p.Defeated || p.Identity == null) continue;
+                // 만피면 치료 선택 자체가 없다(다른 캠페인과 동일). 만피 치료로
+                // 의무 4장이 소모되면 뒤 시나리오에서 선택지가 사라진다(2026-12-23).
+                if (p.Identity.Damage <= 0) continue;
                 // 의무는 플레이어마다 따로 기록한다(자기 덱에 들어간 것만 자기 기록에).
                 // 이미 투입된 의무는 빼고 남은 것 중에서 무작위로 고른다.
                 // 남은 의무가 없으면 넣을 카드가 없어 이 회복 선택 자체가 없다.
                 HashSet<string> used = RsV311UsedObligations(save);
                 var pool = Progress.CampaignObligations
                     .Where(code => !used.Contains(code) && CardDatabase.All.ContainsKey(code)).ToList();
-                if (pool.Count == 0) continue;
+                if (pool.Count == 0)
+                {
+                    // 의무 4장을 다 쓴 뒤에는 치료 선택 자체가 없다 — 왜 안 뜨는지 로그로 알린다.
+                    Say($"익스퍼트 캠페인: {p.Label}은(는) 남은 의무 카드가 없어 치료 선택이 없습니다.");
+                    continue;
+                }
                 string obl = pool[Rng.Next(pool.Count)];
                 var pr = new ChoicePrompt
                 {

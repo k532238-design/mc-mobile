@@ -571,7 +571,7 @@ namespace MarvelChampionsPC.Ui
             m.HorizontalAlignment = HorizontalAlignment.Center;
             m.Margin = new Thickness(0, 8, 0, 0);
             sp.Children.Add(m);
-            var ok = Theme.BigButton("확인", () => CloseModal(layer), Theme.Gold, 16);
+            var ok = Theme.BigButton("확인", () => CloseModal(layer), Theme.Gold);
             ok.Margin = new Thickness(0, 18, 0, 0);
             ok.HorizontalAlignment = HorizontalAlignment.Center;
             sp.Children.Add(ok);
@@ -633,19 +633,80 @@ namespace MarvelChampionsPC.Ui
             // 화면 모드 전환 + 닫기 — 세로 배치(위: 창모드/전체화면, 아래: 닫기).
             var btnCol = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
 
-            var screen = Theme.Button(IsFullscreen ? "창모드" : "전체화면", () => { }, Theme.Line, 15);
-            screen.MouseLeftButtonUp += (s, e) =>
+            // Theme.Button이 MouseLeftButtonUp에서 e.Handled=true로 클릭을 끝내므로
+            // 뒤에 핸들러를 또 붙이면 실행되지 않는다(2026-12-23 전체화면 안 됨 보고).
+            // 동작은 버튼 생성 때 onClick으로 넘긴다.
+            Border screen = null;
+            screen = Theme.BigButton(IsFullscreen ? "창모드" : "전체화면", () =>
             {
                 ToggleFullscreen();
                 SetButtonText(screen, IsFullscreen ? "창모드" : "전체화면");
-            };
-            screen.Padding = new Thickness(12, 10, 12, 10);
+            }, Theme.Line);
+            screen.Margin = new Thickness(0);
             screen.HorizontalAlignment = HorizontalAlignment.Stretch;
             btnCol.Children.Add(screen);
 
-            var close = Theme.Button("닫기", () => CloseModal(layer), Theme.Gold, 15);
-            close.Padding = new Thickness(12, 10, 12, 10);
-            close.Margin = new Thickness(0, 10, 0, 0);
+            // v3.17.7 — 카드 이미지 전체 백그라운드 다운로드(이어받기 + 진행률).
+            TextBlock dlStatus = new TextBlock
+            {
+                Foreground = Theme.Dim,
+                FontSize = 13,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 0)
+            };
+            Border dlAll = null;
+
+            string FormatProgress(CardImageCache.DownloadAllProgress p)
+            {
+                if (p.Total <= 0) return "";
+                int pct = Math.Min(100, (p.Done * 100) / p.Total);
+                string s = $"{p.Done:N0} / {p.Total:N0} ({pct}%)";
+                if (!p.Running && p.Done >= p.Total && p.Failed == 0) s = "완료 " + s;
+                else if (!p.Running && p.Canceled) s = "중지 " + s;
+                if (p.Failed > 0) s += $" · 실패 {p.Failed:N0}";
+                return s;
+            }
+
+            void ApplyProgress(CardImageCache.DownloadAllProgress p)
+            {
+                if (dlAll != null) SetButtonText(dlAll, p.Running ? "다운로드 중지" : "카드 전부 받기");
+                dlStatus.Text = FormatProgress(p);
+                // 진행률 문구가 없을 때는 줄 자체를 접어 버튼 간격이 벌어지지 않게 한다.
+                dlStatus.Visibility = string.IsNullOrEmpty(dlStatus.Text) ? Visibility.Collapsed : Visibility.Visible;
+            }
+
+            Action<CardImageCache.DownloadAllProgress> onProgress = p =>
+            {
+                Dispatcher.InvokeAsync(() => ApplyProgress(p));
+            };
+            CardImageCache.DownloadAllProgressChanged += onProgress;
+            layer.Unloaded += (_, __) => CardImageCache.DownloadAllProgressChanged -= onProgress;
+
+            dlAll = Theme.BigButton("카드 전부 받기", () =>
+            {
+                if (CardImageCache.GetDownloadAllStatus().Running)
+                    CardImageCache.CancelDownloadAll();
+                else
+                    CardImageCache.StartDownloadAll();
+            }, Theme.Line);
+            dlAll.Margin = new Thickness(0, 8, 0, 0);
+            dlAll.HorizontalAlignment = HorizontalAlignment.Stretch;
+            btnCol.Children.Add(dlAll);
+            btnCol.Children.Add(dlStatus);
+            ApplyProgress(CardImageCache.GetDownloadAllStatus());
+
+            // v3.17.7 — 카드 이미지 기기 캐시 삭제(제목만).
+            var clearCache = Theme.BigButton("캐시 삭제", () =>
+            {
+                CardImageCache.ClearCache();
+                CardView.ClearImageCaches();
+            }, Theme.Line);
+            clearCache.Margin = new Thickness(0, 8, 0, 0);
+            clearCache.HorizontalAlignment = HorizontalAlignment.Stretch;
+            btnCol.Children.Add(clearCache);
+
+            var close = Theme.BigButton("닫기", () => CloseModal(layer), Theme.Gold);
+            close.Margin = new Thickness(0, 8, 0, 0);
             close.HorizontalAlignment = HorizontalAlignment.Stretch;
             btnCol.Children.Add(close);
             sp.Children.Add(btnCol);
@@ -792,7 +853,7 @@ namespace MarvelChampionsPC.Ui
                     : "캠페인 시작 때 빌런 난이도가 고정됩니다",
                     12.5, lockedDiff.HasValue ? Theme.Gold : Theme.Dim);
                 diffNote.VerticalAlignment = VerticalAlignment.Center;
-                diffNote.Margin = new Thickness(4, 0, 0, 0);
+                diffNote.Margin = new Thickness(0);
                 diffRow.Children.Add(diffNote);
             }
 
@@ -846,14 +907,12 @@ namespace MarvelChampionsPC.Ui
                 var camp = Theme.Button("캠페인", () => ShowCampaignPanel(campScen), Theme.Gold, 13);
                 camp.HorizontalAlignment = HorizontalAlignment.Right;
                 camp.MinWidth = 84;
-                camp.Padding = new Thickness(12, 6, 12, 6);
-                camp.Margin = new Thickness(0, 0, 96, 0);
+                camp.Margin = new Thickness(0, 0, 92, 0);
                 modHead.Children.Add(camp);
             }
             var rand = Theme.Button("랜덤", RandomModule, Theme.Purple, 13);
             rand.HorizontalAlignment = HorizontalAlignment.Right;
             rand.MinWidth = 84;
-            rand.Padding = new Thickness(14, 6, 14, 6);
             rand.Margin = new Thickness(0);
             modHead.Children.Add(rand);
             var modInner = new StackPanel();
@@ -921,7 +980,7 @@ namespace MarvelChampionsPC.Ui
             // ── 발걸음 — 오른쪽 아래 '다음 →'
             var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
             var next = Theme.Button("다음 →", GoDeckSetup, Theme.Gold, 22);
-            next.MinWidth = 220;
+            next.MinWidth = 260;
             next.Padding = new Thickness(30, 14, 30, 14);
             next.CornerRadius = new CornerRadius(11);
             next.Margin = new Thickness(0);
@@ -1161,8 +1220,8 @@ namespace MarvelChampionsPC.Ui
                     BorderBrush = on ? Theme.Gold : Theme.Line,
                     BorderThickness = new Thickness(on ? 2 : 1),
                     CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(6, 5, 6, 5),
-                    Margin = new Thickness(HeroPickGap / 2, 0, HeroPickGap / 2, 0),
+                    Padding = new Thickness(12, 7, 12, 7),
+                    Margin = new Thickness(4, 0, 4, 0),
                     Cursor = Cursors.Hand,
                     Child = sp
                 };
@@ -1314,8 +1373,8 @@ namespace MarvelChampionsPC.Ui
                     BorderBrush = Theme.Line,
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(5),
-                    Padding = new Thickness(5, 1, 5, 1),
-                    Margin = new Thickness(5, 0, 0, 0),
+                    Padding = new Thickness(6, 1, 6, 1),
+                    Margin = new Thickness(6, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center,
                     Cursor = Cursors.Hand,
                     Child = Theme.Txt("초기화", 10.5, Theme.Red)
@@ -1363,7 +1422,7 @@ namespace MarvelChampionsPC.Ui
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(5),
                     Padding = new Thickness(6, 1, 6, 1),
-                    Margin = new Thickness(5, 0, 0, 0),
+                    Margin = new Thickness(6, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center,
                     Cursor = Cursors.Hand,
                     Child = Theme.Txt("마켓", 10.5, Theme.Gold, true),
@@ -1555,10 +1614,9 @@ namespace MarvelChampionsPC.Ui
                 _setup.Difficulty = d;
                 Audio.Play(SoundKind.Click);
                 ShowGameSetup();
-            }, sel ? Theme.Gold : Theme.Line, 19);
+            }, sel ? Theme.Gold : Theme.Line);
             b.MinWidth = 150;
-            b.Padding = new Thickness(26, 10, 26, 10);
-            b.Margin = new Thickness(0, 0, 10, 0);
+            b.Margin = new Thickness(0, 0, 8, 0);
             b.Background = sel ? Theme.Alpha(Theme.Gold, 0.22) : Theme.Alpha(Theme.PanelBg, 0.9);
             if (blocked) b.Opacity = 0.35;
             return b;
@@ -1742,9 +1800,9 @@ namespace MarvelChampionsPC.Ui
 
             // ── 발걸음
             var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-            var start = Theme.Button("게임 시작", StartFromDeckSetup, Theme.Gold, 24);
-            start.MinWidth = 280;
-            start.Padding = new Thickness(34, 16, 34, 16);
+            var start = Theme.Button("게임 시작", StartFromDeckSetup, Theme.Gold, 22);
+            start.MinWidth = 260;
+            start.Padding = new Thickness(30, 14, 30, 14);
             start.CornerRadius = new CornerRadius(11);
             start.Margin = new Thickness(0);
             foot.Children.Add(start);
@@ -1822,10 +1880,10 @@ namespace MarvelChampionsPC.Ui
                 _setup.HoodModules = RandomHoodModules();
                 Audio.Play(SoundKind.Click);
                 ShowGameSetup();
-            }, Theme.Purple, 12);
+            }, Theme.Purple, 13);
             rnd.HorizontalAlignment = HorizontalAlignment.Right;
-            rnd.MinWidth = 78;
-            rnd.Padding = new Thickness(10, 4, 10, 4);
+            rnd.MinWidth = 84;
+            rnd.Margin = new Thickness(0);
             head.Children.Add(rnd);
             wrapRoot.Children.Add(head);
 
@@ -1954,10 +2012,10 @@ namespace MarvelChampionsPC.Ui
                 _setup.MultiModules = RandomMultiModules(scen, need);
                 Audio.Play(SoundKind.Click);
                 ShowGameSetup();
-            }, Theme.Purple, 12);
+            }, Theme.Purple, 13);
             rnd.HorizontalAlignment = HorizontalAlignment.Right;
-            rnd.MinWidth = 78;
-            rnd.Padding = new Thickness(10, 4, 10, 4);
+            rnd.MinWidth = 84;
+            rnd.Margin = new Thickness(0);
             head.Children.Add(rnd);
             wrapRoot.Children.Add(head);
 
@@ -2683,8 +2741,8 @@ namespace MarvelChampionsPC.Ui
             head.Children.Add(headLeft);
             var close = Theme.Button("닫기", () => { if (_hover != null) _hover.Hide(); CloseModal(layer); }, Theme.Line, 13);
             close.HorizontalAlignment = HorizontalAlignment.Right;
-            close.MinWidth = 72;
-            close.Padding = new Thickness(12, 4, 12, 4);
+            close.MinWidth = 84;
+            close.Margin = new Thickness(0);
             head.Children.Add(close);
             root.Children.Add(head);
 
@@ -2788,8 +2846,8 @@ namespace MarvelChampionsPC.Ui
                                     ShowCampaignPanel(sc);
                                 }
                                 else Audio.Play(SoundKind.Deny);
-                            }, can ? Theme.Green : Theme.Line, 12.5);
-                            b.Margin = new Thickness(0, 0, 6, 6);
+                            }, can ? Theme.Green : Theme.Line, 13);
+                            b.Margin = new Thickness(0, 0, 8, 8);
                             b.MinWidth = 170;
                             b.Opacity = can ? 1 : 0.45;   // 구매 가능만 밝게, 불가는 어둡게(상세는 그대로)
                             b.Cursor = can ? Cursors.Hand : Cursors.Arrow;
@@ -2899,8 +2957,8 @@ namespace MarvelChampionsPC.Ui
                                 Audio.Play(SoundKind.Click);
                                 CloseModal(layer);
                                 ShowCampaignPanel(sc);
-                            }, sel ? Theme.Gold : Theme.Line, 12);
-                            b.Margin = new Thickness(0, 0, 6, 6);
+                            }, sel ? Theme.Gold : Theme.Line, 13);
+                            b.Margin = new Thickness(0, 0, 8, 8);
                             b.MinWidth = 110;
                             b.IsEnabled = !used;
                             b.Opacity = used ? 0.45 : 1;
@@ -2940,7 +2998,7 @@ namespace MarvelChampionsPC.Ui
                             Audio.Play(SoundKind.Click);
                             CloseModal(layer);
                             ShowCampaignPanel(sc);
-                        }, Theme.Red, 12.5);
+                        }, Theme.Red, 13);
                         reset.Margin = new Thickness(0, 12, 0, 0);
                         body.Children.Add(reset);
                     }
@@ -3082,7 +3140,7 @@ namespace MarvelChampionsPC.Ui
                             Audio.Play(SoundKind.Click);
                             CloseModal(layer);
                             ShowCampaignPanel(sc);
-                        }, Theme.Red, 12.5);
+                        }, Theme.Red, 13);
                         reset.Margin = new Thickness(0, 12, 0, 0);
                         body.Children.Add(reset);
                     }
@@ -3145,7 +3203,7 @@ namespace MarvelChampionsPC.Ui
                 m.MaxWidth = 580;
                 sp.Children.Add(m);
             }
-            var ok = Theme.BigButton("확인", () => CloseModal(layer), Theme.Gold, 16);
+            var ok = Theme.BigButton("확인", () => CloseModal(layer), Theme.Gold);
             ok.HorizontalAlignment = HorizontalAlignment.Center;
             ok.Margin = new Thickness(0, 18, 0, 0);
             sp.Children.Add(ok);
@@ -3179,8 +3237,10 @@ namespace MarvelChampionsPC.Ui
             m.MaxWidth = 540;
             sp.Children.Add(m);
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 18, 0, 0) };
-            row.Children.Add(Theme.BigButton(okLabel, () => { CloseModal(layer); onOk(); }, Theme.Gold, 16));
-            row.Children.Add(Theme.BigButton("취소", () => CloseModal(layer), Theme.Line, 16));
+            row.Children.Add(Theme.BigButton(okLabel, () => { CloseModal(layer); onOk(); }, Theme.Gold));
+            var cancelBtn = Theme.BigButton("취소", () => CloseModal(layer), Theme.Line);
+            cancelBtn.Margin = new Thickness(0);
+            row.Children.Add(cancelBtn);
             sp.Children.Add(row);
             panel.Child = sp;
             layer.Children.Add(panel);

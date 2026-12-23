@@ -5,8 +5,18 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+#if !ANDROID && !__ANDROID__
+using CoreGraphics;
 using Foundation;
+using UIKit;
 using WebKit;
+#endif
+using MarvelChampionsPC.Engine;
+
+// Android(MarvelChampionsPC.Android)는 이 파일을 링크해 WebPak 복호화 코어만 공유한다.
+// 아래 PackSchemeHandler(iOS 전용)는 Android 빌드에서 제외되고, Android 쪽 서빙은
+// MarvelChampionsPC.Android/PackWebViewClient.cs 가 맡는다. 키 조각 Enc*/Mask* 이름과
+// MCPAK003 형식은 tools/pack_mobile_web.mjs 가 파싱하므로 바꾸지 말 것.
 
 namespace MarvelChampionsPC.Mobile.Pack
 {
@@ -17,7 +27,7 @@ namespace MarvelChampionsPC.Mobile.Pack
     ///  · 만드는 쪽: tools/pack_mobile_web.mjs (javascript-obfuscator 난독화 → gzip → AES-CBC+HMAC)
     ///  · 읽는 쪽:   이 파일의 <see cref="WebPak.TryLoad"/> → <see cref="PackSchemeHandler"/>
     ///               가 mc-app://local/... 요청에 복호화된 바이트를 MIME 과 함께 응답한다.
-    ///  · cards/ · portraits/ · ui/ 그림은 팩에 넣지 않는다. 기존처럼 번들 파일
+    ///  · cards/ · ui/ 그림은 팩에 넣지 않는다. 기존처럼 번들 파일
     ///    (BundleResource 링크)로 두고 이 핸들러가 파일에서 스트리밍한다.
     ///
     /// 키 공유 방식과 한계:
@@ -276,10 +286,11 @@ namespace MarvelChampionsPC.Mobile.Pack
         }
     }
 
+#if !ANDROID && !__ANDROID__
     /// <summary>
     /// mc-app://local/... 요청 처리기.
     ///  · 팩 안 경로(index.html, js/, css/, fonts/, img/) → 복호화된 바이트 응답
-    ///  · cards/ · portraits/ · ui/ → 앱 번들의 Resources/web/ 아래 파일 스트리밍
+    ///  · cards/ · ui/ → 앱 번들의 Resources/web/ 아래 파일 스트리밍
     ///  · 그 외 → 404 (JS 의 이미지 onerror 가 그대로 동작하게 실패 대신 404 본문을 준다)
     /// </summary>
     internal sealed class PackSchemeHandler : NSObject, IWKUrlSchemeHandler
@@ -314,6 +325,14 @@ namespace MarvelChampionsPC.Mobile.Pack
                     RespondFile(urlSchemeTask, url, MimeFor(path), file, path);
                     return;
                 }
+                // v3.17.7 — 카드 이미지는 번들에 없다. 기기 캐시에서 찾고,
+                // 없으면 비동기로 받아서 응답한다(실패하면 404 → JS 텍스트 폴백).
+                string cardCode = CardCodeFromPath(path);
+                if (cardCode != null)
+                {
+                    RespondCardAsync(urlSchemeTask, url, path, cardCode, IsRawCardRequest(url));
+                    return;
+                }
                 Respond(urlSchemeTask, url, 404, "text/plain; charset=utf-8",
                         Encoding.UTF8.GetBytes("not found: " + (path ?? "?")), path);
             }
@@ -328,9 +347,115 @@ namespace MarvelChampionsPC.Mobile.Pack
             }
         }
 
+        private readonly System.Collections.Generic.HashSet<IWKUrlSchemeTask> _stopped =
+            new System.Collections.Generic.HashSet<IWKUrlSchemeTask>();
+
         public void StopUrlSchemeTask(WKWebView webView, IWKUrlSchemeTask urlSchemeTask)
         {
-            // 응답을 동기적으로 끝내므로 중단할 것이 없다.
+            // 비동기 카드 다운로드 응답이 중단된 작업에 닿지 않게 표시해 둔다.
+            lock (_stopped) _stopped.Add(urlSchemeTask);
+        }
+
+        private static string CardCodeFromPath(string path)
+        {
+            if (path == null || !path.StartsWith("cards/", StringComparison.Ordinal)) return null;
+            string name = Path.GetFileNameWithoutExtension(path);
+            if (string.IsNullOrEmpty(name)) return null;
+            foreach (char c in name)
+                if (!char.IsLetterOrDigit(c) && c != '_') return null;
+            return name;
+        }
+
+        /// <summary>초상화 추출용 원본 요청(cards/{code}.webp?raw=1)인지.</summary>
+        private static bool IsRawCardRequest(NSUrl url)
+        {
+            if (url == null) return false;
+            try
+            {
+                string query = url.Query;
+                if (string.IsNullOrEmpty(query)) return false;
+                if (query.StartsWith("?", StringComparison.Ordinal)) query = query.Substring(1);
+                foreach (string part in query.Split('&'))
+                    if (string.Equals(part, "raw=1", StringComparison.Ordinal)) return true;
+            }
+            catch { }
+            return false;
+        }
+
+        /// <summary>
+        /// v3.17.8 — HoH 카드의 흰 스캔 테두리만 잘라 JPEG 로 돌려준다.
+        /// 원본 캐시는 손대지 않으므로 초상화 좌표(원본 기준)는 그대로 유효하다.
+        /// 계산 규칙은 CardImageCache.ComputeWhiteBorderTrim 하나를 공유한다.
+        /// </summary>
+        private static byte[] TrimHohImageBytes(byte[] rawBytes)
+        {
+            if (rawBytes == null || rawBytes.Length == 0) return null;
+            try
+            {
+                using (NSData sourceData = NSData.FromArray(rawBytes))
+                using (UIImage image = UIImage.LoadFromData(sourceData))
+                {
+                    CGImage cg = image != null ? image.CGImage : null;
+                    if (cg == null) return null;
+                    int w = (int)cg.Width;
+                    int h = (int)cg.Height;
+                    if (w <= 0 || h <= 0) return null;
+                    int stride = w * 4;
+                    byte[] bgra = new byte[stride * h];
+                    var flags = CGBitmapFlags.PremultipliedFirst | CGBitmapFlags.ByteOrder32Little;
+                    using (CGColorSpace cs = CGColorSpace.CreateDeviceRGB())
+                    using (var ctx = new CGBitmapContext(bgra, w, h, 8, stride, cs, (CGImageAlphaInfo)flags))
+                    {
+                        ctx.DrawImage(new CGRect(0, 0, w, h), cg);
+                    }
+                    int left, top, right, bottom;
+                    CardImageCache.ComputeWhiteBorderTrim(bgra, w, h, out left, out top, out right, out bottom);
+                    if (left == 0 && top == 0 && right == 0 && bottom == 0) return null;
+                    int nw = w - left - right;
+                    int nh = h - top - bottom;
+                    if (nw <= 0 || nh <= 0) return null;
+                    using (CGImage cropped = cg.WithImageInRect(new CGRect(left, top, nw, nh)))
+                    {
+                        if (cropped == null) return null;
+                        using (UIImage output = UIImage.FromImage(cropped))
+                        using (NSData jpeg = output.AsJPEG(0.92f))
+                        {
+                            if (jpeg == null) return null;
+                            return jpeg.ToArray();
+                        }
+                    }
+                }
+            }
+            catch { return null; }
+        }
+
+        private void RespondCardAsync(IWKUrlSchemeTask task, NSUrl url, string path, string code, bool raw)
+        {
+            System.Threading.Tasks.Task.Run(async () =>
+            {
+                byte[] data = null;
+                try
+                {
+                    data = await CardImageCache.GetDisplayBytesAsync(code, raw, TrimHohImageBytes).ConfigureAwait(false);
+                }
+                catch { data = null; }
+                NSOperationQueue.MainQueue.AddOperation(() =>
+                {
+                    lock (_stopped)
+                    {
+                        if (_stopped.Remove(task)) return;
+                    }
+                    try
+                    {
+                        if (data != null && data.Length > 0)
+                            Respond(task, url, 200, CardImageCache.MimeForBytes(data), data, path);
+                        else
+                            Respond(task, url, 404, "text/plain; charset=utf-8",
+                                    Encoding.UTF8.GetBytes("not found: " + path), path);
+                    }
+                    catch { /* 이미 끝난 작업이면 무시 */ }
+                });
+            });
         }
 
         private static string NormalizePath(NSUrl url)
@@ -348,9 +473,7 @@ namespace MarvelChampionsPC.Mobile.Pack
 
         private string FindBundleFile(string path)
         {
-            if (!path.StartsWith("cards/", StringComparison.Ordinal) &&
-                !path.StartsWith("portraits/", StringComparison.Ordinal) &&
-                !path.StartsWith("ui/", StringComparison.Ordinal) &&
+            if (                !path.StartsWith("ui/", StringComparison.Ordinal) &&
                 !path.StartsWith("sounds/", StringComparison.Ordinal))
                 return null;
             foreach (string root in _bundleWebRoots)
@@ -403,8 +526,7 @@ namespace MarvelChampionsPC.Mobile.Pack
             // HTML/JS/CSS 는 팩 갱신이 바로 먹도록 no-store 를 유지한다.
             bool cacheable = status == 200 && path != null &&
                 (path.StartsWith("cards/", StringComparison.Ordinal) ||
-                 path.StartsWith("portraits/", StringComparison.Ordinal) ||
-                 path.StartsWith("ui/", StringComparison.Ordinal) ||
+                                  path.StartsWith("ui/", StringComparison.Ordinal) ||
                  path.StartsWith("sounds/", StringComparison.Ordinal) ||
                  mime.StartsWith("image/", StringComparison.Ordinal) ||
                  mime.StartsWith("font/", StringComparison.Ordinal));
@@ -444,4 +566,5 @@ namespace MarvelChampionsPC.Mobile.Pack
             }
         }
     }
+#endif
 }

@@ -25,8 +25,8 @@
     <RootNamespace>MarvelChampionsPC.Mobile</RootNamespace>
     <AssemblyName>MarvelChampionsPC.Mobile</AssemblyName>
     <ApplicationTitle>마블 챔피언스</ApplicationTitle>
-    <ApplicationVersion>3175</ApplicationVersion>
-    <ApplicationDisplayVersion>3.17.5</ApplicationDisplayVersion>
+    <ApplicationVersion>3178</ApplicationVersion>
+    <ApplicationDisplayVersion>3.17.8</ApplicationDisplayVersion>
     <!-- 앱 아이콘은 actool(에셋 카탈로그)을 쓰지 않는다. 2026-12-21 CI(macos-15/Xcode 16.1)에서
          Assets.xcassets actool 단계가 3 Errors로 빌드를 떨어뜨려, 아이콘 PNG를 번들에 직접 넣고
          Info.plist의 CFBundleIcons로 지정하는 방식으로 복구(크래시 원인은 AppDelegate base.OnActivated였음). -->
@@ -60,14 +60,14 @@
   <!--
     화면(HTML/CSS/JS)·배경·폰트 평문은 Debug 빌드에만 번들에 넣는다(팩 없을 때 파일 폴백용).
     Release 에서는 아래 web.pak(난독화+AES-CBC/HMAC 암호화, EmbeddedResource)만 들어간다.
-    cards/ portraits/ ui/ 링크는 구성과 무관하게 아래에서 그대로 넣는다.
+    ui/ 링크는 구성과 무관하게 아래에서 그대로 넣는다.
   -->
   <ItemGroup>
     <BundleResource Remove="Resources\web\**\*.*" />
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
     <BundleResource Include="Resources\web\**\*.*"
-                    Exclude="Resources\web\cards\**;Resources\web\portraits\**;Resources\web\ui\**;Resources\web\sounds\**" />
+                    Exclude="Resources\web\cards\**;Resources\web\ui\**;Resources\web\sounds\**" />
   </ItemGroup>
 
   <!--
@@ -91,21 +91,17 @@
 
   <!--
     v3 — 그림 에셋은 복사하지 않고 PC판 Assets 를 **링크**해 번들 경로만 Resources/web/<폴더> 로 맞춘다.
-      · MarvelChampionsPC/Assets/Portraits/{code}.webp      → Resources/web/portraits/{code}.webp  (128×128 원형 초상화)
-      · MarvelChampionsPC/Assets/Cards_Mobile/{code}.webp   → Resources/web/cards/{code}.webp      (150×210 · 210×150 카드 앞면)
+            · MarvelChampionsPC/Assets/Cards_Mobile/{code}.webp   → Resources/web/cards/{code}.webp      (150×210 · 210×150 카드 앞면)
       · MarvelChampionsPC/Assets/Ui_Mobile/{tokens,symbols,res}/*.png → Resources/web/ui/...    (64×64 토큰·심볼·자원)
-    화면(js/app.js)은 index.html 기준 상대 경로(cards/…, portraits/…, ui/…)로 읽는다.
+    화면(js/app.js)은 index.html 기준 상대 경로(cards/…, ui/…)로 읽는다.
     팩 서빙(mc-app://local/index.html)에서도 같은 상대 경로가 핸들러로 와서 번들 파일을 연다.
     그래서 로컬 Chromium 렌더(tools/mobile_shots.py)도 같은 상대 경로를 쓰도록 tools/mobile_web_prep.py 가
     build/mobile_web/ 에 같은 이름의 링크를 만든다.
   -->
   <ItemGroup>
-    <BundleResource Include="..\MarvelChampionsPC\Assets\Cards_Mobile\**\*.webp">
-      <Link>Resources\web\cards\%(Filename)%(Extension)</Link>
-    </BundleResource>
-    <BundleResource Include="..\MarvelChampionsPC\Assets\Portraits\**\*.webp">
-      <Link>Resources\web\portraits\%(Filename)%(Extension)</Link>
-    </BundleResource>
+    <!-- v3.17.7 — 카드 이미지는 번들에 넣지 않는다(기기 캐시 다운로드, CardImageCache).
+         cards/{code}.webp 요청은 PackSchemeHandler가 캐시/다운로드로 서빙한다. -->
+    <!-- 초상화도 번들에 넣지 않는다. 카드 캐시 이미지에서 좌표 비율로 잘라낸다(js/menu.js MCPortrait). -->
     <BundleResource Include="..\MarvelChampionsPC\Assets\Ui_Mobile\**\*.png">
       <Link>Resources\web\ui\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </BundleResource>

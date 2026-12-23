@@ -4383,6 +4383,7 @@ namespace MarvelChampionsPC.EngineTests
             CampaignHealRestart();   // 캠페인 셋업 치료 후 재시작 시 선택지 재제시(2026-12-21)
             InconspicuousTeapot(ui); // 눈에 띄지 않기 — 찻주전자 격파 후 남은 제거량 이어서 사용(2026-12-21)
             CardChoicePromptCodes(ui); // 선택창 카드 코드 — 실크 끼워 넣은 카드·센티넬·적 이름(2026-12-23)
+            HeroicStrikeStage(ui);  // 피해 뒤 기절 — 빌런 단계 전환 시 새 단계에 적용(2026-12-23)
 
             // ────────────────────────────── 결과
             Console.WriteLine();

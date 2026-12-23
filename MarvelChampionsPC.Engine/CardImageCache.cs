@@ -1,0 +1,820 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Reflection;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace MarvelChampionsPC.Engine
+{
+    /// <summary>
+    /// 카드 이미지 기기 캐시 로더 (v3.17.7, 이미지 번들 제거 전환).
+    ///
+    /// 앱 안에 카드 이미지를 넣지 않고, EmbeddedResource 매핑표
+    /// (Data/card_image_sources.json)의 URL에서 필요할 때 받아 기기 캐시 폴더에
+    /// 저장한 뒤 재사용한다. PC·iOS·Android 공통.
+    ///
+    ///  · 우선순위: 기기 캐시 → duplicate_of_code 원본 재사용 → MarvelCDB →
+    ///    Hall of Heroes → quincarter ZIP(의무·네메시스 10장) → 실패 시 null
+    ///    (호출부가 기존 텍스트 폴백을 표시한다. 예외는 밖으로 던지지 않는다.)
+    ///  · 코드별 in-flight 중복 방지, 동시 다운로드 제한(HoH는 더 좁게),
+    ///    .tmp 원자적 저장, 매직 바이트로 확장자·MIME 판정.
+    /// </summary>
+    public static class CardImageCache
+    {
+        private static string _cacheDirectory;
+
+        /// <summary>
+        /// 캐시 폴더. 호스트가 플랫폼 경로로 바꿀 수 있다
+        /// (iOS: Library/Caches/cards, Android: CacheDir/cards).
+        /// 기본값은 LocalApplicationData/MarvelChampionsPC/cards
+        /// (PC에서는 %LocalAppData%\MarvelChampionsPC\cards).
+        /// </summary>
+        public static string CacheDirectory
+        {
+            get
+            {
+                if (_cacheDirectory == null)
+                {
+                    string root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                    if (string.IsNullOrEmpty(root)) root = Path.GetTempPath();
+                    _cacheDirectory = Path.Combine(root, "MarvelChampionsPC", "cards");
+                }
+                return _cacheDirectory;
+            }
+            set { _cacheDirectory = value; }
+        }
+
+        private sealed class Source
+        {
+            public string Kind;        // duplicate | marvelcdb | hoh | quincarter
+            public string Url;         // marvelcdb/hoh 직결 URL, quincarter는 ZIP URL
+            public string DuplicateOf; // duplicate일 때 원본 코드
+            public string ZipEntry;    // quincarter일 때 ZIP 안 엔트리명(있으면)
+        }
+
+        private static readonly Lazy<Dictionary<string, Source>> Sources =
+            new Lazy<Dictionary<string, Source>>(LoadSources);
+
+        private static readonly HttpClient Http = CreateHttp();
+        private static readonly SemaphoreSlim DownloadGate = new SemaphoreSlim(4);
+        private static readonly SemaphoreSlim HohGate = new SemaphoreSlim(2);
+        private static readonly SemaphoreSlim ZipGate = new SemaphoreSlim(1);
+        private static readonly ConcurrentDictionary<string, Task<string>> InFlight =
+            new ConcurrentDictionary<string, Task<string>>();
+
+        private static HttpClient CreateHttp()
+        {
+            var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd(
+                "MarvelChampionsPC/" + AppVersion.Display + " (fan-made card image cache)");
+            return http;
+        }
+
+        // ───────────────────────── 매핑표 ─────────────────────────
+
+        private static Dictionary<string, Source> LoadSources()
+        {
+            var map = new Dictionary<string, Source>(StringComparer.Ordinal);
+            try
+            {
+                Assembly asm = typeof(CardImageCache).Assembly;
+                Stream stream = null;
+                foreach (string name in asm.GetManifestResourceNames())
+                {
+                    if (name.EndsWith("card_image_sources.json", StringComparison.Ordinal))
+                    {
+                        stream = asm.GetManifestResourceStream(name);
+                        break;
+                    }
+                }
+                if (stream == null) return map;
+                using (stream)
+                using (JsonDocument doc = JsonDocument.Parse(stream))
+                {
+                    JsonElement root = doc.RootElement;
+                    JsonElement cards = root;
+                    JsonElement nested;
+                    if (root.ValueKind == JsonValueKind.Object &&
+                        root.TryGetProperty("cards", out nested) &&
+                        nested.ValueKind == JsonValueKind.Object)
+                        cards = nested;
+                    if (cards.ValueKind != JsonValueKind.Object) return map;
+                    foreach (JsonProperty prop in cards.EnumerateObject())
+                    {
+                        Source src = ParseSource(prop.Value);
+                        if (src != null) map[prop.Name] = src;
+                    }
+                }
+            }
+            catch { /* 매핑표가 깨져도 앱은 텍스트 폴백으로 돈다 */ }
+            return map;
+        }
+
+        private static Source ParseSource(JsonElement el)
+        {
+            if (el.ValueKind == JsonValueKind.String)
+            {
+                string url = el.GetString();
+                return string.IsNullOrEmpty(url) ? null
+                    : new Source { Kind = KindForUrl(url), Url = url };
+            }
+            if (el.ValueKind != JsonValueKind.Object) return null;
+            var src = new Source
+            {
+                Kind = GetStr(el, "source") ?? GetStr(el, "kind"),
+                Url = GetStr(el, "url") ?? GetStr(el, "zip_url"),
+                DuplicateOf = GetStr(el, "duplicate_of") ?? GetStr(el, "duplicate_of_code"),
+                ZipEntry = GetStr(el, "zip_entry") ?? GetStr(el, "entry")
+            };
+            if (src.DuplicateOf != null && src.Kind == null) src.Kind = "duplicate";
+            if (src.Kind == null && src.Url != null) src.Kind = KindForUrl(src.Url);
+            if (src.Kind == null) return null;
+            return src;
+        }
+
+        private static string GetStr(JsonElement el, string name)
+        {
+            JsonElement v;
+            return el.TryGetProperty(name, out v) && v.ValueKind == JsonValueKind.String
+                ? v.GetString() : null;
+        }
+
+        private static string KindForUrl(string url)
+        {
+            if (url.IndexOf("hallofheroes", StringComparison.OrdinalIgnoreCase) >= 0) return "hoh";
+            if (url.IndexOf("quincarter", StringComparison.OrdinalIgnoreCase) >= 0) return "quincarter";
+            return "marvelcdb";
+        }
+
+        /// <summary>매핑표에 소스가 있는 코드 수(진단용).</summary>
+        public static int MappedCount => Sources.Value.Count;
+
+        /// <summary>
+        /// v3.17.8 — 이 카드의 최종 소스가 Hall of Heroes(HoH)인지.
+        /// duplicate 체인을 끝까지 따라가 판정하므로, HoH 원본을 재사용하는 duplicate 카드도 true다.
+        /// marvelcdb · quincarter 카드는 절대 흰 테두리를 자르지 않는다.
+        /// </summary>
+        public static bool IsHohSource(string code)
+        {
+            if (string.IsNullOrEmpty(code)) return false;
+            string resolved = ResolveDuplicate(code);
+            Source src;
+            return Sources.Value.TryGetValue(resolved, out src) && src.Kind == "hoh";
+        }
+
+        // ───────────────────────── 캐시 조회 ─────────────────────────
+
+        private static readonly string[] Exts = { ".png", ".jpg", ".webp", ".gif" };
+
+        /// <summary>캐시에 이미 있으면 파일 경로, 없으면 null. 네트워크를 쓰지 않는다.</summary>
+        public static string TryGetCachedPath(string code)
+        {
+            if (string.IsNullOrEmpty(code)) return null;
+            string resolved = ResolveDuplicate(code);
+            foreach (string ext in Exts)
+            {
+                string path = Path.Combine(CacheDirectory, resolved + ext);
+                try { if (File.Exists(path) && new FileInfo(path).Length > 0) return path; }
+                catch { }
+            }
+            return null;
+        }
+
+        private static string ResolveDuplicate(string code)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            string cur = code;
+            while (cur != null && seen.Add(cur))
+            {
+                Source src;
+                if (!Sources.Value.TryGetValue(cur, out src)) break;
+                if (src.Kind == "duplicate" && !string.IsNullOrEmpty(src.DuplicateOf))
+                {
+                    cur = src.DuplicateOf;
+                    continue;
+                }
+                break;
+            }
+            return cur ?? code;
+        }
+
+        /// <summary>
+        /// 캐시에 있으면 즉시, 없으면 매핑표 URL에서 받아 캐시에 저장한 뒤 경로를 준다.
+        /// 실패(오프라인·404·깨진 바이트)하면 null. 같은 코드 동시 요청은 1회만 받는다.
+        /// </summary>
+        public static Task<string> GetOrDownloadAsync(string code)
+        {
+            if (string.IsNullOrEmpty(code)) return Task.FromResult<string>(null);
+            string cached = TryGetCachedPath(code);
+            if (cached != null) return Task.FromResult(cached);
+            string resolved = ResolveDuplicate(code);
+            return InFlight.GetOrAdd(resolved, c => DownloadAndCacheAsync(c));
+        }
+
+        /// <summary>여러 코드를 미리 받아 둔다(덱 이미지 미리 받기). 실패는 무시한다.</summary>
+        public static async Task PrefetchAsync(IEnumerable<string> codes)
+        {
+            if (codes == null) return;
+            var tasks = new List<Task>();
+            foreach (string code in codes) tasks.Add(GetOrDownloadAsync(code));
+            try { await Task.WhenAll(tasks).ConfigureAwait(false); } catch { }
+        }
+
+        /// <summary>캐시 폴더의 카드 이미지를 전부 지운다. 진행 중인 전체 다운로드가 있으면 먼저 중지한다.</summary>
+        public static void ClearCache()
+        {
+            CancelDownloadAll();
+            try
+            {
+                if (!Directory.Exists(CacheDirectory)) return;
+                foreach (string file in Directory.GetFiles(CacheDirectory))
+                {
+                    try { File.Delete(file); } catch { }
+                }
+                try
+                {
+                    if (Directory.Exists(TrimmedCacheDirectory))
+                        Directory.Delete(TrimmedCacheDirectory, true);
+                }
+                catch { }
+            }
+            catch { }
+            ResetDownloadAllStats();
+        }
+
+        // ───────────────────────── 전체 백그라운드 다운로드(이어받기) ─────────────────────────
+
+        public readonly struct DownloadAllProgress
+        {
+            public readonly bool Running;
+            public readonly bool Canceled;
+            public readonly int Done;
+            public readonly int Total;
+            public readonly int Failed;
+
+            public DownloadAllProgress(bool running, bool canceled, int done, int total, int failed)
+            {
+                Running = running;
+                Canceled = canceled;
+                Done = done;
+                Total = total;
+                Failed = failed;
+            }
+        }
+
+        /// <summary>전체 다운로드 진행률 변경 알림(백그라운드 스레드에서 호출됨).</summary>
+        public static event Action<DownloadAllProgress> DownloadAllProgressChanged;
+
+        private static readonly object AllLock = new object();
+        private static CancellationTokenSource _allCts;
+        private static bool _allRunning;
+        private static bool _allCanceled;
+        private static int _allDone;
+        private static int _allTotal;
+        private static int _allFailed;
+
+        private static List<string> GetUniqueDownloadCodes()
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var list = new List<string>();
+            foreach (string code in Sources.Value.Keys)
+            {
+                string resolved = ResolveDuplicate(code);
+                if (string.IsNullOrEmpty(resolved) || !seen.Add(resolved)) continue;
+                Source src;
+                if (!Sources.Value.TryGetValue(resolved, out src)) continue;
+                if (src.Kind == "duplicate") continue;
+                list.Add(resolved);
+            }
+            return list;
+        }
+
+        private static void ResetDownloadAllStats()
+        {
+            DownloadAllProgress snap;
+            lock (AllLock)
+            {
+                if (_allRunning) return;
+                _allCanceled = false;
+                _allDone = 0;
+                _allFailed = 0;
+                _allTotal = GetUniqueDownloadCodes().Count;
+                snap = new DownloadAllProgress(false, false, 0, _allTotal, 0);
+            }
+            EmitProgress(snap);
+        }
+
+        /// <summary>현재 전체 다운로드 상태(진행 중이 아니면 이미 캐시된 수 기준으로 계산).</summary>
+        public static DownloadAllProgress GetDownloadAllStatus()
+        {
+            lock (AllLock)
+            {
+                if (_allRunning || _allDone > 0 || _allFailed > 0 || _allCanceled)
+                    return new DownloadAllProgress(_allRunning, _allCanceled, _allDone, _allTotal, _allFailed);
+            }
+            List<string> codes = GetUniqueDownloadCodes();
+            int cached = 0;
+            foreach (string code in codes)
+            {
+                if (TryGetCachedPath(code) != null) cached++;
+            }
+            return new DownloadAllProgress(false, false, cached, codes.Count, 0);
+        }
+
+        /// <summary>
+        /// 모든 고유 카드 이미지를 백그라운드로 받는다(이미 캐시된 카드는 건너뛰므로 이어받기 가능).
+        /// 이미 실행 중이면 아무것도 하지 않는다.
+        /// </summary>
+        public static bool StartDownloadAll()
+        {
+            CancellationToken token;
+            List<string> codes;
+            DownloadAllProgress startSnap;
+            lock (AllLock)
+            {
+                if (_allRunning) return false;
+                codes = GetUniqueDownloadCodes();
+                _allCts?.Dispose();
+                _allCts = new CancellationTokenSource();
+                token = _allCts.Token;
+                _allRunning = true;
+                _allCanceled = false;
+                _allTotal = codes.Count;
+                _allDone = 0;
+                _allFailed = 0;
+                startSnap = new DownloadAllProgress(true, false, 0, _allTotal, 0);
+            }
+            EmitProgress(startSnap);
+
+            Task.Run(async () =>
+            {
+                var pending = new List<string>(codes.Count);
+                int already = 0;
+                foreach (string code in codes)
+                {
+                    if (TryGetCachedPath(code) != null) already++;
+                    else pending.Add(code);
+                }
+
+                int done = already;
+                int failed = 0;
+                int total = codes.Count;
+                int lastEmit = already;
+                lock (AllLock) { _allDone = done; _allTotal = total; }
+                EmitProgress(new DownloadAllProgress(true, false, done, total, failed));
+
+                // quincarter 10장은 1회 ZIP으로 함께 추출되므로 먼저 처리해 진행률을 깔끔하게 반영한다.
+                var quincarterCodes = new List<string>();
+                var directCodes = new List<string>(pending.Count);
+                foreach (string code in pending)
+                {
+                    Source src;
+                    if (Sources.Value.TryGetValue(code, out src) && src.Kind == "quincarter")
+                        quincarterCodes.Add(code);
+                    else
+                        directCodes.Add(code);
+                }
+
+                if (quincarterCodes.Count > 0 && !token.IsCancellationRequested)
+                {
+                    await GetOrDownloadAsync(quincarterCodes[0]).ConfigureAwait(false);
+                    foreach (string code in quincarterCodes)
+                    {
+                        if (TryGetCachedPath(code) != null) done++;
+                        else failed++;
+                    }
+                    lock (AllLock) { _allDone = done; _allFailed = failed; }
+                    lastEmit = done + failed;
+                    EmitProgress(new DownloadAllProgress(true, false, done, total, failed));
+                }
+
+                // 기존 DownloadGate(4) · HohGate(2)를 그대로 태우되, 전체 받기 워커도 4개로 제한한다.
+                using (var workerGate = new SemaphoreSlim(4))
+                {
+                    var tasks = new List<Task>(directCodes.Count);
+                    foreach (string code in directCodes)
+                    {
+                        if (token.IsCancellationRequested) break;
+                        try { await workerGate.WaitAsync(token).ConfigureAwait(false); }
+                        catch (OperationCanceledException) { break; }
+
+                        string c = code;
+                        tasks.Add(Task.Run(async () =>
+                        {
+                            try
+                            {
+                                if (token.IsCancellationRequested) return;
+                                string path = await GetOrDownloadAsync(c).ConfigureAwait(false);
+                                DownloadAllProgress? emit = null;
+                                lock (AllLock)
+                                {
+                                    if (path != null || TryGetCachedPath(c) != null) done++;
+                                    else failed++;
+                                    _allDone = done;
+                                    _allFailed = failed;
+                                    int count = done + failed;
+                                    if (count - lastEmit >= 10 || count >= total)
+                                    {
+                                        lastEmit = count;
+                                        emit = new DownloadAllProgress(true, false, done, total, failed);
+                                    }
+                                }
+                                if (emit.HasValue) EmitProgress(emit.Value);
+                            }
+                            finally { workerGate.Release(); }
+                        }));
+                    }
+                    try { await Task.WhenAll(tasks).ConfigureAwait(false); } catch { }
+                }
+
+                DownloadAllProgress finalSnap;
+                lock (AllLock)
+                {
+                    _allRunning = false;
+                    _allCanceled = token.IsCancellationRequested;
+                    _allDone = done;
+                    _allFailed = failed;
+                    _allTotal = total;
+                    finalSnap = new DownloadAllProgress(false, _allCanceled, done, total, failed);
+                }
+                EmitProgress(finalSnap);
+            });
+            return true;
+        }
+
+        /// <summary>진행 중인 전체 백그라운드 다운로드를 중지한다(이미 받은 파일은 유지되어 이어받기 가능).</summary>
+        public static void CancelDownloadAll()
+        {
+            lock (AllLock)
+            {
+                if (_allRunning && _allCts != null)
+                {
+                    try { _allCts.Cancel(); } catch { }
+                }
+            }
+        }
+
+        private static void EmitProgress(DownloadAllProgress p)
+        {
+            Action<DownloadAllProgress> handler = DownloadAllProgressChanged;
+            if (handler == null) return;
+            try { handler(p); } catch { }
+        }
+
+        // ───────────────────────── 다운로드 ─────────────────────────
+
+        private static async Task<string> DownloadAndCacheAsync(string code)
+        {
+            try
+            {
+                string cached = TryGetCachedPath(code);
+                if (cached != null) return cached;
+                Source src;
+                if (!Sources.Value.TryGetValue(code, out src)) return null;
+                if (src.Kind == "quincarter")
+                    return await ExtractFromQuincarterZipAsync(code, src).ConfigureAwait(false);
+                if (string.IsNullOrEmpty(src.Url)) return null;
+
+                bool hoh = src.Kind == "hoh";
+                await DownloadGate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    if (hoh) await HohGate.WaitAsync().ConfigureAwait(false);
+                    try
+                    {
+                        byte[] bytes = await GetBytesWithBackoffAsync(src.Url).ConfigureAwait(false);
+                        if (bytes == null) return null;
+                        return SaveToCache(code, bytes);
+                    }
+                    finally { if (hoh) HohGate.Release(); }
+                }
+                finally { DownloadGate.Release(); }
+            }
+            catch { return null; }
+            finally
+            {
+                Task<string> ignored;
+                InFlight.TryRemove(code, out ignored);
+            }
+        }
+
+        private static async Task<byte[]> GetBytesWithBackoffAsync(string url)
+        {
+            for (int attempt = 0; attempt < 4; attempt++)
+            {
+                try
+                {
+                    using (HttpResponseMessage resp = await Http.GetAsync(url).ConfigureAwait(false))
+                    {
+                        if ((int)resp.StatusCode == 429)
+                        {
+                            await Task.Delay(1000 * (attempt + 1) * (attempt + 1)).ConfigureAwait(false);
+                            continue;
+                        }
+                        if (!resp.IsSuccessStatusCode) return null;
+                        byte[] bytes = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                        return IsImageBytes(bytes) ? bytes : null;
+                    }
+                }
+                catch
+                {
+                    if (attempt == 3) return null;
+                    await Task.Delay(500 * (attempt + 1)).ConfigureAwait(false);
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// quincarter fallback 10장: ZIP을 임시 경로에 1회만 받아 해당 코드들만
+        /// 캐시로 추출하고 ZIP은 즉시 지운다. 동시 요청은 ZipGate로 1회만 수행한다.
+        /// </summary>
+        private static async Task<string> ExtractFromQuincarterZipAsync(string code, Source src)
+        {
+            await ZipGate.WaitAsync().ConfigureAwait(false);
+            string zipPath = null;
+            try
+            {
+                string cached = TryGetCachedPath(code);
+                if (cached != null) return cached;
+                if (string.IsNullOrEmpty(src.Url)) return null;
+
+                Directory.CreateDirectory(CacheDirectory);
+                zipPath = Path.Combine(CacheDirectory, ".quincarter-" + Guid.NewGuid().ToString("N") + ".tmp");
+                using (HttpResponseMessage resp = await Http.GetAsync(src.Url).ConfigureAwait(false))
+                {
+                    if (!resp.IsSuccessStatusCode) return null;
+                    using (Stream input = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                    using (FileStream output = File.Create(zipPath))
+                        await input.CopyToAsync(output).ConfigureAwait(false);
+                }
+
+                // 이 ZIP으로 채울 수 있는 코드 전부(매핑표의 quincarter 항목)를 한 번에 추출한다.
+                using (ZipArchive zip = ZipFile.OpenRead(zipPath))
+                {
+                    foreach (KeyValuePair<string, Source> kv in Sources.Value)
+                    {
+                        if (kv.Value.Kind != "quincarter") continue;
+                        if (TryGetCachedPath(kv.Key) != null) continue;
+                        ZipArchiveEntry entry = FindZipEntry(zip, kv.Key, kv.Value.ZipEntry);
+                        if (entry == null) continue;
+                        using (Stream input = entry.Open())
+                        using (var ms = new MemoryStream())
+                        {
+                            await input.CopyToAsync(ms).ConfigureAwait(false);
+                            byte[] bytes = ms.ToArray();
+                            if (IsImageBytes(bytes)) SaveToCache(kv.Key, bytes);
+                        }
+                    }
+                }
+                return TryGetCachedPath(code);
+            }
+            catch { return null; }
+            finally
+            {
+                if (zipPath != null) { try { File.Delete(zipPath); } catch { } }
+                ZipGate.Release();
+            }
+        }
+
+        private static ZipArchiveEntry FindZipEntry(ZipArchive zip, string code, string entryName)
+        {
+            ZipArchiveEntry byCode = null;
+            foreach (ZipArchiveEntry entry in zip.Entries)
+            {
+                if (!string.IsNullOrEmpty(entryName) &&
+                    string.Equals(entry.FullName, entryName, StringComparison.OrdinalIgnoreCase))
+                    return entry;
+                string name = Path.GetFileNameWithoutExtension(entry.Name);
+                if (string.Equals(name, code, StringComparison.OrdinalIgnoreCase))
+                    byCode = entry;
+            }
+            return byCode;
+        }
+
+        private static string SaveToCache(string code, byte[] bytes)
+        {
+            try
+            {
+                Directory.CreateDirectory(CacheDirectory);
+                string ext = ExtensionForBytes(bytes);
+                if (ext == null) return null;
+                string finalPath = Path.Combine(CacheDirectory, code + ext);
+                string tmpPath = finalPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.WriteAllBytes(tmpPath, bytes);
+                File.Move(tmpPath, finalPath, true);
+                return finalPath;
+            }
+            catch { return null; }
+        }
+
+        // ───────────────────────── HoH 흰 테두리 자동 트림 (v3.17.8) ─────────────────────────
+
+        /// <summary>
+        /// 잘라낸 HoH 표시용 이미지 캐시 폴더(기기 캐시 아래 trimmed/).
+        /// 원본은 CacheDirectory 루트에 그대로 두고(초상화 추출은 원본 좌표를 쓴다),
+        /// 화면 표시용으로만 흰 테두리를 자른 JPEG 를 여기에 따로 둔다.
+        /// </summary>
+        public static string TrimmedCacheDirectory
+        {
+            get { return Path.Combine(CacheDirectory, "trimmed"); }
+        }
+
+        /// <summary>HoH 카드의 잘라낸 표시용 캐시 파일. 없으면 null. 네트워크를 쓰지 않는다.</summary>
+        public static string TryGetTrimmedCachedPath(string code)
+        {
+            if (string.IsNullOrEmpty(code) || !IsHohSource(code)) return null;
+            string resolved = ResolveDuplicate(code);
+            string path = Path.Combine(TrimmedCacheDirectory, resolved + ".jpg");
+            try
+            {
+                if (File.Exists(path) && new FileInfo(path).Length > 0) return path;
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>잘라낸 HoH 표시용 이미지를 trimmed/ 에 원자적으로 저장한다.</summary>
+        public static string SaveTrimmedToCache(string code, byte[] jpegBytes)
+        {
+            if (string.IsNullOrEmpty(code) || jpegBytes == null || jpegBytes.Length == 0) return null;
+            try
+            {
+                string resolved = ResolveDuplicate(code);
+                Directory.CreateDirectory(TrimmedCacheDirectory);
+                string finalPath = Path.Combine(TrimmedCacheDirectory, resolved + ".jpg");
+                string tmpPath = finalPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.WriteAllBytes(tmpPath, jpegBytes);
+                File.Move(tmpPath, finalPath, true);
+                return finalPath;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// 화면 표시용 카드 바이트를 준다.
+        ///  · raw=true 이거나 HoH 가 아니면 원본을 그대로 준다(초상화 추출은 raw=true 를 쓴다).
+        ///  · HoH 카드는 trimmed/{code}.jpg 캐시가 있으면 그것을, 없으면 원본을 trimEncoder 로
+        ///    흰 테두리만 잘라 만들어 캐시한 뒤 준다. 자르기 실패 시 원본을 그대로 준다.
+        /// trimEncoder 는 플랫폼별 디코더/인코더(PC WPF · iOS CoreGraphics · Android Bitmap)가 맡는다.
+        /// 픽셀 판정·탐색 규칙은 ComputeWhiteBorderTrim 하나를 공유한다.
+        /// </summary>
+        public static async Task<byte[]> GetDisplayBytesAsync(string code, bool raw, Func<byte[], byte[]> trimEncoder)
+        {
+            if (string.IsNullOrEmpty(code)) return null;
+            string file = await GetOrDownloadAsync(code).ConfigureAwait(false);
+            if (file == null) return null;
+            if (raw || trimEncoder == null || !IsHohSource(code))
+            {
+                try { return File.ReadAllBytes(file); } catch { return null; }
+            }
+
+            string trimmedFile = TryGetTrimmedCachedPath(code);
+            if (trimmedFile != null)
+            {
+                try
+                {
+                    byte[] cached = File.ReadAllBytes(trimmedFile);
+                    if (cached != null && cached.Length > 0) return cached;
+                }
+                catch { }
+            }
+
+            byte[] rawBytes;
+            try { rawBytes = File.ReadAllBytes(file); } catch { return null; }
+            try
+            {
+                byte[] trimmed = trimEncoder(rawBytes);
+                if (trimmed != null && trimmed.Length > 0)
+                {
+                    SaveTrimmedToCache(code, trimmed);
+                    return trimmed;
+                }
+            }
+            catch { }
+            return rawBytes;
+        }
+
+        /// <summary>
+        /// BGRA32 픽셀 버퍼에서 HoH 카드 스캔의 흰 테두리 여백을 계산한다(공용 단일 구현).
+        ///  · 흰 픽셀: R·G·B 모두 235 이상(알파 무시)
+        ///  · 행/열의 80% 이상이 흰 픽셀이면 테두리로 판정
+        ///  · 네 변에서 안쪽으로 너비/높이의 최대 7% 까지만 탐색
+        ///  · 잘라낼 양이 모두 0 이거나 남는 크기가 0 이하이면 모두 0 을 돌려준다(원본 유지)
+        /// bgra 는 행 우선(row-major) BGRA32, 한 픽셀당 4바이트(B,G,R,A)다.
+        /// </summary>
+        public static void ComputeWhiteBorderTrim(byte[] bgra, int width, int height,
+            out int left, out int top, out int right, out int bottom)
+        {
+            left = 0;
+            top = 0;
+            right = 0;
+            bottom = 0;
+            if (bgra == null || width <= 0 || height <= 0) return;
+            if ((long)width * height * 4 > bgra.Length) return;
+
+            int maxX = (int)(width * MaxWhiteBorderTrimRatio);
+            int maxY = (int)(height * MaxWhiteBorderTrimRatio);
+            if (maxX < 0) maxX = 0;
+            if (maxY < 0) maxY = 0;
+
+            for (int x = 0; x < maxX; x++)
+            {
+                if (!IsWhiteBorderColumn(bgra, width, height, x)) break;
+                left = x + 1;
+            }
+            for (int x = 0; x < maxX; x++)
+            {
+                if (!IsWhiteBorderColumn(bgra, width, height, width - 1 - x)) break;
+                right = x + 1;
+            }
+            for (int y = 0; y < maxY; y++)
+            {
+                if (!IsWhiteBorderRow(bgra, width, height, y)) break;
+                top = y + 1;
+            }
+            for (int y = 0; y < maxY; y++)
+            {
+                if (!IsWhiteBorderRow(bgra, width, height, height - 1 - y)) break;
+                bottom = y + 1;
+            }
+
+            if (width - left - right <= 0 || height - top - bottom <= 0)
+            {
+                left = 0;
+                top = 0;
+                right = 0;
+                bottom = 0;
+            }
+        }
+
+        private const int WhiteBorderThreshold = 235;
+        private const int WhiteBorderPercent = 80;
+        private const double MaxWhiteBorderTrimRatio = 0.07;
+
+        private static bool IsNearWhitePixel(byte[] bgra, int i)
+        {
+            // BGRA32: [B, G, R, A]
+            return bgra[i + 2] >= WhiteBorderThreshold &&
+                   bgra[i + 1] >= WhiteBorderThreshold &&
+                   bgra[i] >= WhiteBorderThreshold;
+        }
+
+        private static bool IsWhiteBorderColumn(byte[] bgra, int width, int height, int x)
+        {
+            int stride = width * 4;
+            int white = 0;
+            int i = x * 4;
+            for (int y = 0; y < height; y++, i += stride)
+            {
+                if (IsNearWhitePixel(bgra, i)) white++;
+            }
+            return (long)white * 100 >= (long)height * WhiteBorderPercent;
+        }
+
+        private static bool IsWhiteBorderRow(byte[] bgra, int width, int height, int y)
+        {
+            int rowStart = y * width * 4;
+            int white = 0;
+            for (int x = 0; x < width; x++)
+            {
+                if (IsNearWhitePixel(bgra, rowStart + x * 4)) white++;
+            }
+            return (long)white * 100 >= (long)width * WhiteBorderPercent;
+        }
+
+        // ───────────────────────── 매직 바이트 ─────────────────────────
+
+        public static bool IsImageBytes(byte[] b) => ExtensionForBytes(b) != null;
+
+        /// <summary>실제 바이트 기준 확장자(.png/.jpg/.webp/.gif). 이미지가 아니면 null.</summary>
+        public static string ExtensionForBytes(byte[] b)
+        {
+            if (b == null || b.Length < 12) return null;
+            if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return ".png";
+            if (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return ".jpg";
+            if (b[0] == 0x52 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x46 &&
+                b[8] == 0x57 && b[9] == 0x45 && b[10] == 0x42 && b[11] == 0x50) return ".webp";
+            if (b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x38) return ".gif";
+            return null;
+        }
+
+        /// <summary>실제 바이트 기준 MIME. 이미지가 아니면 application/octet-stream.</summary>
+        public static string MimeForBytes(byte[] b)
+        {
+            switch (ExtensionForBytes(b))
+            {
+                case ".png": return "image/png";
+                case ".jpg": return "image/jpeg";
+                case ".webp": return "image/webp";
+                case ".gif": return "image/gif";
+                default: return "application/octet-stream";
+            }
+        }
+    }
+}
