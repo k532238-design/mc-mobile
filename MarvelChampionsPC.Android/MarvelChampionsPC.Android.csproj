@@ -37,7 +37,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\MarvelChampionsPC.Engine\MarvelChampionsPC.Engine.csproj" />
+    <!-- v3.17.8 — Android SDK의 inner per-RID 빌드(_ComputeFilesToPublishForRuntimeIdentifiers)가 앱에 넘기는
+         전역 속성(RuntimeIdentifier·SkipCompilerExecution·AppendRuntimeIdentifierToOutputPath 등)이 이 프로젝트
+         참조(순수 net8.0 라이브러리인 Engine)에도 흘러들어가면, Engine이 obj/Release/net8.0/android-arm64/ 쪽에
+         dll을 기대하지만 컴파일을 건너뛰어 MSB3030으로 실패한다(dotnet/android#6158·#9499·#11464).
+         참조를 부를 때 그 전역 속성들만 빼서 Engine을 평소처럼(비-RID) 빌드·해석하게 한다. -->
+    <ProjectReference Include="..\MarvelChampionsPC.Engine\MarvelChampionsPC.Engine.csproj">
+      <GlobalPropertiesToRemove>RuntimeIdentifier;SelfContained;AppendRuntimeIdentifierToOutputPath;SkipCompilerExecution;_ComputeFilesToPublishForRuntimeIdentifiers;_OuterIntermediateAssembly;_OuterOutputPath;_OuterIntermediateOutputPath</GlobalPropertiesToRemove>
+    </ProjectReference>
   </ItemGroup>
 
   <!-- 브릿지 전체와 web.pak 복호화 코어는 iOS 프로젝트에서 링크해 공유한다(복사본 금지). -->
