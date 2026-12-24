@@ -569,8 +569,9 @@ namespace MarvelChampionsPC.Engine
                 case "60051":
                     return card.Name + "은(는) 적이 공격을 시작할 때 쓰는 난입 이벤트라 직접 플레이할 수 없습니다.";
                 case "60025":
-                    return SideSchemes.Count > 0 ? null
-                        : "우연한 만남: 장착할 부가 음모가 없습니다.";
+                    // 구간24 A2 — 음모당 최대 1장(26034 포함)이라 붙일 음모가 없으면 막는다.
+                    return SideSchemes.Any(s => !s.Attachments.Any(a => a.Def != null && (a.Def.Code == "26034" || a.Def.Code == "60025"))) ? null
+                        : "우연한 만남: 장착할 부가 음모가 없습니다. (음모당 최대 1장)";
                 case "60026":
                     return Minions.Count > 0 ? null
                         : "법적 문제: 장착할 하수인이 없습니다.";

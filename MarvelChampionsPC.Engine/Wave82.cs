@@ -500,7 +500,7 @@ namespace MarvelChampionsPC.Engine
         public void W82AfterBasicRecovery()
         {
             if (GameEnded) return;
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 Card side = W82SidekickOf(p);
@@ -916,7 +916,7 @@ namespace MarvelChampionsPC.Engine
         public bool W82TempusCancelsVillainScheme()
         {
             if (GameEnded || Villain == null) return false;
-            foreach (PlayerState p in Players.Where(q => q != null && !q.Defeated &&
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(q => q != null && !q.Defeated &&
                 q.Play.Any(c => c.Def != null && c.Def.Code == "45042" && !IsTextBlanked(c))).ToList())
             {
                 using (As(p))
@@ -974,7 +974,7 @@ namespace MarvelChampionsPC.Engine
         public void W82VillainPhaseBegin()
         {
             if (GameEnded) return;
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 Card limbo = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "45032" && !c.Exhausted && !IsTextBlanked(c));
@@ -1003,7 +1003,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (revealed == null || revealed.Def == null || GameEnded) return false;
             if (revealed.Def.Kind != CardType.Treachery) return false;
-            foreach (PlayerState p in Players.Where(q => q != null && !q.Defeated &&
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(q => q != null && !q.Defeated &&
                 q.Play.Any(c => c.Def != null && c.Def.Code == "45049" && !c.Exhausted && c.Counters > 0 && !IsTextBlanked(c))).ToList())
             {
                 Card sup = p.Play.First(c => c.Def != null && c.Def.Code == "45049" && !c.Exhausted && c.Counters > 0 && !IsTextBlanked(c));

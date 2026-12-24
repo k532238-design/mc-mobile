@@ -778,11 +778,13 @@ namespace MarvelChampionsPC.Engine
                 Title = "개구쟁이 로키",
                 Message = "부스트 카드에 배반이 있습니다. 뒷면 조우 카드를 받거나 [wild] 자원 1개를 소비하세요.",
                 PreviewCode = "55029a", PlayerIndex = Active.Index,
+                Cancelable = false, CancelLabel = null,   // 2026-12-24 — 둘 중 하나를 반드시 고른다
             };
+            bool canPayWild = BuildPaymentOptions(null).Any(o => o.Type == "wild" && o.Value >= 1);
             q.Add("뒷면 조우 카드 받기");
-            q.Add("[wild] 자원 1개 소비");
+            q.Add("[wild] 자원 1개 소비", null, canPayWild ? null : "소비할 [wild] 자원이 없습니다", canPayWild);
             int pick = Choose(q);
-            if (pick == 1 && W93SpendMix("w", "개구쟁이 로키", "55029a")) { Say("개구쟁이 로키: [wild] 자원 1개를 소비했습니다."); Ui.Refresh(); return; }
+            if (pick == 1 && canPayWild && W93SpendMix("w", "개구쟁이 로키", "55029a", true)) { Say("개구쟁이 로키: [wild] 자원 1개를 소비했습니다."); Ui.Refresh(); return; }
             Card top = TopEncounter();
             if (top != null)
             {

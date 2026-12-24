@@ -893,6 +893,11 @@
     $("#victoryCount").textContent = num(ST.victoryCount);
     // 승리는 승점이 0보다 클 때만 보인다.
     $("#victoryBtn").style.display = num(ST.victoryCount) > 0 ? "" : "none";
+    var remChip = $("#removedChip");
+    if (remChip) {
+      $("#removedCount").textContent = num(ST.removedCount);
+      remChip.style.display = num(ST.removedCount) > 0 ? "" : "none";
+    }
     var colBtn = $("#collectionBtn");
     if (colBtn) {
       $("#collectionCount").textContent = num(ST.collectionCount);
@@ -957,20 +962,21 @@
       for (var i = 0; i < num(v.facedownBoostCount); i++)
         boosts += '<span class="mv-boost"><img src="' + esc(cardSrc("back_encounter")) + '" alt="" onerror="this.remove()"></span>';
       // 단일 빌런·영웅과 동일: 원형 테두리 곡선 게이지(hparc) + 중앙 위 숫자(v7, 직선 바 삭제)
-      var arcLen = pct(num(v.hp), num(v.maxHp)) * 84.19;
+      var arcLen = (v.infiniteHp ? 1 : pct(num(v.hp), num(v.maxHp))) * 84.19;
       var arcOff = 0;   // v8: 왼쪽 끝 고정, 오른쪽부터 줄어든다(양쪽 줄어듦 금지)
       return '<div class="mv-unit' + (v.active ? " active" : "") + '">' +
         '<span class="mv-portwrap">' +
           '<button class="mv-port' + (v.exhausted ? " exhausted" : "") + (v.activatable ? " actionable" : "") + '" data-uid="' + esc(v.uid) + '" aria-label="빌런 ' + esc(v.name) + '">' +
             (v.code ? '<img alt="" data-port="' + esc(v.portraitCode || v.code) + '" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" onload="MCPortrait.crop(this,this.dataset.port)" onerror="this.remove()">' : "") +
             boosts +
+            (v.underCode ? '<span class="mv-under" aria-label="아래 B 빌런">B</span>' : "") +
             (tokenRow(v) ? '<span class="port-toks">' + tokenRow(v) + "</span>" : "") +
           "</button>" +
           '<svg class="hparc mv-arc" viewBox="0 0 72 72" aria-hidden="true">' +
             '<path class="track" d="M3.6 47.8 A34.5 34.5 0 0 0 68.4 47.8"/>' +
             '<path class="fill v" d="M3.6 47.8 A34.5 34.5 0 0 0 68.4 47.8" style="stroke-dasharray:' + arcLen + ' 84.19;stroke-dashoffset:' + arcOff + '"/>' +
             '<path class="hptextpath" id="mvHpPath' + vi + '" d="M3.6 47.8 A34.5 34.5 0 0 0 68.4 47.8"/>' +
-            '<text class="hptext"><textPath href="#mvHpPath' + vi + '" startOffset="50%" text-anchor="middle">' + num(v.hp) + " | " + num(v.maxHp) + "</textPath></text>" +
+            '<text class="hptext"><textPath href="#mvHpPath' + vi + '" startOffset="50%" text-anchor="middle">' + (v.infiniteHp ? "∞" : num(v.hp) + " | " + num(v.maxHp)) + "</textPath></text>" +
           "</svg>" +
         "</span>" +
         '<span class="stats mv-stats"><span class="st atk">' + num(v.atk) + '</span><span class="st sch">' + num(v.sch) + "</span></span>" +
@@ -1019,7 +1025,7 @@
   function renderVillain() {
     var v = ST.villain;
     var btn = $("#villainBtn");
-    $("#villainHp").textContent = v ? num(v.hp) + " | " + num(v.maxHp) : "0 | 0";
+    $("#villainHp").textContent = v ? (v.infiniteHp ? "∞" : num(v.hp) + " | " + num(v.maxHp)) : "0 | 0";
     var img = $("#villainImg");
     if (v && v.code) {
       if (img.dataset.port !== v.code) { img.dataset.port = v.code; delete img.dataset.portDone; MCPortrait.crop(img, v.code); }
@@ -1029,7 +1035,7 @@
     if (v) { btn.dataset.uid = v.uid; } else { delete btn.dataset.uid; }
     btn.classList.toggle("exhausted", !!(v && v.exhausted));
     btn.classList.toggle("actionable", !!(v && v.activatable));
-    var va = v ? pct(num(v.hp), num(v.maxHp)) * 84.19 : 0; $("#villainArc").style.strokeDasharray = va + " 84.19"; $("#villainArc").style.strokeDashoffset = 0;   // v8: 왼쪽 고정
+    var va = v ? (v.infiniteHp ? 1 : pct(num(v.hp), num(v.maxHp))) * 84.19 : 0; $("#villainArc").style.strokeDasharray = va + " 84.19"; $("#villainArc").style.strokeDashoffset = 0;   // v8: 왼쪽 고정
     setHtml($("#villainStats"), v
       ? '<span class="st atk" title="공격">' + num(v.atk) + '</span>' +
         '<span class="st sch" title="암약">' + num(v.sch) + '</span>'
@@ -1121,8 +1127,8 @@
         tokenRow(c) + guardMark(c) + symRow(c) + underBadge(c) +
         '<span class="fb">' +
           '<span class="hpwrap">' +
-            '<span class="hpbar"><i style="width:' + (pct(num(c.hp), num(c.maxHp)) * 100) + '%"></i></span>' +
-            '<span class="hp">' + num(c.hp) + "/" + num(c.maxHp) + '</span>' +
+            '<span class="hpbar"><i style="width:' + ((c.infiniteHp ? 1 : pct(num(c.hp), num(c.maxHp))) * 100) + '%"></i></span>' +
+            '<span class="hp">' + (c.infiniteHp ? "∞" : num(c.hp) + "/" + num(c.maxHp)) + '</span>' +
           '</span>' +
         '</span></button>' + attHtml + '</span>';
   }

@@ -31,8 +31,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 var cands = g.Play.Where(x => !x.Def.Permanent && (x.Def.Kind == CardType.Ally || x.Def.Kind == CardType.Support)).ToList(); // 영속 제외
                 if (cands.Count == 0) { g.Surge(c.Name); return; }
-                Card pick = cands.Count == 1 ? cands[0] : g.PickCharacter("에너지 폭발", cands);
-                if (pick != null) g.DiscardFromPlay(pick, "에너지 폭발");
+                // 구간12 판단1 — 강제 버리기: 취소 불가(mandatory) + UI 누수 시 첫 후보 폴백.
+                Card pick = cands.Count == 1 ? cands[0] : g.PickCharacter("에너지 폭발", cands, true) ?? cands[0];
+                g.DiscardFromPlay(pick, "에너지 폭발");
             }
             else
             {
@@ -66,7 +67,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            int n = g.Play.Count(x => x.Def.Kind == CardType.Obligation);
+            // 구간12 근사2 — "의무 카드당": 플레이 영역 + 아이덴티티 장착 의무까지 센다(2인 경로와 동일).
+            int n = g.Play.Count(x => x.Def.Kind == CardType.Obligation)
+                  + (g.Identity != null ? g.Identity.Attachments.Count(x => x.Def.Kind == CardType.Obligation) : 0);
             if (n > 0) g.AssignDamage(n, "시간 여행 전술");
             return;
         }
@@ -82,8 +85,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 웨이브2 재검사 — "search ... for a different obligation": 의무 카드를 골라 공개한다(첫 장 고정 아님).
             var cands = g.EncounterDeck.Concat(g.EncounterDiscard).Where(x => x.Def.Kind == CardType.Obligation).ToList();
             Card ob = cands.Count == 0 ? null : cands.Count == 1 ? cands[0]
-                : g.PickCharacter("과거의 음모 — 공개할 의무 카드", cands);
+                : g.PickSearchCandidate("과거의 음모 — 공개할 의무 카드", cands);
             g.EncounterDeck.Remove(ob); g.EncounterDiscard.Remove(ob);
+            if (ob != null) ob.Zone = Zone.EncounterDeck;   // 구간12 판단3 — 2인 경로와 Zone 설정 통일(PickSearchCandidate는 취소 불가)
             g.Shuffle(g.EncounterDeck);   // v3.15.18 — 11029 탐색(RRG p.39): 찾지 못해도 섞는다
             if (ob != null)
             {
@@ -106,23 +110,16 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            int guard = 0;
-            while (guard++ < 40 && g.EncounterDeck.Count > 0)
-            {
-                Card top = g.TopEncounter();
-                if (top == null) break;
-                if (top.Def.Kind == CardType.Minion && g.HasTrait(top, "Temporal"))
-                {
-                    g.Say($"캉의 선택받은 자: '{top.Name}' 공개!");
-                    // v3.15.17 — 공개 유사 경로(H, RRG p.38): 직접 ResolveEncounter()로 공개하므로
-                    //   공개 스코프를 열어, 이 공개의 반응이 공개가 끝날 때까지 대기하게 한다.
-                    g.BeginRevealScope();
-                    try { g.ResolveEncounter(top); }
-                    finally { g.EndRevealScope(); }
-                    return;
-                }
-                g.ToEncounterDiscard(top);
-            }
+            // 구간12 판단7 — 공용 DiscardEncounterUntil: 덱 소진 시 효과 종료 후 재섞기+가속 1.
+            Card top = g.DiscardEncounterUntil(
+                c => c.Def.Kind == CardType.Minion && g.HasTrait(c, "Temporal"), "캉의 선택받은 자");
+            if (top == null) return;
+            g.Say($"캉의 선택받은 자: '{top.Name}' 공개!");
+            // v3.15.17 — 공개 유사 경로(H, RRG p.38): 직접 ResolveEncounter()로 공개하므로
+            //   공개 스코프를 열어, 이 공개의 반응이 공개가 끝날 때까지 대기하게 한다.
+            g.BeginRevealScope();
+            try { g.ResolveEncounter(top); }
+            finally { g.EndRevealScope(); }
             return;
         }
     }
@@ -144,7 +141,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (found != null) g.PutMinion(found, false);   // v3.15.8 — put into play
                 return;
             }
-            g.Say("오래된 원한: 캉 (시간의 지배자)가 활성화합니다.");
+            // 구간12 판단8 — MinionActivation은 교전 상대가 아니라 지금 공개한 플레이어(Active)를
+            //   상대로 공격/암약하고, 11047 보정도 Active 의무 기준(Wave1B)이라 원문 "against you"대로다.
+            g.Say($"오래된 원한: 캉 (시간의 지배자)가 {g.Active.Label}을(를) 상대로 활성화합니다.");
             g.MinionActivation(mot);
             return;
         }
@@ -163,8 +162,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             var cands = g.Play.Where(x => !x.Def.Permanent && (x.Def.Kind == CardType.Ally || x.Def.Kind == CardType.Support)).ToList(); // 영속 제외
             if (cands.Count == 0) return;
-            Card pick = cands.Count == 1 ? cands[0] : g.PickCharacter("아포크리푸스", cands);
-            if (pick != null) g.DiscardFromPlay(pick, "아포크리푸스");
+            // 구간12 판단2 — 강제 버리기: 취소 불가(mandatory) + 폴백. 영속 제외는 11026과 동일.
+            Card pick = cands.Count == 1 ? cands[0] : g.PickCharacter("아포크리푸스", cands, true) ?? cands[0];
+            g.DiscardFromPlay(pick, "아포크리푸스");
             return;
         }
     }
@@ -228,7 +228,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card c = scheme;
             // v3.15.10 — 인쇄: "의무 카드 1장마다 이 음모에 위협 2". 기본 위협 2는 PutSideScheme 이 이미 놓았으므로
             //  여기서는 2×의무수만 더한다(전에는 2×(의무+1)로 항상 2 많았다).
-            int n = g.AllPlay.Count(x => x.Def.Kind == CardType.Obligation);   // 웨이브2 재검사 — 플레이 영역 전체(전 플레이어)
+            // 구간12 판단4 — 같은 캉 시간대의 플레이어 의무만 센다(다른 영역 카드는 영향 불가).
+            //   장착 의무도 "in play"라 아이덴티티 장착분까지 포함한다(11028과 동일 기준).
+            int n = g.Players.Where(p => g.KangSameZone(p, g.Active)).Sum(p =>
+                        p.Play.Count(x => x.Def.Kind == CardType.Obligation)
+                        + (p.Identity != null ? p.Identity.Attachments.Count(x => x.Def.Kind == CardType.Obligation) : 0));
             if (n > 0) g.PlaceThreat(c, 2 * n, c.Name);
             g.Say($"고립: 의무 카드 {n}장 → 위협 {2 * n} 추가");
             return;
@@ -253,9 +257,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
             Game g = rt.Game;
-            g.Say("캉의 지배: 격파 → 조우 카드 1장을 뒷면으로 받습니다.");
+            // 구간12 판단5 — "격파한 플레이어"는 LastSchemeDefeatCredit 추적값을 쓴다(없으면 Active 폴백).
+            PlayerState defeater = g.LastSchemeDefeatCredit ?? g.Active;
+            g.Say($"캉의 지배: 격파 → {defeater.Label}이(가) 조우 카드 1장을 뒷면으로 받습니다.");
             // 웨이브2 재검사 — 원문 "Deal ... an encounter card"는 뒷면으로 주는 것이지 즉시 공개가 아니다.
-            g.Wave3GiveFacedownEncounter(g.Active, "캉의 지배");
+            g.Wave3GiveFacedownEncounter(defeater, "캉의 지배");
             return;
         }
     }
@@ -269,19 +275,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             Card s = scheme;
-            int guard = 0;
-            while (guard++ < 40 && g.EncounterDeck.Count > 0)
-            {
-                Card top = g.TopEncounter();
-                if (top == null) break;
-                if (top.Def.Kind == CardType.Minion)
-                {
-                    g.Say($"{s.Name}: '{top.Name}'을(를) 교전 상태로 놓습니다.");
-                    g.PutMinion(top, false);   // v3.15.8 — put into play
-                    return;
-                }
-                g.ToEncounterDiscard(top);
-            }
+            // 구간12 판단6 — 격파한 플레이어 기준 교전 + 공용 DiscardEncounterUntil로
+            //   덱 소진 시 효과 종료 후 재섞기+가속 1까지 처리한다.
+            PlayerState defeater = g.LastSchemeDefeatCredit ?? g.Active;
+            Card top = g.DiscardEncounterUntil(c => c.Def.Kind == CardType.Minion, s.Name);
+            if (top == null) return;
+            g.Say($"{s.Name}: '{top.Name}'을(를) {defeater.Label}과(와) 교전 상태로 놓습니다.");
+            using (g.As(defeater)) g.PutMinion(top, false);   // v3.15.8 — put into play(공개 아님)
             return;
         }
     }

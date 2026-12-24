@@ -127,6 +127,7 @@ namespace MarvelChampionsPC.EngineTests
             // 캉 (I) 격파 → 지역 캉 (II)
             g.Villain.Damage = g.Villain.MaxHp;
             g.VillainDefeated();
+            g.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
             Check(g.VillainStage == 1 && g.Villain.Def.Code == g.CurrentVillainStages()[1],
                 "캉 (I) 격파 → 무작위 지역의 캉 (II)", g.Villain.Def.Code);
             Check(g.MainStageIndex == 1 && g.MainScheme.Def.Code == g.MainStages[1].Code,
@@ -135,6 +136,7 @@ namespace MarvelChampionsPC.EngineTests
             // 캉 (II) 격파 → 캉 (III)
             g.Villain.Damage = g.Villain.MaxHp;
             g.VillainDefeated();
+            g.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
             Check(g.VillainStage == 2 && (g.Villain.Def.Code == "11006" || g.Villain.Def.Code == "11039"),
                 "캉 (II) 격파 → 캉 (III)", g.Villain.Def.Code);
             Check(g.MainStageIndex == 2 && g.MainScheme.Def.Code == "11013", "메인 음모가 캉의 분노(4B)",
@@ -146,12 +148,14 @@ namespace MarvelChampionsPC.EngineTests
             // 캉 (III) 격파 → 승리
             g.Villain.Damage = g.Villain.MaxHp;
             g.VillainDefeated();
+            g.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
             Check(g.GameEnded && g.PlayerWon, "캉 (III) 격파 = 승리", g.EndReason);
 
             // 지역 음모(3B)가 위협으로 완료되어도 4단계 → 캉 (III)
             g = NewSetup(ui, "kang", Difficulty.Normal, "temporal", "spider-man");
             g.Villain.Damage = g.Villain.MaxHp;
             g.VillainDefeated();                       // 캉 (I) → 지역 캉 (II)
+            g.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
             g.Threat = g.MainSchemeMax - 1;
             g.PlaceThreat(g.MainScheme, 1, "테스트");
             Check(g.MainStageIndex == 2 && g.MainScheme.Def.Code == "11013" && g.VillainStage == 2,

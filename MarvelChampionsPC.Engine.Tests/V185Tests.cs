@@ -354,8 +354,9 @@ namespace MarvelChampionsPC.EngineTests
 
             // ══════════════════════════════════════════ 24 · 25 · 30 · 41 · 22 데이터 정리
             Section("v1.8.5 — 카드 문구 정리 (22·24·25·30·41)");
-            Check(CardDatabase.Get("03009").Text.StartsWith("제한.") && !CardDatabase.Get("03009").Text.Contains("플레이어당 제한"),
-                "제한 카드 본문에는 '제한'만", CardDatabase.Get("03009").Text);
+            // 2026-12-24 구간5 — 방패 한글 리마인더를 영문대로 되살렸다(04002 표기와 통일).
+            Check(CardDatabase.Get("03009").Text.StartsWith("제한. <i>(플레이어당 제한 카드는 최대 2장.)</i>"),
+                "제한 카드 본문에 리마인더 포함", CardDatabase.Get("03009").Text);
             // '인쇄'·'([boost])'·'인당개'·'네메시스 하수인.)' 전수 검사는 정본
             // CardRulesValidationTests.cs 의 금지 문자열 검사 한곳에서만 한다.
             // 여기서 같은 검사를 중복으로 세지 않기 위해 뺀 것이며, 검사 자체를 없앤 것이 아니다.

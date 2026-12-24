@@ -262,7 +262,7 @@ namespace MarvelChampionsPC.Engine
             return W94PayResources(null, 1, "분열된 충성 — 추가 비용");
         }
 
-        /// <summary>서포트를 준비시키려면 아무 자원 1개를 추가로 낸다(자연 준비 제외 — TryReady 경로).</summary>
+        /// <summary>서포트를 준비시키려면 아무 자원 1개를 추가로 낸다(플레이어 페이즈 끝 자연 준비 포함 — 구간23 E1).</summary>
         public bool W94SupportReadyExtraCost(Card c)
         {
             if (c == null || c.Def == null || c.Def.Kind != CardType.Support) return true;
@@ -675,7 +675,7 @@ namespace MarvelChampionsPC.Engine
             CardDef evDef = CardDatabase.Get(code);
             string label = $"{evDef.Ko} (셋업)";
             var chosenCodes = new HashSet<string>(StringComparer.Ordinal);
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || GameEnded) continue;
                 using (As(p))

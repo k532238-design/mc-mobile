@@ -252,10 +252,13 @@ namespace MarvelChampionsPC.Engine
         /// 금지가 풀리는 지점(본인 턴 종료·만료 라운드 페이즈 종료)에서 Game이 내린다.
         /// </summary>
         public bool CannotReady;
+        /// <summary>구간4 — 꽁꽁 묶인(02048)처럼 장착물이 붙어 있는 동안의 준비 금지.
+        /// CannotReady와 분리해 자연 준비·만료 처리가 지우지 못하게 한다.</summary>
+        public bool CannotReadyLocked;
         public bool Exhausted
         {
             get => _exhausted;
-            set { if (!value && CannotReady) return; _exhausted = value; }
+            set { if (!value && (CannotReady || CannotReadyLocked)) return; _exhausted = value; }
         }
         public int Damage { get; set; }
         public int Threat { get; set; }
@@ -416,7 +419,7 @@ namespace MarvelChampionsPC.Engine
         public override string ToString() => $"{Def.Ko}({Def.Code})";
     }
 
-    public enum Difficulty { Normal, Expert }
+    public enum Difficulty { Normal, Expert, Extreme }   // Extreme = 렉킹 크루 전용(A 아래 B)
 
     /// <summary>메인 음모 단계 하나.</summary>
     public sealed class MainStageInfo
@@ -483,6 +486,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>v3.16.10 — 스탠다드 세트 대신 스탠다드 III(과거의 추격)를 쓴다(에이지 오브 아포칼립스).</summary>
         public bool Standard3 { get; set; }
 
+        // 익스트림은 A(Normal) 빌런으로 시작하고 B(Expert)가 그 아래 놓인다.
         public List<string> Villains(Difficulty d) => d == Difficulty.Expert && Expert.Count > 0 ? Expert : Normal;
     }
 

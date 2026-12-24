@@ -149,7 +149,7 @@ namespace MarvelChampionsPC.Engine
                 int least = rescued.Min(a => a.MaxHp - a.Damage);
                 var ties = rescued.Where(a => a.MaxHp - a.Damage == least).ToList();
                 Card target = ties.Count == 1 ? ties[0]
-                    : PickCharacter("A.I.M. 간수 — 공격할 구출된 동료", ties);
+                    : PickCharacter("A.I.M. 간수 — 공격할 구출된 동료", ties, true);
                 if (target == null) return;
                 int atk = minion.Def.Atk + W93MinionAtkBonus(minion);
                 Say($"A.I.M. 간수: {target.Name}을(를) 공격합니다. (공격력 {atk})");
@@ -178,7 +178,7 @@ namespace MarvelChampionsPC.Engine
                     return;
                 }
                 Card pick = envs.Count == 1 ? envs[0]
-                    : PickCharacter("어댑토이드 — 카운터를 제거할 환경", envs);
+                    : PickCharacter("어댑토이드 — 카운터를 제거할 환경", envs, true);
                 if (pick == null) return;
                 if (pick == W93HoldingCell)
                     W93RemoveLockCounters(pick, 1, "어댑토이드");
@@ -213,7 +213,7 @@ namespace MarvelChampionsPC.Engine
                         return;
                     }
                     Card pick = rescued.Count == 1 ? rescued[0]
-                        : PickCharacter("인질극 — 장착할 구출된 동료", rescued);
+                        : PickCharacter("인질극 — 장착할 구출된 동료", rescued, true);
                     if (pick == null) return;
                     foreach (PlayerState p in Players) p.Play.Remove(pick);
                     pick.Host = scheme;
@@ -301,7 +301,7 @@ namespace MarvelChampionsPC.Engine
                 case "50123":
                 {
                     // "살아 있다!": 각 플레이어는 어댑토이드를 찾아 공개.
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated || GameEnded) continue;
                         using (As(p))
@@ -430,7 +430,7 @@ namespace MarvelChampionsPC.Engine
                         else
                         {
                             Card pick = pool.Count == 1 ? pool[0]
-                                : PickCharacter("심리 조작 — 버릴 동료 또는 서포트", pool);
+                                : PickCharacter("심리 조작 — 버릴 동료 또는 서포트", pool, true);
                             if (pick != null)
                             {
                                 Say($"심리 조작: '{pick.Name}'을(를) 버립니다.");
@@ -446,7 +446,7 @@ namespace MarvelChampionsPC.Engine
                         int least = chars.Min(c => c.MaxHp - c.Damage);
                         var ties = chars.Where(c => c.MaxHp - c.Damage == least).ToList();
                         Card target = ties.Count == 1 ? ties[0]
-                            : PickCharacter("심리 조작 — 피해를 줄 아군 캐릭터", ties);
+                            : PickCharacter("심리 조작 — 피해를 줄 아군 캐릭터", ties, true);
                         if (target != null)
                         {
                             Say($"심리 조작: {target.Name}에게 피해 {HeroAtk}점 (히어로 공격력)");
@@ -470,7 +470,7 @@ namespace MarvelChampionsPC.Engine
         private List<Card> W93FriendlyCharacters()
         {
             var list = new List<Card>();
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 if (p.Identity != null) list.Add(p.Identity);
@@ -632,7 +632,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     Card pick = chars.Count == 1 ? chars[0]
-                        : PickCharacter("중력 끌어당기기(부스트) — 소진할 캐릭터", chars);
+                        : PickCharacter("중력 끌어당기기(부스트) — 소진할 캐릭터", chars, true);
                     if (pick != null)
                     {
                         pick.Exhausted = true;
@@ -682,7 +682,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     Card pick = pool.Count == 1 ? pool[0]
-                        : PickCharacter("장애물 코스(부스트) — 교전할 하수인", pool);
+                        : PickCharacter("장애물 코스(부스트) — 교전할 하수인", pool, true);
                     if (pick != null)
                     {
                         Say($"장애물 코스(부스트): {pick.Name}과(와) 교전합니다.");

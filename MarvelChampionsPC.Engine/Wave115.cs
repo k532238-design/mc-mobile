@@ -239,7 +239,7 @@ namespace MarvelChampionsPC.Engine
             // 포그웰 체육관(62007) — [[디펜더]] 캐릭터의 강인함이 버려지면 소진해 준비.
             if (HasTrait(target, "Defender") && !IsTextBlanked(target))
             {
-                foreach (PlayerState gymOwner in Players.Where(p => p != null && !p.Defeated).ToList())
+                foreach (PlayerState gymOwner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
                 {
                     Card gym = gymOwner.Play.FirstOrDefault(c => W115Code(c, "62007") &&
                                                                  !c.Exhausted && !IsTextBlanked(c));
@@ -472,7 +472,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || ally == null || ally.Def == null) return false;
             if (ally.Def.Kind != CardType.Ally || W115Code(ally, "62014")) return false;
-            foreach (PlayerState owner in Players.Where(p => p != null && !p.Defeated).ToList())
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
             {
                 Card valkyrie = owner.Play.FirstOrDefault(c => W115Code(c, "62014") &&
                                                                c != ally && !IsTextBlanked(c));
@@ -578,7 +578,7 @@ namespace MarvelChampionsPC.Engine
         public void W115EndOfPlayerPhase()
         {
             if (GameEnded) return;
-            foreach (PlayerState owner in Players.Where(p => p != null && !p.Defeated).ToList())
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
             {
                 if (!owner.Play.Any(c => W115Code(c, "62028") && !IsTextBlanked(c))) continue;
                 if (owner.Identity == null) continue;

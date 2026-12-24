@@ -690,7 +690,7 @@ namespace MarvelChampionsPC.Engine
         private void W73ElixirHeal(Card ally)
         {
             var chars = new List<Card>();
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 if (p.Identity != null && p.Identity != ally && p.Identity.Damage > 0) chars.Add(p.Identity);
@@ -716,6 +716,9 @@ namespace MarvelChampionsPC.Engine
         public void W73AfterAllyDefended(Card ally)
         {
             if (GameEnded || ally == null || ally.Def == null) return;
+            // 전수조사 구간7 — 04161b 개량 방어 업그레이드: 동료 방어도 플레이어가
+            //  방어한 것이므로 히어로 형태면 "방어한 뒤" 반응을 제시한다.
+            if (Form == Form.Hero) OfferCampaignImprovedDraw("04161b", "방어");
             if (ally.Def.Code != "42013" || IsTextBlanked(ally)) return;
             if (Form != Form.Hero) return;   // 코드42 검수 — 히어로 반응이라 일상 형태에서는 발동하지 않는다
             var events = HandLikeCards().Where(c => c.Def != null && c.Def.Kind == CardType.Event &&
@@ -943,7 +946,7 @@ namespace MarvelChampionsPC.Engine
             // 공격 대상이 다른 플레이어여도 제시한다(당신이 엔젤/아크엔젤이기만 하면 된다).
             if (attacker != null && target != null)
             {
-                foreach (PlayerState owner in Players.Where(p => p != null && !p.Defeated &&
+                foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated &&
                              p.Form == Form.Hero && p.HeroDef != null &&
                              (p.HeroDef.Code == "42001a" || p.HeroDef.Code == "42001c")).ToList())
                 {
@@ -1006,7 +1009,7 @@ namespace MarvelChampionsPC.Engine
             // [[비행]] 캐릭터 소진을 먼저 확정한다(전에는 카드를 낸 뒤 소진을 취소하면 카드만 사라졌다).
             if (attacker != null && W73IsFriendlyCharacter(target))
             {
-                foreach (PlayerState owner in Players.Where(p => p != null && !p.Defeated).ToList())
+                foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
                 {
                     PlayerState o = owner;
                     bool has;
@@ -1059,7 +1062,7 @@ namespace MarvelChampionsPC.Engine
         public bool W73IsFriendlyCharacter(Card c)
         {
             if (c == null) return false;
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 if (ReferenceEquals(p.Identity, c)) return true;
@@ -1130,7 +1133,7 @@ namespace MarvelChampionsPC.Engine
             if (revealed.Def.Kind == CardType.Minion && !HasTrait(revealed, "Elite"))
             {
                 // 코드42 검수 — "당신이 공개할 때"라 공개한 플레이어(Active)의 것만 제시한다.
-                foreach (PlayerState owner in Players.Where(p => p != null && !p.Defeated && p == Active))
+                foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated && p == Active))
                 {
                     using (As(owner))
                     {
@@ -1153,6 +1156,7 @@ namespace MarvelChampionsPC.Engine
                         DiscardFromPlay(up, "하늘의 눈");
                         W73RevealedSuppressed = revealed;
                         W73SuppressDiscard = true;
+                        AfterPreparationTriggered(up, owner);   // 구간10 근사1
                         Say($"하늘의 눈: '{revealed.Name}'의 효과를 취소하고 그 카드를 버립니다.");
                         Ui.Refresh();
                         return true;
@@ -1315,13 +1319,13 @@ namespace MarvelChampionsPC.Engine
         public string W73SoaringHeartsBlock()
         {
             bool angel = false, psylocke = false;
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 if (p.Form == Form.Hero && p.HeroDef != null && p.HeroDef.Code == "42001a") angel = true;
                 if (p.Form == Form.Hero && p.HeroDef != null && p.HeroDef.Code == "41001a") psylocke = true;
-                if (p.Play.Any(c => c.Def != null && c.Def.Code == "41003")) angel = true;      // 엔젤(동료)
-                if (p.Play.Any(c => c.Def != null && c.Def.Code == "42002")) psylocke = true;   // 사일록(동료)
+                if (p.Play.Any(c => c.Def != null && (c.Def.Code == "41003" || c.Def.Code == "33019"))) angel = true;      // 엔젤(동료)
+                if (p.Play.Any(c => c.Def != null && (c.Def.Code == "42002" || c.Def.Code == "35013"))) psylocke = true;   // 사일록(동료)
             }
             if (angel && psylocke) return null;
             if (!angel) return "비상하는 마음: 팀업 — 엔젤이 플레이에 있어야 합니다. (아크엔젤·일상 형태는 안 됩니다.)";

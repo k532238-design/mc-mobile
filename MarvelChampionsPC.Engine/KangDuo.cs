@@ -105,7 +105,7 @@ namespace MarvelChampionsPC.Engine
         public int Threat
         {
             get { KangZoneState z = ActiveKangZone; return z != null ? z.Threat : _threat; }
-            set { KangZoneState z = OwnKangZone; if (z != null) { z.Threat = value; return; } _threat = value; }
+            set { KangZoneState z = OwnKangZone; if (z != null) { z.Threat = value; if (z.Scheme != null) z.Scheme.Threat = value; return; } _threat = value; }
         }
 
         // ══════════════════════════════════════════════ 시간대 판정
@@ -183,8 +183,13 @@ namespace MarvelChampionsPC.Engine
                 zone.Villain.Zone = Zone.Play;
                 // 시간대에는 플레이어 1명 — 그 시간대 기준(1인 스케일)으로 체력을 잡는다.
                 zone.Villain.MaxHp = zone.Villain.Def.Hp;
+                if (zone.Villain.Def.ToughOnEntry) zone.Villain.Status |= Status.Tough; // 구간11
                 zone.Scheme = NewCard(KangRegionSchemes[region]);
                 zone.Scheme.Zone = Zone.Play;
+                // 구간11 근사6 — 3B도 음모 목록(SideSchemes)에 넣는다. 종류는 메인 음모 그대로라
+                // 저지로 격파되지는 않고(RemoveThreat 가드), 다른 시간대 후보 제외는 Owner로 판정한다.
+                zone.Scheme.Owner = Players[i];
+                if (!SideSchemes.Contains(zone.Scheme)) SideSchemes.Add(zone.Scheme);
                 // v3.6 — 각 시간대의 3B 시작 위협(인쇄 1 · 고정값).
                 zone.Scheme.Threat = MainSchemeStartThreat(zone.Scheme.Def);
                 zone.Threat = zone.Scheme.Threat;
@@ -193,6 +198,13 @@ namespace MarvelChampionsPC.Engine
             }
             VillainStage = 1;
             MainStageIndex = 1;
+            // 구간11 근사5 — 3A를 플레이어마다 화면 중앙에 크게 공개한다(전에는 3B를 바로 만들었다).
+            for (int i = 0; i < PlayerCount; i++)
+            {
+                string aCode = KangRegionSchemes[KangZones[i].RegionIndex] + "a";
+                if (CardDatabase.All.ContainsKey(aCode))
+                    Ui.ShowBigCard(NewCard(aCode), Players[i].Label + " 시간대");
+            }
             Say("시간대 분리 — 플레이어마다 자기 시간대에서 캉 (II)와 싸웁니다.");
             for (int i = 0; i < PlayerCount; i++)
             {
@@ -200,6 +212,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"  {Players[i].Label} 시간대 — {KangRegionNames[z.RegionIndex]} · '{z.Scheme.Name}' (임계치 {MainStages[1].Threat}) · {z.Villain.Name} HP {z.Villain.MaxHp}");
             }
             Say("분리된 동안 다른 시간대와는 교차 방어·지원을 할 수 없습니다.");
+            foreach (PlayerState p in PlayersInPlayerOrder()) if (!p.Defeated) Wave3GiveFacedownEncounter(p, "캉 3A"); // 구간11
             Ui.Animate(AnimKind.Banner, null, "시간대 분리!");
             Ui.Refresh();
             if (MainScheme != null) Ui.ShowSchemeAdvance(MainScheme, "시간대 이동!");
@@ -226,18 +239,19 @@ namespace MarvelChampionsPC.Engine
                 Say($"{who} 시간대의 지역 음모가 완료되었습니다 ({reason}) — 시간대가 무너집니다.");
             else
                 Say($"{(beaten != null ? beaten.Name : "시간대")} 격파! ({who} 시간대 · {reason}) — 시간대가 무너집니다.");
+            // 구간11 판단7 — "Remove … from the game"은 따로 빼 두기(SetAside)가 아니라
+            // 게임에서 제거(Removed)다. SetAside는 캉의 지배처럼 나중에 돌아올 카드용이다.
             if (beaten != null)
             {
                 foreach (Card a in beaten.Attachments.ToList()) ToEncounterDiscard(a);
                 beaten.Attachments.Clear();
-                beaten.Zone = Zone.SetAside;
+                MoveToRemovedArea(beaten, "시간대 붕괴");
             }
             if (zone.Scheme != null)
             {
-                SideSchemes.Remove(zone.Scheme);
                 foreach (Card a in zone.Scheme.Attachments.ToList()) ToEncounterDiscard(a);
                 zone.Scheme.Attachments.Clear();
-                zone.Scheme.Zone = Zone.SetAside;
+                MoveToRemovedArea(zone.Scheme, "시간대 붕괴");
             }
             Ui.Animate(AnimKind.Banner, null, "시간대 붕괴!");
 
@@ -257,8 +271,32 @@ namespace MarvelChampionsPC.Engine
             KangZoneState rest = KangZones[remaining];
             string restWho = rest.PlayerIndex >= 0 && rest.PlayerIndex < PlayerCount ? Players[rest.PlayerIndex].Label : "?";
             Say($"{who}이(가) {restWho} 시간대로 합류합니다 — 남은 캉 (II): {(rest.Villain != null ? rest.Villain.Name : "?")}");
+            KangResolveUniqueDuplicates();
             if (rest.Villain != null) rest.Villain.Exhausted = false;
             Ui.Refresh();
+        }
+
+        /// <summary>구간11 합류 시 고유 중복 정리 — 첫 플레이어가 남길 카드를 고른다.</summary>
+        private void KangResolveUniqueDuplicates()
+        {
+            var seen = new List<Card>();
+            foreach (PlayerState p in PlayersInPlayerOrder())
+            {
+                foreach (Card c in p.Play.ToList())
+                {
+                    if (c.Def == null || !c.Def.Unique || c.FaceDown) continue;
+                    Card dup = seen.FirstOrDefault(x => SameUniqueCard(x.Def, c.Def));
+                    if (dup == null) { seen.Add(c); continue; }
+                    Card keep = dup;
+                    using (As(Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))]))
+                        keep = PickCharacter("합류 — 고유 카드 중복, 남길 카드 (첫 플레이어 선택)", new List<Card> { dup, c }, true) ?? dup;
+                    Card drop = keep == dup ? c : dup;
+                    PlayerState owner = ControllerOf(drop) ?? p;
+                    using (As(owner)) DiscardFromPlay(drop, "고유 중복");
+                    Say($"합류: 고유 카드 중복으로 {drop.Name}을(를) 버립니다.");
+                    seen.Remove(dup); seen.Add(keep);
+                }
+            }
         }
 
         /// <summary>모든 시간대가 무너졌다 — 4A(캉의 분노)로 넘어가 캉 (III)와 최종 결전.</summary>
@@ -270,6 +308,7 @@ namespace MarvelChampionsPC.Engine
             VillainStage = 1;      // 4A 처리는 '캉 (II) 격파' 경로를 그대로 쓴다
             MainStageIndex = 1;
             Say("모든 시간대가 무너졌습니다 — 플레이어들이 한자리에 모입니다.");
+            KangResolveUniqueDuplicates();
             Ui.Animate(AnimKind.Banner, null, "시간대 통합!");
             KangEnterWrath("모든 시간대의 캉 (II)");
         }
@@ -284,6 +323,9 @@ namespace MarvelChampionsPC.Engine
             Say(schemeCompleted
                 ? $"{beaten} 완료! '캉의 지배'를 4A 아래에 놓고 캉의 분노를 공개합니다."
                 : $"{beaten} 격파! '캉의 지배'를 4A 아래에 놓고 캉의 분노를 공개합니다.");
+            // 구간12 근사1 — 4A(11013a) 카드 자체를 화면 중앙에 크게 공개한다(2A/3A와 같은 방식).
+            if (CardDatabase.All.ContainsKey("11013a"))
+                Ui.ShowBigCard(NewCard("11013a"), "캉의 분노");
             // 웨이브2 재검사 — 4A 공개 시 4A 아래 뒷면 '캉의 지배'를 각각 공개한다.
             //  뒷면으로 놓이는 것은 3B 음모가 완료된 시간대뿐이라, 캉 (II)를 격파만 했으면 0장이다.
             int domCount = KangDominionUnder4A + (schemeCompleted && PlayerCount <= 1 ? 1 : 0);
@@ -294,11 +336,16 @@ namespace MarvelChampionsPC.Engine
                 SetAside.Remove(dom);
                 dom.Zone = Zone.Play;
                 SideSchemes.Add(dom);
-                dom.Threat = dom.Def.BaseThreat + SideSchemeHinderThreat(dom);   // v3.15.9 — Hinder가 있으면 더한다
+                dom.Threat = SideSchemeBaseThreat(dom) + SideSchemeHinderThreat(dom);   // 구간12 — 3[per_hero], 합류 뒤 인원 배수
                 Say("캉의 지배가 공개됩니다. (캉은 피해를 받지 않습니다)");
             }
             if (MainStages.Count >= 3)
             {
+                // 구간11 판단7 — 옛 3B는 "게임에서 제거"된다(표시 없이 덮어쓰지 않는다).
+                if (MainScheme != null && IsKangRegionStage3(MainScheme.Def.Code))
+                {
+                    MoveToRemovedArea(MainScheme, "캉의 분노");
+                }
                 MainStageIndex = 2;
                 MainScheme = NewCard(MainStages[2].Code);
                 MainScheme.Zone = Zone.Play;
@@ -365,17 +412,17 @@ namespace MarvelChampionsPC.Engine
                 if (!Players[i].Defeated && KangPlayerZone[i] == z) return;   // 아직 그 시간대에 플레이어가 있다
 
             zone.Cleared = true;
+            KangDominionUnder4A++; // 구간11: 전원 패배로 완료돼도 지배 카드
             Say($"{p.Label}이(가) 쓰러져 {KangZoneLabel(p.Index)}도 무너집니다.");
             if (zone.Villain != null)
             {
                 foreach (Card a in zone.Villain.Attachments.ToList()) ToEncounterDiscard(a);
                 zone.Villain.Attachments.Clear();
-                zone.Villain.Zone = Zone.SetAside;
+                MoveToRemovedArea(zone.Villain, "플레이어 패배");   // 구간11 판단7 — 게임에서 제거
             }
             if (zone.Scheme != null)
             {
-                SideSchemes.Remove(zone.Scheme);
-                zone.Scheme.Zone = Zone.SetAside;
+                MoveToRemovedArea(zone.Scheme, "플레이어 패배");
             }
 
             int remaining = -1;

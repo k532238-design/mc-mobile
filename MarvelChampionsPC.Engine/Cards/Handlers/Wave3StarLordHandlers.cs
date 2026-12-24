@@ -64,15 +64,21 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
         }
 
-        /// <summary>후보 중 하나를 고른다(한 장이면 그대로).</summary>
-        public static Card ChooseFrom(CardRuntime rt, string title, List<Card> candidates, string detail = null)
+        /// <summary>후보 중 하나를 고른다(한 장이면 그대로).
+        /// <paramref name="mandatory"/>면 취소 자체가 없다(2026-12-24 — 취소하면
+        /// 호출처가 첫 후보를 대신 고르는 강제 선택용). UI 누수로 취소가 돌아오면 첫 후보.</summary>
+        public static Card ChooseFrom(CardRuntime rt, string title, List<Card> candidates, string detail = null, bool mandatory = false)
         {
             if (candidates == null || candidates.Count == 0) return null;
             if (candidates.Count == 1) return candidates[0];
-            var p = new ChoicePrompt { Title = title, Message = detail ?? "", CancelLabel = "취소" };
+            var p = new ChoicePrompt
+            {
+                Title = title, Message = detail ?? "",
+                Cancelable = !mandatory, CancelLabel = mandatory ? null : "취소"
+            };
             foreach (Card c in candidates) p.Add(c.Name + (c.MaxHp > 0 ? $" (HP {c.MaxHp - c.Damage}/{c.MaxHp})" : ""), c);
             int i = rt.Choose(p);
-            if (i < 0) return null;
+            if (i < 0 || i >= p.Options.Count) return mandatory ? candidates[0] : null;
             return (Card)p.Options[i].Tag;
         }
 
@@ -114,7 +120,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!Wave3HeroUtil.IsHero(rt)) { rt.Say("배짱 승부는 히어로 형태에서만 사용할 수 있습니다."); return; }
             int amount = 2 + 2 * rt.Game.FacedownEncounterCount;
-            Card sch = rt.PickSchemeForThreatRemoval(amount);
+            Card sch = rt.PickSchemeForThreatRemoval(amount, true); // 구간17 E2 (thwart) 순찰 필터
             if (sch == null) return;
             rt.Say($"배짱 승부: 위협 {amount} 제거 (뒷면 조우 {rt.Game.FacedownEncounterCount}장)");
             rt.RemoveThreat(sch, amount, "배짱 승부", true);
@@ -154,8 +160,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (t == null) return;
             rt.Animate(AnimKind.HeroStrike, t.Uid, "7");
             rt.Pause(240);
+            var others = rt.Enemies.Where(e => e != t).ToList(); // 구간17 P8 단계 전환 새 빌런 제외, 보복은 현행
             rt.StrikeAndRetaliate(rt.Identity, t, 7, "급강하 폭격", true);
-            foreach (Card e in rt.Enemies.ToList())
+            foreach (Card e in others)
             {
                 if (rt.GameEnded) return;
                 if (e == t) continue;
@@ -180,7 +187,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (rt.MainScheme != null && rt.Threat > 0) schemes.Add(rt.MainScheme);
                 schemes.AddRange(rt.SideSchemes.Where(s => s.Threat > 0));
                 if (schemes.Count == 0) break;
-                Card sch = rt.PickSchemeForThreatRemoval(left, $"남은 제거량 {left}/5", left < 5);
+                // 구간17 E2·E6 — (thwart) 순찰 필터 + "up to 5"라 중간에 멈출 수 있다.
+                // 두 번째부터는 취소가 플레이 롤백이 되지 않게 SuppressPlayCancelDepth로 감싼다.
+                Card sch;
+                if (left < 5) rt.Game.SuppressPlayCancelDepth++;
+                try { sch = rt.Game.PickSchemeForThreatRemoval(left, true, $"남은 제거량 {left}/5", false); }
+                finally { if (left < 5) rt.Game.SuppressPlayCancelDepth--; }
                 if (sch == null) break;
                 int now = rt.Game.SchemeThreatOf(sch);
                 int maxUse = Math.Min(left, Math.Max(1, now));
@@ -207,7 +219,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             rt.TryReady(rt.Identity, "준비");
             rt.Say("항상 대비: 히어로가 준비됩니다.");
-            if (rt.Threat > 0) rt.RemoveThreat(rt.MainScheme, 2, "항상 대비", true);
+            if (rt.Threat > 0) rt.RemoveThreat(rt.MainScheme, 2, "항상 대비", ThreatRemovalSource.Direct); // 구간17 P7 라벨 없는 제거는 저지 아님
         }
     }
 
@@ -225,7 +237,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             for (int i = 0; i < x; i++)
             {
                 if (rt.GameEnded) return;
-                Card t = rt.PickEnemy($"공중 우위 ({i + 1}/{x}) — 피해 3", true, true, true, chosen); // 공격이 아니라 경호 무시
+                // 구간17 E5 — "up to X"라 한 명만 골라 중단 가능. 두 번째부터 취소는 롤백 아님.
+                Card t;
+                if (chosen.Count > 0) rt.Game.SuppressPlayCancelDepth++;
+                try { t = rt.PickEnemy($"공중 우위 ({i + 1}/{x}) — 피해 3", true, true, true, chosen); } // 공격이 아니라 경호 무시
+                finally { if (chosen.Count > 0) rt.Game.SuppressPlayCancelDepth--; }
                 if (t == null) break;
                 chosen.Add(t);
                 rt.Animate(AnimKind.HeroStrike, t.Uid, "3");
@@ -242,20 +258,19 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             // 웨이브3 재검사 — 원문 "Each [[Guardian]] character"라 조종자 제한이 없다(전 플레이어).
             var list = new List<Card>();
-            foreach (var pl in rt.Game.Players)
+            foreach (var pl in rt.Game.PlayersInPlayerOrder())
             {
                 if (pl.Defeated) continue;
                 if (pl.Identity != null && rt.HasTrait(pl.Identity, "Guardian")) list.Add(pl.Identity);
                 list.AddRange(pl.Play.Where(c => c.Def.Kind == CardType.Ally && rt.HasTrait(c, "Guardian")));
             }
-            if (list.Count == 0) { rt.Say("영광의 불꽃: 가디언 캐릭터가 없습니다."); return; }
+            rt.Game.Wave3FlameActiveCount++; // 구간17 A4
             // v3.15.16 — 라운드 1장 한도는 공용 게이트(CardSystem.DispatchCore)가 개시 시점에 차감한다.
             //   (전에는 여기서 Wave3OnceUsed 에 넣었으나, 효과가 없을 때(가디언 없음)는 소진되지 않았다 —
             //   RRG p.26-27 Limit: 카드를 플레이한 것만으로 한도에 counts 된다.)
             foreach (Card c in list)
             {
-                c.TempAtk += 2;
-                c.TempThw += 2;
+                rt.Game.W5FAddPhaseTemp(c, 2, 2);   // 구간5B — 이번 페이즈
                 rt.Game.Wave3FlameTargets.Add(c);
                 rt.Say($"영광의 불꽃: {c.Name}이(가) 이번 페이즈 저지 +2, 공격 +2");
             }
@@ -268,10 +283,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            var allies = rt.Game.AllPlay.Where(c => c.Def.Kind == CardType.Ally).ToList(); // "an ally" — 다른 플레이어 동료도 가능
+            var allies = rt.Game.AllPlay.Where(c => c.Def.Kind == CardType.Ally && c.Exhausted).ToList(); // 구간17 A3 // "an ally" — 다른 플레이어 동료도 가능
             if (allies.Count == 0) { rt.Say("준비하라: 준비할 동료가 없습니다."); return; }
             Card ally = Wave3HeroUtil.ChooseFrom(rt, "준비하라 — 준비할 동료", allies);
-            if (ally == null) return;
+            if (ally == null) { rt.Game.AbortPlayIfCanceled(-1); return; } // 구간17 P6 취소=플레이 롤백
             rt.TryReady(ally, "준비");
             rt.Say($"준비하라: {ally.Name}이(가) 준비됩니다.");
         }
@@ -303,11 +318,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (pay == null || pay.Cancelled) return;
             rt.Game.ApplyPayment(pay, 1);
             card.Exhausted = true;
-            rt.StripToughForPlayerAttack(t, true);
             rt.Animate(AnimKind.HeroStrike, t.Uid, "3");
             rt.Pause(220);
             rt.Say("엘리먼트 건: 피해 3 (관통)");
-            rt.StrikeAndRetaliate(rt.Identity, t, 3, "엘리먼트 건", true);
+            rt.StrikeAndRetaliate(rt.Identity, t, 3, "엘리먼트 건", true, false, true); // 구간17 A1 관통
         }
     }
 
@@ -320,7 +334,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (card.Exhausted) { rt.Say("C.I.T.T.는 이미 소진되었습니다."); rt.Sound(SoundKind.Deny); return; }
             if (!Wave3HeroUtil.IsHero(rt)) { rt.Say("C.I.T.T.는 히어로 형태에서만 사용할 수 있습니다."); rt.Sound(SoundKind.Deny); return; }
             var list = new List<Card>();
-            foreach (var pl in rt.Game.Players)
+            foreach (var pl in rt.Game.PlayersInPlayerOrder())
             {
                 if (pl.Defeated) continue;
                 if (pl.Identity != null && rt.HasTrait(pl.Identity, "Guardian")) list.Add(pl.Identity);
@@ -418,7 +432,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public bool AddResourceOption(CardRuntime rt, Card card, Card playing, List<ResourceOption> opts)
         {
-            if (rt.Form != Form.Hero || card.Exhausted || card.Counters <= 0) return false; // Hero Resource
+            if (rt.Form != Form.Hero || card.Exhausted || card.Counters <= 0 || rt.Game.IsTextBlanked(card)) return false; // 구간17 A2 // Hero Resource
             opts.Add(new ResourceOption
             {
                 Id = "upg:" + card.Uid,

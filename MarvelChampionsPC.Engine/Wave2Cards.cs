@@ -38,13 +38,13 @@ namespace MarvelChampionsPC.Engine
                 if (EncounterDeck.Count > 0 || EncounterDiscard.Count > 0) decks.Add(Tuple.Create<string, List<Card>, PlayerState>("조우 덱", EncounterDeck, null));
                 if (PlayerCount > 1)
                 {
-                    foreach (PlayerState pl in Players)
+                    foreach (PlayerState pl in PlayersInPlayerOrder())
                         if (pl.Index != ActiveIndex && !pl.Defeated && (pl.Deck.Count > 0 || pl.Discard.Count > 0))
                             decks.Add(Tuple.Create(pl.Label + "의 덱", pl.Deck, pl));
                 }
                 if (_sideSchemeDeck.Count > 0) decks.Add(Tuple.Create<string, List<Card>, PlayerState>("부가 음모 덱", _sideSchemeDeck, null));
                 if (_experimentalWeapons.Count > 0) decks.Add(Tuple.Create<string, List<Card>, PlayerState>("실험용 무기 덱", _experimentalWeapons, null));
-                foreach (PlayerState pl in Players)
+                foreach (PlayerState pl in PlayersInPlayerOrder())
                 {
                     if (pl.Defeated) continue;
                     string who = pl.Index == ActiveIndex ? "내 " : pl.Label + "의 ";
@@ -249,7 +249,7 @@ namespace MarvelChampionsPC.Engine
             string allyCode = pietroAsking ? "14002" : "15002";        // 완다 동료 · 피에트로 동료
             string heroCode = pietroAsking ? "15001a" : "14001a";      // 완다 히어로 · 피에트로 히어로
             string alterCode = pietroAsking ? "15001b" : "14001b";      // 완다 일상 · 피에트로 일상
-            foreach (PlayerState pl in Players)
+            foreach (PlayerState pl in PlayersInPlayerOrder())
             {
                 if (pl.Defeated) continue;
                 // 웨이브2 확인 필요 38 — 본문이 무효여도 이름은 그대로라 "플레이 영역에 있음"으로 센다.
@@ -407,45 +407,33 @@ namespace MarvelChampionsPC.Engine
             return true;
         }
 
-        /// <summary>화살통에 장착된 화살을 비용을 내고 플레이한다.</summary>
+        /// <summary>
+        /// 화살통에 장착된 화살을 비용을 내고 플레이한다.
+        /// 구간5B — 손패 플레이와 같은 후처리를 전부 거치도록 손으로 옮겨 PlayCard로
+        /// 플레이한다(조지 스테이시 27007과 같은 방식). 전에는 ResolveWave2Event만 직접
+        /// 불러 Wave3OnCardPlayed 등 이벤트 플레이 후처리가 빠졌다.
+        /// 결제 취소 등으로 화살이 손에 남으면 화살통으로 되돌린다.
+        /// </summary>
         internal bool PayAndPlayQuiverArrow(Card quiver, Card arrow)
         {
             string block = PlayBlockReason(arrow);
             if (block != null) { Say(block); Ui.Sound(SoundKind.Deny); return false; }
-            int cost = ComputeCost(arrow.Def);
-            if (cost > 0)
-            {
-                // v3.13.3 — 화살 이벤트이므로 저격 전문가(04010) 같은 화살 전용 자원도 쓸 수 있다.
-                if (!CanAfford(cost, arrow)) { Say("화살을 플레이할 자원이 부족합니다."); Ui.Sound(SoundKind.Deny); return false; }
-                var req = new PaymentRequest
-                {
-                    Title = arrow.Def.Ko,
-                    CardKo = arrow.Def.Ko,
-                    Message = $"비용 {cost}을(를) 지불하세요.",
-                    Card = arrow.Def,
-                    Cost = cost
-                };
-                req.Options.AddRange(BuildPaymentOptions(arrow));
-                PaymentResult pay = Ui.Pay(req);
-                if (pay == null || pay.Cancelled) return false;
-                ApplyPayment(pay, cost);
-            }
             quiver.Attachments.Remove(arrow);
             arrow.Host = null;
-            arrow.Zone = Zone.Discard;
-            Discard.Add(arrow);
-            Say($"화살통: '{arrow.Name}'을(를) 플레이합니다.");
-            // v3.15.7 — 손패가 아닌 화살통 경유 플레이에서도 '지금 풀리는 화살'을 기록해야
-            //  호크아이의 활(04002)의 원거리 부여 등 이벤트 기준 판정이 작동한다.
-            Card prevResolving = ResolvingEventCard;
-            try
+            arrow.Zone = Zone.Hand;
+            Hand.Add(arrow);
+            Say($"화살통: '{arrow.Name}'을(를) 손에 있는 것처럼 플레이합니다.");
+            PlayCard(arrow);
+            if (Hand.Contains(arrow))
             {
-                ResolvingEventCard = arrow;
-                ResolveWave2Event(arrow, null);
-            }
-            finally
-            {
-                ResolvingEventCard = prevResolving;
+                // 취소되어 손에 남았다 — 화살통으로 되돌린다.
+                Hand.Remove(arrow);
+                arrow.Zone = Zone.Play;
+                arrow.Host = quiver;
+                quiver.Attachments.Add(arrow);
+                Say($"화살통: '{arrow.Name}' 플레이가 취소되어 화살통으로 돌아갑니다.");
+                Ui.Refresh();
+                return false;
             }
             Ui.Refresh();
             return true;
@@ -701,8 +689,8 @@ namespace MarvelChampionsPC.Engine
                 // 웨이브2 재검사 — "Deal the engaged player an encounter card"는
                 //  뒷면 지급이다(RRG DEAL, 01182·03029와 같은 처리). 전에는 활성
                 //  플레이어에게 즉시 공개해 해결했다.
-                Say("히드라 경비병: 격파되어 교전 중인 플레이어가 뒷면 조우 카드 1장을 받습니다.");
-                Wave3GiveFacedownEncounter(m.EngagedWith ?? Active, "히드라 경비병");
+                Say("하이드라 병사: 격파되어 교전 중인 플레이어가 뒷면 조우 카드 1장을 받습니다.");
+                Wave3GiveFacedownEncounter(m.EngagedWith ?? Active, "하이드라 병사");
             }
             if (m.Def.Code == "04130")
             {
@@ -731,7 +719,8 @@ namespace MarvelChampionsPC.Engine
             if (isRevealed) ApplyIncite(s);
         }
 
-        /// <summary>모킹버드(04004) — 빌런 공격 난입: 자원 1개 + 손으로 되돌려 피해 전부 방지.</summary>
+        /// <summary>모킹버드(04004) — 빌런이 공격을 개시할 때 난입: 자원 1개 + 손으로 되돌려
+        /// 공격 자체를 발동하지 않은 것으로 한다(구간5B 사용자 결정).</summary>
         public bool OfferMockingbird()
         {
             if (GameEnded) return false;
@@ -742,12 +731,12 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "모킹버드",
-                Message = "빌런의 공격입니다. 자원 1개를 소비하고 모킹버드를 손으로 되돌려 피해를 모두 방지할까요?",
+                Message = "빌런이 공격을 개시합니다. 자원 1개를 소비하고 모킹버드를 손으로 되돌려 공격 자체를 없던 것으로 할까요?",
                 PreviewCode = "04004",
                 Mode = ChoiceMode.Interrupt,
                 CancelLabel = "넘어간다"
             };
-            p.Add("사용한다 — 피해 방지", null, "모킹버드 (필드)");
+            p.Add("사용한다 — 공격 취소", null, "모킹버드 (필드)");
             if (Choose(p) != 0) return false;
             var req = new PaymentRequest
             {
@@ -769,7 +758,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(mb);
             mb.Zone = Zone.Hand;
             Hand.Add(mb);
-            Say("모킹버드: 공격 피해를 모두 방지하고 손으로 되돌립니다.");
+            Say("모킹버드: 공격이 발동하지 않은 것으로 하고 손으로 되돌립니다.");
             Ui.Animate(AnimKind.Banner, null, "모킹버드!");
             Ui.Sound(SoundKind.Thwart);
             Ui.Refresh();

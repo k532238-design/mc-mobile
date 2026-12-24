@@ -31,7 +31,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 // 두 번째부터는 의무 선택 — 첫 음모 격파 선택지(찻주전자 치료 등)를
                 // 고른 뒤 남은 제거량 창이 취소로 지나가 버리던 제보(2026-12-21).
-                Card sch = rt.PickSchemeForThreatRemoval(left, $"남은 제거량 {left}/3", left < 3);
+                // 2026-12-24 전수조사 구간6: (thwart) 분류라 순찰·위협 제거 차단을 우회하지 않는다.
+                Card sch = rt.Game.PickSchemeForThreatRemoval(left, true, $"남은 제거량 {left}/3", left < 3);
                 if (sch == null) break;
                 int before = sch == rt.MainScheme ? rt.Threat : sch.Threat;
                 int max = Math.Min(left, before);
@@ -69,7 +70,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             for (int n = 0; n < 3 && !rt.GameEnded; n++)
             {
                 // v3.14.3 — '적'은 경호 하수인과 교전 중에도 고를 수 있다(경호 무시).
-                Card t = rt.PickEnemy("썬더클랩 (" + (n + 1) + "/3) — 피해 3", true, true, true, chosen);
+                // 구간11: "최대 3명" — 이미 고른 뒤 취소하면 롤백 없이 여기서 끝낸다.
+                if (chosen.Count > 0) rt.Game.SuppressPlayCancelDepth++;
+                Card t;
+                try { t = rt.PickEnemy("썬더클랩 (" + (n + 1) + "/3) — 피해 3", true, true, true, chosen); }
+                finally { if (chosen.Count > 0) rt.Game.SuppressPlayCancelDepth--; }
                 if (t == null) break;
                 chosen.Add(t);
                 rt.Animate(AnimKind.HeroStrike, t.Uid, "3");

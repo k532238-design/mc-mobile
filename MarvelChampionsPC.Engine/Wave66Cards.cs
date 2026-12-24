@@ -411,7 +411,8 @@ namespace MarvelChampionsPC.Engine
             {
                 Title = "쇼 덱 맨 위",
                 Message = $"'{top.Name}' — 어디에 놓을까요?",
-                PreviewCode = top.Def.Code
+                PreviewCode = top.Def.Code,
+                Cancelable = false, CancelLabel = null   // 2026-12-24 — 맨 위/맨 아래 중 반드시 고른다
             };
             q.Add("맨 위에 놓는다");
             q.Add("맨 아래에 놓는다");
@@ -635,7 +636,8 @@ namespace MarvelChampionsPC.Engine
             {
                 Title = "감독의 지시",
                 Message = "하나를 고르세요.",
-                PreviewCode = "39033"
+                PreviewCode = "39033",
+                Cancelable = false, CancelLabel = null   // 2026-12-24 — 선택지 중에서만 고른다
             };
             p.Add("서로 다른 자원 2개를 소비한다", "pay",
                 canPay ? null : "서로 다른 자원 2개를 낼 수 없습니다", canPay);
@@ -662,7 +664,7 @@ namespace MarvelChampionsPC.Engine
                 Message = "서로 다른 자원 2개를 소비합니다.",
                 Card = c != null ? c.Def : null,
                 Cost = 2,
-                CancelLabel = "취소"
+                CancelLabel = null   // 2026-12-24 — 소비 분기를 골랐으면 결제 취소로 암약 분기에 떨어지지 않는다
             };
             req.Options.AddRange(opts);
             PaymentResult pay = Ui.Pay(req);
@@ -815,7 +817,8 @@ namespace MarvelChampionsPC.Engine
             {
                 Title = "모조는 기본이지",
                 Message = "하나를 고르세요.",
-                PreviewCode = "39040"
+                PreviewCode = "39040",
+                Cancelable = false, CancelLabel = null   // 2026-12-24 — 둘 중 하나를 반드시 고른다
             };
             bool hasScheme = SideSchemes.Count > 0;
             p.Add("부가 음모 하나의 위협을 메인 음모로 옮긴다", "move",
@@ -826,7 +829,7 @@ namespace MarvelChampionsPC.Engine
             {
                 var schemes = SideSchemes.ToList();
                 if (schemes.Count == 0) { Say("모조는 기본이지: 부가 음모가 없습니다."); return; }
-                Card s = schemes.Count == 1 ? schemes[0] : PickCharacter("위협을 옮길 부가 음모", schemes);
+                Card s = schemes.Count == 1 ? schemes[0] : PickCharacter("위협을 옮길 부가 음모", schemes, true);
                 if (s == null) return;
                 int n = s.Threat;
                 s.Threat = 0;
@@ -954,7 +957,8 @@ namespace MarvelChampionsPC.Engine
             {
                 Title = "마나 흡수",
                 Message = "버릴 자원 종류를 고르세요.",
-                PreviewCode = "39046"
+                PreviewCode = "39046",
+                Cancelable = false   // 구간3 — 강제 선택, 취소로 건너뛰기 금지
             };
             for (int i = 0; i < types.Length; i++) p.Add(names[i], types[i]);
             int pick = Choose(p);
@@ -1024,7 +1028,6 @@ namespace MarvelChampionsPC.Engine
         /// <summary>39048 말뚝 탄띠 — 카드 클릭 시 안내(실제 사용은 기본 공격 중 난입).</summary>
         public void W66BandolierAction(Card c)
         {
-            Say("말뚝 탄띠: 히어로가 기본 공격을 할 때 말뚝 카운터 1개를 제거해 공격력 +1·관통을 얻습니다.");
             Ui.Refresh();
         }
 
@@ -1146,7 +1149,7 @@ namespace MarvelChampionsPC.Engine
             var allies = Play.Where(x => x.Def.Kind == CardType.Ally && !x.Def.Permanent).ToList(); // 영속 제외
             if (allies.Count == 0) { Say("늑대인간 무리: 격파할 동료가 없습니다."); return; }
             Card ally = allies.Count == 1 ? allies[0]
-                : PickCharacter("늑대인간 무리 아래에 뒷면으로 놓을 동료", allies);
+                : PickCharacter("늑대인간 무리 아래에 뒷면으로 놓을 동료", allies, true);
             if (ally == null) return;
             foreach (Card a in ally.Attachments.ToList()) DiscardFromPlay(a);
             W66MoveCharacterThreat(ally);   // 39025b — 격파돼 플레이를 떠나면 위협을 메인 음모로

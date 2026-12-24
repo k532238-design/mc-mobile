@@ -132,8 +132,10 @@ namespace MarvelChampionsPC.Engine
             return Choose(p) == 0;
         }
 
-        /// <summary>종류 지정 자원 소비 — "ee"/"mm"/"pp"/"w". 취소·부족이면 false.</summary>
-        public bool W93SpendMix(string mix, string title, string previewCode)
+        /// <summary>종류 지정 자원 소비 — "ee"/"mm"/"pp"/"w". 취소·부족이면 false.
+        /// <paramref name="mandatory"/>면 결제 취소 자체가 없다(2026-12-24 — 이미
+        /// 소비 분기를 골랐는데 취소하면 다른 강제 분기로 떨어지는 자리용).</summary>
+        public bool W93SpendMix(string mix, string title, string previewCode, bool mandatory = false)
         {
             var req = new PaymentRequest
             {
@@ -141,7 +143,7 @@ namespace MarvelChampionsPC.Engine
                 Message = "자원을 소비하세요.",
                 Cost = mix.Length,
                 RequireMix = mix,
-                CancelLabel = "취소",
+                CancelLabel = mandatory ? null : "취소",
             };
             req.Options.AddRange(BuildPaymentOptions(null));
             PaymentResult pay = Ui.Pay(req);
@@ -166,7 +168,7 @@ namespace MarvelChampionsPC.Engine
             while (done < n && Hand.Count > 0 && !GameEnded)
             {
                 Card pick = Hand.Count == 1 ? Hand[0]
-                    : PickCharacter(title + " — 버릴 카드", Hand.ToList());
+                    : PickCharacter(title + " — 버릴 카드", Hand.ToList(), true);
                 if (pick == null) break;
                 DiscardFromHand(pick, title);
                 done++;
@@ -265,7 +267,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 각 플레이어는 조우 덱에서 어댑토이드 1장을 찾아 공개한다.
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || GameEnded) continue;
                 using (As(p))
@@ -313,7 +315,7 @@ namespace MarvelChampionsPC.Engine
             var setAside = W93SetAsideThunderbolts.ToList();
             Shuffle(setAside);
             int idx = 0;
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || idx >= setAside.Count) continue;
                 Card m = setAside[idx++];
@@ -881,7 +883,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Say("폭주하는 핵반응: 위협이 10 이상이 되어 각 캐릭터에게 피해 10점을 주고 이 카드를 버립니다.");
                     var chars = new List<Card>();
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated) continue;
                         if (p.Identity != null) chars.Add(p.Identity);
@@ -1209,12 +1211,15 @@ namespace MarvelChampionsPC.Engine
                         Title = "무고한 행인들",
                         Message = $"공격이 있었습니다. 아무 종류 자원 1개를 소비하거나 메인 음모에 위협 {(W93Expert ? 2 : 1)}을 놓아야 합니다. 그 뒤 행인 카운터 1개를 제거합니다. (남은 {ob.Counters}개)",
                         PreviewCode = "50134",
+                        Cancelable = false, CancelLabel = null,   // 2026-12-24 — 둘 중 하나를 반드시 고른다
                     };
-                    prompt.Add("아무 종류 자원 1개를 소비한다");
+                    bool canPay = BuildPaymentOptions(null).Sum(o => o.Value) >= 1;
+                    prompt.Add("아무 종류 자원 1개를 소비한다", null,
+                        canPay ? null : "소비할 자원이 없습니다", canPay);
                     prompt.Add($"메인 음모에 위협 {(W93Expert ? 2 : 1)}을 놓는다");
                     int pick = Choose(prompt);
                     bool paid = false;
-                    if (pick == 0) paid = SmPayResource(1, "무고한 행인들");
+                    if (pick == 0 && canPay) paid = SmPayResource(1, "무고한 행인들", true);
                     if (!paid) PlaceThreat(MainScheme, W93Expert ? 2 : 1, "무고한 행인들");
                     ob.Counters--;
                     Say($"무고한 행인들: 행인 카운터 1개를 제거합니다. (남은 {ob.Counters}개)");
@@ -1346,6 +1351,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card b in BoostCards.ToList())
             {
                 if (!W93Code(b, "50128") || _boostPreResolved.Contains(b)) continue;
+                if (BoostAbilityCanceled(b)) continue;   // 구간10
                 _boostPreResolved.Add(b);
                 int n = W93VictoryAimMinions;
                 if (n > 0)

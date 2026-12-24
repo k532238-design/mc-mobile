@@ -132,6 +132,7 @@ namespace MarvelChampionsPC.Engine
                     box[0] = Math.Max(0, box[0] - 3);
                     Say($"사이드 스텝: 피해 3 방지 (남은 피해 {box[0]})");
                     Ui.Animate(AnimKind.Banner, null, "사이드 스텝!");
+                    OfferMorphogenetics(ev);   // 구간8 — [[방어]] 이벤트 플레이 뒤 형태 유전
                     if (energy && !GameEnded)
                     {
                         Card t = PickEnemy("사이드 스텝 — 피해 1", true, true, true);   // 피해 효과는 공격이 아니다
@@ -251,13 +252,12 @@ namespace MarvelChampionsPC.Engine
                         Say($"현실 왜곡: '{revealed.Name}'의 모든 효과를 취소하고 버립니다.");
                         Ui.Animate(AnimKind.Banner, null, "현실 왜곡!");
                         Ui.Sound(SoundKind.Thwart);
-                        for (int i = 0; i < icons && !GameEnded; i++)
-                        {
-                            Card top = TopEncounter();
-                            if (top == null) break;
-                            Say($"현실 왜곡: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다.");
-                            ToEncounterDiscard(top);
-                        }
+                        // 구간14 확정1 — 버릴 장수는 공개된 카드의 부스트 아이콘을
+                        //   세는 것이라 다음 진화(+1)·문장(±1)·혼돈 통제(대체)가 걸린다.
+                        int discardCount = CountBoostIcons(icons, new List<Card> { revealed });
+                        // 구간14 결정 — 모든 효과 취소라 쇄도까지 사라진다(현행 유지).
+                        // 조우 덱 버리기는 덱이 비면 멈춘다(RRG v1.8).
+                        if (!GameEnded) DiscardTopEncounterCards(discardCount, "현실 왜곡");
                         Ui.Refresh();
                         return true;
                       }
@@ -336,11 +336,8 @@ namespace MarvelChampionsPC.Engine
                                 Say($"질서와 혼돈: {Villain.Name}에게 피해 2");
                                 DealDamage(Villain, 2, false, "질서와 혼돈");
                             }
-                            // 웨이브2 결정(51) — 취소하는 것은 '공개될 때' 효과뿐이다.
-                            //   쇄도는 키워드라 '공개될 때' 효과에 포함되지 않으므로 남는다.
-                            //   (현실 왜곡 15006은 "모든 효과" 취소라 쇄도까지 사라지는 현행 유지.)
-                            if (!GameEnded && revealed.Def.Surge)
-                                Surge(revealed.Name);
+                            // RRG v1.8 — 쇄도는 "공개될 때: 뒷면 조우 카드 1장을 준다"와 동등한
+                            // 격발 능력이라, "공개될 때" 취소에 쇄도도 함께 취소된다.
                             Ui.Refresh();
                             return true;
                           }
@@ -448,13 +445,26 @@ namespace MarvelChampionsPC.Engine
                 ApplyPayment(pay, cost);
             }
             DiscardFromHand(ev);
+            // 구간14 확정14 — Response (attack)이라 기절 상태면 비용은 지불하되
+            //   기절만 제거하고 피해는 주지 않는다(공격 이벤트 기절 대체 규칙,
+            //   적을 추적하다의 혼란 처리와 같은 방식).
+            if (Identity != null && Identity.Stunned)
+            {
+                Identity.Status &= ~Status.Stunned;
+                Say("전세 역전: 기절 상태라 피해를 주지 못하고 기절만 제거합니다.");
+                Ui.Animate(AnimKind.Status, Identity.Uid, "기절!");
+                Ui.Refresh();
+                return;
+            }
             Card t = PickEnemy("전세 역전 — 피해 3");   // Response (attack) — 경호가 적용된다
             if (t != null)
             {
                 Say($"전세 역전: {t.Name}에게 피해 3");
                 Ui.Animate(AnimKind.HeroStrike, t.Uid, "3");
                 Ui.Pause(220);
-                DealDamage(t, 3, false, "전세 역전");
+                // 구간14 판단 — Response (attack)이라 공격 경로로 해결한다:
+                //   보복(Retaliate)이 발동하고 「공격한 뒤」 반응에도 잡힌다.
+                StrikeAndRetaliate(Identity, t, 3, "전세 역전", false);
             }
             Ui.Refresh();
         }
@@ -483,10 +493,14 @@ namespace MarvelChampionsPC.Engine
                 p10.Add("준비시킨다");
                 if (Choose(p10) != 0) return;
                 LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("15010", "response"), ally, Active);
-                ally.Exhausted = false;
-                V193SpeedReadyUsed = true;
-                Say("스피드: 저지한 뒤 준비됩니다. (라운드당 1회)");
-                Ui.Animate(AnimKind.Banner, null, "스피드 준비!");
+                // 구간14 판단 — 직접 대입 대신 공용 TryReady 경유(준비 불가·
+                //   시간 속에 얼어붙다 등 준비 대체/금지 효과를 우회하지 않는다).
+                if (TryReady(ally, "스피드"))
+                {
+                    V193SpeedReadyUsed = true;
+                    Say("스피드: 저지한 뒤 준비됩니다. (라운드당 1회)");
+                    Ui.Animate(AnimKind.Banner, null, "스피드 준비!");
+                }
                 return;
             }
             if (ally.Def.Code == "15011")
@@ -502,11 +516,11 @@ namespace MarvelChampionsPC.Engine
                 };
                 p11.Add("사용한다");
                 if (Choose(p11) != 0) return;
-                Card top = TopEncounter();
+                // 구간14 확정1 — 아이콘 세기에 다음 진화·문장·혼돈 통제 보정 적용
+                Card top;
+                int icons = V192DiscardTopBoost(out top);
                 if (top == null) return;
-                int icons = top.Def.Boost;
                 Say($"위칸: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다. (부스트 아이콘 {icons})");
-                ToEncounterDiscard(top);
                 if (icons <= 0) return;
                 Card t = PickEnemy($"위칸 — 피해 {icons}", true, true, true);   // 피해 효과는 공격이 아니다
                 if (t != null)
@@ -523,16 +537,17 @@ namespace MarvelChampionsPC.Engine
         /// 핌 입자(12006·13007) — 이 카드로 비용을 지불한 뒤, 자이언트면 피해 2 치료 / 타이니면 카드 1장.
         /// (v1.9.2 에서 문구만 있고 처리기가 없었다.)
         /// </summary>
-        public void V193OfferPymParticles()
+        public void V193OfferPymParticles(string spentCode = null)
         {
             if (GameEnded || !IsThreeForm || Form != Form.Hero) return;
             if (!IsGiant && !IsTiny) return;
-            if (IsGiant && Identity.Damage <= 0) return;   // 치료할 피해가 없으면 묻지 않는다
+            // 구간12-10 — 자이언트인데 피해가 0이어도 치료 반응은 제시한다
+            //   (회복 효과는 현재 피해량과 상관없이 개시 가능 — 확정 판정).
             var p = new ChoicePrompt
             {
                 Title = "핌 입자",
                 Message = IsGiant ? "자이언트 형태입니다. 히어로의 피해 2를 치료할까요?" : "타이니 형태입니다. 카드 1장을 뽑을까요?",
-                PreviewCode = IsGiant ? "12006" : "13007",
+                PreviewCode = spentCode ?? (IsGiant ? "12006" : "13007"),
                 Mode = ChoiceMode.Dialog,
                 CancelLabel = "넘어간다"
             };

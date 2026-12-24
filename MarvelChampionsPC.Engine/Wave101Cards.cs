@@ -278,7 +278,6 @@ namespace MarvelChampionsPC.Engine
                     break;
                 }
                 default:
-                    Say(card.Name + ": 지속·반응·자원 능력이라 직접 활성화하지 않습니다. 본문을 확인하세요.");
                     break;
             }
             Ui.Refresh();

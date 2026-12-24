@@ -68,13 +68,15 @@ namespace MarvelChampionsPC.Engine
             switch (ally.Def.Code)
             {
                 case "12012": if (ally.MaxHp - ally.Damage >= 3) v += 2; break;    // 자이언트맨
-                case "12013": if (ally.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade)) v += 1; break;   // 로닌 — 업그레이드가 장착된 동안만
+                case "12013": if (!IsTextBlanked(ally) && ally.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade)) v += 1; break;   // 로닌 — 업그레이드가 장착된 동안만 (근사5: 본문 무효면 보정 없음)
                 case "13002":
-                    if (IsGiant && !IsTextBlanked(ally)) v += 1;
+                    // 구간13 — 「당신」은 Active가 아니라 이 동료를 조종하는 플레이어다.
+                    if ((ControllerOf(ally) ?? Active).IsGiant && !IsTextBlanked(ally)) v += 1;
                     break;
                 case "13011": break;
             }
-            if (Play.Any(c => c.Def.Code == "13016" && !IsTextBlanked(c))) v += 1;  // 신병 훈련소
+            // 구간13 — 신병 훈련소(13016): 「Each ally you control」이라 조종자 플레이 영역 기준.
+            if ((ControllerOf(ally) ?? Active).Play.Any(c => c.Def.Code == "13016" && !IsTextBlanked(c))) v += 1;
             return v;
         }
 
@@ -83,9 +85,10 @@ namespace MarvelChampionsPC.Engine
             int v = 0;
             switch (ally.Def.Code)
             {
-                case "12013": if (ally.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade)) v += 1; break;   // 로닌 — 업그레이드가 장착된 동안만
-                case "13002": if (IsTiny && !IsTextBlanked(ally)) v += 1; break;     // 앤트맨(동료)
-                case "13019": v += ally.TempThw; break;
+                case "12013": if (!IsTextBlanked(ally) && ally.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade)) v += 1; break;   // 로닌 — 업그레이드가 장착된 동안만 (근사5: 본문 무효면 보정 없음)
+                case "13002": if ((ControllerOf(ally) ?? Active).IsTiny && !IsTextBlanked(ally)) v += 1; break;     // 앤트맨(동료) — 조종자 기준
+                // 구간13 — 13019 스파이더맨의 TempThw는 AllyThwBonus가 이미 더한다.
+                // 여기서 또 더해 저지 +2가 +4로 이중 가산되고 있었다(공격 쪽은 단일).
             }
             return v;
         }
@@ -119,7 +122,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (Villain == null || Villain.Exhausted) return;
             Villain.Exhausted = true;
-            PlaceThreat(MainScheme, VillainScheme, Villain.Def.Ko);
+            PlaceThreat(MainScheme, VillainScheme, Villain.Def.Ko, activationThreat: true, sourceCharacter: Villain);   // 구간9 근사 — 크루 암약 리다이렉트
         }
 
         // ══════════════════════════════════════════════ 업그레이드·서포트 능력
@@ -177,32 +180,13 @@ namespace MarvelChampionsPC.Engine
             p.Add("카드를 버리고 부스트 아이콘만큼 +");
             if (Choose(p) != 0) return 0;
             Card c;
+            // 구간14 확정1 — 버린 카드의 아이콘 세기에 다음 진화(+1)·문장(±1)·
+            //   혼돈 통제(대체) 보정이 모두 걸린다(FFG #203). 옛 수동 문장 처리는
+            //   공용 보정과 중복이라 제거했다.
             int n = V192DiscardTopBoost(out c);
-            // 웨이브2 확인 필요 39 — 버린 카드의 부스트 아이콘을 세는 순간이라
-            // 스칼렛 위치의 문장(15009, "부스트 아이콘을 셀 때 ±1")도 개입할 수 있다.
-            PlayerState crestOwner = Players.FirstOrDefault(pl => !pl.Defeated
-                && pl.Play.Any(x => x.Def.Code == "15009" && !x.Exhausted && !IsTextBlanked(x)));
-            Card crest = crestOwner != null
-                ? crestOwner.Play.FirstOrDefault(x => x.Def.Code == "15009" && !x.Exhausted) : null;
-            if (crest != null && c != null)
-            {
-                var pc = new ChoicePrompt
-                {
-                    Title = "스칼렛 위치의 문장",
-                    Message = $"버린 카드의 부스트 아이콘 {n}개 — 문장을 소진해 1 늘리거나 줄일까요?",
-                    PreviewCode = "15009",
-                    Mode = ChoiceMode.Interrupt,
-                    CancelLabel = "넘어간다"
-                };
-                pc.Add("1 늘린다");
-                pc.Add("1 줄인다");
-                int ci = Choose(pc);
-                if (ci == 0) { crest.Exhausted = true; n += 1; Say("스칼렛 위치의 문장: 부스트 아이콘 +1"); }
-                else if (ci == 1) { crest.Exhausted = true; n = Math.Max(0, n - 1); Say("스칼렛 위치의 문장: 부스트 아이콘 -1"); }
-            }
             // v3.15.5 — 조우 덱 맨 위에서 어떤 카드가 나왔는지 화면으로 보여 준다(부스트 아이콘을 세는 근거).
             if (c != null) Ui.RevealTaken(new List<Card> { c }, $"부스트 아이콘 {n}개");
-            Say($"스칼렛 위치: {(kind == "attack" ? "공격" : "저지")} +{n}");
+            Say($"스칼렛 위치: {(kind == "attack" ? "공격" : kind == "defense" ? "방어" : "저지")} +{n}");
             return n;
         }
 
@@ -230,23 +214,28 @@ namespace MarvelChampionsPC.Engine
         {
             if (m == null || GameEnded) return;
             // 매복 (13017) — 하수인과 교전하게 되면 버리고 피해 3
-            // 웨이브2 재검사 — 매복은 히어로 반응이고, 당신과 교전하게 된 하수인에게만 쓴다.
-            if (Form != Form.Hero) return;
-            if (m.EngagedWith != null && m.EngagedWith != Active) return;
-            foreach (Card lie in Play.Where(c => c.Def.Code == "13017").ToList())
+            // 구간13 — 「당신」은 교전 상대 플레이어다. 2인에서 다른 플레이어와
+            // 교전하게 된 하수인에도 그 플레이어의 매복이 제시된다(히어로 형태일 때).
+            PlayerState engaged = m.EngagedWith ?? Active;
+            if (engaged == null || engaged.Form != Form.Hero) return;
+            using (As(engaged))
             {
-                if (GameEnded) break;
-                var p = new ChoicePrompt
+                foreach (Card lie in Play.Where(c => c.Def.Code == "13017" && !IsTextBlanked(c)).ToList())
                 {
-                    Title = "매복",
-                    Message = $"{m.Name}이(가) 교전하게 되었습니다. 매복을 버리고 피해 3을 줄까요?",
-                    PreviewCode = "13017",
-                    CancelLabel = "넘어간다"
-                };
-                p.Add("버리고 피해 3");
-                if (Choose(p) != 0) continue;
-                DiscardFromPlay(lie, "매복");
-                if (Minions.Contains(m)) DealDamage(m, 3, false, "매복");
+                    if (GameEnded) break;
+                    var p = new ChoicePrompt
+                    {
+                        Title = "매복",
+                        Message = $"{m.Name}이(가) 교전하게 되었습니다. 매복을 버리고 피해 3을 줄까요?",
+                        PreviewCode = "13017",
+                        CancelLabel = "넘어간다"
+                    };
+                    p.Add("버리고 피해 3");
+                    if (Choose(p) != 0) continue;
+                    DiscardFromPlay(lie, "매복");
+                    if (Minions.Contains(m)) DealDamage(m, 3, false, "매복");
+                    AfterPreparationTriggered(lie, engaged);   // 구간10 근사1 — 위도우메이커·합성 슈트 통지
+                }
             }
         }
 
@@ -255,8 +244,10 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded) return;
             // 웨이브2 재검사 — 작지만 강하다는 선택 반응이고, 와스프/내 이벤트가 격파했을 때만.
-            // 격파 출처는 결정 목록 14번의 LastMinionDefeatCredit로 판정한다.
-            if (HeroIs("13001a") && IsTiny && Villain != null && LastMinionDefeatCredit == Active)
+            // 구간13 — 격파자 플레이어뿐 아니라 격파 주체(와스프 본인/플레이한 이벤트)까지
+            // 본다. 동료 공격·서포트 효과로 격파하면 발동하지 않는다.
+            if (HeroIs("13001a") && IsTiny && Villain != null && LastMinionDefeatCredit == Active &&
+                LastMinionDefeatByIdentityOrEvent)
             {
                 var p = new ChoicePrompt
                 {
@@ -273,7 +264,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 웨이브2 재검사 — "After you defeat a minion": 내가 격파했을 때만 제시한다.
-            if (LastMinionDefeatCredit == Active) OfferCampaignImprovedDraw("04160b", "하수인 격파");
+            if (LastMinionDefeatCredit == Active && Form == Form.Hero) OfferCampaignImprovedDraw("04160b", "하수인 격파");
         }
 
         /// <summary>부가 음모가 격파된 뒤 — 와스프(타이니) · 캠페인 개량 저지.</summary>
@@ -282,7 +273,8 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded) return;
             // 웨이브2 결정 34 — 부가 음모 격파 출처 추적(LastSchemeDefeatCredit)으로
             // 본인이 격파했을 때만 제시한다.
-            if (HeroIs("13001a") && IsTiny && Villain != null && LastSchemeDefeatCredit == Active)
+            if (HeroIs("13001a") && IsTiny && Villain != null && LastSchemeDefeatCredit == Active &&
+                LastSchemeDefeatByIdentityOrEvent)   // 구간13 — 동료 저지·서포트 효과 격파 제외
             {
                 var p = new ChoicePrompt
                 {

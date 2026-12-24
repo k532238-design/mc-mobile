@@ -60,7 +60,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>결전 준비(22009) — 일상 행동: 기법을 덱으로 되돌리거나, 덱에서 찾아 내고 특수.</summary>
+    /// <summary>전투 준비(22009) — 일상 행동: 기법을 덱으로 되돌리거나, 덱에서 찾아 내고 특수.</summary>
     [CardHandler("22009", Trigger = CardTrigger.Event)]
     public sealed class NebulaCombatReadyHandler : IEventCardHandler
     {
@@ -74,26 +74,26 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 // 웨이브4 재검사 — "up to 2": 어느 기법을 몇 장 섞을지 플레이어가 고른다.
                 var pool = rt.Discard.Where(c => Game.IsTechniqueCard(c)).ToList();
-                if (pool.Count == 0) { rt.Say("결전 준비: 버린 더미에 [[기법]]이 없습니다."); return; }
+                if (pool.Count == 0) { rt.Say("전투 준비: 버린 더미에 [[기법]]이 없습니다."); return; }
                 var techs = new List<Card>();
                 while (techs.Count < 2)
                 {
                     var left = pool.Where(c => !techs.Contains(c)).ToList();
                     if (left.Count == 0) break;
-                    var cp = new ChoicePrompt { Title = $"결전 준비 — 덱에 섞을 [[기법]] ({techs.Count}/2)", PreviewCode = "22009", CancelLabel = "그만 고른다" };
+                    var cp = new ChoicePrompt { Title = $"전투 준비 — 덱에 섞을 [[기법]] ({techs.Count}/2)", PreviewCode = "22009", CancelLabel = "그만 고른다" };
                     foreach (Card t in left) cp.Add(t.Name, t);
                     int ci = rt.Choose(cp);
                     if (ci < 0 || ci >= cp.Options.Count) break;
                     techs.Add((Card)cp.Options[ci].Tag);
                 }
-                if (techs.Count == 0) { rt.Say("결전 준비: 아무 [[기법]]도 섞지 않았습니다."); return; }
+                if (techs.Count == 0) { rt.Say("전투 준비: 아무 [[기법]]도 섞지 않았습니다."); return; }
                 foreach (Card t in techs)
                 {
                     rt.Discard.Remove(t);
                     rt.Game.ResetCard(t);
                     t.Zone = Zone.Deck;
                     rt.Deck.Add(t);
-                    rt.Say($"결전 준비: {t.Name}을(를) 덱에 섞어 넣습니다.");
+                    rt.Say($"전투 준비: {t.Name}을(를) 덱에 섞어 넣습니다.");
                 }
                 rt.Game.Shuffle(rt.Deck);
                 rt.Refresh();
@@ -103,7 +103,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 원문에 덱 섞기가 없으므로 찾은 뒤 덱을 섞지 않는다.
             if (!rt.Deck.Any(c => Game.IsTechniqueCard(c)) && !rt.Discard.Any(c => Game.IsTechniqueCard(c)))
             {
-                rt.Say("결전 준비: 덱과 버린 더미에 [[기법]]이 없습니다.");
+                rt.Say("전투 준비: 덱과 버린 더미에 [[기법]]이 없습니다.");
                 return;
             }
             Card found = null;
@@ -111,21 +111,21 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 if (rt.Deck.Count == 0 && !rt.Game.RefillPlayerDeckIfEmpty()) break;
                 Card c = rt.Deck[0];
-                rt.Say($"결전 준비: {c.Name}");
+                rt.Say($"전투 준비: {c.Name}");
                 if (Game.IsTechniqueCard(c)) { rt.Deck.RemoveAt(0); found = c; break; }
                 rt.Game.TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기
             }
             if (found == null)
             {
-                rt.Say("결전 준비: [[기법]]이 나오지 않았습니다.");
+                rt.Say("전투 준비: [[기법]]이 나오지 않았습니다.");
                 rt.Refresh();
                 return;
             }
             found.Zone = Zone.Play;
             rt.TryReady(found, "준비");
             rt.Play.Add(found);
-            rt.Say($"결전 준비: {found.Name}을(를) 플레이 영역에 놓습니다.");
-            rt.Game.NebulaResolveTechniqueSpecial(found, "결전 준비");
+            rt.Say($"전투 준비: {found.Name}을(를) 플레이 영역에 놓습니다.");
+            rt.Game.NebulaResolveTechniqueSpecial(found, "전투 준비");
             rt.Refresh();
         }
     }
@@ -205,6 +205,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveSecondOption(CardRuntime rt, Card obligation)
         {
+            // 구간22 E10 — "Give to Nebula player": 공개한 플레이어가 달라도 네뷸라 플레이어가 해결한다.
+            PlayerState nebula = rt.Game.Players.FirstOrDefault(p => p != null && !p.Defeated && p.HeroDef != null && p.HeroDef.Code == "22001a") ?? rt.Active;
+            if (nebula != rt.Active) { using (rt.Game.As(nebula)) ResolveSecondOption(rt, obligation); return; }
             Game g = rt.Game;
             obligation.Zone = Zone.Play;
             obligation.Host = rt.Identity;
@@ -270,6 +273,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnEnterPlay(CardRuntime rt, Card ally)
         {
+            if (rt.Game.IsTextBlanked(ally)) return;
             // 웨이브4 재검사(23) — 선택 반응이고, 덱+버린 더미에서 어느 [[테크]] 업그레이드를
             //   가져올지 플레이어가 고른다(탐색 실패도 자발적으로 고를 수 있다).
             var pool = rt.Deck.Concat(rt.Discard)
@@ -297,6 +301,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say("탄약고: 본문이 무효라 사용할 수 없습니다."); return; }
             if (card.Exhausted) { rt.Say("탄약고는 이미 소진되었습니다."); return; }
             if (rt.Form == Form.AlterEgo)
             {
@@ -377,6 +382,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say("어깨 캐논: 본문이 무효라 사용할 수 없습니다."); return; }
             if (card.Exhausted) { rt.Say("어깨 캐논은 이미 소진되었습니다."); return; }
             if (rt.Form != Form.Hero) { rt.Say("어깨 캐논은 히어로 형태에서만 사용할 수 있습니다."); return; }
             Card t = rt.PickEnemy("어깨 캐논 — 피해 1", true, true, false);
@@ -435,7 +441,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            Card s = rt.PickSchemeForThreatRemoval(3);
+            // 구간22 E3 — (저지) 행동이라 순찰 중에는 메인 음모를 후보에서 뺀다.
+            Card s = rt.PickSchemeForThreatRemoval(3, true);
             if (s == null) return;
             if (!rt.Game.WmSpendAmmo(1, "정밀 타격")) return;
             rt.RemoveThreat(s, 3, "정밀 타격", true);
@@ -485,6 +492,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveSecondOption(CardRuntime rt, Card obligation)
         {
+            // 구간22 E10 — "Give to the James Rhodes player": 공개한 플레이어가 달라도 제임스 로즈 플레이어가 해결한다.
+            PlayerState rhodes = rt.Game.Players.FirstOrDefault(p => p != null && !p.Defeated && p.HeroDef != null && p.HeroDef.Code == "23001a") ?? rt.Active;
+            if (rhodes != rt.Active) { using (rt.Game.As(rhodes)) ResolveSecondOption(rt, obligation); return; }
             Game g = rt.Game;
             obligation.Zone = Zone.Play;
             obligation.Host = rt.Identity;
@@ -640,8 +650,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
     /// <summary>죽은 자를 고르는 자(25010) — 히어로 행동: 하수인을 찾아 교전 → 카드 2장.</summary>
     [CardHandler("25010", Trigger = CardTrigger.Event)]
-    public sealed class ValkyrieChooserOfTheSlainHandler : IEventCardHandler
+    [CardHandler("25010", Trigger = CardTrigger.PlayBlock)]
+    public sealed class ValkyrieChooserOfTheSlainHandler : IEventCardHandler, IPlayBlockHandler
     {
+        public string BlockReason(CardRuntime rt, Card card)
+        {
+            // 구간24 A6 — 찾을 하수인이 없으면 비용을 내기 전에 플레이를 막는다.
+            bool any = rt.Game.EncounterDeck.Any(c => c.Def != null && c.Def.Kind == CardType.Minion)
+                    || rt.Game.EncounterDiscard.Any(c => c.Def != null && c.Def.Kind == CardType.Minion);
+            return any ? null : "죽은 자를 고르는 자: 조우 덱과 버린 더미에 하수인이 없습니다.";
+        }
+
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             var pool = new List<Card>();
@@ -753,6 +772,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say(rt.Game.TextBlankBlock(card)); return; }   // 구간24 A5
             if (rt.Form != Form.AlterEgo) { rt.Say("616 히코리 브랜치 레인의 행동은 일상 형태에서만 사용할 수 있습니다."); return; }
             if (card.Exhausted) { rt.Say("616 히코리 브랜치 레인은 이미 소진되었습니다."); return; }
             // 웨이브4 재검사(26) — 소진은 행동 비용이라 탐색에 실패해도 소진되고, 찾을 동료는 고른다.
@@ -793,7 +813,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>태양 광선(26008) — 밀집: 피해 7 / 투과: 위협 5.</summary>
+    /// <summary>태양 광선(26008) — 밀집: 피해 7 / 비실체: 위협 5.</summary>
     [CardHandler("26008", Trigger = CardTrigger.Event)]
     public sealed class VisionSolarBeamHandler : IEventCardHandler
     {
@@ -832,7 +852,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     // v3.15.12 — 통과하기(26010)의 Event 처리기는 Cards/Handlers/Wave4BPlayerHandlers.cs 로 옮겼다.
     //  (같은 코드가 두 번 등록되어 위협이 두 번 제거되고 있었다.)
 
-    /// <summary>위상 붕괴(26011) — 투과만. 적 하나를 혼란, 히어로 행동·반응 장착 카드가 있으면 1장 버린다.</summary>
+    /// <summary>위상 붕괴(26011) — 비실체만. 적 하나를 혼란, 히어로 행동·반응 장착 카드가 있으면 1장 버린다.</summary>
     [CardHandler("26011", Trigger = CardTrigger.Event)]
     public sealed class VisionPhaseDisruptionHandler : IEventCardHandler
     {
@@ -854,12 +874,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int i = rt.Choose(p);
             if (i < 0 || i >= p.Options.Count) return;
             Card drop = (Card)p.Options[i].Tag;
-            t.Attachments.Remove(drop);
-            drop.Host = null;
             rt.Say($"위상 붕괴: {drop.Name}을(를) 버립니다.");
-            rt.Game.ResetCard(drop);
-            drop.Zone = Zone.EncounterDiscard;
-            rt.Game.EncounterDiscard.Add(drop);
+            // 구간24 E9 — 공용 경로로 버려 소유/진영에 맞게 라우팅한다
+            // (플레이어 장착물은 소유자 버린 더미, 조우 장착물은 조우 버린 더미).
+            rt.Game.DiscardAnyInPlay(drop, "위상 붕괴");
             rt.Refresh();
         }
     }
@@ -876,7 +894,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             bool dense = rt.Game.VisionDense;
             if (card.Def.Code == "26009" && !dense) return "밀도 형태가 '밀집'일 때만 플레이할 수 있습니다.";
             if ((card.Def.Code == "26010" || card.Def.Code == "26011") && !rt.Game.VisionIntangible)
-                return "밀도 형태가 '투과'일 때만 플레이할 수 있습니다.";
+                return "밀도 형태가 '비실체'일 때만 플레이할 수 있습니다.";
             return null;
         }
     }

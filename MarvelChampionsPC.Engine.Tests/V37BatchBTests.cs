@@ -56,6 +56,7 @@ namespace MarvelChampionsPC.EngineTests
             Section("v3.7 — 로켓 초과 피해 드로우 · 로켓의 권총 발동 (3-1 · 0-10) (6)");
             ui.Chooser = p =>
             {
+                if (p.Title == "죽였어!") return 0;   // 구간14 판단 — 선택 반응 확인 창 수락
                 if (p.Mode == ChoiceMode.Interrupt && p.Cancelable) return -1;
                 for (int i = 0; i < p.Options.Count; i++) if (p.Options[i].Enabled) return i;
                 return p.Options.Count > 0 ? 0 : -1;

@@ -113,7 +113,7 @@ namespace MarvelChampionsPC.Engine
             // v3.11 — 컬렉터 1의 1A에는 밀라노가 없다(조우 덱: Infiltrate the Museum·Galactic Artifacts·
             //  Menagerie Medley·Standard). 예전에는 원작에 없는 밀라노를 첫 플레이어에게 지급했다.
             // 각 플레이어의 덱 맨 위 카드를 앞면으로 수집품에 넣는다.
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || p.Deck.Count == 0) continue;
                 Card top = p.Deck[0];
@@ -132,6 +132,15 @@ namespace MarvelChampionsPC.Engine
         private void SetupGmwCollector2()
         {
             GmwPutEnvironment("16085a", "사라진 밀라노 (1A)");
+            // 구간15 근사 — 셋업 키워드로 먼저 플레이에 놓인 밀라노도 따로 빼 둔다.
+            // 2A에서 그 인스턴스를 그대로 첫 번째 플레이어 조종 아래 놓는다.
+            Card milanoInPlay = GmwMilano;
+            if (milanoInPlay != null)
+            {
+                foreach (PlayerState p in Players) p.Play.Remove(milanoInPlay);
+                milanoInPlay.Zone = Zone.SetAside;
+                if (!SetAside.Contains(milanoInPlay)) SetAside.Add(milanoInPlay);
+            }
             // 함선 지휘 모듈 조우 세트는 따로 빼 둔다(밀라노·무법 함선·포격·사각·선체 파손·동력 흡수·특급 배송).
             var ship = new[] { "16142", "16143", "16144", "16145", "16146", "16147", "16148" };
             int moved = 0;
@@ -144,6 +153,14 @@ namespace MarvelChampionsPC.Engine
                     SetAside.Add(c);
                     moved++;
                 }
+            }
+            // 구간15 근사 — 밀라노는 함선 지휘 모듈 entries에 없어 조우 덱에 들어가지 않는다.
+            // 따로 빼 둔 인스턴스가 없으면 만들어 따로 빼 두고, 2A에서 그 카드를 그대로 놓는다.
+            if (!SetAside.Any(c => c.Def != null && c.Def.Code == "16142"))
+            {
+                Card milano = NewCard("16142");
+                milano.Zone = Zone.SetAside;
+                SetAside.Add(milano);
             }
             Say($"함선 지휘 조우 세트 {moved}장을 따로 빼 둡니다.");
         }
@@ -316,10 +333,10 @@ namespace MarvelChampionsPC.Engine
                     // 웨이브3 재검사 — 원문 "In player order": 선 플레이어부터.
                     foreach (PlayerState p in LivingPlayersFromFirst())
                     {
-                        if (p.Defeated) continue;
+                        if (p.Defeated || GameEnded) continue;   // 구간15 P8
                         using (As(p))
                         {
-                            bool canDeck = p.Deck.Count > 0;
+                            bool canDeck = p.Deck.Count > 0 || p.Discard.Count > 0;   // 구간15 P7
                             var cp = new ChoicePrompt
                             {
                                 Title = "컬렉터 (II)",
@@ -337,6 +354,8 @@ namespace MarvelChampionsPC.Engine
                             }
                             if (cpick == 0 && canDeck)
                             {
+                                if (p.Deck.Count == 0) RefillPlayerDeckIfEmpty();   // 구간15 P7
+                                if (p.Deck.Count == 0) { DealDamage(p.Identity, 3, false, "컬렉터 (II)"); continue; }
                                 Card top = p.Deck[0];
                                 p.Deck.RemoveAt(0);
                                 GmwPutIntoCollection(top);
@@ -346,11 +365,12 @@ namespace MarvelChampionsPC.Engine
                     }
                     break;
                 case "16072":   // 컬렉터 (III)
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
-                        if (p.Defeated) continue;
+                        if (p.Defeated || GameEnded) continue;   // 구간15 P8
                         using (As(p))
                         {
+                            if (p.Deck.Count == 0) RefillPlayerDeckIfEmpty();   // 구간15 P7
                             if (p.Deck.Count == 0) continue;
                             Card top = p.Deck[0];
                             p.Deck.RemoveAt(0);
@@ -407,7 +427,9 @@ namespace MarvelChampionsPC.Engine
             Card old = Villain;
             Card next = NewCard(code);
             next.Zone = Zone.Play;
-            next.MaxHp = 9999;
+            // 구간15 근사 — 인쇄 체력 다이얼 ∞. 9999를 쓰지 않고 무한 체력으로 표시한다.
+            next.NoHitPoints = true;
+            next.MaxHp = 0;
             next.Damage = 0;
             // 웨이브3 재검사 — 같은 카드를 뒤집는 것이라 상태 카드 장수·소진·카운터·뒷면 부스트·임시 보정은 그대로다.
             next.Status = old.Status;
@@ -509,10 +531,13 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>[[기법]] 장착이 공개된 직후 — 매 라운드 첫 기법 장착은 쇄도를 얻는다.
-        /// 웨이브3 확인 필요 12 — 부스트로 공개된 기법도 포함하는 현행 해석 유지.</summary>
-        public void GmwAfterAttachmentEnter(Card c)
+        /// 구간15 결정 — 부스트 카드로 뒤집힌 기법은 공개가 아니므로 쇄도가 없고
+        /// 라운드 첫 공개 자리도 소모하지 않는다(revealed=false).</summary>
+        public void GmwAfterAttachmentEnter(Card c, bool revealed = true)
         {
             if (!IsGmw || c == null) return;
+            GmwClearStatusOnStalwartGain(c);   // 구간15 P4 — 등록 핸들러 장착 경로
+            if (!revealed) return;
             if (GmwScenarioKey != "nebula") return;
             if (c.Def.Kind != CardType.Attachment || !GmwIsTechnique(c.Def.Code)) return;
             if (_gmwTechniqueSurgeUsed) return;
@@ -521,10 +546,15 @@ namespace MarvelChampionsPC.Engine
             Surge(c.Name);
         }
 
-        /// <summary>네뷸라가 활성화를 시작할 때 — 기법 처리.</summary>
-        public void GmwBeforeVillainActivation(Card attacker, PlayerState target)
+        /// <summary>네뷸라가 활성화를 시작할 때 — 기법 처리.
+        /// 구간15 E2 — 기절/혼란으로 취소되는 활성화에서는 기법을 처리·버리지 않는다.
+        /// kind: 0=빌런 단계(형태로 판정) · 1=카드 효과 공격 · 2=카드 효과 암약.</summary>
+        public void GmwBeforeVillainActivation(Card attacker, PlayerState target, int kind = 0)
         {
             if (!IsGmw) return;
+            if (attacker != null && ((kind == 1 && attacker.Stunned) || (kind == 2 && attacker.Confused) ||
+                (kind == 0 && target != null && ((target.Form == Form.Hero && attacker.Stunned) ||
+                (target.Form != Form.Hero && attacker.Confused))))) return;
             _gmwTechniquesResolvedThisActivation = false;
             if (attacker == Villain && GmwScenarioKey == "nebula")
                 GmwResolveNebulaTechniques(target);

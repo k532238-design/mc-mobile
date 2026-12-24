@@ -563,9 +563,10 @@ namespace MarvelChampionsPC.Engine
                 Ui.Pause(320);
                 return;
             }
-            int icons = DrawBoostCards(1 + ExtraBoostCards() + VillainExtraBoostCards, source, BoostKind.Attack, VillainAtk);
+            int boostN = 1 + ExtraBoostCards() + VillainExtraBoostCards;
             VillainExtraBoostCards = 0;
-            AttackPlayer(VillainAtk + icons, EnemyAttackHasOverkill(Villain), false, source, true, Villain, ally);
+            DeferAttackBoost(Villain, boostN, () => DrawBoostCards(boostN, source, BoostKind.Attack, VillainAtk));   // 구간5B
+            AttackPlayer(VillainAtk, EnemyAttackHasOverkill(Villain), false, source, true, Villain, ally);
         }
 
         /// <summary>잡동사니 속에 숨은(40106) — 피해를 대신 받고, 3점 이상이면 공격.
@@ -769,7 +770,7 @@ namespace MarvelChampionsPC.Engine
         public Card W72LowestHpFriendly()
         {
             var list = new List<Card>();
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 if (p.Identity != null) list.Add(p.Identity);
@@ -1221,7 +1222,7 @@ namespace MarvelChampionsPC.Engine
             if (Choose(ask0) != 0) return true;
             env.Counters--;
             Say($"팀 결성 완료: 조립 카운터 1개를 제거합니다. (남은 {env.Counters})");
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || GameEnded) continue;
                 using (As(p))

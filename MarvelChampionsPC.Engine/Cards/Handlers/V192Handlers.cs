@@ -29,7 +29,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 if (g.GameEnded) break;
                 g.Say($"거인의 발구르기: {m.Name}에게 피해 1");
-                g.DealDamage(m, 1, false, "거인의 발구르기", true);
+                // 구간12 근사4 — 하수인 피해 1은 무거운 타격 연출(heavy)을 쓰지 않는다.
+                g.DealDamage(m, 1, false, "거인의 발구르기", false);
                 // 웨이브2 결정 30 — 각 하수인 피해 1도 공격 대상이라, 살아남은
                 // 보복 하수인은 보복한다(원거리 공격이 아니므로 보복 적용).
                 if (!g.GameEnded && g.Minions.Contains(m))
@@ -64,7 +65,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             int army = g.Play.Count(c => c.Def.Code == "12007");
             int amount = 2 + army;
-            Card sch = g.PickSchemeForThreatRemoval(amount);
+            Card sch = g.PickSchemeForThreatRemoval(amount, true);   // (thwart) — 순찰·저지 제한 적용
             if (sch != null) g.RemoveThreat(sch, amount, "집단 의식" + (army > 0 ? $" (개미 군단 {army})" : ""), ThreatRemovalSource.HeroThwart);
             return;
         }
@@ -79,8 +80,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Game g = rt.Game;
-            if (g.IsThreeForm) g.ChangeHeroFormByEffect(!g.IsGiant);
-            else g.Form = Form.Hero;
+            g.ChangeToOtherHeroFormByEffect();
             g.Say($"{card.Name}: 다른 히어로 형태로 전환합니다. (턴당 1회 제한을 쓰지 않는다)");
             // 웨이브2 재검사 — 군집 전술(12020·13020)은 전환+준비만, 드로우는 크기 변경(12005)만.
             if (card.Def.Code == "12020" || card.Def.Code == "13020") { rt.TryReady(g.Identity, "준비"); g.Say("군집 전술: 히어로를 준비시킵니다."); }
@@ -98,10 +98,38 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             int guard = 0;
             // 웨이브2 결정 31 — 덱이 소진되면 버린 더미를 섞어 계속 버린다.
-            // 단, 어벤져 동료가 덱+버린 더미에 아예 없으면 무한히 돌지 않게 먼저 확인한다.
+            // 구간12 판단16(사용자 결정) — 어벤져 동료가 덱+버린 더미에 아예 없어도
+            //   아무것도 버리지 않고 끝내지 않는다. 덱을 끝까지 비우고 버린 더미를
+            //   재섞은 뒤(뒷면 조우 카드 등 공용 재순환 규칙 포함) 거기서 멈춰
+            //   무한 반복을 막는다. 즉 찾을 수 없을 때는 덱 한 바퀴만 버린다.
             bool anyAvengerAlly = g.Deck.Concat(g.Discard)
                 .Any(c => c.Def.Kind == CardType.Ally && g.HasTrait(c, "Avenger"));
-            while (anyAvengerAlly && guard++ < 200)
+            if (!anyAvengerAlly)
+            {
+                // 덱이 이미 비어 있으면 재섞어 만든 덱 한 바퀴가 버릴 몫이다
+                // (해결 중인 이 카드는 RefillPlayerDeckIfEmpty가 재순환에서 제외한다).
+                int pass = g.Deck.Count > 0 ? g.Deck.Count
+                    : g.Discard.Count(c => c != card);
+                for (int i = 0; i < pass && guard++ < 400; i++)
+                {
+                    Card top = g.TopDiscardCandidate();
+                    if (top == null) break;
+                    g.Say($"지원 요청: '{top.Name}' 버림");
+                    // 버리는 도중 반응으로 어벤져 동료가 끼어들면 그 카드를 가져온다.
+                    if (top.Def.Kind == CardType.Ally && g.HasTrait(top, "Avenger"))
+                    {
+                        g.Discard.Remove(top);
+                        top.Zone = Zone.Hand;
+                        g.Hand.Add(top);
+                        g.Say($"지원 요청: {top.Name}을(를) 손으로 가져옵니다.");
+                        return;
+                    }
+                }
+                if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
+                g.Say("지원 요청: 어벤져 동료를 찾지 못했습니다.");
+                return;
+            }
+            while (guard++ < 400)
             {
                 if (g.Deck.Count == 0 && !g.RefillPlayerDeckIfEmpty()) break;
                 Card top = g.TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
@@ -128,15 +156,16 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             // 웨이브2 재검사(앤트맨) — 원문 "any character": 전 플레이어의 아이덴티티·동료가 대상이다(22023과 동일).
+            // 구간12 판단18 — 피해가 0인 캐릭터도 후보에 넣는다(회복 효과는 현재
+            //   피해량과 상관없이 발동 가능·효과가 없어도 개시 허용이라는 확정 판정).
             var chars = new List<Card>();
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || p.Identity == null) continue;
                 chars.Add(p.Identity);
-                chars.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Damage > 0));
+                chars.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
             }
-            chars = chars.Where(c => c.Damage > 0).ToList();
-            if (chars.Count == 0) { g.Say("치료할 피해가 없습니다."); return; }
+            if (chars.Count == 0) { g.Say("치료할 캐릭터가 없습니다."); return; }
             Card t = g.PickCharacter("응급처치", chars);
             if (t != null) g.Heal(t, 2);
             return;
@@ -165,11 +194,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Game g = rt.Game;
-            int x = Math.Min(3, Math.Max(1, g.VillainStage + 1));
+            int x = Math.Min(3, Math.Max(1, g.VillainStageNumber()));   // 구간14 확정7 — 인쇄 단계 수(전문가 II부터)
             // 웨이브2 재검사(앤트맨) — 원문 "up to X friendly characters": 전 플레이어의 아군 캐릭터가
             // 대상이고, X명보다 적게 골라도 된다(선택 창 취소로 중단).
             var chars = new List<Card>();
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || p.Identity == null) continue;
                 chars.Add(p.Identity);
@@ -213,7 +242,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.IsGiant) g.V192RemoveDivided(4, "거인의 도움", ThreatRemovalSource.HeroThwart);
             else
             {
-                Card sch = g.PickSchemeForThreatRemoval(3);
+                // 구간13 — (저지) 능력이라 순찰·저지 제한 음모를 후보에서 뺀다.
+                Card sch = g.PickSchemeForThreatRemoval(3, true);
                 if (sch != null) g.RemoveThreat(sch, 3, "거인의 도움", ThreatRemovalSource.HeroThwart);
             }
             return;
@@ -233,18 +263,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int dmg = tiny ? 8 : 7;
             g.Ui.Animate(AnimKind.HeroStrike, target.Uid, dmg.ToString());
             g.Ui.Pause(260);
-            int hpLeft = target.MaxHp - target.Damage;
-            int dealt = g.StrikeAndRetaliate(g.Identity, target, dmg, "정밀 타격", false);
-            if (tiny && !g.GameEnded && hpLeft < dealt && target != null && g.Villain != null && !g.GameEnded)
-            {
-                // 웨이브2 재검사 — 압살 초과분은 실제로 입힌 피해 기준(강인함 방지분 제외).
-                int excess = dealt - Math.Max(0, hpLeft);
-                if (excess > 0 && target.Def.Kind == CardType.Minion && !g.Minions.Contains(target))
-                {
-                    g.Say($"압살: 초과 피해 {excess}점이 {g.Villain.Name}에게");
-                    g.DealDamage(g.Villain, excess, false, "정밀 타격 (압살)", true);
-                }
-            }
+            // 구간13 — 타이니면 압살을 공용 처리(DealDamage)에 넘긴다. 전에는
+            // StrikeAndRetaliate 반환값(남은 체력으로 잘린 실제 피해)과 hpLeft를
+            // 비교해 초과분이 항상 0이라 압살이 절대 발동하지 않았다.
+            g.StrikeAndRetaliate(g.Identity, target, dmg, "정밀 타격", false, tiny);
             return;
         }
     }
@@ -283,8 +305,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int hpLeft = target.MaxHp - target.Damage;
             g.Ui.Animate(AnimKind.HeroStrike, target.Uid, "6");
             int dealt = g.StrikeAndRetaliate(g.Identity, target, 6, "난전 속으로", false);
-            // 웨이브2 재검사 — 초과 피해는 실제로 입힌 피해 기준(강인함 방지 시 0).
-            int excess = Math.Max(0, dealt - Math.Max(0, hpLeft));
+            // 구간13 — 초과 피해는 방지 후 피해량 기준(강인함 방지 시 dealt 0이라 0).
+            // 전에는 반환값(남은 체력으로 잘린 실제 피해)을 써서 항상 0이었다.
+            int excess = dealt > 0 && !g.Minions.Contains(target)
+                ? Math.Max(0, g.LastStrikePostPreventionAmount - Math.Max(0, hpLeft)) : 0;
             if (!g.GameEnded && excess > 0 && g.Threat > 0 && !g.CrisisInPlay)
             {
                 g.Say($"난전 속으로: 초과 피해 {excess}점 → 메인 음모 위협 {excess} 제거");
@@ -301,8 +325,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Game g = rt.Game;
+            // 구간13 — (저지) 능력이라 순찰 하수인과 교전 중이면 메인 음모를 저지할 수 없다.
+            // (RemoveThreat의 순찰 차단과 같은 판정을 여기서 먼저 적용해 두 번 막지 않는다.)
+            if (g.PatrolBlocksMainAgainstActive() && !g.SmIgnorePatrol && !g.W6IgnoresPatrol &&
+                !g.Wave4IgnoresPatrol && !g.W73IgnorePatrolThisThwart)
+            {
+                g.Say("순찰 하수인과 교전 중이라 방해 공작으로 메인 음모를 저지할 수 없습니다.");
+                g.Ui.Sound(SoundKind.Bad);
+                return;
+            }
             // 웨이브2 재검사 — 원문은 메인 음모에서만 위협 2 + 단계 수만큼 추가 제거.
-            int x = Math.Min(3, Math.Max(1, g.VillainStage + 1));
+            int x = Math.Min(3, Math.Max(1, g.VillainStageNumber()));   // 구간14 확정7 — 인쇄 단계 수(전문가 II부터)
             if (!g.GameEnded) g.RemoveThreat(g.MainScheme, 2, "방해 공작", ThreatRemovalSource.HeroThwart);
             if (!g.GameEnded) g.RemoveThreat(g.MainScheme, x, "방해 공작", ThreatRemovalSource.HeroThwart);
             return;
@@ -460,38 +493,56 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             int x = pay != null ? pay.Total : 0;
-            if (x <= 0)
             {
-                var p = new ChoicePrompt
+                // 구간13 근사 — 비용을 올리는 효과로 이미 낸 자원이 있어도
+                // 추가 지불 창을 열어 X를 더 키울 수 있다(취소하면 낸 만큼만 X).
+                int basePaid = x;
+                int maxExtra = Math.Max(0, g.MaxPayable());
+                if (basePaid <= 0 || maxExtra > 0)
                 {
-                    Title = "속도 회오리",
-                    Message = "기절시킬 적 수만큼 자원을 소모합니다.",
-                    Mode = ChoiceMode.Dialog,
-                    CancelLabel = "취소"
-                };
-                // 웨이브2 재검사 — 원문은 비용 X("Stun X enemies. (X is the number of resources
-                //   paid to play this card.)" — cards.json textEn 에는 괄호가 빠져 있고 cost 도 0이다).
-                //   예전에는 X 를 4 로 임의로 막아 자원 5개 이상을 낼 수 없었고, X=0 선택도 없었다.
-                int max = Math.Max(0, g.MaxPayable());
-                for (int n = 1; n <= max; n++) p.Add("자원 " + n + "개 → 적 " + n + "명", n);
-                p.Add("자원 0개 → 적 0명", 0);
-                int i = g.Choose(p);
-                if (i < 0) { g.AbortPlayIfCanceled(-1); return; }
-                x = (int)p.Options[i].Tag;
-                if (x > 0)
-                {
-                    var req = new PaymentRequest
+                    var p = new ChoicePrompt
                     {
                         Title = "속도 회오리",
-                        CardKo = card.Name,
-                        Message = $"자원 {x}개를 지불할 카드를 고르세요.",
-                        Card = card.Def,
-                        Cost = x
+                        Message = basePaid > 0
+                            ? $"이미 자원 {basePaid}개를 냈습니다. 추가로 내서 기절시킬 적 수를 늘릴까요?"
+                            : "기절시킬 적 수만큼 자원을 소모합니다.",
+                        Mode = ChoiceMode.Dialog,
+                        CancelLabel = basePaid > 0 ? $"추가 없이 적 {basePaid}명" : "취소"
                     };
-                    req.Options.AddRange(g.BuildPaymentOptions(null));
-                    PaymentResult px = g.Ui.Pay(req);
-                    if (px == null || px.Cancelled) { g.AbortPlayIfCanceled(-1); return; }
-                    g.ApplyPayment(px, x);
+                    // 웨이브2 재검사 — 원문은 비용 X("Stun X enemies. (X is the number of resources
+                    //   paid to play this card.)" — cards.json textEn 에는 괄호가 빠져 있고 cost 도 0이다).
+                    for (int n = basePaid + 1; n <= basePaid + maxExtra; n++)
+                        p.Add($"자원 총 {n}개 → 적 {n}명", n);
+                    if (basePaid <= 0) p.Add("자원 0개 → 적 0명", 0);
+                    int i = g.Choose(p);
+                    if (i < 0)
+                    {
+                        if (basePaid <= 0) { g.AbortPlayIfCanceled(-1); return; }
+                    }
+                    else
+                    {
+                        x = (int)p.Options[i].Tag;
+                        int extra = x - basePaid;
+                        if (extra > 0)
+                        {
+                            var req = new PaymentRequest
+                            {
+                                Title = "속도 회오리",
+                                CardKo = card.Name,
+                                Message = $"추가 자원 {extra}개를 지불할 카드를 고르세요.",
+                                Card = card.Def,
+                                Cost = extra
+                            };
+                            req.Options.AddRange(g.BuildPaymentOptions(null));
+                            PaymentResult px = g.Ui.Pay(req);
+                            if (px == null || px.Cancelled)
+                            {
+                                if (basePaid <= 0) { g.AbortPlayIfCanceled(-1); return; }
+                                x = basePaid;
+                            }
+                            else g.ApplyPayment(px, extra);
+                        }
+                    }
                 }
             }
             int guard = 0;
@@ -538,11 +589,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Game g = rt.Game;
-            int x = Math.Min(3, Math.Max(1, g.VillainStage + 1));
+            int x = Math.Min(3, Math.Max(1, g.VillainStageNumber()));   // 구간14 확정7 — 인쇄 단계 수(전문가 II부터)
             // 웨이브2 재검사(퀵실버) — 원문 "up to X friendly characters": 전 플레이어의
             // 아군 캐릭터가 대상이고, 같은 캐릭터를 여러 번 골라 X점을 몰아 치료할 수 없다.
             var chars = new List<Card>();
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || p.Identity == null) continue;
                 if (p.Identity.Damage > 0) chars.Add(p.Identity);
@@ -609,9 +660,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var cands = g.Hand.Where(c => c != card && c.Def.Kind != CardType.Resource
                 && g.PlayBlockReason(c) == null
                 && string.IsNullOrEmpty(Game.RequirementMixOf(c.Def.Code))).ToList();
-            if (cands.Count == 0) { g.Say("혼돈 마법: 플레이할 카드가 손패에 없습니다."); return; }
+            // 구간14 결정 — 플레이할 카드가 없거나 선택을 취소하면 혼돈 마법
+            // 플레이 전체를 롤백한다(카드·비용이 손으로 돌아간다).
+            if (cands.Count == 0) { g.Say("혼돈 마법: 플레이할 카드가 손패에 없습니다."); g.AbortPlayIfCanceled(-1); return; }
             Card pick = cands.Count == 1 ? cands[0] : g.PickCharacter("혼돈 마법 — 플레이할 카드", cands);
-            if (pick == null) return;
+            if (pick == null) { g.AbortPlayIfCanceled(-1); return; }
             // 웨이브2 결정(54) — 무시하는 것은 자원 비용뿐이다. 추가 비용은 지불한다.
             //   · 신체적 피로(09027)의 이벤트 추가 비용(EventCostPenalty)은 자원 비용과
             //     별개라 여기서 따로 낸다. 못 내면 플레이하지 않는다(혼돈 마법은 이미 버려짐).
@@ -635,6 +688,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (pay2 == null || pay2.Cancelled || pay2.Total < penalty)
                 {
                     g.Say("혼돈 마법: 추가 비용을 내지 않아 플레이하지 않습니다.");
+                    g.AbortPlayIfCanceled(-1);   // 구간14 결정 — 취소 시 전체 롤백
                     return;
                 }
                 g.ApplyPayment(pay2, penalty);
@@ -644,7 +698,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int printed = Math.Max(0, pick.Def.Cost);
             g.Say($"혼돈 마법: '{pick.Name}'을(를) 자원 비용 없이 플레이합니다.");
             g.PlayCardFree(pick);
-            for (int i = 0; i < printed && !g.GameEnded; i++) { Card c2; g.V192DiscardTopBoost(out c2); }
+            // 구간14 — 아이콘을 세는 게 아니라 버리기만 하므로 보정(15024·15009·15001a) 없음.
+            // 조우 덱 버리기는 덱이 비면 멈춘다(RRG v1.8).
+            if (!g.GameEnded) g.DiscardTopEncounterCards(printed, "혼돈 마법");
             return;
         }
     }
@@ -656,15 +712,32 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Game g = rt.Game;
-            var icons = new List<int>();
-            for (int i = 0; i < 3; i++)
-            {
-                Card c2;
-                icons.Add(g.V192DiscardTopBoost(out c2));
-            }
-            foreach (int n in icons)
+            // 구간14 확정1 — 3장을 먼저 버리고, 한 장씩 플레이어가 고른 순서로
+            //   해결한다(FFG #106). 아이콘 세기는 각 카드를 해결하는 순간에 해
+            //   다음 진화(+1)·문장(±1)·혼돈 통제(대체)가 카드마다 걸리고,
+            //   해결 도중 다음 진화가 떠나면 남은 카드는 인쇄값으로 센다.
+            // 구간14 결정 — 덱이 3장 미만이면 있는 만큼만 버리고 멈춘다(FFG #115·RRG v1.8).
+            var discarded = g.DiscardTopEncounterCards(3, "헥스 볼트");
+            while (discarded.Count > 0)
             {
                 if (g.GameEnded) break;
+                Card next = discarded[0];
+                if (discarded.Count > 1 && discarded.Any(c => c.Def.Boost != discarded[0].Def.Boost))
+                {
+                    var op = new ChoicePrompt
+                    {
+                        Title = "헥스 볼트 — 해결 순서",
+                        Message = "버린 카드 중 먼저 해결할 카드를 고르세요.",
+                        PreviewCode = "15004",
+                        Cancelable = false
+                    };
+                    foreach (Card c in discarded)
+                        op.Add($"{c.Name} (부스트 아이콘 {c.Def.Boost}개)", c);
+                    int oi = g.Choose(op);
+                    if (oi >= 0 && oi < discarded.Count) next = discarded[oi];
+                }
+                discarded.Remove(next);
+                int n = g.CountBoostIcons(next.Def.Boost, new List<Card> { next });
                 if (n <= 0)
                 {
                     Card t = g.PickEnemy("헥스 볼트 — 피해 2", true, true, true);
@@ -684,7 +757,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     // 웨이브2 재검사 — "캐릭터 하나"는 전 플레이어의 아이덴티티·동료와
                     // 적 전부를 포함하고, 상태 카드 종류(기절/혼란/강인함)도 플레이어가 고른다.
                     var chars = new List<Card>();
-                    foreach (PlayerState pl in g.Players)
+                    foreach (PlayerState pl in g.PlayersInPlayerOrder())
                     {
                         if (pl.Defeated) continue;
                         if (pl.Identity != null) chars.Add(pl.Identity);
@@ -724,8 +797,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             Card target = g.PickEnemy("분자 붕괴 — 공격 대상");
             if (target == null) return;
-            int bonus = 0;
-            for (int i = 0; i < 2; i++) { Card c2; bonus += g.V192DiscardTopBoost(out c2); }
+            // 구간14 확정1 — 버린 2장의 아이콘 합계를 셀 때 다음 진화(+1/장)·
+            //   문장(±1)·혼돈 통제(한 장 대체)가 걸린다(FFG #106·#115).
+            // 구간14 결정 — 덱이 2장 미만이면 있는 만큼만 버리고 멈춘다(RRG v1.8).
+            var discarded = g.DiscardTopEncounterCards(2, "분자 붕괴");
+            int printed = discarded.Sum(c => c.Def.Boost);
+            int bonus = g.CountBoostIcons(printed, discarded);
             int dmg = 5 + bonus;
             g.Ui.Animate(AnimKind.HeroStrike, target.Uid, dmg.ToString());
             g.Ui.Pause(260);
@@ -759,6 +836,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Say("위기 아이콘 때문에 메인 음모를 저지할 수 없습니다. (정신 자원으로 지불하면 무시)");
                 return;
             }
+            // 구간14 확정4 — (thwart) 능력이라 순찰 하수인과 교전 중이면 메인 음모를
+            //   저지할 수 없다(정신 자원 지불은 위기만 무시하고 순찰은 무시하지 않는다).
+            if (g.PatrolBlocksMainThwart())
+            {
+                g.Say("위기 모면: 순찰 하수인과 교전 중이라 메인 음모를 저지할 수 없습니다.");
+                return;
+            }
             // 웨이브2 재검사 — [mental]로 지불하면 위기 아이콘을 무시한다. RemoveThreat의
             // 위기 차단에 걸리지 않게 무시 플래그를 이 제거 동안만 켠다.
             bool prevIgnoreCrisis = g.MtsIgnoreCrisis;
@@ -777,16 +861,22 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             bool mental = pay != null && pay.HasType("mental");
-            Card sch = g.PickSchemeForThreatRemoval(2);
+            // 구간14 확정4 — (thwart) 능력이라 순찰 중에는 메인 음모가 후보에서 빠지고,
+            //   저지 제한 음모도 후보에서 제외한다(첫 선택·다른 음모 모두).
+            Card sch = g.PickSchemeForThreatRemoval(2, true);
             if (sch == null) return;
             g.RemoveThreat(sch, 2, "멀티태스킹", ThreatRemovalSource.HeroThwart);
             if (mental && !g.GameEnded)
             {
                 var others = new List<Card>();
-                if (!ReferenceEquals(sch, g.MainScheme) && !g.CrisisInPlay && g.Threat > 0) others.Add(g.MainScheme);
+                if (!ReferenceEquals(sch, g.MainScheme) && !g.CrisisInPlay && g.Threat > 0 &&
+                    !g.PatrolBlocksMainThwart() &&
+                    !g.ThreatRemovalBlockedForCandidate(g.MainScheme, ThreatRemovalSource.HeroThwart))
+                    others.Add(g.MainScheme);
                 foreach (Card s in g.SideSchemes)
                 {
                     if (ReferenceEquals(s, sch) || s.Threat <= 0) continue;
+                    if (g.ThreatRemovalBlockedForCandidate(s, ThreatRemovalSource.HeroThwart)) continue;
                     others.Add(s);
                 }
                 if (others.Count > 0)
@@ -813,7 +903,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 혼란이면 취소). 예전 VillainSchemeAct는 부스트 없이 빌런을 소진시켰다.
                 g.VillainScheming("신속한 응징");
             }
-            if (!g.GameEnded && g.Villain != null)
+            // 구간14 확정5 — (attack) 능력이라 경호 하수인과 교전 중이면 빌런을
+            //   공격할 수 없고, 캉에 대한 두려움(11049)도 히어로 공격을 막는다.
+            //   암약 해결 뒤 상태로 판정한다.
+            if (!g.GameEnded && g.Villain != null && g.GuardMinionInPlay)
+                g.Say("신속한 응징: 경호 하수인이 있어 빌런을 공격할 수 없습니다.");
+            else if (!g.GameEnded && g.Villain != null && g.Play.Any(c => c.Def.Code == "11049"))
+                g.Say("신속한 응징: 캉에 대한 두려움 때문에 빌런을 공격할 수 없습니다.");
+            else if (!g.GameEnded && g.Villain != null)
             {
                 g.Ui.Animate(AnimKind.HeroStrike, g.Villain.Uid, "4");
                 g.StrikeAndRetaliate(g.Identity, g.Villain, 4, "신속한 응징", false);
@@ -858,7 +955,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Game g = rt.Game;
-            int x = Math.Min(3, Math.Max(1, g.VillainStage + 1));
+            int x = Math.Min(3, Math.Max(1, g.VillainStageNumber()));   // 구간14 확정7 — 인쇄 단계 수(전문가 II부터)
             // 웨이브2 재검사 — 원문은 "빌런에게" 피해다. 하수인을 고를 수 없고,
             // 경호 하수인이 있으면 빌런을 공격할 수 없다.
             if (g.GuardMinionInPlay)
@@ -899,7 +996,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Say("미끼와 교체: 빌런이 당신을 공격합니다.");
                 g.VillainAttacks("미끼와 교체");
             }
-            if (!g.GameEnded) g.RemoveThreat(g.MainScheme, 4, "미끼와 교체", ThreatRemovalSource.HeroThwart);
+            // 구간14 확정4 — (thwart) 능력이라 순찰 하수인과 교전 중이면 메인 음모
+            //   위협을 제거할 수 없다(빌런 공격 뒤 상태로 판정).
+            if (!g.GameEnded && g.PatrolBlocksMainThwart())
+                g.Say("미끼와 교체: 순찰 하수인과 교전 중이라 메인 음모를 저지할 수 없습니다.");
+            else if (!g.GameEnded) g.RemoveThreat(g.MainScheme, 4, "미끼와 교체", ThreatRemovalSource.HeroThwart);
             return;
         }
     }
@@ -946,21 +1047,25 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             Card c = card;
             if (c.Exhausted) { g.Say("손목 건틀릿이 이미 소진되었습니다."); g.Ui.Sound(SoundKind.Deny); return; }
+            // 구간12 판단21 — 대상을 먼저 고른다. 대상 선택을 취소하면 비용도
+            //   소진도 일어나지 않고, 결제 취소 시에도 소진하지 않는다.
             if (g.IsGiant)
             {
+                Card t = g.PickEnemy("손목 건틀릿 — 기절", true, true, true);
+                if (t == null) return;
                 if (!g.V192PayNeed("손목 건틀릿", "pp", c)) return;
                 c.Exhausted = true;
-                Card t = g.PickEnemy("손목 건틀릿 — 기절", true, true, true);
-                if (t != null) g.AddStatus(t, Status.Stunned, "기절");
+                g.AddStatus(t, Status.Stunned, "기절");
                 g.Say("손목 건틀릿: 적 하나를 기절시킵니다.");
                 return;
             }
             if (g.IsTiny)
             {
+                Card t = g.PickEnemy("손목 건틀릿 — 혼란", true, true, true);
+                if (t == null) return;
                 if (!g.V192PayNeed("손목 건틀릿", "ee", c)) return;
                 c.Exhausted = true;
-                Card t = g.PickEnemy("손목 건틀릿 — 혼란", true, true, true);
-                if (t != null) g.AddStatus(t, Status.Confused, "혼란");
+                g.AddStatus(t, Status.Confused, "혼란");
                 g.Say("손목 건틀릿: 적 하나를 혼란시킵니다.");
                 return;
             }
@@ -985,15 +1090,29 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (pick == null) return;
             c.Exhausted = true;
             int saved = g.HelicarrierBonus;
-            g.HelicarrierBonus = saved + 1;      // 비용 1 감소
-            g.Say($"팀 빌딩 훈련: '{pick.Name}'의 비용을 1 줄여 플레이합니다.");
+            // 구간12 판단19 — 기존 헬리캐리어 보너스(saved)에 이 카드의 -1을 더해
+            //   합쳐서 할인한다(saved=1이면 비용 -2). ComputeCost가 HelicarrierBonus
+            //   전액을 빼므로 합산이 그대로 적용된다.
+            g.HelicarrierBonus = saved + 1;      // 비용 1 감소(기존 보너스와 합산)
+            g.Say($"팀 빌딩 훈련: '{pick.Name}'의 비용을 1 줄여 플레이합니다." +
+                  (saved > 0 ? $" (헬리캐리어 보너스와 합쳐 비용 -{saved + 1})" : ""));
             g.PlayCard(pick);
-            // UX 2차 섹션 5 — 플레이가 성사되면 기존 헬리캐리어 보너스(saved)도 이 카드 비용에
-            // 이미 반영·소모됐으므로 되살리지 않는다(되살리면 다음 카드까지 이중 할인).
-            // 취소/거부로 손패에 남았을 때만 임시 +1을 거둬 saved 로 되돌린다.
-            g.HelicarrierBonus = g.Hand.Contains(pick) ? saved : 0;
-            // 웨이브2 재검사(앤트맨) — 플레이가 취소/거부돼 카드가 손패에 남아 있으면 소진을 되돌린다.
-            if (g.Hand.Contains(pick)) c.Exhausted = false;
+            // 플레이가 성사되면 이 카드의 -1과 기존 헬리캐리어 보너스가 둘 다
+            // 소모된다(되살리면 다음 카드까지 이중 할인). 결제/비용 0 경로는
+            // ApplyPayment·PlayCardCore가 이미 0으로 지우므로, 그 뒤 해결 과정에서
+            // 새로 생긴 보너스(현재값이 합산액보다 작은 잔액)는 지우지 않는다.
+            // 취소/거부로 손패에 남았으면 임시 +1만 거둬 saved로 복구하고 소진도 되돌린다.
+            if (g.Hand.Contains(pick))
+            {
+                g.HelicarrierBonus = saved + Math.Max(0, g.HelicarrierBonus - (saved + 1));
+                c.Exhausted = false;
+            }
+            else if (g.HelicarrierBonus >= saved + 1)
+            {
+                // 무료 플레이 등 보너스가 소모되지 않은 채 남은 경우에만 거둔다
+                // (해결 중 새로 받은 보너스가 얹혔으면 그만큼은 남긴다).
+                g.HelicarrierBonus -= saved + 1;
+            }
             return;
         }
     }
@@ -1029,16 +1148,23 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var qs = g.Discard.Where(d => d.Def.Set == "qsv" && d.Def.Faction == Faction.Hero).ToList();
             // 웨이브2 결정(41) — "shuffle 2 Quicksilver cards": 1장뿐이면 발동 불가.
             if (qs.Count < 2) { g.Say("버린 더미에 퀵실버 카드가 2장 미만이라 서벌 인더스트리를 사용할 수 없습니다."); g.Ui.Sound(SoundKind.Deny); return; }
-            c.Exhausted = true;
-            for (int i = 0; i < 2 && qs.Count > 0; i++)
+            // 구간13 — 2장을 다 고르기 전에는 소진·이동을 하지 않는다.
+            // 중간에 취소하면 아무것도 섞지 않고 소진도 소모되지 않는다.
+            var picks = new List<Card>();
+            for (int i = 0; i < 2; i++)
             {
-                var pick = qs.Count == 1 ? qs[0] : g.PickCharacter($"서벌 인더스트리 ({i + 1}/2)", qs);
-                if (pick == null) break;
+                var rest = qs.Where(q => !picks.Contains(q)).ToList();
+                var pick = rest.Count == 1 ? rest[0] : g.PickCharacter($"서벌 인더스트리 ({i + 1}/2)", rest);
+                if (pick == null) return;
+                picks.Add(pick);
+            }
+            c.Exhausted = true;
+            foreach (Card pick in picks)
+            {
                 g.Discard.Remove(pick);
                 g.ResetCard(pick);
                 pick.Zone = Zone.Deck;
                 g.Deck.Add(pick);
-                qs.Remove(pick);
                 g.Say($"서벌 인더스트리: {pick.Name}을(를) 덱에 섞습니다.");
             }
             g.Shuffle(g.Deck);
@@ -1077,7 +1203,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card c = card;
             if (g.Form != Form.AlterEgo) { g.Say("아가사 하크니스는 일상 형태에서만 사용할 수 있습니다."); g.Ui.Sound(SoundKind.Deny); return; }
             if (c.Exhausted) { g.Say("아가사 하크니스가 이미 소진되었습니다."); g.Ui.Sound(SoundKind.Deny); return; }
-            // 2026-12-15 결정 — 덱이 3장보다 적으면 버린 더미를 섞어 모자란 만큼 마저 본다.
+            // 구간7 결정 — 덱 확인은 있는 것까지만 본다(재셔플해 마저 보지 않음).
             var top = g.TakeTopPlayerCards(3);
             if (top.Count == 0) { g.Say("덱이 비어 있습니다."); return; }
             c.Exhausted = true;
@@ -1102,6 +1228,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Say($"아가사 하크니스: {pick.Name}을(를) 손으로 가져옵니다.");
                 var rest = top.Where(x => x != pick).ToList();
                 foreach (Card r in rest) g.Deck.Remove(r);
+                // 구간14 확정8 — 안내대로 먼저 고른 카드가 더 아래(덱 맨 끝)로 가게
+                //   고른 순서를 모았다가 거꾸로 붙인다(덱 맨 위가 인덱스 0이라
+                //   마지막에 Add한 카드가 가장 아래다).
+                var bottomOrder = new List<Card>();
                 while (rest.Count > 1)
                 {
                     var bp = new ChoicePrompt
@@ -1117,9 +1247,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     if (bi < 0 || bi >= bp.Options.Count) bi = 0;
                     Card bottom = (Card)bp.Options[bi].Tag;
                     rest.Remove(bottom);
-                    g.Deck.Add(bottom);
+                    bottomOrder.Add(bottom);
                 }
-                foreach (Card r in rest) g.Deck.Add(r);
+                bottomOrder.AddRange(rest);
+                for (int bi2 = bottomOrder.Count - 1; bi2 >= 0; bi2--) g.Deck.Add(bottomOrder[bi2]);
                 g.Say($"나머지 {top.Count - 1}장은 덱 맨 아래에 놓습니다.");
             }
             return;
@@ -1133,7 +1264,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             Game g = rt.Game;
-            g.Say("스칼렛 위치의 문장은 부스트 아이콘을 셀 때 자동으로 물어봅니다.");
             return;
         }
     }
@@ -1145,7 +1275,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             Game g = rt.Game;
-            g.Say("마찰 저항의 자원은 결제 창에서 고릅니다.");
             return;
         }
     }
@@ -1276,7 +1405,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             Card c = card;
-            if (c.Damage <= 0) { g.Say("워록은 치료할 피해가 없습니다."); g.Ui.Sound(SoundKind.Deny); return; }
+            // 구간13 — 회복 효과는 현재 피해와 상관없이 개시할 수 있다(확정 판정).
+            if (g.IsTextBlanked(c)) { g.Say("워록의 본문이 무효입니다."); g.Ui.Sound(SoundKind.Deny); return; }
             if (!g.V192PayNeed("워록", "m", c)) return;
             // 웨이브2 결정(45) — "heal up to 2 damage": 1만 치료하는 선택도 가능.
             int healAmt = Math.Min(2, c.Damage);
@@ -1403,24 +1533,41 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
     [CardHandler("12011", Trigger = CardTrigger.AllyEnter, Pack = "v192")]
     [CardHandler("13012", Trigger = CardTrigger.AllyEnter, Pack = "v192")]
-    // 12011 앤트맨 — (동료) — 핌 카운터
+    // 12011 앤트맨 · 13012 와스프 — (동료) — 핌 카운터
     public sealed class V192Ally_12011 : IAllyEnterHandler
     {
         public void OnEnterPlay(CardRuntime rt, Card ally)
         {
+            Game g = rt.Game;
+            // 구간12 판단15 — 초과 지불은 등장 뒤 별도 결제로 흉내내지 않는다.
+            //   플레이 결제(PlayCardCore)가 캡처한 실제 생성 자원-유효비용을
+            //   등장 시점에 넘겨받는다(공개 과정 연기로 늦게 해결돼도 값이 남고,
+            //   그 사이 다른 플레이의 캡처로 덮이지 않는다).
+            //   앤트맨(12011)은 자원 종류 무관 초과분, 와스프(13012)는 [energy]
+            //   (만능 포함) 초과분만 센다 — 캡처 쪽에서 이미 나눠 둔다.
+            bool byPlay = g.AllyEnteringByPlay;
+            int overpaid = 0;
+            if (byPlay && ReferenceEquals(g.PlayingOverpayCard, ally))
+                overpaid = ally.Def.Code == "13012" ? g.PlayingOverpayEnergy : g.PlayingOverpay;
+            if (ReferenceEquals(g.PlayingOverpayCard, ally))
+            {
+                g.PlayingOverpayCard = null;
+                g.PlayingOverpay = 0;
+                g.PlayingOverpayEnergy = 0;
+            }
             // v3.15.17 — 공개 과정 반응 연기(G, RRG v1.8 p.38): 이 반응이 공개 과정 중에
             //   격발되면 공개 1~4단계가 끝날 때까지 대기한다. 공개 밖이면 바로 해결한다.
-            Game g = rt.Game;
-            if (g.TryDeferRevealResponse("앤트맨", "동료가 들어온 뒤", () => { ResolveEnter(rt, ally); return true; })) return;
-            ResolveEnter(rt, ally);
+            if (g.TryDeferRevealResponse(ally.Name, "동료가 들어온 뒤", () => { ResolveEnter(rt, ally, byPlay, overpaid); return true; })) return;
+            ResolveEnter(rt, ally, byPlay, overpaid);
         }
 
-        private void ResolveEnter(CardRuntime rt, Card ally)
+        private void ResolveEnter(CardRuntime rt, Card ally, bool byPlay, int overpaid)
         {
             Game g = rt.Game;
             // 웨이브2 재검사(앤트맨) — 초과 지불은 카드를 플레이할 때만이다. 메이크 더 콜 등으로
             // 플레이 영역에 놓인 경우(put into play)에는 핌 카운터 0개로 들어와 최대 체력 0이라 격파된다.
-            if (!g.AllyEnteringByPlay)
+            // 비용 없이 플레이한 경우(혼돈 마법 등)도 캡처가 없어 초과 지불 0이다.
+            if (!byPlay)
             {
                 ally.Counters = 0;
                 ally.MaxHp = 0;
@@ -1429,44 +1576,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 return;
             }
             int max = ally.Def.Code == "12011" ? 4 : 3;
-            // 웨이브2 결정 33 — 플레이 뒤 난입으로 초과 비용을 지불한다.
-            // 앤트맨(12011)은 자원 종류 무관, 와스프(13012)만 [energy] 자원으로 초과 지불한다.
-            if (g.PlayingPayment == null)
-            {
-                ally.Counters = 0; ally.MaxHp = 0;
-                g.Say($"{ally.Name}: 초과 지불이 없어 핌 카운터 0개 (최대 체력 0)");
-                g.DefeatAlly(ally);
-                return;
-            }
-            var p = new ChoicePrompt
-            {
-                Title = ally.Name,
-                Message = $"비용으로 초과 지불할 자원 수를 고르세요. (핌 카운터 최대 {max}개)",
-                PreviewCode = ally.Def.Code,
-                Mode = ChoiceMode.Dialog,
-                CancelLabel = "0개"
-            };
-            int afford = Math.Min(max, g.MaxPayable());
-            for (int n = 1; n <= afford; n++) p.Add("자원 " + n + "개 → 핌 " + n + "개", n);
-            int i = g.Choose(p);
-            int x = i >= 0 ? (int)p.Options[i].Tag : 0;
-            if (x > 0)
-            {
-                var req = new PaymentRequest
-                {
-                    Title = ally.Name,
-                    Message = ally.Def.Code == "13012"
-                        ? $"초과 지불할 [energy] 자원 {x}개를 고르세요."
-                        : $"초과 지불할 자원 {x}개를 고르세요.",
-                    Card = ally.Def,
-                    Cost = x,
-                    RequireMix = ally.Def.Code == "13012" ? new string('e', x) : ""
-                };
-                req.Options.AddRange(g.BuildPaymentOptions(null));
-                PaymentResult pay = g.Ui.Pay(req);
-                if (pay != null && !pay.Cancelled && Game.PaymentMeets(req, pay)) g.ApplyPayment(pay, x);
-                else x = 0;
-            }
+            int x = Math.Min(max, Math.Max(0, overpaid));
             ally.Counters = x;
             ally.MaxHp = x;
             g.Say($"{ally.Name}: 핌 카운터 {x}개 (최대 체력 {x})");
@@ -1499,9 +1609,20 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             // 웨이브2 재검사 — "손패에서 플레이한 뒤"라 놓인 경우(Make the Call 등) 발동 안 함.
-            if (g.PlayingPayment == null) return;
+            if (g.PlayingPayment == null || g.IsTextBlanked(ally)) return;
             bool phys = g.PlayingPayment.HasType("physical");
             int dmg = phys ? 3 : 2;
+            // 구간13 — Response는 선택 반응이라 사용 여부를 묻는다.
+            var p = new ChoicePrompt
+            {
+                Title = "토르",
+                Message = $"손패에서 플레이한 뒤 반응으로 빌런에게 피해 {dmg}을 줄까요?",
+                PreviewCode = "13011",
+                Mode = ChoiceMode.Dialog,
+                CancelLabel = "넘어간다"
+            };
+            p.Add($"빌런에게 피해 {dmg}");
+            if (g.Choose(p) != 0) return;
             if (g.Villain != null)
             {
                 g.Say($"토르: 빌런에게 피해 {dmg}" + (phys ? " (육체)" : ""));
@@ -1519,7 +1640,18 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             // 웨이브2 재검사 — "손패에서 플레이한 뒤"라 놓인 경우 발동 안 함.
-            if (g.PlayingPayment == null) return;
+            if (g.PlayingPayment == null || g.IsTextBlanked(ally)) return;
+            // 구간13 — Response는 선택 반응이라 사용 여부를 묻는다.
+            var p = new ChoicePrompt
+            {
+                Title = "아이언하트",
+                Message = "손패에서 플레이한 뒤 반응으로 카드 1장을 뽑을까요?",
+                PreviewCode = "13018",
+                Mode = ChoiceMode.Dialog,
+                CancelLabel = "넘어간다"
+            };
+            p.Add("카드 1장 뽑기");
+            if (g.Choose(p) != 0) return;
             g.Say("아이언하트: 카드 1장을 뽑습니다.");
             g.DrawToHand(1);
             return;
@@ -1543,19 +1675,21 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             // 웨이브2 재검사 — "손패에서 플레이한 뒤"라 놓인 경우 발동 안 함.
-            if (g.PlayingPayment == null) return;
+            if (g.PlayingPayment == null || g.IsTextBlanked(ally)) return;
+            // 구간13 — Response는 선택 반응이라 거절할 수 있다.
             var p = new ChoicePrompt
             {
                 Title = "스파이더맨",
                 Message = "이번 페이즈 동안 올릴 능력을 고르세요.",
                 PreviewCode = "13019",
                 Mode = ChoiceMode.Dialog,
-                Cancelable = false
+                CancelLabel = "넘어간다"
             };
             p.Add("저지 +2");
             p.Add("공격 +2");
-            if (g.Choose(p) == 0) { ally.TempThw += 2; g.Say("스파이더맨: 저지 +2"); }
-            else { ally.TempAtk += 2; g.Say("스파이더맨: 공격 +2"); }
+            int pick = g.Choose(p);
+            if (pick == 0) { g.W5FAddPhaseTemp(ally, 0, 2); g.Say("스파이더맨: 저지 +2"); }
+            else if (pick == 1) { g.W5FAddPhaseTemp(ally, 2, 0); g.Say("스파이더맨: 공격 +2"); }   // 구간5B — 단계 끝까지
             return;
         }
     }
@@ -1723,16 +1857,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 return;
             }
             g.Say("비틀 매니아: 비틀이 공격 +1을 얻은 채로 공격합니다.");
-            // 웨이브2 결정 37 — 비틀이 기절 상태라 공격이 기절 제거로 대체되면
-            // "공격이 없었다"로 보아 쇄도를 얻는다(본문 충실).
-            bool beetleStunned = beetle.Stunned;
-            bool beetleExhausted = beetle.Exhausted;
+            // 구간13 — 「공격이 없었으면」은 기절·소진만이 아니라 실제 공격 여부로 본다
+            // (활성화 불가·공격 취소·대체도 공격 없음). 「당신」은 공개한 플레이어(Active)다.
             g.MinionAttack(beetle, false, false, 1);
-            if ((beetleStunned || beetleExhausted) && !g.GameEnded)
+            if (!g.LastMinionAttackMade && !g.GameEnded)
             {
-                g.Say(beetleExhausted
-                    ? "비틀 매니아: 소진으로 공격이 없어 이 카드는 쇄도를 얻습니다."
-                    : "비틀 매니아: 기절로 공격이 없어 이 카드는 쇄도를 얻습니다.");
+                g.Say("비틀 매니아: 공격이 없어 이 카드는 쇄도를 얻습니다.");
                 g.Surge(treachery.Name);
             }
         }

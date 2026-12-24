@@ -25,9 +25,10 @@ namespace MarvelChampionsPC.Engine
         /// <summary>향후 캠페인 클리어 횟수.</summary>
         public int CampaignWins { get; set; }
 
-        public bool IsCleared(Difficulty d) => d == Difficulty.Expert ? Expert : Normal;
+        // 익스트림 클리어는 기록에서 제외한다(스탠·익스 어느 쪽도 아님).
+        public bool IsCleared(Difficulty d) => d == Difficulty.Expert ? Expert : d == Difficulty.Extreme ? false : Normal;
 
-        public int BestTurns(Difficulty d) => d == Difficulty.Expert ? ExpertBestTurns : NormalBestTurns;
+        public int BestTurns(Difficulty d) => d == Difficulty.Expert ? ExpertBestTurns : d == Difficulty.Extreme ? 0 : NormalBestTurns;
 
         public ScenarioClearRecord Clone()
         {
@@ -383,7 +384,7 @@ namespace MarvelChampionsPC.Engine
         public string UnlockText => HasUnlock ? "새 시나리오 해금: " + UnlockNames : "";
 
         /// <summary>난이도 이름 — 화면 표기는 스탠 / 익스로 고정한다.</summary>
-        public string DifficultyName => Difficulty == Difficulty.Expert ? "익스" : "스탠";
+        public string DifficultyName => Difficulty == Difficulty.Expert ? "익스" : Difficulty == Difficulty.Extreme ? "익스트림" : "스탠";
 
         /// <summary>이번 판 기록 요약 — "스탠 6턴 · 익스 8턴".</summary>
         public string RecordText
@@ -947,6 +948,14 @@ namespace MarvelChampionsPC.Engine
 
             ScenarioClearRecord rec = Record(rep.HeroKey, rep.ScenarioKey);
 
+            // 익스트림(렉킹 크루 전용) 클리어는 클리어 기록·해금·보상에서 제외한다.
+            if (difficulty == Difficulty.Extreme)
+            {
+                rep.NormalBestTurns = rec.NormalBestTurns;
+                rep.ExpertBestTurns = rec.ExpertBestTurns;
+                return rep;
+            }
+
             // v1.8.1 — 스탠다드는 스탠다드, 익스퍼트는 익스퍼트로 따로 기록한다(익스 클리어가 스탠 기록을 겸하지 않는다).
             if (difficulty == Difficulty.Expert)
             {
@@ -1025,6 +1034,7 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void RecordClearOnly(string heroKey, string scenarioKey, Difficulty difficulty, int turns)
         {
+            if (difficulty == Difficulty.Extreme) return;   // 익스트림은 기록 제외
             ScenarioInfo sc = FindScenario(scenarioKey);
             if (sc == null || string.IsNullOrEmpty(heroKey)) return;
             ScenarioClearRecord rec = Record(heroKey, sc.Key);

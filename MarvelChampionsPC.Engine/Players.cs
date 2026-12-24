@@ -101,8 +101,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>스티브 로저스 — 이번 라운드 첫 동료 비용 -1을 썼는가.</summary>
         public bool AllyDiscountUsed;
-        /// <summary>퀸젯·어벤져스 타워 등으로 다음 [[어벤져]] 동료 비용 -1.</summary>
-        public int AvengerAllyDiscount;
+        // 어벤져스 타워 할인은 플레이어별이 아니라 게임 전역이다(Game.AvengerAllyDiscount 참조).
         /// <summary>어벤져스 집결! — 라운드당 1회.</summary>
         public bool AvengersAssembleUsed;
         /// <summary>이번에 플레이한 이벤트가 주는 피해/위협 보정(커져라!·작아져라!).</summary>
@@ -135,8 +134,12 @@ namespace MarvelChampionsPC.Engine
         public Card _teamworkAlly;
         /// <summary>직전 적 공격이 준 피해(연출·표시용).</summary>
         public int EnemyAttackDamage;
-        /// <summary>부스트 카드 효과를 취소했는가(1회성).</summary>
+        /// <summary>부스트 카드 효과를 취소했는가(1회성). 공중 민첩성(42004)처럼 이번 공격의
+        /// 모든 "부스트" 능력을 무시하는 경우에만 켠다.</summary>
         public bool CancelBoostAbility;
+        /// <summary>구간10 — 능력이 취소된 부스트 카드들(목표 확보 08024·위기일발 16158·레이스 22012처럼
+        /// "그 카드"의 부스트 능력만 취소하는 경우). 전역 플래그와 달리 다른 부스트 카드는 해결된다.</summary>
+        public HashSet<Card> CanceledBoostCards = new HashSet<Card>();
         /// <summary>이벤트 비용 추가(1회성).</summary>
         public int EventCostPenalty;
         /// <summary>v3.14.3 — 09027 신체적 피로: 다음 이벤트를 플레이한 뒤 버려야 하는 의무 카드.</summary>
@@ -357,7 +360,7 @@ namespace MarvelChampionsPC.Engine
                     if (HeroDef.Code == "01029a") v = Math.Min(7, 1 + TechUpgradeCount);
                     v += G.Wave1BHandBonus;
                     v += G.Wave3HeroHandBonus();      // v2.8 스타로드의 헬멧
-                    v += G.Wave4HandBonus();          // v3.1 비전 투과
+                    v += G.Wave4HandBonus();          // v3.1 비전 비실체
                     return Math.Max(0, v);
                 }
             }
@@ -393,8 +396,8 @@ namespace MarvelChampionsPC.Engine
                         || (Form == Form.Hero && Play.Any(c => c.Def.Code == "01017" && !G.IsTextBlanked(c)))
                         || G.Wave1BAerial
                         || G.Wave3HeroAerial()
-                        || (Play.Any(c => c.Def.Code == "16039") && Form == Form.Hero)   // v2.7 로켓 추진 부츠
-                        || (Play.Any(c => c.Def.Code == "13009" && !G.IsTextBlanked(c)) && HeroIs("13001a"))   // v1.9.2 생체 합성 날개
+                        || (Play.Any(c => c.Def.Code == "16039" && !G.IsTextBlanked(c)) && Form == Form.Hero)   // v2.7 로켓 추진 부츠 (구간14 확정9 — 본문 무효면 비행 특성도 없음)
+                        || (Play.Any(c => c.Def.Code == "13009" && !G.IsTextBlanked(c)) && HeroIs("13001a") && Form == Form.Hero)   // 구간13 — "Wasp gains"라 히어로 형태에서만
                         || G.Wave4AerialBonus()   // v3.1 개량 섀시 · 태양 보석 · 아라고른
                         || (Play.Any(c => c.Def.Code == "28009" && !G.IsTextBlanked(c)) && HeroIs("28001a") && Form == Form.Hero)   // v3.4 슈퍼노바 헬멧 — "Nova gains"라 히어로 형태에서만
                         || G.W63HeroAerial()    // v3.12 피닉스 슈트
@@ -629,8 +632,8 @@ namespace MarvelChampionsPC.Engine
         {
             get
             {
-                return AlterDef.Rec + (BonusCards.Any(c => c.Def.Code == "05033") ? 2 : 0)
-                    + (BonusCards.Any(c => c.Def.Code == "10008") ? 2 : 0)
+                return AlterDef.Rec + (BonusCards.Any(c => c.Def.Code == "05033" && !G.IsTextBlanked(c)) ? 2 : 0)
+                    + (BonusCards.Any(c => c.Def.Code == "10008" && !G.IsTextBlanked(c)) ? 2 : 0)
                     + (BonusCards.Any(c => c.Def.Code == "04162a" || c.Def.Code == "04162b") ? 1 : 0)   // v1.9.0 캠페인 기본 회복
                     + (BonusCards.Any(c => c.Def.Code == "27191" && !G.IsTextBlanked(c)) ? 1 : 0)   // 웨이브5 재검사 D — 27191 회복 +1
                     + G.Wave4RecBonus()    // v3.1 비전 밀집
@@ -752,7 +755,7 @@ namespace MarvelChampionsPC.Engine
             get
             {
                 var list = new List<PlayerState>();
-                foreach (PlayerState p in Players) if (!p.Defeated) list.Add(p);
+                foreach (PlayerState p in PlayersInPlayerOrder()) if (!p.Defeated) list.Add(p);
                 return list;
             }
         }
@@ -761,6 +764,21 @@ namespace MarvelChampionsPC.Engine
         /// v3.8.4 — 선 플레이어부터 플레이어 순서대로 도는, 탈락하지 않은 플레이어 목록.
         /// (수렁 아이콘의 추가 조우 카드를 '플레이어 순서'로 나눌 때 쓴다.)
         /// </summary>
+        /// <summary>
+        /// 구간5B — 선 플레이어부터 플레이어 순서대로 도는 전 플레이어 목록(탈락 포함).
+        /// "각 플레이어/플레이어 순서대로" 효과 해결은 고정 배열 순서가 아니라 이 순서를 쓴다.
+        /// 탈락 제외는 각 호출처의 기존 판정을 그대로 둔다(집합은 Players와 같고 순서만 다르다).
+        /// </summary>
+        public List<PlayerState> PlayersInPlayerOrder()
+        {
+            var list = new List<PlayerState>();
+            if (Players.Count == 0) return list;
+            int start = Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex));
+            for (int k = 0; k < Players.Count; k++)
+                list.Add(Players[(start + k) % Players.Count]);
+            return list;
+        }
+
         public List<PlayerState> LivingPlayersFromFirst()
         {
             var list = new List<PlayerState>();
@@ -927,6 +945,20 @@ namespace MarvelChampionsPC.Engine
         public PlayerState LastSchemeDefeatCredit;
 
         /// <summary>
+        /// 구간13 — 가장 최근 하수인 격파가 "아이덴티티 본인 또는 플레이한 이벤트"에
+        /// 의한 것인가. 와스프(13001a) 작지만 강하다는 격파 주체를 와스프/이벤트로
+        /// 한정하므로 동료 공격·서포트 효과 격파는 제외해야 한다. 격파 확정 시점에
+        /// GmwCurrentStrikeAttacker(타격 주체)·ResolvingEventCard(해결 중 이벤트)로 판정한다.
+        /// </summary>
+        public bool LastMinionDefeatByIdentityOrEvent;
+
+        /// <summary>
+        /// 구간13 — 가장 최근 부가 음모 격파가 "히어로 저지 또는 플레이한 이벤트"에
+        /// 의한 것인가(와스프 13001a용). 동료 저지(AllyThwart)·직접 제거 서포트 효과는 제외.
+        /// </summary>
+        public bool LastSchemeDefeatByIdentityOrEvent;
+
+        /// <summary>
         /// 지금 이 순간 하수인/부가 음모가 격파되면 그 격파의 출처로 볼 플레이어.
         /// 조우 측 효과(<see cref="InEncounterEffect"/>) 해결 중이면 조우 효과로 보아 null,
         /// 그 외에는 규칙을 처리 중인 플레이어(<see cref="Active"/>)로 본다.
@@ -981,7 +1013,14 @@ namespace MarvelChampionsPC.Engine
         public int HelicarrierBonus { get { return Active.HelicarrierBonus; } set { Active.HelicarrierBonus = value; } }
 
         public bool AllyDiscountUsed { get { return Active.AllyDiscountUsed; } set { Active.AllyDiscountUsed = value; } }
-        public int AvengerAllyDiscount { get { return Active.AvengerAllyDiscount; } set { Active.AvengerAllyDiscount = value; } }
+
+        /// <summary>
+        /// 어벤져스 타워(03024·04021·21020) — "이번 단계에 플레이되는 다음 [[어벤져]] 동료
+        /// 비용 -1". 원문에 "you play" 제한이 없어 누가 내든 적용되므로(2026-12-24 구간5 결정)
+        /// 플레이어별 필드가 아니라 게임 전역 값이다. 단계 끝에 만료된다.
+        /// </summary>
+        private int _avengerAllyDiscount;
+        public int AvengerAllyDiscount { get { return _avengerAllyDiscount; } set { _avengerAllyDiscount = value; } }
         public bool AvengersAssembleUsed { get { return Active.AvengersAssembleUsed; } set { Active.AvengersAssembleUsed = value; } }
         public int EventDamageBonus { get { return Active.EventDamageBonus; } set { Active.EventDamageBonus = value; } }
         public int EventThreatBonus { get { return Active.EventThreatBonus; } set { Active.EventThreatBonus = value; } }
@@ -1000,6 +1039,19 @@ namespace MarvelChampionsPC.Engine
         private Card _teamworkAlly { get { return Active._teamworkAlly; } set { Active._teamworkAlly = value; } }
         public int EnemyAttackDamage { get { return Active.EnemyAttackDamage; } set { Active.EnemyAttackDamage = value; } }
         public bool CancelBoostAbility { get { return Active.CancelBoostAbility; } set { Active.CancelBoostAbility = value; } }
+
+        /// <summary>구간10 — 이 부스트 카드의 ★능력이 취소됐는가(전역 무시 또는 카드별 취소).</summary>
+        public bool BoostAbilityCanceled(Card b)
+        {
+            return Active != null && (Active.CancelBoostAbility ||
+                (b != null && Active.CanceledBoostCards.Contains(b)));
+        }
+
+        /// <summary>구간10 — 이 부스트 카드의 ★능력만 취소한다(목표 확보·위기일발·레이스).</summary>
+        public void CancelBoostAbilityOf(Card b)
+        {
+            if (Active != null && b != null) Active.CanceledBoostCards.Add(b);
+        }
         public int EventCostPenalty { get { return Active.EventCostPenalty; } set { Active.EventCostPenalty = value; } }
 
         public bool V192PhaseUsed { get { return Active.V192PhaseUsed; } set { Active.V192PhaseUsed = value; } }

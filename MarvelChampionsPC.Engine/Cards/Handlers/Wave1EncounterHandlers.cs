@@ -53,7 +53,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                                 && !g.DuplicateUniqueInPlay(x)).ToList();
                 Card found = candidates.Count == 0 ? null
                     : candidates.Count == 1 ? candidates[0]
-                    : g.PickCharacter("하이드라 만세! — 교전 상태로 놓을 하이드라 하수인", candidates);
+                    : g.PickSearchCandidate("하이드라 만세! — 교전 상태로 놓을 하이드라 하수인", candidates);
                 if (found != null)
                 {
                     g.EncounterDeck.Remove(found);
@@ -139,6 +139,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     g.Say($"광기의 천재: 그린 고블린이 남은 체력이 가장 적은 히어로({target.Label})를 공격합니다.");
                     using (g.As(target)) g.VillainAttacks("광기의 천재");
+                    // 구간4 — 공격이 취소돼 실제 공격이 없었으면 쇄도를 얻는다.
+                    if (!g.LastVillainAttackMade) noAttack = true;
                 }
                 else if (g.Villain != null && g.Villain.Stunned)
                 {
@@ -193,8 +195,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Say("일상 형태이므로 이 활성화에는 부스트 카드를 주지 않습니다.");
                 int before = g.Identity.Damage;
                 g.AttackPlayer(g.VillainAtk, false, false, "네가 보인다", true, g.Villain);
-                // 부스트가 없어도 '공격한 뒤' 강제 반응(호박 폭탄·그린 고블린 위협)은 발동한다.
-                if (!g.GameEnded)
+                // 구간4 — 기절·취소로 실제 공격이 없었으면 '공격한 뒤' 반응은 발동하지 않는다.
+                // 부스트가 없어도 실제 공격이 있었으면 강제 반응은 발동한다.
+                if (!g.GameEnded && g.LastAttackPlayerMade)
                     g.AfterVillainAttackWave1(g.Identity.Damage > before, g.Villain != null ? g.Villain.Def.Ko : "네가 보인다");
             }
             else
@@ -248,7 +251,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     {
                         Title = "사악한 야망",
                         Message = $"{top.Name}이(가) 버려졌습니다. 피해 3점을 받거나 그 하수인을 플레이에 놓는 것을 고릅니다.",
-                        PreviewCode = top.Def.Code
+                        PreviewCode = top.Def.Code,
+                        Cancelable = false, CancelLabel = null   // 2026-12-24 — 둘 중 하나를 반드시 고른다
                     };
                     p.Add("피해 3점을 받는다");
                     p.Add($"{top.Name}을(를) 교전 상태로 놓는다");
@@ -270,7 +274,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             var req = new PaymentRequest
             {
-                Title = "위협",
+                Title = "협박",
                 Message = "원하는 종류의 자원 2개를 소비하지 않으면 빌런이 부스트 카드를 1장 더 받습니다.",
                 Card = c.Def,
                 Cost = 2,
@@ -281,12 +285,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (pay != null && !pay.Cancelled && pay.Total >= 2)
             {
                 g.ApplyPayment(pay, 2);
-                g.Say("위협: 자원을 소비해 막아냅니다.");
+                g.Say("협박: 자원을 소비해 막아냅니다.");
             }
             else
             {
                 g.VillainExtraBoostCards += 1;
-                g.Say("위협: 빌런이 다음 활성화에 부스트 카드를 1장 더 받습니다.");
+                g.Say("협박: 빌런이 다음 활성화에 부스트 카드를 1장 더 받습니다.");
             }
         }
     }
@@ -304,7 +308,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>협공(02039) — 빌런과 교전 중인 각 하수인이 차례로 공격한다(일상 형태면 쇄도).</summary>
+    /// <summary>협공(02039) — 빌런과 당신과 교전 중인 각 하수인이 차례로 공격한다(일상 형태면 쇄도).</summary>
     [CardHandler("02039", Trigger = CardTrigger.Treachery)]
     public sealed class GangUpHandler : ITreacheryHandler
     {
@@ -312,10 +316,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.Form == Form.AlterEgo) { g.Surge(c.Name); return; }
-            g.Say("집단 공격: 빌런과 교전 중인 각 하수인이 당신을 공격합니다.");
-            g.VillainAttacks("집단 공격");
+            g.Say("협공: 빌런과 당신과 교전 중인 각 하수인이 당신을 공격합니다.");
+            g.VillainAttacks("협공");
             // 당신과 교전 중인 하수인만, 하수인 공격 절차(고블린 네이션·글라이더 보정, 공격한 뒤 강제 반응)를 탄다.
-            foreach (Card m in g.Minions.Where(m => m.EngagedWith == null || m.EngagedWith == g.Active).ToList())
+            foreach (Card m in g.Minions.Where(m => m.EngagedWith == g.Active).ToList())   // 구간4 — 당신과 교전 중인 하수인만
             {
                 if (g.GameEnded) break;
                 g.MinionAttack(m, false, false);
@@ -489,7 +493,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
             // 추가 1장은 DrawBoostCards 가 이미 뽑았다(ExtraBoostCount). 여기서는 로그만 남긴다.
-            rt.Game.Say("위협(부스트): 이번 활성화 동안 부스트 카드를 1장 더 받았습니다.");
+            rt.Game.Say("협박(부스트): 이번 활성화 동안 부스트 카드를 1장 더 받았습니다.");
         }
     }
 
@@ -614,7 +618,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 Title = "청부업자",
                 Message = "빌런에게 뒷면 부스트 카드 1장을 주거나, 범죄 조직에 악명 카운터 2개를 놓는 것을 고릅니다.",
-                PreviewCode = "02007"
+                PreviewCode = "02007",
+                Cancelable = false, CancelLabel = null   // 2026-12-24 — 둘 중 하나를 반드시 고른다(비활성 선택지로 취소 우회 금지)
             };
             p.Add("빌런에게 부스트 카드 1장");
             // 범죄 조직이 플레이 영역에 없으면(광기의 상태) 악명 선택지는 고를 수 없다.
@@ -711,7 +716,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             Game g = rt.Game;
-            // "each stunned friendly character" — 다른 플레이어의 아이덴티티·동료도 센다.
+            // "each stunned friendly character" — 다른 플레이어의 아이덴티티·동료도 센다. 구간4 결정: 일상 형태도 캐릭터로 센다(현행 유지).
             int stunned = g.Players.Where(p => !p.Defeated)
                 .Sum(p => (p.Identity != null && p.Identity.Stunned ? 1 : 0)
                         + p.Play.Count(a => a.Def.Kind == CardType.Ally && a.Stunned));
@@ -820,7 +825,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 var res = g.Hand.Where(h => h.Def.Res.Count > 0).ToList();
                 if (res.Count == 0) { g.Say("전력 흡수: 버릴 자원 카드가 없습니다."); break; }
-                Card drop = g.PickCharacter("전력 흡수 — 버릴 자원 카드", res);
+                Card drop = g.PickCharacter("전력 흡수 — 버릴 자원 카드", res, true);
                 if (drop == null) break;
                 g.DiscardFromHand(drop);
                 g.Say($"전력 흡수: {drop.Name}을(를) 버립니다.");

@@ -119,7 +119,7 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         private void W92BlackWidowSetup()
         {
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 var minions = EncounterDeck
@@ -572,7 +572,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             Card pick = events.Count == 1
                                 ? events[0]
-                                : PickCharacter("그래플링 훅 (준비) — 버릴 이벤트 카드", events);
+                                : PickCharacter("그래플링 훅 (준비) — 버릴 이벤트 카드", events, true);
                             if (pick != null && you.Hand.Contains(pick))
                             {
                                 DiscardFromHand(pick);
@@ -1016,11 +1016,12 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public int W92DrawBoostPreResolve()
         {
-            if (GameEnded || CancelBoostAbility) return 0;
+            if (GameEnded) return 0;
             int icons = 0;
             foreach (Card b in BoostCards.ToList())
             {
                 if (b == null || !W92Code(b, "50102") || _boostPreResolved.Contains(b)) continue;
+                if (BoostAbilityCanceled(b)) continue;   // 구간10
                 _boostPreResolved.Add(b);
                 TryMarkResolved("boost:" + b.Uid);
                 var p = new ChoicePrompt

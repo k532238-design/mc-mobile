@@ -109,8 +109,9 @@ namespace MarvelChampionsPC.Engine
         public void Wave4BOnAllyPlayedFor(PlayerState owner, Card ally)
         {
             if (ally == null || ally.Def == null || GameEnded) return;
+            if (!AllyEnteringByPlay) return;   // 구간22 E8 — "plays a [[guardian]] ally": 놓기(put into play)는 플레이가 아니다
             if (!HasTrait(ally, "Guardian")) return;
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 Card know = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "22021" && !c.Exhausted && !IsTextBlanked(c));
@@ -164,6 +165,7 @@ namespace MarvelChampionsPC.Engine
                     }
                 case "25021":
                     // Hero Response(선택) — 자동 발동이 아니라 쓸지 묻는다.
+                    if (IsTextBlanked(card)) break;   // 구간24 A5
                     if (Form == Form.Hero && Villain != null)
                     {
                         var pAud = new ChoicePrompt
@@ -182,7 +184,24 @@ namespace MarvelChampionsPC.Engine
                     }
                     break;
                 case "26021":
-                    if (Form == Form.Hero && Identity != null) { Say("보존: 히어로의 피해 1점을 치료합니다."); Heal(Identity, 1); }
+                    // 구간24 A1 — Hero Response(선택)이라 쓸지 묻는다. A5 본문 무효 검사.
+                    if (IsTextBlanked(card)) break;
+                    if (Form == Form.Hero && Identity != null && Identity.Damage > 0)
+                    {
+                        var pPre = new ChoicePrompt
+                        {
+                            Title = "보존",
+                            Message = "보존을 소비했습니다. 히어로의 피해 1점을 치료할까요?",
+                            PreviewCode = "26021",
+                            CancelLabel = "넘어간다"
+                        };
+                        pPre.Add("반응 사용 — 히어로 피해 1 치료");
+                        if (Choose(pPre) == 0)
+                        {
+                            Say("보존: 히어로의 피해 1점을 치료합니다.");
+                            Heal(Identity, 1);
+                        }
+                    }
                     break;
             }
         }
@@ -225,7 +244,7 @@ namespace MarvelChampionsPC.Engine
         internal int Wave4BNebulaPenalty(Card who)
         {
             if (who == null || who != Identity) return 0;
-            if (!SideSchemes.Any(s => s.Def != null && s.Def.Code == "22029")) return 0;
+            if (!SideSchemes.Any(s => s.Def != null && s.Def.Code == "22029" && !IsTextBlanked(s))) return 0;
             if (!IsNebula) return 0;
             return -1;
         }
@@ -234,7 +253,7 @@ namespace MarvelChampionsPC.Engine
         internal int Wave4BGamoraBonus(Card c)
         {
             if (c == null || c.Def == null) return 0;
-            if (!SideSchemes.Any(s => s.Def != null && s.Def.Code == "22029")) return 0;
+            if (!SideSchemes.Any(s => s.Def != null && s.Def.Code == "22029" && !IsTextBlanked(s))) return 0;
             if (c.Def.Code == "22002" || c.Def.Code == "18001a" || c.Def.Code == "22028") return 1;
             return 0;
         }
@@ -243,9 +262,11 @@ namespace MarvelChampionsPC.Engine
         public void Wave4BRemoveThreatIgnoringCrisis(Card scheme, int amount, string source)
         {
             bool prev = MtsIgnoreCrisis;
+            bool prevPatrol = W73IgnorePatrolThisThwart;
             MtsIgnoreCrisis = true;
+            W73IgnorePatrolThisThwart = true;   // 구간5B — 순찰 무시(중앙 차단 우회 방지)
             try { RemoveThreat(scheme, amount, source, ThreatRemovalSource.HeroThwart); }
-            finally { MtsIgnoreCrisis = prev; }
+            finally { MtsIgnoreCrisis = prev; W73IgnorePatrolThisThwart = prevPatrol; }
         }
 
         /// <summary>v3.15.12 — 22015 어느 쪽이든: 조우 덱에서 부가 음모 1장을 찾아 공개한다.</summary>
@@ -265,7 +286,8 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void Wave4BOfferDefiance()
         {
-            if (GameEnded || Form != Form.Hero) return;
+            // 구간24 E2 — 원문은 "당신을 공격하는 적의 부스트 카드"라 암약 활성화 부스트에는 쓸 수 없다(64015 재판과 동일).
+            if (GameEnded || Form != Form.Hero || LastBoostKind != BoostKind.Attack) return;
             // 웨이브4 재검사(26) — 부스트 카드가 여러 장이면 장마다 공개 시점에 반항을 쓸 수 있다.
             foreach (Card b in BoostCards.ToList())
             {
@@ -275,11 +297,12 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "반항",
-                    Message = $"부스트 카드 '{b.Name}'이(가) 공개되려 합니다. 반항을 내어 대신 버릴까요?",
+                    // 구간24 E2 — 뒷면 부스트 카드의 정체는 공개 전이라 이름을 보여주지 않는다.
+                    Message = "부스트 카드가 앞면으로 공개되려 합니다. 반항을 내어 대신 버릴까요?",
                     PreviewCode = "26018",
                     CancelLabel = "넘어간다"
                 };
-                p.Add("버린다 — " + b.Name + "을(를) 버림");
+                p.Add("버린다 — 부스트 카드를 버림");
                 if (Choose(p) != 0) continue;
                 int cost = ComputeCost(def.Def);
                 if (cost > 0)
@@ -295,9 +318,10 @@ namespace MarvelChampionsPC.Engine
                     ApplyPayment(pay, cost);
                 }
                 DiscardFromHand(def, "반항");
+                OfferMorphogenetics(def);   // 구간24 A3 — [[방어]] 이벤트 플레이 뒤 형태 유전
                 V38AfterDefenseCardPlayed(def);   // [[방어]] 카드 플레이 뒤 물처럼 흐르듯
                 BoostCards.Remove(b);
-                Say($"반항: 부스트 카드 '{b.Name}'을(를) 대신 버립니다.");
+                Say("반항: 부스트 카드를 대신 버립니다.");
                 ToEncounterDiscard(b);
                 Ui.Refresh();
             }

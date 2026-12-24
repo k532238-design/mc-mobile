@@ -208,7 +208,7 @@ namespace MarvelChampionsPC.Engine
             PlayerState x23 = Players.FirstOrDefault(q => q != null && !q.Defeated && q.HeroDef != null && q.HeroDef.Code == "43001a");
             if (x23 == null) return value;
             PlayerState owner = null; Card ev = null;
-            foreach (PlayerState q in Players.Where(q => q != null && !q.Defeated && q.Form == Form.Hero))
+            foreach (PlayerState q in PlayersInPlayerOrder().Where(q => q != null && !q.Defeated && q.Form == Form.Hero))
             {
                 ev = HandLikeCards(q).FirstOrDefault(c => c.Def != null && c.Def.Code == "43007");
                 if (ev != null) { owner = q; break; }
@@ -754,7 +754,7 @@ namespace MarvelChampionsPC.Engine
         {
             var cands = Minions.Where(m => m.Def != null && !HasTrait(m, "Elite")).ToList();
             if (cands.Count == 0) { Say("레이디 데드풀: [[정예]]가 아닌 하수인이 없습니다."); return; }
-            Card t = cands.Count == 1 ? cands[0] : PickEnemy("레이디 데드풀 — 격파할 하수인", false, true, true);
+            Card t = cands.Count == 1 ? cands[0] : PickEnemy("레이디 데드풀 — 격파할 하수인", false, true, true, null, true);
             if (t == null) t = cands[0];
             Say($"레이디 데드풀: {t.Name}을(를) 격파합니다.");
             t.Damage = t.MaxHp;
@@ -794,7 +794,7 @@ namespace MarvelChampionsPC.Engine
             Say($"조각내기: {t.Name}에게 피해 5점, 기절");
             StrikeAndRetaliate(Identity, t, 5, "조각내기", true);
             if (GameEnded) return;
-            if (Enemies.Contains(t)) AddStatus(t, Status.Stunned, "기절");
+            if (EnemyAsSameCharacter(t) != null) AddStatus(t, Status.Stunned, "기절");
             Ui.Refresh();
         }
 
@@ -815,7 +815,7 @@ namespace MarvelChampionsPC.Engine
                     if (GameEnded) break;
                     if (Enemies.Contains(e)) DealDamage(e, n, false, "끝내주는 폭탄");
                 }
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (GameEnded) break;
                     if (p.Defeated || p.Identity == null || p.Form != Form.Hero) continue;   // "each hero" — 일상 형태 제외
@@ -837,7 +837,7 @@ namespace MarvelChampionsPC.Engine
             if (a == null) a = cands[0];
             PlayerState aOwner = Players.FirstOrDefault(q => q != null && q.Play.Contains(a)) ?? Active;
             using (As(aOwner)) TryReady(a, "빡치기");
-            a.TempAtk += 1;
+            W5FAddPhaseTemp(a, 1, 0);   // 구간5B — 이번 단계
             Say($"빡치기: {a.Name}을(를) 준비시키고 공격 +1 (이번 단계)");
             Ui.Refresh();
         }
@@ -892,7 +892,7 @@ namespace MarvelChampionsPC.Engine
             //   승리 영역 부가 음모가 있어야 하고, 제한 문구가 없어 다른 플레이어 손패에서도 쓸 수 있다.
             if (W71VictorySideSchemeCount > 0)
             {
-                foreach (PlayerState owner in Players.Where(q => q != null && !q.Defeated && q.Form == Form.Hero).ToList())
+                foreach (PlayerState owner in PlayersInPlayerOrder().Where(q => q != null && !q.Defeated && q.Form == Form.Hero).ToList())
                 {
                     if (!HandLikeCards(owner).Any(c => c.Def != null && c.Def.Code == "43040")) continue;
                     PlayerState own = owner;
@@ -1013,7 +1013,7 @@ namespace MarvelChampionsPC.Engine
         public void W74Frenemies()
         {
             // 웨이브7 감사 B — 케이블 히어로(40001a)·데드풀 동료(40024)도 찾는다(전에는 44002/44001a만).
-            Card cable = W74FindCharacter("40001a", "44002");
+            Card cable = W74FindCharacter("40001a", "44002", "45011");
             Card dp = W74FindCharacter("44001a", "40024");
             if (cable == null || dp == null)
             {
@@ -1040,7 +1040,7 @@ namespace MarvelChampionsPC.Engine
         /// 웨이브7 감사 B — 히어로 코드와 동료 코드를 함께 받는다(케이블 40001a/44002 · 데드풀 44001a/40024).</summary>
         public Card W74FindCharacter(params string[] codes)
         {
-            foreach (PlayerState q in Players.Where(x => x != null && !x.Defeated))
+            foreach (PlayerState q in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
             {
                 if (q.Identity != null && q.Form == Form.Hero && q.HeroDef != null && codes.Contains(q.HeroDef.Code)) return q.Identity;
                 Card ally = q.Play.FirstOrDefault(c => c.Def != null && codes.Contains(c.Def.Code) && !c.AsMinion);
@@ -1080,7 +1080,7 @@ namespace MarvelChampionsPC.Engine
         public void W74BreakTime()
         {
             if (Form != Form.AlterEgo) { Say("쉬는 시간은 일상 형태에서만 쓸 수 있습니다."); Ui.Sound(SoundKind.Deny); return; }
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated || p.Identity == null) continue;
                 Heal(p.Identity, 1);
@@ -1294,7 +1294,7 @@ namespace MarvelChampionsPC.Engine
             if (card == null) return;
             if (!RequirePlayerPhase()) return;
             var chars = new List<Card>();
-            foreach (PlayerState q in Players.Where(x => x != null && !x.Defeated))
+            foreach (PlayerState q in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
             {
                 if (q.Identity != null && q.Identity.Damage > 0) chars.Add(q.Identity);
                 chars.AddRange(q.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.AsMinion && c.Damage > 0));
@@ -1409,7 +1409,7 @@ namespace MarvelChampionsPC.Engine
             bool dread = Minions.Any(m => m.Def != null && m.Def.Code == "44038") || Villain != null && Villain.Def != null && Villain.Def.Code == "44038";
             int dmg = dread ? 3 : 2;
             var targets = new List<Card>();
-            foreach (PlayerState q in Players.Where(x => x != null && !x.Defeated))
+            foreach (PlayerState q in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
             {
                 if (q.Identity != null && q.Form == Form.Hero && HasTrait(q.Identity, "Deadpool Corps")) targets.Add(q.Identity);
                 targets.AddRange(q.Play.Where(c => c.Def != null && HasTrait(c, "Deadpool Corps")));

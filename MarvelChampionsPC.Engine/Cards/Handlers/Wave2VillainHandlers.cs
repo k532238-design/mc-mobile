@@ -198,7 +198,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 var cands = g.Hand.Where(c => c.Def != null && c.Def.Res != null && c.Def.Res.Count > 0).ToList();
                 if (cands.Count == 0) { g.Say($"{environment.Name}: 손에 버릴 자원 아이콘이 없습니다."); break; }
                 Card lost = cands.Count == 1 ? cands[0]
-                    : g.PickCharacter($"{environment.Name} — 버릴 자원 아이콘 카드 (남은 {n - discarded}개)", cands);
+                    : g.PickCharacter($"{environment.Name} — 버릴 자원 아이콘 카드 (남은 {n - discarded}개)", cands, true);
                 if (lost == null || !g.Hand.Contains(lost)) break;
                 discarded += lost.Def.Res.Count;
                 g.DiscardFromHand(lost, environment.Name);
@@ -247,17 +247,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.Scenario == null || g.Scenario.Setup != "kang") return;
-            var nem = g.NemesisMinionCodes();
-            foreach (string code in nem)
+            // 전수조사 구간12 — 각 플레이어가 자기 네메시스 하수인을 자기와 교전하도록 놓는다.
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
-                // 웨이브2 재검사 — 조우 덱·버린 더미·따로 빼 둔 영역에서 찾는다. 이미 플레이 중이면
-                //  새로 만들지 않는다(전에는 따로 빼 둔 카드를 두고 복사본을 만들었다).
+                if (p.Defeated || p.HeroDeck == null || string.IsNullOrEmpty(p.HeroDeck.NemesisMinion)) continue;
+                string code = p.HeroDeck.NemesisMinion;
                 if (g.Minions.Any(m => m.Def.Code == code)) continue;
                 Card m = g.TakeFromEncounter(code) ?? g.SetAside.FirstOrDefault(x => x.Def.Code == code);
                 if (m == null) continue;
                 g.SetAside.Remove(m);
-                g.Say($"캉의 분노: 네메시스 하수인 '{m.Name}'을(를) 소환합니다.");
-                g.PutMinion(m, false);   // v3.15.8 — puts it into play
+                g.Say($"캉의 분노: {p.Label}의 네메시스 하수인 '{m.Name}'을(를) 소환합니다.");
+                using (g.As(p)) g.PutMinion(m, false);   // v3.15.8 — puts it into play, engaged with them
             }
             g.Shuffle(g.EncounterDeck);   // v3.15.18 — 11013 탐색(RRG p.39)
         }

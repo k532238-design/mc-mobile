@@ -79,7 +79,7 @@ namespace MarvelChampionsPC.Engine
                     Ui.Animate(AnimKind.HeroStrike, target.Uid, amount.ToString());
                     Ui.Pause(220);
                     StrikeAndRetaliate(Identity, target, amount, "드래곤 펀치", true);
-                    if (!GameEnded && use >= 3 && Enemies.Contains(target))
+                    if (!GameEnded && use >= 3 && EnemyAsSameCharacter(target) != null)
                     {
                         Say("드래곤 펀치: 기 카운터를 3개 이상 제거해 " + target.Name +
                             "을(를) 기절 상태로 만듭니다.");
@@ -145,7 +145,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     if (GameEnded) break;
                     var characters = new List<Card>();
-                    foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+                    foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
                     {
                         if (p.Identity != null) characters.Add(p.Identity);
                         characters.AddRange(p.Play.Where(c => c != null && c.Def != null &&
@@ -190,7 +190,7 @@ namespace MarvelChampionsPC.Engine
         public List<Card> W117FriendlyCharacters()
         {
             var list = new List<Card>();
-            foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
             {
                 if (p.Identity != null) list.Add(p.Identity);
                 list.AddRange(p.Play.Where(c => c != null && c.Def != null &&
@@ -383,7 +383,7 @@ namespace MarvelChampionsPC.Engine
                             Ui.Sound(SoundKind.Deny);
                             return;
                         }
-                        Identity.Exhausted = false;
+                        TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
                         Say("계속 덤벼라: 아이언 피스트를 준비시킵니다.");
                         break;
                     }
@@ -500,7 +500,6 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     default:
-                        Say(card.Name + ": 지금 클릭으로 발동하는 능력이 없습니다. (지속·반응·난입·자원으로 해결됩니다)");
                         break;
                 }
             }

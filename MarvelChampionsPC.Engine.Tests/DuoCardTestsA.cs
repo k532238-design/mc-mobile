@@ -468,10 +468,11 @@ namespace MarvelChampionsPC.EngineTests
             // 11007 · 11007a · 11008a · 11013 캉
             foreach (string code in new[] { "11007", "11007a" })
             {
-                var ui = new StubUi(); Game g = NewDuo(ui); BothHeroes(g);
+                var ui = new StubUi(); Game g = NewDuo(ui, "kang", Difficulty.Normal, "temporal", "spider-man", "captain-marvel"); BothHeroes(g);
                 ui.Chooser = p => p.Cancelable ? -1 : 0;
-                g.DuoEachPlayerMainSchemeRevealed(g.NewCard(code));
-                int reveals = ui.Prompts.Count(p => p.Mode == ChoiceMode.EncounterReveal);
+                foreach (var pl in g.Players) pl.FacedownEncounters.Clear();
+                g.V192KangRevealMainScheme1B();
+                int reveals = g.Players.Sum(pl => pl.FacedownEncounters.Count);
                 Dc(code, reveals == 2,
                     $"A-{code} {CardDatabase.Get(code).Ko} — 각 플레이어에게 조우 카드 1장",
                     "reveals=" + reveals);

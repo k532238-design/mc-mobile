@@ -53,6 +53,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             int limit = 3 * g.PlayerCount;
             if (g.Collection.Count > limit) { g.Say($"눈에 띄지 않는 상자(부스트): 수집품이 {g.Collection.Count}장이라 효과가 없습니다."); return; }
+            if (rt.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();   // 구간15 P7 — 빈 덱은 재섞은 뒤 맨 위 카드
             if (rt.Deck.Count == 0) { g.Say("눈에 띄지 않는 상자(부스트): 덱이 비어 있습니다."); return; }
             Card top = rt.Deck[0];
             rt.Deck.RemoveAt(0);
@@ -85,13 +86,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.Villain == null) return;
-            // 웨이브3 GMW 재검사 — 부스트 카드로 공개된 기법도 '공개된 기법'이라
-            //  라운드 첫 기법이면 쇄도를 얻는다(네뷸라 본문).
-            g.GmwAfterAttachmentEnter(boost);
+            // 구간15 결정 — 부스트 카드로 뒤집힌 기법은 공개가 아니므로 쇄도가 없다.
+            g.GmwAfterAttachmentEnter(boost, revealed: false);
             rt.Say($"{boost.Name}(부스트): 네뷸라에게 장착하고 \"특수\"를 처리합니다.");
             boost.Zone = Zone.Play;
             boost.Host = g.Villain;
             g.Villain.Attachments.Add(boost);
+            g.GmwClearStatusOnStalwartGain(boost);   // 구간15 P4
             g.GmwResolveNebulaTechniqueSpecial(boost, rt.Active);
         }
     }

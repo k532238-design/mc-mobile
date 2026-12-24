@@ -265,7 +265,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
-            if (!rt.Game.LastAttackFromVillain || !attackDealtDamage) return;
+            // 구간21 E3 — "캐릭터에게 피해"라 동료가 방어해 맞은 경우도 포함한다.
+            //   빌런 단계 경로는 attackDealtDamage를 아이덴티티 피해로만 계산하므로
+            //   실제 피해받은 캐릭터 기록(LastAttackDamagedCharacter)을 함께 본다.
+            // 부스트 공개(DrawBoostCards)가 LastAttackFromVillain을 초기화하므로
+            // 활성화 종류·활성화 적으로 "빌런이 공격 중"을 판정한다.
+            if (rt.Game.LastBoostKind != BoostKind.Attack) return;
+            if (rt.Game.BoostActivatingEnemy != null && rt.Game.BoostActivatingEnemy != rt.Villain) return;
+            if (!attackDealtDamage && rt.Game.LastAttackDamagedCharacter == null) return;
             Card victim = rt.Game.LastAttackDamagedCharacter ?? rt.Identity;
             if (victim == null) return;
             rt.AddStatus(victim, Status.Stunned, "기절");

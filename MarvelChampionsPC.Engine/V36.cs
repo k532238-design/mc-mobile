@@ -66,7 +66,7 @@ namespace MarvelChampionsPC.Engine
             get
             {
                 if (!HelpAvailable) yield break;
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p == Active || p.Defeated) continue;
                     yield return p;

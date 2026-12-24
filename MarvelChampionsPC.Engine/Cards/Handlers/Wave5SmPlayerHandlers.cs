@@ -41,7 +41,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 웨이브5 검수 A — 조지 소진 여부와 무관하고, 손뿐 아니라 버린 더미 이벤트도
                 //   후보이며, 있으면 의무적으로 1장을 골라 장착한다.
                 var events = rt.Hand.Where(c => c.Def.Kind == CardType.Event && c != card)
-                    .Concat(rt.Discard.Where(c => c.Def.Kind == CardType.Event)).ToList();
+                    .Concat(rt.Discard.Where(c => c.Def.Kind == CardType.Event && c != card)).ToList();
                 if (events.Count == 0) { rt.Say("부모의 조언: 장착할 이벤트가 없습니다."); return; }
                 if (george.Attachments.Count >= 3) { rt.Say("부모의 조언: 조지 스테이시에게 이미 이벤트 3장이 장착되어 있습니다."); return; }
                 var p = new ChoicePrompt { Title = card.Name, PreviewCode = "27003", Cancelable = false };
@@ -73,7 +73,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            Card scheme = rt.PickSchemeForThreatRemoval(5);
+            Card scheme = rt.PickSchemeForThreatRemoval(5, true); // 구간25 E1 — (thwart) 순찰 필터
             if (scheme == null) return;
             rt.Say($"환상적인 공중제비: {scheme.Name}에서 위협 5 제거");
             rt.RemoveThreat(scheme, 5, "환상적인 공중제비", true);
@@ -119,7 +119,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             var p = new ChoicePrompt { Title = card.Name, PreviewCode = "27008", Cancelable = false };
-            p.Add("게임에서 제거하고 턴을 다시 시작한다");
+            p.Add("게임에서 제거하고 손을 버린 뒤 다시 뽑아 고스트 스파이더 카드를 준비시킨다");
             int pick = rt.Choose(p);
             if (pick != 0) return;
             foreach (Card h in new List<Card>(rt.Hand)) g.DiscardFromHand(h, "멀티버스행 티켓");
@@ -134,7 +134,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say("멀티버스행 티켓: 손을 버리고 버린 더미를 덱에 섞은 뒤 손패 크기만큼 뽑습니다.");
             g.DrawToMaxHand();
             // 웨이브5 검수 A — 동료판 고스트 스파이더(27048)도 "Ghost-Spider card"다.
-            foreach (Card c in rt.Play.Where(x => x.Def.Faction == Faction.Hero || x.Def.Kind == CardType.Hero || x.Def.Code == "27048"))
+            foreach (Card c in rt.Play.Where(x => (rt.Identity != null && x.Def.Set == rt.Identity.Def.Set) || x.Def.Code == "27048")) // 구간25 P4 — 고스트 스파이더 카드만
                 rt.TryReady(c, "준비");
             rt.TryReady(rt.Identity, "준비");
             g.SmRemoveFromPlay(card);
@@ -261,9 +261,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.RevealDealtEncounterCard(tre, "은혜 갚기", null);
             g.ResetEncounterDeckIfEmpty();
             if (g.GameEnded || g.Villain == null) return;
+            // 구간25 E4 — (attack)이라 경호를 적용하고 보복·공격 기록을 남긴다.
+            if (g.GuardMinionInPlay) { rt.Say("은혜 갚기: 경호 하수인과 교전 중이라 빌런을 공격할 수 없습니다."); return; }
             Card gwTarget = g.PickVillainForEffect("은혜 갚기 — 대상 빌런");
             rt.Say("은혜 갚기: 빌런에게 피해 5점");
-            if (gwTarget != null) rt.DealDamage(gwTarget, 5, "은혜 갚기", true);
+            if (gwTarget != null) rt.StrikeAndRetaliate(rt.Identity, gwTarget, 5, "은혜 갚기", true);
         }
     }
 
@@ -356,12 +358,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             // 웨이브5 검수 A — 아이덴티티뿐 아니라 동료판 그웬(27048)·마일즈(27011)도 치료 대상이다.
             var targets = new List<Card>();
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || p.Identity == null || p.HeroDef == null) continue;
                 if (p.HeroDef.Code == "27001a" || p.HeroDef.Code == "27030a") targets.Add(p.Identity);
             }
-            targets.AddRange(g.AllPlay.Where(c => c.Def.Code == "27048" || c.Def.Code == "27011"));
+            targets.AddRange(g.AllPlay.Where(c => c.Def.Code == "27048" || c.Def.Code == "27011" || c.Def.Code == "13019"));
             int healed = 0;
             foreach (Card t in targets.Distinct())
             {
@@ -427,7 +429,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (changed && physical && !g.GameEnded && rt.Identity != null)
             {
                 rt.TryReady(rt.Identity, "준비");
-                rt.Say("이중생활: [physical]로 지불해 스파이더맨을 준비시킵니다.");
+                rt.Say("이중 생활: [physical]로 지불해 스파이더맨을 준비시킵니다.");
             }
             rt.Refresh();
         }
@@ -439,8 +441,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            Card scheme = rt.PickSchemeForThreatRemoval(4);
-            if (scheme == null) return;
+            Card scheme = rt.PickSchemeForThreatRemoval(4, true); // 구간25 E2 — (thwart) 순찰 필터
+            if (scheme == null) { if (pay != null && pay.HasType("mental") && !rt.GameEnded) rt.Game.SmMilesCamouflage("거미줄을 타고"); return; }
             rt.Say($"거미줄을 타고: {scheme.Name}에서 위협 4 제거");
             rt.RemoveThreat(scheme, 4, "거미줄을 타고", true);
             if (pay != null && pay.HasType("mental") && !rt.GameEnded)
@@ -496,10 +498,16 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Form != Form.AlterEgo) { rt.Say("제퍼슨 데이비스는 일상 형태에서만 사용할 수 있습니다."); return; }
             if (card.Exhausted) { rt.Say("제퍼슨 데이비스는 이미 소진되었습니다."); return; }
             // 웨이브5 검수 A — 위협 0인 음모도 "가장 적은 음모" 후보이며, 동률이면 플레이어가 고른다.
+            // 구간25 P3 — 베놈 고블린·타워 디펜스의 다른 메인 음모도 후보이고,
+            //   위기 등으로 제거가 막힌 음모는 후보에서 빼 소진만 되는 일을 막는다.
             var schemes = new List<Card>();
             if (rt.Game.MainScheme != null) schemes.Add(rt.Game.MainScheme);
-            schemes.AddRange(rt.SideSchemes);
-            if (schemes.Count == 0) { rt.Say("제퍼슨 데이비스: 음모가 없습니다."); return; }
+            schemes.AddRange(rt.Game.SmMains.Where(s => !schemes.Contains(s)));
+            schemes.AddRange(rt.Game.TdSchemes.Where(s => !schemes.Contains(s)));
+            schemes.AddRange(rt.SideSchemes.Where(s => !schemes.Contains(s)));
+            schemes = schemes.Where(s => !rt.Game.ThreatRemovalBlockedForCandidate(s, ThreatRemovalSource.Direct) &&
+                !(rt.Game.CrisisInPlay && (s == rt.Game.MainScheme || rt.Game.SmMains.Contains(s) || rt.Game.TdSchemes.Contains(s)))).ToList();
+            if (schemes.Count == 0) { rt.Say("제퍼슨 데이비스: 위협을 제거할 수 있는 음모가 없습니다."); return; }
             Func<Card, int> threatOf = s => s == rt.Game.MainScheme ? rt.Threat : s.Threat;
             int least = schemes.Min(threatOf);
             var tied = schemes.Where(s => threatOf(s) == least).ToList();
@@ -520,7 +528,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say("내면의 힘: 히어로가 기본 능력을 사용한 뒤에만 버릴 수 있습니다.");
         }
     }
 
@@ -533,7 +540,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say("방어 메커니즘: 히어로가 기본 능력을 사용한 뒤에만 버릴 수 있습니다.");
         }
     }
 
@@ -543,7 +549,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public bool AddResourceOption(CardRuntime rt, Card card, Card playing, List<ResourceOption> opts)
         {
-            if (card.Exhausted || card.Counters <= 0 || rt.Form != Form.Hero) return false;
+            if (card.Exhausted || card.Counters <= 0 || rt.Form != Form.Hero || rt.Game.IsTextBlanked(card)) return false; // 구간25 A2
             opts.Add(new ResourceOption
             {
                 Id = "misweb:" + card.Uid,
@@ -581,9 +587,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             };
             p.Add("사용한다");
             if (rt.Choose(p) != 0) return;
-            Card team = rt.Deck.FirstOrDefault(c => c.Def.Code == "27045")
-                        ?? rt.Hand.FirstOrDefault(c => c.Def.Code == "27045")
-                        ?? rt.Discard.FirstOrDefault(c => c.Def.Code == "27045");
+            // 구간25 E6 — 감시팀 재판(01064·08016)도 같은 카드다.
+            Func<Card, bool> isTeam = c => c.Def.Code == "27045" || c.Def.Code == "01064" || c.Def.Code == "08016";
+            Card team = rt.Deck.FirstOrDefault(isTeam)
+                        ?? rt.Hand.FirstOrDefault(isTeam)
+                        ?? rt.Discard.FirstOrDefault(isTeam);
             if (team != null)
             {
                 rt.Deck.Remove(team);
@@ -599,7 +607,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             else rt.Say("모니카 챙: 감시팀을 찾지 못했습니다.");
             g.Shuffle(rt.Deck);
             // 웨이브5 검수 A — 감시팀마다 1개씩(감시팀 수만큼씩이 아니다).
-            foreach (Card t in rt.Play.Where(c => c.Def.Code == "27045").ToList())
+            foreach (Card t in rt.Play.Where(isTeam).ToList())
             {
                 t.Counters += 1;
                 rt.Say($"모니카 챙: {t.Name}에 잠복 카운터 1개 (총 {t.Counters})");
@@ -664,7 +672,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (pick == null) return;
 
             var p = new ChoicePrompt { Title = card.Name, PreviewCode = "27043", Cancelable = false };
-            foreach (PlayerState pl in g.Players.Where(x => !x.Defeated))
+            foreach (PlayerState pl in g.PlayersInPlayerOrder().Where(x => !x.Defeated))
                 p.Add(pl.Label + "의 덱 맨 위 4장", pl);
             p.Add("조우 덱 맨 위 4장", "encounter");
             int which = rt.Choose(p);
@@ -679,7 +687,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             List<Card> top;
             if (isEncounter) top = g.TakeTopEncounterCards(4);
             else using (g.As(deckOwner)) top = g.TakeTopPlayerCards(4);
-            rt.Say($"전 세계 물류: {string.Join(", ", top.Select(c => c.Name))}");
+            rt.Say($"전 세계 물류: 덱 맨 위 {top.Count}장을 확인합니다."); // 구간25 A3 — 카드 이름을 전체 로그에 찍지 않는다
             var toTop = new List<Card>();
             var toBottom = new List<Card>();
             foreach (Card c in top)
@@ -707,6 +715,19 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 orderedTop.Add(c2);
             }
             orderedTop.AddRange(toTop);
+            // 구간25 A3 — 맨 아래 순서도 플레이어가 정한다(먼저 고른 카드가 맨 아래).
+            var orderedBottom = new List<Card>();
+            while (toBottom.Count > 1)
+            {
+                var q = new ChoicePrompt { Title = "전 세계 물류 — 맨 아래 순서", PreviewCode = "27043", Cancelable = false };
+                foreach (Card c in toBottom) q.Add(c.Name + "을(를) 다음으로 아래에", c);
+                int a = rt.Choose(q);
+                Card c2 = a >= 0 && a < q.Options.Count ? (Card)q.Options[a].Tag : toBottom[0];
+                toBottom.Remove(c2);
+                orderedBottom.Add(c2);
+            }
+            orderedBottom.AddRange(toBottom);
+            toBottom = orderedBottom;
             foreach (Card c in orderedTop)
             {
                 c.Zone = isEncounter ? Zone.EncounterDeck : Zone.Deck;

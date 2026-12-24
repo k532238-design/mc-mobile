@@ -364,7 +364,7 @@ namespace MarvelChampionsPC.Engine
                         Source = "w97flock"
                     });
             }
-            foreach (PlayerState pl in Players)
+            foreach (PlayerState pl in PlayersInPlayerOrder())
             {
                 if (pl == null || pl.Defeated) continue;
                 foreach (Card reserve in pl.Play.Where(c => c.Def != null && c.Def.Code == "53021" &&
@@ -503,6 +503,7 @@ namespace MarvelChampionsPC.Engine
                             if (targetOwner != null && target == targetOwner.Identity &&
                                 targetOwner.Form == Form.Hero && targetOwner != falcon)
                                 using (As(targetOwner)) ChangeFormByEffect();
+                            AfterPreparationTriggered(evac, falcon);   // 구간10 근사1
                             Ui.Refresh();
                             return 0;
                         }
@@ -547,7 +548,7 @@ namespace MarvelChampionsPC.Engine
             // 작전 통제실(53037) — 방어 중인 아군 캐릭터의 피해 1점 방지 + 위협 1 제거.
             if (LastDefendingCharacter != null && target == LastDefendingCharacter && amount > 0)
             {
-                foreach (PlayerState pl in Players.Where(x => x != null && !x.Defeated).ToList())
+                foreach (PlayerState pl in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
                 {
                     Card ops = pl.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "53037" &&
                                                            c.Counters > 0 && !IsTextBlanked(c));
@@ -847,6 +848,7 @@ namespace MarvelChampionsPC.Engine
                 if (Choose(p) != 0) return;
                 DiscardFromPlay(card, "적의 사격 유도");
                 W97NoExhaustDefend.Add(falcon);
+                AfterPreparationTriggered(card, falcon);   // 구간10 근사1
                 Say("적의 사격 유도: 이번 단계가 끝날 때까지 팔콘은 방어할 때 소진되지 않습니다.");
                 Ui.Refresh();
             }
@@ -871,7 +873,7 @@ namespace MarvelChampionsPC.Engine
         public bool W97OfferReconPrevent(PlayerState target)
         {
             if (target == null || GameEnded || W97ReconSelfDeal) return false;
-            foreach (PlayerState pl in Players.Where(x => x != null && !x.Defeated).ToList())
+            foreach (PlayerState pl in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
                 Card recon = pl.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "53009" &&
                                                          c.Counters > 0 && !IsTextBlanked(c));

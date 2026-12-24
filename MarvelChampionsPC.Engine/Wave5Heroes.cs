@@ -47,7 +47,7 @@ namespace MarvelChampionsPC.Engine
                 bool gwen = Players.Any(p => !p.Defeated && p.HeroDef != null && p.HeroDef.Code == "27001a")
                             || AllPlay.Any(c => c.Def.Code == "27048");
                 bool miles = Players.Any(p => !p.Defeated && p.HeroDef != null && p.HeroDef.Code == "27030a")
-                             || AllPlay.Any(c => c.Def.Code == "27011");
+                             || AllPlay.Any(c => c.Def.Code == "27011" || c.Def.Code == "13019");
                 if (!gwen || !miles) return $"{card.Def.Ko}은(는) 그웬 스테이시와 마일스 모랄레스가 모두 플레이 영역에 있어야 합니다.";
             }
             return null;
@@ -79,8 +79,10 @@ namespace MarvelChampionsPC.Engine
         public bool SmBlocksHeroTriggeredAbilities =>
             Identity != null && Identity.Attachments.Any(a => a.Def.Code == "27153");
 
-        /// <summary>원하는 종류의 자원 N개를 소비한다(성공하면 true).</summary>
-        public bool SmPayResource(int cost, string title)
+        /// <summary>원하는 종류의 자원 N개를 소비한다(성공하면 true).
+        /// <paramref name="mandatory"/>면 결제 취소 자체가 없다(2026-12-24 — 이미
+        /// 소비 분기를 골랐는데 취소하면 다른 강제 분기로 떨어지는 자리용).</summary>
+        public bool SmPayResource(int cost, string title, bool mandatory = false)
         {
             if (cost <= 0) return true;
             var req = new PaymentRequest
@@ -88,7 +90,7 @@ namespace MarvelChampionsPC.Engine
                 Title = title,
                 Message = $"자원 {cost}개를 소비하세요.",
                 Cost = cost,
-                CancelLabel = "취소"
+                CancelLabel = mandatory ? null : "취소"
             };
             req.Options.AddRange(BuildPaymentOptions(null));
             PaymentResult pay = Ui.Pay(req);
@@ -190,6 +192,18 @@ namespace MarvelChampionsPC.Engine
             Hand.Add(chosen);
             Say($"조지 스테이시: 장착된 '{chosen.Name}'을(를) 손에 있는 것처럼 사용합니다.");
             PlayCard(chosen);
+            // 구간25 E8 — 결제·선택 취소로 손에 남으면 조지에게 다시 장착한다(무료로 챙기기 방지).
+            if (Hand.Contains(chosen) && Play.Contains(gs))
+            {
+                Hand.Remove(chosen);
+                ResetCard(chosen);
+                chosen.Zone = Zone.Play;
+                chosen.FaceDown = true;
+                chosen.Host = gs;
+                gs.Attachments.Add(chosen);
+                Say($"조지 스테이시: '{chosen.Name}'을(를) 다시 뒷면으로 장착합니다. ({gs.Attachments.Count}/3)");
+                Ui.Refresh();
+            }
         }
 
         /// <summary>조지 스테이시를 소진하고 손의 이벤트를 장착한다(행동).</summary>
@@ -268,7 +282,7 @@ namespace MarvelChampionsPC.Engine
         {
             cancelled = false;
             if (attacker == null || GameEnded) return false;
-            foreach (PlayerState owner in Players.Where(p => !p.Defeated))
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => !p.Defeated))
             {
                 if (owner.Form != Form.Hero || owner.SmEventLocked) continue;
                 Card card = HandLikeCards(owner).FirstOrDefault(c => c.Def.Code == "27006");
@@ -305,13 +319,13 @@ namespace MarvelChampionsPC.Engine
         /// 27005 피루엣 앤 펀치 — 조우 카드가 공개될 때 그 카드의 "공개될 때" 효과를 취소하고
         /// 빌런에게 부스트 아이콘+1 피해. 웨이브5 검수 A: 배반만이 아니라 모든 조우 카드,
         /// 다른 플레이어가 공개한 카드에도, 조지 장착본으로도 쓸 수 있다.
-        /// 취소 대상은 When Revealed뿐이라 카드 자체(하수인·부가 음모·장착물)와 쇄도는 남는다.
+        /// 취소 대상은 When Revealed라 카드 자체(하수인·부가 음모·장착물)는 남고, 쇄도는 RRG v1.8상 When Revealed와 동등해 함께 취소된다.
         /// </summary>
         public Card SmPirouetteSuppressed;
         public bool SmOfferPirouette(Card revealed)
         {
             if (revealed == null || GameEnded || Villain == null) return false;
-            foreach (PlayerState owner in Players.Where(p => !p.Defeated))
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => !p.Defeated))
             {
                 if (owner.Form != Form.Hero || owner.SmEventLocked) continue;
                 Card card = HandLikeCards(owner).FirstOrDefault(c => c.Def.Code == "27005");
@@ -382,13 +396,13 @@ namespace MarvelChampionsPC.Engine
             if (ally.Def.Code == "27046")
             {
                 // 웨이브5 검수 A — 선택 반응 창, 준비 상태 서포트도 고를 수 있다.
-                var supports = Play.Where(c => c.Def.Kind == CardType.Support && HasTrait(c, "S.H.I.E.L.D.")).ToList();
+                // 구간25 E5 — 다른 플레이어 서포트도, 소진된 것만, TryReady 경유(27170 등 금지 적용).
+                var supports = AllPlay.Where(c => c.Def.Kind == CardType.Support && c.Exhausted && HasTrait(c, "S.H.I.E.L.D.")).ToList();
                 if (supports.Count == 0) return;
                 if (!SmAskUse("에이전트 13", "[[S.H.I.E.L.D.]] 서포트 하나를 골라 준비시킬까요?", "27046", "사용한다")) return;
                 Card pick = supports.Count == 1 ? supports[0] : PickCharacter("에이전트 13 — 준비", supports);
-                if (pick != null)
+                if (pick != null && TryReady(pick, "에이전트 13"))
                 {
-                    pick.Exhausted = false;
                     Say($"에이전트 13: [[S.H.I.E.L.D.]] 서포트 '{pick.Name}'을(를) 준비시킵니다.");
                 }
             }
@@ -400,9 +414,8 @@ namespace MarvelChampionsPC.Engine
                 if (chars.Count == 0) return;
                 if (!SmAskUse("스파이더맨", "다른 [[웹 워리어]] 캐릭터 하나를 골라 준비시킬까요?", ally.Def.Code, "사용한다")) return;
                 Card pick = chars.Count == 1 ? chars[0] : PickCharacter("스파이더맨 — 준비", chars);
-                if (pick != null)
+                if (pick != null && TryReady(pick, "스파이더맨"))
                 {
-                    pick.Exhausted = false;
                     Say($"스파이더맨: [[웹 워리어]] '{pick.Name}'을(를) 준비시킵니다.");
                 }
             }
@@ -465,7 +478,7 @@ namespace MarvelChampionsPC.Engine
             if (ally == null || amount <= 0) return false;
             if (!HasTrait(ally, "S.H.I.E.L.D.")) return false;
             bool used = false;
-            foreach (PlayerState owner in Players.Where(p => !p.Defeated && p.Form == Form.Hero))
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => !p.Defeated && p.Form == Form.Hero))
             {
                 foreach (Card fa in owner.Play.Where(c => c.Def.Code == "27044" && !c.Exhausted && c.Counters > 0).ToList())
                 {
@@ -513,7 +526,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 위대한 거미줄의 전사(30029): [[웹 워리어]] 동료가 떠나면 장착된 캐릭터 공격 +1(선택, 장착물마다).
-            foreach (PlayerState pl in Players)
+            foreach (PlayerState pl in PlayersInPlayerOrder())
             {
                 if (pl.Defeated) continue;
                 var hosts = new List<Card>();
@@ -526,7 +539,7 @@ namespace MarvelChampionsPC.Engine
                     askV.Add("사용한다 — 공격 +1");
                     if (Choose(askV) == 0)
                     {
-                        host.TempAtk += 1;
+                        W5FAddPhaseTemp(host, 1, 0);   // 구간5B — 이번 단계
                         Say($"위대한 거미줄의 전사: {host.Name} 공격 +1 (이번 단계)");
                     }
                 }
@@ -645,7 +658,7 @@ namespace MarvelChampionsPC.Engine
                     s.Attachments.Clear();
                     ResetCard(s);
                     s.Zone = Zone.Removed;
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated) continue;
                         using (As(p)) DiscardTopCards(3, "탈선");
@@ -929,7 +942,7 @@ namespace MarvelChampionsPC.Engine
             if (c == null || GameEnded) return;
             Card nav = null;
             PlayerState owner = null;
-            foreach (PlayerState pl in Players)
+            foreach (PlayerState pl in PlayersInPlayerOrder())
             {
                 if (pl.Defeated) continue;
                 nav = pl.Play.FirstOrDefault(n => n.Def.Code == "27189a" || n.Def.Code == "27189b");
@@ -992,7 +1005,7 @@ namespace MarvelChampionsPC.Engine
                     DrawToHand(enhanced ? 2 : 1);
                     if (enhanced && Hand.Count > 0 && !GameEnded)
                     {
-                        Card pick = PickCharacter("손목 항법 장치 — 버릴 카드", new List<Card>(Hand));
+                        Card pick = PickCharacter("손목 항법 장치 — 버릴 카드", new List<Card>(Hand), true);
                         if (pick != null) DiscardFromHand(pick, "손목 항법 장치");
                     }
                 }
@@ -1300,7 +1313,7 @@ namespace MarvelChampionsPC.Engine
                             {
                                 var pool = Play.Where(c => c.Def.Kind == kind && !c.Exhausted).ToList();
                                 if (pool.Count == 0) continue;
-                                Card pick = pool.Count == 1 ? pool[0] : PickCharacter(bomb.Name + " — 소진", pool);
+                                Card pick = pool.Count == 1 ? pool[0] : PickCharacter(bomb.Name + " — 소진", pool, true);
                                 if (pick != null) { pick.Exhausted = true; Say($"{bomb.Name}: {pick.Name}을(를) 소진합니다."); }
                             }
                         }
@@ -1671,7 +1684,7 @@ namespace MarvelChampionsPC.Engine
                         var pool = Play.Where(c => !c.Def.Permanent &&
                             (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList();
                         if (pool.Count == 0) { Say("사냥꾼 크레이븐: 버릴 업그레이드·서포트가 없습니다."); break; }
-                        Card pick = pool.Count == 1 ? pool[0] : PickCharacter("사냥꾼 크레이븐 — 버릴 카드", pool);
+                        Card pick = pool.Count == 1 ? pool[0] : PickCharacter("사냥꾼 크레이븐 — 버릴 카드", pool, true);
                         if (pick != null) { Say($"사냥꾼 크레이븐: {pick.Name}을(를) 버립니다."); DiscardFromPlay(pick, "사냥꾼 크레이븐"); }
                     }
                     break;

@@ -83,7 +83,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (already) g.MtsIgnoreCrisis = true;
             try
             {
-                Card s = rt.PickSchemeForThreatRemoval(4);
+                Card s = rt.PickSchemeForThreatRemoval(4, true);   // 구간19 E4 — (thwart) 순찰 필터
                 if (s != null)
                 {
                     if (already && s == rt.MainScheme && rt.CrisisInPlay)
@@ -103,7 +103,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             // 형태 변경과 드로우는 동시 해결 — 형태 반응은 드로우 뒤에 온다.
-            string changed = rt.Game.MtsOfferChangeForm("광속", "에너지 형태를 바꿉니다.", true);
+            // 구간19 P2 — "Change energy forms and draw 1": 가능하면 형태 변경은 강제다.
+            string changed = rt.Game.MtsOfferChangeForm("광속", "에너지 형태를 바꿉니다.", true, true);
             rt.Draw(1);
             if (changed != null) rt.Game.MtsResolveFormChangeResponses(changed);
         }
@@ -131,6 +132,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say("파워 맨: 본문이 무효라 사용할 수 없습니다."); return; }
             if (card.Counters <= 0) { rt.Say("파워 맨: 기 카운터가 없습니다."); return; }
             var p = new ChoicePrompt { Title = "파워 맨", PreviewCode = "21012", CancelLabel = "취소" };
             for (int n = 1; n <= card.Counters; n++) p.Add($"기 카운터 {n}개 제거 (공격 +{2 * n})", n);
@@ -138,7 +140,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (i < 0 || i >= p.Options.Count) return;
             int use = (int)p.Options[i].Tag;
             card.Counters -= use;
-            card.TempAtk += 2 * use;
+            rt.Game.W5FAddPhaseTemp(card, 2 * use, 0);   // 구간19 E8 — "until the end of the phase": 플레이어 페이즈 끝(W5FClearPhaseTemp)에 만료, 빌런 단계로 넘어가지 않는다
             rt.Say($"파워 맨: 기 카운터 {use}개 제거 → 이번 페이즈 공격 +{2 * use} (남은 카운터 {card.Counters})");
             rt.Refresh();
         }
@@ -152,8 +154,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             // "After you play White Tiger from your hand" — 놓기(put into play)로는 발동하지 않는다.
             if (!rt.Game.AllyEnteringFromHand || rt.Game.IsTextBlanked(ally)) return;
-            int x = rt.Villain != null && rt.Villain.Def.Stage.Length > 0 ? rt.VillainStage + 1 : 1;
-            if (rt.Villain == null) x = 1;
+            // 구간19 E2 — 단계 목록 인덱스가 아니라 카드에 인쇄된 단계 숫자
+            // (전문가 II 시작·stage 빈 세트·A1/B1 다중 빌런 모두 인쇄 기준).
+            int x = rt.Game.VillainStageNumber();
             x = Math.Min(3, Math.Max(1, x));
             if (!rt.Game.MtsOfferOptional("화이트 타이거", "21013", $"손에서 플레이했습니다. 카드 {x}장을 뽑을까요?")) return;
             rt.Say($"화이트 타이거: 카드 {x}장을 뽑습니다.");
@@ -212,11 +215,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 chosen.Add(pick);
                 sum += rt.Game.AllyAtk(pick);
             }
-            if (chosen.Count < 3) { rt.Say("집단 공격: 동료 3명을 소진하지 못해 효과가 사라집니다."); return; }
+            // 구간19 P1 — 동료 선택 취소는 비용(카드·자원)까지 되돌리는 플레이 롤백이다.
+            if (chosen.Count < 3) { rt.Game.AbortPlayIfCanceled(-1); rt.Say("집단 공격: 동료 3명을 소진하지 못해 효과가 사라집니다."); return; }
             foreach (Card a in chosen) a.Exhausted = true;
             int atk = sum + rt.HeroAtk;
             Card t = rt.PickEnemy($"집단 공격 — 피해 {atk}", true, true, false);
-            if (t == null) return;
+            if (t == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간19 P1 — 대상 취소도 롤백(소진 포함)
             rt.Animate(AnimKind.HeroStrike, t.Uid, atk.ToString());
             rt.Pause(300);
             rt.StrikeAndRetaliate(rt.Identity, t, atk, "집단 공격", true);
@@ -250,6 +254,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say("어벤져스 타워: 본문이 무효라 사용할 수 없습니다."); return; }
             if (card.Exhausted) { rt.Say("어벤져스 타워는 이미 소진되었습니다."); return; }
             card.Exhausted = true;
             rt.AvengerAllyDiscount += 1;
@@ -264,6 +269,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say("어벤져스 맨션: 본문이 무효라 사용할 수 없습니다."); return; }
             if (card.Exhausted) { rt.Say("어벤져스 맨션은 이미 소진되었습니다."); return; }
             card.Exhausted = true;
             if (rt.PlayerCount > 1)
@@ -376,7 +382,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             bool mental = pay != null && pay.HasType("mental");
             int amount = mental ? 4 : 3;
-            Card s = rt.PickSchemeForThreatRemoval(amount);
+            Card s = rt.PickSchemeForThreatRemoval(amount, true);   // 구간19 E4 — (thwart) 순찰 필터
             if (s == null) return;
             rt.RemoveThreat(s, amount, "정의를 위해!", true);
             if (mental) rt.Say("정의를 위해!: 정신 자원으로 지불 → 위협 4");
@@ -389,7 +395,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            Card s = rt.PickSchemeForThreatRemoval(4);
+            Card s = rt.PickSchemeForThreatRemoval(4, true);   // 구간19 E4 — (thwart) 순찰 필터
             if (s == null) return;
             int n = MtsUtil.DiscardChoice(rt, 4, "침묵의 영역");
             if (n <= 0) return;
@@ -527,7 +533,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            Card s = rt.PickSchemeForThreatRemoval(3);
+            Card s = rt.PickSchemeForThreatRemoval(3, true);   // 구간19 E4 — (thwart) 순찰 필터
             if (s == null) return;
             int discardCount = MtsUtil.ChooseDiscardCount(rt, 4, "코스믹 인식");
             rt.RemoveThreat(s, 3, "코스믹 인식", true);
@@ -546,9 +552,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            if (rt.Discard.Count == 0) { rt.Say("양자 마법: 버린 카드가 없습니다."); return; }
+            // 구간19 E9 — 이벤트는 해결 전에 버린 더미로 가므로 자기 자신은 후보에서 뺀다.
+            var cands = rt.Discard.Where(c => c != card).ToList();
+            if (cands.Count == 0) { rt.Say("양자 마법: 버린 카드가 없습니다."); rt.Game.AbortPlayIfCanceled(-1); return; }
             var p = new ChoicePrompt { Title = "양자 마법 — 버린 카드", PreviewCode = "21040", CancelLabel = "취소" };
-            foreach (Card c in rt.Discard.ToList()) p.Add(c.Name, c);
+            foreach (Card c in cands) p.Add(c.Name, c);
             int i = rt.Choose(p);
             if (i < 0 || i >= p.Options.Count) { rt.Game.AbortPlayIfCanceled(-1); return; }
             Card pick = (Card)p.Options[i].Tag;
@@ -567,6 +575,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say("제어 상실: 본문이 무효라 사용할 수 없습니다."); return; }
             if (rt.Form != Form.AlterEgo) { rt.Say("제어 상실의 행동은 일상 형태에서만 사용할 수 있습니다."); return; }
             if (rt.Identity == null || rt.Identity.Exhausted) { rt.Say("제어 상실: 모니카 램보가 이미 소진되었습니다."); return; }
             rt.Identity.Exhausted = true;

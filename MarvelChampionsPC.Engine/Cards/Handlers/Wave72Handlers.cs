@@ -100,7 +100,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 return;
             }
             // 40164 스트라이프 (II): 각 플레이어가 사이오닉 장착이 버려질 때까지 버리고 공개.
-            foreach (PlayerState pl in g.Players.ToList())
+            foreach (PlayerState pl in g.PlayersInPlayerOrder())
             {
                 if (pl.Defeated || g.GameEnded) continue;
                 // 전수 검사 — 가드 200까지 재셔플해 다시 뒤지던 것을 공용
@@ -339,7 +339,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     g.W72ReturnAnyOwnCard(n);
                     break;
                 case "40176":   // 텔레파시 위장 — 각 플레이어가 자기 손패 기준으로 위협
-                    foreach (PlayerState pl in g.Players.ToList())
+                    foreach (PlayerState pl in g.PlayersInPlayerOrder())
                     {
                         if (pl.Defeated) continue;
                         int x = g.W72MostCommonTypeCount(pl);

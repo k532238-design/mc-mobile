@@ -475,7 +475,7 @@ namespace MarvelChampionsPC.Engine
             // 모이라 조종자가 선택 반응으로 소진하면 전환한 히어로의 조종자(p)가 뽑는다.
             // (전에는 모이라 조종자 본인의 특성을 보고 선택 없이 자동 발동했다.)
             if (p.AlterDef == null || !TraitsContain(p.AlterDef.Traits ?? "", "Mutant")) return;
-            foreach (PlayerState q in Players.ToList())
+            foreach (PlayerState q in PlayersInPlayerOrder())
             {
                 if (q == null || q.Defeated) continue;
                 Card moira = q.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "48022" && !c.Exhausted && !IsTextBlanked(c));
@@ -915,7 +915,7 @@ namespace MarvelChampionsPC.Engine
         public void W84RefreshChildrenTraits()
         {
             string[] trio = { "X-Factor", "X-Force", "X-Men" };
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 bool hasChildren = p.Play.Any(c => c.Def != null && c.Def.Code == "49037" && !IsTextBlanked(c));

@@ -126,7 +126,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             var cands = new List<Card>();
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (p.Defeated || p.Identity == null) continue;
                 cands.Add(p.Identity);
@@ -171,7 +171,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 int atk = gamoraHero.HeroAtk;
                 rt.Say($"옛 라이벌: 가모라(히어로)가 {atk} 공격합니다. (소진하지 않음)");
+                // 구간22 E2 — 아군 캐릭터의 공격도 실제 공격으로 해결한다. 기절 등으로
+                //   공격이 이루어지지 않았으면 원문대로 쇄도를 얻는다.
                 rt.Game.AttackPlayer(atk, false, false, "옛 라이벌", true, gamoraHero.Identity);
+                if (!rt.Game.LastAttackPlayerMade) rt.Game.Surge("옛 라이벌");
                 return;
             }
             if (gamora != null)
@@ -179,6 +182,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 int atk = rt.Game.AllyAtk(gamora);
                 rt.Say($"옛 라이벌: 가모라(동료)가 {atk} 공격합니다. (소진하지 않음)");
                 rt.Game.AttackPlayer(atk, false, false, "옛 라이벌", true, gamora);
+                if (!rt.Game.LastAttackPlayerMade) rt.Game.Surge("옛 라이벌");
                 return;
             }
             if (minion != null)
@@ -240,7 +244,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say("에너지 창: 장착된 동료는 공격 +2와 관통을 얻습니다. (해제 행동 없음)");
         }
     }
 
@@ -250,7 +253,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say("명예 가디언: 장착된 캐릭터는 체력 +1과 [[가디언]] 특성을 얻습니다.");
         }
     }
 
@@ -274,6 +276,18 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say($"블랙 팬서: 장착된 '{attached.Name}'을(를) 손에 있는 것처럼 플레이합니다.");
             rt.Refresh();
             rt.Game.PlayCard(attached);
+            // 구간22 E4 — 비용 부족·취소로 플레이하지 못하면 손패에 남기지 않고
+            //   다시 뒷면으로 장착한다(조캐스타 26013·화살통과 같은 처리).
+            if (rt.Hand.Contains(attached) && card.Zone == Zone.Play)
+            {
+                rt.Hand.Remove(attached);
+                attached.Zone = Zone.Play;
+                attached.FaceDown = true;
+                attached.Host = card;
+                card.Attachments.Add(attached);
+                rt.Say($"블랙 팬서: '{attached.Name}'을(를) 플레이하지 않아 다시 뒷면으로 장착합니다.");
+                rt.Refresh();
+            }
         }
 
         public void OnEnterPlay(CardRuntime rt, Card ally)
@@ -403,7 +417,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // v3.15.17 — Limit once per 공용 게이트로 이관(RRG p.26-27).
             if (!rt.Game.LimitUsage.CanUse(LimitRegistry.ForAbility("23015", "action"), card, rt.Game.Active)) { rt.Say("골리앗의 행동은 단계당 1회만 사용할 수 있습니다."); return; }
             rt.Game.LimitUsage.TryConsume(LimitRegistry.ForAbility("23015", "action"), card, rt.Game.Active);
-            card.TempAtk += 4;
+            rt.Game.W5FAddPhaseTemp(card, 4, 0);   // 구간5B — 단계 끝까지
             if (!rt.Game.Wave4BPhaseEndDiscard.Contains(card)) rt.Game.Wave4BPhaseEndDiscard.Add(card);
             rt.Say("골리앗: 이번 단계가 끝날 때까지 공격 +4. (단계가 끝나면 버립니다)");
             rt.Refresh();
@@ -457,6 +471,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int n = Math.Max(0, pick.Def.Cost);
             rt.Say($"세상을 구하라: {pick.Name}을(를) 버립니다. (기본 비용 {n})");
             rt.Game.DiscardFromPlay(pick, "세상을 구하라");
+            if (n <= 0) return;
             Card s = rt.PickSchemeForThreatRemoval(n);
             if (s == null) return;
             rt.RemoveThreat(s, n, "세상을 구하라", true);
@@ -532,7 +547,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var q = new ChoicePrompt { Title = "모킹버드", Message = "적 하나를 기절 상태로 만들까요?", PreviewCode = "23022", CancelLabel = "넘어간다" };
             q.Add("기절시킨다");
             if (rt.Choose(q) != 0) return;
-            Card t = rt.PickEnemy("모킹버드 — 기절시킬 적", true, true, true);
+            // 2026-12-24 사용자 결정 — 사전 선택 수락 후 대상 취소는 효과만 취소하고
+            // 동료 플레이 전체를 롤백하지 않는다(01083·03020·03002와 통일).
+            rt.Game.SuppressPlayCancelDepth++;
+            Card t;
+            try { t = rt.PickEnemy("모킹버드 — 기절시킬 적", true, true, true); }
+            finally { rt.Game.SuppressPlayCancelDepth--; }
             if (t == null) { rt.Say("모킹버드: 기절시킬 적이 없습니다."); return; }
             rt.AddStatus(t, Status.Stunned, "기절");
             rt.Say($"모킹버드: {t.Name}을(를) 기절시킵니다.");
@@ -564,17 +584,20 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             else rt.Say("둘이서 세상을 마주하다: [[테크]] 업그레이드를 찾지 못했습니다.");
             rt.Game.Shuffle(rt.Deck);
-            // 아이언맨(동료 23002·다른 버전 동료·아이덴티티)과 워 머신을 준비시킨다.
+            // 아이언맨(아이덴티티 01029a·동료 23002·09039)과 워 머신(아이덴티티 23001a·동료 01030·04020)을 준비시킨다.
+            // 2026-12-24 수정 — 예전에는 아이언맨 아이덴티티 대신 스파이더맨(01001)이 들어가 있었고
+            // 워 머신 동료가 빠져 있었다. 코드 목록은 Wave63 팀업 판정과 동일하게 맞춘다.
             // 준비 금지는 TryReady가 막는다.
             var ready = new List<Card>();
-            foreach (PlayerState pl in rt.Game.Players)
+            foreach (PlayerState pl in rt.Game.PlayersInPlayerOrder())
             {
                 if (pl == null || pl.Defeated) continue;
                 if (pl.Identity != null && (pl.HeroDef != null &&
-                    (pl.HeroDef.Code == "23001a" || pl.HeroDef.Code.StartsWith("01001"))))
+                    (pl.HeroDef.Code == "01029a" || pl.HeroDef.Code == "23001a")))
                     ready.Add(pl.Identity);
                 ready.AddRange(pl.Play.Where(x => x.Def != null && x.Def.Kind == CardType.Ally &&
-                    (x.Def.Code == "23002" || x.Name == "아이언맨")));
+                    (x.Def.Code == "23002" || x.Def.Code == "09039" ||
+                     x.Def.Code == "01030" || x.Def.Code == "04020")));
             }
             foreach (Card c in ready.Distinct().ToList())
             {
@@ -593,7 +616,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
             rt.Say("치명적인 빛의 쇼: 아이덴티티 각각에게 피해 1점");
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (rt.GameEnded) return;
                 if (p.Defeated || p.Identity == null) continue;
@@ -604,16 +627,25 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
     /// <summary>23032 하나되어! — 어벤져+가디언을 소진해 공격 값 합만큼 피해(압살).</summary>
     [CardHandler("23032", Trigger = CardTrigger.Event)]
-    public sealed class W4BUnited : IEventCardHandler
+    public sealed class W4BUnited : IEventCardHandler, IPlayBlockHandler
     {
+        public string BlockReason(CardRuntime rt, Card card)
+        {
+            var av = Wave4BUnion.AvengerCharacters(rt).Where(c => !c.Exhausted).ToList();
+            var gu = Wave4BUnion.GuardianCharacters(rt).Where(c => !c.Exhausted).ToList();
+            // 구간22 P2 — 한 캐릭터가 두 특성을 다 가져도 서로 다른 2명이 필요하다.
+            if (!av.Any(a => gu.Any(g => g != a))) return "하나되어!: 준비된 [[어벤져]]·[[가디언]] 캐릭터가 모두 있어야 합니다.";
+            return null;
+        }
+
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             // 웨이브4 재검사(23) — 소진 비용이라 준비된 캐릭터만 고를 수 있다.
             var av = Wave4BUnion.AvengerCharacters(rt).Where(c => !c.Exhausted).ToList();
             var gu = Wave4BUnion.GuardianCharacters(rt).Where(c => !c.Exhausted).ToList();
-            if (av.Count == 0 || gu.Count == 0) { rt.Say("하나되어!: 준비된 [[어벤져]]·[[가디언]] 캐릭터가 모두 있어야 합니다."); return; }
-            Card a = Wave4BUnion.Pick(rt, "하나되어! — [[어벤져]] 캐릭터", av);
-            Card g = Wave4BUnion.Pick(rt, "하나되어! — [[가디언]] 캐릭터", gu);
+            if (!av.Any(a => gu.Any(g => g != a))) { rt.Say("하나되어!: 준비된 [[어벤져]]·[[가디언]] 캐릭터가 모두 있어야 합니다."); return; }
+            Card a = Wave4BUnion.Pick(rt, "하나되어! — [[어벤져]] 캐릭터", av.Where(x => gu.Any(g => g != x)).ToList());
+            Card g = Wave4BUnion.Pick(rt, "하나되어! — [[가디언]] 캐릭터", gu.Where(c => c != a).ToList());
             if (a == null || g == null) return;
             int atk = Wave4BUnion.AtkOf(rt, a) + Wave4BUnion.AtkOf(rt, g);
             a.Exhausted = true;
@@ -632,7 +664,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say("보조 무기: 장착된 동료는 공격 +1과 원거리를 얻습니다. (해제 행동 없음)");
         }
     }
 
@@ -646,7 +677,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say("토르: 기본 공격으로 플레이어와 교전 중인 하수인을 공격할 때, [energy] 자원 1개를 소비하면 그 플레이어와 교전 중인 하수인 각각에게 이 공격을 처리할 수 있습니다.");
         }
     }
 
@@ -656,6 +686,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say(rt.Game.TextBlankBlock(card)); return; }   // 구간24 A5
             if (rt.Form != Form.AlterEgo) { rt.Say("영웅의 전당의 행동은 일상 형태에서만 사용할 수 있습니다."); return; }
             if (card.Exhausted) { rt.Say("영웅의 전당은 이미 소진되었습니다."); return; }
             if (card.Counters < 3) { rt.Say($"영웅의 전당: 영광 카운터가 {card.Counters}개입니다. (3개 필요)"); return; }
@@ -735,6 +766,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say(rt.Game.TextBlankBlock(card)); return; }   // 구간24 A5
             if (card.Exhausted) { rt.Say("비프로스트는 이미 소진되었습니다."); return; }
             var candidates = rt.Deck.Where(c => c.Def != null && c.Def.Kind == CardType.Ally &&
                 Game.TraitsContain(c.Def.Traits, "Asgard") &&
@@ -860,7 +892,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var av = Wave4BUnion.AvengerCharacters(rt).Where(c => !c.Exhausted).ToList();
             var gu = Wave4BUnion.GuardianCharacters(rt).Where(c => !c.Exhausted).ToList();
             if (!av.Any(a => gu.Any(g => g != a))) { rt.Say("문제 해결사: 소진할 [[어벤져]]·[[가디언]] 캐릭터가 모두 있어야 합니다."); return; }
-            Card a = Wave4BUnion.Pick(rt, "문제 해결사 — [[어벤져]] 캐릭터", av);
+            Card a = Wave4BUnion.Pick(rt, "문제 해결사 — [[어벤져]] 캐릭터", av.Where(x => gu.Any(g => g != x)).ToList());
             Card g = Wave4BUnion.Pick(rt, "문제 해결사 — [[가디언]] 캐릭터", gu.Where(c => c != a).ToList());
             if (a == null || g == null) return;
             int thw = Wave4BUnion.ThwOf(rt, a) + Wave4BUnion.ThwOf(rt, g);
@@ -892,7 +924,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public string BlockReason(CardRuntime rt, Card card)
         {
-            if (Wave4BUnion.AvengerCharacters(rt).Count == 0 || Wave4BUnion.GuardianCharacters(rt).Count == 0)
+            var av = Wave4BUnion.AvengerCharacters(rt);
+            var gu = Wave4BUnion.GuardianCharacters(rt);
+            // 구간22 P2 — 같은 연합 비용 구조라 서로 다른 2명이 필요하다(25033과 통일).
+            if (!av.Any(a => gu.Any(g => g != a)))
                 return "코스믹 동맹: [[어벤져]]·[[가디언]] 캐릭터가 모두 있어야 합니다.";
             return null;
         }
@@ -901,9 +936,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             var av = Wave4BUnion.AvengerCharacters(rt);
             var gu = Wave4BUnion.GuardianCharacters(rt);
-            if (av.Count == 0 || gu.Count == 0) { rt.Say("코스믹 동맹: [[어벤져]]·[[가디언]] 캐릭터가 모두 있어야 합니다."); return; }
-            Card a = Wave4BUnion.Pick(rt, "코스믹 동맹 — [[어벤져]] 캐릭터", av);
-            Card g = Wave4BUnion.Pick(rt, "코스믹 동맹 — [[가디언]] 캐릭터", gu);
+            if (!av.Any(a => gu.Any(g => g != a))) { rt.Say("코스믹 동맹: [[어벤져]]·[[가디언]] 캐릭터가 모두 있어야 합니다."); return; }
+            Card a = Wave4BUnion.Pick(rt, "코스믹 동맹 — [[어벤져]] 캐릭터", av.Where(x => gu.Any(g => g != x)).ToList());
+            Card g = Wave4BUnion.Pick(rt, "코스믹 동맹 — [[가디언]] 캐릭터", gu.Where(c => c != a).ToList());
             if (a == null || g == null) return;
             foreach (Card c in new[] { a, g }.Distinct())
             {
@@ -922,12 +957,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            if (!rt.Game.VisionIntangible) { rt.Say("통과하기: 비전이 밀도 형태 '투과'일 때만 플레이할 수 있습니다."); return; }
+            if (!rt.Game.VisionIntangible) { rt.Say("통과하기: 비전이 밀도 형태 '비실체'일 때만 플레이할 수 있습니다."); return; }
             bool prevCrisis = rt.Game.MtsIgnoreCrisis;
+            bool prevPatrol = rt.Game.W73IgnorePatrolThisThwart;
             rt.Game.MtsIgnoreCrisis = true;   // 음모 선택 창에서도 위기 아이콘을 무시한다
+            rt.Game.W73IgnorePatrolThisThwart = true;   // 구간5B — 순찰도 후보 단계부터 무시
             Card s;
-            try { s = rt.PickSchemeForThreatRemoval(3); }
-            finally { rt.Game.MtsIgnoreCrisis = prevCrisis; }
+            try { s = rt.PickSchemeForThreatRemoval(3, true); }
+            finally { rt.Game.MtsIgnoreCrisis = prevCrisis; rt.Game.W73IgnorePatrolThisThwart = prevPatrol; }
             if (s == null) return;
             rt.Say($"통과하기: '{s.Name}'에서 위협 3을 제거합니다. (위기 아이콘·순찰 무시)");
             rt.Game.Wave4BRemoveThreatIgnoringCrisis(s, 3, "통과하기");
@@ -950,7 +987,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say("불굴: 방어한 뒤 반응으로 버려 히어로를 준비시키는 카드입니다.");
         }
     }
 
@@ -989,6 +1025,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say(rt.Game.TextBlankBlock(card)); return; }   // 구간24 A5
             if (card.Exhausted) { rt.Say("어벤져스 맨션은 이미 소진되었습니다."); return; }
             card.Exhausted = true;
             PlayerState p = rt.Game.PlayerCount > 1
@@ -1035,7 +1072,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Game.PutEnvironment(droneEnv);
             }
             rt.Game.Shuffle(rt.Game.EncounterDeck);
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (rt.GameEnded || p.Defeated) continue;
                 using (rt.Game.As(p))
@@ -1053,7 +1090,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
-            bool drones = rt.Game.AllPlay.Any(c => c.Def != null && c.Def.Code == "26031");   // 웨이브4 재검사(26) — 울트론 드론 환경이 있을 때만(드론 하수인만으로는 아님), 다른 플레이어 영역 포함
+            // 구간24 E3 — 코어 재판 01140(울트론 드론)도 같은 이름이라 함께 센다.
+            bool drones = rt.Game.AllPlay.Any(c => c.Def != null && (c.Def.Code == "26031" || c.Def.Code == "01140"));   // 웨이브4 재검사(26) — 울트론 드론 환경이 있을 때만(드론 하수인만으로는 아님), 다른 플레이어 영역 포함
             if (drones)
             {
                 rt.Say("가차 없는 안드로이드: 덱 맨 위 2장을 뒷면 [[드론]] 하수인으로 놓습니다.");
@@ -1083,7 +1121,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             foreach (string trait in new[] { "Avenger", "Guardian" })
             {
                 var options = new List<KeyValuePair<PlayerState, Card>>();
-                foreach (PlayerState p in rt.Game.Players)
+                foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
                 {
                     if (p.Defeated) continue;
                     foreach (Card c in p.Hand)
@@ -1149,7 +1187,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public static void Resolve(CardRuntime rt, string code, string name)
         {
             var options = new List<KeyValuePair<PlayerState, Card>>();
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 foreach (Card c in p.Discard)
@@ -1206,7 +1244,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         private static List<Card> Characters(CardRuntime rt, string trait)
         {
             var list = new List<Card>();
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 if (p.Identity != null && p.Form == Form.Hero && rt.HasTrait(p.Identity, trait)) list.Add(p.Identity);

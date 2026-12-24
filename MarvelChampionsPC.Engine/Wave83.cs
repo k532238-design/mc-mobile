@@ -245,7 +245,7 @@ namespace MarvelChampionsPC.Engine
             {
                 // "각 플레이어에게 뒷면 조우 카드 1장"은 조우 덱 맨 위에서 주는 것이지
                 // 특정 카드(45072 사냥당함)를 새로 만들어 주는 것이 아니다.
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p.Defeated) continue;
                     Wave3GiveFacedownEncounter(p, "우누스 셋업 (전문가)");
@@ -345,6 +345,7 @@ namespace MarvelChampionsPC.Engine
         private void W83SetupFourHorsemen()
         {
             CrewVillains.Clear();
+            CrewUnderVillains.Clear();
             CrewSchemes.Clear();
             ActiveCrewIndex = 0;
             var pool = new List<string>(Setup.Difficulty == Difficulty.Expert && Scenario.CrewExpert.Count > 0
@@ -365,7 +366,7 @@ namespace MarvelChampionsPC.Engine
             Say($"활성 카운터: {Villain.Name} (가장 왼쪽). 빌런이 활성화할 때마다 다음 빌런으로 옮깁니다.");
             // 각 플레이어는 아포칼립스의 네 기사 세트의 부가 음모를 무작위로 공개한다.
             var sides = new List<string> { "45086", "45087", "45088", "45089" };
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || sides.Count == 0) continue;
                 string pick = sides[Rng.Next(sides.Count)];
@@ -417,19 +418,20 @@ namespace MarvelChampionsPC.Engine
                     {
                         var pool = Play.Where(c => c.Def != null && !c.Def.Permanent && (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
                         if (pool.Count == 0) { Say("전쟁: 버릴 업그레이드·서포트가 없습니다."); return; }
-                        Card pick = pool.Count == 1 ? pool[0] : PickCharacter("전쟁 — 버릴 업그레이드/서포트", pool);
+                        Card pick = pool.Count == 1 ? pool[0] : PickCharacter("전쟁 — 버릴 업그레이드/서포트", pool, true);
                         if (pick != null) DiscardFromPlay(pick, "전쟁 (강제 반응)");
                         break;
                     }
                 case "Famine":
                     {
                         Say("기근: 덱 맨 위 10장을 버립니다.");
-                        for (int i = 0; i < 10; i++)
+                        if (Deck.Count == 0) RefillPlayerDeckIfEmpty();
+                        for (int i = 0; i < 10 && Deck.Count > 0; i++)
                         {
-                            if (Deck.Count == 0 && !RefillPlayerDeckIfEmpty()) break;
-                            Card c = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
+                            Card c = TopDiscardCandidate();
                             if (c == null) break;
                         }
+                        if (Deck.Count == 0) RefillPlayerDeckIfEmpty();
                         break;
                     }
                 case "Pestilence":
@@ -661,7 +663,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (PlayerCount <= 1) return;
             PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated || p == first) continue;
                 W6DealFacedownEncounter(p, source);   // 조우 덱 맨 위를 뒷면으로(특정 카드 생성 금지)
@@ -817,7 +819,7 @@ namespace MarvelChampionsPC.Engine
             {
                 // 환경 세트가 이미 다 섞여 들어간 뒤 단계가 올라도 II/III의 조우 카드 지급은 해결한다.
                 if (villain.Def.Code == "45119" || villain.Def.Code == "45120")
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                         if (!p.Defeated) W6DealFacedownEncounter(p, "다크 비스트 공개");
                 return;
             }
@@ -841,7 +843,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (villain.Def.Code == "45119" || villain.Def.Code == "45120")
             {
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p.Defeated) continue;
                     W6DealFacedownEncounter(p, "다크 비스트 공개");
@@ -865,12 +867,13 @@ namespace MarvelChampionsPC.Engine
                 {
                     case "45127": // 세비지 랜드
                         Say("세비지 랜드 (특수): 덱 맨 위 3장을 버립니다.");
-                        for (int i = 0; i < 3; i++)
+                        if (Deck.Count == 0) RefillPlayerDeckIfEmpty();
+                        for (int i = 0; i < 3 && Deck.Count > 0; i++)
                         {
-                            if (Deck.Count == 0 && !RefillPlayerDeckIfEmpty()) break;
-                            Card c = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
+                            Card c = TopDiscardCandidate();
                             if (c == null) break;
                         }
+                        if (Deck.Count == 0) RefillPlayerDeckIfEmpty();
                         break;
                     case "45133": // 제노샤
                         Say("제노샤 (특수): 메인 음모에 위협 1.");
@@ -974,7 +977,8 @@ namespace MarvelChampionsPC.Engine
             {
                 Title = boost.Name + " (부스트)",
                 Message = "하나를 선택합니다 — '고대 의식'에 위협 3을 놓거나, 이 카드가 부스트 아이콘 3개를 얻습니다.",
-                PreviewCode = boost.Def.Code
+                PreviewCode = boost.Def.Code,
+                Cancelable = false, CancelLabel = null   // 2026-12-24 — 둘 중 하나를 반드시 고른다
             };
             prompt.Add("'고대 의식'에 위협 3을 놓는다");
             prompt.Add("이 카드가 부스트 아이콘 3개를 얻는다");
@@ -1009,7 +1013,7 @@ namespace MarvelChampionsPC.Engine
             {
                 case "biomorph":
                     Say($"바이오모프 (강제 반응): 각 플레이어에게 간접 피해 {n}.");
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated) continue;
                         using (As(p))
@@ -1276,7 +1280,7 @@ namespace MarvelChampionsPC.Engine
                         if (pool.Count == 0) Say("건틀릿: 버릴 업그레이드가 없습니다.");
                         else
                         {
-                            Card pick = pool.Count == 1 ? pool[0] : PickCharacter("건틀릿 — 버릴 업그레이드", pool);
+                            Card pick = pool.Count == 1 ? pool[0] : PickCharacter("건틀릿 — 버릴 업그레이드", pool, true);
                             if (pick != null) DiscardFromPlay(pick, "건틀릿");
                         }
                         break;
@@ -1312,7 +1316,7 @@ namespace MarvelChampionsPC.Engine
                         if (allies.Count == 0) { Say("그림자 왕: 조종하는 동료가 없습니다."); break; }
                         int best = allies.Max(a => AllyThw(a));
                         var tied = allies.Where(a => AllyThw(a) == best).ToList();
-                        Card pick = tied.Count == 1 ? tied[0] : PickCharacter("그림자 왕 — 저지가 가장 높은 동료", tied);
+                        Card pick = tied.Count == 1 ? tied[0] : PickCharacter("그림자 왕 — 저지가 가장 높은 동료", tied, true);
                         if (pick == null) break;
                         var prompt = new ChoicePrompt
                         {
@@ -1706,7 +1710,7 @@ namespace MarvelChampionsPC.Engine
                 if (!mine) continue;
                 _boostPreResolved.Add(b);
                 TryMarkResolved("boost:" + b.Uid);
-                if (CancelBoostAbility)
+                if (BoostAbilityCanceled(b))
                 {
                     Say($"{b.Name}(부스트): 부스트 능력이 취소되어 효과가 없습니다.");
                     continue;
@@ -1719,7 +1723,8 @@ namespace MarvelChampionsPC.Engine
                             {
                                 Title = "인피니트 사냥꾼 (부스트)",
                                 Message = "유전자 풀에 위협 2를 놓거나, 활성화하는 적이 이번 활성화 동안 암약 +2와 공격 +2를 얻습니다.",
-                                PreviewCode = "45065"
+                                PreviewCode = "45065",
+                                Cancelable = false, CancelLabel = null   // 2026-12-24 — 둘 중 하나를 반드시 고른다
                             };
                             prompt.Add("유전자 풀에 위협 2를 놓는다");
                             prompt.Add("활성화하는 적 암약·공격 +2");
@@ -1731,7 +1736,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             var pool = Minions.Where(x => x.Def != null && HasTrait(x, "Infinite")).ToList();
                             if (pool.Count == 0) { Say("유전자 실험(부스트): 장착할 인피니트 하수인이 없습니다."); break; }
-                            Card pick = pool.Count == 1 ? pool[0] : PickCharacter("유전자 실험 (부스트) — 장착할 인피니트 하수인", pool);
+                            Card pick = pool.Count == 1 ? pool[0] : PickCharacter("유전자 실험 (부스트) — 장착할 인피니트 하수인", pool, true);
                             if (pick == null) break;
                             BoostCards.Remove(b);
                             b.Zone = Zone.Play;
@@ -1825,7 +1830,7 @@ namespace MarvelChampionsPC.Engine
                             if (missionAllies.Count > 0)
                             {
                                 Card pick = missionAllies.Count == 1 ? missionAllies[0]
-                                    : PickCharacter("아포칼립스의 요원 (부스트) — 피해 1점을 줄 임무 동료", missionAllies);
+                                    : PickCharacter("아포칼립스의 요원 (부스트) — 피해 1점을 줄 임무 동료", missionAllies, true);
                                 if (pick != null) DealDamage(pick, 1, false, "아포칼립스의 요원 (부스트)");
                             }
                             Say("아포칼립스의 요원(부스트): 활성화한 적에게 부스트 카드를 1장 더 줍니다.");   // 추가 뽑기는 ExtraBoostCount가 맡는다

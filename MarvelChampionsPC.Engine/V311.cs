@@ -45,6 +45,21 @@ namespace MarvelChampionsPC.Engine
         /// <summary>지금 메인 음모의 에스컬레이션(1인 기준).</summary>
         public int CurrentEscalation => EscalationForStage(CurrentMainStage);
 
+        /// <summary>
+        /// 구간4 — 빌런 페이즈 1단계에 실제로 놓는 에스컬레이션 총량.
+        /// 뮤타젠 구름(02018b)의 '+X'는 인당 아이콘이 없는 고정 총량이라 인원을 곱하지 않는다.
+        /// 그 외 단계는 기존대로 인원(캉 시간대 분리 시 1인 스케일)을 곱한다.
+        /// </summary>
+        public int CurrentEscalationTotal
+        {
+            get
+            {
+                int esc = CurrentEscalation;
+                if (CurrentMainStage != null && CurrentMainStage.Code == "02018b") return esc;
+                return esc * KangSchemeScale;
+            }
+        }
+
         /// <summary>에스컬레이션 '+X'가 실시간으로 변하는 단계인가(화면 표시용).</summary>
         public bool EscalationDynamic
         {

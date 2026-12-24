@@ -698,7 +698,7 @@ namespace MarvelChampionsPC.Engine
             // 노드 13 왼쪽 — S.H.I.E.L.D. 기술을 개량 면으로 뒤집는다.
             if (save.Reputation >= 13)
             {
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p.Defeated) continue;
                     using (As(p))

@@ -198,7 +198,7 @@ namespace MarvelChampionsPC.Engine
             Ui.Animate(AnimKind.HeroStrike, target.Uid, "4");
             Ui.Pause(240);
             StrikeAndRetaliate(Identity, target, 4, "영혼 강타", false);
-            if (!GameEnded && stun && target != null && Enemies.Contains(target))
+            if (!GameEnded && stun && target != null && EnemyAsSameCharacter(target) != null)
             {
                 Say("영혼 강타: 덱 맨 위 카드에 [physical]/[wild] 아이콘 → 대상이 기절합니다.");
                 AddStatus(target, Status.Stunned, "기절");
@@ -254,10 +254,8 @@ namespace MarvelChampionsPC.Engine
             }
             else if (pick == 1)
             {
-                Identity.TempAtk += 1;
-                Identity.TempThw += 1;
-                side.TempAtk += 1;
-                side.TempThw += 1;
+                W5FAddPhaseTemp(Identity, 1, 1);   // 구간5B — 단계 끝까지
+                W5FAddPhaseTemp(side, 1, 1);
                 Say("나란히: 두 캐릭터가 이번 단계가 끝날 때까지 저지 +1·공격 +1을 얻습니다.");
             }
             Ui.Refresh();
@@ -358,7 +356,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "45018",
                     CancelLabel = "취소"
                 };
-                foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated))
+                foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
                     prompt.Add(p.Label + " (" + p.IdentityName + ")", p, "플레이어 선택");
                 int i = Choose(prompt);
                 if (i < 0 || i >= prompt.Options.Count) return;
@@ -412,7 +410,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (ally == null || GameEnded) return;
             var cands = new List<Card>();
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
                 if (p != null && !p.Defeated && p.Identity != null && HasTrait(p.Identity, "X-Men")) cands.Add(p.Identity);
             cands.AddRange(AllPlay.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && HasTrait(c, "X-Men")));
             if (cands.Count == 0) { Say("트리아지: [[엑스맨]] 캐릭터가 없습니다."); return; }
@@ -471,7 +469,7 @@ namespace MarvelChampionsPC.Engine
             if (pick == 0)
             {
                 var cands = new List<Card>();
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                     if (p != null && !p.Defeated && p.Identity != null) cands.Add(p.Identity);
                 if (cands.Count == 0) { Say("기본 주문: 치료할 아이덴티티가 없습니다."); return; }
                 Card target = cands.Count == 1 ? cands[0] : PickCharacter("기본 주문 — 치료할 아이덴티티", cands, true);

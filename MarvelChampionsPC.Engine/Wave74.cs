@@ -469,7 +469,7 @@ namespace MarvelChampionsPC.Engine
                 if (GameEnded) return;
             }
             // 44029 치유 인자 — 반응은 선택이고, 소유자마다 자기 아이덴티티를 치료한다.
-            foreach (PlayerState owner in Players.Where(q => q != null && !q.Defeated).ToList())
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(q => q != null && !q.Defeated).ToList())
             {
                 using (As(owner))
                 {
@@ -912,7 +912,7 @@ namespace MarvelChampionsPC.Engine
         public bool W74OfferNotMyResponsibility(Card scheme, ref int amount, string source)
         {
             if (amount <= 0 || scheme == null || GameEnded) return false;
-            foreach (PlayerState owner in Players.Where(q => q != null && !q.Defeated).ToList())
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(q => q != null && !q.Defeated).ToList())
             {
                 Card ev = HandLikeCards(owner).FirstOrDefault(c => c.Def != null && c.Def.Code == "44022");
                 if (ev == null) continue;

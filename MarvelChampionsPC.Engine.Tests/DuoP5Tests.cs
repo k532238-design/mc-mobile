@@ -225,6 +225,7 @@ namespace MarvelChampionsPC.EngineTests
             // 2) 캉 (I) 격파 → 시간대 분리
             g.Villain.Damage = g.Villain.MaxHp;
             g.VillainDefeated();
+            g.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
             Check(g.KangTimeSplit, "P5-D3 캉 (I) 격파 → 시간대 분리");
             Check(g.VillainStage == 1 && g.MainStageIndex == 1,
                 "P5-D3 분리: 캉 (II) 단계 · 지역 음모 단계", g.VillainStage + "/" + g.MainStageIndex);
@@ -255,6 +256,7 @@ namespace MarvelChampionsPC.EngineTests
                 Game gg = NewDuo(ui2, "kang", Difficulty.Normal, "temporal", "ant-man", "ws");
                 gg.Villain.Damage = gg.Villain.MaxHp;
                 gg.VillainDefeated();
+                gg.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
                 gg.Form = Form.Hero;
                 gg.Identity.Exhausted = false;
                 List<string> defenseLabels = null;
@@ -286,8 +288,10 @@ namespace MarvelChampionsPC.EngineTests
                 Game gg = NewDuo(ui3, "kang", Difficulty.Normal, "temporal", "ant-man", "ws");
                 gg.Villain.Damage = gg.Villain.MaxHp;
                 gg.VillainDefeated();
+                gg.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
                 gg.Villain.Damage = gg.Villain.MaxHp;    // P1 시간대의 캉 (II) 격파
                 gg.VillainDefeated();
+                gg.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
                 Check(gg.KangTimeSplit && gg.KangZones[0].Cleared,
                     "P5-D3 합류: P1 시간대가 무너진다(캉 II 격파)");
                 Check(gg.KangPlayerZone[0] == 1 && gg.KangPlayerZone[1] == 1,
@@ -304,6 +308,7 @@ namespace MarvelChampionsPC.EngineTests
                 {
                     gg.Villain.Damage = gg.Villain.MaxHp;
                     gg.VillainDefeated();
+                    gg.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
                 }
                 Check(!gg.KangTimeSplit, "P5-D3 캉 III: 모든 시간대가 무너지면 분리가 끝난다");
                 Check(gg.VillainStage == 2 && gg.Villain != null && gg.Villain.Def.Code == "11006",
@@ -318,6 +323,7 @@ namespace MarvelChampionsPC.EngineTests
                 gg.SideSchemes.RemoveAll(s => s.Def.Code == "11023");
                 gg.Villain.Damage = gg.Villain.MaxHp;
                 gg.VillainDefeated();
+                gg.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
                 Check(gg.GameEnded && gg.PlayerWon, "P5-D3 캉 III 격파 = 승리", gg.EndReason);
             }
 
@@ -328,6 +334,7 @@ namespace MarvelChampionsPC.EngineTests
                 Game gg = NewDuo(ui4, "kang", Difficulty.Normal, "temporal", "ant-man", "ws");
                 gg.Villain.Damage = gg.Villain.MaxHp;
                 gg.VillainDefeated();
+                gg.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
                 gg.Threat = gg.MainSchemeMax - 1;
                 gg.PlaceThreat(gg.MainScheme, 1, "테스트");
                 Check(gg.KangTimeSplit && gg.KangZones[0].Cleared && !gg.GameEnded,
@@ -343,15 +350,16 @@ namespace MarvelChampionsPC.EngineTests
                 Game gg = NewDuo(ui5, "kang", Difficulty.Normal, "temporal", "ant-man", "ws");
                 gg.Villain.Damage = gg.Villain.MaxHp;
                 gg.VillainDefeated();
-                gg.KangPlaceThreatOnEachZone(2, "테스트");
-                // v3.6 — 각 시간대 3B 는 인쇄 시작 위협(1 또는 2) 으로 시작하므로 그 값 + 2.
+                gg.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
+                // 구간11 근사6 — 3B 카드 위협이 시간대 위협과 동기화되므로 시작값은 먼저 읽는다.
                 int k0Start = gg.KangZones[0].Scheme.Threat;
                 int k1Start = gg.KangZones[1].Scheme.Threat;
+                gg.KangPlaceThreatOnEachZone(2, "테스트");
                 Check(gg.KangZones[0].Threat == k0Start + 2 && gg.KangZones[1].Threat == k1Start + 2,
                     "P5-D3 위협: 시간대마다 자기 음모에 위협이 따로 쌓인다",
                     gg.KangZones[0].Threat + " / " + gg.KangZones[1].Threat + " (시작 " + k0Start + "/" + k1Start + ")");
-                Check(k0Start >= 1 && k1Start >= 1 && gg.KangZones[0].Scheme.Threat == k0Start && gg.KangZones[1].Scheme.Threat == k1Start,
-                    "P5-D3 위협: 시간대 위협과 공용 카드 위협이 섞이지 않는다");
+                Check(k0Start >= 1 && k1Start >= 1 && gg.KangZones[0].Scheme.Threat == k0Start + 2 && gg.KangZones[1].Scheme.Threat == k1Start + 2,
+                    "P5-D3 위협: 3B 카드 위협이 시간대 위협과 동기화된다");
             }
 
             // 7-1) 분리 중 한 명이 쓰러지면 그 시간대도 정리된다(아무도 상대할 수 없는 캉 (II) 방지)
@@ -361,6 +369,7 @@ namespace MarvelChampionsPC.EngineTests
                 Game gg = NewDuo(ui6, "kang", Difficulty.Normal, "temporal", "ant-man", "ws");
                 gg.Villain.Damage = gg.Villain.MaxHp;
                 gg.VillainDefeated();
+                gg.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
                 gg.DefeatPlayer(gg.Players[0], "테스트 탈락");
                 Check(gg.KangTimeSplit && gg.KangZones[0].Cleared && !gg.GameEnded,
                     "P5-D3 탈락: P1 이 쓰러지면 P1 시간대도 무너지고 게임은 계속",
@@ -371,6 +380,7 @@ namespace MarvelChampionsPC.EngineTests
                 {
                     gg.Villain.Damage = gg.Villain.MaxHp;
                     gg.VillainDefeated();
+                    gg.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
                 }
                 Check(!gg.KangTimeSplit && gg.VillainStage == 2 && gg.Villain != null && gg.Villain.Def.Code == "11006",
                     "P5-D3 탈락: 남은 시간대를 깨면 캉 (III)로 넘어간다", SafeCode(gg.Villain));
@@ -382,6 +392,7 @@ namespace MarvelChampionsPC.EngineTests
                 Game solo = NewSetup(soloUi, "kang", Difficulty.Normal, "temporal", "spider-man");
                 solo.Villain.Damage = solo.Villain.MaxHp;
                 solo.VillainDefeated();
+                solo.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
                 Check(!solo.KangTimeSplit && solo.VillainStage == 1 && solo.Villain.Def.Code == solo.CurrentVillainStages()[1],
                     "P5-D3 1인 회귀: 시간대 하나(기존 동작 그대로)", SafeCode(solo.Villain));
                 Check(solo.MainSchemeMax == 9 && solo.MainStageIndex == 1,

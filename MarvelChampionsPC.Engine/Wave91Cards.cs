@@ -260,7 +260,7 @@ namespace MarvelChampionsPC.Engine
         public void W91CommandTeam(Card card)
         {
             var allies = new List<Card>();
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
                 if (p != null && !p.Defeated)
                     allies.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Exhausted));
             if (allies.Count == 0) { Say("지휘 팀: 준비시킬 동료가 없습니다."); Ui.Sound(SoundKind.Deny); return; }
@@ -360,7 +360,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (!W91PaySupportCost(card)) return;
             var first = new List<Card>();
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
                 if (p != null && !p.Defeated && p.Form == Form.Hero && p.Identity != null) first.Add(p.Identity);
             if (Villain != null) first.Add(Villain);
             if (first.Count > 0)
@@ -369,7 +369,7 @@ namespace MarvelChampionsPC.Engine
                 if (t != null) W91GiveChosenStatus(t, "페리클레스");
             }
             var second = new List<Card>();
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
                 if (p != null && !p.Defeated)
                     second.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
             second.AddRange(Minions.ToList());
@@ -416,7 +416,7 @@ namespace MarvelChampionsPC.Engine
         public bool W91OfferAgentsCancel(Card revealed)
         {
             if (revealed == null || revealed.Def == null || GameEnded) return false;
-            foreach (PlayerState p in Players.Where(q => q != null && !q.Defeated).ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(q => q != null && !q.Defeated).ToList())
             {
                 Card team = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50015" &&
                                                        !c.Exhausted && !IsTextBlanked(c));
@@ -606,14 +606,14 @@ namespace MarvelChampionsPC.Engine
                 string mode = i >= 0 && i < p.Options.Count ? (string)p.Options[i].Tag : "draw";
                 if (mode == "threat")
                 {
-                    Card scheme = PickSchemeForThreatRemoval(3);
+                    Card scheme = PickSchemeForThreatRemoval(3, null, true);   // 2026-12-24 — 강제 반응이라 취소 불가
                     if (scheme != null) RemoveThreat(scheme, 3, "닉 퓨리 시니어");
                     else DrawToHand(2);
                 }
                 else if (mode == "tough")
                 {
                     var chars = new List<Card>();
-                    foreach (PlayerState pl in Players.Where(x => x != null && !x.Defeated))
+                    foreach (PlayerState pl in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
                     {
                         if (pl.Identity != null && HasTrait(pl.Identity, "S.H.I.E.L.D.")) chars.Add(pl.Identity);
                         chars.AddRange(pl.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally &&
@@ -623,7 +623,7 @@ namespace MarvelChampionsPC.Engine
                     else
                     {
                         Card t = chars.Count == 1 ? chars[0]
-                            : PickCharacter("닉 퓨리 시니어 — 강인함을 줄 캐릭터", chars);
+                            : PickCharacter("닉 퓨리 시니어 — 강인함을 줄 캐릭터", chars, true);   // 강제 반응이라 취소 불가(2026-12-24)
                         if (t != null) { AddStatus(t, Status.Tough, "강인함"); Say($"닉 퓨리 시니어: {t.Name}에게 강인함 상태 카드를 줍니다."); }
                     }
                 }
@@ -813,7 +813,7 @@ namespace MarvelChampionsPC.Engine
                 : PickCharacter("전 세계 물류 — 소진할 [[S.H.I.E.L.D.]] 카드", shields);
             if (pick == null) return;
             var prompt = new ChoicePrompt { Title = "전 세계 물류", PreviewCode = "50049", Cancelable = false };
-            foreach (PlayerState pl in Players.Where(x => x != null && !x.Defeated))
+            foreach (PlayerState pl in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
                 prompt.Add(pl.Label + "의 덱 맨 위 4장", pl, "덱 선택");
             prompt.Add("조우 덱 맨 위 4장", "encounter", "덱 선택");
             int which = Choose(prompt);
@@ -936,7 +936,7 @@ namespace MarvelChampionsPC.Engine
         public void W91AfterTreacheryRevealed(Card treachery, PlayerState revealer)
         {
             if (treachery == null || GameEnded) return;
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated).ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
                 Card ward = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50022" &&
                                                        c.Def.Kind == CardType.Ally && !IsTextBlanked(c));
@@ -984,7 +984,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (treachery == null || treachery.Def == null ||
                 treachery.Def.Kind != CardType.Treachery || GameEnded) return false;
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated).ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
                 Card prep = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50045" &&
                                                        !IsTextBlanked(c));
@@ -1015,7 +1015,7 @@ namespace MarvelChampionsPC.Engine
         public void W91AfterEncounterDealt(PlayerState dealtTo)
         {
             if (GameEnded) return;
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated).ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
                 Card prep = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50051" &&
                                                        !IsTextBlanked(c));
@@ -1033,7 +1033,7 @@ namespace MarvelChampionsPC.Engine
                     if (Choose(prompt) != 0) continue;
                     // 나눠진 뒷면 조우 카드 목록(플레이어별)과 덱 맨 위를 한 풀로 보고 재배치한다.
                     var pool = new List<Card>();
-                    foreach (PlayerState q in Players.Where(x => x != null && !x.Defeated))
+                    foreach (PlayerState q in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
                         pool.AddRange(q.FacedownEncounters);
                     Card top = EncounterDeck.Count > 0 ? EncounterDeck[0] : null;
                     Say("정보: 나눠진 조우 카드 — " +
@@ -1072,7 +1072,7 @@ namespace MarvelChampionsPC.Engine
                         W91SwapEncounterCards(first, second, ref top);
                         Say($"정보: '{first.Name}'과(와) '{second.Name}'을(를) 서로 바꿉니다.");
                         pool = new List<Card>();
-                        foreach (PlayerState q in Players.Where(x => x != null && !x.Defeated))
+                        foreach (PlayerState q in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
                             pool.AddRange(q.FacedownEncounters);
                     }
                     W91DiscardPreparation(prep, p);
@@ -1112,7 +1112,7 @@ namespace MarvelChampionsPC.Engine
         public void W91OnMinionEntered(Card minion, bool isRevealed)
         {
             if (minion == null || GameEnded) return;
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated &&
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated &&
                                                           x.Form == Form.Hero).ToList())
             {
                 Card prep = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50052" &&
@@ -1154,7 +1154,7 @@ namespace MarvelChampionsPC.Engine
                 if (GameEnded) return;
             }
             // 50048 퀘이크
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated).ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
                 Card quake = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50048" &&
                                                         c.Def.Kind == CardType.Ally &&
@@ -1186,7 +1186,7 @@ namespace MarvelChampionsPC.Engine
         public int W91InformantRedirect(Card minion, int threatAmount)
         {
             if (minion == null || threatAmount <= 0 || GameEnded) return threatAmount;
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated).ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
                 Card prep = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50050" &&
                                                        !IsTextBlanked(c));
@@ -1424,7 +1424,7 @@ namespace MarvelChampionsPC.Engine
                 var any = W91AllSupports();
                 if (any.Count == 0) break;
                 Card target = any.Count == 1 ? any[0]
-                    : PickCharacter($"지배된 자들의 군단 — 다목적 카운터 {i + 1}/{controlled.Count}개를 놓을 서포트", any);
+                    : PickCharacter($"지배된 자들의 군단 — 다목적 카운터 {i + 1}/{controlled.Count}개를 놓을 서포트", any, true);
                 if (target == null) break;
                 W91PlaceAllPurpose(target, 1, "지배된 자들의 군단");
             }

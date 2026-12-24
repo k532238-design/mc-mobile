@@ -635,6 +635,14 @@ namespace MarvelChampionsPC.Engine
         private bool PayThenDiscard(Card card, string title, int cost)
         {
             if (card == null) return false;
+            // 구간17 P1 — 손에서 내는 난입/반응 이벤트도 스타로드 할인 제안(일반 플레이와 같은 게이트).
+            if (IsHandLike(card) && LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("17001a", "what-could-go-wrong"), Identity, Active))
+            {
+                int discounted = Wave3OfferStarLordDiscount(card, cost);
+                if (discounted < cost)
+                    LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("17001a", "what-could-go-wrong"), Identity, Active);
+                cost = discounted;
+            }
             PaymentResult w6Pay = null;
             if (cost > 0)
             {
@@ -662,6 +670,7 @@ namespace MarvelChampionsPC.Engine
             // 전수 재검사 — 난입/반응 이벤트도 09030 주문 무효화(효과 취소)와
             //   09027 신체적 피로(추가 비용 소모·의무 버림)를 탄다. 취소면 false.
             if (Wave1BEventPlayedSideEffects(card)) return false;
+            OfferMorphogenetics(card);   // 구간8 — 난입 [[공격]]/[[저지]]/[[방어]] 이벤트도 형태 유전
             return true;
         }
 
@@ -760,7 +769,7 @@ namespace MarvelChampionsPC.Engine
             foreach (PlayerState p in InterruptOwnersInOrder())
             {
                 if (requireHeroForm && p.Form != Form.Hero) continue;
-                Card card = p.Play.FirstOrDefault(c => c.Def.Code == code);
+                Card card = p.Play.FirstOrDefault(c => c.Def.Code == code && !IsTextBlanked(c));   // 구간14 — 본문 무효면 제시하지 않음
                 if (card == null) continue;
                 owner = p;
                 return card;
@@ -883,7 +892,7 @@ namespace MarvelChampionsPC.Engine
             return box[0];
         }
 
-        public int OfferAttackInterrupts(int amount, Card attacker)
+        public int OfferAttackInterrupts(int amount, Card attacker, bool heroTarget = true)
         {
             if (GameEnded || amount <= 0) return amount;
             W82ClearEnergyConversion();   // 웨이브8 검수 — 이전 공격의 에너지 전환 상한이 새 공격으로 새지 않게 한다
@@ -892,9 +901,9 @@ namespace MarvelChampionsPC.Engine
             var offers = new List<ReactionOffer>();
             offers.AddRange(Wave1DamagePreventionOffers(box, usedBarriers));
             offers.AddRange(Wave1BDamagePreventionOffers(box, Identity));
-            offers.AddRange(GmwDamagePreventionOffers(box));   // v2.7 부스터 부츠 · 장갑판
+            offers.AddRange(GmwDamagePreventionOffers(box, attacker));   // v2.7 부스터 부츠 · 장갑판 (구간15 E8 — 공격 피해만)
             offers.AddRange(Wave3AttackInterruptOffers(box, attacker));   // v2.8 배드 보이·제트 부츠·반격·받아넘기기·튕겨내기·휘감는 촉수
-            offers.AddRange(MtsAttackInterruptOffers(box, attacker));     // v3.0 펄서 실드·수호 주문·트롤 팁
+            offers.AddRange(MtsAttackInterruptOffers(box, attacker, heroTarget));     // v3.0 수호 주문·트롤 핍 (펄서 실드는 방어 선언 뒤)
             offers.AddRange(SmAttackInterruptOffers(box, attacker));      // v3.3 공중제비
             offers.AddRange(W5FAttackInterruptOffers(box, attacker));     // v3.4 역장 투사 · 카툰 물리학 · 에너지 배리어 · 역장 발생기
             offers.AddRange(V38AttackInterruptOffers(box, attacker));     // v3.8 옆걸음 · 함께 맞선다
@@ -917,6 +926,13 @@ namespace MarvelChampionsPC.Engine
             {
                 o.Kind = TriggerKind.Interrupt;
                 if (o.Code == "31019") o.IsForced = true;
+                // 구간11: (defense) 라벨 난입 사용 기록(사이드 스텝 등)
+                var def = o.Code != null ? CardDatabase.Get(o.Code) : null;
+                if (def != null && def.TextEn != null && def.TextEn.Contains("(defense)") && o.Use != null)
+                {
+                    Func<bool> orig = o.Use;
+                    o.Use = () => { bool ok = orig(); if (ok) PendingDefenseLabelDefended = true; return ok; };
+                }
                 queue.EnqueueOffer(o, "피해를 받으려 할 때");
             }
             ResolveTriggerQueue(queue, StageLabel + " 난입!",

@@ -103,9 +103,9 @@ namespace MarvelChampionsPC.EngineTests
             g.Minions.Add(knife);
             knife.EngagedWith = g.Players[0];
             g.EncounterDeck.Clear();
-            g.EncounterDeck.Add(g.NewCard("24050"));   // 어두운 거래(배반)
-            g.EncounterDeck.Add(g.NewCard("24050"));
-            g.EncounterDeck.Add(g.NewCard("24050"));
+            g.EncounterDeck.Add(g.NewCard("01154"));   // 충격 폭발(배반, 구간23 E2 이후 24050은 부스트를 뽑아 장수 계산에서 제외)
+            g.EncounterDeck.Add(g.NewCard("01154"));
+            g.EncounterDeck.Add(g.NewCard("01154"));
             int before = g.EncounterDeck.Count;
             g.RevealEncounterCard("테스트");
             int used = before - g.EncounterDeck.Count;
@@ -123,8 +123,8 @@ namespace MarvelChampionsPC.EngineTests
             g.Phase = Phase.Villain;
             g.Players[0].MisterKnifeTreacherySurgedThisPhase = false;
             g.EncounterDeck.Clear();
-            g.EncounterDeck.Add(g.NewCard("24050"));
-            g.EncounterDeck.Add(g.NewCard("24050"));
+            g.EncounterDeck.Add(g.NewCard("01154"));
+            g.EncounterDeck.Add(g.NewCard("01154"));
             before = g.EncounterDeck.Count;
             g.RevealEncounterCard("테스트");
             used = before - g.EncounterDeck.Count;
@@ -140,8 +140,8 @@ namespace MarvelChampionsPC.EngineTests
             g.Minions.Add(knife);
             knife.EngagedWith = null;                  // 교전 대상 없음(빌런과 교전)
             g.EncounterDeck.Clear();
-            g.EncounterDeck.Add(g.NewCard("24050"));
-            g.EncounterDeck.Add(g.NewCard("24050"));
+            g.EncounterDeck.Add(g.NewCard("01154"));
+            g.EncounterDeck.Add(g.NewCard("01154"));
             before = g.EncounterDeck.Count;
             g.RevealEncounterCard("테스트");
             used = before - g.EncounterDeck.Count;
@@ -157,8 +157,8 @@ namespace MarvelChampionsPC.EngineTests
             g.Minions.Add(knife);
             knife.EngagedWith = g.Players[0];
             g.EncounterDeck.Clear();
-            g.EncounterDeck.Add(g.NewCard("24050"));
-            g.EncounterDeck.Add(g.NewCard("24050"));
+            g.EncounterDeck.Add(g.NewCard("01154"));
+            g.EncounterDeck.Add(g.NewCard("01154"));
             before = g.EncounterDeck.Count;
             g.RevealEncounterCard("테스트");
             used = before - g.EncounterDeck.Count;
@@ -175,8 +175,8 @@ namespace MarvelChampionsPC.EngineTests
             knife.EngagedWith = g.Players[0];
             g.EncounterDeck.Clear();
             g.EncounterDeck.Add(g.NewCard("24054"));   // 전면 분쇄(인쇄 쇄도)
-            g.EncounterDeck.Add(g.NewCard("24050"));
-            g.EncounterDeck.Add(g.NewCard("24050"));
+            g.EncounterDeck.Add(g.NewCard("01154"));
+            g.EncounterDeck.Add(g.NewCard("01154"));
             before = g.EncounterDeck.Count;
             g.RevealEncounterCard("테스트");
             used = before - g.EncounterDeck.Count;

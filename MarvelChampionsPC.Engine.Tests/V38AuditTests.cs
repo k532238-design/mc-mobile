@@ -148,7 +148,7 @@ namespace MarvelChampionsPC.EngineTests
             Card boost = g.NewCard("01123");
             var wraithOffer = g.V38WraithBoostOffer(boost);
             bool wraithOk = wraithOffer.IsAvailable() && wraithOffer.Use();
-            Check(wraithOk && wraith.Exhausted && wraith.Damage == 1 && g.CancelBoostAbility,
+            Check(wraithOk && wraith.Exhausted && wraith.Damage == 1 && g.BoostAbilityCanceled(boost),
                 "레이스 — 소진 + 피해 1로 부스트 효과 취소");
 
             // ══════════════════════════════════════════ 6. 교전 · 방어 · 이벤트

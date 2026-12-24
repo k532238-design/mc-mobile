@@ -104,6 +104,7 @@ namespace MarvelChampionsPC.Engine
         {
             bool expert = Setup.Difficulty == Difficulty.Expert;
             CrewVillains.Clear();
+            CrewUnderVillains.Clear();
             TdSchemes.Clear();
             // 프록시마 (I / II), 코버스 (I / II) — 전문가는 (II / III)
             string prox = expert ? "21093" : "21092";
@@ -232,7 +233,7 @@ namespace MarvelChampionsPC.Engine
             {
                 // 2B — 각 플레이어에게 뒷면 조우 카드 1장
                 Say("타노스의 군대 (2B): 각 플레이어에게 뒷면 조우 카드 1장");
-                foreach (PlayerState pl in Players)
+                foreach (PlayerState pl in PlayersInPlayerOrder())
                 {
                     if (pl.Defeated || GameEnded) continue;
                     MtsGiveFacedownEncounter(pl, "타노스의 군대 (2B)");
@@ -470,7 +471,8 @@ namespace MarvelChampionsPC.Engine
         public void RunTowerDefenseVillainPhase()
         {
             Phase = Phase.Villain;
-            foreach (PlayerState p in Players) p.MisterKnifeTreacherySurgedThisPhase = false;
+            Wave3VillainPhaseStart();   // 구간17 P5 자매의 경쟁(18025)
+            foreach (PlayerState p in PlayersInPlayerOrder()) p.MisterKnifeTreacherySurgedThisPhase = false;
             if (PlayerCount > 1 && !FirstPlayer.Defeated) ActiveIndex = FirstPlayerIndex;
             Say($"── 빌런 페이즈 (라운드 {Round}) ──");
             PhaseTransitionBanner();
@@ -494,7 +496,7 @@ namespace MarvelChampionsPC.Engine
             PhaseBanner("빌런 단계");
             StageLabel = "빌런 단계";
             SayStage(StageLabel);
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (GameEnded) break;
                 if (p.Defeated) continue;
@@ -563,7 +565,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsMts || Villain == null) return 0;
             int v = 0;
-            if (Villain.Attachments.Any(a => a.Def.Code == "21118")) v += 1;
+            if (Villain.Attachments.Any(a => a.Def.Code == "21118" && !IsTextBlanked(a))) v += 1;
             // v3.15.12 — C17: 코버스의 글레이브(21104) — 장착된 빌런은 보복 1.
             if (Villain.Attachments.Any(a => a.Def.Code == "21104" && !IsTextBlanked(a))) v += 1;
             return v;
@@ -770,7 +772,7 @@ namespace MarvelChampionsPC.Engine
                     Say($"{reason} 격파: '{m.Name}'이(가) 공개되어 첫 번째 플레이어와 교전합니다.");
                 }
             }
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == first || p.Defeated || GameEnded) continue;
                 MtsGiveFacedownEncounter(p, reason + " 격파");
@@ -793,7 +795,7 @@ namespace MarvelChampionsPC.Engine
             if (!first.Play.Contains(MtsOdin)) first.Play.Add(MtsOdin);
             Say($"나스트론드 전당 격파: 첫 번째 플레이어({first.Label})가 오딘의 조종권을 얻습니다. (포로 면)");
             Ui.Animate(AnimKind.Banner, null, "오딘 구출!");
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || GameEnded) continue;
                 MtsGiveFacedownEncounter(p, "나스트론드 전당 격파");
@@ -810,7 +812,6 @@ namespace MarvelChampionsPC.Engine
 
         private void SetupLoki()
         {
-            MtsSetupInfinityGauntlet();
             MtsLokiSetAside.Clear();
             string[] lokis = { "21160", "21161", "21162", "21163", "21164" };
             var deck = lokis.ToList();
@@ -823,6 +824,9 @@ namespace MarvelChampionsPC.Engine
             first.MaxHp = first.Def.Hp * PlayerCount;
             Villain = first;
             VillainStage = 0;
+            // 구간21 E1 — 건틀렛은 새 로키를 빌런으로 세운 뒤 장착해야 한다.
+            //   (전에는 제네릭 셋업 빌런에게 붙어 교체된 로키에게 남지 않았다.)
+            MtsSetupInfinityGauntlet();
             foreach (string code in deck)
             {
                 Card c = NewCard(code);
@@ -875,7 +879,10 @@ namespace MarvelChampionsPC.Engine
             next.Zone = Zone.Play;
             next.MaxHp = next.Def.Hp * PlayerCount;
             // 요르문간드가 승계되면 체력 +4[per_hero]도 함께 간다.
-            if (old.Attachments.Any(a => a.Def.Code == "21189b")) next.MaxHp += 4 * PlayerCount;
+            // 구간21 E6 — 격파 진행에서는 승계 자체가 없다(제거 효과를 나중에
+            // 해결해도 새 로키에게 +4[per_hero]가 영구히 남지 않게). 요르문간드는
+            // 옛 로키에 남겨 두고 "게임에서 제거" 효과가 거기서 제거한다.
+            if (!defeatedAdvance && old.Attachments.Any(a => a.Def.Code == "21189b")) next.MaxHp += 4 * PlayerCount;
             next.Damage = defeatedAdvance ? 0 : Math.Min(old.Damage, next.MaxHp - 1);
             next.Exhausted = defeatedAdvance ? false : old.Exhausted;
             next.Status = old.Status;
@@ -886,6 +893,7 @@ namespace MarvelChampionsPC.Engine
             old.FacedownBoosts.Clear();
             foreach (Card a in old.Attachments.ToList())
             {
+                if (defeatedAdvance && a.Def != null && a.Def.Code == "21189b") continue;   // 구간21 E6 — 위 참조
                 old.Attachments.Remove(a);
                 next.Attachments.Add(a);
                 a.Host = next;
@@ -979,6 +987,10 @@ namespace MarvelChampionsPC.Engine
                             ResetCard(jorm);
                             jorm.Zone = Zone.Removed;
                             Say("요르문간드: 로키가 격파되어 게임에서 제거합니다.");
+                            // 구간21 E6 방어 — 어떤 경로로든 새 로키에게 승계돼
+                            // 있었다면 체력 +4[per_hero]도 함께 되돌린다.
+                            if (host == Villain && host != loki)
+                                host.MaxHp = Math.Max(1, host.MaxHp - 4 * PlayerCount);
                             break;
                         }
                     }));
@@ -1078,7 +1090,7 @@ namespace MarvelChampionsPC.Engine
                     MtsDealSpellsToPlayers("파워 스톤 (2A)");
                     break;
                 case "21115":   // 타노스 2B — 각 플레이어는 버린 더미를 덱에 섞고 위쪽 절반을 게임에서 제거.
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated || GameEnded) continue;
                         using (As(p))
@@ -1131,14 +1143,18 @@ namespace MarvelChampionsPC.Engine
             {
                 // 웨이브4 재검사 C — 생크추어리 자신의 '격파될 때' 피해는 조우 카드 피해라
                 //   막지 않는다(격파 핸들러가 음모 제거 전에 돌아 전에는 그 피해까지 막혔다).
-                if (source != "생크추어리" && SideSchemes.Any(s => s.Def.Code == "21116"))
+                // 구간20 P2 — 조우/캠페인 카드 피해는 막지 않는다(플레이어 카드만).
+                bool encounterSource = source != null && CardDatabase.All.Values.Any(d => d.Ko == source &&
+                    (d.Faction == Faction.Encounter || d.Faction == Faction.Campaign)) &&
+                    !CardDatabase.All.Values.Any(d => d.Ko == source && d.Faction != Faction.Encounter && d.Faction != Faction.Campaign);
+                if (!encounterSource && SideSchemes.Any(s => s.Def.Code == "21116"))
                 {
                     Say("생크추어리: 타노스는 플레이어 카드로 피해를 받을 수 없습니다.");
                     Ui.Sound(SoundKind.Deny);
                     return true;
                 }
                 // 타노스의 갑옷 — 받는 피해 -1(1점이면 0점이 되어 받지 않는다).
-                if (Villain.Attachments.Any(a => a.Def.Code == "21117"))
+                if (Villain.Attachments.Any(a => a.Def.Code == "21117" && !IsTextBlanked(a)))
                 {
                     amount = Math.Max(0, amount - 1);
                     Say("타노스의 갑옷: 받는 피해 -1");

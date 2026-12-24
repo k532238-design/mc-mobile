@@ -151,7 +151,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             Game g = rt.Game;
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || g.GameEnded) continue;
                 using (g.As(p))
@@ -319,7 +319,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 var chars = new List<Card> { rt.Identity };
                 chars.AddRange(rt.Play.Where(c => c.Def.Kind == CardType.Ally));
-                Card t = chars.Count == 1 ? chars[0] : rt.PickCharacter("데이모스 — 기절시킬 캐릭터", chars);
+                Card t = chars.Count == 1 ? chars[0] : rt.PickCharacter("데이모스 — 기절시킬 캐릭터", chars, true);
                 if (t != null) { rt.AddStatus(t, Status.Stunned, "기절"); rt.Say($"데이모스: {t.Name}을(를) 기절시킵니다."); }
             }
         }
@@ -354,7 +354,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     cand.AddRange(ally.Attachments.Where(a => a.Def.Kind == CardType.Upgrade && !a.Def.Permanent));
                 if (cand.Count > 0)
                 {
-                    Card t = cand.Count == 1 ? cand[0] : rt.PickCharacter("카른 — 버릴 업그레이드/서포트", cand);
+                    Card t = cand.Count == 1 ? cand[0] : rt.PickCharacter("카른 — 버릴 업그레이드/서포트", cand, true);
                     if (t != null) { rt.Game.DiscardFromPlay(t, "카른"); rt.Say($"카른: '{t.Name}'을(를) 버립니다."); }
                 }
             }

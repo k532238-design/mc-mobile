@@ -3672,12 +3672,18 @@ namespace MarvelChampionsPC.EngineTests
             gW.CrewSchemes[2].Threat = 8;
             gW.MoveActiveCrewToMostThreat("테스트");
             Check(gW.ActiveCrewIndex == 2, "위협이 가장 많은 빌런으로 활성 카운터 이동", gW.ActiveCrewIndex.ToString());
+            // 구간9 — 의무 카드 제외로 조우 순서가 바뀌어 강타자(위협 10→3)가
+            // 합계를 되돌릴 수 있어, 탈옥 +1 확인은 임계치 아래에서 본다.
+            gW.CrewSchemes[2].Threat = 5;
             gW.Form = Form.Hero;
             gW.Identity.Damage = 0;
             uW.Chooser = p => p.Title == "방어 선택" ? 0 : 0;
             int threatBeforePhase = gW.CrewSchemes.Sum(x => x.Threat);
             gW.RunVillainPhase();
-            Check(gW.CrewSchemes.Sum(x => x.Threat) > threatBeforePhase, "탈옥: 각 부가 음모에 위협 1");
+            Check(gW.CrewSchemes.Sum(x => x.Threat) > threatBeforePhase, "탈옥: 각 부가 음모에 위협 1",
+                threatBeforePhase + "→" + gW.CrewSchemes.Sum(x => x.Threat) + " [" +
+                string.Join(",", gW.CrewSchemes.Select(x => x.Threat)) + "] " +
+                string.Join(" / ", gW.Log.TakeLast(15)));
             int crewBefore = gW.CrewVillains.Count;
             Card nonActiveW = gW.CrewVillains[3];
             gW.DealDamage(nonActiveW, 99, false, "테스트");
@@ -4370,6 +4376,60 @@ namespace MarvelChampionsPC.EngineTests
             RuleAuditTests();      // v3.8 — 원문(textEn) ↔ 데이터·코드 자동 감사 연동
             Ux2Section5(ui);       // UX 2차 섹션 5 — <alter>/<hero> 태그·헬리캐리어 이중 할인·비용 감소 전수 점검
             SurgeEncounterCount(ui); // 조우 단계 쇄도 공개 장수 — 연쇄·수렁 겹침·부스트 누출 확인(2026-12-17)
+            SurgeWhenRevealedCancel(ui); // 쇄도=공개될 때 — 취소 카드가 쇄도도 취소(2026-12-24)
+            CoreAuditKeep20261224(ui); // 코어 전수조사 후속 킵 10건(2026-12-24)
+            CoreAuditSection2Keep20261224(ui); // 코어 전수조사 구간2 후속 킵 9건(2026-12-24)
+            CoreAuditSection3Keep20261224(ui); // 코어 전수조사 구간3 후속 킵(2026-12-24)
+            CoreAuditSection4Keep20261224(ui); // 전수조사 구간4 후속 킵(2026-12-24)
+            ForcedSearchNoCancelKeep20261224(ui); // 강제 탐색 취소 불가 킵(2026-12-24)
+            ForcedChoiceNoCancelKeep20261224(ui); // 강제 선택지·기본값 취소 불가 킵(2026-12-24)
+            ForcedSkipNoCancelKeep20261224(ui); // 강제 스킵 후보 분류 취소 불가 킵(2026-12-24)
+            PreChosenAllyEnterKeep20261224(ui); // 사전 선택 동료 등장 반응 취소 킵(2026-12-24)
+            CoreAuditSection5AKeep20261224(ui);
+            CoreAuditSection5BKeep20261224(ui); // 전수조사 구간5 묶음 B 킵(2026-12-24) // 전수조사 구간5 묶음 A 킵(2026-12-24)
+            CoreAuditSection6Keep20261224(ui); // 전수조사 구간6 후속 킵(2026-12-24)
+            CoreAuditSection7Keep20261224(ui); // 전수조사 구간7 후속 킵(2026-12-24)
+            CoreAuditSection8Keep20261224(ui); // 전수조사 구간8 후속 킵(2026-12-24)
+            CoreAuditSection9Keep20261224(ui); // 전수조사 구간9 후속 킵(2026-12-24)
+            CoreAuditSection9ApproxKeep20261224(ui); // 전수조사 구간9 근사 후속 킵(2026-12-24)
+            CoreAuditSection10Keep20261224(ui); // 전수조사 구간10 후속 킵(2026-12-24)
+            CoreAuditSection11Keep20261224(ui); // 전수조사 구간11 확정 오류 킵(2026-12-24)
+            CoreAuditSection12Keep20261224(ui); // 전수조사 구간12 확정 오류 킵(2026-12-24)
+            CoreAuditSection12JudgmentKeep20261224(ui); // 전수조사 구간12 판단·근사 킵(2026-12-24)
+            CoreAuditSection13Keep20261224(ui); // 전수조사 구간13 확정 오류 킵(2026-12-24)
+            CoreAuditSection13JudgmentKeep20261224(ui); // 전수조사 구간13 판단·근사 킵(2026-12-24)
+            CoreAuditSection14AKeep20261224(ui); // 전수조사 구간14 덩어리A 확정 오류 1~7 킵(2026-12-24)
+            CoreAuditSection14BKeep20261224(ui); // 전수조사 구간14 확정 불가·근사 킵(2026-12-24)
+            CoreAuditSection14BConfirmedKeep20261224(ui); // 전수조사 구간14 덩어리B 확정 오류 8~14 킵(2026-12-24)
+            CoreAuditSection14CJudgmentKeep20261224(ui); // 전수조사 구간14 덩어리C 판단 확정 킵(2026-12-24)
+            CoreAuditSection14DJudgmentKeep20261224(ui); // 전수조사 구간14 덩어리D 판단 확정 킵(2026-12-24)
+            CoreAuditSection15Keep20261224(ui); // 전수조사 구간15 확정+판단 확정 가능 킵(2026-12-24)
+            CoreAuditSection16BKeep20261224(ui); // 전수조사 구간16 일부(P3·P4·P5·P6·P12·P14·P15·번역) 킵(2026-12-24)
+            CoreAuditSection16AKeep20261224(ui); // 전수조사 구간16 덩어리A 킵(2026-12-24)
+            CoreAuditSection16DecisionKeep20261224(ui); // 전수조사 구간16 확정 불가·근사 킵(2026-12-24)
+            CoreAuditSection17Keep20261224(ui); // 전수조사 구간17 확정+판단 확정 가능 킵(2026-12-24)
+            CoreAuditSection17DecisionKeep20261224(ui); // 전수조사 구간17 확정 불가·근사 킵(2026-12-24)
+            CoreAuditSection18Keep20261224(ui); // 전수조사 구간18 확정+판단 킵(2026-12-24)
+            CoreAuditSection18ApproxKeep20261224(ui); // 전수조사 구간18 근사 킵(2026-12-24)
+            CoreAuditSection19ApproxKeep20261224(ui); // 전수조사 구간19 근사 킵(2026-12-24)
+            CoreAuditSection19E8P3Keep20261224(ui); // 전수조사 구간19 E8-E9·P1-P3·번역데이터 킵(2026-12-24)
+            CoreAuditSection19E1E4Keep20261224(ui); // 전수조사 구간19 E1~E4 킵(2026-12-24)
+            CoreAuditSection19E5E7Keep20261224(ui); // 전수조사 구간19 E5~E7 킵(2026-12-24)
+            CoreAuditSection20ApproxKeep20261224(ui); // 전수조사 구간20 근사 킵(2026-12-24)
+            CoreAuditSection20Keep20261224(ui); // 전수조사 구간20 확정·판단 킵(2026-12-24)
+            CoreAuditSection21AKeep20261224(ui); // 전수조사 구간21 덩어리A E1-E3·P1/P5 유지 킵(2026-12-24)
+            CoreAuditSection21ApproxKeep20261224(ui); // 전수조사 구간21 근사 킵(2026-12-24)
+            CoreAuditSection22ApproxKeep20261224(ui); // 전수조사 구간22 근사 킵(2026-12-24)
+            CoreAuditSection23ApproxKeep20261224(ui); // 전수조사 구간23 근사 킵(2026-12-24)
+            CoreAuditSection23E5E8P1P5Keep20261224(ui); // 전수조사 구간23 E5-E8·P1-P5 킵(2026-12-24)
+            CoreAuditSection23E1E4Keep20261224(ui); // 전수조사 구간23 E1-E4 킵(2026-12-24)
+            CoreAuditSection22E1E6Keep20261224(ui); // 전수조사 구간22 E1-E6·P1 유지 킵(2026-12-24)
+            CoreAuditSection22EKeep20261224(ui); // 전수조사 구간22 E7-E11·P2-P4 킵(2026-12-24)
+            CoreAuditSection21BKeep20261224(ui); // 전수조사 구간21 덩어리B E4-E6·P2·P3 킵(2026-12-24)
+            CoreAuditSection21CKeep20261224(ui); // 전수조사 구간21 덩어리C E7-E9·P4·번역데이터 킵(2026-12-24)
+            CoreAuditSection24EKeep20261224(ui); // 전수조사 구간24 확정 E1-E9 킵(2026-12-24)
+            CoreAuditSection24DecisionApproxKeep20261224(ui); // 전수조사 구간24 판단·근사 킵(2026-12-24)
+            CoreAuditSection25Keep20261224(ui); // 전수조사 구간25 확정+판단+근사 킵(2026-12-24)
             EffectSourcePrompt(ui); // 효과 출처 문구 — 스파이더 추적기·PreviewCode 출처 추적(2026-12-17)
             EmergencyInterrupt(ui); // 비상사태 난입 — 암약 경로별 제안·즉시 실행(2026-12-17)
             MakeTheCall(ui);       // 메이크 더 콜 — 버린 더미 동료 선택 창·결제 취소 롤백(2026-12-17)
@@ -4384,6 +4444,7 @@ namespace MarvelChampionsPC.EngineTests
             InconspicuousTeapot(ui); // 눈에 띄지 않기 — 찻주전자 격파 후 남은 제거량 이어서 사용(2026-12-21)
             CardChoicePromptCodes(ui); // 선택창 카드 코드 — 실크 끼워 넣은 카드·센티넬·적 이름(2026-12-23)
             HeroicStrikeStage(ui);  // 피해 뒤 기절 — 빌런 단계 전환 시 새 단계에 적용(2026-12-23)
+            TeamUpPlayCondition(ui); // 팀업 카드 플레이 조건 전수 — 케이스 없는 팀업 카드 차단(2026-12-24)
 
             // ────────────────────────────── 결과
             Console.WriteLine();
@@ -4657,8 +4718,11 @@ namespace MarvelChampionsPC.EngineTests
             ui.Chooser = p => p.Mode == ChoiceMode.Defense ? p.IndexOfTag("none") : 0;
             g.VillainActivation();
             ChoicePrompt villainDef = ui.Prompts.FirstOrDefault(p => p.Mode == ChoiceMode.Defense);
-            Check(villainDef != null && villainDef.BoostIcons == 1, "아이템 8: 빌런 공격은 부스트 1을 보여 준다",
-                villainDef == null ? "없음" : villainDef.BoostIcons.ToString());
+            // 구간5B — 방어자 선언은 부스트 공개 전이라 방어 창에 부스트 아이콘을 보여 주지 않는다
+            // (전문 방어 03033 결정이 부스트 공개 전이어야 한다는 규칙 순서).
+            Check(villainDef != null && villainDef.BoostIcons == 0 && villainDef.BaseAmount == villainDef.Amount,
+                "아이템 8: 빌런 공격 방어 창은 부스트 공개 전이라 기본 공격력만 보여 준다",
+                villainDef == null ? "없음" : villainDef.BaseAmount + "+" + villainDef.BoostIcons + "=" + villainDef.Amount);
 
             // 이어서 하수인 공격 → 방어 창에 앞 부스트가 남으면 안 된다.
             Card drone = g.NewCard("01143");

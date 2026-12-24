@@ -120,7 +120,7 @@ namespace MarvelChampionsPC.Engine
                 (AllPlay.Contains(c) || (Villain != null && Villain.Attachments.Contains(c)))).ToList();
             if (cards.Count == 0) return null;
             if (cards.Count == 1) return cards[0];
-            return PickCharacter(title, cards);
+            return PickCharacter(title, cards, true);
         }
 
         /// <summary>
@@ -168,7 +168,7 @@ namespace MarvelChampionsPC.Engine
                 var envs = W94BoardEnvironments().Where(c => c.Counters > 0).ToList();
                 if (envs.Count == 0) break;
                 Card pick = envs.Count == 1 ? envs[0]
-                    : PickCharacter($"{source} — 비밀 카운터를 제거할 이사 환경", envs);
+                    : PickCharacter($"{source} — 비밀 카운터를 제거할 이사 환경", envs, true);
                 if (pick == null) break;
                 pick.Counters--;
                 removed++;
@@ -262,7 +262,7 @@ namespace MarvelChampionsPC.Engine
         public List<Card> W94FriendlyCharacters()
         {
             var list = new List<Card>();
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 if (p.Identity != null) list.Add(p.Identity);

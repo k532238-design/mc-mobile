@@ -8,9 +8,9 @@ using MarvelChampionsPC.Engine.Cards.Handlers;
 namespace MarvelChampionsPC.EngineTests
 {
     /// <summary>
-    /// 덱 맨 위 N장 보기·탐색 (2026-12-15 오상님 결정 — 제시카 드류의 아파트).
-    /// 덱이 N장보다 적으면 있는 카드를 먼저 보고, 덱이 빈 시점에 버린 더미를 섞어
-    /// 새 덱을 만든 뒤(뒷면 조우 카드 포함) 모자란 만큼 마저 본다.
+    /// 덱 맨 위 N장 보기·탐색 (전수조사 구간7 사용자 결정).
+    /// 덱 확인은 있는 것까지만 확인한다 — 덱이 N장보다 적어도 재셔플해서
+    /// 마저 확인하지 않는다. 전체 탐색(세레브로)은 탐색이라 그대로다.
     /// </summary>
     public static partial class Program
     {
@@ -47,7 +47,7 @@ namespace MarvelChampionsPC.EngineTests
             ui.Chooser = p => 0;
 
             // ── 04034 제시카 드류의 아파트: 덱 2장 + 버린 더미 성향 카드 → 섞고 마저 본다
-            Section("덱 맨 위 보기 재순환 — 04034 제시카 드류의 아파트");
+            Section("덱 맨 위 보기 있는 만큼만 — 04034 제시카 드류의 아파트");
             g = TlrSetup(ui, "spider-woman", Form.AlterEgo);
             Card apt = TlrPlay(g, "04034");
             TlrFill(g, g.Deck, Zone.Deck, "01083", 2);          // 기본 카드(성향 아님)
@@ -55,13 +55,13 @@ namespace MarvelChampionsPC.EngineTests
             int facedown0 = g.Active.FacedownEncounters.Count;
             ui.Chooser = p => Math.Max(0, p.Options.FindIndex(o => o.Enabled));
             g.ActivateCard(apt);
-            Check(g.Hand.Any(c => c.Def.Code == "01071"),
-                "04034: 덱 2장이어도 버린 더미를 섞어 5장을 보고 성향 카드를 찾음",
+            Check(!g.Hand.Any(c => c.Def.Code == "01071"),
+                "04034: 덱 2장만 보고 버린 더미 성향 카드는 찾지 못함",
                 "hand=" + string.Join(",", g.Hand.Select(c => c.Def.Code)));
-            Check(g.Active.FacedownEncounters.Count == facedown0 + 1,
-                "04034: 재순환으로 뒷면 조우 카드 1장 받음");
-            Check(g.Deck.Count == 6 && g.Discard.Count == 0,
-                "04034: 찾지 않은 카드는 덱으로, 버린 더미는 비워짐",
+            Check(g.Active.FacedownEncounters.Count == facedown0,
+                "04034: 재순환하지 않아 뒷면 조우 카드 없음");
+            Check(g.Deck.Count == 2 && g.Discard.Count == 5,
+                "04034: 본 카드는 덱으로, 버린 더미는 그대로",
                 $"deck={g.Deck.Count}, discard={g.Discard.Count}");
 
             // ── 04034: 덱+버린 더미 합쳐도 5장 미만이면 있는 만큼만 본다
@@ -72,11 +72,11 @@ namespace MarvelChampionsPC.EngineTests
             facedown0 = g.Active.FacedownEncounters.Count;
             ui.Chooser = p => 0;
             g.ActivateCard(apt);
-            Check(g.Deck.Count == 4 && g.Discard.Count == 0 && g.Hand.Count == 0,
-                "04034: 합쳐 4장이면 4장만 보고 끝남(무한 반복 없음)",
+            Check(g.Deck.Count == 3 && g.Discard.Count == 1 && g.Hand.Count == 0,
+                "04034: 덱 3장만 보고 끝남(버린 더미 안 섞음)",
                 $"deck={g.Deck.Count}, discard={g.Discard.Count}, hand={g.Hand.Count}");
-            Check(g.Active.FacedownEncounters.Count == facedown0 + 1,
-                "04034: 덱이 비는 시점에 재순환해 뒷면 조우 카드 받음");
+            Check(g.Active.FacedownEncounters.Count == facedown0,
+                "04034: 재순환하지 않아 뒷면 조우 카드 없음");
 
             // ── 04034: 성향 카드가 없어도 본 5장은 카드 창으로 보여 준다(실기 제보 — 덱 14장)
             g = TlrSetup(ui, "spider-woman", Form.AlterEgo);
@@ -98,21 +98,21 @@ namespace MarvelChampionsPC.EngineTests
                 $"hand={g.Hand.Count}, deck={g.Deck.Count}");
 
             // ── 01029b 퓨처리스트: 덱 1장 + 버린 더미 → 3장 중 1장 손에, 나머지 버림
-            Section("덱 맨 위 보기 재순환 — 01029b 퓨처리스트");
+            Section("덱 맨 위 보기 있는 만큼만 — 01029b 퓨처리스트");
             g = TlrSetup(ui, "iron-man", Form.AlterEgo);
             TlrFill(g, g.Deck, Zone.Deck, "01083", 1);
             TlrFill(g, g.Discard, Zone.Discard, "01083", 4);
             facedown0 = g.Active.FacedownEncounters.Count;
             ui.Chooser = p => 0;
             g.Futurist();
-            Check(g.Hand.Count == 1 && g.Discard.Count == 2 && g.Deck.Count == 2,
-                "01029b: 덱 1장이어도 3장을 봐서 1장 손에·2장 버림",
+            Check(g.Hand.Count == 1 && g.Discard.Count == 4 && g.Deck.Count == 0,
+                "01029b: 덱 1장만 봐서 1장 손에·버릴 나머지 없음",
                 $"hand={g.Hand.Count}, discard={g.Discard.Count}, deck={g.Deck.Count}");
-            Check(g.Active.FacedownEncounters.Count == facedown0 + 1,
-                "01029b: 재순환으로 뒷면 조우 카드 1장 받음");
+            Check(g.Active.FacedownEncounters.Count == facedown0,
+                "01029b: 재순환하지 않아 뒷면 조우 카드 없음");
 
             // ── 15007 아가사 하크니스: 덱 1장 + 버린 더미 → 3장 중 1장 손에, 나머지 맨 아래
-            Section("덱 맨 위 보기 재순환 — 15007 아가사 하크니스");
+            Section("덱 맨 위 보기 있는 만큼만 — 15007 아가사 하크니스");
             g = TlrSetup(ui, "scarlet-witch", Form.AlterEgo);
             Card agatha = TlrPlay(g, "15007");
             TlrFill(g, g.Deck, Zone.Deck, "01083", 1);
@@ -120,14 +120,14 @@ namespace MarvelChampionsPC.EngineTests
             facedown0 = g.Active.FacedownEncounters.Count;
             ui.Chooser = p => 0;
             g.ActivateCard(agatha);
-            Check(g.Hand.Count == 1 && g.Deck.Count == 4 && g.Discard.Count == 0,
-                "15007: 덱 1장이어도 3장을 봐서 1장 손에·나머지 덱 맨 아래",
+            Check(g.Hand.Count == 1 && g.Deck.Count == 0 && g.Discard.Count == 4,
+                "15007: 덱 1장만 봐서 1장 손에",
                 $"hand={g.Hand.Count}, deck={g.Deck.Count}, discard={g.Discard.Count}");
-            Check(g.Active.FacedownEncounters.Count == facedown0 + 1,
-                "15007: 재순환으로 뒷면 조우 카드 1장 받음");
+            Check(g.Active.FacedownEncounters.Count == facedown0,
+                "15007: 재순환하지 않아 뒷면 조우 카드 없음");
 
             // ── 27043 전 세계 물류(플레이어 덱): 덱 2장 + 버린 더미 → 4장 본다
-            Section("덱 맨 위 보기 재순환 — 27043 전 세계 물류");
+            Section("덱 맨 위 보기 있는 만큼만 — 27043 전 세계 물류");
             g = TlrSetup(ui, "spider-man", Form.Hero);
             TlrPlay(g, "01083");                                // 모킹버드 [[S.H.I.E.L.D.]]
             TlrFill(g, g.Deck, Zone.Deck, "01083", 2);
@@ -136,11 +136,11 @@ namespace MarvelChampionsPC.EngineTests
             // 덱 선택(내 덱=0), 이후 각 카드 "맨 위에 놓는다"(1), 순서 선택은 0
             ui.Chooser = p => p.Title.Contains("전 세계 물류 —") && p.Options.Count == 3 ? 1 : 0;
             new GlobalLogisticsHandler().ResolveEvent(CardSystem.Runtime(g), g.NewCard("27043"), null);
-            Check(g.Deck.Count == 6 && g.Discard.Count == 0,
-                "27043 플레이어 덱: 덱 2장이어도 4장을 봐서 전부 덱에 돌려놓음",
+            Check(g.Deck.Count == 2 && g.Discard.Count == 4,
+                "27043 플레이어 덱: 덱 2장만 봐서 덱에 돌려놓음",
                 $"deck={g.Deck.Count}, discard={g.Discard.Count}");
-            Check(g.Active.FacedownEncounters.Count == facedown0 + 1,
-                "27043 플레이어 덱: 재순환으로 뒷면 조우 카드 1장 받음");
+            Check(g.Active.FacedownEncounters.Count == facedown0,
+                "27043 플레이어 덱: 재순환하지 않아 뒷면 조우 카드 없음");
 
             // ── 27043 전 세계 물류(조우 덱): 조우 덱 2장 + 조우 버린 더미 → 4장, 가속 토큰
             g = TlrSetup(ui, "spider-man", Form.Hero);
@@ -157,15 +157,15 @@ namespace MarvelChampionsPC.EngineTests
                 return 0;
             };
             new GlobalLogisticsHandler().ResolveEvent(CardSystem.Runtime(g), g.NewCard("27043"), null);
-            Check(g.EncounterDeck.Count == 6 && g.EncounterDiscard.Count == 0,
-                "27043 조우 덱: 2장이어도 버린 더미를 섞어 4장을 봄",
+            Check(g.EncounterDeck.Count == 2 && g.EncounterDiscard.Count == 4,
+                "27043 조우 덱: 2장만 봄(재셔플해 마저 보지 않음)",
                 $"encDeck={g.EncounterDeck.Count}, encDiscard={g.EncounterDiscard.Count}");
-            Check(g.MainAccel == accel0 + 1,
-                "27043 조우 덱: 재순환으로 가속 토큰 1개",
+            Check(g.MainAccel == accel0,
+                "27043 조우 덱: 재순환하지 않아 가속 토큰 없음",
                 $"accel {accel0}->{g.MainAccel}");
 
             // ── 41023 엑스 벙커: 승리 영역 부가 음모 3장(X=3), 덱 1장 + 버린 더미
-            Section("덱 맨 위 보기 재순환 — 41023 엑스 벙커");
+            Section("덱 맨 위 보기 있는 만큼만 — 41023 엑스 벙커");
             g = TlrSetup(ui, "cyclops", Form.AlterEgo);
             Card bunker = TlrPlay(g, "41023");
             g.VictoryDisplay.Clear();
@@ -179,11 +179,11 @@ namespace MarvelChampionsPC.EngineTests
             g.W73XBunker(bunker);
             if (x == 3)
             {
-                Check(g.Hand.Count == 1 && g.Deck.Count == 4 && g.Discard.Count == 0,
-                    "41023: 덱 1장이어도 원래 맨 위 포함 3장을 봐서 1장 손에",
+                Check(g.Hand.Count == 1 && g.Deck.Count == 0 && g.Discard.Count == 4,
+                    "41023: 덱 1장만 봐서 1장 손에",
                     $"hand={g.Hand.Count}, deck={g.Deck.Count}, discard={g.Discard.Count}");
-                Check(g.Active.FacedownEncounters.Count == facedown0 + 1,
-                    "41023: 재순환으로 뒷면 조우 카드 1장 받음(종전 사전 합병 방식은 안 받았음)");
+                Check(g.Active.FacedownEncounters.Count == facedown0,
+                    "41023: 재순환하지 않아 뒷면 조우 카드 없음");
             }
             else
             {
@@ -191,7 +191,7 @@ namespace MarvelChampionsPC.EngineTests
             }
 
             // ── 55066 즈작스 동료: 덱 2장 + 버린 더미의 [energy] 카드
-            Section("덱 맨 위 보기 재순환 — 55066 즈작스 · W101 탐색 헬퍼");
+            Section("덱 맨 위 보기 있는 만큼만 — 55066 즈작스 · W101 탐색 헬퍼");
             g = TlrSetup(ui, "spider-man", Form.Hero);
             Card zzzax = TlrPlay(g, "55066");
             TlrFill(g, g.Deck, Zone.Deck, "01083", 2);
@@ -199,12 +199,12 @@ namespace MarvelChampionsPC.EngineTests
             facedown0 = g.Active.FacedownEncounters.Count;
             ui.Chooser = p => 0;
             g.W99ZzzaxAllyEnter(zzzax);
-            Check(g.Hand.Any(c => c.Def.Code == "01085"),
-                "55066: 덱 2장이어도 섞어 5장을 보고 [energy] 카드를 찾음",
+            Check(!g.Hand.Any(c => c.Def.Code == "01085"),
+                "55066: 덱 2장만 보고 버린 더미 [energy] 카드는 찾지 못함",
                 "hand=" + string.Join(",", g.Hand.Select(c => c.Def.Code)));
-            Check(g.Active.FacedownEncounters.Count == facedown0 + 1 && g.Deck.Count == 5,
-                "55066: 재순환 뒷면 조우 카드 + 나머지 덱으로",
-                $"deck={g.Deck.Count}");
+            Check(g.Active.FacedownEncounters.Count == facedown0 && g.Deck.Count == 2 && g.Discard.Count == 4,
+                "55066: 재순환 없음 + 본 카드 덱으로",
+                $"deck={g.Deck.Count}, discard={g.Discard.Count}");
 
             // ── W101SearchTopToHand (56019 옐로재킷·56042 브라더 부두 공용)
             g = TlrSetup(ui, "spider-man", Form.Hero);
@@ -214,11 +214,11 @@ namespace MarvelChampionsPC.EngineTests
             // 본 카드 전부가 선택지로 뜨므로 조건에 맞는(활성) 카드를 고른다.
             ui.Chooser = p => Math.Max(0, p.Options.FindIndex(o => o.Enabled));
             Card found = g.W101SearchTopToHand(g.Active, 3, c => c.Def.Code == "01071", "테스트 탐색", "56019");
-            Check(found != null && g.Hand.Contains(found),
-                "W101 탐색: 덱 1장이어도 섞어 3장을 보고 찾음");
-            Check(g.Active.FacedownEncounters.Count == facedown0 + 1 && g.Deck.Count == 4,
-                "W101 탐색: 재순환 뒷면 조우 카드 + 나머지 덱으로",
-                $"deck={g.Deck.Count}");
+            Check(found == null && g.Hand.Count == 0,
+                "W101 탐색: 덱 1장만 보고 버린 더미 카드는 찾지 못함");
+            Check(g.Active.FacedownEncounters.Count == facedown0 && g.Deck.Count == 1 && g.Discard.Count == 4,
+                "W101 탐색: 재순환 없음 + 본 카드 덱으로",
+                $"deck={g.Deck.Count}, discard={g.Discard.Count}");
 
             // ── W101 탐색: 조건에 맞는 카드가 없어도 본 카드는 보여 준다
             g = TlrSetup(ui, "spider-man", Form.Hero);

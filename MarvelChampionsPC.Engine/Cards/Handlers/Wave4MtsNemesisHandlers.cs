@@ -17,9 +17,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
+            if (rt.Game.IsTextBlanked(scheme)) return;
             rt.Say("원자로 용융: 플레이 영역의 아군 캐릭터 각각에게 피해 1점");
             // v3.15.12 — C27: '아군 캐릭터 각각'은 모든 플레이어의 캐릭터다(전에는 활성 플레이어만이었다).
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (rt.GameEnded) break;
                 if (p.Defeated) continue;
@@ -58,6 +59,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveWhenRevealed(CardRuntime rt, Card c)
         {
+            if (rt.Game.IsTextBlanked(c)) return;
             if (rt.Form == Form.AlterEgo)
             {
                 rt.Say("방사능 폭발 (일상): 메인 음모에 위협 2");
@@ -89,6 +91,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveWhenRevealed(CardRuntime rt, Card c)
         {
+            rt.Game.ApplyIncite(c);   // 구간20 E2 — 선동 2
             if (rt.Game.SideSchemes.Any(s => s.Def.Code == "21068"))
             {
                 rt.Say("코스믹 심문: 진리의 보편 교회가 있어 덱 맨 위 10장을 버립니다.");
@@ -168,7 +171,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (card.Exhausted == false) { rt.Say("시프는 이미 준비되어 있습니다."); return; }
             // 웨이브4 재검사 D — 준비가 막혀 있으면 자원을 내기 전에 멈춘다.
             if (rt.Game.MtsBlocksPlayerReady(card)) return;
-            var opts = rt.Game.BuildPaymentOptions(null).Where(o => o.Type == "physical" || o.Type == "wild").ToList();
+            // 구간21 P4 — 시프 준비 비용은 조종자 본인이 낸다(타 플레이어 대납 제외).
+            var opts = rt.Game.BuildPaymentOptions(null).Where(o => o.Source != "help" && (o.Type == "physical" || o.Type == "wild")).ToList();
             if (opts.Count == 0) { rt.Say("시프: 육체 자원이 없습니다."); return; }
             var req = new PaymentRequest
             {

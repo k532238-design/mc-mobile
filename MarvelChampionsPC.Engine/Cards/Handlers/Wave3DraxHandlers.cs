@@ -31,11 +31,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             int x = rt.HeroAtk;
-            if (x <= 0) { rt.Say("위압: 공격 값이 0입니다."); return; }
-            Card sch = rt.PickSchemeForThreatRemoval(x);
+            if (x <= 0) { rt.Say("협박: 공격 값이 0입니다."); return; }
+            Card sch = rt.PickSchemeForThreatRemoval(x, true);   // 구간18 E7 — (thwart) 순찰 필터
             if (sch == null) return;
-            rt.Say($"위압: 공격 값 {x}만큼 위협 제거");
-            rt.RemoveThreat(sch, x, "위압", true);
+            rt.Say($"협박: 공격 값 {x}만큼 위협 제거");
+            rt.RemoveThreat(sch, x, "협박", true);
         }
     }
 
@@ -127,7 +127,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 var chars = rt.Game.Players.Where(p => !p.Defeated && p.Identity != null).Select(p => p.Identity).ToList();
                 Card pick = Wave3HeroUtil.ChooseFrom(rt, "맨티스 — 치료할 아이덴티티", chars);
-                if (pick != null) target = pick;
+                if (pick == null) return;   // 구간18 P3 — 취소하면 비용(소진·피해) 없이 중단
+                target = pick;
             }
             card.Exhausted = true;
             rt.DealDamage(card, 1, "맨티스", true);
@@ -171,7 +172,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public bool AddResourceOption(CardRuntime rt, Card card, Card playing, List<ResourceOption> opts)
         {
-            if (card.Exhausted || card.Counters <= 0) return false;
+            if (card.Exhausted || card.Counters <= 0 || rt.Game.IsTextBlanked(card)) return false; // 구간18 A6
             if (rt.Form != Form.Hero) return false;   // Hero Resource — 히어로 형태에서만
             opts.Add(new ResourceOption
             {
@@ -200,7 +201,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int best = enemies.Max(AtkOf);
             var tied = enemies.Where(e => AtkOf(e) == best).ToList();
             Card host = tied.Count == 1 ? tied[0]
-                : Wave3HeroUtil.ChooseFrom(rt, "도전 수락 — 공격 값이 가장 높은 적 (동률)", tied) ?? tied[0];
+                : Wave3HeroUtil.ChooseFrom(rt, "도전 수락 — 공격 값이 가장 높은 적 (동률)", tied, null, true) ?? tied[0];
             attachment.Zone = Zone.Play;
             attachment.Host = host;
             host.Attachments.Add(attachment);
@@ -222,6 +223,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 return;
             }
             Card yotath = rt.Minions.FirstOrDefault(m => m.Def.Code == "19027");
+            if (yotath != null && yotath.Exhausted && !yotath.Stunned)
+            {
+                // 구간18 P2 — 소진 상태라 공격이 이루어지지 않으므로 빌런이 공격한다.
+                rt.Say("\"내가 널 파괴하겠다!\": 요타트가 소진 상태라 공격이 없어 빌런이 공격합니다.");
+                if (rt.Villain != null)
+                    rt.Game.AttackPlayer(Math.Max(0, rt.Game.VillainAtk), false, false, "\"내가 널 파괴하겠다!\"", true, rt.Villain);
+                return;
+            }
             if (yotath != null && yotath.Stunned)
             {
                 // 기절이면 공격이 이루어지지 않으므로 원문대로 빌런이 공격한다.

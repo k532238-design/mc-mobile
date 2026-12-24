@@ -119,7 +119,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             // 웨이브6 검수 A — 대상은 전 플레이어의 [[뮤턴트]]·[[엑스맨]] 캐릭터다.
             var chars = new List<Card>();
-            foreach (PlayerState pl in g.Players)
+            foreach (PlayerState pl in g.PlayersInPlayerOrder())
             {
                 if (pl.Defeated || pl.Identity == null) continue;
                 using (g.As(pl))

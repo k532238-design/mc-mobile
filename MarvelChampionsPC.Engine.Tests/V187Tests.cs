@@ -361,7 +361,8 @@ namespace MarvelChampionsPC.EngineTests
             mock.Zone = Zone.Play; mock.MaxHp = mock.Def.Hp;
             g.Play.Add(mock);
             g.OnAllyEnter(mock);
-            ChoicePrompt stun = ui.Prompts.FirstOrDefault(p => p.Title != null && p.Title.Contains("모킹버드"));
+            // 2026-12-24 — 재판 모킹버드도 사전 질문이 먼저 뜨므로 대상 창을 찾는다.
+            ChoicePrompt stun = ui.Prompts.FirstOrDefault(p => p.Mode == ChoiceMode.TargetEnemy);
             Check(stun != null, "모킹버드: 기절시킬 적 선택 창이 뜬다");
             Check(stun != null && stun.Options.Any(o => ReferenceEquals(o.Tag, g.Villain)),
                 "모킹버드(재판): 경호 하수인이 있어도 빌런을 고를 수 있다",

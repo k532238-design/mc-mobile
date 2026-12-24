@@ -14,6 +14,15 @@ namespace MarvelChampionsPC.Engine
     {
         /// <summary>무작위로 고른 시간대(0~3). -1 이면 아직 고르지 않았다.</summary>
         public int KangRegionIndex = -1;
+        public bool Kang2BInPlay; public int Kang2BAccel; // 구간11 시간의 지배자 2B
+        private readonly List<Action> _kangPendingPhaseEnd = new List<Action>();
+        public bool KangDefeatPending => _kangPendingPhaseEnd.Count > 0;
+        public void KangProcessPendingPhaseEnd()
+        {
+            if (_kangPendingPhaseEnd.Count == 0) return;
+            var pending = _kangPendingPhaseEnd.ToList(); _kangPendingPhaseEnd.Clear();
+            foreach (Action a in pending) { if (!GameEnded) a(); }
+        }
 
         /// <summary>이번 판의 캉 단계 목록(지역이 반영된 상태).</summary>
         private List<string> _kangStages = new List<string>();
@@ -99,7 +108,10 @@ namespace MarvelChampionsPC.Engine
                 SetAside.Add(c);
                 set++;
             }
-            Say($"셋업: 캉 (II)·(III)는 따로 둡니다. '캉의 지배' {set}장을 4A 아래에 놓을 준비를 합니다.");
+            int obligations = 0;
+            foreach (Card c in EncounterDeck.Where(c => c.Def.Kind == CardType.Obligation).ToList())
+            { EncounterDeck.Remove(c); c.Zone = Zone.Removed; RemovedFromGame.Add(c); obligations++; }
+            Say($"셋업: 캉 (II)·(III)는 따로 둡니다. '캉의 지배' {set}장을 4A 아래에 놓을 준비를 합니다. 의무 카드 {obligations}장을 게임에서 제거합니다.");
             if (PlayerCount > 1)
                 Say($"셋업: 시간대를 플레이어마다 따로 뽑습니다 — P1 {KangRegionNames[KangZoneRegion[0]]} · P2 {KangRegionNames[KangZoneRegion[1]]}");
             else
@@ -114,9 +126,9 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void V192KangRevealMainScheme1B()
         {
-            if (GameEnded || !IsKang || PlayerCount > 1) return;
-            Say("셋업: '캉의 도래 (1B)' — 조우 카드 1장을 받습니다.");
-            RevealEncounterCard("캉의 도래 (1B)");
+            if (GameEnded || !IsKang) return;
+            Say("셋업: '캉의 도래 (1B)' — 각 플레이어가 조우 카드 1장을 뒷면으로 받습니다.");
+            foreach (PlayerState p in PlayersInPlayerOrder()) if (!p.Defeated) Wave3GiveFacedownEncounter(p, "캉의 도래 (1B)");
         }
 
         /// <summary>
@@ -124,26 +136,43 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         private void V192KangVillainDefeated()
         {
+            // 구간11: 캉 I/II/3B는 단계 끝에 진행·합류한다.
+            if (VillainStage < 2 && (Phase == Phase.Player || Phase == Phase.Villain))
+            {
+                if (_kangPendingPhaseEnd.Count == 0)
+                {
+                    int stage = VillainStage; int active = ActiveIndex;
+                    _kangPendingPhaseEnd.Add(() => { using (As(Players[active])) V192KangVillainDefeatedNow(stage); });
+                    Say("캉 격파 — 단계 끝에 진행합니다.");
+                }
+                return;
+            }
+            V192KangVillainDefeatedNow(VillainStage);
+        }
+        private void V192KangVillainDefeatedNow(int stage)
+        {
             // 캉 (I) 격파 → 시간의 지배자(2B) 공개 → 무작위 지역 3A로 이동
             if (VillainStage == 0)
             {
                 Say("캉 (I) 격파! 메인 음모가 2단계(시간의 지배자)로 진행합니다.");
+                Kang2BInPlay = true; Kang2BAccel += MainAccel; MainAccel = 0;
                 // v1.9.3 — 2B '시간의 지배자' 카드를 화면 중앙에 크게 보여 준다(부가 설명 없이 이름만).
                 V193RevealKangTimeLord();
                 Ui.Pause(500);
                 // 2A 공개 — 부가 음모를 버리고 가속 카운터를 놓는다.
-                if (SideSchemes.Count > 0)
+                var kangSide = SideSchemes.Where(s => s.Def == null || s.Def.Kind != CardType.MainScheme).ToList();
+                if (kangSide.Count > 0)
                 {
-                    int accel = SideSchemes.Count;
-                    foreach (Card s in SideSchemes.ToList())
+                    int accel = kangSide.Count;
+                    foreach (Card s in kangSide)
                     {
                         SideSchemes.Remove(s);
                         ToEncounterDiscard(s);
                     }
                     // v3.15.10 — "부가 음모 1장마다 이곳에 가속 카운터 1개를 놓고, 모든 부가 음모를 버립니다."
                     //  (전에는 로그만 남기고 가속을 놓지 않았다.)
-                    MainAccel += accel;
-                    Say($"시간의 지배자 (2A): 부가 음모 {accel}장을 버리고 가속 카운터 {accel}개를 놓습니다. (가속 합계 {MainAccel})");
+                    Kang2BAccel += accel;
+                    Say($"시간의 지배자 (2A): 부가 음모 {accel}장을 버리고 2B에 가속 카운터 {accel}개를 놓습니다. (2B 가속 합계 {Kang2BAccel})");
                 }
                 // 지역 3A 공개
                 if (PlayerCount > 1)
@@ -154,6 +183,9 @@ namespace MarvelChampionsPC.Engine
                 }
                 if (MainStages.Count >= 2)
                 {
+                    // 구간11 근사5 — 3A를 화면 중앙에 크게 공개한 뒤 3B로 뒤집는다.
+                    string aCode = MainStages[1].Code + "a";
+                    if (CardDatabase.All.ContainsKey(aCode)) Ui.ShowBigCard(NewCard(aCode), "시간대 이동");
                     MainStageIndex = 1;
                     MainScheme = NewCard(MainStages[1].Code);
                     MainScheme.Zone = Zone.Play;
@@ -163,6 +195,7 @@ namespace MarvelChampionsPC.Engine
                     Ui.ShowSchemeAdvance(MainScheme, "시간대 이동!");
                 }
                 AdvanceVillain("시간대 이동!");
+                Wave3GiveFacedownEncounter(Active, "캉 3A"); // 구간11
                 Ui.Refresh();
                 return;
             }
@@ -213,13 +246,16 @@ namespace MarvelChampionsPC.Engine
         public bool V192KangDamageImmune(Card target)
         {
             if (target == null || Villain == null) return false;
-            if (target != Villain) return false;
+            // 구간12 판단5(사용자 결정) — 캉의 지배 면역은 하수인 캉 (시간의 지배자) 11047에도 적용한다.
+            bool isKang = target == Villain
+                || (target.Def != null && target.Def.Code == "11047" && Minions.Contains(target));
+            if (!isKang) return false;
             if (SideSchemes.Any(s => s.Def.Code == "11023"))
             {
                 Say("캉의 지배: 캉은 피해를 받지 않습니다.");
                 return true;
             }
-            if ((Villain.Def.Code == "11002" || Villain.Def.Code == "11035") && Minions.Count > 0)
+            if (target == Villain && (Villain.Def.Code == "11002" || Villain.Def.Code == "11035") && Minions.Any(m => !KangTimeSplit || m.EngagedWith == null || KangSameZone(m.EngagedWith, Active)))
             {
                 Say("인모투스: 하수인이 플레이 영역에 있어 피해를 받지 않습니다.");
                 return true;
@@ -232,7 +268,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (Villain == null) return 0;
             if (Villain.Def.Code == "11004" || Villain.Def.Code == "11037")
-                return Play.Count(c => c.Def.Kind == CardType.Obligation);
+                return Players.Where(p => KangSameZone(p, Active)).SelectMany(p => p.Play).Count(c => c.Def.Kind == CardType.Obligation);
             return 0;
         }
 
@@ -319,10 +355,18 @@ namespace MarvelChampionsPC.Engine
                     return true;
                 case "11040": // 아포크리푸스 — 캐릭터 소진 + 부스트 1장 추가(추가는 뽑을 때 처리)
                 {
-                    var cands = new List<Card> { Identity };
+                    // 구간12 판단2 — 준비된 조종 캐릭터만 후보(소진된 아이덴티티 제외), 강제 선택 취소 불가.
+                    //   후보가 없으면 소진 없이 끝난다(추가 부스트 카드는 뽑을 때 이미 처리).
+                    var cands = new List<Card>();
+                    if (Identity != null && !Identity.Exhausted) cands.Add(Identity);
                     cands.AddRange(Play.Where(x => x.Def.Kind == CardType.Ally && !x.Exhausted));
-                    Card t = cands.Count == 1 ? cands[0] : PickCharacter("아포크리푸스 (부스트)", cands);
-                    if (t != null) t.Exhausted = true;
+                    if (cands.Count == 0)
+                    {
+                        Say("아포크리푸스 (부스트): 소진할 준비된 캐릭터가 없습니다.");
+                        return true;
+                    }
+                    Card t = cands.Count == 1 ? cands[0] : PickCharacter("아포크리푸스 (부스트)", cands, true) ?? cands[0];
+                    t.Exhausted = true;
                     return true;
                 }
                 case "11041": // 데스헌트 9000 — "Give this enemy a tough status card" (활성화한 적)
@@ -405,10 +449,12 @@ namespace MarvelChampionsPC.Engine
         public int V192BoostCounting(int icons, List<Card> cards)
         {
             if (cards == null || cards.Count == 0) return icons;
-            // 다음 진화 — 모든 조우 카드의 부스트 아이콘 +1
-            if (SideSchemes.Any(s => s.Def.Code == "15024")) icons += cards.Count;
+            // 다음 진화 — 모든 조우 카드의 부스트 아이콘 +1 (본문 무효면 없음)
+            if (SideSchemes.Any(s => s.Def.Code == "15024" && !IsTextBlanked(s))) icons += cards.Count;
             // 시간 여행 전술 — 내 의무 카드 1장마다 +1
-            int obligations = Play.Count(c => c.Def.Kind == CardType.Obligation);
+            // 구간12 근사2 — 부스트 ★도 본문과 같이 장착 의무까지 센다.
+            int obligations = Play.Count(c => c.Def.Kind == CardType.Obligation)
+                + (Identity != null ? Identity.Attachments.Count(c => c.Def.Kind == CardType.Obligation) : 0);
             if (obligations > 0 && cards.Any(c => c.Def.Code == "11028")) icons += obligations;
             // 웨이브2 재검사 — 문장(15009)은 Interrupt라 형태 무관, 조종자 기준이다.
             // 혼돈 통제(15001a)는 히어로 능력이라 스칼렛 위치 플레이어가 히어로 형태일 때만.
@@ -417,7 +463,8 @@ namespace MarvelChampionsPC.Engine
                 PlayerState crestOwner = Players.FirstOrDefault(pl => !pl.Defeated
                     && pl.Play.Any(c => c.Def.Code == "15009" && !c.Exhausted && !IsTextBlanked(c)));
                 PlayerState swPlayer = Players.FirstOrDefault(pl => !pl.Defeated
-                    && pl.Form == Form.Hero && pl.HeroIs("15001a"));
+                    && pl.Form == Form.Hero && pl.HeroIs("15001a")
+                    && pl.Identity != null && !IsTextBlanked(pl.Identity));   // 구간14 — 본문 무효면 혼돈 통제 없음
                 Card crest = crestOwner != null
                     ? crestOwner.Play.FirstOrDefault(c => c.Def.Code == "15009" && !c.Exhausted) : null;
                 if (crest != null)
@@ -477,7 +524,9 @@ namespace MarvelChampionsPC.Engine
                             if (ci >= 0 && ci < cards.Count) chosen = cards[ci];
                         }
                         Card c2;
-                        int n = V192DiscardTopBoost(out c2);
+                        // 구간14 — 대체 카드의 인쇄 아이콘만 받는다. 다음 진화 등 보정은
+                        //   원래 합계에 이미 들어 있어 여기서 또 걸면 이중 계산이다.
+                        int n = V192DiscardTopBoost(out c2, false);
                         int replaced = icons - chosen.Def.Boost + n;
                         Say($"혼돈 통제: '{chosen.Name}'의 부스트 아이콘 {chosen.Def.Boost} → {n} (합계 {icons} → {Math.Max(0, replaced)})");
                         icons = Math.Max(0, replaced);

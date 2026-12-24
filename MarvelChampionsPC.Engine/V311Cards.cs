@@ -20,13 +20,13 @@ namespace MarvelChampionsPC.Engine
         /// <summary>04102 태스크마스터의 검 — 장착된 빌런의 공격은 관통을 얻는다.</summary>
         public bool V311AttachmentPiercing(Card attacker)
         {
-            return attacker != null && attacker.Attachments.Any(a => a != null && a.Def != null && a.Def.Code == "04102");
+            return attacker != null && attacker.Attachments.Any(a => a != null && a.Def != null && a.Def.Code == "04102" && !IsTextBlanked(a));
         }
 
         /// <summary>04029 크로스파이어의 소총 — 장착된 적의 공격은 원거리를 얻는다.</summary>
         public bool V311AttachmentRanged(Card attacker)
         {
-            return attacker != null && attacker.Attachments.Any(a => a != null && a.Def != null && a.Def.Code == "04029");
+            return attacker != null && attacker.Attachments.Any(a => a != null && a.Def != null && a.Def.Code == "04029" && !IsTextBlanked(a));
         }
 
         /// <summary>04134 최고 전략가 — 레드 스컬이 활성화할 때 부가 음모 수만큼 부스트 카드를 더 준다.</summary>
@@ -45,7 +45,7 @@ namespace MarvelChampionsPC.Engine
         public bool V311VillainAttackOverkill(Card villain)
         {
             return villain != null && villain == Villain &&
-                   villain.Attachments.Any(a => a != null && a.Def != null && a.Def.Code == "11015");
+                   villain.Attachments.Any(a => a != null && a.Def != null && a.Def.Code == "11015" && !IsTextBlanked(a));
         }
 
         /// <summary>11015 미래 무기 — 공격이 히어로에게 피해를 주면 기절, 공격이 끝나면 버린다.</summary>
@@ -91,11 +91,17 @@ namespace MarvelChampionsPC.Engine
         /// <summary>
         /// 악당 하수인 활성화의 부스트 카드 — 아이콘 합산 + ★ 부스트 능력까지.
         /// </summary>
-        public int V311DrawMinionBoost(Card minion, bool attack, int baseValue)
+        /// <summary>악당 하수인이 받는 부스트 카드 수(구간5B — 개시 시점에 나눠 둘 장수).</summary>
+        public int V311MinionBoostCount(Card minion)
         {
             int count = minion.Def != null && minion.Def.Code == "50143" && !IsTextBlanked(minion) ? 2 : 1;   // v3.16.14 — 송버드 추가 부스트
             count += W112MinionExtraBoost(minion);   // Wave 11 — 마지아 부두목: 당신이 기절이면 부스트 +1장
-            return DrawBoostCards(count, minion.Name + " 활성화(악당)", attack ? BoostKind.Attack : BoostKind.Scheme, baseValue, minion);
+            return count;
+        }
+
+        public int V311DrawMinionBoost(Card minion, bool attack, int baseValue)
+        {
+            return DrawBoostCards(V311MinionBoostCount(minion), minion.Name + " 활성화(악당)", attack ? BoostKind.Attack : BoostKind.Scheme, baseValue, minion);
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -140,7 +146,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     break;
                 case "22028":   // 가모라 — 업그레이드 1장 버리기
-                    if (!dealt) return;
+                    if (!dealt || IsTextBlanked(minion)) return;
                     V311DiscardOwnUpgrade("가모라");
                     break;
             }
@@ -149,7 +155,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>하수인 활성화가 끝난 뒤 — 16027 퍼낙스 · 15025 루미너스.</summary>
         public void V311AfterMinionActivated(Card minion)
         {
-            if (GameEnded || minion == null || minion.Def == null) return;
+            if (GameEnded || minion == null || minion.Def == null || IsTextBlanked(minion)) return;
             switch (minion.Def.Code)
             {
                 case "16027":   // 퍼낙스 — 각 플레이어에게 간접 피해 2
@@ -158,10 +164,11 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "15025":   // 루미너스 — 조우 덱 맨 위 버리고 부스트 2 이상이면 조우 1장
                     {
-                        Card top = TopEncounter();
+                        // 구간14 확정1 — "2개 이상" 확인도 아이콘 세기라 다음 진화·
+                        //   문장·혼돈 통제 보정이 걸린다(FFG #222).
+                        Card top;
+                        int icons = V192DiscardTopBoost(out top);
                         if (top == null) return;
-                        int icons = top.Def.Boost;
-                        ToEncounterDiscard(top);
                         Say($"루미너스: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다. (부스트 {icons})");
                         if (icons >= 2 && !GameEnded)
                         {
@@ -183,7 +190,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || minion == null || minion.Def == null) return;
             if (minion.Def.Code != "26029") return;
-            if (!AllPlay.Any(c => c.Def != null && c.Def.Code == "26031")) return;   // 웨이브4 재검사(26) — 환경은 다른 플레이어 영역에 있을 수 있다
+            // 구간24 E3 — 같은 이름의 코어 재판 01140(울트론 드론)도 "Ultron Drones is in play"로 센다.
+            if (!AllPlay.Any(c => c.Def != null && (c.Def.Code == "26031" || c.Def.Code == "01140"))) return;   // 웨이브4 재검사(26) — 환경은 다른 플레이어 영역에 있을 수 있다
             Say("울트론: 울트론 드론이 있어 덱 맨 위 카드를 뒷면 드론 하수인으로 놓습니다.");
             PutDroneIntoPlay("울트론");
         }
@@ -192,7 +200,7 @@ namespace MarvelChampionsPC.Engine
         public void V311OnMinionEnter(Card minion)
         {
             if (minion == null || minion.Def == null) return;
-            if (minion.Def.Code != "22028") return;
+            if (minion.Def.Code != "22028" || IsTextBlanked(minion)) return;
             foreach (PlayerState p in Players)
             {
                 var ally = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Kind == CardType.Ally &&
@@ -207,7 +215,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>자신이 조종하는 업그레이드 1장을 골라 버린다.</summary>
         public void V311DiscardOwnUpgrade(string source)
         {
-            var ups = Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Upgrade).ToList(); // 영속 제외
+            var ups = HoodControlledCards(CardType.Upgrade).Where(c => !c.Def.Permanent).ToList(); // 구간22 E11 — 장착 업그레이드 포함, 영속 제외
             if (ups.Count == 0) { Say($"{source}: 버릴 업그레이드가 없습니다."); return; }
             Card pick = PickCharacter(source + " — 버릴 업그레이드", ups, true);
             if (pick == null) pick = ups[0];
@@ -235,13 +243,19 @@ namespace MarvelChampionsPC.Engine
             V311DiscardOwnSupport("하이드라 화염 병사");
         }
 
+        /// <summary>구간13 근사 — 비틀을 격파 뒤 조우 덱에 섞을 하수인(목적지 지점에서 소비).</summary>
+        internal readonly HashSet<Card> BeetleShuffleOnDefeat = new HashSet<Card>();
+
         /// <summary>
-        /// 하수인 격파 직전 난입 — 13028 비틀. 처리했으면 true(격파 경로를 끝낸다).
+        /// 하수인 격파 직전 난입 — 13028 비틀.
+        /// 구간13 사용자 결정: 섞어 넣어도 격파로 본다 — 격파 반응은 전부 발동하고
+        /// 목적지만 조우 덱으로 바뀐다(11033 시간의 문과 같은 처리). 그래서 여기서
+        /// 격파 경로를 끝내지 않고 목적지 플래그만 세운다.
         /// </summary>
         public bool V311MinionDefeatInterrupt(Card minion)
         {
             if (minion == null || minion.Def == null) return false;
-            if (minion.Def.Code != "13028") return false;
+            if (minion.Def.Code != "13028" || IsTextBlanked(minion)) return false;
             var phys = BuildPaymentOptions(null).Where(o => o.Type == "physical" || o.Type == "wild").ToList();
             bool paid = false;
             if (phys.Count > 0)
@@ -272,19 +286,13 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             if (paid) return false;
-            Minions.Remove(minion);
-            foreach (Card a in minion.Attachments.ToList()) { a.Host = null; ToEncounterDiscard(a); }
-            minion.Attachments.Clear();
-            ResetCard(minion);
-            minion.Zone = Zone.EncounterDeck;
-            EncounterDeck.Add(minion);
-            Shuffle(EncounterDeck);
-            Say("비틀: 격파되는 대신 조우 덱에 섞어 넣습니다.");
-            Ui.Refresh();
-            return true;
+            BeetleShuffleOnDefeat.Add(minion);
+            Say("비틀: 격파된 뒤 버리는 대신 조우 덱에 섞어 넣습니다.");
+            return false;
         }
 
-        /// <summary>부가 음모 격파 직전 — 11033 시간의 문은 조우 덱으로.</summary>
+        /// <summary>부가 음모 목적지 처리 — 11033 시간의 문은 격파 반응 발동 후 버리는 대신 조우 덱으로.
+        /// (CompleteSideScheme의 목적지 지점에서 부른다. 단독 호출 시에도 장착물·목록 정리를 한다.)</summary>
         public bool V311SideSchemeDefeatInterrupt(Card scheme)
         {
             if (scheme == null || scheme.Def == null) return false;

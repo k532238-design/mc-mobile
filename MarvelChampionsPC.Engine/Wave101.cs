@@ -560,7 +560,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>날개 형태 — 헐클링 [[비행]] 특성 부여.</summary>
         public void W101RefreshTraits()
         {
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated))
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
             {
                 if (p.Identity == null) continue;
                 bool winged = p.Play.Any(c => W101Code(c, "56032") && !IsTextBlanked(c));
@@ -816,7 +816,7 @@ namespace MarvelChampionsPC.Engine
             if (minion == null || GameEnded) return;
             PlayerState engaged = minion.EngagedWith;
             // 패트리어트 — 조종자가 하수인과 교전한 뒤 강인함
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated))
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
             {
                 Card patriot = p.Play.FirstOrDefault(c => W101Code(c, "56041") && !IsTextBlanked(c));
                 if (patriot == null) continue;
@@ -826,7 +826,7 @@ namespace MarvelChampionsPC.Engine
                 Say("패트리어트: 하수인과 교전해 강인함 상태 카드를 받습니다.");
             }
             // 항공 엄호 — 하수인이 들어온 뒤 소진+연료 제거 → 장착 가능한 [[전술]] 업그레이드 탐색
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated).ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
                 Card cover = p.Play.FirstOrDefault(c => W101Code(c, "56012") &&
                     !c.Exhausted && c.Counters > 0 && !IsTextBlanked(c));
@@ -1124,7 +1124,7 @@ namespace MarvelChampionsPC.Engine
                 if (res.Contains("mental") && Hand.Count > 0)
                 {
                     Card discard = ChooseCardToDiscard("슈퍼 스크럴",
-                        "[mental] — 손에서 카드 1장을 버리세요.", Hand.ToList());
+                        "[mental] — 손에서 카드 1장을 버리세요.", Hand.ToList(), true);
                     if (discard != null) DiscardFromHand(discard, "슈퍼 스크럴");
                 }
                 if (res.Contains("physical"))
@@ -1139,7 +1139,7 @@ namespace MarvelChampionsPC.Engine
                     if (ups.Count > 0)
                     {
                         Card up = ups.Count == 1 ? ups[0]
-                            : PickCharacter("슈퍼 스크럴 — 버릴 업그레이드", ups);
+                            : PickCharacter("슈퍼 스크럴 — 버릴 업그레이드", ups, true);
                         if (up != null)
                         {
                             Say("슈퍼 스크럴: [wild] — " + up.Name + "을(를) 버립니다.");

@@ -97,7 +97,7 @@ namespace MarvelChampionsPC.Engine
                             PreviewCode = "61019",
                             CancelLabel = "넘어간다"
                         };
-                        foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+                        foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
                             prompt.Add(p.Label + " (" + p.HeroName + ")", p);
                         int pick = Choose(prompt);
                         if (pick < 0 || pick >= prompt.Options.Count) break;
@@ -148,7 +148,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     var civilians = new List<Card>();
                     var heroesAllies = new List<Card>();
-                    foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+                    foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
                     {
                         if (p.Identity == null) continue;
                         if (p.Form == Form.AlterEgo && HasTrait(p.Identity, "Civilian"))
@@ -247,14 +247,14 @@ namespace MarvelChampionsPC.Engine
         public List<Card> W114JessicaLukeCharacters()
         {
             var list = new List<Card>();
-            foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
             {
                 if (p.Identity != null && p.HeroDef != null &&
                     (p.HeroDef.Code == "61001a" || p.HeroDef.Code == "62001a"))
                     list.Add(p.Identity);
                 list.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally &&
                     (c.Def.Code == "61003" || c.Def.Code == "62002" || c.Def.Code == "01059" ||
-                     c.Def.Code == "01076")));
+                     c.Def.Code == "01076" || c.Def.Code == "64022")));
             }
             return list;
         }
@@ -268,7 +268,7 @@ namespace MarvelChampionsPC.Engine
                  c.Def.Code == "62002" || c.Def.Code == "01059"));
             bool luke = chars.Any(c => c.Def != null &&
                 (c.Def.Code == "62001a" || c.Def.Code == "62001b" ||
-                 c.Def.Code == "61003" || c.Def.Code == "01076"));
+                 c.Def.Code == "61003" || c.Def.Code == "01076" || c.Def.Code == "64022"));
             return jessica && luke;
         }
 
@@ -321,7 +321,7 @@ namespace MarvelChampionsPC.Engine
             list.AddRange(SideSchemes.Where(s => s != null && s.Def != null));
             if (Villain != null) list.Add(Villain);
             list.AddRange(Minions.Where(m => m != null && m.Def != null));
-            foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
                 list.AddRange(p.Play.Where(c => c.Def != null &&
                     (c.Def.Kind == CardType.Obligation || c.Def.Kind == CardType.Attachment)));
             return list.Where(c => !c.Attachments.Any(a => W114Code(a, "61040"))).ToList();
@@ -526,7 +526,13 @@ namespace MarvelChampionsPC.Engine
                         DiscardFromPlay(card, "갈고리 발사기");
                         Say("갈고리 발사기: 버리고 소진하지 않고 기본 저지를 합니다. (저지 " + amount +
                             ", 순찰·위기 무시)");
-                        RemoveThreat(scheme, amount, "갈고리 발사기", ThreatRemovalSource.HeroThwart);
+                        // 구간5B — 순찰·위기 무시 카드라 중앙 차단도 통과시킨다.
+                        bool prevCrisis61023 = MtsIgnoreCrisis;
+                        bool prevPatrol61023 = W73IgnorePatrolThisThwart;
+                        MtsIgnoreCrisis = true;
+                        W73IgnorePatrolThisThwart = true;
+                        try { RemoveThreat(scheme, amount, "갈고리 발사기", ThreatRemovalSource.HeroThwart); }
+                        finally { MtsIgnoreCrisis = prevCrisis61023; W73IgnorePatrolThisThwart = prevPatrol61023; }
                         // 스파이더우먼 카운터는 RemoveThreat 공용 훅에서 놓는다(Wave 11 중앙 검수).
                         W114AfterBasicPower(controller);
                         break;
@@ -586,7 +592,6 @@ namespace MarvelChampionsPC.Engine
                         W114ActivateSuggestion(card);
                         break;
                     default:
-                        Say(card.Name + ": 지금 클릭으로 발동하는 능력이 없습니다. (지속·반응·난입으로 해결됩니다)");
                         break;
                 }
             }
@@ -789,7 +794,7 @@ namespace MarvelChampionsPC.Engine
                     W114VillainImmune = true;
                     Say("끝까지 추적하기: 다음 빌런 단계를 건너뛰고, 각 플레이어가 뒷면 조우 카드 1장을 받으며, " +
                         "빌런은 다음 건너뛰지 않은 빌런 단계가 시작될 때까지 피해를 받을 수 없습니다.");
-                    foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated).ToList())
+                    foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
                         Wave3GiveFacedownEncounter(p, "끝까지 추적하기");
                     return true;
                 }
@@ -810,7 +815,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 case "61028": // 두 번째 기회 — 각 플레이어 아이덴티티 전용 카드 섞어 넣기(선택)
                 {
-                    foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated).ToList())
+                    foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
                     {
                         var specific = p.Discard.Where(c => DeckRules.IsHeroSpecific(c.Def)).ToList();
                         if (specific.Count == 0) continue;
@@ -837,7 +842,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 case "61029": // 우리 도시를 지켜라 — 팀업 탐색 + 단계 끝까지 팀업 할인
                 {
-                    foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated).ToList())
+                    foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
                     {
                         var cands = p.Deck.Concat(p.Discard)
                             .Where(c => c.Def != null && (c.Def.TextEn ?? "").Contains("Team-Up"))
@@ -867,7 +872,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 case "61039": // 잠적 — 각 플레이어 일상 전환 가능 + 회복만큼 치료
                 {
-                    foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated).ToList())
+                    foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
                     {
                         using (As(p))
                         {
@@ -944,7 +949,7 @@ namespace MarvelChampionsPC.Engine
             // 검수 수정 — "공개될 때" 능력이라 공개 없이 놓인 경우(셋업·효과로 놓기)에는 발동하지 않는다.
             if (!isRevealed) return;
             var suggestions = new List<Card>();
-            foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
                 suggestions.AddRange(p.Play.Where(c => W114IsSuggestion(c)));
             foreach (Card suggestion in suggestions)
             {

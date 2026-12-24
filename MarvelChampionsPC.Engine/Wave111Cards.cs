@@ -618,7 +618,6 @@ namespace MarvelChampionsPC.Engine
                     break;
                 }
                 default:
-                    Say(card.Name + ": 지속·반응·자원 능력이라 직접 활성화하지 않습니다. 본문을 확인하세요.");
                     break;
             }
             Ui.Refresh();
@@ -715,7 +714,7 @@ namespace MarvelChampionsPC.Engine
                 if (mode == "remove" && removable.Count > 0)
                 {
                     Card pick = removable.Count == 1 ? removable[0]
-                        : PickCharacter("표적을 노리다 — 게임에서 제거할 카드", removable);
+                        : PickCharacter("표적을 노리다 — 게임에서 제거할 카드", removable, true);
                     if (pick != null)
                     {
                         Play.Remove(pick);
@@ -753,10 +752,10 @@ namespace MarvelChampionsPC.Engine
                 else
                 {
                     int dmg = Math.Max(0, HeroAtk);
-                    var heroes = Players.Where(p => p != null && !p.Defeated && p.Identity != null)
+                    var heroes = Players.Where(p => p != null && !p.Defeated && p.Identity != null && p.Form == Form.Hero)   // 구간3 — 일상 형태 제외
                         .Select(p => p.Identity).ToList();
                     Card hero = heroes.Count == 1 ? heroes[0]
-                        : PickCharacter("킹핀의 졸개 — 피해 " + dmg + "점을 받을 히어로", heroes);
+                        : PickCharacter("킹핀의 졸개 — 피해 " + dmg + "점을 받을 히어로", heroes, true);
                     if (hero != null && dmg > 0)
                     {
                         Say("킹핀의 졸개 (히어로): " + hero.Name + "에게 피해 " + dmg + "점");
@@ -859,7 +858,7 @@ namespace MarvelChampionsPC.Engine
                 if (mode == "discard" && personas.Count > 0)
                 {
                     Card pick = personas.Count == 1 ? personas[0]
-                        : PickCharacter("불스아이 — 버릴 [[페르소나]] 서포트", personas);
+                        : PickCharacter("불스아이 — 버릴 [[페르소나]] 서포트", personas, true);
                     if (pick != null)
                     {
                         Say("불스아이: " + pick.Name + "을(를) 버립니다.");

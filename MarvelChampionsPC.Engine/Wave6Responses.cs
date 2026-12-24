@@ -229,7 +229,7 @@ namespace MarvelChampionsPC.Engine
             int threat = VillainScheme + schBonus + icons;
             threat = OfferEmergencyInterrupt(threat, Villain.Def.Ko);   // 비상사태 — 카드 효과 암약도 빌런 암약이다
             Say($"{Villain.Name} 암약 (암약 {VillainScheme + schBonus} + 부스트 {icons} = 위협 {threat}) ({source})");
-            PlaceThreat(MainScheme, threat, source, activationThreat: true);
+            PlaceThreat(MainScheme, threat, source, activationThreat: true, sourceCharacter: Villain);   // 구간9 근사 — 크루 암약 리다이렉트용 출처
             ResolveBoostEffects(false);
             if (!GameEnded) W6SabretoothAfterActivation(Villain);
             Ui.Refresh();
@@ -290,7 +290,7 @@ namespace MarvelChampionsPC.Engine
                     if (allies.Count == 1) { allies[0].Exhausted = true; Say($"아발란체: {allies[0].Name}을(를) 소진합니다."); }
                     else if (allies.Count > 1)
                     {
-                        Card pick = PickCharacter("아발란체 — 소진할 동료", allies);
+                        Card pick = PickCharacter("아발란체 — 소진할 동료", allies, true);
                         if (pick != null) { pick.Exhausted = true; Say($"아발란체: {pick.Name}을(를) 소진합니다."); }
                     }
                     break;
@@ -351,7 +351,7 @@ namespace MarvelChampionsPC.Engine
                     if (Identity != null && !Identity.Exhausted) chars.Add(Identity);
                     chars.AddRange(Active.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted));
                     if (chars.Count == 0) { Say("아발란체: 소진할 준비 상태 캐릭터가 없습니다."); break; }
-                    Card pick = chars.Count == 1 ? chars[0] : PickCharacter("아발란체 — 소진할 캐릭터", chars);
+                    Card pick = chars.Count == 1 ? chars[0] : PickCharacter("아발란체 — 소진할 캐릭터", chars, true);
                     if (pick != null) { pick.Exhausted = true; Say($"아발란체: {pick.Name}을(를) 소진합니다."); }
                     break;
                 }

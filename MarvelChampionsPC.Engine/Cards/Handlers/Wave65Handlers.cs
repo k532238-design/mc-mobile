@@ -17,7 +17,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say("갬빗의 스태프: 적이 공격할 때 난입으로 사용합니다.");
         }
     }
 
@@ -27,7 +26,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say("갬빗의 길드 아머: 방어로 피해를 받지 않은 뒤 자동으로 물어봅니다.");
         }
     }
 

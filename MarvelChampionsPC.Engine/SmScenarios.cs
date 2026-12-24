@@ -92,6 +92,7 @@ namespace MarvelChampionsPC.Engine
         private void SmSetupSinisterSix()
         {
             CrewVillains.Clear();
+            CrewUnderVillains.Clear();
             VillainStage = 0;
             var pool = new List<string>(Scenario.Villains(Setup.Difficulty));
             // 무작위로 플레이어 수 + 1명.
@@ -176,7 +177,7 @@ namespace MarvelChampionsPC.Engine
                         if (targets.Count == 1) { Say($"사냥꾼 크레이븐: {targets[0].Name}을(를) 버립니다."); DiscardFromPlay(targets[0], "사냥꾼 크레이븐"); }
                         else if (targets.Count > 1)
                         {
-                            Card pick = PickCharacter("사냥꾼 크레이븐 — 버릴 카드", targets);
+                            Card pick = PickCharacter("사냥꾼 크레이븐 — 버릴 카드", targets, true);
                             if (pick != null) DiscardFromPlay(pick, "사냥꾼 크레이븐");
                         }
                         else Say("사냥꾼 크레이븐: 버릴 업그레이드·서포트가 없습니다.");
@@ -190,7 +191,7 @@ namespace MarvelChampionsPC.Engine
                         if (chars.Count == 1) AddStatus(chars[0], Status.Stunned, "기절");
                         else if (chars.Count > 1)
                         {
-                            Card pick = PickCharacter("스콜피온 — 기절", chars);
+                            Card pick = PickCharacter("스콜피온 — 기절", chars, true);
                             if (pick != null) { Say($"스콜피온: {pick.Name}을(를) 기절시킵니다."); AddStatus(pick, Status.Stunned, "기절"); }
                         }
                     }
@@ -199,7 +200,7 @@ namespace MarvelChampionsPC.Engine
                     if (Hand.Count == 1) { DiscardFromHand(Hand[0], "벌처"); }
                     else if (Hand.Count > 1)
                     {
-                        Card pick = PickCharacter("벌처 — 버릴 카드", new List<Card>(Hand));
+                        Card pick = PickCharacter("벌처 — 버릴 카드", new List<Card>(Hand), true);
                         if (pick != null) DiscardFromHand(pick, "벌처");
                     }
                     break;

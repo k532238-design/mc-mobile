@@ -529,7 +529,7 @@ namespace MarvelChampionsPC.Engine
             int threat = VillainScheme + icons;
             threat = OfferEmergencyInterrupt(threat, vname);   // 비상사태 — 도주 면 암약도 빌런 암약이다
             Say($"{vname} 암약 (암약 {VillainScheme} + 부스트 {icons} = 위협 {threat}) — [[도주]] 면이라 공격하지 않고 암약합니다.");
-            PlaceThreat(MainScheme, threat, vname + " 암약", activationThreat: true);
+            PlaceThreat(MainScheme, threat, vname + " 암약", activationThreat: true, sourceCharacter: Villain);
             ResolveBoostEffects(false);
             W66SpiralAfterActivation();
             Ui.Refresh();

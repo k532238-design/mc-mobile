@@ -259,7 +259,7 @@ namespace MarvelChampionsPC.EngineTests
             Check(g.Villain.NoHitPoints && g.Villain.MaxHp == 0, "부상 면 — 인쇄 체력 없음(체력바 없음)", g.Villain.MaxHp.ToString());
             int dmgBefore = g.Villain.Damage;
             g.DealDamage(g.Villain, 5, false, "검증");
-            Check(g.Villain.Damage == dmgBefore && g.Villain.Def.Code == "21136b" && !g.GameEnded, "부상 면 — 피해를 받지 않고 격파되지 않는다");
+            Check(g.Villain.Damage == dmgBefore + 5 && g.Villain.Def.Code == "21136b" && !g.GameEnded, "부상 면 — 피해 토큰은 쌓이지만 격파되지 않는다(구간21 근사 A4)");
             Check(!g.GameEnded, "부상 면 전환은 승리가 아니다");
 
             // 부가 음모 격파 → 신비 면으로

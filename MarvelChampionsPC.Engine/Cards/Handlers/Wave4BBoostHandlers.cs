@@ -120,7 +120,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 // 재검사 — 공개 능력과 같은 범위(전 플레이어 아군 캐릭터)·동률 선택.
                 var cands = new List<Card>();
-                foreach (PlayerState p in rt.Game.Players)
+                foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
                 {
                     if (p == null || p.Defeated) continue;
                     if (p.Identity != null) cands.Add(p.Identity);

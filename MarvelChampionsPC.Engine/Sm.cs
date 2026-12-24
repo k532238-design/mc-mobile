@@ -291,7 +291,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>순찰 — 이 하수인과 교전하는 동안 메인 음모를 저지할 수 없다.</summary>
         public bool SmPatrolBlocksMain =>
             Minions.Any(m => m != null && m.Def != null &&
-                             (m.Def.PatrolKeyword ||
+                             ((m.Def.PatrolKeyword && !IsTextBlanked(m)) ||   // 구간21 근사 A2
                               W5FGrantPatrol(m) ||
                               m.Attachments.Any(a => a.Def != null && a.Def.Code == "32044") ||   // v3.9 게이트키퍼
                               (m.Def.Code == "27123" && SmSymbioteEnvironments().Count > 0)));
@@ -300,7 +300,7 @@ namespace MarvelChampionsPC.Engine
         public bool SmIsStalwart(Card c)
         {
             if (c == null || c.Def == null) return false;
-            if (c.Def.StalwartKeyword || W5FGrantStalwart(c)) return true;
+            if ((c.Def.StalwartKeyword && !IsTextBlanked(c)) || W5FGrantStalwart(c)) return true;   // 구간21 근사 A2
             PlayerState owner = ControllerOf(c);
             if (owner != null && c == owner.Identity && owner.Play.Any(x => x.Def.Code == "27188b" && !IsTextBlanked(x))) return true;
             return false;
@@ -410,12 +410,12 @@ namespace MarvelChampionsPC.Engine
                 {
                     LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("27001a", "dizzying-reflexes"), Identity, Active);
                     Active.GhostSpiderReadyUsedThisPhase = true;
-                    Identity.Exhausted = false;
+                    TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
                     Say("어지러운 반사신경: 고스트 스파이더를 준비시킵니다.");
                     Ui.Animate(AnimKind.Status, Identity.Uid, "준비!");
                 }
             }
-            // 웹 브레이슬릿(27009) — 사본마다 이벤트당 1회, 소진 → 카드 1장.
+            // 웹 브레이슬릿(27009) — 구간25 P2: (Max 1 per event) 이벤트당 전체 1회, 소진 → 카드 1장.
             foreach (Card bracelet in Play.Where(c => c.Def.Code == "27009" && !c.Exhausted && !IsTextBlanked(c)).ToList())
             {
                 if (GameEnded) break;
@@ -427,6 +427,7 @@ namespace MarvelChampionsPC.Engine
                     Say("웹 브레이슬릿: 소진하고 카드 1장을 뽑습니다.");
                     DrawToHand(1);
                     Ui.Refresh();
+                    break;   // 구간25 P2 — 이벤트당 1회
                 }
             }
         }
@@ -563,7 +564,8 @@ namespace MarvelChampionsPC.Engine
             {
                 Card gs = GeorgeStacy;
                 if (gs == null) { Say("그웬 스테이시: 조지 스테이시가 플레이 영역에 없습니다."); return; }
-                gs.Exhausted = false;
+                // 구간25 E10 — 27170 등 준비 금지를 TryReady로 적용하고, 막히면 한도를 쓰지 않는다.
+                if (!TryReady(gs, "그웬 스테이시")) { Say("그웬 스테이시: 조지 스테이시를 준비시킬 수 없습니다."); return; }
                 Say("그웬 스테이시: 조지 스테이시를 준비시킵니다.");
                 applied = true;
             }
@@ -1226,7 +1228,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         // "Discard 1 card from your hand" — 버릴 카드는 플레이어가 고른다(무작위 아님).
                         Card discard = Hand.Count == 1 ? Hand[0]
-                            : PickCharacter("어퍼 맨해튼 — 버릴 카드", new List<Card>(Hand));
+                            : PickCharacter("어퍼 맨해튼 — 버릴 카드", new List<Card>(Hand), true);
                         if (discard != null) DiscardFromHand(discard, reason + " (특수)");
                     }
                     if (sym) DiscardTopCards(4, reason + " (심비오트)");
@@ -1459,7 +1461,7 @@ namespace MarvelChampionsPC.Engine
                         PlaceThreat(SmMainForThreat, 1, "합동 작전 (부스트, 전문가)");
                     return true;
                 case "27144":   // 각 플레이어에게 간접 피해 1 (전문가: 첫 플레이어에게 1 추가)
-                    foreach (PlayerState pl in Players.ToList())
+                    foreach (PlayerState pl in PlayersInPlayerOrder())
                     {
                         if (GameEnded) break;
                         if (pl.Defeated) continue;
@@ -1689,7 +1691,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>악당(Villainous) 하수인의 활성화 — 부스트 카드 1장.</summary>
         public bool SmIsVillainous(Card m)
         {
-            return m != null && m.Def != null && (m.Def.Villainous || W5FGrantVillainous(m));
+            return m != null && m.Def != null && ((m.Def.Villainous && !IsTextBlanked(m)) || W5FGrantVillainous(m));   // 구간21 근사 A2
         }
 
         /// <summary>빌런에게 뒷면 부스트 카드 1장(폭력적 성향 등).</summary>
@@ -1726,7 +1728,8 @@ namespace MarvelChampionsPC.Engine
                 var prompt = new ChoicePrompt
                 {
                     Title = source,
-                    Message = $"간접 피해 {total}점을 나눕니다. 남은 {total - i}점 중 1점을 받을 플레이어를 고르세요."
+                    Message = $"간접 피해 {total}점을 나눕니다. 남은 {total - i}점 중 1점을 받을 플레이어를 고르세요.",
+                    Cancelable = false, CancelLabel = null   // 2026-12-24 — 피해 분배는 반드시 고른다
                 };
                 foreach (PlayerState pl in alive)
                 {
@@ -1771,7 +1774,7 @@ namespace MarvelChampionsPC.Engine
             chars.AddRange(Play.Where(c => c.Def.Kind == CardType.Ally));
             if (chars.Count == 0) return null;
             if (chars.Count == 1) return chars[0];
-            return PickCharacter(title, chars);
+            return PickCharacter(title, chars, true);
         }
 
         /// <summary>

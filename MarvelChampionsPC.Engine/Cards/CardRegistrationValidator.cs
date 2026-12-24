@@ -54,7 +54,7 @@ namespace MarvelChampionsPC.Engine.Cards
                                  "hurtOnly", "allyHurtOnly", "anyPlayer", "forceChoose", "requireReady", "noTarget", "sound" } },
             { "require", new[] { "op", "when", "say", "sound" } },
             { "lead", new[] { "op", "title", "message", "say", "sayMulti", "animate" } },
-            { "stat", new[] { "op", "target", "atk", "thw", "def", "say", "animate" } },
+            { "stat", new[] { "op", "target", "atk", "thw", "def", "say", "animate", "duration" } },   // 구간5B — duration:"phase"
             { "counter", new[] { "op", "delta", "require", "exhaust", "sayEmpty", "soundEmpty", "say",
                                   "discardWhenEmpty", "discardReason" } },
             { "setCounter", new[] { "op", "value", "onlyIfZero", "say" } },

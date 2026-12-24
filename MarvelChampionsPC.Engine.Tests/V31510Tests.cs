@@ -186,6 +186,7 @@ namespace MarvelChampionsPC.EngineTests
             g.Villain.Status = Status.None;   // 강인함을 벗긴 상태에서 격파
             g.Villain.Damage = g.Villain.MaxHp;
             g.VillainDefeated();
+            g.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
             Check(g.VillainStage == 1, "C17 캉 (II)로 진행", g.VillainStage.ToString());
             Check(g.Villain.Tough, "C17 다음 단계의 인쇄 강인함이 붙는다(old.Status 로 덮이지 않는다)");
 

@@ -108,7 +108,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Animate(AnimKind.HeroStrike, target.Uid, "5");
             rt.Pause(200);
             rt.StrikeAndRetaliate(rt.Identity, target, 5, "웹 트랩", true);
-            if (sync && !g.GameEnded && g.Enemies.Contains(target))
+            if (sync && !g.GameEnded && g.EnemyAsSameCharacter(target) != null)
             {
                 rt.AddStatus(target, Status.Stunned, "기절");
                 rt.Say("웹 트랩 (동기화율): 그 적을 기절시킵니다.");
@@ -375,7 +375,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int cost = Math.Max(0, up.Def.Cost);
             g.DiscardFromPlay(up, "용도 변경");
             rt.TryReady(rt.Identity, "준비");
-            var p2 = new ChoicePrompt { Title = "용도 변경 — 능력", PreviewCode = "31016", CancelLabel = "공격" };
+            var p2 = new ChoicePrompt { Title = "용도 변경 — 능력", PreviewCode = "31016", Cancelable = false, CancelLabel = null };   // 2026-12-24 — 능력 중 하나를 반드시 고른다
             p2.Add($"저지 +{cost}");
             p2.Add($"공격 +{cost}");
             p2.Add($"방어 +{cost}");

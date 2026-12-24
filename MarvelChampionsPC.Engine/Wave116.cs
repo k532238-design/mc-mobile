@@ -680,14 +680,14 @@ namespace MarvelChampionsPC.Engine
         public void W116EndOfPlayerPhase()
         {
             if (GameEnded) return;
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 Card obligation = p.Play.FirstOrDefault(c => W116Code(c, "63028") &&
                                                               !IsTextBlanked(c));
                 if (obligation == null || p.Form != Form.Hero) continue;
                 var targets = new List<Card>();
-                foreach (PlayerState q in Players)
+                foreach (PlayerState q in PlayersInPlayerOrder())
                 {
                     if (q == null || q.Defeated || q == p) continue;
                     if (q.Identity != null) targets.Add(q.Identity);
@@ -700,7 +700,7 @@ namespace MarvelChampionsPC.Engine
                     continue;
                 }
                 Card target = targets.Count == 1 ? targets[0]
-                    : PickCharacter("핸드의 세뇌 — 피해 3점을 줄 다른 아이덴티티/동료", targets);
+                    : PickCharacter("핸드의 세뇌 — 피해 3점을 줄 다른 아이덴티티/동료", targets, true);
                 if (target != null)
                 {
                     Say($"핸드의 세뇌: {target.Name}에게 피해 3점을 줍니다.");

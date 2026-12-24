@@ -485,10 +485,11 @@ namespace MarvelChampionsPC.EngineTests
                     if (!g.HasTrait(g.Villain, t)) g.Villain.GrantedTraits.Add(t);
                 int hand = g.Hand.Count;
                 Cw13Resolve(g, "04089");
+                // 2026-12-24 구간6: 돌 뒷면 부스트는 지금 뽑아 빌런에게 놓는다.
                 Check(g.Identity.Exhausted && g.Villain.Tough && g.Villain.Damage == 2
-                      && g.VillainExtraBoostCards == 1 && g.Hand.Count == hand - 1,
+                      && g.Villain.FacedownBoosts.Count == 1 && g.Hand.Count == hand - 1,
                     "04089 변형 복제: 얼음 소진·금속 강인함+치료1·돌 뒷면 부스트·나무 손 1장 버리기",
-                    "villainDmg=" + g.Villain.Damage + " extraBoost=" + g.VillainExtraBoostCards);
+                    "villainDmg=" + g.Villain.Damage + " facedownBoost=" + g.Villain.FacedownBoosts.Count);
             }
 
             // ── 01146 수리 절차: 교전 드론 수 ×2 치료, 치료 못 하면 쇄도
@@ -727,8 +728,16 @@ namespace MarvelChampionsPC.EngineTests
                 g.Form = Form.Hero;
                 Cw13Hand(g, "13012", "01088", "01088");
                 Card wasp = g.Hand.First(c => c.Def.Code == "13012");
-                ui.Chooser = p => p.PreviewCode == "13012" ? 1 : Cw13DefaultChooser(p); // 자원 2개
+                ui.Chooser = p => Cw13DefaultChooser(p);
+                ui.PayOverride = r =>
+                {
+                    var res = new PaymentResult();
+                    var e = r.Options.FirstOrDefault(o => o.Card != null && o.Card.Def.Code == "01088");
+                    if (e != null) res.Used.Add(e); // 에너지 아이콘 2개짜리 카드 1장 = 초과 2
+                    return res;
+                };
                 g.PlayCard(wasp);
+                ui.PayOverride = null;
                 Check(g.Play.Contains(wasp) && wasp.Counters == 2 && wasp.MaxHp == 2,
                     "13012 와스프: [energy] 2개 초과 지불 → 핌 카운터 2, 최대 체력 2",
                     "counters=" + wasp.Counters + " maxHp=" + wasp.MaxHp);

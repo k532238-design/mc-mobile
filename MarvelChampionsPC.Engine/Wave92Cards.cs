@@ -290,7 +290,7 @@ namespace MarvelChampionsPC.Engine
             if (alert != null && alert.Def.Code == "50090b")
             {
                 Say("포로 구출: 경계 수준이 높음 면이라 각 플레이어에게 뒷면 조우 카드 1장을 줍니다.");
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p == null || p.Defeated) continue;
                     Wave3GiveFacedownEncounter(p, "포로 구출 (3A)");
@@ -410,11 +410,11 @@ namespace MarvelChampionsPC.Engine
                 Ui.Pause(320);
                 return;
             }
-            int icons = DrawBoostCards(1 + ExtraBoostCards() + VillainExtraBoostCards,
-                "도약 발차기", BoostKind.Attack, VillainAtk);
+            int boostN = 1 + ExtraBoostCards() + VillainExtraBoostCards;
             VillainExtraBoostCards = 0;
+            DeferAttackBoost(Villain, boostN, () => DrawBoostCards(boostN, "도약 발차기", BoostKind.Attack, VillainAtk));   // 구간5B
             Say($"도약 발차기: 바트록이 '{target.Name}'을(를) 공격합니다. (압도)");
-            AttackPlayer(VillainAtk + icons, true, false, "도약 발차기", true, Villain, target);
+            AttackPlayer(VillainAtk, true, false, "도약 발차기", true, Villain, target);
             ResolveBoostEffects(Identity != null && Identity.Damage > 0);
         }
 

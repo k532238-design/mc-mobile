@@ -424,7 +424,7 @@ namespace MarvelChampionsPC.Ui
             if (card.Stunned) { sp.Children.Add(Theme.Pill("기절", Theme.Purple)); any = true; }
             if (card.Confused) { sp.Children.Add(Theme.Pill("혼란", Theme.Blue)); any = true; }
             if (card.Tough) { sp.Children.Add(Theme.Pill("강인함", Theme.Green)); any = true; }
-            if (card.Counters > 0 && card.Zone == Zone.Play) { sp.Children.Add(Theme.Pill("카운터 " + card.Counters, Theme.Gold)); any = true; }   // v1.8.5 — 필드에 있을 때만
+            if (card.Counters > 0 && card.Zone == Zone.Play) { sp.Children.Add(Theme.Pill((string.IsNullOrEmpty(card.Def.CounterName) ? "카운터" : card.Def.CounterName) + " " + card.Counters, Theme.Gold)); any = true; }   // v1.8.5 — 필드에 있을 때만
             // v3.16.14 — 다목적 카운터 · 슈트 위협
             int w91AllPurpose = CardHover.LiveGame != null ? CardHover.LiveGame.W91AllPurposeCount(card) : 0;
             if (w91AllPurpose > 0 && card.Zone == Zone.Play) { sp.Children.Add(Theme.Pill("다목적 카운터 " + w91AllPurpose, Theme.Gold)); any = true; }

@@ -22,7 +22,7 @@ namespace MarvelChampionsPC.Engine
         public List<Card> W6XMenCharacters()
         {
             var list = new List<Card>();
-            foreach (PlayerState pl in Players)
+            foreach (PlayerState pl in PlayersInPlayerOrder())
             {
                 if (pl.Defeated || pl.Identity == null) continue;
                 using (As(pl))
@@ -58,7 +58,7 @@ namespace MarvelChampionsPC.Engine
         {
             // 웨이브6 검수 A — "each friendly character"는 전 플레이어 캐릭터다.
             var chars = new List<Card>();
-            foreach (PlayerState pl in Players)
+            foreach (PlayerState pl in PlayersInPlayerOrder())
             {
                 if (pl.Defeated) continue;
                 if (pl.Identity != null) chars.Add(pl.Identity);

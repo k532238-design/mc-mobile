@@ -130,9 +130,9 @@ namespace MarvelChampionsPC.EngineTests
                 u.Chooser = p => 0;
                 int promptsBefore = u.Prompts.Count;
                 int iconsAfter = g.OfferWave1BBoostInterrupt(2, boost, false);
-                Check(iconsAfter == 0 && g.CancelBoostAbility,
+                Check(iconsAfter == 0 && g.BoostAbilityCanceled(boost),
                     "부스트 공개: 공중 곡예로 아이콘 취소 + 목표 확보로 능력 취소(끝 상태는 옛 한 창과 같다)",
-                    "icons=" + iconsAfter + " cancel=" + g.CancelBoostAbility);
+                    "icons=" + iconsAfter + " cancel=" + g.BoostAbilityCanceled(boost));
                 int acro = u.Prompts.Skip(promptsBefore).ToList()
                     .FindIndex(p => p.Options.Any(o => o.Label != null && o.Label.Contains("공중 곡예")));
                 int target = u.Prompts.Skip(promptsBefore).ToList()

@@ -218,13 +218,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             if (rt.Game.IsTextBlanked(card)) { rt.Say(rt.Game.TextBlankBlock(card)); rt.Game.Ui.Sound(SoundKind.Deny); return; }
-            string code = card.Def != null ? card.Def.Code : "";
-            if (code == "50035a" || code == "50035b")
-                rt.Say($"{card.Name} 슈트 형태입니다. (슈트 위협 {card.Threat})");
-            else if (code == "50008" || code == "50044" || code == "50055")
-                rt.Say(card.Name + "은(는) 자원 능력입니다. 비용을 지불할 때 자원으로 사용하세요.");
-            else
-                rt.Say(card.Name + "은(는) 난입/반응 능력입니다. 조건이 되면 자동으로 제시됩니다.");
+            // 2026-12-24 구간5 — 지속/난입 전용 카드 클릭 안내 문구는 내지 않는다(거부음만).
             rt.Game.Ui.Sound(SoundKind.Deny);
         }
     }

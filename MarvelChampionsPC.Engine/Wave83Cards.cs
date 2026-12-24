@@ -48,7 +48,7 @@ namespace MarvelChampionsPC.Engine
                 (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support) &&
                 c.Def.Code != "45171a" && c.Def.Code != "45171b").ToList();   // 임무 팀은 버릴 수 없다 · 영속 제외
             if (pool.Count == 0) { Say($"{title}: 버릴 업그레이드·서포트가 없습니다."); return; }
-            Card pick = pool.Count == 1 ? pool[0] : PickCharacter(title + " — 버릴 카드", pool);
+            Card pick = pool.Count == 1 ? pool[0] : PickCharacter(title + " — 버릴 카드", pool, true);
             if (pick != null) DiscardFromPlay(pick, title);
         }
 
@@ -84,7 +84,7 @@ namespace MarvelChampionsPC.Engine
         {
             var allies = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
             if (allies.Count == 0) { Say("인피니트 사냥꾼: 동료가 없어 피해를 주지 않습니다."); return; }
-            Card pick = allies.Count == 1 ? allies[0] : PickCharacter("인피니트 사냥꾼 — 피해 3점을 줄 동료", allies);
+            Card pick = allies.Count == 1 ? allies[0] : PickCharacter("인피니트 사냥꾼 — 피해 3점을 줄 동료", allies, true);
             if (pick != null) DealDamage(pick, 3, false, "인피니트 사냥꾼");
             Ui.Refresh();
         }
@@ -409,7 +409,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>45132 습격당하는 마을 격파 — 각 플레이어가 배경 특수.</summary>
         public void W83VillageDefeated()
         {
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || GameEnded) continue;
                 using (As(p)) W83ResolveSettingSpecial("습격당하는 마을");

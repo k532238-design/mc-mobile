@@ -545,7 +545,7 @@ namespace MarvelChampionsPC.Engine
         private void GmwRemoveRecordedCollectionCards(GmwCampaign save)
         {
             if (save.CollectionCards.Count == 0) return;
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 using (As(p))

@@ -140,7 +140,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             // 웨이브6 검수 D — "After you thwart" 반응이라 클릭 발동은 막는다.
             // 실제 제안은 기본 저지 뒤 W6OfferSurpriseAfterThwart가 맡는다.
-            rt.Say("기습!: 히어로가 저지한 뒤에만 사용할 수 있습니다.");
         }
     }
 
@@ -272,7 +271,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             // 웨이브6 검수 D — "After you recover" 반응이라 클릭 발동은 막는다.
             // 실제 제안은 회복 뒤 W6OfferCompassionAfterRecover가 맡는다.
-            rt.Say("연민: 일상 형태에서 회복한 뒤에만 사용할 수 있습니다.");
         }
     }
 }

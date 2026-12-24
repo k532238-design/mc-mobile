@@ -321,9 +321,10 @@ namespace MarvelChampionsPC.EngineTests
             g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-man");
             Card beetle = V311Minion(g, "13028", 4);
             ui.Chooser = p => -1;   // 자원을 쓰지 않고 조우 덱에 섞는다
-            bool handled = g.V311MinionDefeatInterrupt(beetle);
-            Check(handled && g.EncounterDeck.Contains(beetle) && !g.Minions.Contains(beetle),
-                "13028 비틀 — 자원을 안 쓰면 조우 덱에 섞는다");
+            // 구간13 — 섞어도 격파로 보므로 격파 경로를 끝까지 태운 뒤 목적지만 조우 덱이다.
+            g.DefeatMinion(beetle);
+            Check(g.EncounterDeck.Contains(beetle) && !g.Minions.Contains(beetle),
+                "13028 비틀 — 자원을 안 쓰면 격파 뒤 조우 덱에 섞는다");
             ui.Chooser = p => p.Cancelable ? -1 : 0;
 
             g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-man");

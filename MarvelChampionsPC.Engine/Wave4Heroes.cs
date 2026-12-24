@@ -9,7 +9,7 @@ namespace MarvelChampionsPC.Engine
     ///  · 네뷸라: [[기법]] 업그레이드의 '특수' · 전투 프로토콜(턴 시작) · 사이버 개조.
     ///  · 워 머신: 탄약 카운터(아이덴티티) · 형태 전환 시 장전/탄약 버리기 · 탄약고.
     ///  · 발키리: 죽음의 빛(게임 밖 ↔ 적 장착) · 공격/방어 보정 · 격파 반응.
-    ///  · 비전: 밀도 형태(투과/밀집) 양면 전환 · 폼별 수치·제한·피해 감소.
+    ///  · 비전: 밀도 형태(비실체/밀집) 양면 전환 · 폼별 수치·제한·피해 감소.
     /// 카드별 효과는 `Cards/Handlers/Wave4*Handlers.cs` 가 맡는다.
     /// </summary>
     public sealed partial class Game
@@ -48,6 +48,17 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || Identity == null) return;
             if (IsNebula) NebulaCombatProtocol();
+        }
+
+        /// <summary>
+        /// 구간22 P4 — 네뷸라 전투 프로토콜은 "After your turn begins"라
+        /// 라운드 시작에 전 플레이어 일괄이 아니라 각자 턴이 시작될 때 해결한다.
+        /// </summary>
+        public void NebulaTurnBegin(PlayerState p)
+        {
+            if (p == null || p.Defeated || p.Identity == null || GameEnded) return;
+            if (p.HeroDef == null || p.HeroDef.Code != "22001a") return;
+            using (As(p)) Wave4OnTurnStart();
         }
 
         /// <summary>카드를 플레이한 뒤(ExecuteCard 첫머리)의 영웅별 반응.</summary>
@@ -101,7 +112,8 @@ namespace MarvelChampionsPC.Engine
                             Say("잔혹한 야망: 혼란 상태라 저지하지 못하고 혼란을 제거합니다.");
                             break;
                         }
-                        Card s = PickSchemeForThreatRemoval(3);
+                        // 구간22 E3 — (저지) 특수라 순찰 중에는 메인 음모를 후보에서 뺀다.
+                        Card s = PickSchemeForThreatRemoval(3, true);
                         if (s != null) RemoveThreat(s, 3, tech.Name, ThreatRemovalSource.HeroThwart);
                         break;
                     }
@@ -153,7 +165,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsNebula || Form != Form.Hero || GameEnded) return;
             if (HeroTriggersBlocked) return;   // v3.5 27153
-            var techs = NebulaTechniques;
+            var techs = NebulaTechniques.Where(t => !IsTextBlanked(t)).ToList();
             if (techs.Count == 0) return;
             Say("전투 프로토콜: [[기법]] 업그레이드의 특수 능력을 모두 처리하고 버립니다.");
             // 웨이브4 재검사 — 처리 순서는 플레이어가 정한다(원문에 순서 지정이 없음).
@@ -444,38 +456,22 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Deny);
                 return true;
             }
-            string block = PlayBlockReason(dg);
-            if (block != null) { Say(block); Ui.Sound(SoundKind.Deny); return true; }
-            Card target = PickEnemy("죽음의 빛 — 장착할 적", true, true, true);
-            if (target == null) return true;
-            // 손에 있는 것처럼 플레이하므로 비용 보정도 그대로 적용한다.
-            int cost = ComputeCost(dg.Def, target);
-            if (!CanAfford(cost, dg)) { Say($"죽음의 빛의 비용 {cost}을(를) 지불할 수 없습니다."); Ui.Sound(SoundKind.Deny); return true; }
-            if (cost > 0)
-            {
-                var req = new PaymentRequest
-                {
-                    Title = "죽음의 빛",
-                    CardKo = dg.Def.Ko,
-                    Message = $"비용 {cost}을(를) 지불하세요.",
-                    Card = dg.Def,
-                    PlayingCard = dg,
-                    Cost = cost
-                };
-                req.Options.AddRange(BuildPaymentOptions(dg));
-                PaymentResult pay = Ui.Pay(req);
-                if (pay == null || pay.Cancelled) return true;
-                ApplyPayment(pay, cost);
-            }
-            ConsumeWave1Discount(dg.Def);
+            // 구간24 A4 — 손에 있는 것처럼 플레이하므로 손패로 옮겨 정식 PlayCard를 태운다
+            // (비용 보정·플레이 차단·결제 취소·플레이한 뒤 후처리가 모두 공용 경로를 거친다).
+            // 플레이하지 못하고 손에 남으면 다시 게임 밖에 따로 놓는다(조캐스타 26013과 같은 방식).
             SetAside.Remove(dg);
-            dg.Zone = Zone.Play;
+            dg.Zone = Zone.Hand;
             dg.Owner = Active;
-            dg.Host = target;
-            target.Attachments.Add(dg);
-            Say($"죽음의 빛을 {target.Name}에게 장착합니다.");
-            Ui.Animate(AnimKind.Banner, null, "죽음의 빛!");
-            Ui.Refresh();
+            Hand.Add(dg);
+            PlayCard(dg);
+            if (Hand.Contains(dg))
+            {
+                Hand.Remove(dg);
+                dg.Zone = Zone.SetAside;
+                if (!SetAside.Contains(dg)) SetAside.Add(dg);
+                Ui.Refresh();
+            }
+            else Ui.Animate(AnimKind.Banner, null, "죽음의 빛!");
             return true;
         }
 
@@ -652,7 +648,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>지금 밀도 형태가 밀집인가(26002b 가 앞면).</summary>
         public bool VisionDense => VisionDensityCard != null && !VisionDensityCard.FaceDown && VisionDensityCard.Def.Code == "26002b";
 
-        /// <summary>지금 밀도 형태가 투과인가(26002 가 앞면).</summary>
+        /// <summary>지금 밀도 형태가 비실체인가(26002 가 앞면).</summary>
         public bool VisionIntangible => VisionDensityCard != null && !VisionDensityCard.FaceDown && VisionDensityCard.Def.Code == "26002";
 
         /// <summary>앞면 밀도 형태 업그레이드.</summary>
@@ -670,7 +666,7 @@ namespace MarvelChampionsPC.Engine
                 c.MaxHp = 0;
                 Play.Add(c);
             }
-            Say("셋업: 밀도 형태 업그레이드를 '투과' 면이 앞면이 되도록 놓습니다.");
+            Say("셋업: 밀도 형태 업그레이드를 '비실체' 면이 앞면이 되도록 놓습니다.");
             Ui.Refresh();
         }
 
@@ -692,8 +688,8 @@ namespace MarvelChampionsPC.Engine
             foreach (Card c in forms) c.FaceDown = (c.Def.Code == "26002b") != toDense;
             LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("26001a", "density-manipulation"), Identity, Active);
             VisionDensityUsed = true;
-            Say($"밀도 형태 → {(toDense ? "밀집" : "투과")}" + (string.IsNullOrEmpty(reason) ? "" : $" ({reason})"));
-            Ui.Animate(AnimKind.Banner, null, toDense ? "밀집!" : "투과!");
+            Say($"밀도 형태 → {(toDense ? "밀집" : "비실체")}" + (string.IsNullOrEmpty(reason) ? "" : $" ({reason})"));
+            Ui.Animate(AnimKind.Banner, null, toDense ? "밀집!" : "비실체!");
             Ui.Sound(SoundKind.Transform);
             RecalcIdentity();
             Ui.Refresh();
@@ -768,7 +764,7 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>투과 — 비전은 공격하거나 방어할 수 없다.</summary>
+        /// <summary>비실체 — 비전은 공격하거나 방어할 수 없다.</summary>
         public bool VisionCannotAttack => IsVision && Form == Form.Hero && VisionIntangible && !VisionDensityBlanked;
         public bool VisionCannotDefend => IsVision && Form == Form.Hero && VisionIntangible && !VisionDensityBlanked;
 
@@ -783,12 +779,12 @@ namespace MarvelChampionsPC.Engine
         public int Wave4ModifyAttackDamage(int amount, Card target, Card attacker, string source)
         {
             if (target == null || amount <= 0) return amount;
-            // 비전 — 투과: 각 공격에서 받는 피해 2 감소.
-            if (IsVision && target == Identity && VisionIntangible && !VisionDensityBlanked)   // 웨이브4 재검사(26) — 투과 피해 감소는 형태 제한이 없다
+            // 비전 — 비실체: 각 공격에서 받는 피해 2 감소.
+            if (IsVision && target == Identity && VisionIntangible && !VisionDensityBlanked)   // 웨이브4 재검사(26) — 비실체 피해 감소는 형태 제한이 없다
             {
                 int before = amount;
                 amount = Math.Max(0, amount - 2);
-                if (before != amount) Say($"투과: 받는 피해 -2 ({before} → {amount})");
+                if (before != amount) Say($"비실체: 받는 피해 -2 ({before} → {amount})");
                 if (amount <= 0) { Ui.Sound(SoundKind.Thwart); return 0; }
             }
             // 네뷸라 — 넓은 자세: 각 공격에서 받는 피해 1 감소(장수만큼).
@@ -828,7 +824,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 제트팩(24039) — 장착된 하수인이 공격으로 피해를 받으려 할 때 조우 덱 위를 버리고 부스트 아이콘만큼 감소.
-            if (target.Attachments != null && target.Attachments.Any(a => a.Def.Code == "24039"))
+            if (target.Attachments != null && target.Attachments.Any(a => a.Def.Code == "24039" && !IsTextBlanked(a)))
             {
                 Card top = TopEncounter();
                 if (top != null)
@@ -913,7 +909,7 @@ namespace MarvelChampionsPC.Engine
             return v;
         }
 
-        /// <summary>일상 형태 손패 보정 — 비전이 투과면 +1.</summary>
+        /// <summary>일상 형태 손패 보정 — 비전이 비실체면 +1.</summary>
         internal int Wave4HandBonus()
         {
             if (Identity == null || Form != Form.AlterEgo) return 0;
@@ -929,7 +925,7 @@ namespace MarvelChampionsPC.Engine
             return 0;
         }
 
-        /// <summary>확고 — 비전의 망토(투과) · 네뷸라 굴하지 않는 집념.</summary>
+        /// <summary>확고 — 비전의 망토(비실체) · 네뷸라 굴하지 않는 집념.</summary>
         internal bool Wave4IsStalwart()
         {
             if (Identity == null) return false;

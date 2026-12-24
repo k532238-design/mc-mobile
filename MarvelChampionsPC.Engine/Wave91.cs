@@ -212,7 +212,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>50001a — 마리아 힐(히어로 형태)이 조종하는 각 동료는 [[S.H.I.E.L.D.]] 특성을 얻는다.</summary>
         public void W91RefreshMariaTraits()
         {
-            foreach (PlayerState pl in Players)
+            foreach (PlayerState pl in PlayersInPlayerOrder())
             {
                 if (pl == null || pl.Defeated || !W91IsMaria(pl) || pl.Form != Form.Hero) continue;
                 if (pl.Identity != null && IsTextBlanked(pl.Identity)) continue;
@@ -683,7 +683,7 @@ namespace MarvelChampionsPC.Engine
             // 50057 스카이 디스트로이어
             if (HasTrait(card, "S.H.I.E.L.D."))
             {
-                foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated).ToList())
+                foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
                 {
                     Card sky = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50057" &&
                                                           !c.Exhausted && !IsTextBlanked(c));
@@ -772,6 +772,8 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(prep);
                     prep.Zone = Zone.Hand;
                     owner.Hand.Add(prep);
+                    // 구간10 근사1 — 마스터 플랜 자체도 준비 카드라 해결 뒤 통지한다.
+                    AfterPreparationTriggered(plan, owner);
                     Say($"마스터 플랜: '{prep.Name}'을(를) 손으로 되돌립니다.");
                     Ui.Refresh();
                 }
@@ -784,6 +786,9 @@ namespace MarvelChampionsPC.Engine
             if (prep == null) return;
             DiscardPlayerCard(prep);
             W91AfterPreparationResolved(prep, owner ?? Active);
+            // 구간10 근사1 — 웨이브9 준비 카드(50010·50042·50043·50045·50050·50051·50052)도
+            // 위도우메이커·합성 슈트·화이트 위도우에게 통지한다.
+            AfterPreparationTriggered(prep, owner ?? Active);
         }
 
         // ══════════════════════════════════════════════ 단계/라운드 종료
@@ -791,7 +796,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>단계 끝 — 슬링샷(50013) 손 반환 · 닉 퓨리 시니어는 라운드 끝(W91EndOfRound).</summary>
         public void W91EndOfPhase()
         {
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated).ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
                 foreach (Card c in p.Play.Where(x => x.Def != null && x.Def.Code == "50013" &&
                                                      W91SlingshotReturn.Contains(x)).ToList())
@@ -814,7 +819,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>플레이어 단계 종료 — 기자 회견(50029) 강제 반응.</summary>
         public void W91EndOfPlayerPhase()
         {
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated).ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
                 Card obl = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50029" && !IsTextBlanked(c));
                 if (obl == null) continue;
@@ -829,7 +834,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>라운드 종료 — 닉 퓨리 시니어(50054) 버리기.</summary>
         public void W91EndOfRound()
         {
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated).ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
                 foreach (Card c in p.Play.Where(x => x.Def != null && x.Def.Code == "50054").ToList())
                 {

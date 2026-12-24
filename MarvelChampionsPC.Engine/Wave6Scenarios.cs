@@ -171,7 +171,7 @@ namespace MarvelChampionsPC.Engine
             Threat = 0;
             Say("메인 음모 2A: '부상당한 의원'으로 진행합니다.");
             Ui.ShowSchemeAdvance(MainScheme, "음모 진행!");
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 // 웨이브6 검수 B — 뒷면 조우 카드 지급이다(즉시 공개 아님).
@@ -374,7 +374,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"{fp.Label}: 매그니토 동료를 셋업으로 플레이에 놓습니다. (동료 수 제한 제외)");
             }
             // 메인 음모 1B 공개: 각 플레이어가 센티넬 하수인이 버려질 때까지 버리고 교전.
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 Card m = W6DiscardUntilTrait("Sentinel", p, "센티넬 공장 (1B)");
@@ -445,7 +445,7 @@ namespace MarvelChampionsPC.Engine
             W6MansionMains.AddRange(mains);
             // 1B '형제단의 습격!' — 공개될 때: 각 플레이어 뒷면 조우 1장, 다음 음모로 진행, 승리 영역.
             Say("셋업: '형제단의 습격!' — 각 플레이어에게 뒷면 조우 카드를 1장씩 줍니다.");
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 W6DealFacedownEncounter(p, "형제단의 습격! (1B)");   // 웨이브6 검수 C — 뒷면 지급
@@ -558,7 +558,7 @@ namespace MarvelChampionsPC.Engine
                 return true;
             }
             // 아니면 각 플레이어에게 조우 카드 1장, 다음 빌런 공개.
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 W6DealFacedownEncounter(p, "학교를 지켜라");   // 웨이브6 검수 C — 뒷면 지급
@@ -937,7 +937,7 @@ namespace MarvelChampionsPC.Engine
                         Card pick = mags.Count == 1 ? mags[0] : null;
                         using (As(W6FirstPlayer))
                         {
-                            if (pick == null) pick = PickCharacter("마그누스의 통치 (3A) — 찾을 [[자성]] 장착 카드", mags);
+                            if (pick == null) pick = PickSearchCandidate("마그누스의 통치 (3A) — 찾을 [[자성]] 장착 카드", mags);
                             if (pick != null) W6RevealFromEncounter(pick.Def.Code, scheme.Name);
                             else Shuffle(EncounterDeck);
                         }
@@ -955,7 +955,7 @@ namespace MarvelChampionsPC.Engine
                     EncounterDeck.Add(c);
                 }
                 Shuffle(EncounterDeck);
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p.Defeated) continue;
                     Card m = W6DiscardUntilSentinel(p, scheme.Name);

@@ -190,7 +190,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card c = g.Deck[0]; g.Deck.RemoveAt(0); peek.Add(c);
             }
             if (peek.Count == 0) { rt.Say("토니 스타크 A.I.: 덱이 비어 있습니다."); return; }
-            var p = new ChoicePrompt { Title = "토니 스타크 A.I.", PreviewCode = "29011", CancelLabel = "취소" };
+            var p = new ChoicePrompt { Title = "토니 스타크 A.I.", PreviewCode = "29011", Cancelable = false, CancelLabel = null };   // 2026-12-24 — 가져갈 카드를 반드시 고른다
             foreach (Card c in peek) p.Add(c.Name, c);
             int pick = rt.Choose(p);
             if (pick < 0) pick = 0;
@@ -330,7 +330,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.PlayerCount > 1)
             {
                 var p = new ChoicePrompt { Title = "클라우드 9", Message = "플레이어 1명을 정합니다.", CancelLabel = "취소" };
-                foreach (PlayerState q in g.Players) if (!q.Defeated) p.Add(q.Label + " " + q.IdentityName, q);
+                foreach (PlayerState q in g.PlayersInPlayerOrder()) if (!q.Defeated) p.Add(q.Label + " " + q.IdentityName, q);
                 int i = rt.Choose(p);
                 if (i < 0) return;   // 웨이브5 재검사 — 취소하면 소진하지 않는다
                 t = (PlayerState)p.Options[i].Tag;
@@ -365,7 +365,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 웨이브5 재검사 — 히어로 반응(히어로 형태에서만)·선택 반응·전 플레이어 [[챔피언]] 캐릭터.
             if (rt.Form != Form.Hero || g.IsTextBlanked(ally)) return;
             var chars = new List<Card>();
-            foreach (PlayerState pl in g.Players)
+            foreach (PlayerState pl in g.PlayersInPlayerOrder())
             {
                 if (pl.Defeated) continue;
                 if (pl.Identity != null && g.HasTrait(pl.Identity, "Champion")) chars.Add(pl.Identity);
@@ -454,7 +454,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (card.Counters <= 0) { rt.Say("연구 개발 시설: 연구 카운터가 없습니다."); rt.Sound(SoundKind.Bad); return; }
             // 웨이브5 재검사 — '아군 캐릭터'라 다른 플레이어 캐릭터도 고를 수 있다.
             var chars = new List<Card>();
-            foreach (PlayerState pl in g.Players)
+            foreach (PlayerState pl in g.PlayersInPlayerOrder())
             {
                 if (pl.Defeated) continue;
                 if (pl.Identity != null) chars.Add(pl.Identity);
@@ -541,7 +541,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             // 웨이브5 재검사 — 해결 시점에 플레이 영역에 있는 [[챔피언]] 캐릭터만, 카드는 게임에서 제거.
-            foreach (PlayerState pl in g.Players)
+            foreach (PlayerState pl in g.PlayersInPlayerOrder())
             {
                 if (pl.Defeated) continue;
                 if (pl.Identity != null && g.HasTrait(pl.Identity, "Champion")) g.ChampionsImmuneCards.Add(pl.Identity);
@@ -568,7 +568,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.PlayerCount > 1)
             {
                 var p = new ChoicePrompt { Title = "헬리캐리어", Message = "플레이어 1명을 정합니다.", CancelLabel = "취소" };
-                foreach (PlayerState q in g.Players) if (!q.Defeated) p.Add(q.Label + " " + q.IdentityName, q);
+                foreach (PlayerState q in g.PlayersInPlayerOrder()) if (!q.Defeated) p.Add(q.Label + " " + q.IdentityName, q);
                 int i = rt.Choose(p);
                 if (i < 0) return;   // 웨이브5 재검사 — 취소하면 소진하지 않는다
                 t = (PlayerState)p.Options[i].Tag;

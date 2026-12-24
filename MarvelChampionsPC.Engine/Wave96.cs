@@ -616,14 +616,14 @@ namespace MarvelChampionsPC.Engine
                         Ui.Refresh();
                         if (enemy == Villain)
                         {
-                            VillainAttacks("싸울 준비 완료");
-                            W81AfterEnemyActivation(Villain);   // 동상 회수 등 활성화 뒤 처리
+                            VillainAttacks("싸울 준비 완료");   // 활성화 뒤 처리는 VillainAttacks 공용 경로
                         }
                         else
                         {
                             MinionAttack(enemy, false, true, 0, true);
                             SmMinionActivationProceeded = true;   // 활성화 뒤 반응이 이어지게
                         }
+                        AfterPreparationTriggered(ready, p);   // 구간10 근사1 — 대신 공격까지 해결한 뒤
                     }
                     return true;
                 }

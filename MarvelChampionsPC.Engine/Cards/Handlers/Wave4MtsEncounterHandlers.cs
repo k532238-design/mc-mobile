@@ -75,7 +75,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //   전 플레이어의 아군 캐릭터(동료·아이덴티티) 중에서 공격 값이 가장 높은 쪽이다.
             //   공격 값은 각 캐릭터 조종자의 보정을 기준으로 잰다.
             var scored = new List<KeyValuePair<Card, int>>();
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 using (rt.Game.As(p))
@@ -87,10 +87,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         scored.Add(new KeyValuePair<Card, int>(p.Identity, rt.HeroAtk));
                 }
             }
-            if (scored.Count == 0) return false;
+            if (scored.Count == 0) { rt.Game.ToEncounterDiscard(attachment); rt.Say("속박: 장착할 아군 캐릭터가 없어 버립니다."); return true; }   // 구간20 E4
             int best = scored.Max(kv => kv.Value);
             var top = scored.Where(kv => kv.Value == best).Select(kv => kv.Key).ToList();
-            Card target = top.Count == 1 ? top[0] : rt.PickCharacter("속박 — 장착할 캐릭터", top);
+            Card target = top.Count == 1 ? top[0] : rt.PickCharacter("속박 — 장착할 캐릭터", top, true);
             if (target == null) return false;
             attachment.Zone = Zone.Play;
             attachment.Host = target;
@@ -189,7 +189,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
     /// <summary>블랙 드워프(21085) · 슈퍼자이언트(21086) — 공격 뒤 효과.</summary>
 
-    /// <summary>블랙 오더 병사(21089) — 격파될 때 빌런에게 강인함.</summary>
+    /// <summary>블랙 오더 보병(21089) — 격파될 때 빌런에게 강인함.</summary>
     [CardHandler("21089", Trigger = CardTrigger.MinionDefeat)]
     public sealed class BlackOrderSoldierHandler : IMinionDefeatHandler
     {
@@ -199,7 +199,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Villain != null)
             {
                 rt.AddStatus(rt.Villain, Status.Tough, "강인함");
-                rt.Say("블랙 오더 병사: 빌런이 강인함 상태가 됩니다.");
+                rt.Say("블랙 오더 보병: 빌런이 강인함 상태가 됩니다.");
             }
         }
     }
@@ -228,7 +228,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (m == null) return;
             rt.Say("상륙정: 그 하수인을 이 음모를 격파한 플레이어와 교전 상태로 놓습니다.");
             rt.Game.PutMinion(m, false);   // v3.15.8 — put that minion into play
-            if (m != null) m.EngagedWith = rt.Active;
+            if (m != null) m.EngagedWith = rt.Game.LastSchemeDefeatCredit ?? rt.Active;   // 구간20 P4
         }
     }
 
@@ -352,7 +352,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
             rt.Say("공격받는 도시: 이 음모를 격파한 플레이어가 카드 1장을 뽑습니다.");
-            rt.Draw(1);
+            PlayerState defeater = rt.Game.LastSchemeDefeatCredit ?? rt.Active;   // 구간20 P4
+            using (rt.Game.As(defeater)) rt.Draw(1);
         }
     }
 
@@ -374,7 +375,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         private void ResolveDefeat(CardRuntime rt, Card scheme)
         {
             // v3.15.12 — C23: '각 플레이어'가 육체 자원을 최대 3개씩 소비한다(전에는 활성 플레이어만).
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (rt.GameEnded || p.Defeated) continue;
                 using (rt.Game.As(p)) BioFieldForPlayer(rt, scheme);
@@ -383,7 +384,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
         private static void BioFieldForPlayer(CardRuntime rt, Card scheme)
         {
-            var opts = rt.Game.BuildPaymentOptions(null).Where(o => o.Type == "physical" || o.Type == "wild").ToList();
+            var opts = rt.Game.BuildPaymentOptions(null).Where(o => o.Source == "hand" && (o.Type == "physical" || o.Type == "wild")).ToList();   // 구간20 E6 — 손에서만
             int max = Math.Min(3, opts.Sum(o => o.Value));
             if (max <= 0 || rt.Villain == null) return;
             var q = new ChoicePrompt { Title = "생크추어리", PreviewCode = "21116", CancelLabel = "넘어간다" };
@@ -441,23 +442,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //   격발하고, 건틀렛은 부스트 ★ 해결 뒤에, 지배자는 활성화 끝에 버려진다.
             //   관통은 공격 대상의 강인함을 벗기는 것이지 타노스 자신의 강인함이 아니다
             //   (전에는 타노스 강인함을 벗기고 아이덴티티 강인함을 미리 벗겼다).
+            // 구간20 P1 — 공용 카드 효과 공격 경로로 해결한다(스파이더센스·거미줄 포획·공용 훅 포함).
             Game g = rt.Game;
-            g.MtsBeforeThanosActivation(1);
-            int boostN = 1 + g.Wave1ExtraBoostCards() + g.VillainExtraBoostCards +
-                         g.V311VillainExtraBoost(g.Villain) + g.GmwExtraBoostFor(g.Villain, g.Active);
-            g.VillainExtraBoostCards = 0;
-            int icons = g.DrawBoostCards(boostN, "죽음의 화신", BoostKind.Attack, g.VillainAtk);
-            int atk = g.VillainAtk + icons;
-            int dmgBefore = rt.Identity != null ? rt.Identity.Damage : 0;
             g.MtsAvatarPiercingAttack = true;
-            g.MtsDeferGauntlet = true;
-            try { g.AttackPlayer(atk, true, false, "죽음의 화신", true, rt.Villain); }
-            finally { g.MtsAvatarPiercingAttack = false; g.MtsDeferGauntlet = false; }
-            bool dealt = (rt.Identity != null && rt.Identity.Damage > dmgBefore) ||
-                         g.LastAttackDamagedCharacter != null;
-            g.ResolveBoostEffects(dealt);
-            if (!g.GameEnded) g.MtsResolveGauntlet();
-            g.MtsAfterVillainActivationEnd();
+            try { g.VillainAttacks("죽음의 화신", false, 0, null, true); }
+            finally { g.MtsAvatarPiercingAttack = false; }
         }
     }
 
@@ -516,7 +505,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 웨이브4 재검사 C — 스톤은 놓인 플레이어 영역에 남으므로 전 플레이어 영역을 본다.
             var stones = rt.Game.AllPlay.Where(Game.IsInfinityStone).ToList();
             if (stones.Count == 0) { rt.Say("타이탄의 왕좌: 플레이 영역에 스톤이 없습니다."); return; }
-            Card pick = stones.Count == 1 ? stones[0] : rt.PickCharacter("타이탄의 왕좌 — 버릴 스톤", stones);
+            Card pick = stones.Count == 1 ? stones[0] : rt.PickCharacter("타이탄의 왕좌 — 버릴 스톤", stones, true);
             if (pick == null) return;
             rt.Game.MtsDiscardStone(pick);
         }
@@ -611,7 +600,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             // v3.15.12 — C13: 동료는 **플레이어의 덱**에서 찾는다(전에는 조우 덱을 뒤져 항상 실패했다).
             Card ally = rt.Game.MtsPlayerDeckDig(x => x.Def != null && x.Def.Kind == CardType.Ally, "전사한 전사");
-            if (ally == null) { rt.Say("전사한 전사: 덱에 동료 카드가 없습니다."); return false; }
+            if (ally == null)
+            {
+                // 구간21 E4 — 붙일 동료가 없으면 버려진다. false를 돌려주면
+                // AttachEncounter 기본 폴백으로 빌런에게 장착되므로 true로 끝낸다.
+                rt.Say("전사한 전사: 덱에 동료 카드가 없어 버려집니다.");
+                rt.Game.ToEncounterDiscard(attachment);
+                return true;
+            }
             rt.Say($"전사한 전사: {ally.Name}이(가) [[언데드]] 하수인으로 플레이 영역에 놓입니다.");
             rt.Game.V35TurnAllyIntoMinion(ally, attachment, "Undead", rt.Active, "전사한 전사");
             rt.Refresh();
@@ -774,6 +770,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     // 봇 검수 — '의원 찾기'에 붙은 로버트 켈리는 조종자가 없어
                     // "조종자와 교전"할 수 없으므로 매혹 대상에서 뺀다.
                     !(c.Def.Code == "32066" && c.Host != null) &&
+                    // 구간21 근사 A3 — 오딘(21139a/b)은 조우 카드를 장착할 수 없다.
+                    c.Def.Code != "21139a" && c.Def.Code != "21139b" &&
                     !c.Attachments.Any(a => a.Def.Code == "21178" || a.Def.Code == "25031")))
                 .ToList();
             if (allies.Count == 0)
@@ -786,13 +784,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             int best = allies.Max(a => a.Def.Cost);
             var top = allies.Where(a => a.Def.Cost == best).ToList();
-            Card ally = top.Count == 1 ? top[0] : rt.PickCharacter("매혹 — 장착할 동료", top);
-            if (ally == null)
-            {
-                rt.Game.ToEncounterDiscard(attachment);
-                rt.Game.Surge("매혹");
-                return true;
-            }
+            // 구간21 E5 — 동률 선택은 강제(mandatory)다. "Otherwise"(쇄도)는 붙일
+            // 동료가 없을 때만이라, 취소 응답이 새어 들어와도 쇄도로 빠지지 않고
+            // 첫 후보에게 장착한다.
+            Card ally = top.Count == 1 ? top[0] : rt.PickCharacter("매혹 — 장착할 동료", top, true) ?? top[0];
             PlayerState controller = rt.Game.Players.FirstOrDefault(p => p.Play.Contains(ally)) ?? rt.Active;
             rt.Say($"매혹: {ally.Name}을(를) [[매료된]] 하수인으로 만듭니다.");
             rt.Game.V35TurnAllyIntoMinion(ally, attachment, "Enthralled", controller, "매혹");
@@ -834,7 +829,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             // v3.15.12 — C23: '각 플레이어'가 손에서 1장을 뒷면으로 놓는다(전에는 활성 플레이어만이었다).
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (rt.GameEnded || p.Defeated) continue;
                 if (p.Hand.Count == 0) continue;
@@ -887,7 +882,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 using (rt.Game.As(p))
@@ -929,15 +924,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 using (rt.Game.As(p))
                 {
                     var all = p.Deck.Concat(p.Discard).ToList();
                     if (all.Count == 0) { rt.Game.Shuffle(p.Deck); continue; }   // v3.15.18 — 21184a 탐색(RRG p.39)
-                    Card pick = all.Count == 1 ? all[0] : rt.PickCharacter("생크추어리 컴퓨터 해킹 — 손에 넣을 카드", all);
-                    if (pick == null) { rt.Game.Shuffle(p.Deck); continue; }   // v3.15.18 — 21184a 탐색(RRG p.39)
+                    // 구간21 P3 — "각 플레이어가 카드 1장을 찾아 손에 넣는다"는 강제
+                    // 탐색이라 취소할 수 없다(PickSearchCandidate는 취소 버튼이 없고
+                    // 취소 응답 시 첫 후보를 고른다). 후보가 있으면 반드시 1장 손에.
+                    Card pick = all.Count == 1 ? all[0] : rt.PickSearchCandidate("생크추어리 컴퓨터 해킹 — 손에 넣을 카드", all) ?? all[0];
                     p.Deck.Remove(pick);
                     p.Discard.Remove(pick);
                     rt.Game.ResetCard(pick);
@@ -967,7 +964,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 using (rt.Game.As(p))
@@ -1050,8 +1047,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveWhenRevealed(CardRuntime rt, Card c)
         {
+            // 구간21 E7 — "your nemesis minion": 공개한 플레이어 본인의 네메시스만.
+            // (2인에서는 영웅마다 네메시스 세트가 따로 놓여 있어 아무거나 집으면 남의 것이 나온다.)
+            string nemCode = rt.Active != null && rt.Active.HeroDeck != null ? rt.Active.HeroDeck.NemesisMinion : "";
             var nem = rt.Game.EncounterDeck.Concat(rt.Game.EncounterDiscard).Concat(rt.Game.SetAside)
-                .Where(x => x.Def.Kind == CardType.Minion && (x.Def.Set ?? "").EndsWith("_nemesis", StringComparison.Ordinal))
+                .Where(x => x.Def.Kind == CardType.Minion && (x.Def.Set ?? "").EndsWith("_nemesis", StringComparison.Ordinal)
+                    && (string.IsNullOrEmpty(nemCode) || x.Def.Code == nemCode))
                 .ToList();
             Card pick = nem.FirstOrDefault();
             if (pick == null)

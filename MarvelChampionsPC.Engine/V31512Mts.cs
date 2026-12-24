@@ -98,6 +98,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>v3.15.12 — 이번 활성화(공격)에서 아군 동료가 격파되었는가(21109·21123·21149 판정).</summary>
         public bool MtsAllyDefeatedThisActivation;
+        public bool MtsInEnemyAttackStrike;   // 구간20 P3
 
         /// <summary>웨이브4 재검사 C — 이번 활성화에 격발된 스톤의 지배자(21119) 장수.
         /// 2장이 붙어 있으면 각각 격발해 스톤을 2장 놓고, 활성화 끝에 둘 다 버린다.</summary>
@@ -161,7 +162,7 @@ namespace MarvelChampionsPC.Engine
             Ui.Animate(AnimKind.Flash, prot.Uid, null);
             if (prot.Counters < 2) return;
             Say("방어 프로토콜: 충돌 카운터 2개 → 각 플레이어가 시스템 충격 의무 카드를 손에 넣습니다.");
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (GameEnded) break;
                 if (p.Defeated) continue;
@@ -188,7 +189,9 @@ namespace MarvelChampionsPC.Engine
         public bool MtsBlocksPlayerReady(Card c)
         {
             if (!IsMts || c == null || c.Def == null) return false;
-            Card storm = MtsFindInPlay("21159");
+            // 구간21 E2 — 21159는 부가 음모라 SideSchemes에 있다(AllPlay만 보면 못 찾는다).
+            Card storm = SideSchemes.FirstOrDefault(x => x != null && x.Def != null && x.Def.Code == "21159")
+                ?? MtsFindInPlay("21159");
             if (storm == null || IsTextBlanked(storm)) return false;
             // 웨이브4 재검사 D — "히어로와 동료"는 모든 플레이어의 히어로다
             // (전에는 활성 플레이어의 아이덴티티만 막았다).

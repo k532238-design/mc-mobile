@@ -60,7 +60,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>순찰 키워드를 가진 하수인 목록(게이트키퍼 32044 의 부여 포함).</summary>
         public List<Card> W6PatrolMinions() =>
             Minions.Where(m => m.Def != null && m.EngagedWith == Active &&
-                (m.Def.PatrolKeyword || m.Attachments.Any(a => a.Def != null && a.Def.Code == "32044" && !IsTextBlanked(a)))).ToList();
+                ((m.Def.PatrolKeyword && !IsTextBlanked(m)) || m.Attachments.Any(a => a.Def != null && a.Def.Code == "32044" && !IsTextBlanked(a)))).ToList();
 
         /// <summary>정밀 제어(32034) — 경호·순찰을 무시한 뒤 그 하수인에게 피해 2.</summary>
         public void W6OfferAcuteControl(Card minion)

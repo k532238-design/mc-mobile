@@ -141,7 +141,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             rt.Say("베놈 (III) 공개: 각 아이덴티티에 뒷면 부스트 카드 2장을 놓습니다.");
-            foreach (PlayerState pl in g.Players)
+            foreach (PlayerState pl in g.PlayersInPlayerOrder())
             {
                 if (pl.Defeated || g.GameEnded) continue;
                 g.SmPlaceBoostOnIdentityFor(pl, "베놈 (III) 공개");
@@ -235,7 +235,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             rt.Say("미스테리오 (II) 공개: 플레이어 순서대로 조우 덱 위 카드를 각 플레이어의 덱에 섞어 넣습니다.");
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || g.GameEnded) continue;
                 Card c = g.TopEncounter();
@@ -259,7 +259,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             rt.Say("미스테리오 (III) 공개: 각 플레이어의 덱 맨 위에서 카드 5장을 버립니다.");
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || g.GameEnded) continue;
                 using (g.As(p)) g.DiscardTopCards(5, "미스테리오 (III)");
@@ -275,7 +275,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             rt.Say("현실의 끝 공개: 플레이어 순서대로 조우 덱 위 카드 2장을 각 플레이어의 덱에 섞어 넣습니다.");
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || g.GameEnded) continue;
                 using (g.As(p))
@@ -428,7 +428,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 int best = g.CrewVillains.Max(c => c.MaxHp - c.Damage);
                 var tied = g.CrewVillains.Where(c => c.MaxHp - c.Damage == best).ToList();
-                v = tied.Count == 1 ? tied[0] : g.PickCharacter("도발적인 위압 — 남은 체력이 가장 많은 빌런", tied);
+                v = tied.Count == 1 ? tied[0] : g.PickCharacter("도발적인 위압 — 남은 체력이 가장 많은 빌런", tied, true);   // 2026-12-24 — 취소하면 매복이 오발동하므로 취소 불가
             }
             if (v == null) { g.SmAmbush("도발적인 위압"); v = g.ActiveCrewVillain; }
             if (v == null) return false;
@@ -470,7 +470,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 int best = g.CrewVillains.Max(c => g.VillainAtkOfSm(c));
                 var tied = g.CrewVillains.Where(c => g.VillainAtkOfSm(c) == best).ToList();
-                v = tied.Count == 1 ? tied[0] : g.PickCharacter("팀을 위한 희생 — 공격 수치가 가장 높은 빌런", tied);
+                v = tied.Count == 1 ? tied[0] : g.PickCharacter("팀을 위한 희생 — 공격 수치가 가장 높은 빌런", tied, true);   // 2026-12-24 — 취소하면 매복이 오발동하므로 취소 불가
             }
             if (v == null) { g.SmAmbush("팀을 위한 희생"); v = g.ActiveCrewVillain; }
             if (v == null) return false;
@@ -600,7 +600,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             rt.Say("베놈 고블린 (II) 공개: 각 플레이어에게 뒷면 조우 카드 2장.");
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || g.GameEnded) continue;
                 g.SmGiveFacedownEncounter(p, "베놈 고블린 (II)");
@@ -617,7 +617,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             rt.Say("베놈 고블린 (III) 공개: 각 플레이어에게 뒷면 조우 카드 3장.");
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || g.GameEnded) continue;
                 g.SmGiveFacedownEncounter(p, "베놈 고블린 (III)");
@@ -712,6 +712,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.ResolveBoostEffectsPreDamage();
                 g.PlaceThreat(g.SmMainForThreat, sch + icons, "은혜 요청");
                 g.ResolveBoostEffects(false);
+                g.OfferQuakeAfterMinionSchemes(rhino);   // 구간10 근사3 — 카드 효과 암약 뒤에도 퀘이크
                 return;
             }
             Card found = g.TakeFromEncounter("27128")
@@ -751,7 +752,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 }
                 return;
             }
-            Card c = ready.Count == 1 ? ready[0] : rt.PickCharacter("지금 아니면 영원히 — 소진", ready);
+            Card c = ready.Count == 1 ? ready[0] : rt.PickCharacter("지금 아니면 영원히 — 소진", ready, true);
             if (c == null) return;
             if (!g.SmPayResource(1, "지금 아니면 영원히")) return;
             c.Exhausted = true;
@@ -1329,7 +1330,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeEnter(CardRuntime rt, Card scheme)
         {
-            rt.Say("재생 연구: 빌런 페이즈가 시작될 때 적 각각의 피해 1점을 치료합니다.");
+            // 구간25 A5 — 등장 안내는 찍지 않는다(치료는 빌런 페이즈 시작 훅).
         }
     }
 
@@ -1338,7 +1339,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
-            rt.Say("리저드: 빌런 페이즈가 시작될 때 리저드의 피해 1점을 치료합니다.");
+            // 구간25 A5 — 등장 안내는 찍지 않는다.
         }
     }
 
@@ -1376,20 +1377,20 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //   카드 효과 공격이라 리저드가 소진 상태여도 공격한다(activation=false).
             if (lizard == null || rt.Form != Form.Hero)
             {
-                rt.Say(lizard == null ? "냉혈한: 리저드가 없어 쇄도를 얻습니다."
-                                      : "냉혈한: 일상 형태라 리저드가 공격하지 못해 쇄도를 얻습니다.");
-                g.Surge("냉혈한");
+                rt.Say(lizard == null ? "냉혈하게: 리저드가 없어 쇄도를 얻습니다."
+                                      : "냉혈하게: 일상 형태라 리저드가 공격하지 못해 쇄도를 얻습니다.");
+                g.Surge("냉혈하게");
                 return;
             }
-            rt.Say("냉혈한: 리저드가 당신을 공격합니다. 그 공격이 끝날 때까지 이벤트를 사용할 수 없습니다.");
+            rt.Say("냉혈하게: 리저드가 당신을 공격합니다. 그 공격이 끝날 때까지 이벤트를 사용할 수 없습니다.");
             rt.Active.SmEventLocked = true;
             g.SmMinionActivationProceeded = false;
             try { g.MinionAttack(lizard, false, false); }
             finally { rt.Active.SmEventLocked = false; }
             if (!g.SmMinionActivationProceeded && !g.GameEnded)
             {
-                rt.Say("냉혈한: 공격이 이루어지지 않아 쇄도를 얻습니다.");
-                g.Surge("냉혈한");
+                rt.Say("냉혈하게: 공격이 이루어지지 않아 쇄도를 얻습니다.");
+                g.Surge("냉혈하게");
             }
         }
     }

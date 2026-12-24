@@ -226,13 +226,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             // 웨이브6 검수 — 사이클롭스·피닉스 아이덴티티/동료는 어느 플레이어 것이든 준비시킨다.
-            foreach (PlayerState pl in g.Players)
+            foreach (PlayerState pl in g.PlayersInPlayerOrder())
             {
                 if (pl == null || pl.Defeated || pl.Identity == null) continue;
                 if (pl.HeroDef != null && (pl.HeroDef.Code == "33001a" || pl.HeroDef.Code == "34001a"))
                 { using (g.As(pl)) rt.TryReady(pl.Identity, card.Name); }
             }
-            foreach (Card ally in g.AllPlay.Where(c => c.Def != null && (c.Def.Code == "33002" || c.Def.Code == "34003")).ToList())
+            foreach (Card ally in g.AllPlay.Where(c => c.Def != null && (c.Def.Code == "33002" || c.Def.Code == "34003" ||
+                                       c.Def.Code == "49014" || c.Def.Code == "49015")).ToList())
                 rt.TryReady(ally, card.Name);
             rt.Say($"{card.Name}: 사이클롭스와 피닉스를 준비시킵니다.");
             var pool = rt.Discard.Where(c => c.Def != null && c.Def.Set == "cyclops").ToList();
@@ -392,7 +393,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             // "friendly character" — 다른 플레이어의 히어로·동료도 대상이다(사용자 결정 2026-12-12).
             var chars = new List<Card>();
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
                 if (!p.Defeated && p.Identity != null) chars.Add(p.Identity);
             chars.AddRange(rt.Game.AllPlay.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
             chars = chars.Where(c => !c.Attachments.Any(a => a.Def != null && a.Def.Code == "34007")).ToList();
@@ -757,7 +758,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say($"{card.Name}: {t.Name}에게 피해 3점");
             rt.Animate(AnimKind.HeroStrike, t.Uid, "3");
             rt.StrikeAndRetaliate(rt.Identity, t, 3, card.Name, false);
-            if (rt.GameEnded || !rt.EnemiesContain(t)) { rt.Refresh(); return; }
+            if (rt.GameEnded || rt.EnemyAsSameCharacter(t) == null) { rt.Refresh(); return; }
             rt.AddStatus(t, Status.Confused, "혼란");
             rt.Say($"{card.Name}: {t.Name}을(를) 혼란시킵니다.");
             rt.Refresh();
@@ -815,9 +816,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            // 웨이브6 재검사(34) — 피닉스 아이덴티티·스톰 동료는 어느 플레이어 것이든 준비·치료한다.
-            foreach (PlayerState pl in rt.Game.Players)
-                if (!pl.Defeated && pl.HeroDef != null && pl.HeroDef.Code == "34001a" && pl.Identity != null)
+            // 웨이브6 재검사(34) — 피닉스·스톰 아이덴티티와 스톰 동료는 어느 플레이어 것이든 준비·치료한다.
+            // 2026-12-24 — 스톰 아이덴티티(36001a)가 빠져 있던 것을 추가.
+            foreach (PlayerState pl in rt.Game.PlayersInPlayerOrder())
+                if (!pl.Defeated && pl.HeroDef != null &&
+                    (pl.HeroDef.Code == "34001a" || pl.HeroDef.Code == "36001a") && pl.Identity != null)
                 { rt.TryReady(pl.Identity, card.Name); rt.Heal(pl.Identity, 2); }
             Card storm = rt.Game.AllPlay.FirstOrDefault(c => c.Def != null && c.Def.Code == "34021");
             if (storm != null)

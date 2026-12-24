@@ -253,7 +253,7 @@ namespace MarvelChampionsPC.Engine
                 case "55007b": // 시기의 무아경
                     Say("시기의 무아경 강제 행동: 인챈트리스에게 뒷면 부스트 카드 1장을 주고 아이덴티티를 준비합니다.");
                     if (Villain != null) Villain.FacedownBoosts.Add(TakeBoostCard());
-                    if (!Identity.CannotReady) Identity.Exhausted = false;
+                    TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
                     break;
                 case "55008b": // 탐욕의 무아경
                     W99GreedForced();
@@ -294,7 +294,7 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "55014": // 사랑의 묘약
                     W99PlaceCharm(Active, 1, "사랑의 묘약");
-                    if (!Identity.CannotReady) Identity.Exhausted = false;
+                    TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
                     Say("사랑의 묘약: 아이덴티티를 준비합니다.");
                     break;
             }
@@ -328,6 +328,13 @@ namespace MarvelChampionsPC.Engine
                     drawn.Def.Code, "플레이한다"))
             {
                 PlayCard(drawn);
+                // 2026-12-24 — 강제 행동이라 플레이를 취소해 카드도 남고 피해도 피할 수 없다.
+                // 취소·실패로 카드가 손에 남았으면 "플레이할 수 없으면"으로 보고 피해 1점.
+                if (!GameEnded && Hand.Contains(drawn))
+                {
+                    Say("탐욕의 무아경: 카드를 플레이하지 않아 피해 1점을 받습니다.");
+                    DealDamage(Identity, 1, false, "탐욕의 무아경");
+                }
             }
             else
             {

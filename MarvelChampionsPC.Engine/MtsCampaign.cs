@@ -256,7 +256,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     if (save.TowerDamaged)
                     {
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated || GameEnded) continue;
                             using (As(p)) { Say($"캠페인: 손상된 어벤져스 타워 → {p.Label}에게 피해 3점"); DealDamage(p.Identity, 3, false, "캠페인: 어벤져스 타워", true); }
@@ -278,7 +278,7 @@ namespace MarvelChampionsPC.Engine
                     if (save.InfinityStones1B) MtsCampaignDiscardTopHalf("캠페인: 인피니티 스톤 1B 완료");
                     if (save.Pool.Contains("norn_stone"))
                     {
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated) continue;
                             using (As(p))
@@ -333,7 +333,7 @@ namespace MarvelChampionsPC.Engine
         private void MtsCampaignShuffleIntoDecks(string code, string reason)
         {
             if (!CardDatabase.All.ContainsKey(code)) return;
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 using (As(p))
@@ -349,7 +349,7 @@ namespace MarvelChampionsPC.Engine
 
         private void MtsCampaignDiscardTopHalf(string reason)
         {
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 using (As(p))

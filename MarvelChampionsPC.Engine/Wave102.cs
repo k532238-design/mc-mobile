@@ -297,11 +297,15 @@ namespace MarvelChampionsPC.Engine
                         Ui.Pause(320);
                         return;
                     }
-                    int icons = skipBoost ? 0 : DrawBoostCards(1 + VillainExtraBoostCards, source, BoostKind.Attack, VillainAtk);
+                    if (!skipBoost)
+                    {
+                        int extraBoost = VillainExtraBoostCards;
+                        DeferAttackBoost(Villain, 1 + extraBoost, () => DrawBoostCards(1 + extraBoost, source, BoostKind.Attack, VillainAtk));   // 구간5B
+                    }
                     VillainExtraBoostCards = 0;
                     bool prev = W102EnergyChannelAttack;
                     W102EnergyChannelAttack = overkill;
-                    try { AttackPlayer(VillainAtk + icons, overkill || W102AttackOverkill(Villain), false, source, true, Villain, target); }
+                    try { AttackPlayer(VillainAtk, overkill || W102AttackOverkill(Villain), false, source, true, Villain, target); }
                     finally { W102EnergyChannelAttack = prev; }
                 }
                 else

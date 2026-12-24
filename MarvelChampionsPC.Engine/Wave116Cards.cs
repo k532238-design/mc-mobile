@@ -185,10 +185,8 @@ namespace MarvelChampionsPC.Engine
                 switch (card.Def.Code)
                 {
                     case "63010":
-                        Say("부활 제단: 격파되려 할 때 게임에서 제거해 체력을 9로 맞추고 의무 카드를 공개합니다.");
                         break;
                     case "63011":
-                        Say("화이트 타이거: 히어로 형태로 전환한 뒤 닌자 덱 맨 위를 조우 덱에 섞습니다. 닌자 덱이 비었으면 뒷면 부스트 1장을 받습니다.");
                         break;
                     case "63012":   // 엘렉트라의 사이 — 소진 → 피해 1 + 다음 이벤트 -1
                     {
@@ -211,10 +209,8 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     case "63013":
-                        Say("핸드와의 과거: 손패 크기 +1. 형태를 전환하면 버려집니다. 증폭 아이콘이 있습니다.");
                         break;
                     case "63014":
-                        Say("은신 숙련: 공격하거나 공격받을 때 강제 난입으로 그 공격 피해를 ±3 하고 덱 맨 위에 놓입니다.");
                         break;
                     case "63015":   // 샹치 — 링 카운터 제거 → 피해 1 (라운드당 2회)
                     {
@@ -237,7 +233,6 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     case "63020":
-                        Say("전투의 흐름: 공격해 적을 정확히 격파한 뒤 버리면 카드 3장을 뽑습니다.");
                         break;
                     case "63021":   // 수리검 — 카운터 제거 → 피해 1
                     {
@@ -321,7 +316,6 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     default:
-                        Say($"{card.Name}은(는) 직접 사용하는 능력이 없습니다.");
                         break;
                 }
             }

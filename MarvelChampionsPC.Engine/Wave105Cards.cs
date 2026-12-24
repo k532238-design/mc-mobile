@@ -52,7 +52,7 @@ namespace MarvelChampionsPC.Engine
                         Ui.Animate(AnimKind.HeroStrike, target.Uid, amount.ToString());
                         Ui.Pause(220);
                         DealDamage(target, amount, false, "별에 홀린", true);
-                        if (!GameEnded && over > 0 && Enemies.Contains(target))
+                        if (!GameEnded && over > 0 && EnemyAsSameCharacter(target) != null)
                         {
                             Say("별에 홀린: [energy] 자원으로 초과 지불해 " + target.Name +
                                 "을(를) 기절 상태로 만듭니다.");
@@ -364,7 +364,6 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     default:
-                        Say(card.Name + ": 지금 클릭으로 발동하는 능력이 없습니다. (지속·반응·난입·자원으로 해결됩니다)");
                         break;
                 }
             }

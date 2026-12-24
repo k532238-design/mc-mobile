@@ -673,7 +673,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>웹 워리어 캐릭터를 조종하는 플레이어(없으면 null).</summary>
         public PlayerState W5FWebWarriorOwner()
         {
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 using (As(p))
@@ -1900,7 +1900,7 @@ namespace MarvelChampionsPC.Engine
             {
                 if (o.Source != "hand" || o.Card == null) continue;
                 if (o.Card.Def.Code == "28015" && playing.Def.Faction == Faction.Aggression && o.Type == "wild") o.Value = 2;
-                if ((o.Card.Def.Code == "29021" || o.Card.Def.Code == "17018" || o.Card.Def.Code == "62017") && playing.Def.Faction == Faction.Leadership && o.Type == "wild") o.Value = 2;   // Wave 11 구간 E — 지휘의 힘(62017)
+                if ((o.Card.Def.Code == "29021" || o.Card.Def.Code == "17018" || o.Card.Def.Code == "62017" || o.Card.Def.Code == "01072" || o.Card.Def.Code == "03018" || o.Card.Def.Code == "04019" || o.Card.Def.Code == "45019") && playing.Def.Faction == Faction.Leadership && o.Type == "wild") o.Value = 2;   // Wave 11 구간 E — 지휘의 힘(62017)
             }
         }
 
@@ -1944,16 +1944,16 @@ namespace MarvelChampionsPC.Engine
 
         // 웨이브5 재검사 — '이번 단계가 끝날 때까지' 보정(클라우드 9·연구 개발 시설)은
         //   TempAtk/TempThw(라운드 끝 정리)와 따로 기록해 플레이어 페이즈 끝에 되돌린다.
-        private readonly List<(Card Card, int Atk, int Thw)> _w5PhaseTemp = new List<(Card, int, int)>();
-        public void W5FAddPhaseTemp(Card c, int atk, int thw)
+        private readonly List<(Card Card, int Atk, int Thw, int Def)> _w5PhaseTemp = new List<(Card, int, int, int)>();
+        public void W5FAddPhaseTemp(Card c, int atk, int thw, int def = 0)
         {
             if (c == null) return;
-            c.TempAtk += atk; c.TempThw += thw;
-            _w5PhaseTemp.Add((c, atk, thw));
+            c.TempAtk += atk; c.TempThw += thw; c.TempDef += def;
+            _w5PhaseTemp.Add((c, atk, thw, def));
         }
         public void W5FClearPhaseTemp()
         {
-            foreach (var t in _w5PhaseTemp) { t.Card.TempAtk -= t.Atk; t.Card.TempThw -= t.Thw; }
+            foreach (var t in _w5PhaseTemp) { t.Card.TempAtk -= t.Atk; t.Card.TempThw -= t.Thw; t.Card.TempDef -= t.Def; }
             _w5PhaseTemp.Clear();
         }
 
@@ -2010,7 +2010,7 @@ namespace MarvelChampionsPC.Engine
             Card stat = AllPlay.FirstOrDefault(c => c.Def.Code == "29039");
             if (stat != null)
             {
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p.Defeated || GameEnded) continue;
                     using (As(p))

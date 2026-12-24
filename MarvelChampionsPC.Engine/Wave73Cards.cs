@@ -285,7 +285,7 @@ namespace MarvelChampionsPC.Engine
                 if (target == null) return;
                 Say("적응형 깃털: 피해 4");
                 StrikeAndRetaliate(Identity, target, 4, "적응형 깃털", true);
-                if (!GameEnded && Enemies.Contains(target))
+                if (!GameEnded && EnemyAsSameCharacter(target) != null)
                 {
                     AddStatus(target, Status.Stunned, "기절");
                     Say($"적응형 깃털: {target.Name}을(를) 기절 상태로 만듭니다.");
@@ -358,7 +358,7 @@ namespace MarvelChampionsPC.Engine
         {
             // 코드42 검수 — "최대 3명의 [[비행]] 캐릭터"라 다른 플레이어의 캐릭터도 된다.
             var chars = new List<Card>();
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 if (p.Identity != null && p.Form == Form.Hero && HasTrait(p.Identity, "Aerial")) chars.Add(p.Identity);
@@ -430,12 +430,22 @@ namespace MarvelChampionsPC.Engine
         /// <summary>엔젤(아이덴티티·동료)과 사일록(아이덴티티·동료)을 준비시킨다.</summary>
         public void W73ReadyAngelAndPsylocke()
         {
+            // 2026-12-24 — 아이덴티티는 Play에 없어 AllPlay만 돌면 준비되지 않던 것을 고치고,
+            // 동료 재판(엔젤 33019·사일록 35013)도 추가.
+            foreach (PlayerState p in PlayersInPlayerOrder())
+            {
+                if (p == null || p.Defeated || p.Identity == null) continue;
+                // 코드42 검수 — "엔젤"은 엔젤 형태/동료만(아크엔젤 형태는 아니다).
+                bool angel = p.Form == Form.Hero && p.HeroDef != null && p.HeroDef.Code == "42001a";
+                bool psylocke = p.Form == Form.Hero && p.HeroDef != null && p.HeroDef.Code == "41001a";
+                if ((angel || psylocke) && p.Identity.Exhausted)
+                    using (As(p)) TryReady(p.Identity, "비상하는 마음");
+            }
             foreach (Card c in AllPlay.ToList())
             {
                 if (c == null || c.Def == null) continue;
-                // 코드42 검수 — "엔젤"은 엔젤 형태/동료만(아크엔젤 형태는 아니다).
-                bool angel = c.Def.Code == "42001a" || c.Def.Code == "41003";
-                bool psylocke = c.Def.Code == "41001a" || c.Def.Code == "42002";
+                bool angel = c.Def.Code == "41003" || c.Def.Code == "33019";
+                bool psylocke = c.Def.Code == "42002" || c.Def.Code == "35013";
                 if (!angel && !psylocke) continue;
                 if (c.Exhausted) TryReady(c, "비상하는 마음");
             }
@@ -584,7 +594,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || treachery == null || treachery.Def == null) return;
             if (treachery.Def.Kind != CardType.Treachery) return;
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated))
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
             {
                 using (As(p))
                 {

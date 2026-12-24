@@ -70,6 +70,18 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
+        /// <summary>
+        /// 구간21 P2 — 오딘(21139a 포로)이 메인 음모에 장착되어 있지 않은 동안은
+        /// "오딘에게는 카드를 장착할 수 없다". 메인 음모에 붙은 포로 상태에서는
+        /// 이 문장이 없지만 그때는 플레이어 영역에 없어 장착 후보가 되지 않는다.
+        /// (21139b 왕은 조우 카드만 장착 불가 — 플레이어 업그레이드는 허용.)
+        /// </summary>
+        public bool MtsCannotHaveCardsAttached(Card c)
+        {
+            if (c == null || c.Def == null || c.Def.Code != "21139a" || IsTextBlanked(c)) return false;
+            return MainScheme == null || !MainScheme.Attachments.Contains(c);
+        }
+
         // ══════════════════════════════════════════════════════ 침착 (Steady)
 
         /// <summary>
@@ -81,14 +93,30 @@ namespace MarvelChampionsPC.Engine
         public bool MtsIsSteady(Card c)
         {
             if (c == null || c.Def == null) return false;
-            if (c.Attachments.Any(a => a.Def.Code == "24008")) return true;
-            if (MtsFindInPlay("24049") != null || MtsFindInPlay("24049a") != null)
+            if (c.Attachments.Any(a => a.Def.Code == "24008" && !IsTextBlanked(a))) return true;
+            Card nemesis49 = MtsFindInPlay("24049") ?? MtsFindInPlay("24049a");
+            if (nemesis49 != null && !IsTextBlanked(nemesis49))
             {
                 if (c == Villain || IsCrewVillain(c)) return true;   // 빌런이 여럿인 시나리오의 각 빌런도 포함
             }
-            if (MtsFindInPlay("24049b") != null && (c == Villain || Minions.Contains(c) || IsCrewVillain(c))) return true;
-            if (MtsFindInPlay("24063") != null) return true;
+            Card nemesis49b = MtsFindInPlay("24049b"); if (nemesis49b != null && !IsTextBlanked(nemesis49b) && (c == Villain || Minions.Contains(c) || IsCrewVillain(c))) return true;
+            Card warehouse = MtsFindInPlay("24063"); if (warehouse != null && !IsTextBlanked(warehouse)) return true;
             return false;
+        }
+
+        /// <summary>구간23 근사 A4 — 침착 출처가 사라진 뒤 대기 상태 카드 1장을 상태로 전환한다.</summary>
+        public void MtsSyncSteadyAfterLoss()
+        {
+            var chars = new List<Card>();
+            if (Villain != null) chars.Add(Villain);
+            chars.AddRange(Minions);
+            foreach (PlayerState p in Players) { if (p.Identity != null) chars.Add(p.Identity); chars.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally)); }
+            foreach (Card c in chars.Distinct())
+            {
+                if (c == null || MtsIsSteady(c)) continue;
+                if (c.StunCards >= 1 && !c.Stunned) { c.Status |= Status.Stunned; Say($"{c.Name}: 침착을 잃어 기절 카드 1장으로 기절 상태가 됩니다."); }
+                if (c.ConfuseCards >= 1 && !c.Confused) { c.Status |= Status.Confused; Say($"{c.Name}: 침착을 잃어 혼란 카드 1장으로 혼란 상태가 됩니다."); }
+            }
         }
 
         /// <summary>침착 캐릭터에게 상태 카드를 준다 — 같은 종류 2장이어야 기절·혼란.</summary>
@@ -96,7 +124,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (st == Status.Stunned)
             {
-                if (target.Stunned) return false;
+                // 구간15 P10 — 이미 기절이어도 상태 카드는 한 장 더 놓인다.
+                if (target.Stunned) { target.StunCards = Math.Max(3, target.StunCards + 1); Say($"{target.Name}: 기절 상태 카드가 한 장 더 놓입니다. (총 {target.StunCards}장)"); Ui.Refresh(); return true; }
                 if (target.StunCards >= 1)
                 {
                     target.StunCards = 2;
@@ -113,7 +142,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (st == Status.Confused)
             {
-                if (target.Confused) return false;
+                if (target.Confused) { target.ConfuseCards = Math.Max(3, target.ConfuseCards + 1); Say($"{target.Name}: 혼란 상태 카드가 한 장 더 놓입니다. (총 {target.ConfuseCards}장)"); Ui.Refresh(); return true; }
                 if (target.ConfuseCards >= 1)
                 {
                     target.ConfuseCards = 2;
@@ -195,7 +224,7 @@ namespace MarvelChampionsPC.Engine
         public bool MtsSpectrumLockedNow(PlayerState p)
         {
             bool locked = p != null && p.Identity != null &&
-                p.Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "21026");
+                p.Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "21026" && !IsTextBlanked(a));
             if (p != null) p.SpectrumLocked = locked;
             return locked;
         }
@@ -285,7 +314,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>형태 전환 선택 창 — '에너지 형태를 바꾼다'는 지금 형태가 아닌 형태로 바꿔야 한다.
         /// 실제로 바꾼 형태 코드를, 바꾸지 않았으면 null을 돌려준다.</summary>
-        public string MtsOfferChangeForm(string title, string message, bool deferResponses = false)
+        public string MtsOfferChangeForm(string title, string message, bool deferResponses = false, bool mandatory = false)
         {
             if (Active == null || !Active.IsSpectrum || Form != Form.Hero) return null;
             if (MtsSpectrumLockedNow(Active))
@@ -294,11 +323,14 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Deny);
                 return null;
             }
+            // 구간19 P2 — mandatory(광속 21010)면 취소 없이 반드시 바꿀 형태를 고른다.
+            //   바꿀 수 없을 때(제어 상실·후보 없음)만 위/아래에서 null로 빠져 나머지가 해결된다.
             var p = new ChoicePrompt
             {
                 Title = title,
                 Message = message,
-                CancelLabel = "넘어간다"
+                CancelLabel = mandatory ? null : "넘어간다",
+                Cancelable = !mandatory
             };
             foreach (string code in new[] { "21002", "21003", "21004" })
             {
@@ -308,6 +340,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (p.Options.Count == 0) return null;
             int i = Choose(p);
+            if (mandatory && (i < 0 || i >= p.Options.Count)) i = 0;   // 구간19 P2 — 강제 변경은 취소로 건너뛸 수 없다
             if (i < 0 || i >= p.Options.Count) return null;
             string picked = (string)p.Options[i].Tag;
             return MtsChangeForm(picked, title, deferResponses) ? picked : null;
@@ -317,13 +350,15 @@ namespace MarvelChampionsPC.Engine
         public bool MtsHeroEnergyTransformation()
         {
             if (!IsSpectrum) return false;
+            if (MtsSpectrumLockedNow(Active)) return false;
             var facedown = Play.Where(c => IsSpectrumForm(c.Def.Code) && c.FaceDown).ToList();
             if (facedown.Count == 0) return false;
             var p = new ChoicePrompt
             {
                 Title = "에너지 변환",
                 Message = "뒷면 에너지 형태 하나를 골라 그 형태로 변신합니다.",
-                PreviewCode = "21001a"
+                PreviewCode = "21001a",
+                Cancelable = false
             };
             foreach (Card c in facedown) p.Add(MtsFormName(c.Def.Code), c.Def.Code);
             int i = Choose(p);
@@ -518,7 +553,7 @@ namespace MarvelChampionsPC.Engine
                     if (PlayerCount > 1)
                     {
                         var hp = new ChoicePrompt { Title = "전투 마법사 — 대상 히어로", PreviewCode = "21031a" };
-                        foreach (PlayerState pl in Players)
+                        foreach (PlayerState pl in PlayersInPlayerOrder())
                             if (!pl.Defeated && pl.Form == Form.Hero) hp.Add(pl.IdentityName, pl);
                         int k = Choose(hp);
                         PlayerState tgt = k >= 0 && k < hp.Options.Count ? (PlayerState)hp.Options[k].Tag : Active;
@@ -585,15 +620,17 @@ namespace MarvelChampionsPC.Engine
                 kind = (string)sp.Options[si].Tag;
             }
             DiscardFromHand(pick, "생명의 화신");
+            // 구간15 P10 — 상태 카드 1장 제거: 침착이면 1장 남을 때 상태가 풀리고,
+            // 일반 캐릭터는 카드가 남아 있는 한 기절/혼란이 유지된다.
             if (kind == "stun")
             {
                 if (Identity.StunCards > 0) Identity.StunCards--;
-                if (Identity.StunCards <= 1) Identity.Status &= ~Status.Stunned;
+                if (Identity.StunCards <= 0 || (Identity.StunCards <= 1 && MtsIsSteady(Identity))) Identity.Status &= ~Status.Stunned;
             }
             else if (kind == "confuse")
             {
                 if (Identity.ConfuseCards > 0) Identity.ConfuseCards--;
-                if (Identity.ConfuseCards <= 1) Identity.Status &= ~Status.Confused;
+                if (Identity.ConfuseCards <= 0 || (Identity.ConfuseCards <= 1 && MtsIsSteady(Identity))) Identity.Status &= ~Status.Confused;
             }
             else if (kind == "tough") StripTough(Identity);
             Say($"생명의 화신: {pick.Name}을(를) 버리고 상태 카드 1장을 제거합니다.");
@@ -758,6 +795,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (MtsGauntlet == null || Villain == null) return;
             if (!Villain.Attachments.Contains(MtsGauntlet)) return;
+            if (IsTextBlanked(MtsGauntlet)) return;   // 구간21 근사 A4 — 본문 무효면 강제 반응 없음
             var stones = AllPlay.Where(c => IsInfinityStone(c)).ToList();
             if (stones.Count == 0)
             {
@@ -1198,7 +1236,7 @@ namespace MarvelChampionsPC.Engine
             if (scheme == null || scheme.Def == null) return false;
             string code = scheme.Def.Code;
             // 블랙 오더 — [[블랙 오더]] 하수인이 있는 동안
-            if (code == "21087" && Minions.Any(m => HasTrait(m, "Black Order"))) return true;
+            if (code == "21087" && !IsTextBlanked(scheme) && Minions.Any(m => HasTrait(m, "Black Order"))) return true;
             // 헬라 — 가름·스커지·니드호그가 연결된 음모
             if (code == "21140" && Minions.Any(m => m.Def.Code == "21143")) return true;
             if (code == "21142" && Minions.Any(m => m.Def.Code == "21144")) return true;
@@ -1208,7 +1246,7 @@ namespace MarvelChampionsPC.Engine
             // 캠페인 — 오딘의 갑옷 탈환: 첫 번째 플레이어가 오딘을 조종하지 않을 때
             if (code == "21186b" && (MtsOdin == null || !FirstPlayer.Play.Contains(MtsOdin))) return true;
             // 진리의 보편 교회 — 광신도
-            if (code == "21068" && Minions.Any(m => m.Def.Code == "21069")) return true;
+            if (code == "21068" && !IsTextBlanked(scheme) && Minions.Any(m => m.Def.Code == "21069")) return true;
             return false;
         }
 
@@ -1216,10 +1254,21 @@ namespace MarvelChampionsPC.Engine
         public bool MtsCannotReady(Card c)
         {
             if (c == null || c.Def == null) return false;
-            if (c.Attachments.Any(a => a.Def.Code == "21083")) return true;
+            if (c.Attachments.Any(a => a.Def.Code == "21083" && !IsTextBlanked(a))) return true;
             if (c.Attachments.Any(a => a.Def.Code == "21158" && !IsTextBlanked(a))) return true;
             // v3.15.12 — 21159 부자연스러운 폭풍은 '플레이어 카드 효과로만' 준비를 막는다(MtsBlocksPlayerReady).
             return false;
+        }
+
+        /// <summary>구간20 근사 A4 — 직접 공격(21105): 대신 맞은 동료가 격파돼도 타워 피해 3.</summary>
+        public void TdDirectAssaultAllyDefeated(Card attacker, Card ally)
+        {
+            if (!IsTowerDefense || attacker == null || ally == null) return;
+            if (Players.Any(pl => pl != null && pl.Play.Contains(ally))) return;
+            int n = attacker.Attachments.Count(a => a.Def.Code == "21105" && !IsTextBlanked(a));
+            if (n <= 0) return;
+            Say($"직접 공격: 동료가 격파되어 어벤져스 타워에 피해 {3 * n}점");
+            TdDamageTower(3 * n, "직접 공격");
         }
 
         /// <summary>카드 정의의 한국어 이름(없으면 코드).</summary>
@@ -1232,12 +1281,12 @@ namespace MarvelChampionsPC.Engine
         public void MtsAfterMinionActivated(Card minion)
         {
             if (minion == null || GameEnded) return;
-            if (minion.Def.Code == "21027")   // 방사능 인간
+            if (minion.Def.Code == "21027" && !IsTextBlanked(minion))   // 방사능 인간
             {
                 Say("방사능 인간: 당신이 조종하는 캐릭터 각각에게 피해 1점");
                 MtsDamageEachFriendlyCharacter(1, "방사능 인간");
             }
-            if (minion.Def.Code == "21067")   // 매구스
+            if (minion.Def.Code == "21067" && !IsTextBlanked(minion))   // 매구스 (구간20 E5 본문 무효)
             {
                 Say("매구스: 덱 맨 위 5장을 버립니다.");
                 DiscardTopCards(5, "매구스");
@@ -1419,7 +1468,9 @@ namespace MarvelChampionsPC.Engine
                     Title = g.Name, CardKo = g.Def.Ko, Message = label + "을(를) 소비하세요.",
                     Card = g.Def, Cost = need.Length, RequireMix = need, CancelLabel = "취소"
                 };
-                req.Options.AddRange(BuildPaymentOptions(null));
+                // 구간21 P4 — 장비 해제 비용은 공격한 본인이 낸다. 타 플레이어 대납(help) 제외,
+                // 본인 손패·플레이 영역 자원은 그대로.
+                req.Options.AddRange(BuildPaymentOptions(null).Where(o => o.Source != "help"));
                 PaymentResult pay = Ui.Pay(req);
                 if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) continue;
                 ApplyPayment(pay, need.Length);
@@ -1550,34 +1601,45 @@ namespace MarvelChampionsPC.Engine
                 }
                 ApplyPayment(pay, cost);
                 if (IsHandLike(card)) DiscardFromHand(card);
+                OfferMorphogenetics(card);   // 구간8 — 난입 이벤트 플레이 뒤 형태 유전
                 return pay;
             }
             if (IsHandLike(card)) DiscardFromHand(card);
+            OfferMorphogenetics(card);   // 구간8 — 난입 이벤트 플레이 뒤 형태 유전
             return new PaymentResult();
         }
 
-        /// <summary>공격 피해 난입 — 펄서 실드 · 수호 주문 · 팁(손패에서).</summary>
-        public List<ReactionOffer> MtsAttackInterruptOffers(int[] box, Card attacker)
+        /// <summary>
+        /// 구간19 E5 — 펄서 실드(21009) "스펙트럼이 방어할 때" 히어로 난입 (방어).
+        /// 방어 선언 전 공격 피해 방지 창(OfferAttackInterrupts)이나 비공격 피해 창에서는
+        /// 제시하지 않고, 방어자로 선언된 뒤 방어 보정 창(OfferDefenseBoosts)에서만 제시한다.
+        /// 2P 교차 방어에서는 Active가 방어하는 스펙트럼으로 바뀌어 있어 그 손패를 본다.
+        /// 펄서로 변신하면 이번 방어의 방어력에 형태 보정 변화분(+2)을 더한다.
+        /// </summary>
+        public void MtsAddDefenseOffers(List<ReactionOffer> offers, int[] box, bool defenseIsAtk = false)
         {
-            var list = new List<ReactionOffer>();
-            if (box == null || box[0] <= 0) return list;
-
-            // 펄서 실드(21009) — 스펙트럼이 방어할 때: 펄서로 변신 + 히어로 준비.
-            Card shield = HandLikeCards().FirstOrDefault(c => c.Def.Code == "21009");
-            list.Add(new ReactionOffer
+            if (offers == null || box == null) return;
+            offers.Add(new ReactionOffer
             {
                 Name = "펄서 실드",
                 Label = "펄서 변신 · 준비",
                 Detail = "펄서 실드 (손패)",
+                Card = HandLikeCards().FirstOrDefault(c => c.Def != null && c.Def.Code == "21009"),
                 Code = "21009",
                 Title = "펄서 실드",
-                MessageOf = () => "방어할 때 펄서 에너지 형태로 변신하고 스펙트럼을 준비시길까요?",
+                MessageOf = () => "방어할 때 펄서 에너지 형태로 변신하고 스펙트럼을 준비시킬까요?",
                 // 제어 상실로 형태를 못 바꿔도 준비(와 이미 펄서면 보복)는 해결할 수 있다.
-                Available = () => !GameEnded && Active.IsSpectrum && Form == Form.Hero &&
-                    shield != null && IsHandLike(shield),
+                Available = () =>
+                {
+                    if (GameEnded || Active == null || !Active.IsSpectrum || Form != Form.Hero) return false;
+                    Card shield = HandLikeCards().FirstOrDefault(c => c.Def != null && c.Def.Code == "21009");
+                    return shield != null && CanAfford(ComputeCost(shield.Def));
+                },
                 Use = () =>
                 {
-                    if (shield == null || !IsHandLike(shield)) return false;
+                    Card shield = HandLikeCards().FirstOrDefault(c => c.Def != null && c.Def.Code == "21009");
+                    if (shield == null) return false;
+                    int defBefore = defenseIsAtk ? MtsHeroAtkBonus() : MtsHeroDefBonus();
                     if (!MtsPayAndDiscard(shield, "펄서 실드")) return false;
                     bool already = Active.SpectrumForm == "21004";
                     bool changed = MtsChangeForm("21004", "펄서 실드", true);
@@ -1589,10 +1651,60 @@ namespace MarvelChampionsPC.Engine
                         MtsPulsarRetaliate = true;
                         Say("펄서 실드: 이미 펄서 형태 → 이번 페이즈 보복 1");
                     }
+                    box[0] += (defenseIsAtk ? MtsHeroAtkBonus() : MtsHeroDefBonus()) - defBefore;
                     if (changed) MtsResolveFormChangeResponses("21004");
                     return true;
                 }
             });
+        }
+
+        /// <summary>
+        /// 구간19 E5 — OfferDefenseBoosts를 거치지 않는 특수 방어 선언(최선의 방어… 25020은
+        /// 공격 값으로 방어하므로 defenseIsAtk, 단호한 방어 32189)에서도 펄서 실드만 따로 제시한다.
+        /// 보정된 방어 값을 돌려준다.
+        /// </summary>
+        public int MtsOfferPulsarShield(int defense, bool defenseIsAtk = false)
+        {
+            var box = new int[] { defense };
+            var offers = new List<ReactionOffer>();
+            MtsAddDefenseOffers(offers, box, defenseIsAtk);
+            ResolveOffersViaQueue(offers, "방어할 때", TriggerKind.Interrupt, StageLabel + " 난입!");
+            return box[0];
+        }
+
+        /// <summary>
+        /// 구간19 E6 — 트롤 핍(21032)은 "당신의 손패"에 있는 동안 격발하므로 전 플레이어
+        /// 손패를 본다. 공격받는 플레이어 먼저, 그다음 선 플레이어 순서이며, [energy][mental]을
+        /// 낼 수 있는 소유자를 우선한다(낼 수 있는 사람이 없으면 첫 소유자를 돌려줘 결제 창에서 취소된다).
+        /// </summary>
+        private Card MtsFindPipInHand(out PlayerState owner)
+        {
+            owner = null;
+            Card fallback = null;
+            PlayerState fallbackOwner = null;
+            foreach (PlayerState p in InterruptOwnersInOrder())
+            {
+                Card pip = p.Hand.FirstOrDefault(c => c.Def != null && c.Def.Code == "21032");
+                if (pip == null) continue;
+                if (fallback == null) { fallback = pip; fallbackOwner = p; }
+                using (As(p))
+                {
+                    if (PaymentRules.Satisfied("em", BuildPaymentOptions(pip)))
+                    {
+                        owner = p;
+                        return pip;
+                    }
+                }
+            }
+            owner = fallbackOwner;
+            return fallback;
+        }
+
+        /// <summary>공격 피해 난입 — 수호 주문 · 트롤 핍(손패에서). 펄서 실드는 방어 선언 뒤(MtsAddDefenseOffers).</summary>
+        public List<ReactionOffer> MtsAttackInterruptOffers(int[] box, Card attacker, bool heroTarget = true)
+        {
+            var list = new List<ReactionOffer>();
+            if (box == null || box[0] <= 0) return list;
 
             // 수호 주문(21061) — 공격 피해만큼 덱 위를 버리고 피해를 모두 방지.
             Card ward = HandLikeCards().FirstOrDefault(c => c.Def.Code == "21061");
@@ -1605,7 +1717,7 @@ namespace MarvelChampionsPC.Engine
                 Title = "수호 주문",
                 MessageOf = () => $"피해 {box[0]}점을 받으려 합니다. 덱 맨 위 {box[0]}장을 버리고 모두 방지할까요?",
                 // [[신비]] 아이덴티티만 플레이할 수 있다(난입 경로도 플레이 조건을 지킨다).
-                Available = () => !GameEnded && Form == Form.Hero && ward != null && IsHandLike(ward) &&
+                Available = () => !GameEnded && attacker != null && heroTarget && Form == Form.Hero && ward != null && IsHandLike(ward) &&   // 구간20 E3 — 공격 피해·본인 대상만
                     Identity != null && HasTrait(Identity, "Mystic") &&
                     Deck.Count + Discard.Count >= box[0],
                 Use = () =>
@@ -1621,46 +1733,64 @@ namespace MarvelChampionsPC.Engine
                 }
             });
 
-            // 팁 더 트롤(21032) — 플레이어가 공격받을 때 손에서 내어 그 플레이어 조종으로.
-            Card pip = HandLikeCards().FirstOrDefault(c => c.Def.Code == "21032");
+            // 트롤 핍(21032) — 플레이어가 공격받을 때, 손에 들고 있는 플레이어가
+            // [energy][mental]을 소비해 공격받은 플레이어 조종으로 플레이 영역에 놓는다.
+            // 구간19 E6: 공격이 아닌 피해(attacker == null) 창에서는 제시하지 않고,
+            // 공격받는 플레이어만이 아니라 전 플레이어 손패를 본다.
+            PlayerState attacked = Active;
+            Card pipInHand = MtsFindPipInHand(out _);
             list.Add(new ReactionOffer
             {
-                Name = "트롤 팁",
+                Name = "트롤 핍",
                 Label = "손에서 내어 방해",
-                Detail = "트롤 팁 (손패)",
+                Detail = "트롤 핍 (손패)",
+                Card = pipInHand,
                 Code = "21032",
-                Title = "트롤 팁",
-                MessageOf = () => "에너지·정신 자원을 소비해 트롤 팁을 플레이 영역에 놓을까요?",
-                Available = () => !GameEnded && pip != null && IsHandLike(pip) && !DuplicateUniqueInPlay(pip),
+                Title = "트롤 핍",
+                MessageOf = () => "에너지·정신 자원을 소비해 트롤 핍을 공격받은 플레이어 조종으로 플레이 영역에 놓을까요?",
+                Available = () =>
+                {
+                    if (GameEnded || attacker == null || !heroTarget) return false;
+                    Card pip = MtsFindPipInHand(out PlayerState owner);
+                    return pip != null && owner != null && owner.Hand.Contains(pip) && !DuplicateUniqueInPlay(pip);
+                },
                 Use = () =>
                 {
-                    if (pip == null || !IsHandLike(pip)) return false;
-                    var opts = BuildPaymentOptions(pip).ToList();
-                    var req = new PaymentRequest
+                    if (attacker == null || !heroTarget) return false;
+                    Card pip = MtsFindPipInHand(out PlayerState owner);
+                    if (pip == null || owner == null || !owner.Hand.Contains(pip)) return false;
+                    using (As(owner))
                     {
-                        Title = "트롤 팁",
-                        CardKo = pip.Def.Ko,
-                        Message = "에너지·정신 자원 1개(만능 가능)를 소비하세요.",
-                        Card = pip.Def,
-                        PlayingCard = pip,
-                        Cost = 2,
-                        RequireMix = "em"
-                    };
-                    req.Options.AddRange(opts);
-                    PaymentResult pay = Ui.Pay(req);
-                    if (pay == null || pay.Cancelled) return false;
-                    // [energy][mental]을 실제로 소비해야 한다(만능은 어느 쪽으로도 센다).
-                    if (!PaymentRules.Satisfied("em", pay.Used) || pay.Total < 2) return false;
-                    ApplyPayment(pay, 2);
-                    Hand.Remove(pip);
-                    ResetCard(pip);
-                    pip.Zone = Zone.Play;
-                    pip.MaxHp = pip.Def.Hp;
-                    pip.Owner = Active;
-                    Play.Add(pip);
-                    Say("트롤 팁: 플레이 영역에 놓습니다.");
-                    EnforceAllyLimitAfterPlay(pip);
-                    if (Play.Contains(pip)) OnAllyEnter(pip);
+                        var opts = BuildPaymentOptions(pip).ToList();
+                        var req = new PaymentRequest
+                        {
+                            Title = "트롤 핍",
+                            CardKo = pip.Def.Ko,
+                            Message = "에너지·정신 자원 1개씩(만능 가능)을 소비하세요.",
+                            Card = pip.Def,
+                            PlayingCard = pip,
+                            Cost = 2,
+                            RequireMix = "em"
+                        };
+                        req.Options.AddRange(opts);
+                        PaymentResult pay = Ui.Pay(req);
+                        if (pay == null || pay.Cancelled) return false;
+                        // [energy][mental]을 실제로 소비해야 한다(만능은 어느 쪽으로도 센다).
+                        if (!PaymentRules.Satisfied("em", pay.Used) || pay.Total < 2) return false;
+                        ApplyPayment(pay, 2);
+                        owner.Hand.Remove(pip);
+                    }
+                    using (As(attacked))
+                    {
+                        ResetCard(pip);
+                        pip.Zone = Zone.Play;
+                        pip.MaxHp = pip.Def.Hp;
+                        pip.Owner = attacked;
+                        Play.Add(pip);
+                        Say("트롤 핍: 플레이 영역에 놓습니다.");
+                        EnforceAllyLimitAfterPlay(pip);
+                        if (Play.Contains(pip)) OnAllyEnter(pip);
+                    }
                     return true;
                 }
             });
@@ -1738,7 +1868,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>자원 카드를 소비한 뒤 효과(대담함 · 결의 · 혁신 · 보존) — 전부 히어로 반응(선택)이다.</summary>
         public void MtsAfterResourceSpent(Card card)
         {
-            if (card == null || GameEnded || Form != Form.Hero) return;
+            if (card == null || GameEnded || Form != Form.Hero || IsTextBlanked(card)) return;
             switch (card.Def.Code)
             {
                 case "21046":
@@ -1746,18 +1876,24 @@ namespace MarvelChampionsPC.Engine
                     { Say("대담함: 빌런에게 피해 1점"); DealDamage(Villain, 1, false, "대담함"); }
                     break;
                 case "21052":
-                    // 메인 음모에서만 위협 1을 제거한다(위기 아이콘은 플레이어 카드라 그대로 적용된다).
-                    if (MainScheme != null && Threat > 0 &&
+                    // 구간20 P5·P6 — 위협 0이어도 제시하고, 타워 디펜스에서는 메인 음모 중 고른다.
+                    if (MainScheme != null &&
                         MtsOfferOptional("결의", "21052", "결의를 소비했습니다. 메인 음모에서 위협 1을 제거할까요?"))
-                        RemoveThreat(MainScheme, 1, "결의");
+                    {
+                        Card scheme = MainScheme;
+                        if (IsTowerDefense && TdSchemes.Count > 1)
+                            scheme = PickCharacter("결의 — 위협을 제거할 메인 음모", TdSchemes.ToList(), true) ?? MainScheme;
+                        RemoveThreat(scheme, 1, "결의");
+                    }
                     break;
                 case "21058":
-                    if (Play.Any(c => c.Def.Kind == CardType.Ally) &&
-                        MtsOfferOptional("혁신", "21058", "혁신을 소비했습니다. 당신이 조종하는 동료 하나의 피해 1점을 치료할까요?"))
+                    // 구간20 P6 — 동료가 없어도 제시한다(효과만 없음).
+                    if (MtsOfferOptional("혁신", "21058", "혁신을 소비했습니다. 당신이 조종하는 동료 하나의 피해 1점을 치료할까요?"))
                     { Card a = PickAlly("혁신 — 피해 1 치료", false); if (a != null) Heal(a, 1); }
                     break;
                 case "21064":
-                    if (Identity != null && Identity.Damage > 0 &&
+                    // 구간20 P6 — 피해 0이어도 회복 반응을 제시한다.
+                    if (Identity != null &&
                         MtsOfferOptional("보존", "21064", "보존을 소비했습니다. 당신의 히어로 피해 1점을 치료할까요?"))
                         Heal(Identity, 1);
                     break;
@@ -1768,7 +1904,7 @@ namespace MarvelChampionsPC.Engine
         public void MtsAfterAllyActivated(Card ally, bool attack)
         {
             if (ally == null || GameEnded) return;
-            if (ally.Def.Code == "21019")
+            if (ally.Def.Code == "21019" && !IsTextBlanked(ally))
             {
                 // v3.15.16 — 보복으로 이미 격파된 블레이드는 강제 반응의 "버린다" 쪽이 이미 충족됐다.
                 //   프롬프트를 띄우면 없는 자원을 내거나 이미 버려진 카드를 또 버리게 된다(버린 더미 중복).
@@ -1811,12 +1947,12 @@ namespace MarvelChampionsPC.Engine
             using (As(p))
             {
                 Card soul = Play.FirstOrDefault(c => c.Def.Code == "21033" && !IsTextBlanked(c));
-                if (soul != null)
+                if (soul != null && MtsOfferOptional("소울 월드", "21033", "덱이 다 떨어졌습니다. 소울 월드에 영혼 카운터 1개를 놓을까요?"))
                 {
                     soul.Counters++;
                     Say($"소울 월드: 영혼 카운터 +1 (총 {soul.Counters})");
                 }
-                if (SideSchemes.Any(s => s.Def.Code == "21068"))
+                if (SideSchemes.Any(s => s.Def.Code == "21068" && !IsTextBlanked(s)))
                 {
                     Say("진리의 보편 교회: 덱을 섞어 아이덴티티를 소진시키고 기절시킵니다.");
                     Identity.Exhausted = true;

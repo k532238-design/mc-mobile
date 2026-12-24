@@ -841,11 +841,17 @@ namespace MarvelChampionsPC.Ui
             //   이미 고정된 캠페인을 고른 상태면 선택 난이도를 고정값으로 맞추고 버튼을 잠근다.
             Difficulty? lockedDiff = LockedCampaignVillainDifficulty(current);
             if (lockedDiff.HasValue) _setup.Difficulty = lockedDiff.Value;
+            // 익스트림은 렉킹 크루 전용 — 다른 시나리오를 고르면 스탠다드로 돌아간다.
+            if (_setup.Difficulty == Difficulty.Extreme && (current == null || current.Key != "wrecking_crew"))
+                _setup.Difficulty = Difficulty.Normal;
 
             // v1.9.7 — 난이도 버튼 줄은 스크롤 영역 밖에 두어 아래로 내려도 위에 고정된다.
             var diffRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
             diffRow.Children.Add(DifficultyButton(Difficulty.Normal, "STANDARD"));
             diffRow.Children.Add(DifficultyButton(Difficulty.Expert, "EXPERT"));
+            // 렉킹 크루를 고르면 익스퍼트 옆에 익스트림 버튼이 생긴다.
+            if (current != null && current.Key == "wrecking_crew")
+                diffRow.Children.Add(DifficultyButton(Difficulty.Extreme, "EXTREME"));
             if (current != null && current.IsCampaign)
             {
                 var diffNote = Theme.Txt(lockedDiff.HasValue
@@ -1479,6 +1485,9 @@ namespace MarvelChampionsPC.Ui
                 {
                     _setup.ScenarioKey = sc.Key;
                     _setup.ModuleKey = sc.Recommend;
+                    // 다른 시나리오로 옮기면 익스트림 버튼이 사라지고 선택은 스탠다드로 이동한다.
+                    if (sc.Key != "wrecking_crew" && _setup.Difficulty == Difficulty.Extreme)
+                        _setup.Difficulty = Difficulty.Normal;
                 }
                 Audio.Play(SoundKind.Click);
                 ShowGameSetup();

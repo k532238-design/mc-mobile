@@ -57,6 +57,7 @@ namespace MarvelChampionsPC.Engine
                 ApplyPayment(pay, cost);
             }
             DiscardFromHand(card);
+            OfferMorphogenetics(card);   // 구간8 — 난입 이벤트 플레이 뒤 형태 유전
             return true;
         }
 
@@ -130,6 +131,8 @@ namespace MarvelChampionsPC.Engine
             int dmg = HeroThw;
             // 웨이브4 재검사 — (공격)이라 경호 적용·보복 있음. 기절이면 기절만 제거한다.
             Card target = Identity != null && Identity.Stunned ? null : PickEnemy("완력보다 지혜 — 피해 " + dmg, true, true, false);
+            // 구간22 E9 — 대상 선택을 취소했거나 대상이 없으면 카드·자원을 지불하지 않는다.
+            if (target == null && !(Identity != null && Identity.Stunned)) return;
             if (!V38PayAndDiscard(ev, "완력보다 지혜")) return;
             if (Identity != null && Identity.Stunned)
             {
@@ -138,7 +141,6 @@ namespace MarvelChampionsPC.Engine
                 Ui.Refresh();
                 continue;
             }
-            if (target == null) { Say("완력보다 지혜: 대상이 없어 효과가 사라집니다."); return; }
             Say($"완력보다 지혜: {target.Name}에게 피해 {dmg}");
             Ui.Animate(AnimKind.HeroStrike, target.Uid, dmg.ToString());
             Ui.Pause(220);
@@ -225,6 +227,7 @@ namespace MarvelChampionsPC.Engine
                         ApplyPayment(pay, cost);
                     }
                     DiscardFromHand(ev);
+                    OfferMorphogenetics(ev);   // 구간8 — [[방어]] 이벤트 플레이 뒤 형태 유전
                     V38AfterDefenseCardPlayed(ev);   // 웨이브4 재검사(26) — [[방어]] 카드 플레이 뒤 물처럼 흐르듯
                     int prevented = Math.Min(3, box[0]);
                     box[0] = Math.Max(0, box[0] - 3);
@@ -264,8 +267,10 @@ namespace MarvelChampionsPC.Engine
                     Card ev = FindInterruptHandCard("23034", true, out PlayerState owner);
                     if (ev == null) return false;
                     // 웨이브4 재검사(23) — 연합이라 어느 플레이어의 캐릭터든 소진 비용을 낼 수 있다.
-                    return V38ReadyTraitCharacters("Avenger").Count > 0 &&
-                           V38ReadyTraitCharacters("Guardian").Count > 0;
+                    var avs0 = V38ReadyTraitCharacters("Avenger");
+                    var gus0 = V38ReadyTraitCharacters("Guardian");
+                    // 구간22 P2 — 한 캐릭터가 두 특성을 다 가져도 서로 다른 2명을 소진해야 한다.
+                    return avs0.Any(a => gus0.Any(g => g != a));
                 },
                 Use = () =>
                 {
@@ -274,9 +279,12 @@ namespace MarvelChampionsPC.Engine
                     // 웨이브4 재검사(23) — 소진할 캐릭터를 플레이어가 고른다(연합: 전 플레이어).
                     var avs = V38ReadyTraitCharacters("Avenger");
                     var gus = V38ReadyTraitCharacters("Guardian");
+                    avs = avs.Where(a => gus.Any(g => g != a)).ToList();
                     if (avs.Count == 0 || gus.Count == 0) return false;
                     Card avenger = avs.Count == 1 ? avs[0] : PickCharacter("함께 맞선다 — [[어벤져]] 캐릭터", avs);
                     if (avenger == null) return false;
+                    gus = gus.Where(g => g != avenger).ToList();
+                    if (gus.Count == 0) return false;
                     Card guardian = gus.Count == 1 ? gus[0] : PickCharacter("함께 맞선다 — [[가디언]] 캐릭터", gus);
                     if (guardian == null) return false;
                     using (As(owner))
@@ -284,7 +292,7 @@ namespace MarvelChampionsPC.Engine
                         if (!V38PayAndDiscard(ev, "함께 맞선다")) return false;
                     }
                     avenger.Exhausted = true;
-                    if (guardian != avenger && !guardian.Exhausted) guardian.Exhausted = true;
+                    guardian.Exhausted = true;
                     Say($"함께 맞선다: {avenger.Name}·{guardian.Name}을(를) 소진해 피해 {box[0]}점을 모두 방지하고 {attacker.Name}에게 같은 피해를 줍니다.");
                     int reflected = box[0];
                     box[0] = 0;
@@ -298,11 +306,27 @@ namespace MarvelChampionsPC.Engine
             return list;
         }
 
+        /// <summary>
+        /// 구간22 E7 — 함께 맞선다(23034)는 "아군 캐릭터"가 공격 피해를 받을 때라
+        /// 동료가 방어하거나 동료가 직접 공격 대상인 경우에도, 최종 피해가 정해진
+        /// 시점에 다시 제시한다(방어 선언 전 창만으로는 동료 피해 시점에 뜨지 않았다).
+        /// </summary>
+        public int OfferStandTogetherInterrupt(int amount, Card attacker)
+        {
+            if (GameEnded || amount <= 0 || attacker == null) return amount;
+            var box = new int[] { amount };
+            var offers = V38AttackInterruptOffers(box, attacker).Where(o => o.Code == "23034").ToList();
+            ResolveOffersViaQueue(offers, "피해를 받으려 할 때", TriggerKind.Interrupt,
+                StageLabel + " 난입!",
+                () => $"피해 {box[0]}점을 받으려 합니다. 함께 맞선다로 막을까요?");
+            return box[0];
+        }
+
         /// <summary>웨이브4 재검사(23) — 전 플레이어의 준비된 그 특성 캐릭터 목록(연합 비용용).</summary>
         public List<Card> V38ReadyTraitCharacters(string trait)
         {
             var list = new List<Card>();
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 using (As(p))
@@ -331,8 +355,12 @@ namespace MarvelChampionsPC.Engine
         /// 레이스에게 피해 1점을 준다 → 그 카드의 부스트 효과를 취소한다.
         /// OfferWave1BBoostInterrupt(부스트 창)가 부른다.
         /// </summary>
-        public ReactionOffer V38WraithBoostOffer(Card boost)
+        public ReactionOffer V38WraithBoostOffer(Card boost, List<Card> candidates = null)
         {
+            // 구간10 — "그 카드"의 부스트 효과만 취소한다. 부스트가 여러 장이면 고르는 창을 띄우고,
+            // 다른 부스트 카드의 ★능력은 그대로 해결된다(전역 플래그 폐지).
+            Func<List<Card>> targets = () => (candidates ?? new List<Card> { boost })
+                .Where(b => b != null && b.Def != null && (BoostCards.Count == 0 || BoostCards.Contains(b)) && !BoostAbilityCanceled(b)).ToList();
             return new ReactionOffer
             {
                 Name = "레이스",
@@ -340,19 +368,40 @@ namespace MarvelChampionsPC.Engine
                 Detail = "레이스 (필드)",
                 Code = "22012",
                 Title = "레이스",
-                MessageOf = () => $"'{boost.Name}'의 부스트 효과를 취소할까요? (레이스를 소진하고 피해 1)",
+                MessageOf = () => targets().Count > 1
+                    ? "부스트 카드가 여러 장입니다. 레이스로 어느 카드의 부스트 효과를 취소할까요? (레이스를 소진하고 피해 1)"
+                    : $"'{boost.Name}'의 부스트 효과를 취소할까요? (레이스를 소진하고 피해 1)",
                 // 웨이브4 재검사 — "you" 제한이 없어 다른 플레이어의 레이스도 쓸 수 있다
                 // (히어로 난입이라 조종자가 히어로 형태여야 한다).
-                Available = () => !GameEnded && boost != null && FindWraith() != null,
+                Available = () => !GameEnded && boost != null && targets().Count > 0 && FindWraith() != null,
                 Use = () =>
                 {
                     Card wraith = FindWraith();
                     if (wraith == null) return false;
+                    var list = targets();
+                    if (list.Count == 0) return false;
+                    Card target = list[0];
+                    if (list.Count > 1)
+                    {
+                        var prompt = new ChoicePrompt
+                        {
+                            Title = "레이스",
+                            Message = "부스트 효과를 취소할 부스트 카드를 고르세요.",
+                            PreviewCode = "22012",
+                            CancelLabel = "넘어간다",
+                            Mode = ChoiceMode.Interrupt
+                        };
+                        foreach (Card b in list)
+                            prompt.Add($"{b.Name} — 부스트 효과 취소", b, "부스트 카드");
+                        int pick = Choose(prompt);
+                        if (pick < 0 || pick >= prompt.Options.Count) return false;
+                        target = list[pick];
+                    }
                     wraith.Exhausted = true;
-                    Say($"레이스: 소진하고 피해 1점을 받아 '{boost.Name}'의 부스트 효과를 취소합니다.");
+                    Say($"레이스: 소진하고 피해 1점을 받아 '{target.Name}'의 부스트 효과를 취소합니다.");
                     Ui.Animate(AnimKind.Status, wraith.Uid, "1");
                     DealDamage(wraith, 1, false, "레이스", true);
-                    CancelBoostAbility = true;
+                    CancelBoostAbilityOf(target);
                     Ui.Refresh();
                     return true;
                 }
@@ -362,7 +411,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>웨이브4 재검사 — 조종자가 히어로 형태인, 쓸 수 있는 레이스(22012).</summary>
         private Card FindWraith()
         {
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || p.Form != Form.Hero) continue;
                 Card w = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "22012" && !c.Exhausted && !IsTextBlanked(c));
@@ -384,13 +433,13 @@ namespace MarvelChampionsPC.Engine
         {
             defense = 0;
             // 방어하려면 히어로를 소진해야 하므로 이미 소진된 히어로는 이 난입으로 방어할 수 없다.
-            if (GameEnded || Form != Form.Hero || Identity == null || Identity.Exhausted) return false;
+            // 구간24 E7 — 비실체 비전은 방어 자체가 불가능하다.
+            if (GameEnded || Form != Form.Hero || Identity == null || Identity.Exhausted || VisionCannotDefend) return false;
             Card ev = V38InHand("25020");
             if (ev == null || !CanAfford(ComputeCost(ev.Def))) return false;
-            // 웨이브4 검수 B — 방어 값 대신 공격 값을 쓰므로 드래곤팽(25006) 보정을 받는다:
-            // 상시 +1은 HeroAtk에, 죽음의 빛 공격자 상대 추가 +1은 ValkyrieAttackBonus에 있다.
-            // (전에는 발키리의 창 방어 보정을 더해 장비가 하나만 있을 때 어긋났다.)
-            int atkVsAttacker = HeroAtk + ValkyrieAttackBonus(V38LastAttacker);
+            // 구간24 P2 — 드래곤팽(25006) +2는 죽음의 빛 적을 공격할 때만이라
+            // 방어 중에는 상시 +1(HeroAtk에 포함)만 쓴다. 추가분은 더하지 않는다.
+            int atkVsAttacker = HeroAtk;
             int box = 0;
             bool used = ResolveSingleOfferViaQueue(new ReactionOffer
             {
@@ -399,7 +448,7 @@ namespace MarvelChampionsPC.Engine
                 Card = ev,
                 Code = "25020",
                 Title = "최선의 방어…",
-                MessageOf = () => $"방어 값({HeroDef_}) 대신 공격 값({HeroAtk + ValkyrieAttackBonus(V38LastAttacker)})으로 방어할까요?",
+                MessageOf = () => $"방어 값({HeroDef_}) 대신 공격 값({HeroAtk})으로 방어할까요?",
                 Available = () =>
                 {
                     Card card = V38InHand("25020");
@@ -410,7 +459,9 @@ namespace MarvelChampionsPC.Engine
                     Card card = V38InHand("25020");
                     if (card == null) return false;
                     if (!V38PayAndDiscard(card, "최선의 방어…")) return false;
-                    box = HeroAtk + ValkyrieAttackBonus(V38LastAttacker);
+                    // 구간24 A3 — 형태 유전은 V38PayAndDiscard가 이미 제시한다.
+                    V38AfterDefenseCardPlayed(card);   // 구간24 E5 — [[방어]] 카드 플레이 뒤 물처럼 흐르듯(26016)
+                    box = HeroAtk;   // 구간24 P2 — 드래곤팽 추가분은 공격 중에만
                     return true;
                 }
             }, "히어로가 방어할 때", TriggerKind.Interrupt);
@@ -447,6 +498,7 @@ namespace MarvelChampionsPC.Engine
                 Say("예비 동작: 히어로가 준비됩니다.");
                 Ui.Animate(AnimKind.Banner, null, "준비!");
             }
+            AfterPreparationTriggered(card, Active);   // 구간10 근사1
             Ui.Refresh();
         }
 
@@ -641,8 +693,7 @@ namespace MarvelChampionsPC.Engine
                         Ui.Refresh();
                         Ui.Pause(220);
                         VillainAttacks(treachery.Def.Ko + " (내 뒤로!)");
-                        // 웨이브4 재검사(26) — 취소하는 것은 '공개될 때'뿐이라 쇄도 키워드는 남는다(질서와 혼돈과 동일).
-                        if (!GameEnded && treachery.Def.Surge) Surge(treachery.Name);
+                        // RRG v1.8 — 쇄도는 "공개될 때"와 동등한 격발 능력이라 취소에 함께 사라진다.
                     }
                     return true;
                 }
@@ -659,7 +710,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || scheme == null) return false;
             Card ch = scheme.Attachments.FirstOrDefault(a => a != null && a.Def != null && (a.Def.Code == "26034" || a.Def.Code == "60025"));   // Wave 11 — 우연한 만남 재판(60025)도 같은 처리
-            if (ch == null) return false;
+            if (ch == null || IsTextBlanked(ch)) return false;   // 구간24 A5 — 본문 무효면 난입 없음
             // 웨이브4 재검사(26) — 선택 난입이라 사용 여부를 묻고, 찾을 동료도 고른다.
             //   탐색·버리기는 카드 소유 플레이어 기준이다.
             PlayerState owner = ch.Owner ?? Active;

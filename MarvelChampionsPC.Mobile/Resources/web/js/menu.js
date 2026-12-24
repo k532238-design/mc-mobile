@@ -363,7 +363,7 @@
     parts.push((heroOf(M.hero) || {}).ko || "");
     if (M.mode === 2) parts.push("+ " + ((heroOf(M.hero2) || {}).ko || ""));
     parts.push("vs " + sc.ko);
-    parts.push(M.difficulty === "expert" ? "EXPERT" : "STANDARD");
+    parts.push(M.difficulty === "expert" ? "EXPERT" : M.difficulty === "extreme" ? "EXTREME" : "STANDARD");
     if (M.modMode !== "single") {
       parts.push("모듈러 " + M.mods.length + "종: " + M.mods.map(function (k) {
         var m = moduleOf(k); return m ? m.ko : k;
@@ -421,6 +421,10 @@
     return '<div class="diffrow">' +
       '<button data-act="diff" data-d="normal" class="' + (M.difficulty === "normal" ? "on" : "") + '"' + disS + '>STANDARD</button>' +
       '<button data-act="diff" data-d="expert" class="' + (M.difficulty === "expert" ? "on" : "") + '"' + disE + '>EXPERT</button>' +
+      // 렉킹 크루를 고르면 익스퍼트 옆에 익스트림 버튼이 생긴다.
+      (sc && sc.key === "wrecking_crew"
+        ? '<button data-act="diff" data-d="extreme" class="' + (M.difficulty === "extreme" ? "on" : "") + '">EXTREME</button>'
+        : "") +
       (locked ? '<span class="lock">🔒 캠페인 빌런 난이도 고정: ' + (locked === "expert" ? "EXPERT" : "STANDARD") + '</span>' : "") +
       '</div>';
   }
@@ -1592,6 +1596,8 @@
     if (!s.open) { toast(s.why || "잠긴 시나리오입니다."); return; }
     if (s.camp && s.camp.done) { toast("이미 클리어한 캠페인입니다."); return; }
     M.scenario = key;
+    // 다른 시나리오로 옮기면 익스트림 버튼이 사라지고 선택은 스탠다드로 이동한다.
+    if (key !== "wrecking_crew" && M.difficulty === "extreme") M.difficulty = "normal";
     M.module = s.recommend || "";
     M.mods = [];
     ensureMods(s);

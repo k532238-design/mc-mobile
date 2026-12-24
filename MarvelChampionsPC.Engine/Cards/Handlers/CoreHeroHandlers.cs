@@ -49,13 +49,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (!g.AllyEnteringByPlay) return;
             var revealed = new List<Card>();
             var added = new List<Card>();
-            for (int i = 0; i < 2; i++)
+            if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
+            for (int i = 0; i < 2 && g.Deck.Count > 0; i++)
             {
-                // 덱이 비면 버린 더미를 섞어 새 덱을 만든 뒤 버린다(공용 경로).
+                // RRG: 버리는 도중 덱이 비면 재셔플 뒤 더 버리지 않는다.
                 Card c = g.TopDiscardCandidate();
                 if (c == null) break;
                 revealed.Add(c);
             }
+            if (revealed.Count > 0 && g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
             g.Ui.RevealTaken(revealed, "블랙 캣 — 반응!");
             foreach (Card c in revealed)
             {
@@ -262,7 +264,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card c = card;
             if (CoreHeroCardHelpers.BlockIfExhausted(rt, c)) return;
             c.Exhausted = true;
-            g.Say("워 머신: 자신에게 피해 2점을 입히고 적 하나에게 피해 1점씩");
+            g.Say("워 머신: 자신에게 피해 2점을 입히고 각 적에게 피해 1점씩");
             g.DealDamage(c, 2, false, "워 머신");
             // "deal 2 damage to him →"는 피해 비용이다. 강인함이 막아도 비용을
             //   지불한 것으로 인정한다(2026-12-15 오상님 결정).
@@ -288,7 +290,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (CoreHeroCardHelpers.BlockIfExhausted(rt, card)) return;
-            g.Say("페퍼 포츠는 카드 비용을 지불할 때 자원으로 씁니다.");
             g.Ui.Sound(SoundKind.Deny);
         }
     }
@@ -312,9 +313,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Ui.Refresh();
                 return;
             }
+            // 구간5B — (저지) 능력: 순찰이면 메인 음모 제외, 위협 제거 차단 음모도 후보 제외.
             var schemes = new List<Card>();
-            if (g.Threat > 0 && !g.CrisisInPlay) schemes.Add(g.MainScheme);
-            schemes.AddRange(g.SideSchemes.Where(s => s.Threat > 0));
+            bool patrolBlocks = g.PatrolBlocksMainAgainstActive() &&
+                !g.SmIgnorePatrol && !g.W6IgnoresPatrol && !g.Wave4IgnoresPatrol && !g.W73IgnorePatrolThisThwart;
+            if (g.Threat > 0 && !g.CrisisInPlay && !patrolBlocks &&
+                !g.ThreatRemovalBlockedForCandidate(g.MainScheme, ThreatRemovalSource.HeroThwart)) schemes.Add(g.MainScheme);
+            schemes.AddRange(g.SideSchemes.Where(s => s.Threat > 0 &&
+                !g.ThreatRemovalBlockedForCandidate(s, ThreatRemovalSource.HeroThwart)));
             if (schemes.Count == 0) { g.Say("위협을 제거할 음모가 없습니다."); g.Ui.Sound(SoundKind.Deny); return; }
             c.Exhausted = true;
             if (g.Aerial)
@@ -327,7 +333,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             else
             {
-                Card s = g.PickSchemeForThreatRemoval(1);
+                Card s = g.PickSchemeForThreatRemoval(1, true);   // 구간5B — (저지) 능력
                 if (s != null) g.RemoveThreat(s, 1, "마크 V 헬멧", ThreatRemovalSource.HeroThwart);
             }
         }
@@ -477,15 +483,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     /// </summary>
     internal static class BlackPantherSpecials
     {
-        public static void ResolveSequence(CardRuntime rt)
+        public static void ResolveSequence(CardRuntime rt, string previewCode = "01043a")
         {
             int retaliate = 0;
             Card retaliateTarget = null;
-            ResolveSequence(rt, ref retaliate, ref retaliateTarget);
+            ResolveSequence(rt, ref retaliate, ref retaliateTarget, previewCode);
         }
 
         /// <summary>연속 처리 — 보복 누적값을 호출자(Game 의 호환 진입점)와 함께 쓴다.</summary>
-        public static void ResolveSequence(CardRuntime rt, ref int retaliate, ref Card retaliateTarget)
+        public static void ResolveSequence(CardRuntime rt, ref int retaliate, ref Card retaliateTarget, string previewCode = "01043a")
         {
             Game g = rt.Game;
             var ups = g.Play.Where(c => c.Def.Kind == CardType.Upgrade && (c.Def.Traits ?? "").Contains("Black Panther")).ToList();
@@ -511,7 +517,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     {
                         Title = "와칸다 포에버!",
                         Message = $"다음으로 해결할 업그레이드를 고르세요. ({step}번째 단계)",
-                        PreviewCode = "01043a"
+                        PreviewCode = previewCode   // 2026-12-24 — 변형(a~d)별 미리보기·카드 상세
                     };
                     foreach (Card u in remaining) p.Add(u.Name, u);
                     int i = g.Choose(p);
@@ -669,7 +675,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            BlackPantherSpecials.ResolveSequence(rt);
+            BlackPantherSpecials.ResolveSequence(rt, card.Def.Code);
         }
     }
 
@@ -732,8 +738,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card first = g.PickSchemeForThreatRemoval(2);
                 if (first != null) g.RemoveThreat(first, 2, "위기 개입", ThreatRemovalSource.HeroThwart);
                 var others = new List<Card>();
-                if (first != g.MainScheme && g.Threat > 0 && !g.CrisisInPlay) others.Add(g.MainScheme);
-                others.AddRange(g.SideSchemes.Where(s => s != first && s.Threat > 0));
+                // 2026-12-24 — 비행 시 두 번째 음모 후보에도 위협 제거 차단 필터를 적용한다.
+                if (first != g.MainScheme && g.Threat > 0 && !g.CrisisInPlay &&
+                    !g.ThreatRemovalBlockedForCandidate(g.MainScheme, ThreatRemovalSource.HeroThwart))
+                    others.Add(g.MainScheme);
+                others.AddRange(g.SideSchemes.Where(s => s != first && s.Threat > 0 &&
+                    !g.ThreatRemovalBlockedForCandidate(s, ThreatRemovalSource.HeroThwart)));
                 if (others.Count > 0)
                 {
                     Card second = g.PickSchemeList("위기 개입 — 두 번째 음모", others);
@@ -826,7 +836,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // v3.15.2 — 형태를 직접 대입하지 않고 정식 변신 경로를 탄다.
             //  (전에는 OnFormChanged · Wave2/Wave3OnFormChanged · W63/W64/W65AfterFormChanged 를
             //   모두 건너뛰어, 쉬헐크 01019a '이 정도도 못 들어?' 피해 2 같은 변신 반응이 발동하지 않았다.)
-            g.ChangeFormByEffect();
+            // 2026-12-24 — "Then, draw..."는 전환이 실제로 일어났을 때만 이어진다.
+            // 형태 전환이 막히면 드로우도 하지 않는다.
+            if (!g.ChangeFormByEffect()) return;
             int printed = g.Form == Form.Hero ? g.HeroDef.Hand : g.AlterDef.Hand;
             // 아이언맨 인쇄 손패 크기는 최대 7이다(01029a 원문).
             if (g.Form == Form.Hero && g.HeroDef.Code == "01029a") printed = Math.Min(7, 1 + g.TechUpgradeCount);
@@ -846,13 +858,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (target == null) { g.Say("대상이 없어 효과가 사라집니다."); return; }
             int energy = 0;
             var dropped = new List<Card>();
-            for (int i = 0; i < 5; i++)
+            if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
+            for (int i = 0; i < 5 && g.Deck.Count > 0; i++)
             {
                 Card top = g.TopDiscardCandidate();
                 if (top == null) break;
                 dropped.Add(top);
                 energy += top.Def.Res.Count(r => r == "energy");
             }
+            if (dropped.Count > 0 && g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
             if (dropped.Count > 0) g.Ui.RevealTaken(dropped, "리펄서 블래스트 — 행동!");   // 덱에서 버린 카드 확인
             int dmg = 1 + energy * 2;
             g.Say($"리펄서 블래스트: 버린 카드 {string.Join(", ", dropped.Select(c => c.Name))} — [energy] {energy}개 → 피해 {dmg}");

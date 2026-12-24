@@ -100,7 +100,7 @@ namespace MarvelChampionsPC.Engine
                     // 전수 재검사 — 원문은 "up to 3 characters"라 다른 플레이어의
                     //   히어로·동료와 적 캐릭터도 고를 수 있다.
                     var chars = new List<Card>();
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated || p.Identity == null) continue;
                         chars.Add(p.Identity);
@@ -123,7 +123,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     var targets = new List<Card>();
                     // 전수 재검사 — "a status card in play"라 다른 플레이어 쪽도 포함한다.
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated || p.Identity == null) continue;
                         if (p.Identity.Status != Status.None) targets.Add(p.Identity);
@@ -228,8 +228,9 @@ namespace MarvelChampionsPC.Engine
         {
             get
             {
-                return Play.Any(c => c.Def.Code == "06009")       // 묠니르
-                    || Play.Any(c => c.Def.Code == "09009");      // 레비테이션 망토
+                // 구간10 — 본문이 무효면 비행 특성 부여도 꺼진다.
+                return Play.Any(c => c.Def.Code == "06009" && !IsTextBlanked(c))       // 묠니르
+                    || Play.Any(c => c.Def.Code == "09009" && !IsTextBlanked(c));      // 레비테이션 망토
             }
         }
 
@@ -237,8 +238,8 @@ namespace MarvelChampionsPC.Engine
         public int Wave1BHeroHpBonus()
         {
             int v = 0;
-            if (Play.Any(c => c.Def.Code == "06010")) v += 5;
-            if (Play.Any(c => c.Def.Code == "10010")) v += 4;
+            if (Play.Any(c => c.Def.Code == "06010" && !IsTextBlanked(c))) v += 5;
+            if (Play.Any(c => c.Def.Code == "10010" && !IsTextBlanked(c))) v += 4;
             return v;
         }
 
@@ -358,6 +359,10 @@ namespace MarvelChampionsPC.Engine
         /// <summary>v1.8.0 일상 고유 행동 — 처리했으면 true.</summary>
         public bool Wave1BAlterEgoSpecial()
         {
+            // 구간11 판단8 — 아이덴티티 본문 무효(타불라 라사·억제 목걸이 등)면 일상 능력도 없다.
+            if (AlterDef != null && (AlterDef.Code == "06001b" || AlterDef.Code == "09001b" || AlterDef.Code == "10001b") &&
+                IsTextBlanked(Identity))
+            { Say("아이덴티티 본문이 무효라 이 능력을 사용할 수 없습니다."); Ui.Sound(SoundKind.Deny); return true; }
             if (AlterDef.Code == "06001b")   // 자격
             {
                 // v3.15.18 — Limit once per 공용 게이트로 이관(RRG p.26-27). OdinsonUsed 쓰기는 골든·테스트 호환용으로만 남긴다.
@@ -420,7 +425,7 @@ namespace MarvelChampionsPC.Engine
         public void Wave1BEndOfPlayerPhase()
         {
             // v3.14.3 — '격노'는 헐크(히어로)의 강제 난입이다. 일상(브루스 배너) 상태에서는 손패를 버리지 않는다.
-            if (HeroDef != null && HeroDef.Code == "10001a" && Form == Form.Hero && Hand.Count > 0 && !HeroTriggersBlocked)   // v3.5 27153
+            if (HeroDef != null && HeroDef.Code == "10001a" && Form == Form.Hero && Hand.Count > 0 && !HeroTriggersBlocked && !IsTextBlanked(Identity))   // v3.5 27153 · 구간11 판단8 본문 무효
             {
                 int n = Hand.Count;
                 foreach (Card c in Hand.ToList()) DiscardFromHand(c);
@@ -499,15 +504,24 @@ namespace MarvelChampionsPC.Engine
         public void AfterWave1BAllyAttack(Card ally)
         {
             if (ally == null) return;
-            if (ally.Def.Code == "10011" && !GameEnded)   // 브론
+            if (ally.Def.Code == "10011" && !GameEnded && Play.Contains(ally) && !IsTextBlanked(ally))   // 브론 — 선택 반응(구간11)
             {
-                Card sch = PickSchemeForThreatRemoval(1);
-                if (sch != null) RemoveThreat(sch, 1, "브론");
+                var offer = new ChoicePrompt { Title = "브론", Message = "브론이 공격했습니다. 반응으로 음모에서 위협 1을 제거할까요?", PreviewCode = "10011" };
+                offer.Add("반응 사용 — 위협 1 제거"); offer.Add("넘어간다");
+                if (Choose(offer) == 0)
+                {
+                    Card sch = PickSchemeForThreatRemoval(1);
+                    if (sch != null) RemoveThreat(sch, 1, "브론");
+                }
             }
         }
 
-        /// <summary>동료가 격파될 때의 v1.8.0 난입/대체.</summary>
-        public bool OfferWave1BAllyDefeat(Card ally)
+        /// <summary>동료가 격파될 때의 v1.8.0 난입/대체.
+        /// 구간10 판단5 — 신속 대응(08031)은 "당신이 조종하는 동료가 격파된 뒤, 그 동료를
+        /// 당신의 버린 더미에서"라, 격파 직전 조종자(<paramref name="controller"/>)의 신속 대응만
+        /// 제시하고 그 플레이어 범위에서 해결한다. 전에는 지금 플레이어 필드만 봐서 다른 플레이어
+        /// 동료 격파에도 제시되고, 정작 동료 주인의 신속 대응은 제시되지 않을 수 있었다.</summary>
+        public bool OfferWave1BAllyDefeat(Card ally, PlayerState controller = null)
         {
             if (ally == null) return false;
             if (ally.Def.Code == "09013")   // 클레아 — 덱에 섞는다
@@ -536,9 +550,15 @@ namespace MarvelChampionsPC.Engine
                 Say("클레아: 격파 대신 소유자의 덱에 섞입니다.");
                 return true;
             }
-            Card rapid = Play.FirstOrDefault(c => c.Def.Code == "08031");
-            if (rapid != null && Form == Form.Hero && ally.Zone == Zone.Discard)   // v3.13.3 — 히어로 반응이다
+            PlayerState rapidOwner = controller ??
+                Players.FirstOrDefault(pl => pl.Play.Contains(ally)) ??
+                (ally.Owner != null && Players.Contains(ally.Owner) ? ally.Owner : Active);
+            if (rapidOwner == null) return false;
+            using (As(rapidOwner))
             {
+                Card rapid = Play.FirstOrDefault(c => c.Def.Code == "08031" && !IsTextBlanked(c));
+                // 동료가 신속 대응 소유자의 버린 더미에 있을 때만 되살릴 수 있다.
+                if (rapid == null || Form != Form.Hero || !rapidOwner.Discard.Contains(ally)) return false;
                 var p = new ChoicePrompt
                 {
                     Title = "신속 대응",
@@ -549,8 +569,7 @@ namespace MarvelChampionsPC.Engine
                 p.Add("되살린다 — 피해 1점을 준 상태로");
                 if (Choose(p) != 0) return false;
                 DiscardFromPlay(rapid, "신속 대응");   // 버리는 것이 비용이라 먼저 치른다
-                Discard.Remove(ally);
-                if (ally.Owner != null) ally.Owner.Discard.Remove(ally);
+                rapidOwner.Discard.Remove(ally);
                 ResetCard(ally);
                 ally.Zone = Zone.Play;
                 Play.Add(ally);
@@ -565,11 +584,10 @@ namespace MarvelChampionsPC.Engine
                 }
                 // RRG Appendix IV Errata(08001a·08009): 위도우메이커·합성 슈트는 준비 카드의
                 //   능력을 "발동한 뒤"가 아니라 "해결한 뒤"다. 동료 복귀·등장 능력까지 끝낸 뒤에 묻는다.
-                AfterPreparationTriggered(rapid);
+                AfterPreparationTriggered(rapid, rapidOwner);
                 Ui.Refresh();
                 return true;
             }
-            return false;
         }
 
         // ══════════════════════════════════════════ 6. 준비(Preparation) 카드
@@ -586,12 +604,13 @@ namespace MarvelChampionsPC.Engine
             if (prep == null) return false;
             // v1.9.3 — 기술 절도: [[기술]] 준비 카드(그래플링 훅·위도우의 이빨)의 본문은 무효다.
             if (IsTextBlanked(prep)) { Say($"{prep.Name}: 기술 절도로 본문이 무효입니다."); return false; }
+            PlayerState prepOwner = Active;
             DiscardFromPlay(prep, reason);
             Say($"{prep.Name} 발동! ({reason})");
             Ui.Animate(AnimKind.Banner, null, prep.Name + "!");
             Ui.Sound(SoundKind.Phase);
             if (resolve != null) resolve();
-            AfterPreparationTriggered(prep);
+            AfterPreparationTriggered(prep, prepOwner);
             return true;
         }
 
@@ -601,7 +620,20 @@ namespace MarvelChampionsPC.Engine
         /// 그리고 이 함수는 **실제로 준비 카드의 능력을 발동했을 때(TriggerPreparation)** 만 부른다 —
         /// 자원을 내려고 카드를 버렸거나 다른 효과로 버린 경우에는 부르지 않는다.
         /// </remarks>
-        public void AfterPreparationTriggered(Card prep)
+        public void AfterPreparationTriggered(Card prep, PlayerState controller = null)
+        {
+            if (prep == null || prep.Def == null || GameEnded) return;
+            if (!HasTrait(prep, "Preparation")) return;
+            // 구간10 근사1 — 준비 카드를 조종하던 플레이어 범위에서 반응을 해결한다.
+            // 블랙 위도우가 지금 플레이어가 아니어도, 자기 준비 카드를 해결했으면 발동한다.
+            PlayerState owner = controller ??
+                Players.FirstOrDefault(pl => pl.Play.Contains(prep)) ??
+                (prep.Owner != null && Players.Contains(prep.Owner) ? prep.Owner : Active);
+            if (owner == null) return;
+            using (As(owner)) AfterPreparationTriggeredCore(prep);
+        }
+
+        private void AfterPreparationTriggeredCore(Card prep)
         {
             W98AfterPreparationResolved(prep);   // Wave 9 — 화이트 위도우(54032) 치료 반응
             if (HeroDef == null || HeroDef.Code != "08001a") return;
@@ -636,47 +668,97 @@ namespace MarvelChampionsPC.Engine
                 if (Choose(p2) == 0)
                 {
                     suit.Exhausted = true;
-                    Identity.Exhausted = false;
+                    TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
                     Say("합성 슈트: 블랙 위도우 준비!");
                 }
             }
         }
 
-        /// <summary>하수인이 등장했을 때의 준비 반응 — 위도우의 이빨.</summary>
+        /// <summary>하수인이 등장했을 때의 준비 반응 — 위도우의 이빨.
+        /// 구간10 판단6 — 원문에 "you" 제한이 없어 다른 플레이어 필드의 위도우의 이빨도
+        /// 반응할 수 있다. 선 플레이어 순서로 전 플레이어를 순회해 각 소유자 범위에서 제시한다.</summary>
         public void OfferPreparationMinionEnter(Card minion)
         {
             if (minion == null) return;
-            Card bite = Play.FirstOrDefault(c => c.Def.Code == "08010");
-            if (bite == null || IsTextBlanked(bite)) return;
-            if (Form != Form.Hero) return;   // v3.13.3 — 위도우의 이빨은 <b>히어로 반응</b>이다
-            var p = new ChoicePrompt
+            foreach (PlayerState owner in PlayersInPlayerOrder())
             {
-                Title = "위도우의 이빨",
-                Message = $"{minion.Name}이(가) 등장했습니다. 이 카드를 버리고 피해 2점을 주고 기절시킬까요?",
-                PreviewCode = "08010",
-                Mode = ChoiceMode.Interrupt,
-                CancelLabel = "넘어간다"
-            };
-            p.Add("사용한다 — 피해 2 + 기절");
-            if (Choose(p) != 0) return;
-            TriggerPreparation("08010", "위도우의 이빨", () =>
+                if (GameEnded || !Minions.Contains(minion)) return;
+                if (owner.Defeated || owner.Form != Form.Hero) continue;   // 히어로 반응
+                Card bite = owner.Play.FirstOrDefault(c => c.Def.Code == "08010" && !IsTextBlanked(c));
+                if (bite == null) continue;
+                using (As(owner))
+                {
+                    var p = new ChoicePrompt
+                    {
+                        Title = "위도우의 이빨",
+                        Message = $"{minion.Name}이(가) 등장했습니다. 이 카드를 버리고 피해 2점을 주고 기절시킬까요?",
+                        PreviewCode = "08010",
+                        Mode = ChoiceMode.Interrupt,
+                        CancelLabel = "넘어간다"
+                    };
+                    p.Add("사용한다 — 피해 2 + 기절");
+                    if (Choose(p) != 0) continue;
+                    TriggerPreparation("08010", "위도우의 이빨", () =>
+                    {
+                        // Hero Response (attack)이라 기절 상태면 효과 대신 기절을 버린다.
+                        if (Identity != null && Identity.Stunned)
+                        {
+                            Identity.Status &= ~Status.Stunned;
+                            Say("위도우의 이빨: 기절 상태라 공격하지 못하고 기절을 제거합니다.");
+                            return;
+                        }
+                        if (Minions.Contains(minion))
+                        {
+                            DealDamage(minion, 2, false, "위도우의 이빨");
+                            if (Minions.Contains(minion)) AddStatus(minion, Status.Stunned, "기절");
+                        }
+                    });
+                }
+            }
+        }
+
+        /// <summary>퀘이크(08012) — 하수인이 암약한 뒤 소진해 그 하수인에게 피해 2.
+        /// 구간10 판단6·근사3 — 원문에 "you" 제한이 없어 전 플레이어 퀘이크를 순회하고,
+        /// 암약 활성화뿐 아니라 카드 효과로 하수인이 암약하는 경로에서도 이 메서드를 부른다.</summary>
+        public void OfferQuakeAfterMinionSchemes(Card minion)
+        {
+            if (minion == null || GameEnded) return;
+            foreach (PlayerState owner in PlayersInPlayerOrder())
             {
-                // Hero Response (attack)이라 기절 상태면 효과 대신 기절을 버린다.
-                if (Identity != null && Identity.Stunned)
+                if (GameEnded || !Minions.Contains(minion)) return;
+                if (owner.Defeated) continue;
+                Card quake = owner.Play.FirstOrDefault(c => c.Def.Code == "08012" && !c.Exhausted && !IsTextBlanked(c));
+                if (quake == null) continue;
+                using (As(owner))
                 {
-                    Identity.Status &= ~Status.Stunned;
-                    Say("위도우의 이빨: 기절 상태라 공격하지 못하고 기절을 제거합니다.");
-                    return;
+                    var pq = new ChoicePrompt
+                    {
+                        Title = "퀘이크",
+                        Message = $"{minion.Name}이(가) 암약했습니다. 퀘이크를 소진해 피해 2점을 줄까요?",
+                        PreviewCode = "08012",
+                        CancelLabel = "넘어간다"
+                    };
+                    pq.Add("사용한다 — 피해 2");
+                    if (Choose(pq) != 0) continue;
+                    quake.Exhausted = true;
+                    Say($"퀘이크: {minion.Name}에게 피해 2");
+                    DealDamage(minion, 2, false, "퀘이크");
                 }
-                if (Minions.Contains(minion))
-                {
-                    DealDamage(minion, 2, false, "위도우의 이빨");
-                    if (Minions.Contains(minion)) AddStatus(minion, Status.Stunned, "기절");
-                }
-            });
+            }
         }
 
         // ══════════════════════════════════════════ 7. 난입 훅
+
+        /// <summary>묵직한 일격(06015) 소진 후보 — 재판 35019와 같은 조건.</summary>
+        private List<Card> MeanSwingWeapons()
+        {
+            var weapons = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade &&
+                                          HasTrait(c, "Weapon") && !c.Exhausted && !IsTextBlanked(c)).ToList();
+            if (Identity != null)
+                weapons.AddRange(Identity.Attachments.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade &&
+                                          HasTrait(c, "Weapon") && !c.Exhausted && !IsTextBlanked(c) && !weapons.Contains(c)));
+            return weapons;
+        }
 
         /// <summary>기본 공격 전에 붙는 난입 — 처리했으면 true.</summary>
         public void OfferWave1BAttackInterrupts()
@@ -688,12 +770,13 @@ namespace MarvelChampionsPC.Engine
 
             // 소진할 [[무기]]가 없으면 비용을 치를 수 없어 아예 제안하지 않는다.
             // 묵직한 일격(06015)은 장수 제한이 없어, 손에 여러 장이면 같은 기본 공격에 각각 쓸 수 있다.
-            while (Play.Any(c => c.Def.Kind == CardType.Upgrade && HasTrait(c, "Weapon") && !c.Exhausted) &&
+            // 구간8 — 재판 35019와 통일: 아이덴티티 장착 무기 포함, 본문 무효 무기 제외.
+            while (MeanSwingWeapons().Count > 0 &&
                    OfferInterruptCard("06015", "묵직한 일격",
                     "[[무기]] 업그레이드 하나를 소진해 공격력 +3을 얻을까요?",
                     () =>
                     {
-                        var weapons = Play.Where(c => c.Def.Kind == CardType.Upgrade && HasTrait(c, "Weapon") && !c.Exhausted).ToList();
+                        var weapons = MeanSwingWeapons();
                         if (weapons.Count == 0) { Say("묵직한 일격: 소진할 [[무기]] 업그레이드가 없습니다."); return false; }
                         Card weapon = weapons[0];
                         if (weapons.Count > 1)
@@ -737,6 +820,8 @@ namespace MarvelChampionsPC.Engine
             {
                 Card tw = Hand.FirstOrDefault(c => c.Def.Code == "06032");
                 if (tw == null) break;
+                // 구간8 — 공격 경로도 비용을 검사·지불한다(저지 경로와 통일).
+                if (!CanAfford(ComputeCost(tw.Def), tw)) break;
                 var allies = Play.Where(c => c.Def.Kind == CardType.Ally && !c.Exhausted).ToList();
                 if (allies.Count == 0) break;
                 {
@@ -752,10 +837,12 @@ namespace MarvelChampionsPC.Engine
                     int i = Choose(p);
                     if (i < 0 || i >= p.Options.Count || !Hand.Contains(tw)) break;
                     Card ally = (Card)p.Options[i].Tag;
+                    int twCost = ComputeCost(tw.Def);
+                    if (twCost > 0 && !MtsPayAndDiscard(tw, "팀워크", twCost)) break;
+                    if (twCost <= 0 && Hand.Contains(tw)) DiscardFromHand(tw);
                     ally.Exhausted = true;
                     AttackBoost += AllyAtk(ally);
                     _teamworkAlly = ally;
-                    DiscardFromHand(tw);
                     Say($"팀워크: {ally.Name}의 공격력을 더합니다 (+{AllyAtk(ally)}).");
                 }
             }
@@ -859,7 +946,7 @@ namespace MarvelChampionsPC.Engine
             // 결전 준비 — 히어로 반응이라 히어로 형태로 바꾼 뒤에만, 본문이 무효면 발동하지 않는다.
             Card rtr = Play.FirstOrDefault(c => c.Def.Code == "21022" && !IsTextBlanked(c));
             // v3.6 — 24027 추가 비용을 낼 수 없으면 준비 선택 자체를 보여 주지 않는다.
-            if (rtr != null && Form == Form.Hero && ReadyOptionAllowed(Identity))
+            if (rtr != null && Form == Form.Hero && Identity != null && Identity.Exhausted && ReadyOptionAllowed(Identity))   // 구간19 P3 — 소진일 때만(재판 32051과 동일)
             {
                 var p = new ChoicePrompt
                 {
@@ -906,6 +993,9 @@ namespace MarvelChampionsPC.Engine
         //   공격 이벤트를 낼 때(PlayerActions) 비우고, 이벤트 종료 반응 뒤에도 비운다.
         internal readonly HashSet<Card> HeroStrikeJarnOffered = new HashSet<Card>();
         internal bool HeroStrikeFuryOffered;
+        // 전수조사 구간9 — 도발(07035) 반응을 공격 능력 공용 경로에서 이미
+        // 제시했으면 이벤트 종료 시점에 또 제시하지 않기 위한 기록.
+        internal bool CrewTauntOfferedThisEvent;
 
         /// <summary>
         /// v3.15.21 — 히어로 공격 하나가 해결된 직후의 반응(야른비외른 · 전투의 분노).
@@ -917,6 +1007,11 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || target == null) return;
             HeroStrikeJarnOffered.Add(target);
+            // 전수조사 구간9 — 도발(07035)은 기본 공격·공격 이벤트만이 아니라
+            // (attack) 능력으로 파일드라이버를 공격한 뒤에도 제시한다.
+            if (OfferCrewTauntsResponse(new List<Card> { target }))
+                CrewTauntOfferedThisEvent = true;
+            if (GameEnded) return;
             OfferJarnbjorn(target);
             if (GameEnded || !minionDefeated) return;
             if (OfferBattleFury()) HeroStrikeFuryOffered = true;
@@ -928,9 +1023,11 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded) return;
             // 도발(07035) 반응 — 히어로가 파일드라이버를 공격한 뒤 [physical][physical]로 버린다.
-            OfferCrewTauntsResponse(attackedEnemies != null && attackedEnemies.Count > 0
-                ? attackedEnemies
-                : (target != null ? new List<Card> { target } : null));
+            // 공용 공격 경로(Wave1BAfterHeroStrike)에서 이미 제시했으면 중복 제시하지 않는다.
+            if (!skipJarnAndFury && !CrewTauntOfferedThisEvent)
+                OfferCrewTauntsResponse(attackedEnemies != null && attackedEnemies.Count > 0
+                    ? attackedEnemies
+                    : (target != null ? new List<Card> { target } : null));
             if (GameEnded || skipJarnAndFury) return;
             // RRG Appendix IV FAQ(06019): 공격 이벤트가 여러 적에게 피해를 주면 각 적이
             //   공격받은 것으로 쳐 야른비외른을 적마다 발동할 수 있다.
@@ -965,8 +1062,17 @@ namespace MarvelChampionsPC.Engine
             if (Choose(p2) != 0) return true;
             // 피해 비용 판정 — 강인함이 피해를 막아도(강인함 상태 카드가 버려져도)
             //   피해 1점 비용을 지불한 것으로 인정한다(2026-12-15 오상님 결정).
-            DealDamage(Identity, 1, false, "전투의 분노");
+            // 구간8 — 다른 카드로 피해를 방지하면 비용 미지불이라 준비되지 않는다(FAQ 160).
+            bool hadTough = Identity != null && Identity.Tough;
+            int furyReal = DealDamage(Identity, 1, false, "전투의 분노");
             if (GameEnded) return true;
+            bool furyPaid = furyReal > 0 || (hadTough && Identity != null && !Identity.Tough);
+            if (!furyPaid)
+            {
+                Say("전투의 분노: 피해가 방지되어 비용을 지불하지 못했습니다. 준비되지 않습니다.");
+                Ui.Refresh();
+                return true;
+            }
             DiscardFromPlay(fury, "전투의 분노");
             TryReady(Identity, "전투의 분노");   // 웨이브6 검수 — 준비 금지 우회 방지
             Say("전투의 분노: 히어로 준비!");
@@ -979,7 +1085,7 @@ namespace MarvelChampionsPC.Engine
         public void OfferJarnbjorn(Card target)
         {
             if (GameEnded) return;
-            Card jarn = Play.FirstOrDefault(c => c.Def.Code == "06019");
+            Card jarn = Play.FirstOrDefault(c => c.Def.Code == "06019" && !IsTextBlanked(c));   // 구간8 — 본문 무효 검사
             if (jarn == null) return;
             var phys = BuildPaymentOptions(null).Where(o => o.Type == "physical" || o.Type == "wild").ToList();
             if (phys.Count == 0) return;
@@ -1069,6 +1175,7 @@ namespace MarvelChampionsPC.Engine
             OfferWave1BAfterHeroAttack(target, minionDefeated, attacked);
             HeroStrikeJarnOffered.Clear();
             HeroStrikeFuryOffered = false;
+            CrewTauntOfferedThisEvent = false;
             // v3.14.3 — 적을 추적하다(06013): 공격 이벤트로 적을 격파한 뒤에도 위협 2 제거 창을 연다.
             if (!GameEnded && attacked.Any(t => t != null && !Enemies.Contains(t))) V38OfferPursuit();
         }
@@ -1324,6 +1431,7 @@ namespace MarvelChampionsPC.Engine
             offers.AddRange(W5FDefenseOffers(box));   // v3.4 스피드 메탈 합금
             W65AddDefenseOffers(offers, box);         // v3.14 타고난 민첩함 · 유도 스킬 · 오늘은 안 돼!
             W96AddDefenseOffers(offers, box);         // Wave 9 — 거미 반사신경(52012)
+            MtsAddDefenseOffers(offers, box);         // 구간19 E5 — 펄서 실드(21009)는 방어 선언 뒤에만
 
             // v1.9.9 — 방어력 보정은 난입 타이밍 — `난입!` 창에서 여러 장을 한 번에 고를 수 있다.
             // v3.15.17 — 항목 I: 공용 큐로 해결한다(RRG p.5 2단계 Interrupt — 전문 방어·필사의
@@ -1458,7 +1566,7 @@ namespace MarvelChampionsPC.Engine
                         Say("\"그 값 치를 거야!\": 혼란 상태라 위협을 제거하지 못하고 혼란만 제거합니다.");
                         return true;
                     }
-                    Card sch = PickSchemeForThreatRemoval(threat);
+                    Card sch = PickSchemeForThreatRemoval(threat, true); // 구간11: (thwart) 반응
                     if (sch != null) RemoveThreat(sch, threat, "\"그 값 치를 거야!\"", ThreatRemovalSource.HeroThwart);
                     return true;
                 }
@@ -1486,9 +1594,30 @@ namespace MarvelChampionsPC.Engine
             //   직접 호출(테스트 등)이라 BoostCards에 boost가 없으면 그 카드 1장만 후보로 본다.
             var boostCandidates = BoostCards.Where(b => b != null && b.Def != null).ToList();
             if (!boostCandidates.Contains(boost)) boostCandidates = new List<Card> { boost };
+            // 직접 호출이라 BoostCards에 후보가 없을 때도 그 카드를 후보로 인정한다.
+            Func<Card, bool> inBoost = b => BoostCards.Count == 0 || BoostCards.Contains(b);
             var canceledByCard = new Dictionary<Card, int>();
             Func<Card, int> remainingIcons = b =>
                 Math.Max(0, b.Def.Boost - (canceledByCard.TryGetValue(b, out int done) ? done : 0));
+            // 구간10 판단1 — 부스트 카드가 여러 장이면 어느 카드에 쓸지 고르는 창을 띄운다
+            // (무산!과 같은 방식). 후보가 1장이면 창 없이 그 카드, 취소하면 비용 없이 넘어간다.
+            Func<string, string, List<Card>, Func<Card, string>, Card> pickBoostCard =
+                (title, preview, targets, labelOf) =>
+                {
+                    if (targets == null || targets.Count == 0) return null;
+                    if (targets.Count == 1) return targets[0];
+                    var prompt = new ChoicePrompt
+                    {
+                        Title = title,
+                        Message = "부스트 카드를 고르세요.",
+                        PreviewCode = preview,
+                        CancelLabel = "넘어간다",
+                        Mode = ChoiceMode.Interrupt
+                    };
+                    foreach (Card b in targets) prompt.Add(labelOf(b), b, "부스트 카드");
+                    int pick = Choose(prompt);
+                    return pick < 0 || pick >= prompt.Options.Count ? null : targets[pick];
+                };
 
             // 공중 곡예 (08006) — 부스트 아이콘 취소 + 빌런에게 피해
             offers.Add(new ReactionOffer
@@ -1498,12 +1627,28 @@ namespace MarvelChampionsPC.Engine
                 Detail = "공중 곡예 (필드)",
                 Code = "08006",
                 Title = "공중 곡예",
-                MessageOf = () => $"부스트 아이콘 {Math.Min(box[0], boost.Def.Boost)}개를 취소하고 빌런에게 피해를 줄까요?",
+                MessageOf = () =>
+                {
+                    var targets = boostCandidates.Where(b => remainingIcons(b) > 0 && inBoost(b)).ToList();
+                    return targets.Count > 1
+                        ? "부스트 카드가 여러 장입니다. 공중 곡예로 어느 카드의 아이콘을 취소할까요?"
+                        : $"부스트 아이콘 {(targets.Count == 1 ? Math.Min(box[0], remainingIcons(targets[0])) : 0)}개를 취소하고 빌런에게 피해를 줄까요?";
+                },
                 // Hero Interrupt (attack): 암약 활성화의 부스트에도 쓸 수 있고, 취소하는 것은
                 // 그 카드의 아이콘뿐이다(부스트 카드가 여러 장이면 나머지는 남는다).
-                Available = () => !GameEnded && Form == Form.Hero && box[0] > 0 && remainingIcons(boost) > 0 && Play.Any(c => c.Def.Code == "08006"),
+                // 전수조사 구간9 — 전체가 공격이라 도발(07035) 중 다른 빌런에게는 쓸 수 없다
+                // (공식 재정). 파일드라이버 본인의 부스트에는 사용 가능.
+                // 구간10 판단1 — 여러 장이면 취소할 카드를 고른다(전에는 첫 장만 취소됐다).
+                Available = () => !GameEnded && Form == Form.Hero && box[0] > 0 &&
+                    boostCandidates.Any(b => remainingIcons(b) > 0 && inBoost(b)) &&
+                    Play.Any(c => c.Def.Code == "08006")
+                    && !CrewAttackBlocked(Villain, true),
                 Use = () =>
                 {
+                    var targets = boostCandidates.Where(b => remainingIcons(b) > 0 && inBoost(b)).ToList();
+                    Card target = pickBoostCard("공중 곡예", "08006", targets,
+                        b => $"{b.Name} — 부스트 아이콘 {remainingIcons(b)}개 취소 + 빌런에게 피해 {remainingIcons(b)}");
+                    if (target == null) return false;
                     return TriggerPreparation("08006", "공중 곡예", () =>
                     {
                         if (Identity != null && Identity.Stunned)
@@ -1512,9 +1657,9 @@ namespace MarvelChampionsPC.Engine
                             Say("공중 곡예: 기절 상태라 공격하지 못하고 기절을 제거합니다.");
                             return;
                         }
-                        int canceled = Math.Min(box[0], remainingIcons(boost));
+                        int canceled = Math.Min(box[0], remainingIcons(target));
                         if (canceled > 0 && Villain != null) DealDamage(Villain, canceled, false, "공중 곡예", true);
-                        canceledByCard[boost] = (canceledByCard.TryGetValue(boost, out int prev) ? prev : 0) + canceled;
+                        canceledByCard[target] = (canceledByCard.TryGetValue(target, out int prev) ? prev : 0) + canceled;
                         box[0] -= canceled;
                     });
                 }
@@ -1528,11 +1673,28 @@ namespace MarvelChampionsPC.Engine
                 Detail = "목표 확보 (필드)",
                 Code = "08024",
                 Title = "목표 확보",
-                MessageOf = () => $"{boost.Name}의 부스트 능력을 취소할까요?",
-                Available = () => !GameEnded && Form == Form.Hero && Play.Any(c => c.Def.Code == "08024"),   // v3.13.3 — 히어로 반응
+                MessageOf = () =>
+                {
+                    var targets = boostCandidates.Where(b => inBoost(b) && !BoostAbilityCanceled(b)).ToList();
+                    return targets.Count > 1
+                        ? "부스트 카드가 여러 장입니다. 목표 확보로 어느 카드의 부스트 능력을 취소할까요?"
+                        : $"{(targets.Count == 1 ? targets[0].Name : boost.Name)}의 부스트 능력을 취소할까요?";
+                },
+                // 구간10 판단1 — "그 카드"의 능력만 취소한다. 여러 장이면 고르고,
+                // 다른 부스트 카드의 ★능력은 그대로 해결된다(전역 플래그 폐지).
+                Available = () => !GameEnded && Form == Form.Hero && Play.Any(c => c.Def.Code == "08024") &&
+                    boostCandidates.Any(b => inBoost(b) && !BoostAbilityCanceled(b)),
                 Use = () =>
                 {
-                    return TriggerPreparation("08024", "목표 확보", () => { CancelBoostAbility = true; });
+                    var targets = boostCandidates.Where(b => inBoost(b) && !BoostAbilityCanceled(b)).ToList();
+                    Card target = pickBoostCard("목표 확보", "08024", targets,
+                        b => $"{b.Name} — 부스트 능력 취소");
+                    if (target == null) return false;
+                    return TriggerPreparation("08024", "목표 확보", () =>
+                    {
+                        CancelBoostAbilityOf(target);
+                        Say($"목표 확보: {target.Name}의 부스트 능력을 취소합니다.");
+                    });
                 }
             });
 
@@ -1603,7 +1765,13 @@ namespace MarvelChampionsPC.Engine
                 Detail = "위기일발 (손패)",
                 Code = "16158",
                 Title = "위기일발",
-                MessageOf = () => $"{boost.Name}의 부스트 능력과 아이콘 {remainingIcons(boost)}개를 모두 취소하고 그 카드를 버릴까요?",
+                MessageOf = () =>
+                {
+                    var targets = boostCandidates.Where(b => inBoost(b)).ToList();
+                    return targets.Count > 1
+                        ? "부스트 카드가 여러 장입니다. 위기일발로 어느 카드를 취소하고 버릴까요?"
+                        : $"{boost.Name}의 부스트 능력과 아이콘 {remainingIcons(boost)}개를 모두 취소하고 그 카드를 버릴까요?";
+                },
                 Available = () =>
                 {
                     if (GameEnded || Form != Form.Hero) return false;
@@ -1614,16 +1782,21 @@ namespace MarvelChampionsPC.Engine
                 {
                     Card ev = Hand.FirstOrDefault(c => c.Def.Code == "16158");
                     if (ev == null) return false;
+                    // 구간10 — 같은 패턴이라 위기일발도 고르는 창을 띄우고 그 카드만 취소한다.
+                    var targets = boostCandidates.Where(b => inBoost(b)).ToList();
+                    Card target = pickBoostCard("위기일발", "16158", targets,
+                        b => $"{b.Name} — 부스트 능력·아이콘 {remainingIcons(b)}개 취소 후 버리기");
+                    if (target == null) return false;
                     int cost = ComputeCost(ev.Def);
                     if (!PayThenDiscard(ev, "위기일발", cost)) return false;
                     // 웨이브3 재검사 — 취소하는 것은 이 카드의 아이콘뿐이다(추가 부스트 카드는 남는다).
-                    int canceled = Math.Min(box[0], remainingIcons(boost));
-                    canceledByCard[boost] = (canceledByCard.TryGetValue(boost, out int prev16158) ? prev16158 : 0) + canceled;
+                    int canceled = Math.Min(box[0], remainingIcons(target));
+                    canceledByCard[target] = (canceledByCard.TryGetValue(target, out int prev16158) ? prev16158 : 0) + canceled;
                     box[0] -= canceled;
-                    CancelBoostAbility = true;
-                    BoostCards.Remove(boost);
-                    if (BoostCard == boost) BoostCard = null;
-                    ToEncounterDiscard(boost);
+                    CancelBoostAbilityOf(target);
+                    BoostCards.Remove(target);
+                    if (BoostCard == target) BoostCard = null;
+                    ToEncounterDiscard(target);
                     Say("위기일발: 부스트 능력과 아이콘을 모두 취소하고 그 카드를 버립니다. 카드 1장을 뽑습니다.");
                     DrawToHand(1);
                     return true;
@@ -1649,8 +1822,9 @@ namespace MarvelChampionsPC.Engine
             // v3.15.17 — 항목 I: 레이스도 공용 큐로 해결한다(원문 Hero Interrupt).
             //   옛 코드대로 첫 창에서 이미 부스트 능력을 취소했으면(!CancelBoostAbility 검사)
             //   묻지 않는다 — 별도 큐 호출로 나눠 게이트를 그대로 유지한다.
-            if (!CancelBoostAbility)
-                ResolveOffersViaQueue(new List<ReactionOffer> { V38WraithBoostOffer(boost) },
+            // 구간10 — 카드별 취소라, 아직 취소되지 않은 부스트 카드가 남아 있으면 묻는다.
+            if (boostCandidates.Any(b => inBoost(b) && !BoostAbilityCanceled(b)))
+                ResolveOffersViaQueue(new List<ReactionOffer> { V38WraithBoostOffer(boost, boostCandidates) },
                     "부스트 카드가 공개될 때", TriggerKind.Interrupt, StageLabel + " 난입!");
             return box[0];
         }
@@ -1914,8 +2088,10 @@ namespace MarvelChampionsPC.Engine
             // 웨이브2 재검사 — 11047 캉 (시간의 지배자): 의무 카드 1장마다 암약 +1, 공격 +1 (암약 쪽이 빠져 있었다).
             if (m.Def.Code == "11047")
             {
-                PlayerState owner = m.EngagedWith ?? Active;
-                using (As(owner)) return Play.Count(c => c.Def.Kind == CardType.Obligation);
+                // FFG #270 — 교전 상대가 아니라 활성화 대상 플레이어(Active)의 의무를 센다.
+                // 구간12 — 장착 의무도 플레이 영역 의무라 함께 센다(11028 기준과 통일, 표시 MinionAtk도 이 경로).
+                return Play.Count(c => c.Def.Kind == CardType.Obligation)
+                     + (Identity != null ? Identity.Attachments.Count(c => c.Def.Kind == CardType.Obligation) : 0);
             }
             return 0;
         }
@@ -1926,7 +2102,7 @@ namespace MarvelChampionsPC.Engine
             if (minion == null) return 0;
             // v3.13 — 인쇄 공격력이 X(-1)인 하수인(타이타니아 01162)은 남은 체력이 공격력이다.
             if (minion.Def.Code == "01162") return Math.Max(0, minion.MaxHp - minion.Damage);
-            int atk = (minion.Def.Atk < 0 ? 0 : minion.Def.Atk) + Wave1BMinionAtkBonus(minion);
+            int atk = (minion.Def.Atk < 0 ? 0 : minion.Def.Atk) + Wave1BMinionAtkBonus(minion) + V192MinionAtkBonus(minion);
             // 웨이브8 검수 A — 하수인 장착물의 인쇄 +N 공격도 더한다(빌런 공격·하수인 암약과 같은 규칙).
             //   예: 유전자 실험(45066) +1 ATK, 아합의 에너지 창(45099) +2 ATK. 본문 무효면 해제.
             foreach (Card a in minion.Attachments)
@@ -1934,6 +2110,7 @@ namespace MarvelChampionsPC.Engine
             if (SideSchemes.Any(s => s.Def.Code == "02027") && HasTrait(minion, "Goblin")) atk += 1;
             atk += DroneTraitBonus(minion);   // v3.15.5 — 울트론 (III)의 [[드론]] 공격력 +1
             atk += Wave3EnemyAtkBonus();      // v3.15.11 — 약자를 솎아내다(19026): 각각의 적 +2
+            atk += GmwAlarmBonus();           // 구간16 A5 — 경보를 울려라(16140): 각각의 적 +1 (표시값도 실제 공격과 같게)
             atk += SmMinionAtkBonus(minion);  // 모래 분신(27067) X = 모래 카운터 수
             atk += W72MinionAtkBonus(minion, false);   // 웨이브7 검수 C — 시니스터 병사 표시값
             atk -= W81EnemyStatPenalty(minion);   // Wave 8 — 동상(46002)
@@ -1948,8 +2125,10 @@ namespace MarvelChampionsPC.Engine
             // 웨이브2 재검사 — 11047 캉 (시간의 지배자): 의무 카드 1장마다 암약 +1, 공격 +1 (암약 쪽이 빠져 있었다).
             if (m.Def.Code == "11047")
             {
-                PlayerState owner = m.EngagedWith ?? Active;
-                using (As(owner)) return Play.Count(c => c.Def.Kind == CardType.Obligation);
+                // FFG #270 — 교전 상대가 아니라 활성화 대상 플레이어(Active)의 의무를 센다.
+                // 구간12 — 장착 의무도 플레이 영역 의무라 함께 센다(11028 기준과 통일, 표시 MinionAtk도 이 경로).
+                return Play.Count(c => c.Def.Kind == CardType.Obligation)
+                     + (Identity != null ? Identity.Attachments.Count(c => c.Def.Kind == CardType.Obligation) : 0);
             }
             return 0;
         }
@@ -2004,7 +2183,7 @@ namespace MarvelChampionsPC.Engine
                 if (en) HitIdentity(2, "모르도 남작");
                 if (me) AddStatus(Identity, Status.Confused, "혼란");
             }
-            if (m.Def.Code == "10026")   // 어보미네이션
+            if (m.Def.Code == "10026" && !IsTextBlanked(m))   // 어보미네이션 (구간11 판단8 본문 무효)
             {
                 Card top = TopDiscardCandidate();
                 if (top != null)

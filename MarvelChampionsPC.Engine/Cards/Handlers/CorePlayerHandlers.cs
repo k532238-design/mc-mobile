@@ -131,10 +131,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             p.Add("카드 3장 뽑기");
             p.Add("적 하나에게 피해 4점");
             int i = g.Choose(p);
-            if (i < 0) return;   // 취소·닫힘 — 아무것도 하지 않는다
+            if (i < 0 || i > 2) i = 1;   // 2026-12-24 — 강제 반응이라 취소 누수 시에도 건너뛰지 않는다(카드 뽑기로)
             if (i == 0)
             {
-                Card sch = g.PickSchemeForThreatRemoval(2);
+                Card sch = g.PickSchemeForThreatRemoval(2, null, true);
                 if (sch != null) g.RemoveThreat(sch, 2, "닉 퓨리");
             }
             else if (i == 1)
@@ -143,7 +143,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             else
             {
-                Card target = g.PickEnemy("닉 퓨리 — 피해 4", true, true, true);   // 피해 효과는 공격이 아니다
+                Card target = g.PickEnemy("닉 퓨리 — 피해 4", true, true, true, null, true);   // 피해 효과는 공격이 아니다 · 강제 반응이라 취소 불가(2026-12-24)
                 if (target != null) g.DealDamage(target, 4, false, "닉 퓨리");
             }
         }
@@ -216,7 +216,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.ApplyPayment(pay, 1);
             g.LimitUsage.TryConsume(LimitRegistry.ForAbility("01068", "action"), card, g.Active);
             card.Counters = 1;    // 이번 라운드 사용 표시(표시용으로만 남김 — 차단은 공용 게이트가 맡는다)
-            if (pick == 0) card.TempThw += 2; else card.TempAtk += 2;
+            if (pick == 0) g.W5FAddPhaseTemp(card, 0, 2); else g.W5FAddPhaseTemp(card, 2, 0);   // 구간5B — 단계 끝까지
             g.Say(pick == 0 ? "비전: 저지 +2" : "비전: 공격 +2");
         }
     }

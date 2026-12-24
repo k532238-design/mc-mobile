@@ -667,7 +667,12 @@ namespace MarvelChampionsPC.Ui
             _bars.Children.Clear();
             // v1.9.5 — 바는 카드 가로 길이에 딱 맞춘다(카드 테두리 2px 안쪽 = CardWidth - 4).
             //   체력=빨강, 위협=주황(주요·부가 음모 동일 디자인), 방어막=파랑.
-            if (ShowHpBar && Card.MaxHp > 0)
+            if (ShowHpBar && Card.NoHitPoints)
+            {
+                _bars.Children.Add(Theme.Bar(CardWidth - 4, Math.Max(15, Math.Min(22, CardWidth * 0.12)),
+                    1, Theme.HealthBar, "∞", Theme.Text));
+            }
+            else if (ShowHpBar && Card.MaxHp > 0)
             {
                 int hp = Math.Max(0, Card.MaxHp - Card.Damage);
                 double r = (double)hp / Card.MaxHp;
@@ -740,9 +745,13 @@ namespace MarvelChampionsPC.Ui
             SafeToken(() => AddSymbols(s));
 
             if (Card.Stunned)
-                SafeToken(() => _tokens.Children.Add(Token("stun", s, "기절", RichText.Describe("기절"))));
+                SafeToken(() => _tokens.Children.Add(Token("stun", s,
+                    Card.StunCards > 1 ? "기절 " + Card.StunCards : "기절", RichText.Describe("기절"),
+                    Card.StunCards > 1 ? Card.StunCards : 0)));   // 구간15 P10 — 여러 장이면 장수 표시
             if (Card.Confused)
-                SafeToken(() => _tokens.Children.Add(Token("confuse", s, "혼란", RichText.Describe("혼란"))));
+                SafeToken(() => _tokens.Children.Add(Token("confuse", s,
+                    Card.ConfuseCards > 1 ? "혼란 " + Card.ConfuseCards : "혼란", RichText.Describe("혼란"),
+                    Card.ConfuseCards > 1 ? Card.ConfuseCards : 0)));
             // v3.0 — 침착(Steady): 같은 종류 1장만 있으면 '1/2'로 보여 준다(아직 상태는 아니다).
             if (!Card.Stunned && Card.StunCards > 0)
                 SafeToken(() => _tokens.Children.Add(Token("stun", s * 0.8, "기절 1/2", "침착 — 기절 카드 1장 / 2장이어야 기절", 1)));

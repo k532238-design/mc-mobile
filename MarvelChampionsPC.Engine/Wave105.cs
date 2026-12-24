@@ -158,11 +158,12 @@ namespace MarvelChampionsPC.Engine
                 Title = "카메오 — 데려올 동료",
                 Message = "이 게임에 없는 아이덴티티의 고유 동료 1장을 골라 덱에 섞어 넣습니다.",
                 PreviewCode = "58031",
-                CancelLabel = "데려오지 않는다"
+                Cancelable = false, CancelLabel = null   // 2026-12-24 — '데려오지 않는다'도 명시 선택지로 고른다
             };
             foreach (CardDef d in cands) prompt.Add(d.Ko + " (" + d.Code + ")", d);
+            prompt.Add("데려오지 않는다");
             int pick = Choose(prompt);
-            if (pick >= 0 && pick < prompt.Options.Count)
+            if (pick >= 0 && pick < cands.Count)
             {
                 CardDef chosen = (CardDef)prompt.Options[pick].Tag;
                 Card ally = new Card(chosen) { Uid = NextUid(), Zone = Zone.Deck, Owner = player };
@@ -177,7 +178,7 @@ namespace MarvelChampionsPC.Engine
             for (int i = 0; i < 2 && player.Hand.Count > 0; i++)
             {
                 Card drop = player.Hand.Count == 1 ? player.Hand[0]
-                    : PickCharacter("카메오 — 버릴 카드 (" + (i + 1) + "/2)", player.Hand.ToList());
+                    : PickCharacter("카메오 — 버릴 카드 (" + (i + 1) + "/2)", player.Hand.ToList(), true);
                 if (drop == null) break;
                 DiscardFromHand(drop, "카메오");
             }
@@ -234,7 +235,7 @@ namespace MarvelChampionsPC.Engine
             if (tucked.Count == 0) return false;
             Card ionic = W105Ionic(player);
             Card pick = tucked.Count == 1 ? tucked[0]
-                : PickCharacter(source + " — 버릴 끼워진 카드", tucked);
+                : PickCharacter(source + " — 버릴 끼워진 카드", tucked, true);
             if (pick == null) return false;
             ionic.Attachments.Remove(pick);
             pick.Host = null;
@@ -510,7 +511,7 @@ namespace MarvelChampionsPC.Engine
             // 자비스 — [[어벤져]] 히어로가 일상 형태로 바뀐 뒤, 조종자가 소진해 선택.
             if (Form == Form.AlterEgo && HeroDef != null && TraitsContain(HeroDef.Traits, "Avenger"))
             {
-                foreach (PlayerState owner in Players.Where(p => p != null && !p.Defeated).ToList())
+                foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
                 {
                     Card jarvis = owner.Play.FirstOrDefault(c => W105Code(c, "58024") &&
                                                                  !c.Exhausted && !IsTextBlanked(c));
@@ -659,7 +660,7 @@ namespace MarvelChampionsPC.Engine
         public void W105AfterAllyThwart(Card ally)
         {
             if (GameEnded || ally == null) return;
-            foreach (PlayerState owner in Players.Where(p => p != null && !p.Defeated).ToList())
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
             {
                 Card hawkeye = owner.Play.FirstOrDefault(c => W105Code(c, "58013") &&
                                                               c.Counters > 0 && !IsTextBlanked(c));
@@ -772,7 +773,7 @@ namespace MarvelChampionsPC.Engine
         public int W105ReduceDamage(Card target, int amount)
         {
             if (GameEnded || target == null || target.Def == null || amount <= 0) return amount;
-            foreach (PlayerState owner in Players.Where(p => p != null && !p.Defeated &&
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated &&
                                                               p.Form == Form.Hero).ToList())
             {
                 if (amount <= 0) break;
@@ -856,7 +857,7 @@ namespace MarvelChampionsPC.Engine
         public Card W105OfferSwordsmanDefender(Card attacker)
         {
             if (GameEnded || attacker == null) return null;
-            foreach (PlayerState owner in Players.Where(p => p != null && !p.Defeated &&
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated &&
                                                               p.Form == Form.Hero).ToList())
             {
                 Card swordsman = owner.Play.FirstOrDefault(c => W105Code(c, "58022") &&

@@ -95,8 +95,9 @@ namespace MarvelChampionsPC.EngineTests
             var need = MultiplayerAffectedCodes();
             var missing = need.Where(x => !_duoCardsCovered.Contains(x)).OrderBy(x => x).ToList();
             int extra = _duoCardsCovered.Count(x => !need.Contains(x));
-            Check(need.Count == 134, "4.3 다인 카드 목록 = 134장(문구 정리로 2장 제외)", need.Count.ToString());
-            Check(missing.Count == 0, "다인 카드 134장 전수 커버리지", string.Join(",", missing));
+            // 구간10 — 첩보술(08018)의 없는 "플레이어당 최대 1장"을 지워 134→133장.
+            Check(need.Count == 133, "4.3 다인 카드 목록 = 133장(문구 정리로 2장 제외, 첩보술 제한 삭제)", need.Count.ToString());
+            Check(missing.Count == 0, "다인 카드 133장 전수 커버리지", string.Join(",", missing));
             Check(extra == 0, "다인 카드 테스트에 목록 밖 카드 없음", extra.ToString());
 
             // v2.6 — Wave 3 는 아직 데이터 단계다. 다인 카드 수만 기록해 두고,
@@ -269,8 +270,9 @@ namespace MarvelChampionsPC.EngineTests
                 using (g.As(g.Players[1])) g.PlayCard(c);
                 int after; using (g.As(g.Players[0])) after = g.AllyAtkBonus(ally);
                 int other; using (g.As(g.Players[1])) other = g.AllyAtkBonus(ally);
-                Dc("13016", after == before + 1 && other == before,
-                    "D-13016 신병 훈련소 — 고른 플레이어의 동료 공격만 +1", $"{before}→{after}, other {other}");
+                // 구간13 — 조종자 기준이라 어느 플레이어 차례에 봐도 같은 값이다.
+                Dc("13016", after == before + 1 && other == after,
+                    "D-13016 신병 훈련소 — 고른 플레이어의 동료 공격만 +1(조종자 기준)", $"{before}→{after}, other {other}");
             }
 
             // 06018 전투의 분노 — 그 플레이어의 히어로가 하수인을 격파하면 반응
@@ -462,16 +464,16 @@ namespace MarvelChampionsPC.EngineTests
                 $"placed={placed}, P1 {p1}→{stat(g.Players[0])}, P2 {p2}→{stat(g.Players[1])}");
         }
 
-        // ══════════════════════════════════════════════════════════ E. 플레이어당 최대 1장 — 36장
+        // ══════════════════════════════════════════════════════════ E. 플레이어당 최대 1장 — 35장
 
         private static void DuoCardsE()
         {
-            Section("P3 · E. 플레이어당 최대 1장 (36장)");
+            Section("P3 · E. 플레이어당 최대 1장 (35장)");
             string[] codes =
             {
                 "01018", "01057", "01063", "01065", "01081", "01091", "01092", "04016", "04041",
                 "04046", "04047", "04048", "05022", "05023", "05033", "06018", "06025", "08015",
-                "08017", "08018", "08024", "08030", "08031", "08032", "09020", "09025", "10018",
+                "08017", "08024", "08030", "08031", "08032", "09020", "09025", "10018",
                 "10023", "10024", "10031", "13016", "13017", "14016", "14017", "14030", "15017",
             };
             foreach (string code in codes)

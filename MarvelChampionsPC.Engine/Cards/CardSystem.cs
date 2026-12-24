@@ -451,6 +451,7 @@ namespace MarvelChampionsPC.Engine.Cards
             // 안쪽 카드로 범위를 다시 열어야 출처가 그 카드로 바뀐다.
             using (game.EffectScope(card))
             {
+            if (trigger == CardTrigger.AllyEnter) game.Wave3ApplyFlameTo(card); // 구간17 A4
             if (hasJson)
             {
                 var rt = new CardRuntime(game) { Ctx = ctx };   // v3.15.8 — 공개/놓기 문맥

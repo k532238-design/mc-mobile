@@ -23,11 +23,22 @@ namespace MarvelChampionsPC.Engine.Cards
             // 선택 반응("Response", RRG v1.8 p.38)이라 자동 해결하지 않고 거절할 수 있게 묻는다.
             // (모킹버드는 대상 선택 취소가 동료 플레이 롤백으로 이어질 수 있어 여기서 먼저 묻는다.
             //  정형 효과 데이터에 optional 플래그가 없어 코드 쪽에서 우회한다.)
+            // 2026-12-24 사용자 결정 — 재판 모킹버드(03020)·에이전트 13(03002)도 사전 질문을
+            // 넣어 통일한다. 사전 선택을 수락한 뒤 대상을 취소하면 효과만 취소되고
+            // 동료 플레이 전체가 롤백되지 않는다(SuppressPlayCancelDepth).
+            // 2026-12-24 구간5 — 스쿼럴 걸(03013)도 같은 선택 반응이라 사전 질문을 넣는다
+            // (팔콘 03011은 핸들러 쪽에서 같은 방식으로 묻는다).
+            bool preChosen = false;
             if (ctx != null && ctx.Trigger == CardTrigger.AllyEnter && ctx.Card != null && ctx.Card.Def != null
-                && (ctx.Card.Def.Code == "01011" || ctx.Card.Def.Code == "01067" || ctx.Card.Def.Code == "01083"))
+                && (ctx.Card.Def.Code == "01011" || ctx.Card.Def.Code == "01067" || ctx.Card.Def.Code == "01083"
+                    || ctx.Card.Def.Code == "03020" || ctx.Card.Def.Code == "03002"
+                    || ctx.Card.Def.Code == "03013" || ctx.Card.Def.Code == "06002"))
             {
                 string what = ctx.Card.Def.Code == "01011" ? "빌런을 혼란시킬까요?"
                     : ctx.Card.Def.Code == "01067" ? "각 플레이어가 카드 1장을 뽑을까요?"
+                    : ctx.Card.Def.Code == "03002" ? "음모 하나에서 위협 2를 제거할까요?"
+                    : ctx.Card.Def.Code == "03013" ? "각 적에게 피해 1점을 입힐까요?"
+                    : ctx.Card.Def.Code == "06002" ? "토르를 준비시킬까요?"
                     : "적 하나를 기절시킬까요?";
                 var offer = new ChoicePrompt
                 {
@@ -38,12 +49,22 @@ namespace MarvelChampionsPC.Engine.Cards
                 offer.Add("반응 사용");
                 offer.Add("넘어간다");
                 if (rt.Choose(offer) != 0) return;
+                preChosen = ctx.Card.Def.Code == "01083" || ctx.Card.Def.Code == "03020"
+                    || ctx.Card.Def.Code == "03002" || ctx.Card.Def.Code == "03013" || ctx.Card.Def.Code == "06002";
             }
             var state = new RunState();
-            foreach (EffectNode node in ops)
+            if (preChosen) rt.Game.SuppressPlayCancelDepth++;
+            try
             {
-                if (state.Aborted || rt.GameEnded) break;
-                Execute(rt, ctx, node, state);
+                foreach (EffectNode node in ops)
+                {
+                    if (state.Aborted || rt.GameEnded) break;
+                    Execute(rt, ctx, node, state);
+                }
+            }
+            finally
+            {
+                if (preChosen) rt.Game.SuppressPlayCancelDepth--;
             }
         }
 
@@ -219,9 +240,11 @@ namespace MarvelChampionsPC.Engine.Cards
         private static void Thwart(CardRuntime rt, CardEventContext ctx, EffectNode node, RunState st)
         {
             int amount = node.Value("amount").Eval(rt, ctx);
+            // 2026-12-24 전수조사 구간2: (thwart) 분류 카드는 순찰 필터를 우회하지 않는다.
+            // asThwart=false(직접 제거)인 경우에만 순찰이 막지 않는다.
             Card scheme = node.Bool("useContextTarget", false) && ctx.Target != null && ctx.Target.Def != null && ctx.Target.Def.IsScheme
                 ? ctx.Target
-                : rt.PickSchemeForThreatRemoval(amount);
+                : rt.PickSchemeForThreatRemoval(amount, node.Bool("asThwart", true));
             if (scheme == null)
             {
                 if (!node.Bool("optional", false)) st.Aborted = true;
@@ -361,11 +384,12 @@ namespace MarvelChampionsPC.Engine.Cards
                     targets = rt.Identity != null ? new[] { rt.Identity } : new Card[0];
                     break;
             }
+            // 구간5B — duration:"phase"면 단계 끝까지(03003 불굴의 결의), 없으면 라운드 끝까지(05032 사기 진작).
+            bool phase = node.Str("duration", "") == "phase";
             foreach (Card c in targets.ToList())
             {
-                c.TempAtk += atk;
-                c.TempThw += thw;
-                c.TempDef += def;
+                if (phase) rt.Game.W5FAddPhaseTemp(c, atk, thw, def);
+                else { c.TempAtk += atk; c.TempThw += thw; c.TempDef += def; }
             }
             if (node.Has("say")) rt.Say(Fill(node.Str("say"), rt, ctx, 0, null));
             if (node.Has("animate")) rt.Animate(AnimKind.Banner, null, node.Str("animate"));
@@ -516,7 +540,7 @@ namespace MarvelChampionsPC.Engine.Cards
                         //   (09018 의료팀 "a friendly character").
                         if (anyPlayer)
                         {
-                            foreach (PlayerState p in rt.Game.Players)
+                            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
                             {
                                 if (p.Defeated || p.Identity == null) continue;
                                 if (!hurtOnly || p.Identity.Damage > 0) list.Add(p.Identity);
@@ -540,10 +564,11 @@ namespace MarvelChampionsPC.Engine.Cards
                         }
                         if (ctxCode == "01086")
                         {
-                            // "any character" — 피해 입은 빌런·하수인도 치료 대상으로 고를 수 있다.
-                            if (rt.Villain != null && rt.Villain.Damage > 0) list.Add(rt.Villain);
+                            // "any character" — 빌런·하수인도 치료 대상이다. 2026-12-24 전수조사 구간2:
+                            // 피해 0인 동료·적도 후보에 포함한다(회복 개시 판정, allyHurtOnly 제거와 짝).
+                            if (rt.Villain != null) list.Add(rt.Villain);
                             foreach (Card m in rt.Game.Minions)
-                                if (m != null && m.Damage > 0) list.Add(m);
+                                if (m != null) list.Add(m);
                         }
                         if (list.Count == 0) return null;
                         if (list.Count == 1 && !node.Bool("forceChoose", false)) return list[0];

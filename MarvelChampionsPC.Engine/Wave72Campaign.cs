@@ -278,7 +278,7 @@ namespace MarvelChampionsPC.Engine
                         }
                         W72HopeDamageChoice(grasp);
                         // 각 플레이어가 하수인이나 사이오닉 장착이 나올 때까지 조우 덱을 버린다.
-                        foreach (PlayerState p in Players.ToList())
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated || GameEnded) continue;
                             using (As(p))
@@ -332,7 +332,7 @@ namespace MarvelChampionsPC.Engine
         {
             var cards = new List<string> { "40132", "40133" };
             W72Shuffle(cards);
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 if (cards.Count == 0) break;
@@ -487,7 +487,7 @@ namespace MarvelChampionsPC.Engine
         public bool W72ActivateGearedUp(Card env)
         {
             if (!W72SpendEnvCounter(env)) return false;
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 Card pouch = NewCard("40196");

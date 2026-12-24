@@ -401,7 +401,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (!W114Code(minion, "61031") || IsTextBlanked(minion)) return 0;
             int best = 0;
-            foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
             {
                 if (p.Form == Form.Hero) best = Math.Max(best, p.HeroAtk);
                 // 검수 수정 — "가장 높은 공격"은 현재 유효 수치다(동료 보정 포함).
@@ -431,7 +431,7 @@ namespace MarvelChampionsPC.Engine
         public int W114PurpleManSchValue(Card exclude = null)
         {
             int best = 0;
-            foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
             {
                 if (p.Form == Form.Hero) best = Math.Max(best, p.HeroThw);
                 // 검수 수정 — 동료는 현재 유효 저지 수치로 본다.
@@ -647,7 +647,7 @@ namespace MarvelChampionsPC.Engine
         public void W114AfterVillainSchemes(int threatPlaced)
         {
             if (GameEnded || threatPlaced <= 0) return;
-            foreach (PlayerState owner in Players.Where(p => p != null && !p.Defeated &&
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated &&
                                                               p.Form == Form.AlterEgo).ToList())
             {
                 Card card = owner.Play.FirstOrDefault(c => W114Code(c, "61024") && !IsTextBlanked(c));
@@ -672,6 +672,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     else if (!GameEnded && Villain != null)
                         DealDamage(Villain, threatPlaced, false, "함정 수사", true);
+                    AfterPreparationTriggered(card, owner);   // 구간10 근사1
                 }
                 if (GameEnded) return;
             }
@@ -697,6 +698,7 @@ namespace MarvelChampionsPC.Engine
             card.Zone = Zone.Discard;
             Discard.Add(card);
             Say("마지못한 비행: 공격 피해를 모두 방지하고 피해 1점을 받습니다.");
+            AfterPreparationTriggered(card, Active);   // 구간10 근사1
             Ui.Refresh();
             return 1;
         }
@@ -772,7 +774,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card card in attached)
             {
                 bool allPaid = true;
-                foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated).ToList())
+                foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
                 {
                     using (As(p))
                     {

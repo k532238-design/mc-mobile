@@ -53,7 +53,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            var targets = g.Play.Where(x => !x.Def.Permanent && (x.Def.Kind == CardType.Upgrade || x.Def.Kind == CardType.Support)).ToList(); // 영속 카드는 버림 대상이 될 수 없다
+            var targets = g.HoodControlledCards(CardType.Upgrade, CardType.Support).Where(x => !x.Def.Permanent).ToList(); // 구간3 — 동료 장착 포함, 영속 제외
             if (targets.Count == 0) { g.Surge("허를 찔림"); return; }
             // 코어 재검사 — 강제 버리기라 선택 취소로 우회할 수 없다(취소하면 첫 후보를 버린다).
             Card t = g.PickCharacter("버릴 업그레이드/서포트", targets, true) ?? targets[0];
@@ -218,9 +218,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            if (g.Form == Form.AlterEgo) { g.Surge("쇄도 (일상)"); return; }
-            g.Say($"쇄도: {g.Villain.Name}이(가) 공격하고, 피해를 입은 캐릭터는 기절합니다.");
-            g.VillainAttacks("쇄도", true);
+            if (g.Form == Form.AlterEgo) { g.Surge("짓밟기 (일상)"); return; }
+            g.Say($"짓밟기: {g.Villain.Name}이(가) 공격하고, 피해를 입은 캐릭터는 기절합니다.");
+            g.VillainAttacks("짓밟기", true);
         }
     }
 
@@ -428,11 +428,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         g.Ui.Animate(AnimKind.Status, m.Uid, "기절!");
                         continue;
                     }
-                    attacked = true;
+                    // 구간3 — 거미줄 포획 등으로 공격이 가로채지면 실제 공격이 없었던 것으로 본다
+                    // (01164 타이타니아의 분노와 같은 LastMinionAttackMade 판정).
                     // v3.13.2 — 하수인의 실제 공격 경로(MinionAttack)를 쓴다. 공격력 보정과
                     // 01129 라디오액티브 맨(공격 뒤 손패 1장 무작위 버림)·01131 타이거 샤크(공격 뒤 강인함) 같은
                     // '공격한 뒤/공격할 때' 강제 반응이 이 경로에서만 발동한다.
                     g.MinionAttack(m, false, false);
+                    if (g.LastMinionAttackMade) attacked = true;
                 }
             }
             if (attacked || g.GameEnded) return;
@@ -510,9 +512,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             if (g.Form == Form.AlterEgo)
             {
-                int before = g.Threat;
                 g.VillainScheming("울트론의 분노");
-                g.DiscardTopCards(Math.Max(0, g.Threat - before), "울트론의 분노");
+                // 구간3 — 버릴 장수는 암약 전후 위협 차이가 아니라 실제로 놓인 위협 수다.
+                // 암약으로 메인 음모가 진행돼도 LastActivationMeasure에는 배치량만 쌓인다.
+                g.DiscardTopCards(Math.Max(0, g.LastActivationMeasure.ThreatPlaced), "울트론의 분노");
             }
             else
             {
@@ -582,9 +585,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     g.Say($"{dr.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
                     continue;
                 }
-                attacked = true;
                 g.Say($"무리 공격: {dr.Name}이(가) 공격합니다.");
                 g.MinionAttack(dr, false, false);
+                if (g.LastMinionAttackMade) attacked = true;   // 구간3 — 가로채진 공격은 공격 없음
             }
             if (!attacked && !g.GameEnded) g.PutDroneIntoPlay("무리 공격");
         }
@@ -609,7 +612,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             // 원문 "each friendly character" — 2인에서는 모든 플레이어의 히어로·동료다.
             // (부스트 ★의 "each character you control"은 VillainPhase 쪽에서 활성 플레이어만 처리한다.)
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (g.GameEnded) break;
                 if (p.Defeated) continue;
@@ -714,7 +717,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            g.AddStatus(g.Identity, Status.Stunned, "기절");
+            // 구간3 — RRG FORM: "Stun your hero"는 일상 형태에서는 아이덴티티에 닿지 않는다.
+            if (g.Form == Form.Hero) g.AddStatus(g.Identity, Status.Stunned, "기절");
+            else g.Say("급강하 습격: 일상 형태라 히어로 기절이 적용되지 않습니다.");
             if (g.Minions.Any(m => m.Def.Code == "01167")) g.Surge(treachery.Name);
         }
     }
@@ -744,7 +749,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            var upgrades = g.Play.Where(x => x.Def.Kind == CardType.Upgrade).ToList();
+            var upgrades = g.HoodControlledCards(CardType.Upgrade);   // 구간3 — 동료·아이덴티티 장착 업그레이드 포함
             // v3.15.5 — 원문에 쇄도 문구가 없다(업그레이드가 없으면 피해 0으로 해결된다).
             if (upgrades.Count == 0)
             {
@@ -779,13 +784,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             int dmg = 0;
-            for (int i = 0; i < 5; i++)
+            if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
+            for (int i = 0; i < 5 && g.Deck.Count > 0; i++)
             {
                 Card top = g.TopDiscardCandidate();
                 if (top == null) break;
                 // 원문 "for each printed [energy] resource" — 카드 장수가 아니라 아이콘 개수를 센다.
                 dmg += top.Def.Res.Count(r => r == "energy");
             }
+            if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
             g.Say($"전자기 반동: 버린 카드의 [energy] 자원 {dmg}개 → 피해 {dmg}");
             if (dmg > 0) g.HitIdentity(dmg, treachery.Name);
         }

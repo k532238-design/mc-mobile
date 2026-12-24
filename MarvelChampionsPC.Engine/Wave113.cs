@@ -1834,7 +1834,7 @@ namespace MarvelChampionsPC.Engine
         public void W113OfferBettyBoost()
         {
             if (GameEnded || BoostCards.Count == 0) return;
-            foreach (PlayerState owner in Players.Where(p => p != null && !p.Defeated).ToList())
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
             {
                 Card betty = owner.Play.FirstOrDefault(c => W113Code(c, "60154") &&
                                                             !c.Exhausted && c.Counters > 0 && !IsTextBlanked(c));

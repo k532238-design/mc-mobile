@@ -65,13 +65,15 @@ namespace MarvelChampionsPC.Engine
                     ForEachPlayer(p =>
                     {
                         int dmg = 0;
-                        for (int i = 0; i < 5; i++)
+                        if (Deck.Count == 0) RefillPlayerDeckIfEmpty();
+                        for (int i = 0; i < 5 && Deck.Count > 0; i++)
                         {
                             Card top = TopDiscardCandidate();
                             if (top == null) break;
                             // 원문 "for each printed [energy] resource" — 아이콘 개수를 센다.
                             dmg += top.Def.Res.Count(r => r == "energy");
                         }
+                        if (Deck.Count == 0) RefillPlayerDeckIfEmpty();
                         Say($"전자기 반동: {p.Label}의 버린 [energy] 자원 {dmg}개 → 피해 {dmg}");
                         if (dmg > 0) HitIdentity(dmg, c.Name);
                     });
@@ -108,7 +110,7 @@ namespace MarvelChampionsPC.Engine
                                         && !DuplicateUniqueInPlay(x)).ToList();
                         Card found = candidates.Count == 0 ? null
                             : candidates.Count == 1 ? candidates[0]
-                            : PickCharacter("하이드라 만세! — 교전 상태로 놓을 하이드라 하수인", candidates);
+                            : PickSearchCandidate("하이드라 만세! — 교전 상태로 놓을 하이드라 하수인", candidates);
                         if (found == null)
                         {
                             Say("하이드라 만세!: 조우 덱·버린 더미에 [[하이드라]] 하수인이 없습니다.");
@@ -144,17 +146,19 @@ namespace MarvelChampionsPC.Engine
 
                 case "11029": // 과거의 음모 — 각 플레이어가 서로 다른 의무 카드를 찾아 공개
                 {
-                    var taken = new HashSet<string>();
+                    // 구간12 판단3 — "different obligation"은 코드가 아니라 서로 다른 실물 카드 기준.
+                    var taken = new HashSet<Card>();
                     ForEachPlayer(p =>
                     {
                         // 웨이브2 재검사 — 자기 히어로 의무(셋업에서 게임에서 제거됨)가 아니라
                         //  조우 덱·버린 더미의 의무 카드 중 서로 다른 것을 각자 고른다.
+                        //  PickSearchCandidate는 취소 불가(강제 탐색).
                         var cands = EncounterDeck.Concat(EncounterDiscard)
-                            .Where(x => x.Def.Kind == CardType.Obligation && !taken.Contains(x.Def.Code)).ToList();
+                            .Where(x => x.Def.Kind == CardType.Obligation && !taken.Contains(x)).ToList();
                         Card ob = cands.Count == 0 ? null : cands.Count == 1 ? cands[0]
-                            : PickCharacter("과거의 음모 — 공개할 의무 카드", cands);
+                            : PickSearchCandidate("과거의 음모 — 공개할 의무 카드", cands);
                         if (ob == null) return;
-                        taken.Add(ob.Def.Code);
+                        taken.Add(ob);
                         EncounterDeck.Remove(ob); EncounterDiscard.Remove(ob);
                         Say($"과거의 음모: {p.Label}이(가) 의무 '{ob.Name}'을(를) 공개합니다.");
                         ob.Zone = Zone.EncounterDeck;
@@ -322,7 +326,7 @@ namespace MarvelChampionsPC.Engine
                             .Where(c => c.Def.Kind == CardType.Ally && DeckRules.IsHeroSpecific(c.Def)).ToList();
                         Card ally = pool.Count == 0 ? null
                             : pool.Count == 1 ? pool[0]
-                            : PickCharacter("하이드라 감옥 — 영웅 전용 동료", pool);
+                            : PickSearchCandidate("하이드라 감옥 — 영웅 전용 동료", pool);
                         if (ally == null) { Shuffle(Deck); return; }   // v3.15.18 — 04122 탐색(RRG p.39)
                         Deck.Remove(ally); Discard.Remove(ally); Hand.Remove(ally);
                         ally.Zone = Zone.Play;
@@ -330,7 +334,7 @@ namespace MarvelChampionsPC.Engine
                         ally.Host = s;
                         ally.Owner = p;   // 웨이브2 재검사 — 격파될 때 소유자의 손으로 돌아간다
                         s.Attachments.Add(ally);
-                        s.Threat += Math.Max(0, ally.Def.Cost);   // 웨이브2 재검사 — X는 총 비용 그대로(최소 1 아님)
+                        if (ally.Def.Cost > 0) PlaceThreat(s, ally.Def.Cost, s.Name);   // X는 총 비용 그대로(최소 1 아님)
                         Say($"{p.Label}: 하이드라 감옥 — {ally.Name}을(를) 아래에 뒷면으로 놓고 위협 {ally.Def.Cost} (총 {s.Threat})");
                         Shuffle(Deck);   // v3.15.18 — 04122 탐색(RRG p.39)
                     });
@@ -340,16 +344,19 @@ namespace MarvelChampionsPC.Engine
                     ForEachPlayer(p =>
                     {
                         var types = new HashSet<string>();
-                        // 웨이브2 재검사 — "discards the top 5 cards"는 덱 위에서 바로 버린다.
-                        //  전에는 DrawCard()로 뽑아 버려 덱 재순환·드로우 반응이 끼어들 수 있었다.
+                        // 전수조사 구간7 — 버리는 도중 덱이 비면 재순환+뒷면 조우까지 하고 중단.
+                        if (Deck.Count == 0) RefillPlayerDeckIfEmpty();
+                        int dumped = 0;
                         for (int i = 0; i < 5 && Deck.Count > 0; i++)
                         {
-                            Card c = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
+                            Card c = TopDiscardCandidate();
                             if (c == null) break;
+                            dumped++;
                             foreach (string r in c.Def.Res) types.Add(r);
                             Say($"{p.Label}: 대혼란 — 덱 맨 위 '{c.Name}'을(를) 버립니다.");
                         }
-                        s.Threat += types.Count;
+                        if (dumped > 0 && Deck.Count == 0) RefillPlayerDeckIfEmpty();
+                        if (types.Count > 0) PlaceThreat(s, types.Count, s.Name);
                         Say($"{p.Label}: 대혼란 — 서로 다른 자원 {types.Count}종 → 위협 +{types.Count} (총 {s.Threat})");
                     });
                     // 웨이브2 재검사 — 위협이 0이면 부가 음모는 격파된다(RRG Defeat).
@@ -383,7 +390,7 @@ namespace MarvelChampionsPC.Engine
                         prompt.Add("무작위 카드 1장을 버린다");
                         prompt.Add("이 음모에 위협 2를 놓는다");
                         if (Choose(prompt) == 0 && Hand.Count > 0) DiscardFromHand(Hand[Rng.Next(Hand.Count)], "무작위 버리기");
-                        else s.Threat += 2;
+                        else PlaceThreat(s, 2, s.Name);
                     });
                     return true;
             }
@@ -424,7 +431,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             var res = Hand.Where(h => h.Def.Res.Count > 0).ToList();
                             if (res.Count == 0) { Say($"전력 흡수: {p.Label}이(가) 버릴 자원 카드가 없습니다."); break; }
-                            Card drop = PickCharacter("전력 흡수 — 버릴 자원 카드", res);
+                            Card drop = PickCharacter("전력 흡수 — 버릴 자원 카드", res, true);
                             if (drop == null) break;
                             DiscardFromHand(drop);
                         }
@@ -472,7 +479,7 @@ namespace MarvelChampionsPC.Engine
                     //  1인 핸들러와 같은 탐색(Wave2SearchEncounter)으로 맞춘다.
                     ForEachPlayer(p =>
                     {
-                        Card m = Wave2SearchEncounter("히드라 순찰 — 하이드라 하수인",
+                        Card m = Wave2SearchEncounter("하이드라 순찰 — 하이드라 하수인",
                             d => d.Kind == CardType.Minion && TraitsContain(d.Traits, "Hydra"));
                         if (m == null) { Say($"하이드라 순찰: {p.Label}이(가) 찾을 [[하이드라]] 하수인이 없습니다."); return; }
                         PutMinion(m, false);   // v3.15.8 — puts it into play
@@ -609,19 +616,24 @@ namespace MarvelChampionsPC.Engine
                     Say($"{s.Name}: 빌런 단계 1단계 뒤, 히어로 형태인 각 플레이어가 위협 1 또는 피해 1을 고릅니다.");
                     return true;   // 실제 선택은 빌런 페이즈 1단계 뒤(DuoVillainPhaseStepOne)에 처리한다.
 
-                case "11007": // 캉의 도래 (1B) — 각 플레이어에게 조우 카드 1장
-                case "11007a": // 캉의 도래 (1A)
-                    Say($"{s.Name}: 각 플레이어에게 조우 카드 1장");
-                    ForEachPlayer(p => RevealEncounterCard(s.Name, p));
+                case "11007": // 캉의 도래 (1B) — 셋업·시작 위협 뒤 뒷면 지급(V192KangRevealMainScheme1B)
+                case "11007a":
                     return true;
 
-                case "11008a": // 시간의 지배자 (2A) — 각 플레이어가 차례대로 3A를 공개
-                    Say("시간의 지배자 (2A): 부가 음모를 모두 버리고, 각 플레이어가 3A를 공개합니다. (지역 분리는 P5)");
-                    foreach (Card ss in SideSchemes.ToList())
+                case "11008a": // 시간의 지배자 (2A) — 구간11 판단6: 실제 경로(V192KangVillainDefeatedNow)와 통일
+                    // 부가 음모 1장마다 2B에 가속 토큰 1개를 놓고 모든 부가 음모를 버린다.
+                    // 기존 메인 가속도 2B로 옮겨 3B 위협에 더해지지 않게 한다.
+                    Kang2BInPlay = true;
+                    Kang2BAccel += MainAccel; MainAccel = 0;
+                    var kangSide = SideSchemes.Where(s => s.Def == null || s.Def.Kind != CardType.MainScheme).ToList();
+                    int kangAccel = kangSide.Count;
+                    foreach (Card ss in kangSide)
                     {
                         SideSchemes.Remove(ss);
                         ToEncounterDiscard(ss);
                     }
+                    Kang2BAccel += kangAccel;
+                    Say($"시간의 지배자 (2A): 부가 음모 {kangAccel}장을 버리고 2B에 가속 카운터 {kangAccel}개를 놓습니다. (2B 가속 합계 {Kang2BAccel})");
                     ForEachPlayer(p => Say($"시간의 지배자: {p.Label}이(가) 자기 3A를 공개합니다."));
                     return true;
 
@@ -644,7 +656,7 @@ namespace MarvelChampionsPC.Engine
                     if (m != null)
                     {
                         EncounterDeck.Remove(m);
-                        PutMinionForFirstPlayer(m);
+                        PutMinionForFirstPlayer(m, false);   // 구간3 — 01116b/01117a put into play, 공개 아님
                     }
                     // v3.15.21 (결정 7) — 하수인을 찾기 전에 덱이 비면 재섞기 + 가속 토큰 1개.
                     else ResetEncounterDeckIfEmpty();
@@ -657,11 +669,12 @@ namespace MarvelChampionsPC.Engine
                     {
                         string code = p.HeroDeck != null ? p.HeroDeck.NemesisMinion : null;
                         if (string.IsNullOrEmpty(code)) return;
-                        Card m = TakeFromEncounter(code) ?? SetAside.FirstOrDefault(x => x.Def.Code == code) ?? NewCard(code);
+                        if (Minions.Any(m => m.Def.Code == code)) return;
+                        Card m = TakeFromEncounter(code) ?? SetAside.FirstOrDefault(x => x.Def.Code == code);
+                        if (m == null) return;
                         SetAside.Remove(m); EncounterDeck.Remove(m);
-                        m.Zone = Zone.Play;
                         Say($"캉의 분노: {p.Label}의 네메시스 '{m.Name}' 소환.");
-                        PutMinion(m, false);   // v3.15.8 — puts it into play
+                        PutMinion(m, false);   // v3.15.8 — puts it into play, engaged with them
                     });
                     Shuffle(EncounterDeck);   // v3.15.18 — 11013 탐색(RRG p.39)
                     return true;
@@ -682,17 +695,9 @@ namespace MarvelChampionsPC.Engine
                     AddInfamy(PlayerCount);
                     int infamy = Math.Max(0, Infamy);
                     Say($"적대적 인수 완료: 각 플레이어의 덱 맨 위 카드를 악명 {infamy}개만큼 버립니다.");
-                    ForEachPlayer(p =>
-                    {
-                        for (int i = 0; i < infamy; i++)
-                        {
-                            Card top = DrawCard();
-                            if (top == null) break;
-                            Discard.Remove(top);
-                            top.Zone = Zone.Discard;
-                            Discard.Add(top);
-                        }
-                    });
+                    // 구간4 — DrawCard는 손패에 넣으므로 쓰면 안 된다(손패·버린 더미 중복).
+                    // 1인 경로와 같은 공용 덱 위 버리기를 각 플레이어 기준으로 쓴다.
+                    ForEachPlayer(p => DiscardTopCards(infamy, "적대적 인수 (1B)"));
                     return true;
                 }
                 case "02017":
@@ -769,7 +774,7 @@ namespace MarvelChampionsPC.Engine
                 case "07001b": // 탈옥 — 각 부가 음모에 위협 1, 활성 카운터 이동
                     if (IsWreckingCrew)
                     {
-                        foreach (Card ss in CrewSchemes) AddCrewThreat(CrewSchemeIndex(ss), 1, "탈옥");
+                        PlaceThreatOnEachSideScheme(1, "탈옥");   // 구간9 근사 — 각 부가 음모 전부
                         MoveActiveCrewToMostThreat("탈옥");
                         return true;
                     }
@@ -881,7 +886,7 @@ namespace MarvelChampionsPC.Engine
         public void DuoHitEachHero(int amount, string source)
         {
             if (amount <= 0 || GameEnded) return;
-            if (PlayerCount <= 1) { HitIdentity(amount, source); return; }
+            if (PlayerCount <= 1) { if (Form == Form.Hero) HitIdentity(amount, source); return; }   // 구간3 — "각 히어로"는 일상 형태 제외
             ForEachPlayer(p => { if (Form == Form.Hero) HitIdentity(amount, source); });
         }
     }

@@ -279,7 +279,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
             if (string.IsNullOrEmpty(setup.ScenarioKey)) setup.ScenarioKey = "rhino";
             setup.HeroKey = Str(req, "hero");
             if (string.IsNullOrEmpty(setup.HeroKey)) setup.HeroKey = "spider-man";
-            setup.Difficulty = Str(req, "difficulty") == "expert" ? Difficulty.Expert : Difficulty.Normal;
+            string diffReq = Str(req, "difficulty");
+            // 익스트림은 렉킹 크루 전용 — 다른 시나리오면 스탠다드.
+            setup.Difficulty = diffReq == "expert" ? Difficulty.Expert
+                : diffReq == "extreme" && setup.ScenarioKey == "wrecking_crew" ? Difficulty.Extreme
+                : Difficulty.Normal;
             setup.ModuleKey = Str(req, "module");
 
             // v3 — 다중 모듈러(더 후드 7/9종 · 모조매니아 장르 모듈러 등). 화면이 여러 개를 보내면 그대로 셋업에 넣는다.

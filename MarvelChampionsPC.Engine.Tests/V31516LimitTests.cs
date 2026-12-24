@@ -182,11 +182,11 @@ namespace MarvelChampionsPC.EngineTests
             int hp0 = g.Villain.Damage;
             Card pace = g.TestAddToHand("18005");
             g.PlayCard(pace);
-            Check(g.Hand.Contains(pace), "취소 — 이벤트 카드가 손으로 돌아간다(비용·카드 롤백)");
+            Check(!g.Hand.Contains(pace), "구간17 E4 — 정밀함 대상 취소는 반응만 취소, 이벤트는 해결됨");
             Check(g.LimitUsage.Used(precision, g.Identity, g.Active) == 1,
                 "정밀함 — 대상 고르다 취소해도 한도 1회 소진(RRG p.26-27)");
             Check(!g.LimitUsage.CanUse(precision, g.Identity, g.Active), "정밀함 — 취소 뒤 같은 페이즈 재사용 불가");
-            Check(g.Threat == 3, "정밀함 — 취소됐으니 저지한 위협도 롤백된다", g.Threat.ToString());
+            Check(g.Threat == 2, "구간17 E4 — 저지한 위협은 그대로 제거됨", g.Threat.ToString());
             Check(g.Villain.Damage == hp0, "정밀함 — 취소됐으니 피해 없음", g.Villain.Damage.ToString());
 
             // ══════════════════════════════════════════ 9. 22015 — PlayBlock 사전 차단 배선

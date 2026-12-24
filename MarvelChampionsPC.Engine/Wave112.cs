@@ -417,7 +417,7 @@ namespace MarvelChampionsPC.Engine
                 extra += 1;
                 W112RaiseStakesCard = raise;
                 W112RaiseSnapshot.Clear();
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p == null || p.Defeated) continue;
                     if (p.Identity != null) W112RaiseSnapshot.Add(p.Identity);
@@ -571,7 +571,7 @@ namespace MarvelChampionsPC.Engine
             if (W112Code(enemy, "60091"))
             {
                 int best = 0;
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p == null || p.Defeated) continue;
                     if (p.Identity != null) best = Math.Max(best, p.Identity.Def.Thw);

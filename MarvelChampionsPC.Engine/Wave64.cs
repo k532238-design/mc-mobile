@@ -645,7 +645,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>재생 치료(35012) — 피해 4 치료 또는 기절·혼란 제거.</summary>
         public void W64RegenerativeHealing()
         {
-            var p = new ChoicePrompt { Title = "재생 치료", PreviewCode = "35012" };
+            var p = new ChoicePrompt { Title = "재생 치료", PreviewCode = "35012", Cancelable = false, CancelLabel = null };
             p.Add("아이덴티티의 피해 4점을 치료한다");
             p.Add("아이덴티티의 기절과 혼란 상태 카드를 버린다");
             int i = Choose(p);
@@ -772,7 +772,7 @@ namespace MarvelChampionsPC.Engine
             if (t == null) return;
             // 웨이브6 검수 — 부여된 경호·순찰 키워드도 센다.
             bool guard = MinionHasGuard(t) || W6PatrolMinions().Contains(t) ||
-                         W5FGrantPatrol(t) || t.Def.PatrolKeyword;
+                         W5FGrantPatrol(t) || (t.Def.PatrolKeyword && !IsTextBlanked(t));   // 구간21 근사 A2
             int dmg = guard ? 5 : 3;
             Say($"비켜!: {t.Name}에게 피해 {dmg}점" + (guard ? " (경호·순찰)" : ""));
             Ui.Animate(AnimKind.HeroStrike, t.Uid, dmg.ToString());
@@ -1538,7 +1538,7 @@ namespace MarvelChampionsPC.Engine
             }
             int best = pool.Max(m => m.Def.Atk);
             var top = pool.Where(m => m.Def.Atk == best).ToList();
-            Card host = top.Count == 1 ? top[0] : PickCharacter("스위치블레이드 — 장착할 하수인", top);
+            Card host = top.Count == 1 ? top[0] : PickCharacter("스위치블레이드 — 장착할 하수인", top, true);
             if (host == null) { ToEncounterDiscard(c); return; }
             c.Zone = Zone.Play;
             InitEntryCounters(c);
@@ -1569,7 +1569,7 @@ namespace MarvelChampionsPC.Engine
             int EnemyAtkNow(Card e) => e == Villain ? VillainAtk : MinionAtk(e);
             int best = pool.Max(e => EnemyAtkNow(e));
             var top = pool.Where(e => EnemyAtkNow(e) == best).ToList();
-            Card enemy = top.Count == 1 ? top[0] : PickCharacter("칼부림 — 공격력이 가장 높은 적", top);
+            Card enemy = top.Count == 1 ? top[0] : PickCharacter("칼부림 — 공격력이 가장 높은 적", top, true);
             if (enemy == null) return;
             int enemyAtk = EnemyAtkNow(enemy);
             Say($"칼부림: {enemy.Name}의 공격력({enemyAtk})만큼 피해를 받고, 내 공격력({HeroAtk})만큼 피해를 줍니다.");
@@ -1659,7 +1659,7 @@ namespace MarvelChampionsPC.Engine
             }
             int low = allies.Min(a => AllyThw(a));
             var pool = allies.Where(a => AllyThw(a) == low).ToList();
-            Card ally = pool.Count == 1 ? pool[0] : PickCharacter("빙의 — 장착할 동료", pool);
+            Card ally = pool.Count == 1 ? pool[0] : PickCharacter("빙의 — 장착할 동료", pool, true);
             if (ally == null) { ToEncounterDiscard(c); return; }
             PlayerState controller = Players.FirstOrDefault(p => p != null && p.Play != null && p.Play.Contains(ally)) ?? Active;
             V35TurnAllyIntoMinion(ally, c, "Controlled", controller, "빙의");

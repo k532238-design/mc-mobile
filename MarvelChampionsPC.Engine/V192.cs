@@ -45,6 +45,40 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
+        /// 전수조사 구간12 — 3형태 전환도 2형태 FlipForm/ChangeFormByEffect와 같은
+        /// 형태 잠금·추가 비용을 지킨다(캐시 돌보기·위협인가 재앙인가·폐소공포증 등).
+        /// </summary>
+        private bool ThreeFormChangeAllowed(bool toHero, bool voluntary)
+        {
+            if (!toHero && Form == Form.Hero && W113CannotChangeForm())
+            { Say("일상 형태로 바꿀 수 없습니다."); Ui.Sound(SoundKind.Deny); return false; }
+            if (TiedUpInPlay)
+            { Say("꽁꽁 묶인: 형태를 바꿀 수 없습니다."); Ui.Sound(SoundKind.Deny); return false; }
+            if (W64CannotChangeToHero())
+            { Say("폐소공포증: 형태를 전환할 수 없습니다."); Ui.Sound(SoundKind.Deny); return false; }
+            if (Active != null && Active.SmFormLockedNextTurn)
+            { Say("이번 턴에는 형태를 바꿀 수 없습니다."); Ui.Sound(SoundKind.Deny); return false; }
+            if (Active != null && Active.V192FormLockedNextTurn)
+            { Say("캐시 돌보기: 이번 턴에는 형태를 바꿀 수 없습니다."); Ui.Sound(SoundKind.Deny); return false; }
+            if (!toHero && W6TargetedBlocksFlip())
+            { Say("제거 대상 지정: 센티넬과 교전 중이라 일상 형태로 전환할 수 없습니다."); Ui.Sound(SoundKind.Deny); return false; }
+            if (toHero && Form == Form.AlterEgo && (voluntary || Phase == Phase.Player) && !W84PayGroundedCost()) return false;
+            if (W114FormChangeBlocked()) return false;
+            if (!W114PayFormChangeCost()) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// 구간12-14 — 형태 전환 자체가 잠겨 있는가(추가 비용 지불 같은 부수효과 없이).
+        /// 급속 성장처럼 전환을 전제로 카드를 내기 전에 제시 여부를 가릴 때 쓴다.
+        /// </summary>
+        internal bool V192FormChangeLocked()
+        {
+            return TiedUpInPlay || W64CannotChangeToHero()
+                || (Active != null && (Active.SmFormLockedNextTurn || Active.V192FormLockedNextTurn));
+        }
+
+        /// <summary>
         /// 히어로 형태로 전환한다(3면 영웅 전용). giant=true 면 자이언트, false 면 타이니.
         /// 원작: 일상 → 히어로는 어느 면이든 고를 수 있고, 타이니 ↔ 자이언트 전환도 형태 전환이다.
         /// </summary>
@@ -52,7 +86,6 @@ namespace MarvelChampionsPC.Engine
         {
             if (!RequirePlayerPhase()) return;
             if (!IsThreeForm) { FlipForm(); return; }
-            if (TiedUpInPlay) { Say("꽁꽁 묶인: 형태를 바꿀 수 없습니다."); Ui.Sound(SoundKind.Deny); return; }
             if (Form == Form.Hero && Size == (giant ? HeroSize.Giant : HeroSize.Tiny))
             {
                 Say("이미 그 형태입니다.");
@@ -65,40 +98,54 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Bad);
                 return;
             }
+            if (!ThreeFormChangeAllowed(toHero: true, voluntary: true)) return;
             ApplyHeroForm(giant ? HeroSize.Giant : HeroSize.Tiny);
             FormChangedThisRound = true;
-            OnFormChanged();
-            Wave2OnFormChanged();
+            AfterFormChangeCommonHooks();   // 구간12-14 — 2형태 공용 후속 훅 전부
             Ui.Sound(SoundKind.Transform);
             Ui.Refresh();
-            V192AfterFormChange();
         }
 
         /// <summary>
         /// 카드 효과로 형태를 바꾼다 — 원작 FAQ: 카드 능력에 의한 전환은 '턴당 1회' 제한을 쓰지 않는다.
         /// (크기 변경·군집 전술·급속 성장)
         /// </summary>
-        public void ChangeHeroFormByEffect(bool giant)
+        public bool ChangeHeroFormByEffect(bool giant)
         {
-            if (!IsThreeForm) return;
+            if (!IsThreeForm) return false;
+            if (Form == Form.Hero && Size == (giant ? HeroSize.Giant : HeroSize.Tiny)) return false;
+            if (!ThreeFormChangeAllowed(toHero: true, voluntary: false)) return false;
             ApplyHeroForm(giant ? HeroSize.Giant : HeroSize.Tiny);
-            OnFormChanged();
-            Wave2OnFormChanged();
+            AfterFormChangeCommonHooks();   // 구간12-14·22 — 잠금 검사 + 2형태 공용 후속 훅 전부
             Ui.Sound(SoundKind.Transform);
             Ui.Refresh();
-            V192AfterFormChange();
+            return true;
+        }
+
+        /// <summary>
+        /// 구간12-22 — 크기 변경(12005)·군집 전술(12020·13020) 공용 진입점.
+        /// 「다른 히어로 형태로 전환」을 형태 잠금·추가 비용 검사와 2형태 공용
+        /// 후속 훅까지 태워 수행하고, 실제로 바뀌었으면 true.
+        /// 3형태 영웅이 아니면 바꿀 다른 히어로 형태가 없으므로 false
+        /// (핸들러의 Form 직접 대입 폴백을 이 메서드로 대체할 것).
+        /// </summary>
+        public bool ChangeToOtherHeroFormByEffect()
+        {
+            if (!IsThreeForm || Form != Form.Hero) return false;
+            return ChangeHeroFormByEffect(!IsGiant);
         }
 
         /// <summary>카드 효과로 일상 형태로 전환한다 — '턴당 1회' 제한을 쓰지 않는다.</summary>
-        public void ChangeToAlterEgoByEffect()
+        public bool ChangeToAlterEgoByEffect()
         {
-            if (!IsThreeForm) return;
+            if (!IsThreeForm) return false;
+            if (Form == Form.AlterEgo) return false;
+            if (!ThreeFormChangeAllowed(toHero: false, voluntary: false)) return false;
             ApplyHeroForm(HeroSize.Normal);
-            OnFormChanged();
-            Wave2OnFormChanged();
+            AfterFormChangeCommonHooks();   // 구간12-14 — 2형태 공용 후속 훅 전부
             Ui.Sound(SoundKind.Transform);
             Ui.Refresh();
-            V192AfterFormChange();
+            return true;
         }
 
         /// <summary>일상 형태로 전환한다(3면 영웅 전용).</summary>
@@ -106,7 +153,6 @@ namespace MarvelChampionsPC.Engine
         {
             if (!RequirePlayerPhase()) return;
             if (!IsThreeForm) { FlipForm(); return; }
-            if (TiedUpInPlay) { Say("꽁꽁 묶인: 형태를 바꿀 수 없습니다."); Ui.Sound(SoundKind.Deny); return; }
             if (Form == Form.AlterEgo) { Say("이미 일상 형태입니다."); Ui.Sound(SoundKind.Deny); return; }
             if (FormChangedThisRound)
             {
@@ -114,13 +160,12 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Bad);
                 return;
             }
+            if (!ThreeFormChangeAllowed(toHero: false, voluntary: true)) return;
             ApplyHeroForm(HeroSize.Normal);
             FormChangedThisRound = true;
-            OnFormChanged();
-            Wave2OnFormChanged();
+            AfterFormChangeCommonHooks();   // 구간12-14 — 2형태 공용 후속 훅 전부
             Ui.Sound(SoundKind.Transform);
             Ui.Refresh();
-            V192AfterFormChange();
         }
 
         /// <summary>
@@ -143,6 +188,7 @@ namespace MarvelChampionsPC.Engine
                 Identity.Def = face;
             }
             RecalcIdentity();
+            RefreshGrantedTraits();   // 구간13 — 앤트맨 동료(13002) 거인/타이니 특성을 전환 즉시 반영
             Say(size == HeroSize.Giant
                 ? $"변신! {HeroName} (자이언트 형태, 손패 {MaxHandSize})"
                 : size == HeroSize.Tiny
@@ -160,13 +206,16 @@ namespace MarvelChampionsPC.Engine
             string tiny = TinyHeroDef != null ? TinyHeroDef.Code : "";
             if (tiny == "12001a")
             {
+                // 구간12-13 — 아이덴티티 인쇄 본문이 무효면 세 면의 반응은 제시하지 않는다
+                //   (헬멧 등 다른 카드는 각자 본문 무효를 검사한다).
+                bool identityBlanked = Identity != null && IsTextBlanked(Identity);
                 // 웨이브2 재검사(앤트맨) — 아이덴티티·헬멧 반응은 원문이 "Response"라 선택 반응이다(강제 아님).
-                if (IsTiny && AskOptionalResponse("작은 골칫거리", "음모 하나에서 위협 1을 제거할까요?", "12001a"))
+                if (!identityBlanked && IsTiny && AskOptionalResponse("작은 골칫거리", "음모 하나에서 위협 1을 제거할까요?", "12001a"))
                 {
                     Card sch = PickSchemeForThreatRemoval(1);
                     if (sch != null) RemoveThreat(sch, 1, "작은 골칫거리");
                 }
-                else if (IsGiant && AskOptionalResponse("거대한 골칫거리", "적 하나에게 피해 1을 줄까요?", "12001c"))
+                else if (!identityBlanked && IsGiant && AskOptionalResponse("거대한 골칫거리", "적 하나에게 피해 1을 줄까요?", "12001c"))
                 {
                     Card target = PickEnemy("거대한 골칫거리 — 피해 1", true, true, true);
                     if (target != null)
@@ -175,7 +224,8 @@ namespace MarvelChampionsPC.Engine
                         DealDamage(target, 1, false, "거대한 골칫거리");
                     }
                 }
-                else if (!IsTiny && !IsGiant && Identity.Damage > 0 &&
+                // 구간12-13 — 피해가 0이어도 치료 반응은 제시한다(회복 개시 허용 확정 판정).
+                else if (!identityBlanked && !IsTiny && !IsGiant &&
                          AskOptionalResponse("휴식할 시간", "스콧 랭의 피해 1을 치료할까요?", "12001b"))
                 {
                     Say("휴식할 시간: 스콧 랭의 피해 1 치료");
@@ -228,8 +278,8 @@ namespace MarvelChampionsPC.Engine
         {
             // 웨이브2 재검사(앤트맨) — 원문이 "Hero Response"라 일상 형태로 전환한 뒤에는 쓸 수 없다.
             if (Form != Form.Hero) return;
-            Card ev = HandLikeCards().FirstOrDefault(c => c.Def.Code == "12016");
-            if (ev == null || GameEnded) return;
+            Card ev = HandLikeCards().FirstOrDefault(c => c.Def.Code == "12016" && !IsTextBlanked(c));
+            if (ev == null || GameEnded) return;   // 구간12-14 — 본문 무효면 제시하지 않는다
             int cost = ComputeCost(ev.Def);
             if (!CanAfford(cost)) return;
             ResolveSingleOfferViaQueue(new ReactionOffer
@@ -242,12 +292,12 @@ namespace MarvelChampionsPC.Engine
                 Message = "형태를 바꿨습니다. 패기를 내서 저지·공격·방어 +1을 얻을까요?",
                 Available = () =>
                 {
-                    Card card = HandLikeCards().FirstOrDefault(c => c.Def.Code == "12016");
+                    Card card = HandLikeCards().FirstOrDefault(c => c.Def.Code == "12016" && !IsTextBlanked(c));
                     return !GameEnded && card != null && CanAfford(ComputeCost(card.Def));
                 },
                 Use = () =>
                 {
-                    Card card = HandLikeCards().FirstOrDefault(c => c.Def.Code == "12016");
+                    Card card = HandLikeCards().FirstOrDefault(c => c.Def.Code == "12016" && !IsTextBlanked(c));
                     if (card == null) return false;
                     if (!V192PayAndPlay(card)) return false;
                     V192RoundAtk += 1; V192RoundThw += 1; V192RoundDef += 1;
@@ -264,6 +314,9 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || Form != Form.Hero) return;
             var offers = new List<ReactionOffer>();
+            // 구간13 — 형태 유전으로 손에 돌아온 같은 카드를 같은 반응 창에서 다시
+            // 제시하지 않는다(다른 사본은 제시 가능). 창 안에서 쓴 인스턴스를 기록한다.
+            var usedInWindow = new HashSet<Card>();
             if (HandLikeCards().Any(c => c.Def.Code == "13014"))
             {
                 offers.Add(new ReactionOffer
@@ -273,14 +326,25 @@ namespace MarvelChampionsPC.Engine
                     Card = HandLikeCards().First(c => c.Def.Code == "13014"),
                     Title = "기습",
                     Message = "형태를 바꿨습니다. 기습을 사용할까요?",
-                    Available = () => HandLikeCards().Any(c => c.Def.Code == "13014") && CanAfford(ComputeCost(CardDatabase.Get("13014"))),
+                    Available = () => HandLikeCards().Any(c => c.Def.Code == "13014" && !usedInWindow.Contains(c)) && CanAfford(ComputeCost(CardDatabase.Get("13014"))),
                     Use = () =>
                     {
-                        Card ev = HandLikeCards().FirstOrDefault(c => c.Def.Code == "13014");
+                        Card ev = HandLikeCards().FirstOrDefault(c => c.Def.Code == "13014" && !usedInWindow.Contains(c));
                         if (ev == null) return false;
+                        usedInWindow.Add(ev);
                         PaymentResult pay = V192PayCard(ev);
                         if (pay == null) return false;
-                        Card target = PickEnemy("기습 — 공격 대상", true, true, true);
+                        // 구간13 — 기절 상태면 공격 이벤트는 기절 제거로 대체된다(비용은 지불됨).
+                        if (Identity != null && Identity.Stunned)
+                        {
+                            Identity.Status &= ~Status.Stunned;
+                            Say("기절 상태라 기습을 해결하지 않고 기절만 제거합니다.");
+                            Ui.Animate(AnimKind.Status, Identity.Uid, "기절!");
+                            Ui.Refresh();
+                            return true;
+                        }
+                        // 구간13 — (공격) 이벤트라 경호·11049·미스티크 차단을 적용한다.
+                        Card target = PickEnemy("기습 — 공격 대상");
                         if (target == null) return true;
                         int dmg = pay.HasType("physical") ? 4 : 3;
                         Say($"기습: {target.Name}에게 피해 {dmg}");
@@ -291,24 +355,34 @@ namespace MarvelChampionsPC.Engine
                     }
                 });
             }
-            if (HandLikeCards().Any(c => c.Def.Code == "12031"))
+            if (HandLikeCards().Any(c => c.Def.Code == "12031" && !IsTextBlanked(c)))
             {
                 offers.Add(new ReactionOffer
                 {
                     Name = "법을 집행하다",
                     Label = "음모 하나에서 위협 3 (정신 자원이면 4)",
-                    Card = HandLikeCards().First(c => c.Def.Code == "12031"),
+                    Card = HandLikeCards().First(c => c.Def.Code == "12031" && !IsTextBlanked(c)),
                     Title = "법을 집행하다",
                     Message = "형태를 바꿨습니다. 법을 집행하다를 사용할까요?",
-                    Available = () => HandLikeCards().Any(c => c.Def.Code == "12031") && CanAfford(ComputeCost(CardDatabase.Get("12031"))),
+                    Available = () => HandLikeCards().Any(c => c.Def.Code == "12031" && !IsTextBlanked(c) && !usedInWindow.Contains(c)) && CanAfford(ComputeCost(CardDatabase.Get("12031"))),
                     Use = () =>
                     {
-                        Card ev = HandLikeCards().FirstOrDefault(c => c.Def.Code == "12031");
+                        Card ev = HandLikeCards().FirstOrDefault(c => c.Def.Code == "12031" && !IsTextBlanked(c) && !usedInWindow.Contains(c));
                         if (ev == null) return false;
+                        usedInWindow.Add(ev);
                         PaymentResult pay = V192PayCard(ev);
                         if (pay == null) return false;
+                        // 구간13 — 혼란 상태면 저지 이벤트는 혼란 제거로 대체된다(기습 기절과 같은 뿌리).
+                        if (Identity != null && Identity.Confused)
+                        {
+                            Identity.Status &= ~Status.Confused;
+                            Say("혼란 상태라 법을 집행하다를 해결하지 않고 혼란만 제거합니다.");
+                            Ui.Animate(AnimKind.Status, Identity.Uid, "혼란!");
+                            Ui.Refresh();
+                            return true;
+                        }
                         int amount = pay.HasType("mental") ? 4 : 3;
-                        Card sch = PickSchemeForThreatRemoval(amount);
+                        Card sch = PickSchemeForThreatRemoval(amount, true);   // (thwart) — 순찰·저지 제한 적용
                         if (sch != null) RemoveThreat(sch, amount, "법을 집행하다" + (amount == 4 ? " (정신)" : ""), ThreatRemovalSource.HeroThwart);
                         return true;
                     }
@@ -324,11 +398,12 @@ namespace MarvelChampionsPC.Engine
                     Card = HandLikeCards().First(c => c.Def.Code == "13033"),
                     Title = "인내",
                     Message = "형태를 바꿨습니다. 인내를 사용해 강인함을 얻을까요?",
-                    Available = () => HandLikeCards().Any(c => c.Def.Code == "13033") && CanAfford(ComputeCost(CardDatabase.Get("13033"))),
+                    Available = () => HandLikeCards().Any(c => c.Def.Code == "13033" && !usedInWindow.Contains(c)) && CanAfford(ComputeCost(CardDatabase.Get("13033"))),
                     Use = () =>
                     {
-                        Card ev = HandLikeCards().FirstOrDefault(c => c.Def.Code == "13033");
+                        Card ev = HandLikeCards().FirstOrDefault(c => c.Def.Code == "13033" && !usedInWindow.Contains(c));
                         if (ev == null) return false;
+                        usedInWindow.Add(ev);
                         if (!V192PayAndPlay(ev)) return false;
                         AddStatus(Identity, Status.Tough, "강인함");
                         Say("인내: 히어로에게 강인함");
@@ -354,7 +429,9 @@ namespace MarvelChampionsPC.Engine
             Wave3OnCardPlayed(ev);
             SmAfterCardPlayed(ev);
             Wave2OnAspectCardPlayed(ev);   // 스파이더우먼 초인적 민첩
-            return !Wave1BEventPlayedSideEffects(ev);
+            bool canceled = Wave1BEventPlayedSideEffects(ev);
+            OfferMorphogenetics(ev);   // 구간13 — 미즈 마블 형태 유전(취소돼도 플레이한 이벤트)
+            return !canceled;
         }
 
         /// <summary>비용을 지불하고 그 카드를 버린다(반응 카드 공용). 취소하면 false.</summary>
@@ -469,31 +546,142 @@ namespace MarvelChampionsPC.Engine
         private void V192AfterHeroDefended()
         {
             V192AfterBasicPower();
-            OfferCampaignImprovedDraw("04161b", "방어");
+            if (Form == Form.Hero) OfferCampaignImprovedDraw("04161b", "방어");   // Hero Response
         }
 
         // ══════════════════════════════════════════════ 공용 헬퍼
 
-        /// <summary>조우 덱 맨 위 카드를 버리고 그 부스트 아이콘 수를 돌려준다.</summary>
-        internal int V192DiscardTopBoost(out Card card)
+        /// <summary>
+        /// 구간14 확정1 — 부스트 아이콘을 셀 때의 보정(다음 진화 15024 +1/장 ·
+        /// 스칼렛 위치의 문장 15009 ±1 · 혼돈 통제 15001a 대체)은 빌런 활성화의
+        /// 부스트 카드뿐 아니라 조우 덱을 버려 아이콘을 세는 모든 경로에 적용된다
+        /// (FFG 공식 판정 #106·#115·#222·#203). 이미 버린 카드들의 인쇄 아이콘
+        /// 합계를 넘기면 보정된 합계를 돌려준다.
+        /// </summary>
+        public int CountBoostIcons(int printedIcons, List<Card> cards)
         {
-            card = TopEncounter();
-            if (card == null) return 0;
+            return V192BoostCounting(printedIcons, cards);
+        }
+
+        /// <summary>
+        /// 조우 덱 맨 위 카드를 버리고 그 부스트 아이콘 수를 돌려준다.
+        /// 기본값은 아이콘을 "세는" 경로라 보정(15024·15009·15001a)을 적용한다.
+        /// 아이콘을 세지 않고 버리기만 하는 경로(15003 혼돈 마법)와 혼돈 통제
+        /// 자체의 대체 카드 버리기는 <paramref name="countCorrections"/>=false로
+        /// 인쇄값만 받는다(대체 카드에 보정을 또 걸면 이중 계산이 된다).
+        /// </summary>
+        internal int V192DiscardTopBoost(out Card card, bool countCorrections = true)
+        {
+            // 구간14 결정 — 조우 덱 버리기는 덱이 비면 멈춘다(RRG v1.8).
+            // 이미 비어 있으면 재섞기+가속만 하고 새 덱에서 버리지 않는다.
+            if (EncounterDeck.Count == 0)
+            {
+                ResetEncounterDeckIfEmpty();
+                card = null;
+                return 0;
+            }
+            card = EncounterDeck[0];
+            EncounterDeck.RemoveAt(0);
             int icons = card.Def.Boost;
             Say($"조우 덱 맨 위 카드 '{card.Name}' — 부스트 아이콘 {icons}개");
             ToEncounterDiscard(card);
+            if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
+            if (countCorrections && !GameEnded)
+                icons = CountBoostIcons(icons, new List<Card> { card });
             return icons;
         }
 
-        /// <summary>피해를 원하는 적에게 나누어 준다(자이언트 와스프·와스프의 침·와스프의 도움).</summary>
-        internal void V192DealDivided(int total, string source, bool piercing = false)
+        /// <summary>
+        /// 구간14 확정4 — (저지) 능력으로 메인 음모를 저지할 수 없는 순찰 상태인가.
+        /// 순찰 무시 효과(각종 IgnorePatrol 플래그)가 켜져 있으면 막지 않는다.
+        /// </summary>
+        public bool PatrolBlocksMainThwart()
+        {
+            return PatrolBlocksMainAgainstActive() &&
+                !SmIgnorePatrol && !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart;
+        }
+
+        /// <summary>
+        /// 구간14 확정7·구간19 E2 — 빌런의 단계 숫자(카드에 인쇄된 단계).
+        /// VillainStage는 현재 단계 목록의 인덱스라 전문가 모드(II부터 시작)에서는
+        /// 단계 숫자보다 1 작고, 다중 빌런(A1→B1 등)에서는 인덱스가 늘어나도
+        /// 인쇄 숫자는 그대로다. 그래서 인덱스가 아니라 인쇄 표기를 읽는다:
+        /// 로마숫자 I~V, 숫자(1·2), 문자+숫자(A1·B1·C2 등)는 그 숫자.
+        /// stage 데이터가 비어 있지만 실제로는 I/II/III 단계인 세트
+        /// (울트론·세이버투스·센티넬·마스터 몰드·매그니토·스파이럴·모조)는
+        /// 코드로 인쇄 단계를 돌려준다. 단계 숫자가 없는 빌런(A/B면·마고그·
+        /// 맨션 어택 등)은 1로 본다(화이트 타이거 본문 "숫자 없으면 1장").
+        /// </summary>
+        public int VillainStageNumber()
+        {
+            if (Villain == null || Villain.Def == null) return 1;
+            string stage = (Villain.Def.Stage ?? "").Trim();
+            switch (stage)
+            {
+                case "I": return 1;
+                case "II": return 2;
+                case "III": return 3;
+                case "IV": return 4;
+                case "V": return 5;
+            }
+            // A1·B1·C2·1·2 같은 표기 — 들어 있는 숫자가 단계 숫자다.
+            foreach (char ch in stage)
+                if (ch >= '1' && ch <= '9') return ch - '0';
+            if (stage.Length > 0) return 1;   // A/B면 — 단계 숫자 없음
+            // stage가 비어 있는 I/II/III 세트 — 코드 끝자리 순서가 인쇄 단계다.
+            switch (Villain.Def.Code)
+            {
+                case "01134": case "32060": case "32084": case "32109":
+                case "32138": case "39012a": case "39012b": case "39022":
+                    return 1;
+                case "01135": case "32061": case "32085": case "32110":
+                case "32139": case "39013a": case "39013b": case "39023":
+                    return 2;
+                case "01136": case "32062": case "32086": case "32111":
+                case "32140": case "39014a": case "39014b": case "39024":
+                    return 3;
+                default: return 1;   // 단계 숫자 없는 빌런
+            }
+        }
+
+        /// <summary>
+        /// 구간14 확정3 — 부스트 영역에 ★ 아이콘이 있는 카드인가.
+        /// ★ 부스트 능력문(BoostText)이 있거나, 데이터에서 BoostText가 빠져
+        /// 원문에만 "[star] Boost"가 남은 카드(45058·49030 등 10장)도 센다.
+        /// 본문의 "[star] 강제 난입"처럼 부스트 영역이 아닌 ★는 세지 않는다
+        /// (12028 크기 증가의 가짜 boostText는 이미 제거돼 있다).
+        /// </summary>
+        public static bool HasStarBoostIcon(CardDef d)
+        {
+            if (d == null) return false;
+            if (!string.IsNullOrEmpty(d.BoostText)) return true;
+            string t = d.TextEn ?? "";
+            int i = t.IndexOf("[star]", StringComparison.OrdinalIgnoreCase);
+            while (i >= 0)
+            {
+                string rest = t.Substring(i + 6).TrimStart();
+                if (rest.StartsWith("<b>", StringComparison.OrdinalIgnoreCase)) rest = rest.Substring(3).TrimStart();
+                if (rest.StartsWith("Boost", StringComparison.OrdinalIgnoreCase)) return true;
+                i = t.IndexOf("[star]", i + 6, StringComparison.OrdinalIgnoreCase);
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 피해를 원하는 적에게 나누어 준다(자이언트 와스프·와스프의 침·와스프의 도움).
+        /// 구간13 근사 — 보드에서 이미 고른 첫 대상(firstTarget)은 다시 묻지 않는다.
+        /// 실제로 피해를 나눠 줬으면 true(첫 선택 취소면 false).
+        /// </summary>
+        internal bool V192DealDivided(int total, string source, bool piercing = false, Card firstTarget = null)
         {
             int left = total;
             var chosen = new List<Card>();
             int guard = 0;
             while (left > 0 && guard++ < 20 && !GameEnded)
             {
-                Card target = PickEnemy($"{source} — 남은 피해 {left}", true, true, false, chosen.Count > 0 ? chosen : null);
+                Card target = firstTarget != null && chosen.Count == 0 && Enemies.Contains(firstTarget)
+                    ? firstTarget
+                    : PickEnemy($"{source} — 남은 피해 {left}", true, true, false, chosen.Count > 0 ? chosen : null);
                 if (target == null) break;
                 int amount = left;
                 if (left > 1)
@@ -517,24 +705,51 @@ namespace MarvelChampionsPC.Engine
                 chosen.Add(target);
                 left -= amount;
             }
+            return chosen.Count > 0;
         }
 
-        /// <summary>위협을 원하는 음모에 나누어 제거한다(자이언트 와스프의 도움).</summary>
-        internal void V192RemoveDivided(int total, string source, ThreatRemovalSource via = ThreatRemovalSource.Direct)
+        /// <summary>
+        /// 위협을 원하는 음모에 나누어 제거한다(자이언트 와스프의 도움).
+        /// 구간13 근사 — 이미 고른 첫 음모(firstScheme)는 다시 묻지 않는다.
+        /// 실제로 위협을 지웠으면 true(첫 선택 취소면 false).
+        /// </summary>
+        internal bool V192RemoveDivided(int total, string source, ThreatRemovalSource via = ThreatRemovalSource.Direct, Card firstScheme = null)
         {
             int left = total;
             var chosen = new List<Card>();
             int guard = 0;
+            // 구간13 — 저지 분류 분할(거인의 도움·자이언트 기본 저지)은 순찰·저지 제한
+            // 음모를 후보에서 뺀다. 전에는 위기만 봐서 순찰 중인 메인 음모·27133 등을
+            // 고를 수 있었고, RemoveThreat에서 막혀 분할량이 그대로 낭비됐다.
+            bool thwart = via == ThreatRemovalSource.HeroThwart || via == ThreatRemovalSource.AllyThwart;
+            bool patrolBlocks = thwart && PatrolBlocksMainAgainstActive() &&
+                !SmIgnorePatrol && !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart;
+            Func<Card, bool> allowed = s =>
+            {
+                if (s == null || SchemeThreatOf(s) <= 0) return false;
+                if (ThreatRemovalBlockedForCandidate(s, via)) return false;
+                if (!thwart || InEncounterEffect) return true;
+                if (s == MainScheme && patrolBlocks) return false;
+                if (W6RelentlessBlocksThwart(s)) return false;   // 32108 가차없는 로봇들
+                if (s.Def != null && s.Def.Code == "27133" && !IsTextBlanked(s)) return false;   // 자원봉사
+                if (s != MainScheme && Minions.Any(m => m.Def != null && m.Def.Code == "27142" &&
+                    m.EngagedWith == Active && !IsTextBlanked(m))) return false;   // 실물 크기 미끼
+                return true;
+            };
             while (left > 0 && guard++ < 20 && !GameEnded)
             {
                 var schemes = new List<Card>();
                 // v3.8.4 — 위기는 플레이어 카드만 막는다. 조우 측 효과면 메인 음모도 고를 수 있다.
-                if ((!CrisisInPlay || InEncounterEffect || via == ThreatRemovalSource.Encounter) && Threat > 0) schemes.Add(MainScheme);
-                schemes.AddRange(SideSchemes.Where(s => s.Threat > 0));
+                if ((!CrisisInPlay || InEncounterEffect || via == ThreatRemovalSource.Encounter ||
+                     SmIgnoreCrisis || W6IgnoresCrisis || Wave4IgnoresCrisis || W73IgnoreCrisisThisThwart) &&
+                    allowed(MainScheme)) schemes.Add(MainScheme);
+                schemes.AddRange(SideSchemes.Where(s => allowed(s)));
                 schemes.RemoveAll(s => chosen.Contains(s));
-                if (schemes.Count == 0) schemes.AddRange(SideSchemes.Where(s => s.Threat > 0));
+                if (schemes.Count == 0) schemes.AddRange(SideSchemes.Where(s => allowed(s)));
                 if (schemes.Count == 0) break;
-                Card sch = schemes.Count == 1 ? schemes[0] : PickCharacter($"{source} — 남은 위협 {left}", schemes);
+                Card sch = firstScheme != null && chosen.Count == 0 && schemes.Contains(firstScheme)
+                    ? firstScheme
+                    : schemes.Count == 1 ? schemes[0] : PickCharacter($"{source} — 남은 위협 {left}", schemes);
                 if (sch == null) break;
                 int amount = Math.Min(left, SchemeThreatOf(sch));
                 if (amount <= 0) break;
@@ -557,6 +772,7 @@ namespace MarvelChampionsPC.Engine
                 chosen.Add(sch);
                 left -= amount;
             }
+            return chosen.Count > 0;
         }
 
         /// <summary>손패에서 자원 1개를 골라 버린다(의무 카드 해제 비용).</summary>

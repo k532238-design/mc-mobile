@@ -75,7 +75,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 Title = "감옥의 혼란",
                 Message = "업그레이드 하나를 버리거나, 업그레이드 수만큼 활성 빌런의 부가 음모에 위협을 놓습니다.",
-                PreviewCode = c.Def.Code
+                PreviewCode = c.Def.Code,
+                Cancelable = false, CancelLabel = null   // 2026-12-24 — 둘 중 하나를 반드시 고른다
             };
             // 영속 업그레이드는 위협 장수에는 세지만 버림 후보가 될 수 없다.
             var discardable = ups.Where(x => !x.Def.Permanent).ToList();
@@ -83,8 +84,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             p.Add($"활성 빌런의 부가 음모에 위협 {ups.Count}");
             if (g.Choose(p) == 0 && discardable.Count > 0)
             {
-                Card drop = g.PickCharacter("감옥의 혼란 — 버릴 업그레이드", discardable);
+                Card drop = g.PickCharacter("감옥의 혼란 — 버릴 업그레이드", discardable, true);
                 if (drop != null) g.DiscardFromPlay(drop, "감옥의 혼란");
+                // 전수조사 구간9 — 공식 재정: 마지막 업그레이드를 버려 0장이 되면
+                // 문장 단위 해결이라 "업그레이드가 없다면 쇄도"를 다시 검사한다.
+                if (!g.GameEnded && !g.Play.Any(x => x.Def.Kind == CardType.Upgrade))
+                {
+                    g.Say("감옥의 혼란: 업그레이드가 없어 쇄도를 얻습니다.");
+                    g.Surge(c.Name);
+                }
             }
             else g.AddCrewThreat(g.ActiveCrewIndex, ups.Count, "감옥의 혼란");
             return;
@@ -161,7 +169,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             g.Say("신비한 연결: 각 부가 음모에 위협 2");
-            for (int i = 0; i < g.CrewSchemes.Count; i++) g.AddCrewThreat(i, 2, "신비한 연결");
+            g.PlaceThreatOnEachSideScheme(2, "신비한 연결");   // 구간9 근사 — 각 부가 음모 전부
             return;
         }
     }
@@ -177,7 +185,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 원문은 "hero or ally"라 일상 형태 아이덴티티는 대상이 아니다.
             // 동률이면 첫 번째 플레이어가 고른다(RRG v1.8 p.40).
             var pool = new List<KeyValuePair<PlayerState, Card>>();
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 if (p.Identity != null && p.Form == Form.Hero)
@@ -249,8 +257,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             else if (thunder >= 0)
             {
-                g.CrewAttackFrom(thunder, "번개 폭발");
-                if (!g.GameEnded && g.LastAttackUndefended) g.AddCrewThreat(thunder, 3, "번개 폭발");
+                // 전수조사 구간9 — "이 공격"의 방어 여부만 본다(후속·이전 공격 값 제외).
+                g.CrewAttackFrom(thunder, "번개 폭발", 0, false, out bool undefended);
+                if (!g.GameEnded && undefended) g.AddCrewThreat(thunder, 3, "번개 폭발");
             }
             return;
         }
@@ -430,13 +439,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (bull < 0) return;
             int atk = g.CrewAtk(g.CrewVillains[bull]);
             var types = new HashSet<CardType>();
-            for (int i = 0; i < atk; i++)
+            if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
+            for (int i = 0; i < atk && g.Deck.Count > 0; i++)
             {
                 Card top = g.TopDiscardCandidate();
                 if (top == null) break;
                 types.Add(top.Def.Kind);
                 g.Say($"선봉에 서다: {top.Name}을(를) 버립니다. ({top.Def.TypeName})");
             }
+            if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
             g.AddCrewThreat(bull, types.Count, "선봉에 서다");
             return;
         }
@@ -493,7 +504,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 var ups = g.Play.Where(x => x.Def.Kind == CardType.Upgrade && !x.Def.Permanent).ToList(); // 영속 제외
                 if (ups.Count > 0)
                 {
-                    Card drop = g.PickCharacter("감옥의 혼란(부스트) — 버릴 업그레이드", ups);
+                    Card drop = g.PickCharacter("감옥의 혼란(부스트) — 버릴 업그레이드", ups, true);
                     if (drop != null) { g.DiscardFromPlay(drop, "감옥의 혼란(부스트)"); g.Say("감옥의 혼란(부스트): 업그레이드를 버립니다."); }
                 }
             }
@@ -590,7 +601,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var sups = g.Play.Where(x => x.Def.Kind == CardType.Support && !x.Def.Permanent).ToList(); // 영속 제외
             if (sups.Count > 0)
             {
-                Card drop = g.PickCharacter("거대한 주먹(부스트) — 버릴 서포트", sups);
+                Card drop = g.PickCharacter("거대한 주먹(부스트) — 버릴 서포트", sups, true);
                 if (drop != null) g.DiscardFromPlay(drop, "거대한 주먹(부스트)");
             }
             return;

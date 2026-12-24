@@ -64,7 +64,7 @@ namespace MarvelChampionsPC.Engine
         public void GmwV311OfferExpertHeal(GmwCampaign save)
         {
             if (save == null || !IsExpertCampaignMode) return;   // v3.15.3 — 캠페인 저장값을 따른다
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated || p.Identity == null) continue;
                 // 유닛은 플레이어마다 따로 보유하므로 자기 유닛으로만 회복한다.
@@ -99,7 +99,7 @@ namespace MarvelChampionsPC.Engine
             {
                 case "drang":
                     // 각 플레이어: 조우 덱에서 하수인이 나올 때까지 버리고, 그 하수인과 교전한 채로 놓는다.
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (GameEnded || p.Defeated) continue;
                         Card m = V311DiscardEncounterUntil(c => c.Def.Kind == CardType.Minion, "익스퍼트 캠페인");
@@ -110,7 +110,7 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "collector1":
                     // 각 플레이어: 손에서 카드 1장을 골라 수집품에 앞면으로 넣는다.
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated) continue;
                         using (As(p))
@@ -125,7 +125,7 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "collector2":
                     // 각 플레이어: 부착물이 나올 때까지 조우 덱 위를 버리고, 그 카드를 공개한다.
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated) continue;
                         Card att = V311DiscardEncounterUntil(c => c.Def.Kind == CardType.Attachment, "익스퍼트 캠페인");
@@ -327,7 +327,7 @@ namespace MarvelChampionsPC.Engine
             if (save == null || !IsExpertCampaignMode) return;   // v3.15.3 — 캠페인 저장값을 따른다
             int n = Scenario == null ? 1 : (Scenario.CampaignOrder == 2 ? 1 :
                     Scenario.CampaignOrder == 3 || Scenario.CampaignOrder == 4 ? 2 : 3);
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated || p.Identity == null) continue;
                 if (p.Identity.Damage <= 0) continue;
@@ -353,7 +353,7 @@ namespace MarvelChampionsPC.Engine
         public void MtsV311ExpertHeal(MtsCampaign save)
         {
             if (save == null || !IsExpertCampaignMode) return;   // v3.15.3 — 캠페인 저장값을 따른다
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated || p.Identity == null) continue;
                 bool rejoin = p.Index < save.PartyHp.Count && save.PartyHp[p.Index] <= 0;
@@ -431,7 +431,7 @@ namespace MarvelChampionsPC.Engine
         public void RsV311ExpertObligation(CampaignSave save)
         {
             if (save == null || !IsExpertCampaignMode) return;   // v3.15.3 — 캠페인 저장값을 따른다
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated || p.Identity == null) continue;
                 // 만피면 치료 선택 자체가 없다(다른 캠페인과 동일). 만피 치료로

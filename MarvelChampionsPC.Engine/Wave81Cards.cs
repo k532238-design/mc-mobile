@@ -55,7 +55,7 @@ namespace MarvelChampionsPC.Engine
                     Message = "빌런과 교전 중인 하수인에게 동상을 장착할 플레이어를 정하세요.",
                     CancelLabel = "취소"
                 };
-                foreach (PlayerState pl in Players.Where(x => x != null && !x.Defeated))
+                foreach (PlayerState pl in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
                     p.Add(pl.Label + " (" + pl.IdentityName + ")", pl, "플레이어 선택");
                 int i = Choose(p);
                 if (i < 0 || i >= p.Options.Count) return;
@@ -174,7 +174,7 @@ namespace MarvelChampionsPC.Engine
         {
             W81AttackEventBonusCount++;
             Say("압박 유지: 단계가 끝날 때까지 각 [[공격]] 이벤트는 피해 1점을 추가로 줍니다.");
-            foreach (PlayerState pl in Players.Where(x => x != null && !x.Defeated).ToList())
+            foreach (PlayerState pl in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
                 if (GameEnded) break;
                 using (As(pl))
@@ -446,7 +446,7 @@ namespace MarvelChampionsPC.Engine
                             if (Hand.Count > 0)
                             {
                                 Card pick = Hand.Count == 1 ? Hand[0]
-                                    : PickCharacter("사우론의 눈 [정신] — 버릴 카드", Hand.ToList());
+                                    : PickCharacter("사우론의 눈 [정신] — 버릴 카드", Hand.ToList(), true);
                                 if (pick != null)
                                 {
                                     DiscardFromHand(pick);
@@ -465,7 +465,7 @@ namespace MarvelChampionsPC.Engine
                             if (chars.Count > 0)
                             {
                                 Card pick = chars.Count == 1 ? chars[0]
-                                    : PickCharacter("사우론의 눈 [만능] — 소진시킬 캐릭터", chars);
+                                    : PickCharacter("사우론의 눈 [만능] — 소진시킬 캐릭터", chars, true);
                                 if (pick != null)
                                 {
                                     pick.Exhausted = true;

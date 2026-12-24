@@ -43,6 +43,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         /// <summary>훈련 서포트 공용 발동 — 소진 + 카운터 1 제거 → 그 진영 이벤트를 덱에 섞는다.</summary>
         internal static void TrainingActivate(CardRuntime rt, Card card, Faction faction)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say($"{card.Name}: 본문이 무효라 사용할 수 없습니다."); return; }
             if (card.Exhausted) { rt.Say($"{card.Name}은(는) 이미 소진되었습니다."); return; }
             if (card.Counters <= 0) { rt.Say($"{card.Name}: 훈련 카운터가 없습니다."); return; }
             ReshuffleAspectEvent(rt, card, faction, card.Name);
@@ -172,6 +173,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say(rt.Game.TextBlankBlock(card)); return; }   // 구간24 A5
             Card attached = card.Attachments.FirstOrDefault(a => a != null && a.Def != null && a.Def.Kind == CardType.Event);
             if (attached == null) { rt.Say("조캐스타: 장착된 이벤트가 없습니다."); return; }
             card.Attachments.Remove(attached);
@@ -249,6 +251,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say("지휘 팀: 본문이 무효라 사용할 수 없습니다."); return; }
             if (card.Exhausted) { rt.Say("지휘 팀은 이미 소진되었습니다."); return; }
             if (card.Counters <= 0) { rt.Say("지휘 팀: 지휘 카운터가 없습니다."); return; }
             // 웨이브4 재검사(23) — "동료 하나"라 다른 플레이어의 동료도 준비시킬 수 있다.
@@ -258,8 +261,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (pick == null) return;
             card.Exhausted = true;
             card.Counters--;
-            pick.Exhausted = false;
-            rt.Say($"지휘 팀: 지휘 카운터 1개 제거(남은 {card.Counters}) → {pick.Name} 준비");
+            // 구간22 P3 — 준비 표준 절차(TryReady): 준비 차단·추가 비용·대체 난입을 거친다.
+            bool readied = rt.TryReady(pick, "지휘 팀");
+            rt.Say($"지휘 팀: 지휘 카운터 1개 제거(남은 {card.Counters}) → {pick.Name} " + (readied ? "준비" : "준비 불가"));
             if (card.Counters <= 0)
             {
                 rt.Say("지휘 팀: 카운터가 모두 사라져 버립니다.");
@@ -356,7 +360,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 웨이브4 재검사(26) — 아군(friendly)이라 전 플레이어의 [[안드로이드]] 캐릭터가 대상이고,
             //   일상 형태 아이덴티티도 캐릭터다.
             var androids = new List<Card>();
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 if (p.Identity != null && rt.Game.HasTrait(p.Identity, "Android")) androids.Add(p.Identity);
@@ -365,9 +369,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (androids.Count == 0) { rt.Say("재부팅: 아군 [[안드로이드]] 캐릭터가 없습니다."); return; }
             Card pick = androids.Count == 1 ? androids[0] : rt.PickCharacter("재부팅 — [[안드로이드]] 캐릭터", androids);
             if (pick == null) return;
-            pick.Exhausted = false;
+            bool readied = rt.TryReady(pick, "재부팅", rt.Active);   // 구간24 P3 — 준비 금지·추가 비용·대체 난입 존중
             if (pick.Damage > 0) rt.Heal(pick, 1);
-            rt.Say($"재부팅: {pick.Name}을(를) 준비시키고 피해 1점을 치료합니다.");
+            rt.Say($"재부팅: {pick.Name}을(를) " + (readied ? "준비시키고" : "준비시키지 못하고") + " 피해 1점을 치료합니다.");
             rt.Refresh();
         }
     }
@@ -376,15 +380,24 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
     /// <summary>우연한 만남(26034) — 부가 음모에 장착한다(음모당 최대 1장).</summary>
     [CardHandler("26034", Trigger = CardTrigger.Attach)]
-    public sealed class ChanceEncounterAttach : IAttachHandler
+    [CardHandler("26034", Trigger = CardTrigger.PlayBlock)]
+    public sealed class ChanceEncounterAttach : IAttachHandler, IPlayBlockHandler
     {
+        public string BlockReason(CardRuntime rt, Card card)
+        {
+            // 구간24 A2 — 음모당 최대 1장(재판 60025 포함)이라 붙일 음모가 없으면 막는다.
+            bool any = rt.SideSchemes.Any(s => !s.Attachments.Any(a => a.Def != null && (a.Def.Code == "26034" || a.Def.Code == "60025")));
+            return any ? null : "우연한 만남: 장착할 부가 음모가 없습니다. (음모당 최대 1장)";
+        }
+
         public bool Attach(CardRuntime rt, Card attachment)
         {
-            var schemes = rt.SideSchemes.Where(s => !s.Attachments.Any(a => a.Def != null && a.Def.Code == "26034")).ToList();
+            var schemes = rt.SideSchemes.Where(s => !s.Attachments.Any(a => a.Def != null && (a.Def.Code == "26034" || a.Def.Code == "60025"))).ToList();   // 구간24 A2
             if (schemes.Count == 0) { rt.Say("우연한 만남: 장착할 부가 음모가 없습니다."); return false; }
             Card pick = schemes.Count == 1 ? schemes[0] : rt.PickCharacter("우연한 만남 — 장착할 부가 음모", schemes);
             if (pick == null) return false;
             attachment.Zone = Zone.Play;
+            attachment.Owner = rt.Active;   // 구간24 E8 — 격파 시 탐색·드로우는 낸 플레이어 기준(활성 플레이어 아님)
             attachment.Host = pick;
             pick.Attachments.Add(attachment);
             rt.Say($"우연한 만남: '{pick.Name}'에 장착합니다.");

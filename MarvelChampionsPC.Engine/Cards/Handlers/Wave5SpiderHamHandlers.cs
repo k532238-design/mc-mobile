@@ -126,7 +126,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Animate(AnimKind.HeroStrike, target.Uid, "6");
             rt.Pause(220);
             rt.StrikeAndRetaliate(rt.Identity, target, 6, "스윙 웹 피그", true);
-            if (!g.GameEnded && g.Enemies.Contains(target))
+            if (!g.GameEnded && g.EnemyAsSameCharacter(target) != null)
             {
                 rt.AddStatus(target, Status.Confused, "혼란");
                 rt.Say($"스윙 웹 피그: {target.Name}을(를) 혼란시킵니다.");
@@ -222,7 +222,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             Card host = g.Minions.FirstOrDefault(m => m.Def.Code == "30026");
-            if (host == null) host = g.Minions.Count > 0 ? (g.Minions.Count == 1 ? g.Minions[0] : g.PickEnemy("고블러 글라이더 — 하수인", false, true, true)) : null;
+            if (host == null) host = g.Minions.Count > 0 ? (g.Minions.Count == 1 ? g.Minions[0] : g.PickEnemy("고블러 글라이더 — 하수인", false, true, true, null, true)) : null;   // 2026-12-24 — 취소 불가(사용자 결정)
             if (host == null) { rt.Say("고블러 글라이더: 장착할 하수인이 없습니다."); return false; }
             attachment.Zone = Zone.Play;
             attachment.Host = host;
@@ -275,12 +275,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var ask = new ChoicePrompt { Title = "스파이더맨", Message = $"[[웹 워리어]] 카드 {n}장만큼 음모 하나에서 위협 {n}을 제거할까요?", PreviewCode = "30013", CancelLabel = "넘어간다" };
             ask.Add("사용한다");
             if (rt.Choose(ask) != 0) return;
-            var schemes = new List<Card> { g.MainScheme };
-            schemes.AddRange(g.SideSchemes);
-            Card scheme = schemes.Count == 1 ? schemes[0] : g.PickSchemeList("스파이더맨 — 음모", schemes);
+            // 구간5B — 저지 분류가 아닌 직접 제거다(순찰·제모에 막히지 않음).
+            // 위협 제거 차단 음모는 후보에서 제외한다.
+            Card scheme = g.PickSchemeForThreatRemoval(n, false);
             if (scheme == null) return;
             rt.Say($"스파이더맨: [[웹 워리어]] 카드 {n}장만큼 {scheme.Name}에서 위협 {n} 제거");
-            rt.RemoveThreat(scheme, n, "스파이더맨", true);
+            rt.RemoveThreat(scheme, n, "스파이더맨", false);
         }
     }
 
@@ -416,7 +416,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say("생명과 운명의 거미줄: [[웹 워리어]] 동료가 플레이 영역을 떠나면 플레이어 1명이 카드 1장을 뽑습니다.");
         }
     }
 

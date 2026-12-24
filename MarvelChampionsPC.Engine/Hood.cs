@@ -323,7 +323,7 @@ namespace MarvelChampionsPC.Engine
             // 장착된 경우에만 발동한다. 다른 플레이어의 확립된 지배력은 발동하지 않는다.
             PlayerState p = Active;
             if (p == null || p.Defeated || p.Identity == null) return;
-            if (!p.Identity.Attachments.Any(a => a.Def.Code == "24007")) return;
+            if (!p.Identity.Attachments.Any(a => a.Def.Code == "24007" && !IsTextBlanked(a))) return;
             Say("확립된 지배력: 더 후드가 활성화한 뒤 '반칙'을 처리합니다.");
             HoodFoulPlay(p, "확립된 지배력");
         }
@@ -332,7 +332,7 @@ namespace MarvelChampionsPC.Engine
         public int HoodVillainRetaliateBonus()
         {
             if (!IsHood || Villain == null) return 0;
-            return Villain.Attachments.Any(a => a.Def.Code == "24008") ? 1 : 0;
+            return Villain.Attachments.Any(a => a.Def.Code == "24008" && !IsTextBlanked(a)) ? 1 : 0;
         }
 
         // ══════════════════════════════════════════════════════ 조우 세트 공통 훅
@@ -393,7 +393,7 @@ namespace MarvelChampionsPC.Engine
             if (minion == null || minion.Def == null || minion.Def.Code != "24026" || GameEnded) return false;
             if (IsTextBlanked(minion)) return false;
             var cands = new List<Card>();
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 if (p.Identity != null) cands.Add(p.Identity);
@@ -423,8 +423,8 @@ namespace MarvelChampionsPC.Engine
             // 그림 형제 계열 장착(24019~24022) — 장착된 적이 활성화한 뒤 버리고 효과 + 뒷면 조우 카드 1장.
             if (enemy.Attachments != null)
             {
-                foreach (Card a in enemy.Attachments.Where(x => x.Def.Code == "24019" || x.Def.Code == "24020" ||
-                                                                 x.Def.Code == "24021" || x.Def.Code == "24022").ToList())
+                foreach (Card a in enemy.Attachments.Where(x => (x.Def.Code == "24019" || x.Def.Code == "24020" ||
+                                                                 x.Def.Code == "24021" || x.Def.Code == "24022") && !IsTextBlanked(x)).ToList())
                 {
                     if (GameEnded) return;
                     string code = a.Def.Code;
@@ -457,8 +457,10 @@ namespace MarvelChampionsPC.Engine
                             break;
                         case "24022":
                             {
-                                var own = Play.Where(c => !c.Def.Permanent && (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support ||
-                                                          c.Def.Kind == CardType.Upgrade)).ToList(); // 영속 제외
+                                // 구간23 E7 — 장착 업그레이드는 Play가 아니라 호스트의 Attachments에
+                                // 있으므로 HoodControlledCards로 아이덴티티·동료 장착분까지 모은다.
+                                var own = HoodControlledCards(CardType.Ally, CardType.Support, CardType.Upgrade)
+                                    .Where(c => !c.Def.Permanent).ToList(); // 영속 제외
                                 if (own.Count > 0)
                                 {
                                     var p = new ChoicePrompt { Title = "끊을 수 없는 실", PreviewCode = "24022", Cancelable = false };
@@ -500,7 +502,7 @@ namespace MarvelChampionsPC.Engine
         public void HoodBeforeMinionAttackedYou(Card enemy)
         {
             if (enemy == null || enemy.Def == null || GameEnded) return;
-            if (enemy.Def.Code != "24047" || Hand.Count == 0) return;
+            if (enemy.Def.Code != "24047" || IsTextBlanked(enemy) || Hand.Count == 0) return;
             Card lost = Hand[Rng.Next(Hand.Count)];
             DiscardFromHand(lost, "화이트 래빗");
             Say($"화이트 래빗: 손에서 {lost.Name}을(를) 무작위로 버립니다.");
@@ -515,7 +517,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (enemy == null || enemy.Def == null || GameEnded) return;
             // 24043 비틀 — 공격해 당신에게 피해를 준 뒤, 비용이 가장 낮은 업그레이드 1장을 버린다.
-            if (enemy.Def.Code == "24043" && dealtToIdentity)
+            if (enemy.Def.Code == "24043" && !IsTextBlanked(enemy) && dealtToIdentity)
             {
                 var ups = HoodControlledCards(CardType.Upgrade).Where(x => !x.Def.Permanent).ToList(); // 영속 제외
                 if (ups.Count > 0)
@@ -528,7 +530,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 24044 부메랑 — 공격한 뒤 당신이 조종하는 동료 각각에게 피해 1.
-            if (enemy.Def.Code == "24044" && !GameEnded)
+            if (enemy.Def.Code == "24044" && !IsTextBlanked(enemy) && !GameEnded)
             {
                 Say("부메랑: 당신이 조종하는 동료 각각에게 피해 1점");
                 foreach (Card al in Play.Where(c => c.Def.Kind == CardType.Ally).ToList())
@@ -538,7 +540,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 24068 썬더볼 — 공격한 뒤 당신이 조종하는 캐릭터 각각에게 피해 1.
-            if (enemy.Def.Code == "24068" && !GameEnded)
+            if (enemy.Def.Code == "24068" && !IsTextBlanked(enemy) && !GameEnded)
             {
                 Say("썬더볼: 당신이 조종하는 캐릭터 각각에게 피해 1점");
                 MtsDamageEachFriendlyCharacter(1, "썬더볼");
@@ -602,9 +604,9 @@ namespace MarvelChampionsPC.Engine
             // 모듈러 카드는 후드 시나리오 밖에서도 쓰이므로 시나리오로 가리지 않는다.
             if (c == null || c.Def == null) return 0;
             int v = 0;
-            if (c.Attachments != null) v += 2 * c.Attachments.Count(a => a.Def.Code == "24038");
-            if (MtsFindInPlay("24062") != null) v += 1;
-            if (SideSchemes.Any(s => s.Def.Code == "24064"))
+            if (c.Attachments != null) v += 2 * c.Attachments.Count(a => a.Def.Code == "24038" && !IsTextBlanked(a));
+            Card sewer = MtsFindInPlay("24062"); if (sewer != null && !IsTextBlanked(sewer)) v += 1;
+            if (SideSchemes.Any(s => s.Def.Code == "24064" && !IsTextBlanked(s)))
             {
                 if (c == Villain || IsCrewVillain(c) || IsHoodElite(c)) v += 1;
             }
@@ -615,36 +617,29 @@ namespace MarvelChampionsPC.Engine
         public int HoodAtkBonus(Card c)
         {
             if (c == null) return 0;
-            return MtsFindInPlay("24060") != null ? 1 : 0;
+            Card env24060 = MtsFindInPlay("24060"); return env24060 != null && !IsTextBlanked(env24060) ? 1 : 0;
         }
 
         /// <summary>저지 보정 — 24061 비밀 아지트(히어로·동료 +1 THW).</summary>
         public int HoodThwBonus(Card c)
         {
             if (c == null) return 0;
-            return MtsFindInPlay("24061") != null ? 1 : 0;
-        }
-
-        /// <summary>가속 아이콘 — 24061 비밀 아지트(적 각각 +1).</summary>
-        public int HoodAccelBonus(Card c)
-        {
-            if (c == null) return 0;
-            return MtsFindInPlay("24061") != null ? 1 : 0;
+            Card env24061 = MtsFindInPlay("24061"); return env24061 != null && !IsTextBlanked(env24061) ? 1 : 0;
         }
 
         /// <summary>24037 화염방사기 — 장착된 하수인의 공격은 간접 피해를 준다.</summary>
         public bool HoodAttackIsIndirect(Card attacker)
         {
             return attacker != null && attacker.Attachments != null &&
-                   attacker.Attachments.Any(a => a.Def.Code == "24037");
+                   attacker.Attachments.Any(a => a.Def.Code == "24037" && !IsTextBlanked(a));
         }
 
         /// <summary>24066 불도저 — 공격이 압살을 얻는다(장착 24040 기술 건틀릿도).</summary>
         public bool HoodAttackHasOverkill(Card attacker)
         {
             if (attacker == null) return false;
-            if (attacker.Def.Code == "24066") return true;
-            return attacker.Attachments != null && attacker.Attachments.Any(a => a.Def.Code == "24040");
+            if (attacker.Def.Code == "24066" && !IsTextBlanked(attacker)) return true;
+            return attacker.Attachments != null && attacker.Attachments.Any(a => a.Def.Code == "24040" && !IsTextBlanked(a));
         }
 
         /// <summary>24033 자가 실험 — [[투사]] 적이 받을 피해를 대신 이 음모에서 위협으로 제거한다.</summary>
@@ -658,7 +653,7 @@ namespace MarvelChampionsPC.Engine
             if (target.Tough) return false;
             Card scheme = SideSchemes.FirstOrDefault(s => s.Def.Code == "24033" && !IsTextBlanked(s));
             if (scheme == null || scheme.Threat <= 0) return false;
-            // 확인 필요 4 — 위협이 피해보다 적으면 위협만큼만 대체되고 초과 피해는 들어간다.
+            // 구간23 P1 결정 — 위협이 피해보다 적으면 위협만큼만 대체되고 초과 피해는 적이 그대로 받는다.
             int redirected = Math.Min(amount, scheme.Threat);
             Say($"자가 실험: {target.Name}이(가) 받을 피해 {amount}점 중 {redirected}점 대신 이 음모에서 위협 {redirected}를 제거합니다.");
             // 재검사 — RemoveThreat를 거쳐야 위협이 0이 됐을 때 음모가 격파된다.
@@ -672,7 +667,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>24046 스피드 데몬 — 캐릭터가 공격할 때 스피드 데몬이 그 캐릭터를 먼저 공격한다.</summary>
         public bool HoodSpeedDemonCounter(Card target, Card attacker)
         {
-            if (target == null || target.Def == null || target.Def.Code != "24046" || attacker == null || GameEnded) return false;
+            if (target == null || target.Def == null || target.Def.Code != "24046" || IsTextBlanked(target) || attacker == null || GameEnded) return false;
             if (!Minions.Contains(target)) return false;
             // 기절한 스피드 데몬은 공격하지 못하고 기절만 제거된다(동료 공격 경로도 마찬가지).
             if (target.Stunned)
@@ -699,6 +694,12 @@ namespace MarvelChampionsPC.Engine
                 // 24037 화염방사기 장착 시 이 공격도 간접 피해를 준다.
                 AssignDamage(atk, "스피드 데몬");
             }
+            else if (attacker.Def != null && attacker.Def.Kind == CardType.Ally)
+            {
+                // 구간23 근사 A3 — 동료 공격자도 정식 공격 절차(방어 선언·공격받은 뒤 반응)를 거친다.
+                ClearBoostState();
+                AttackPlayer(atk, HoodAttackHasOverkill(target), false, "스피드 데몬", true, target, attacker);
+            }
             else
             {
                 DealDamage(attacker, atk, false, "스피드 데몬", true);
@@ -711,7 +712,10 @@ namespace MarvelChampionsPC.Engine
         public void HoodAfterAttackedMinion(Card target, Card attacker = null)
         {
             if (target == null || target.Def == null || GameEnded) return;
-            if (target.Def.Code != "24045") return;
+            if (target.Def.Code != "24045" || IsTextBlanked(target)) return;
+            // 구간23 P2 결정 — 공격으로 격파돼 플레이 영역을 떠난 쇼커는
+            // "공격받은 뒤" 강제 반응을 발동하지 않는다(보복과 같은 in-play 기준).
+            if (!Minions.Contains(target)) return;
             // 공격자는 호출부가 넘긴 값을 쓴다 — Wave4LastAttacker는 중첩 공격으로 바뀔 수 있다.
             Card atk = attacker ?? Wave4LastAttacker;
             if (atk == null) return;
@@ -722,7 +726,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>24061 비밀 아지트 — 적의 가속 아이콘 합계에 더한다.</summary>
         public int HoodExtraAccel()
         {
-            if (MtsFindInPlay("24061") == null) return 0;
+            Card hideout = MtsFindInPlay("24061"); if (hideout == null || IsTextBlanked(hideout)) return 0;
             int n = Enemies.Count();
             return n;
         }

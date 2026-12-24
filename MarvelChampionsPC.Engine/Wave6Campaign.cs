@@ -349,7 +349,7 @@ namespace MarvelChampionsPC.Engine
                 // 3번 '죄수들을 찾아라' — 공개될 때 각 플레이어가 덱에서 동료를 찾아 뒷면으로 아래에 놓는다.
                 if (side == "32173a")
                 {
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated) continue;
                         using (As(p))

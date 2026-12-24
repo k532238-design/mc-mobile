@@ -60,9 +60,10 @@ namespace MarvelChampionsPC.Engine
                 }
                 case "59026":   // 오래된 라이벌 — 버린 더미 탐색 + 헤라클레스·토르 준비
                 {
+                    // 2026-12-24 — 탐색 세트는 낸 플레이어의 아이덴티티 고유 세트(토르가 내면 thor).
                     var ups = p.Discard.Where(c => c.Def != null &&
                         c.Def.Kind == CardType.Upgrade &&
-                        c.Def.Set == "hercules").ToList();
+                        p.HeroDef != null && c.Def.Set == p.HeroDef.Set).ToList();
                     Card pick = ups.Count == 0 ? null
                         : W106PickCard("오래된 라이벌 — 손에 넣을 아이덴티티 고유 업그레이드",
                                        ups, "59026", optional: true);
@@ -83,7 +84,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     foreach (Card ally in AllPlay.Where(c => c.Def != null &&
                                  c.Def.Kind == CardType.Ally &&
-                                 c.Def.En == "Thor").ToList())
+                                 (c.Def.En == "Thor" || c.Def.Code == "06011")).ToList())
                         TryReady(ally, "오래된 라이벌", p);
                     Say("오래된 라이벌: 헤라클레스와 토르를 준비시킵니다.");
                     break;
@@ -117,22 +118,16 @@ namespace MarvelChampionsPC.Engine
                         DrawToHand(1);
                         break;
                     case "59012":
-                        Say("올림푸스: 비용을 지불할 때 소진해 조종 중인 [[선물]] 카드마다 [wild] 자원을 생성합니다.");
                         break;
                     case "59013":
-                        Say("헤라클레스의 건틀릿: 헤라클레스가 공격을 방어할 때 소진해 선물마다 보복 1을 얻습니다.");
                         break;
                     case "59014":
-                        Say("황금 메이스: 헤라클레스가 기본 공격을 할 때 소진해 선물마다 공격력 +1과 압살을 얻습니다.");
                         break;
                     case "59015":
-                        Say("헤라클레스의 투구: 빌런이 공격할 때 소진해 그 공격 피해를 1 감소시킵니다.");
                         break;
                     case "59016":
-                        Say("올림푸스의 사자: 임시 — 라운드가 끝날 때 버려지며, 그동안 저지/공격/방어 +1을 줍니다.");
                         break;
                     case "59017":
-                        Say("힘의 왕자: 헤라클레스가 공격해 적을 격파한 뒤 소진해 초과 피해만큼 치료합니다.");
                         break;
                     case "59023":   // 신병 모집 — 버리고 플레이어 선택, 다음 동료 비용 0
                     {
@@ -148,7 +143,6 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     case "59024":
-                        Say("\"내 복수를 해줘!\": 장착된 동료가 격파될 때 카드 2장을 뽑습니다.");
                         break;
                     case "59032":   // 어벤져스 본부 — 동료 끼우기/플레이
                         W106AvengersHQ(card, p);
@@ -167,13 +161,11 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     case "59034":
-                        Say("퀀캐리어: 비용을 지불할 때 소진해 [wild] 자원 1개를 생성합니다.");
                         break;
                     case "59035":   // 아테나에게 호소 — 일상 행동으로 게임에서 제거
                         W106AppealToAthena(card, p);
                         break;
                     default:
-                        Say($"{card.Name}은(는) 직접 사용하는 능력이 없습니다.");
                         break;
                 }
             }

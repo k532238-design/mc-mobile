@@ -65,7 +65,7 @@ namespace MarvelChampionsPC.Engine
         public void W97StrengthInDiversity()
         {
             var traits = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (PlayerState pl in Players.Where(x => x != null && !x.Defeated))
+            foreach (PlayerState pl in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
             {
                 if (pl.Identity != null)
                     foreach (string t in GetTraits(pl.Identity)) traits.Add(t);
@@ -429,7 +429,7 @@ namespace MarvelChampionsPC.Engine
             }
             Card shield = null;
             bool fromPlay = false;
-            foreach (PlayerState pl in Players.Where(x => x != null && !x.Defeated))
+            foreach (PlayerState pl in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
             {
                 shield = pl.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "53034");
                 if (shield != null) { fromPlay = true; break; }

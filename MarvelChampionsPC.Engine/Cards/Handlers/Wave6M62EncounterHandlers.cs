@@ -241,7 +241,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             if (villain.Def.Code != "32084")
             {
-                foreach (PlayerState p in g.Players)
+                foreach (PlayerState p in g.PlayersInPlayerOrder())
                 {
                     if (p.Defeated || p == fp) continue;
                     // 웨이브6 검수 B — 다른 플레이어들에게 뒷면 조우 카드 1장씩(즉시 공개 아님).
@@ -982,7 +982,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             var allies = rt.Deck.Concat(rt.Discard).Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
             if (allies.Count == 0) { rt.Say("학생들을 보호하라: 덱과 버린 더미에 동료가 없습니다."); g.Shuffle(rt.Deck); return; }   // v3.15.18 — 32136 탐색(RRG p.39)
-            Card pick = allies.Count == 1 ? allies[0] : rt.PickCharacter(scheme.Name, allies);
+            Card pick = allies.Count == 1 ? allies[0] : rt.PickSearchCandidate(scheme.Name, allies);
             if (pick == null) { g.Shuffle(rt.Deck); return; }   // v3.15.18 — 32136 탐색(RRG p.39)
             rt.Deck.Remove(pick);
             rt.Discard.Remove(pick);
@@ -1023,7 +1023,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             // 웨이브6 검수 C — 뒷면 조우 카드 지급이다(즉시 공개 아님).
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 g.W6DealFacedownEncounter(p, "매그니토 공개");
@@ -1259,7 +1259,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var sentinels = g.Minions.Where(m => g.HasTrait(m, "Sentinel")).ToList();
             if (sentinels.Count > 0)
             {
-                Card pick = sentinels.Count == 1 ? sentinels[0] : rt.PickCharacter(treachery.Name, sentinels);
+                Card pick = sentinels.Count == 1 ? sentinels[0] : rt.PickCharacter(treachery.Name, sentinels, true);
                 if (pick != null)
                 {
                     rt.Say($"자기 미사일: 센티넬 하수인 '{pick.Name}'을(를) 격파합니다.");
@@ -1379,7 +1379,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             Game g = rt.Game;
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 int n = PlaceTopCardsFacedownUnderScheme(g, p, scheme, 6);
@@ -1567,7 +1567,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             Game g = rt.Game;
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 // 웨이브6 확인 필요 4 — 포박!(32158)과 동일하게 덱 소진 시 재섞기+뒷면 조우 카드.
@@ -1690,7 +1690,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             // 웨이브6 검수 D — "After you defeat a [[Sentinel]] minion" 반응이라 클릭 발동은 막는다.
             // 실제 제안은 센티넬 하수인 격파 뒤 W6OfferRescueCaptives가 맡는다(어느 플레이어든 격파자 본인).
-            rt.Say("포로 구출: 센티넬 하수인을 격파한 뒤에만 사용할 수 있습니다.");
         }
     }
 

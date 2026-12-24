@@ -511,7 +511,7 @@ namespace MarvelChampionsPC.Engine
             }
             // 8) 각 플레이어가 덱에서 동료 1장을 찾아 손에 넣는다(손패 크기에 셈, 덱은 섞는다).
             //    익스퍼트 캠페인은 히어로와 특성을 공유하는 동료만 고를 수 있다.
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 using (As(p))
@@ -547,7 +547,7 @@ namespace MarvelChampionsPC.Engine
                     Say("임무 셋업(시애틀 코어 해방): 필사의 수단 카드를 따로 빼 둡니다.");
                     break;
                 case "45167a":
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated) continue;
                         Card ref1 = NewCard("45178");
@@ -1259,7 +1259,7 @@ namespace MarvelChampionsPC.Engine
                                 var targets = W83MissionAllies.Where(a => a.Damage < a.MaxHp).ToList();
                                 if (targets.Count == 0) break;
                                 Card t = targets.Count == 1 ? targets[0]
-                                    : PickCharacter("미하일 라스푸틴 (임무 반응) — 피해 1점을 줄 임무 동료", targets);
+                                    : PickCharacter("미하일 라스푸틴 (임무 반응) — 피해 1점을 줄 임무 동료", targets, true);
                                 if (t != null) DealDamage(t, 1, false, "미하일 라스푸틴 (임무 반응)");
                                 W83MissionCleanup();
                             }
@@ -1399,7 +1399,7 @@ namespace MarvelChampionsPC.Engine
                 case "45166a": // 시애틀 코어 해방
                     if (defeated)
                     {
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated) continue;
                             Card d = SetAside.FirstOrDefault(c => c.Def != null && c.Def.Code == "45176");
@@ -1419,7 +1419,7 @@ namespace MarvelChampionsPC.Engine
                 case "45167a": // 생존자 대피
                     if (defeated)
                     {
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated || GameEnded) continue;
                             W83SearchToHand(p, c => true, $"{p.Label} — 덱·버린 더미에서 찾아 손에 넣을 카드");
@@ -1427,7 +1427,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     else
                     {
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated) continue;
                             Card c = TopEncounter();
@@ -1448,7 +1448,7 @@ namespace MarvelChampionsPC.Engine
                             Say("'북미 방파제'를 찾아 게임에서 제거합니다.");
                             Shuffle(EncounterDeck);
                         }
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated || GameEnded) continue;
                             using (As(p))
@@ -1469,7 +1469,7 @@ namespace MarvelChampionsPC.Engine
                 case "45169a": // 실종 뮤턴트 수색
                     if (defeated)
                     {
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated) continue;
                             var pool = SetAside.Where(c => c.Def != null &&
@@ -1490,7 +1490,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     else
                     {
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated) continue;
                             using (As(p)) W83DiscardOneFromHand($"{p.Label} — 실종 뮤턴트 수색 실패, 버릴 카드");
@@ -1500,7 +1500,7 @@ namespace MarvelChampionsPC.Engine
                 case "45170a": // 교수님 보호
                     if (defeated)
                     {
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated || GameEnded) continue;
                             W83SearchToHand(p, c => c.Def.Kind == CardType.Ally,
@@ -1581,7 +1581,7 @@ namespace MarvelChampionsPC.Engine
                 case "45166a": // 시애틀 코어 해방
                     if (defeated)
                     {
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated && camp.ExpertCampaign == true) continue;
                             W83EarnDeckCard(p, "45176");
@@ -1594,7 +1594,7 @@ namespace MarvelChampionsPC.Engine
                     if (defeated)
                     {
                         Say("캠페인 로그: '겁에 질린 난민'을 캠페인에서 제거합니다. 각 플레이어는 아무 성향의 업그레이드 1장을 골라 캠페인 내내 덱에 넣을 수 있습니다.");
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated && camp.ExpertCampaign == true) continue;
                             string pick = W83ChooseRewardCard(p, CardType.Upgrade, "생존자 대피 보상 — 업그레이드 선택");
@@ -1608,7 +1608,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     else
                     {
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated && camp.ExpertCampaign == true) continue;
                             W83EarnDeckCard(p, "45178");
@@ -1621,7 +1621,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         _w83EarnedEncounterThisGame.Remove("45177");
                         Say("캠페인 로그: '북미 방파제'를 캠페인에서 제거합니다. 각 플레이어는 아무 성향의 서포트 1장을 골라 캠페인 내내 덱에 넣을 수 있습니다.");
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated && camp.ExpertCampaign == true) continue;
                             string pick = W83ChooseRewardCard(p, CardType.Support, "방파제 파괴 보상 — 서포트 선택");
@@ -1644,7 +1644,7 @@ namespace MarvelChampionsPC.Engine
                     if (defeated)
                     {
                         var taken = new List<string>();
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated && camp.ExpertCampaign == true) continue;
                             var choices = new[] { "45172", "45173", "45174", "45175" }
@@ -1705,7 +1705,7 @@ namespace MarvelChampionsPC.Engine
                 if (Scenario.CampaignOrder < 5)
                     W83ApplyCampaignLog(missionCode, missionDefeated, camp);
                 var party = new List<int>();
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     int baseHp = p.HeroDef != null ? p.HeroDef.Hp
                         : p.Identity != null ? p.Identity.MaxHp : 0;

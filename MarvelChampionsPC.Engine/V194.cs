@@ -91,16 +91,19 @@ namespace MarvelChampionsPC.Engine
         {
             get
             {
-                return Play.Any(c => c != null && c.Def.Kind == CardType.Ally &&
-                                     !c.Attachments.Any(a => a.Def != null && a.Def.Code == "12018"));
+                // 다른 플레이어 동료에게도 장착할 수 있고, 본문이 무효인 기존 슈트는
+                // '동료당 최대 1장' 제한을 만들지 않는다.
+                return Players.Any(p => !p.Defeated && p.Play.Any(c => c != null && c.Def.Kind == CardType.Ally &&
+                                     !c.Attachments.Any(a => a.Def != null && a.Def.Code == "12018" && !IsTextBlanked(a))));
             }
         }
 
         /// <summary>장착된 강화 슈트의 최대 체력 보정(동료당 최대 1장).</summary>
-        public static int V194ReinforcedSuitBonus(Card ally)
+        public int V194ReinforcedSuitBonus(Card ally)
         {
             if (ally == null) return 0;
-            return ally.Attachments.Count(a => a.Def != null && a.Def.Code == "12018") * 2;
+            // 전수조사 구간12 — 기술 절도(12026)로 본문이 무효면 +2 체력도 꺼진다.
+            return ally.Attachments.Count(a => a.Def != null && a.Def.Code == "12018" && !IsTextBlanked(a)) * 2;
         }
 
         // ══════════════════════════════════════════════ 전세 역전 (15015)

@@ -324,6 +324,7 @@ namespace MarvelChampionsPC.EngineTests
             ui.Chooser = p => 0;
             g.Villain.Damage = g.Villain.MaxHp;
             g.VillainDefeated();
+            g.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
             Check(ui.BigCards.Any(b => b == "11008|시간의 지배자"),
                 "캉 (I) 격파 → 2B '시간의 지배자' 카드가 화면 중앙에 크게 뜬다",
                 string.Join(",", ui.BigCards));

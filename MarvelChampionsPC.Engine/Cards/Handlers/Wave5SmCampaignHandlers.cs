@@ -110,15 +110,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.GameEnded) return;
             if (rt.Identity != null)
             {
-                bool _frWas = rt.Identity.Exhausted;
-                rt.Identity.Exhausted = false;
-                g.OfferFrictionResistance(_frWas);   // 14009 — 직접 준비 경로도 반응 연결(결정 42)
+                rt.Game.TryReady(rt.Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
             }
             if (card.Def.Code == "27185b" && rt.Identity != null)
             {
-                rt.Identity.TempThw += 1;
-                rt.Identity.TempAtk += 1;
-                rt.Identity.TempDef += 1;
+                rt.Game.W5FAddPhaseTemp(rt.Identity, 1, 1, 1);   // 구간5B — 단계 끝까지
                 rt.Say("추진 건틀릿 (개량): 이번 페이즈가 끝날 때까지 저지·공격·방어 +1");
             }
             rt.Refresh();
@@ -132,7 +128,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say($"{card.Name}: 위협이 가장 많은 음모에만 기본 저지를 할 수 있고, 위기 아이콘을 무시합니다.");
         }
     }
 
@@ -143,7 +138,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say($"{card.Name}: 하수인·부가 음모가 등장하면 자동으로 그 카드에 장착됩니다.");
         }
     }
 }

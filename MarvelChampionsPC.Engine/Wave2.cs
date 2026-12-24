@@ -248,7 +248,7 @@ namespace MarvelChampionsPC.Engine
         public bool AttackHasPiercing(Card attacker)
         {
             if (attacker == null) return false;
-            if (attacker.Def.Piercing) return true;
+            if (attacker.Def.Piercing && !IsTextBlanked(attacker)) return true;   // 구간21 근사 A2 — 본문 없는 하수인은 인쇄 관통 없음
             if (W72AttackPiercing(attacker)) return true;   // v3.16.1 애용 무기 · 램로드 ★부스트
             if (W93AttackPiercing(attacker)) return true;   // v3.16.14 — 최고 과학자·사이오닉 마체테
             if (W102AttackPiercing(attacker)) return true;   // Wave 10 — 베놈·초음속 펀치
@@ -274,7 +274,7 @@ namespace MarvelChampionsPC.Engine
             if (attacker.Def.Code == "04012" && !IsTextBlanked(attacker)) return true;   // 블랙 나이트 — 기본 공격 관통 (웨이브2 재검사 — 본문 무효 시 없음)
             if (attacker.Def.Code == "47002" && !IsTextBlanked(attacker)) return true;   // v3.16.11 — 울버린의 공격은 관통
             // v3.15.7 — 크로스파이어(04027) "크로스파이어의 공격은 관통을 얻습니다" · 하이드라 사냥꾼(04101)
-            if (attacker.Def.Code == "04027" || attacker.Def.Code == "04101") return true;
+            if ((attacker.Def.Code == "04027" || attacker.Def.Code == "04101") && !IsTextBlanked(attacker)) return true;
             // 39071 롱샷 — 공격은 관통을 얻는다(본문 무효면 없음).
             if (attacker.Def.Code == "39071" && !IsTextBlanked(attacker)) return true;
             // v3.15.12 — 프록시마(하수인 21126) · 로키(책략가 21164) · 리빙 레이저(23029): "그의 공격은 관통을 얻습니다".
@@ -284,11 +284,11 @@ namespace MarvelChampionsPC.Engine
             // 웨이브4 재검사 — 잔혹한 야망(22004): 네뷸라의 모든 공격이 관통을 얻는다(기본 공격만이 아님).
             if (NebulaRuthlessActive(attacker)) return true;
             // v3.15.12 — 자기 보존(22029): 가모라(동료·하수인·히어로)의 공격은 관통을 얻는다.
-            if (SideSchemes.Any(x => x.Def != null && x.Def.Code == "22029") &&
+            if (SideSchemes.Any(x => x.Def != null && x.Def.Code == "22029" && !IsTextBlanked(x)) &&
                 (attacker.Def.Code == "22002" || attacker.Def.Code == "22028" || attacker.Def.Code == "18001a")) return true;
             // v3.15.10 — 캉 팩: 티라노사우루스 렉스(11032) · 터미네이트릭스(11043)
             //  "그의 공격은 관통을 얻습니다" — 문장형 키워드라 파서가 읽지 못해 코드 표에 넣는다.
-            if (attacker.Def.Code == "11032" || attacker.Def.Code == "11043") return true;
+            if ((attacker.Def.Code == "11032" || attacker.Def.Code == "11043") && !IsTextBlanked(attacker)) return true;   // 구간21 근사 A2
             // 웨이브5 재검사 C — 라이노(27128)·팔 대포(27147) 공격은 관통을 얻는다.
             if (attacker.Def.Code == "27128" && !IsTextBlanked(attacker)) return true;
             if (attacker.Attachments.Any(a => a.Def != null && a.Def.Code == "27147")) return true;
@@ -303,14 +303,14 @@ namespace MarvelChampionsPC.Engine
                 // 크로스본즈 — 무기 장착 카드가 있으면 그의 공격은 관통.
                 if ((Villain.Def.Code == "04058" || Villain.Def.Code == "04059" || Villain.Def.Code == "04060") &&
                     Villain.Attachments.Any(a => HasTrait(a, "Weapon"))) return true;
-                if (Villain.Attachments.Any(a => a.Def.Code == "04148" || a.Def.Code == "04132")) return true;
+                if (Villain.Attachments.Any(a => (a.Def.Code == "04148" || a.Def.Code == "04132") && !IsTextBlanked(a))) return true;
                 // v2.7 — 광신(16110): 분노 카운터가 남아 있는 동안 압살·관통
                 if (Villain.Attachments.Any(a => a.Def.Code == "16110" && a.Counters > 0)) return true;
                 // v3.0 — 헬라의 나이트소드(21146) · 프록시마의 창(21103) · 스커지
                 if (Villain.Attachments.Any(a => (a.Def.Code == "21146" || a.Def.Code == "21103") && !IsTextBlanked(a))) return true;
                 if (Villain.Def.Code == "21144" && !IsTextBlanked(Villain)) return true;   // 스커지
                 // v3.15.11 — GMW ★부스트 16117 바둔 암살자 · 16132 크리 특공대원: 이번 활성화가 공격이라면 관통.
-                if (BoostCards.Any(b => b != null && b.Def != null && (b.Def.Code == "16117" || b.Def.Code == "16132"))) return true;
+                if (GmwBoostAttackKeyword(attacker, "16117", "16132")) return true;
             }
             // 웨이브2 재검사 — 크로스파이어(04027) ★부스트: "If this card resolves during
             //  an attack, that attack gains piercing." 공격자가 빌런이 아니어도(악당 하수인
@@ -339,12 +339,12 @@ namespace MarvelChampionsPC.Engine
             if (W113AttackRanged(attacker)) return true;        // Wave 11 구간 C — 미스터 피시·선두 원거리
             if (W116EnemyAttackRanged(attacker)) return true;   // Wave 11 구간 F — 핸드 궁수(63033) 원거리
             if (attacker.Def.Code == "04020" && !IsTextBlanked(attacker)) return true;   // 워 머신 — 기본 공격 원거리 (웨이브2 재검사 — 본문 무효 시 없음)
-            if (attacker.Def.Code == "04101") return true;   // v3.15.7 하이드라 사냥꾼 — 공격은 원거리
+            if (attacker.Def.Code == "04101" && !IsTextBlanked(attacker)) return true;   // 하이드라 사냥꾼 — 공격은 원거리
             if (attacker.Def.Code == "24026" && !IsTextBlanked(attacker)) return true;   // 재검사 — 크로스파이어 공격은 원거리를 얻는다(보복 없음)
             // v3.15.11 — 17013 욘두 · 20016 스타로드(동료): "[star] 공격은 원거리를 얻는다."
             if ((attacker.Def.Code == "17013" || attacker.Def.Code == "20016") && !IsTextBlanked(attacker)) return true;
             // v3.15.11 — GMW ★부스트 16117 바둔 암살자: 이번 활성화가 공격이라면 그 공격은 원거리.
-            if (BoostCards.Any(b => b != null && b.Def != null && b.Def.Code == "16117")) return true;
+            if (GmwBoostAttackKeyword(attacker, "16117")) return true;
             if (V311AttachmentRanged(attacker)) return true;   // v3.11 크로스파이어의 소총(04029)
             // v3.15.12 — 보조 무기(23035): 장착된 동료의 공격은 원거리.
             if (attacker.Attachments.Any(a => a.Def != null && a.Def.Code == "23035" && !IsTextBlanked(a))) return true;
@@ -362,7 +362,7 @@ namespace MarvelChampionsPC.Engine
             if (W72KeywordAttacker == attacker && W72AttackRangedFlag) return true;
             if (attacker == Villain && Villain != null)
             {
-                if (Villain.Attachments.Any(a => a.Def.Code == "04149" || a.Def.Code == "04072" || a.Def.Code == "04132")) return true;
+                if (Villain.Attachments.Any(a => (a.Def.Code == "04149" || a.Def.Code == "04072" || a.Def.Code == "04132") && !IsTextBlanked(a))) return true;
             }
             return false;
         }
@@ -474,7 +474,8 @@ namespace MarvelChampionsPC.Engine
             var own = Villain.GrantedTraits.Where(t => !IsEnvironmentTrait(t)).ToList();
             Villain.GrantedTraits.Clear();
             foreach (string t in own) Villain.GrantedTraits.Add(t);
-            foreach (Card env in Play.Where(x => x.Def.Kind == CardType.Environment))
+            // 2026-12-24 전수조사 구간6: 환경은 조종자가 없는 플레이 중 조우 카드라 2인에서도 전 영역에서 본다.
+            foreach (Card env in AllPlay.Where(x => x.Def.Kind == CardType.Environment))
                 foreach (string t in TraitList(env.Def.Traits))
                     if (!Villain.GrantedTraits.Contains(t)) Villain.GrantedTraits.Add(t);
             string names = string.Join(", ", Villain.GrantedTraits.Select(TraitNameKo));
@@ -602,7 +603,7 @@ namespace MarvelChampionsPC.Engine
 
         private void SetupTaskmaster()
         {
-            // 셋업: 포로 동료 4명을 빼두고, '히드라 순찰'을 찾아 공개한다.
+            // 셋업: 포로 동료 4명을 빼두고, '하이드라 순찰'을 찾아 공개한다.
             foreach (string code in new[] { "04097", "04098", "04099", "04100" })
             {
                 Card c = TakeFromEncounter(code);
@@ -611,7 +612,7 @@ namespace MarvelChampionsPC.Engine
             Shuffle(SetAside);
             Say("태스크마스터 (1A) 셋업: 포로 동료 4명을 플레이 밖에 빼둡니다.");
             Card patrol = TakeFromEncounter("04154");
-            if (patrol != null) PutSideScheme(patrol, "히드라 순찰 (셋업)", false);   // v3.15.8 — 셋업: 놓기
+            if (patrol != null) PutSideScheme(patrol, "하이드라 순찰 (셋업)", false);   // v3.15.8 — 셋업: 놓기
         }
 
         private void SetupZola()
@@ -778,7 +779,7 @@ namespace MarvelChampionsPC.Engine
         public void Wave2AfterUndefendedAttack()
         {
             if (GameEnded || Scenario == null || Scenario.Setup != "absorbing_man") return;
-            Card env = Play.FirstOrDefault(c => c.Def.Kind == CardType.Environment);
+            Card env = AllPlay.FirstOrDefault(c => c.Def.Kind == CardType.Environment); // 구간6: 2인 전체 영역 조회
             if (env == null) return;
             Cards.CardSystem.TryEnvironmentResponse(this, env);
         }
@@ -806,7 +807,7 @@ namespace MarvelChampionsPC.Engine
         /// v3.15.11 — "다른 환경을 버린다"는 모조매니아(배경 교체) 전용 규칙이다. GMW(박물관 탈출의
         ///  도서관 미궁 → 박물관 함선)에서는 무법 함선(16143)이 나와도 기존 환경을 밀어내지 않는다.
         /// </summary>
-        public void PutEnvironment(Card c)
+        public void PutEnvironment(Card c, bool suppressWhenRevealed = false) // 구간25 A4
         {
             if (c == null) return;
             if (_revealRepeat) { RefreshEnvironmentTraits(); return; }
@@ -816,7 +817,8 @@ namespace MarvelChampionsPC.Engine
             // (영속인 24049 강적 같은 다른 환경까지 밀어내면 안 되고, 다른 플레이어
             //  영역에 놓인 배경도 함께 버려야 배경이 둘 남지 않는다.)
             bool settingEnv = c.Def != null && c.Def.Kind == CardType.Environment && TraitsContain(c.Def.Traits, "Setting");
-            if (settingEnv)
+            if (suppressWhenRevealed) { /* 구간25 A4 — 다른 환경 버리기(공개될 때)를 하지 않는다 */ }
+            else if (settingEnv)
             {
                 foreach (Card other in AllPlay.Where(x => x != c && x.Def != null &&
                              x.Def.Kind == CardType.Environment && TraitsContain(x.Def.Traits, "Setting")).ToList())
@@ -829,9 +831,9 @@ namespace MarvelChampionsPC.Engine
             }
             else if (!IsGmw && !spellEnv)
             {
-                foreach (Card other in Play.Where(x => x.Def.Kind == CardType.Environment && !x.Def.Permanent && !W93IsProtectedEnv(x) && !W113IsProtectedEnv(x) && !TraitsContain(x.Def.Traits, "Board Member")).ToList())   // v3.16.14 — 구금실·어댑토이드 환경·지원대·이사 환경은 밀려나지 않는다 · Wave 11 구간 C 캠페인/재난/데일리 뷰글/대중의 지지 보호
+                foreach (Card other in AllPlay.Where(x => x != c && x.Def.Kind == CardType.Environment && !x.Def.Permanent && !W93IsProtectedEnv(x) && !W113IsProtectedEnv(x) && !TraitsContain(x.Def.Traits, "Board Member")).ToList())   // v3.16.14 — 구금실·어댑토이드 환경·지원대·이사 환경은 밀려나지 않는다 · Wave 11 구간 C 캠페인/재난/데일리 뷰글/대중의 지지 보호 · 구간6: 2인 전체 영역에서 버린다
                 {
-                    Play.Remove(other);
+                    foreach (PlayerState p in Players) p.Play.Remove(other);
                     other.Zone = Zone.EncounterDiscard;
                     EncounterDiscard.Add(other);
                     Say($"환경 카드 '{other.Name}'을(를) 버립니다.");
@@ -938,7 +940,7 @@ namespace MarvelChampionsPC.Engine
             var cands = EncounterDeck.Concat(EncounterDiscard)
                 .Where(c => c != null && c.Def != null && match(c.Def)).ToList();
             if (cands.Count == 0) { Shuffle(EncounterDeck); return null; }
-            Card pick = cands.Count == 1 ? cands[0] : PickCharacter(title, cands);
+            Card pick = cands.Count == 1 ? cands[0] : PickSearchCandidate(title, cands);   // 강제 탐색 — 취소 불가(2026-12-24)
             if (pick == null) { Shuffle(EncounterDeck); return null; }
             EncounterDeck.Remove(pick);
             EncounterDiscard.Remove(pick);

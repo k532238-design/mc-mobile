@@ -349,7 +349,6 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     default:
-                        Say(card.Name + ": 지금 클릭으로 발동하는 능력이 없습니다. (지속·반응·난입으로 해결됩니다)");
                         break;
                 }
             }

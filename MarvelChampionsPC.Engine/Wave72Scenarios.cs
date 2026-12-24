@@ -147,7 +147,7 @@ namespace MarvelChampionsPC.Engine
             if (IsStryfeScenario && MainScheme != null && MainScheme.Def.Code == "40166b")
             {
                 // 1B 강제 반응: 각 플레이어가 손에서 가장 많은 종류의 카드 수만큼 이곳에 위협.
-                foreach (PlayerState p in Players.ToList())
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p.Defeated || GameEnded) continue;
                     using (As(p))
@@ -186,7 +186,7 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded) return;
             // 2A '공개될 때': 따로 빼 둔 몰록 동료를 각 플레이어 조종으로.
             int perPlayer = PlayerCount == 1 ? 2 : 1;
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 for (int i = 0; i < perPlayer; i++)
@@ -353,7 +353,7 @@ namespace MarvelChampionsPC.Engine
             v.Attachments.Add(captor);
             Say($"셋업: {v.Name} 1명만 등장합니다. '호프를 붙잡은 자'를 붙입니다 — 빌런을 두 번 격파해야 승리합니다.");
             // 1B '도망쳐야 해' 공개될 때 — 각 플레이어가 조우 덱에서 [[약탈자]] 하수인 1명을 찾아 교전.
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 Card found = W72SearchMarauderMinion();
@@ -397,7 +397,7 @@ namespace MarvelChampionsPC.Engine
         private void W72OnTheRunAdvance2A()
         {
             // 2A 공개될 때: 각 플레이어가 조우 덱·버린 더미에서 약탈자 하수인을 찾아 교전.
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || GameEnded) continue;
                 Card found = W72SearchMarauderMinion();
@@ -840,7 +840,7 @@ namespace MarvelChampionsPC.Engine
             Threat = 0;
             Say("시니스터의 최후 — 미스터 시니스터가 호프를 노립니다.");
             // 3A 공개될 때: 각 플레이어에게 뒷면 조우 카드 1장.
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || GameEnded) continue;
                 Wave3GiveFacedownEncounter(p, "시니스터의 최후 (3A)");

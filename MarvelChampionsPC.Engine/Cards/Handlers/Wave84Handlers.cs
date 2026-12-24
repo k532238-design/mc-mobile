@@ -108,7 +108,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             if (rt.Game.IsTextBlanked(card)) { rt.Say(rt.Game.TextBlankBlock(card)); rt.Game.Ui.Sound(SoundKind.Deny); return; }
-            rt.Say($"{card.Name}은(는) 지속·자원 능력입니다.");
             rt.Game.Ui.Sound(SoundKind.Deny);
         }
     }
@@ -235,9 +234,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             if (rt.Game.IsTextBlanked(card)) { rt.Say(rt.Game.TextBlankBlock(card)); rt.Game.Ui.Sound(SoundKind.Deny); return; }
-            if (card.Def != null && card.Def.Code == "48005") rt.Say("붙잡는 꼬리는 자원 능력과 제한 한도 +1입니다.");
-            else if (card.Def != null && card.Def.Code == "48006") rt.Say("밤프!는 장착된 적이 공격할 때의 난입으로만 쓸 수 있습니다.");
-            else rt.Say("커트의 예배당은 기본 회복 뒤의 반응입니다.");
+            // 2026-12-24 구간5 — 지속/난입 전용 카드 클릭 안내 문구는 내지 않는다(거부음만).
             rt.Game.Ui.Sound(SoundKind.Deny);
         }
     }
@@ -403,7 +400,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             if (rt.Game.IsTextBlanked(card)) { rt.Say(rt.Game.TextBlankBlock(card)); rt.Game.Ui.Sound(SoundKind.Deny); return; }
-            rt.Say($"{card.Name}은(는) 지속 능력입니다.");
             rt.Game.Ui.Sound(SoundKind.Deny);
         }
     }
@@ -525,7 +521,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             var allies = rt.Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally).ToList(); // 영속 제외
             if (allies.Count == 0) return;
-            Card a = allies.Count == 1 ? allies[0] : rt.PickCharacter("셀린 (부스트) — 버릴 동료", allies);
+            Card a = allies.Count == 1 ? allies[0] : rt.PickCharacter("셀린 (부스트) — 버릴 동료", allies, true);
             if (a != null) rt.Game.DiscardPlayerCard(a);
         }
     }

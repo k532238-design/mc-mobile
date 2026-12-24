@@ -20,7 +20,7 @@ namespace MarvelChampionsPC.Engine
             if (PlayerCount > 1)
             {
                 Form target = Form;
-                foreach (PlayerState p in Players.ToList())
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p == Active || p.Defeated || p.Identity == null) continue;
                     if (p.Form == target) continue;
@@ -167,7 +167,8 @@ namespace MarvelChampionsPC.Engine
                     {
                         Title = "행운의 여신",
                         Message = "만능 자원입니다. 효과를 고르세요.",
-                        PreviewCode = "40041"
+                        PreviewCode = "40041",
+                        Cancelable = false, CancelLabel = null   // 2026-12-24 — 효과 중 하나를 반드시 고른다
                     };
                     pw.Add("캐릭터 하나의 피해 2점 치료");
                     pw.Add("음모 하나에서 위협 2 제거");
@@ -178,21 +179,21 @@ namespace MarvelChampionsPC.Engine
                 if (pick == "energy")
                 {
                     var chars = new List<Card>();
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                         if (!p.Defeated && p.Identity != null) chars.Add(p.Identity);
                     chars.AddRange(AllPlay.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
                     if (chars.Count == 0) { Say("행운의 여신: 치료할 캐릭터가 없습니다."); continue; }
-                    Card t = chars.Count == 1 ? chars[0] : PickCharacter("행운의 여신 — 치료", chars);
+                    Card t = chars.Count == 1 ? chars[0] : PickCharacter("행운의 여신 — 치료", chars, true);
                     if (t != null) { Heal(t, 2); Say($"행운의 여신: {t.Name}의 피해 2점 치료"); }
                 }
                 else if (pick == "mental")
                 {
-                    Card sch = PickSchemeForThreatRemoval(2);
+                    Card sch = PickSchemeForThreatRemoval(2, "", true);   // 2026-12-24 — 고른 효과의 대상은 반드시 고른다
                     if (sch != null) RemoveThreat(sch, 2, "행운의 여신");
                 }
                 else
                 {
-                    Card enemy = PickEnemy("행운의 여신 — 피해 3", true, true, true);
+                    Card enemy = PickEnemy("행운의 여신 — 피해 3", true, true, true, null, true);
                     if (enemy != null)
                     {
                         Ui.Animate(AnimKind.HeroStrike, enemy.Uid, "3");
@@ -232,7 +233,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>40026 프레너미즈 — 케이블·데드풀 각각 피해 1, 서로 다른 음모에서 위협 3씩.</summary>
         public void W71Frenemies()
         {
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || p.Identity == null) continue;
                 bool cable = W71IsCablePlayer(p);
@@ -307,7 +308,7 @@ namespace MarvelChampionsPC.Engine
         public void W71ThePosse()
         {
             int n = 0;
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 using (As(p))
@@ -645,7 +646,7 @@ namespace MarvelChampionsPC.Engine
             }
             // 아군 캐릭터인가
             bool friendly = false;
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 if (ReferenceEquals(p.Identity, target)) { friendly = true; break; }
@@ -653,7 +654,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (!friendly) return false;
             // 40012 — 조종자가 버려서 모두 방지.
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 using (As(p))
@@ -713,7 +714,7 @@ namespace MarvelChampionsPC.Engine
             Say("시간 도약: 이 카드를 게임에서 제거합니다.");
             Card sv;
             using (As(owner))
-                sv = victory.Count == 1 ? victory[0] : PickSchemeList("시간 도약 — 놓을 부가 음모", victory);
+                sv = victory.Count == 1 ? victory[0] : PickSchemeList("시간 도약 — 놓을 부가 음모", victory, true);
             if (sv == null) sv = victory[0];
             VictoryDisplay.Remove(sv);
             sv.Zone = Zone.Play;
@@ -1164,7 +1165,7 @@ namespace MarvelChampionsPC.Engine
             // 웨이브7 검수(40025) — 히어로 반응이라 히어로 형태일 때만.
             if (Form != Form.Hero) return;
             var cands = new List<Card>();
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
                 if (!p.Defeated)
                     cands.AddRange(p.Discard.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && c.Def.Cost <= 1 &&
                         W71CanAttachToAlly(c, ally)));
@@ -1481,7 +1482,8 @@ namespace MarvelChampionsPC.Engine
                 {
                     Title = "운 없는 날",
                     Message = "피해 1점을 받거나 이 음모에 위협 2를 놓습니다.",
-                    PreviewCode = "40067"
+                    PreviewCode = "40067",
+                    Cancelable = false, CancelLabel = null   // 2026-12-24 — 둘 중 하나를 반드시 고른다
                 };
                 ask.Add("피해 1점을 받는다");
                 ask.Add("위협 2를 놓는다");

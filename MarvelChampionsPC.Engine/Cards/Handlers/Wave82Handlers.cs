@@ -70,7 +70,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             if (rt.Game.IsTextBlanked(card)) { rt.Say(rt.Game.TextBlankBlock(card)); rt.Game.Ui.Sound(SoundKind.Deny); return; }
-            rt.Say($"{card.Name}은(는) 지속 능력입니다.");
             rt.Game.Ui.Sound(SoundKind.Deny);
         }
     }
@@ -83,9 +82,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             if (rt.Game.IsTextBlanked(card)) { rt.Say(rt.Game.TextBlankBlock(card)); rt.Game.Ui.Sound(SoundKind.Deny); return; }
-            if (card.Def != null && card.Def.Code == "45049")
-                rt.Say($"스텝퍼드 쿠쿠스는 배반 공개를 취소하는 난입으로만 쓸 수 있습니다. (사이 카운터 {card.Counters})");
-            else rt.Say("팀 훈련은 지속 능력입니다.");
+            // 2026-12-24 구간5 — 지속/난입 전용 카드 클릭 안내 문구는 내지 않는다(거부음만).
             rt.Game.Ui.Sound(SoundKind.Deny);
         }
     }
@@ -295,7 +292,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say("시간 통로는 [[시간적]] 카드가 공개될 때 쇄도를 주는 지속 능력입니다.");
             rt.Game.Ui.Sound(SoundKind.Deny);
         }
     }

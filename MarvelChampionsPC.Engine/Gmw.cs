@@ -45,6 +45,18 @@ namespace MarvelChampionsPC.Engine
         public int GmwNextEventDiscount;
         /// <summary>16165 할인의 소유 플레이어 자리(-1이면 없음).</summary>
         public int GmwNextEventDiscountOwner = -1;
+        /// <summary>구간16 결정 — 반응로 코어 할인은 플레이어별로 합산한다.</summary>
+        public readonly int[] GmwNextEventDiscountByPlayer = new int[8];
+        public void GmwAddNextEventDiscount(int playerIndex, int amount)
+        {
+            if (playerIndex >= 0 && playerIndex < GmwNextEventDiscountByPlayer.Length)
+                GmwNextEventDiscountByPlayer[playerIndex] += amount;
+            GmwNextEventDiscount += amount;
+            GmwNextEventDiscountOwner = playerIndex;
+        }
+        public int GmwEventDiscountFor(int playerIndex) =>
+            playerIndex >= 0 && playerIndex < GmwNextEventDiscountByPlayer.Length
+                ? GmwNextEventDiscountByPlayer[playerIndex] : 0;
 
         /// <summary>이번 턴 다음 [[초능력]] 카드 비용 -1(능숙한 집중 16024).</summary>
         public int GmwSuperpowerDiscount;
@@ -64,8 +76,7 @@ namespace MarvelChampionsPC.Engine
             if (def == null) return 0;
             int d = 0;
             if (GmwNextCardDiscount > 0) d += GmwNextCardDiscount;
-            if (GmwNextEventDiscount > 0 && def.Kind == CardType.Event && GmwNextEventDiscountOwner == ActiveIndex)
-                d += GmwNextEventDiscount;
+            if (def.Kind == CardType.Event) d += GmwEventDiscountFor(ActiveIndex);
             if (GmwSuperpowerDiscount > 0 && GmwSuperpowerDiscountOwner == ActiveIndex && HasTrait(def, "Superpower")) d += GmwSuperpowerDiscount;
             return d;
         }
@@ -79,13 +90,15 @@ namespace MarvelChampionsPC.Engine
                 Say($"확실한 승부수: 다음 카드 비용 -{GmwNextCardDiscount}");
                 GmwNextCardDiscount = 0;
             }
-            if (GmwNextEventDiscount > 0 && card.Def != null && card.Def.Kind == CardType.Event &&
-                GmwNextEventDiscountOwner == ActiveIndex)
+            if (card.Def != null && card.Def.Kind == CardType.Event && GmwEventDiscountFor(ActiveIndex) > 0)
             {
-                Say($"반응로 코어: 다음 이벤트 비용 -{GmwNextEventDiscount}");
-                GmwNextEventDiscount = 0;
-                GmwNextEventDiscountOwner = -1;
+                Say($"반응로 코어: 다음 이벤트 비용 -{GmwEventDiscountFor(ActiveIndex)}");
+                GmwNextEventDiscount = Math.Max(0, GmwNextEventDiscount - GmwEventDiscountFor(ActiveIndex));
+                if (ActiveIndex >= 0 && ActiveIndex < GmwNextEventDiscountByPlayer.Length)
+                    GmwNextEventDiscountByPlayer[ActiveIndex] = 0;
+                if (GmwNextEventDiscount == 0) GmwNextEventDiscountOwner = -1;
             }
+            // 구간14 결정 — 비용 0인 초능력 카드에서도 할인은 소모된다(현행 유지).
             if (GmwSuperpowerDiscount > 0 && GmwSuperpowerDiscountOwner == ActiveIndex && HasTrait(card, "Superpower"))
             {
                 Say($"능숙한 집중: [[초능력]] 카드 비용 -{GmwSuperpowerDiscount}");
@@ -99,7 +112,8 @@ namespace MarvelChampionsPC.Engine
         public void GmwAfterHeroBasicAttack()
         {
             if (GameEnded || Form != Form.Hero) return;
-            Card bug = Play.FirstOrDefault(c => c.Def.Code == "16040" && c.Damage > 0 && !IsTextBlanked(c));
+            // 구간14 판단 — 회복 효과는 치료할 피해가 0이어도 개시할 수 있다(확정 판정).
+            Card bug = Play.FirstOrDefault(c => c.Def.Code == "16040" && !IsTextBlanked(c));
             if (bug == null || !Play.Contains(bug)) return;
             var p = new ChoicePrompt { Title = "버그", Message = "히어로가 기본 공격을 했습니다. 버그의 피해 1점을 치료할까요?", PreviewCode = "16040", CancelLabel = "넘어간다" };
             p.Add("피해 1 치료");
@@ -134,9 +148,11 @@ namespace MarvelChampionsPC.Engine
                     }
                 }
             }
-            Card resolute = Play.FirstOrDefault(c => c.Def.Code == "16018");
-            if (resolute != null)
+            // 구간14 판단 — 복수 사본은 각각 반응할 수 있고(16017과 같은 방식),
+            //   본문이 무효인 사본은 제시하지 않는다.
+            foreach (Card resolute in Play.Where(c => c.Def.Code == "16018" && !IsTextBlanked(c)).ToList())
             {
+                if (GameEnded || !Play.Contains(resolute)) continue;
                 var p = new ChoicePrompt
                 {
                     Title = "불굴의 정신",
@@ -148,9 +164,7 @@ namespace MarvelChampionsPC.Engine
                 if (Choose(p) == 0)
                 {
                     DiscardFromPlay(resolute, "불굴의 정신");
-                    bool _frWas = Identity.Exhausted;
-                    Identity.Exhausted = false;
-                    OfferFrictionResistance(_frWas);   // 14009 — 직접 준비 경로도 반응 연결(결정 42)
+                    TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
                     Say("불굴의 정신: 히어로가 준비됩니다.");
                 }
             }
@@ -336,7 +350,7 @@ namespace MarvelChampionsPC.Engine
         // ══════════════════════════════════════════════════════ 카드 효과 훅
 
         /// <summary>적에게 피해를 준 직후 — 로켓의 초과 피해 드로우 · 파워 스톤 이동.</summary>
-        public void GmwAfterDamage(Card target, int requested, int dealt, string source)
+        public void GmwAfterDamage(Card target, int requested, int dealt, string source, int roomBefore = -1)
         {
             if (target == null) return;
 
@@ -353,8 +367,8 @@ namespace MarvelChampionsPC.Engine
                 // 웨이브3 재검사 — 쾌재는 로켓이 준 피해에만 반응한다(다른 플레이어 턴 피해 제외).
                 // 웨이브3 확인 필요 11 — 동료가 준 피해는 제외하고, 강인함으로 막힌 피해는
                 // dealt>0 조건과 강인함 조기 반환으로 이미 세지 않는다.
-                if (rocket != null && rocket == Active && rocket.Identity != null &&
-                    (GmwCurrentStrikeAttacker == null || GmwCurrentStrikeAttacker == rocket.Identity))
+                // 구간14 판단 — 조우 효과가 적에게 준 피해도 로켓이 준 피해가 아니다.
+                if (rocket != null && rocket.Identity != null && GmwDamageDealtByRocket(rocket))
                 {
                     Say("쾌재: 적에게 피해를 줘서 로켓의 피해 2점을 치료합니다.");
                     Heal(rocket.Identity, 2);
@@ -362,11 +376,18 @@ namespace MarvelChampionsPC.Engine
             }
             PlayerState rk = GmwRocketPlayer;
             // 웨이브3 재검사 — "죽였어!"는 히어로 면 반응이다(일상 형태에서는 뽑지 않는다).
-            if (enemy && rk != null && rk == Active && rk.Form == Form.Hero && requested > dealt && dealt >= 0 && !GameEnded && !HeroTriggersBlocked &&
-                (GmwCurrentStrikeAttacker == null || GmwCurrentStrikeAttacker == rk.Identity))
+            // 구간14 근사 — 초과분만 센다. 방지·감소·상한을 거친 뒤 실제로 주려 한
+            // 피해(requested=방지 후 양)가 남은 체력을 넘고 실제로 격파됐을 때만
+            // 초과 피해다. 내부 감소로 requested>dealt가 된 경우는 세지 않는다.
+            bool excess = roomBefore >= 0
+                ? requested > roomBefore && dealt >= roomBefore && dealt > 0
+                : requested > dealt && dealt >= 0;
+            // 구간14 판단 — 선택 반응(Response)이라 확인 창을 거치고, 2인에서
+            //   로켓이 아닌 플레이어의 턴에 로켓 본인이 준 초과 피해에도 열린다.
+            if (enemy && rk != null && rk.Form == Form.Hero && excess && !GameEnded &&
+                GmwDamageDealtByRocket(rk))
             {
-                Say("죽였어!: 초과 피해를 줘서 카드 1장을 뽑습니다.");
-                DrawFor(rk, 1);
+                GmwOfferMurderedYou(rk, false);
                 // v3.15.11 — 후속타(16045)는 어떤 영웅의 히어로 공격에도 붙는 상시 능력이라
                 //  StrikeAndRetaliate 의 초과 피해 계산에서 처리한다(여기 Rocket 전용 분기 제거).
             }
@@ -385,11 +406,49 @@ namespace MarvelChampionsPC.Engine
             if (target == null || GameEnded || requested <= roomBefore) return;
             if (target.Def == null || (target.Def.Kind != CardType.Villain && target.Def.Kind != CardType.Minion)) return;
             PlayerState rk = GmwRocketPlayer;
-            if (rk == null || rk != Active || rk.Form != Form.Hero || HeroTriggersBlocked) return;
+            if (rk == null || rk.Form != Form.Hero) return;
             // 웨이브3 확인 필요 11 — 동료 공격의 초과 피해는 로켓이 준 피해가 아니다.
-            if (GmwCurrentStrikeAttacker != null && GmwCurrentStrikeAttacker != rk.Identity) return;
-            Say("죽였어!: 초과 피해를 줘서 카드 1장을 뽑습니다. (강인함으로 막혔어도 준 피해 기준)");
-            DrawFor(rk, 1);
+            // 구간14 판단 — 선택 반응 확인 창 + 2인(로켓 턴이 아니어도 본인 피해면 제시).
+            if (!GmwDamageDealtByRocket(rk)) return;
+            GmwOfferMurderedYou(rk, true);
+        }
+
+        /// <summary>
+        /// 구간14 판단 — 이 피해가 로켓 본인이 준 피해인가("you deal damage").
+        /// 공격이면 공격자가 로켓 아이덴티티일 때만(동료·다른 히어로 공격 제외,
+        /// 2인에서 로켓 턴이 아니어도 본인 공격이면 인정). 공격이 아닌 카드 효과
+        /// 피해는 그 효과를 해결 중인 플레이어(Active)가 로켓일 때만 인정하고,
+        /// 조우 효과가 준 피해는 제외한다.
+        /// </summary>
+        private bool GmwDamageDealtByRocket(PlayerState rk)
+        {
+            if (rk == null || rk.Identity == null || InEncounterEffect) return false;
+            if (GmwCurrentStrikeAttacker != null) return GmwCurrentStrikeAttacker == rk.Identity;
+            return Active == rk;
+        }
+
+        /// <summary>구간14 판단 — "죽였어!"(16029a)는 선택 반응이라 사용 여부를 묻는다.</summary>
+        private void GmwOfferMurderedYou(PlayerState rk, bool prevented)
+        {
+            if (rk == null || GameEnded) return;
+            using (As(rk))
+            {
+                if (Form != Form.Hero || HeroTriggersBlocked || IsTextBlanked(Identity)) return;
+                var p = new ChoicePrompt
+                {
+                    Title = "죽였어!",
+                    Message = prevented
+                        ? "강인함으로 막혔지만 초과 피해를 줬습니다. 카드 1장을 뽑을까요?"
+                        : "적에게 초과 피해를 줬습니다. 카드 1장을 뽑을까요?",
+                    PreviewCode = "16029a",
+                    Mode = ChoiceMode.Interrupt,
+                    CancelLabel = "넘어간다"
+                };
+                p.Add("카드 1장을 뽑는다");
+                if (Choose(p) != 0) return;
+                Say("죽였어!: 초과 피해를 줘서 카드 1장을 뽑습니다.");
+                DrawFor(rk, 1);
+            }
         }
 
         /// <summary>
@@ -398,7 +457,7 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void GmwIndirectDamageEachPlayer(int amount, string source)
         {
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (GameEnded) return;
                 if (p.Defeated) continue;
@@ -410,15 +469,22 @@ namespace MarvelChampionsPC.Engine
         /// v2.8 — 파워 스톤(16149): 히어로나 빌런이 단일 **공격**으로 3점 이상을 준 뒤,
         /// 그 공격한 쪽으로 옮겨 장착한다. (피해·간접 피해에는 움직이지 않는다 — 3/3 정밀화)
         /// </summary>
+        /// <summary>구간16 근사 — 우월한 전술이 있으면 파워 스톤은 로난에게서 어떤 경로로도 떼어낼 수 없다.</summary>
+        public bool GmwPowerStoneLockedToRonan(Card c) =>
+            c != null && c.Def != null && c.Def.Code == "16149" && Villain != null &&
+            Villain.Attachments.Contains(c) && SideSchemes.Any(x => x.Def != null && x.Def.Code == "16113");
+
         public void GmwPowerStoneAfterAttack(Card attacker, Card target, int amount)
         {
             if (!IsGmw || GameEnded || target == null || amount < 3) return;
             Card stone = target.Attachments.FirstOrDefault(a => a.Def.Code == "16149");
             if (stone == null) return;
             Card receiver = null;
-            if (attacker == Identity) receiver = Identity;
+            // 구간16 P10 — 공격한 히어로는 활성 플레이어의 아이덴티티가 아닐 수도 있다
+            // (2인 교차 반응 등). 어느 플레이어의 아이덴티티든 그 히어로에게 옮긴다.
+            if (attacker != null && Players.Any(pl => pl != null && pl.Identity == attacker)) receiver = attacker;
             else if (attacker == Villain) receiver = Villain;
-            else return;    // 하수인의 공격 — 히어로/빌런이 아니므로 옮기지 않는다
+            else return;    // 하수인·동료의 공격 — 히어로/빌런이 아니므로 옮기지 않는다
             if (receiver == target) return;
             // 웨이브3 GMW 재검사 — 우월한 전술(16113): 파워 스톤은 로난에게서 떼어낼 수 없다.
             if (target == Villain && SideSchemes.Any(s => s.Def != null && s.Def.Code == "16113"))
@@ -451,6 +517,9 @@ namespace MarvelChampionsPC.Engine
                     sp.Add("넘어간다");
                     if (Choose(sp) != 0) return false;
                     PlayerState starOwner = ControllerOf(target) ?? Active;
+                    // 구간14 판단 — 장착물은 버려진다. ResetCard의 Attachments.Clear()만으로는
+                    //   장착 카드가 어느 구역에도 남지 않고 사라진다.
+                    DiscardAttachmentsOf(target, "스타호크");
                     starOwner.Play.Remove(target);
                     ResetCard(target);
                     target.Zone = Zone.Hand;
@@ -668,11 +737,30 @@ namespace MarvelChampionsPC.Engine
         public bool GmwIsStalwart(Card c)
         {
             if (c == null) return false;
-            if (c.Def != null && c.Def.StalwartKeyword) return true;   // v3.8 — 인쇄 '확고/완강'(16133 크리 중위)
-            if (c.Attachments.Any(a => a.Def.Code == "16064")) return true;   // 드랭의 창
-            if (c.Attachments.Any(a => a.Def.Code == "16095" || a.Def.Code == "16096")) return true; // 네뷸라 기법
-            if (c.Attachments.Any(a => a.Def.Code == "16109")) return true;   // 유니버설 웨폰
+            if (c.Def != null && c.Def.StalwartKeyword && !IsTextBlanked(c)) return true;   // v3.8 — 인쇄 '확고/완강'(16133 크리 중위)
+            if (c.Attachments.Any(a => a.Def.Code == "16064" && !IsTextBlanked(a))) return true;   // 드랭의 창
+            if (c.Attachments.Any(a => (a.Def.Code == "16095" || a.Def.Code == "16096") && !IsTextBlanked(a))) return true; // 네뷸라 기법
+            if (c.Attachments.Any(a => a.Def.Code == "16109" && !IsTextBlanked(a))) return true;   // 유니버설 웨폰
             return false;
+        }
+
+        /// <summary>구간15 P4 — 확고(Stalwart)를 얻을 때 이미 가진 기절·혼란 상태 카드를 모두 제거한다(RRG Stalwart).
+        /// 확고 부여 장착물이 빌런에게 붙는 순간 호출한다.</summary>
+        public void GmwClearStatusOnStalwartGain(Card attachment)
+        {
+            if (attachment == null || attachment.Def == null || Villain == null) return;
+            string code = attachment.Def.Code;
+            // 구간21 E9 — 헬라의 망토(21148) ★부스트 장착(AttachToVillain 경유)도 확고 획득이라 포함.
+            if (code != "16064" && code != "16095" && code != "16096" && code != "16109" && code != "21148") return;
+            if (IsTextBlanked(attachment)) return;
+            if (Villain.Stunned || Villain.Confused || Villain.StunCards > 0 || Villain.ConfuseCards > 0)
+            {
+                Villain.Status &= ~(Status.Stunned | Status.Confused);
+                Villain.StunCards = 0;
+                Villain.ConfuseCards = 0;
+                Say($"{Villain.Name}: 확고를 얻어 기절·혼란 상태 카드가 제거됩니다.");
+                Ui.Refresh();
+            }
         }
 
         // ══════════════════════════════════════════════════════ 밀라노
@@ -683,7 +771,10 @@ namespace MarvelChampionsPC.Engine
             Card m = GmwMilano;
             PlayerState first = Players.Count > 0 ? Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))] : Active;
             if (m != null) { m.Owner = first; return m; }
-            m = NewCard("16142");
+            // 구간15 근사 — 따로 빼 둔 밀라노 인스턴스를 그대로 쓴다(새로 만들지 않는다).
+            m = SetAside.FirstOrDefault(x => x.Def != null && x.Def.Code == "16142");
+            if (m != null) SetAside.Remove(m);
+            else m = NewCard("16142");
             m.Zone = Zone.Play;
             m.Owner = first;
             first.Play.Add(m);
@@ -1007,7 +1098,7 @@ namespace MarvelChampionsPC.Engine
                     ship.Counters += 2;
                     Say($"네뷸라의 함선: 회피 카운터 +2 (총 {ship.Counters})");
                     int n = ship.Counters;
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated) continue;
                         // v3.11 — 원작: 회피 카운터마다 **각 플레이어** 덱 위 2장(인원수로 나누지 않는다).
@@ -1112,6 +1203,7 @@ namespace MarvelChampionsPC.Engine
         public void GmwVillainPhaseStart()
         {
             if (!IsGmw) return;
+            // 구간15 정정 — 기법 쇄도 플래그는 빌런 페이즈 시작에 초기화한다.
             _gmwTechniqueSurgeUsed = false;
             _gmwCollectionUsedThisRound.Clear();
             if (GmwEnvironment("16093") != null) GmwNebulaShipTick();
@@ -1168,7 +1260,7 @@ namespace MarvelChampionsPC.Engine
             // v3.15.11 — 16143 은 데이터상 Environment 라 플레이 영역에 놓인다(전에는 SideSchemes 만 뒤져 한 번도 발동하지 않았다).
             if (GmwFindInPlay("16143") != null)
             {
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p.Defeated || GameEnded) continue;
                     using (As(p)) DealDamage(Identity, 1, false, "무법 함선");
@@ -1186,6 +1278,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>그루트 '급성장' — 라운드당 1회, 성장 카운터 2개.</summary>
         public bool GmwGrootGrowthSpurt()
         {
+            // 구간14 결정 — 일상 면 능력이라 일상 형태에서만 사용한다(현행 유지).
             if (Form != Form.AlterEgo) { Say("급성장은 일상 형태에서만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
             // v3.15.17 — Limit once per 공용 게이트로 이관(RRG p.26-27).
             if (!LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("16001b", "growth-spurt"), Identity, Active)) { Say("급성장은 라운드당 1회만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
@@ -1219,8 +1312,11 @@ namespace MarvelChampionsPC.Engine
         /// <summary>그루트 히어로 형태 기본 공격 난입 — 덩굴 가시(+2).</summary>
         public void GmwOfferBasicAttackUpgrade()
         {
+            // 구간14 판단 — 복수 사본은 각각 사용할 수 있다(취소하면 그만 묻는다).
+            while (Form == Form.Hero && GmwGrowth > 0)
+            {
             Card spike = Play.FirstOrDefault(c => c.Def.Code == "16011" && !c.Exhausted && !IsTextBlanked(c));
-            if (spike != null && GmwGrowth > 0 && Form == Form.Hero)
+            if (spike == null) break;
             {
                 var p = new ChoicePrompt
                 {
@@ -1231,13 +1327,15 @@ namespace MarvelChampionsPC.Engine
                     CancelLabel = "넘어간다"
                 };
                 p.Add("사용한다 — 공격 +2", spike);
-                if (Choose(p) == 0 && !spike.Exhausted && GmwGrowth > 0)
+                if (Choose(p) != 0) break;
+                if (!spike.Exhausted && GmwGrowth > 0)
                 {
                     GmwRemoveGrowth(1, "덩굴 가시");
                     spike.Exhausted = true;
                     AttackBoost += 2;
                     Say("덩굴 가시: 이번 공격에 공격 +2");
                 }
+            }
             }
             Card cannon = Play.FirstOrDefault(c => c.Def.Code == "16046" && !c.Exhausted && c.Counters > 0 && !IsTextBlanked(c));
             if (cannon != null && Form == Form.Hero)
@@ -1258,6 +1356,8 @@ namespace MarvelChampionsPC.Engine
                     AttackBoost += 2;
                     AttackBoostOverkill = true;
                     Say($"핸드 캐논: 공격 +2 · 압살 (남은 충전 {cannon.Counters})");
+                    // 구간15 E5 — Uses: 마지막 카운터를 제거하면 버린다.
+                    if (cannon.Counters <= 0) DiscardFromPlay(cannon, "핸드 캐논 충전 소진");
                 }
             }
         }
@@ -1265,23 +1365,26 @@ namespace MarvelChampionsPC.Engine
         /// <summary>그루트 히어로 형태 기본 저지 난입 — 휘감는 덩굴(+2).</summary>
         public void GmwOfferBasicThwartUpgrade()
         {
-            Card vine = Play.FirstOrDefault(c => c.Def.Code == "16008" && !c.Exhausted && !IsTextBlanked(c));
-            if (vine == null || GmwGrowth <= 0 || Form != Form.Hero) return;
-            var p = new ChoicePrompt
+            // 구간14 판단 — 복수 사본은 각각 사용할 수 있다(취소하면 그만 묻는다).
+            while (Form == Form.Hero && GmwGrowth > 0)
             {
-                Title = "휘감는 덩굴",
-                Message = "성장 카운터 1개를 제거하고 휘감는 덩굴을 소진 → 이번 저지에 저지 +2.",
-                PreviewCode = "16008",
-                Mode = ChoiceMode.Interrupt,
-                CancelLabel = "넘어간다"
-            };
-            p.Add("사용한다 — 저지 +2", vine);
-            if (Choose(p) == 0 && !vine.Exhausted && GmwGrowth > 0)
-            {
+                Card vine = Play.FirstOrDefault(c => c.Def.Code == "16008" && !c.Exhausted && !IsTextBlanked(c));
+                if (vine == null) return;
+                var p = new ChoicePrompt
+                {
+                    Title = "휘감는 덩굴",
+                    Message = "성장 카운터 1개를 제거하고 휘감는 덩굴을 소진 → 이번 저지에 저지 +2.",
+                    PreviewCode = "16008",
+                    Mode = ChoiceMode.Interrupt,
+                    CancelLabel = "넘어간다"
+                };
+                p.Add("사용한다 — 저지 +2", vine);
+                if (Choose(p) != 0) return;
+                if (vine.Exhausted || GmwGrowth <= 0) return;
                 GmwRemoveGrowth(1, "휘감는 덩굴");
                 vine.Exhausted = true;
                 Identity.TempThw += 2;
-                GmwTempThwUsed = 2;
+                GmwTempThwUsed += 2;   // 복수 사본분까지 원복되게 누적
                 Say("휘감는 덩굴: 이번 저지에 저지 +2");
             }
         }
@@ -1289,22 +1392,25 @@ namespace MarvelChampionsPC.Engine
         /// <summary>기본 능력을 쓴 뒤 — 채찍 덩굴(성장 2 → 준비).</summary>
         public void GmwAfterBasicPower()
         {
-            if (GameEnded || Form != Form.Hero) return;
-            Card whip = Play.FirstOrDefault(c => c.Def.Code == "16009" && !c.Exhausted && !IsTextBlanked(c));
-            if (whip == null || GmwGrowth < 2) return;
-            var p = new ChoicePrompt
+            // 구간14 판단 — 복수 사본은 각각 사용할 수 있다(취소하면 그만 묻는다).
+            //   준비는 TryReady 경유(준비 금지·대체 적용).
+            while (!GameEnded && Form == Form.Hero && GmwGrowth >= 2)
             {
-                Title = "채찍 덩굴",
-                Message = "성장 카운터 2개를 제거하고 채찍 덩굴을 소진 → 그루트를 준비시킵니다.",
-                PreviewCode = "16009",
-                CancelLabel = "넘어간다"
-            };
-            p.Add("사용한다 — 준비", whip);
-            if (Choose(p) == 0 && !whip.Exhausted && GmwGrowth >= 2)
-            {
+                Card whip = Play.FirstOrDefault(c => c.Def.Code == "16009" && !c.Exhausted && !IsTextBlanked(c));
+                if (whip == null) return;
+                var p = new ChoicePrompt
+                {
+                    Title = "채찍 덩굴",
+                    Message = "성장 카운터 2개를 제거하고 채찍 덩굴을 소진 → 그루트를 준비시킵니다.",
+                    PreviewCode = "16009",
+                    CancelLabel = "넘어간다"
+                };
+                p.Add("사용한다 — 준비", whip);
+                if (Choose(p) != 0) return;
+                if (whip.Exhausted || GmwGrowth < 2) return;
                 GmwRemoveGrowth(2, "채찍 덩굴");
                 whip.Exhausted = true;
-                Identity.Exhausted = false;
+                TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
                 Say("채찍 덩굴: 그루트가 준비됩니다.");
                 Ui.Animate(AnimKind.Banner, null, "준비!");
             }
@@ -1382,7 +1488,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>공격 피해를 받으려 할 때 — 부스터 부츠(16052) · 반항(16153).
         /// 장갑판(16162)은 DealDamage 공용 경로(GmwOfferArmorPlating)에서만 묻는다.</summary>
-        public List<ReactionOffer> GmwDamagePreventionOffers(int[] box)
+        public List<ReactionOffer> GmwDamagePreventionOffers(int[] box, Card attacker = null)
         {
             var offers = new List<ReactionOffer>();
             offers.Add(new ReactionOffer
@@ -1393,7 +1499,8 @@ namespace MarvelChampionsPC.Engine
                 Code = "16052",
                 Title = "부스터 부츠",
                 MessageOf = () => $"부스터 부츠를 소진하고 덱 맨 위 카드를 버려 피해 1을 방지할까요? (피해 {box[0]} → {Math.Max(0, box[0] - 1)})",
-                Available = () => !GameEnded && Form == Form.Hero && box[0] > 0 && Play.Any(c => c.Def.Code == "16052" && !c.Exhausted && !IsTextBlanked(c)),
+                // 구간15 E8 — "공격으로 인한 피해"만 (attacker==null인 비공격 효과 피해 제외).
+                Available = () => !GameEnded && attacker != null && Form == Form.Hero && box[0] > 0 && Play.Any(c => c.Def.Code == "16052" && !c.Exhausted && !IsTextBlanked(c)),
                 Use = () =>
                 {
                     Card boots = Play.FirstOrDefault(c => c.Def.Code == "16052" && !c.Exhausted && !IsTextBlanked(c));
@@ -1405,7 +1512,7 @@ namespace MarvelChampionsPC.Engine
                     return true;
                 }
             });
-            GmwAddInDefianceOffer(offers, box);
+            if (attacker != null) GmwAddInDefianceOffer(offers, box);   // 반항(16153)도 공격 피해만
             return offers;
         }
 
@@ -1421,10 +1528,12 @@ namespace MarvelChampionsPC.Engine
                 Code = "16010",
                 Title = "덩굴 방패",
                 MessageOf = () => $"성장 카운터 1개를 제거하고 소진 → 방어력 +3 (방어력 {box[0]} → {box[0] + 3})",
-                Available = () => !GameEnded && Form == Form.Hero && Play.Any(c => c.Def.Code == "16010" && !c.Exhausted) && GmwGrowth > 0,
+                // 구간14 판단 — 본문 무효 검사(다른 덩굴과 통일). 복수 사본은
+                //   소진된 사본이 빠지므로 난입 창이 다시 뜰 때 다음 사본이 제시된다.
+                Available = () => !GameEnded && Form == Form.Hero && Play.Any(c => c.Def.Code == "16010" && !c.Exhausted && !IsTextBlanked(c)) && GmwGrowth > 0,
                 Use = () =>
                 {
-                    Card shield = Play.FirstOrDefault(c => c.Def.Code == "16010" && !c.Exhausted);
+                    Card shield = Play.FirstOrDefault(c => c.Def.Code == "16010" && !c.Exhausted && !IsTextBlanked(c));
                     if (shield == null || GmwGrowth <= 0) return false;
                     GmwRemoveGrowth(1, "덩굴 방패");
                     shield.Exhausted = true;
@@ -1481,7 +1590,7 @@ namespace MarvelChampionsPC.Engine
         public bool PatrolBlocksMainAgainstActive()
         {
             return Minions.Any(m => m != null && m.Def != null && m.EngagedWith == Active &&
-                (m.Def.PatrolKeyword || W5FGrantPatrol(m) || W66IceTeroidInPlay || W112HasPatrol(m) || W113MinionHasPatrol(m) ||   // Wave 11 — 퍼플맨 III [[조종]] 순찰 · 구간 C 호위 차량/경찰 저지선 순찰
+                ((m.Def.PatrolKeyword && !IsTextBlanked(m)) || W5FGrantPatrol(m) || W66IceTeroidInPlay || W112HasPatrol(m) || W113MinionHasPatrol(m) ||   // Wave 11 — 퍼플맨 III [[조종]] 순찰 · 구간 C 호위 차량/경찰 저지선 순찰
                  m.Attachments.Any(a => a.Def != null && a.Def.Code == "32044" && !IsTextBlanked(a)) ||   // 게이트키퍼(본문 무효면 순찰 없음)
                  (m.Def.Code == "27123" && SmSymbioteEnvironments().Count > 0)));
         }
@@ -1490,12 +1599,16 @@ namespace MarvelChampionsPC.Engine
         /// v3.15.11 — 계획이 있어(16030): 기본 저지를 한 뒤의 반응.
         /// 인쇄대로 '기본 저지 직후'에만 열린다(손에서 아무 때나 낼 수 있던 것을 막는다).
         /// </summary>
-        public void GmwOfferPlanInPlace()
+        public void GmwOfferPlanInPlace(bool usedThw = true)
         {
-            if (GameEnded || Form != Form.Hero) return;
+            // 구간14 판단 — "(using your THW)": 돌격 음모 등 ATK로 대신 저지한
+            //   기본 저지에는 열리지 않는다. +1 THW는 단계 한정 보정(W5FAddPhaseTemp)
+            //   이고 HeroThw는 히어로 형태에서만 쓰이므로 형태 조건도 함께 지켜진다.
+            if (GameEnded || Form != Form.Hero || !usedThw) return;
             Card ev = Hand.FirstOrDefault(c => c.Def.Code == "16030");
             if (ev == null) return;
-            PlayerState rocket = GmwRocketPlayer ?? Active;
+            PlayerState rocket = GmwRocketPlayer;
+            if (rocket == null || rocket != Active) return;
             var p = new ChoicePrompt
             {
                 Title = "계획이 있어",
@@ -1509,8 +1622,8 @@ namespace MarvelChampionsPC.Engine
             if (!Hand.Contains(ev)) return;
             int cost = ComputeCost(ev.Def);
             if (!PayThenDiscard(ev, "계획이 있어", cost)) return;
-            if (rocket != null && rocket.Identity != null) rocket.Identity.Exhausted = false;
-            if (rocket != null && rocket.Identity != null) rocket.Identity.TempThw += 1;
+            if (rocket != null && rocket.Identity != null) TryReady(rocket.Identity, "계획이 있어");   // 구간12 — 11016 등 준비 대체·금지 적용
+            if (rocket != null && rocket.Identity != null) W5FAddPhaseTemp(rocket.Identity, 0, 1);   // 구간5B — 이번 페이즈
             Say("계획이 있어: 로켓을 준비시키고 이번 페이즈 저지 +1");
             Ui.Refresh();
         }
@@ -1523,6 +1636,16 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded) return;
             var cands = Active.Discard.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Tech")).ToList();
             if (cands.Count == 0) { Say("인양: 버린 더미에 [[기술]] 업그레이드가 없습니다."); return; }
+            // 구간14 근사 — 선택 반응(Response)이라 사용 여부를 먼저 묻는다.
+            var p = new ChoicePrompt
+            {
+                Title = "인양",
+                Message = "버린 더미의 [[기술]] 업그레이드 1장을 덱 맨 위에 놓을까요?",
+                PreviewCode = "16033",
+                CancelLabel = "사용하지 않는다"
+            };
+            p.Add("사용한다");
+            if (Choose(p) != 0) return;
             Card pick = cands.Count == 1 ? cands[0] : PickCharacter("인양 — [[기술]] 업그레이드", cands);
             if (pick == null) return;
             Active.Discard.Remove(pick);

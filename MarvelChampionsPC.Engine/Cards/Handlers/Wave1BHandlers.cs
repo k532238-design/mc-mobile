@@ -38,13 +38,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             if (found == null)
             {
+                // 구간8 — 공용 재섞기 경로로 가속 배치 훅·모조매니아 훅·로그를 함께 탄다.
                 if (g.EncounterDiscard.Count > 0)
                 {
-                    foreach (Card c in g.EncounterDiscard) { g.EncounterDeck.Add(c); c.Zone = Zone.EncounterDeck; }
-                    g.EncounterDiscard.Clear();
-                    g.Shuffle(g.EncounterDeck);
-                    g.MainAccel += 1;
-                    g.Say($"아홉 왕국의 수호자: 하수인을 찾지 못했습니다. 조우 덱을 다시 섞고 가속 토큰 1개를 놓습니다. (가속 {g.MainAccel})");
+                    g.Say("아홉 왕국의 수호자: 하수인을 찾지 못했습니다.");
+                    g.ResetEncounterDeckIfEmpty();
                 }
                 else g.Say("아홉 왕국의 수호자: 하수인을 찾지 못해 효과가 사라집니다.");
                 return;
@@ -76,8 +74,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var candidates = g.Deck.Where(c => Game.TraitsContain(c.Def.Traits, "Asgard"))
                              .Concat(g.Discard.Where(c => Game.TraitsContain(c.Def.Traits, "Asgard"))).ToList();
             if (candidates.Count == 0) { g.Say("[[아스가르드]] 카드를 찾지 못했습니다."); g.Shuffle(g.Deck); return; }   // v3.15.18 — 06004 탐색(RRG p.39)
-            Card found = candidates.Count == 1 ? candidates[0] : g.PickCharacter("아스가르드를 위하여! — [[아스가르드]] 카드", candidates);
-            if (found == null) { g.Say("아스가르드를 위하여!: 카드를 고르지 않아 찾지 않았습니다."); g.Shuffle(g.Deck); return; }
+            // 구간8 — 사용한다고 눌렀으므로 탐색 취소 불가(강제 탐색 공용 헬퍼).
+            Card found = candidates.Count == 1 ? candidates[0] : g.PickSearchCandidate("아스가르드를 위하여! — [[아스가르드]] 카드", candidates);
+            if (found == null) { g.Say("아스가르드를 위하여!: [[아스가르드]] 카드를 찾지 못했습니다."); g.Shuffle(g.Deck); return; }
             g.Deck.Remove(found); g.Discard.Remove(found);
             g.ResetCard(found); found.Zone = Zone.Hand; g.Hand.Add(found);
             g.Shuffle(g.Deck);
@@ -431,7 +430,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //   (10006 FAQ와 같은 판정. Used 가 비면 All 이 참이 되던 것을 막는다).
             bool allPhysical = pay != null && !pay.Cancelled && pay.Used.Count > 0 && pay.Used.All(o => o.Type == "physical" || o.Type == "wild");   // RRG Wild Resource(p.48): 만능은 지불할 때 육체로 지정할 수 있다
             int v = allPhysical ? 5 : 3;
-            Card sch = g.PickSchemeForThreatRemoval(v);
+            Card sch = g.PickSchemeForThreatRemoval(v, true);
             if (sch != null) g.RemoveThreat(sch, v, "준궤도 도약" + (allPhysical ? " (육체)" : ""), ThreatRemovalSource.HeroThwart);
             return;
         }
@@ -464,10 +463,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.Ui.Animate(AnimKind.HeroStrike, target.Uid, "4");
             g.Ui.Pause(220);
             g.StrikeAndRetaliate(g.Identity, target, 4, "드롭 킥", true);
-            if (allPhysical && target != null && g.EnemyAsSameCharacter(target) != null)
+            if (allPhysical)
             {
-                g.AddStatus(target, Status.Stunned, "기절");
-                g.DrawToHand(1);
+                if (g.EnemyAsSameCharacter(target) != null) g.AddStatus(target, Status.Stunned, "기절");
+                g.DrawToHand(1); // 구간11: 뽑기는 대상 존재와 무관(FFG 판정)
             }
             return;
         }
@@ -515,7 +514,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Game g = rt.Game;
-            Card target = g.PickEnemy("정면 승부 — 대상", true, true, true);   // 적이 나를 공격하는 효과(내 공격이 아니다)
+            Card target = g.PickEnemy("정면 승부 — 대상", true, true, false);   // 구간11: (attack)이라 경호 적용
             if (target == null) return;
             g.Say($"정면 승부: {target.Name}이(가) 당신을 공격합니다.");
             // 전수 재검사 — 빌런 공격은 부스트 카드까지, 하수인 공격은 공격력 보정·
@@ -532,7 +531,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             return;
         }
     }
-    /// <summary>10030 — 영감감</summary>
+    /// <summary>10030 — 고무적인 존재감</summary>
     [CardHandler("10030", Trigger = CardTrigger.Event, Pack = "wave1b")]
     public sealed class Wave1BEvent_10030 : IEventCardHandler
     {
@@ -542,13 +541,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 전수 재검사 — 원문은 "an ally"라 다른 플레이어의 동료도 고를 수 있다.
             var allies = g.Players.Where(p => !p.Defeated)
                 .SelectMany(p => p.Play.Where(c => c.Def.Kind == CardType.Ally)).ToList();
-            if (allies.Count == 0) { g.Say("영감감: 동료가 없습니다."); return; }
-            Card pick = g.PickCharacter("영감감 — 대상 동료", allies);
+            if (allies.Count == 0) { g.Say("고무적인 존재감: 동료가 없습니다."); return; }
+            Card pick = g.PickCharacter("고무적인 존재감 — 대상 동료", allies);
             if (pick != null)
             {
                 g.Heal(pick, 1);
                 rt.TryReady(pick, "준비");
-                g.Say($"영감감: {pick.Name} 피해 1 치료 + 준비");
+                g.Say($"고무적인 존재감: {pick.Name} 피해 1 치료 + 준비");
             }
             return;
         }
@@ -633,7 +632,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card c)
         {
             Game g = rt.Game;
-            g.Say($"{c.Name}은(는) 카드 비용을 지불할 때 자원으로 씁니다.");
             g.Ui.Sound(SoundKind.Deny);
             return;
         }
@@ -878,7 +876,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card c)
         {
             Game g = rt.Game;
-            g.Say($"{c.Name}은(는) 지속 능력입니다.");
             g.Ui.Sound(SoundKind.Deny);
             return;
         }
@@ -890,7 +887,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card c)
         {
             Game g = rt.Game;
-            g.Say("임기응변은 자원으로 버려 만능 1을 생성합니다.");
             g.Ui.Sound(SoundKind.Deny);
             return;
         }
@@ -928,7 +924,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var p = new ChoicePrompt
             {
                 Title = "카드 확인!",
-                PreviewCode = "06020"
+                PreviewCode = "06020",
+                Cancelable = false, CancelLabel = null   // 2026-12-24 — 버릴 카드를 반드시 고른다
             };
             foreach (Card pc in peek) p.Add(pc.Name, pc);
             int i2 = g.Choose(p);
@@ -1019,7 +1016,21 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // v3.14.3 — 원문: "(If this card's cost was paid using a [energy] resource, deal 3 damage instead.)"
             bool energy = g.PlayingPayment != null && !g.PlayingPayment.Cancelled && g.PlayingPayment.HasType("energy");
             int dmg = energy ? 3 : 2;
-            Card t = g.PickEnemy($"발키리 — 피해 {dmg}", false, true, true);
+            // 구간8 — 선택 반응이라 사용 여부를 먼저 묻는다. 수락 후 대상 취소는 효과만 취소.
+            var offer = new ChoicePrompt
+            {
+                Title = "발키리",
+                Message = $"발키리가 플레이 영역에 들어왔습니다. 반응으로 하수인 하나에게 피해 {dmg}점을 입힐까요?",
+                PreviewCode = "06012",
+                CancelLabel = "넘어간다"
+            };
+            offer.Add("반응 사용");
+            offer.Add("넘어간다");
+            if (g.Choose(offer) != 0) return;
+            Card t;
+            g.SuppressPlayCancelDepth++;
+            try { t = g.PickEnemy($"발키리 — 피해 {dmg}", false, true, true); }
+            finally { g.SuppressPlayCancelDepth--; }
             if (t == null) { g.Say("발키리: 대상을 고르지 않아 피해를 주지 못합니다."); return; }
             g.Say($"발키리: {t.Name}에게 피해 {dmg}점" + (energy ? " (에너지 자원으로 지불)" : ""));
             g.Ui.Animate(AnimKind.HeroStrike, t.Uid, dmg.ToString());
@@ -1033,11 +1044,23 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnEnterPlay(CardRuntime rt, Card ally)
         {
             Game g = rt.Game;
+            if (g.IsTextBlanked(ally)) return;   // 구간11 판단8 본문 무효
+            // 구간11 판단4 — "your control"이라 받는 사람은 지금 플레이어가 아니라
+            // 센트리를 조종하게 된 플레이어다. 조우 공개 과정 중 등장하면 강제 반응은
+            // 공개 1~4단계가 끝난 뒤 해결되고, 그때 받은 뒷면 카드는 같은 공개
+            // 단계의 줄(RevealFacedownEncountersForPlayer/RevealQueuedFacedownEncounters)에
+            // 들어가 바로 이어서 공개된다.
+            PlayerState controller = g.ControllerOf(ally) ?? g.Active;
+            if (g.TryDeferRevealResponse("센트리", "동료가 들어온 뒤",
+                    () => { ResolveEnter(g, controller); return true; }, forced: true)) return;
+            ResolveEnter(g, controller);
+        }
+
+        private static void ResolveEnter(Game g, PlayerState controller)
+        {
             // 전수 재검사 — "deal yourself 1 encounter card"는 뒷면으로 받는 것이다.
-            //   즉시 공개하면 빌런 페이즈 공개 단계보다 한참 일찍 해결된다.
             g.Say("센트리: 강제 반응 — 뒷면 조우 카드를 1장 받습니다.");
-            g.Wave3GiveFacedownEncounter(g.Active, "센트리");
-            return;
+            g.Wave3GiveFacedownEncounter(controller, "센트리");
         }
     }
     /// <summary>08011 — 에이전트 콜슨</summary>
@@ -1096,9 +1119,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             p.Add("카드 3장 뽑기");
             p.Add("적 하나에게 피해 4점");
             int i = g.Choose(p);
-            if (i == 0) { Card sch = g.PickSchemeForThreatRemoval(2); if (sch != null) g.RemoveThreat(sch, 2, "닉 퓨리"); }
+            if (i < 0 || i > 2) i = 1;   // 2026-12-24 — 강제 반응이라 취소 누수 시에도 건너뛰지 않는다(카드 뽑기로)
+            if (i == 0) { Card sch = g.PickSchemeForThreatRemoval(2, null, true); if (sch != null) g.RemoveThreat(sch, 2, "닉 퓨리"); }
             else if (i == 1) g.DrawToHand(3);
-            else { Card t = g.PickEnemy("닉 퓨리 — 피해 4", true, true, true); if (t != null) g.DealDamage(t, 4, false, "닉 퓨리", true); }   // 피해 효과는 공격이 아니다(경호 무시, v1.9.1)
+            else { Card t = g.PickEnemy("닉 퓨리 — 피해 4", true, true, true, null, true); if (t != null) g.DealDamage(t, 4, false, "닉 퓨리", true); }   // 피해 효과는 공격이 아니다(경호 무시, v1.9.1) · 강제 반응이라 취소 불가(2026-12-24)
             return;
         }
     }
@@ -1391,13 +1415,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             var types = new HashSet<CardType>();
-            for (int i = 0; i < 3; i++)
+            if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
+            for (int i = 0; i < 3 && g.Deck.Count > 0; i++)
             {
                 Card top = g.TopDiscardCandidate();
                 if (top == null) break;
                 types.Add(top.Def.Kind);
                 g.Say($"책략가: {top.Name}을(를) 버립니다. ({top.Def.TypeName})");
             }
+            if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
             if (types.Count > 0) g.PlaceThreat(g.MainScheme, types.Count, "책략가");
             return;
         }
@@ -1465,13 +1491,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 전수 재검사 — 동률이면 첫 번째 플레이어가 고른다(프롬프트로 선택).
             int maxEnemyAtk = enemies.Max(e => EnemyAtkFor(g, e));
             var tiedEnemies = enemies.Where(e => EnemyAtkFor(g, e) == maxEnemyAtk).ToList();
-            Card enemy = tiedEnemies.Count == 1 ? tiedEnemies[0]
-                : g.PickCharacter("타이탄들의 충돌 — 공격할 적 (동률, 첫 번째 플레이어 선택)", tiedEnemies, true);
+            Card enemy;
+            if (tiedEnemies.Count == 1) enemy = tiedEnemies[0];
+            else using (g.As(g.Players[Math.Max(0, Math.Min(g.Players.Count - 1, g.FirstPlayerIndex))]))
+                enemy = g.PickCharacter("타이탄들의 충돌 — 공격할 적 (동률, 첫 번째 플레이어 선택)", tiedEnemies, true);
             if (enemy == null) enemy = tiedEnemies[0];
             //  ② 공격 대상은 '공격력이 가장 높은 히어로 또는 동료' — 동료도 포함한다.
             var candidates = new List<KeyValuePair<PlayerState, Card>>();
             int bestAtk = -1;
-            foreach (PlayerState p in g.Players)
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || p.Identity == null) continue;
                 using (g.As(p))
@@ -1494,8 +1522,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (candidates.Count == 1) { bestPlayer = candidates[0].Key; bestChar = candidates[0].Value; }
             else if (candidates.Count > 1)
             {
-                bestChar = g.PickCharacter("타이탄들의 충돌 — 공격 대상 (동률, 첫 번째 플레이어 선택)",
-                    candidates.Select(kv => kv.Value).ToList(), true);
+                using (g.As(g.Players[Math.Max(0, Math.Min(g.Players.Count - 1, g.FirstPlayerIndex))]))
+                    bestChar = g.PickCharacter("타이탄들의 충돌 — 공격 대상 (동률, 첫 번째 플레이어 선택)",
+                        candidates.Select(kv => kv.Value).ToList(), true);
                 if (bestChar == null) bestChar = candidates[0].Value;
                 bestPlayer = candidates.First(kv => kv.Value == bestChar).Key;
             }
@@ -1528,23 +1557,31 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 이벤트, 압살 초과 피해 이전, 보복까지 AttackPlayer가 처리한다.
                 // 부스트 카드는 주지 않는다. 대상 플레이어는 동료의 조종자다.
                 g.Say($"타이탄들의 충돌: {enemy.Name}이(가) {bestChar.Name}을(를) 공격합니다. (공격력 {atk})");
-                g.ClearBoostState();
+                // 구간11: 동료 대상도 부스트·공격 난입 정식 경로
+                // 구간11 판단3 — 거미줄 포획 등으로 공격이 취소·대체되면 "공격이 이루어지지
+                // 않았다"라 쇄도한다(기존 결정: 대혼란의 지배자들·광기의 천재와 같은 판정).
+                bool allyAttackMade;
                 using (g.As(bestPlayer))
-                    g.AttackPlayer(atk, g.EnemyAttackHasOverkill(enemy), false, "타이탄들의 충돌", true, enemy, bestChar);
+                {
+                    if (enemy == g.Villain) { g.VillainAttacks("타이탄들의 충돌", false, 0, bestChar); allyAttackMade = g.LastVillainAttackMade; }
+                    else { g.MinionAttack(enemy, false, false, 0, true, bestChar); allyAttackMade = g.LastMinionAttackMade; }
+                }
+                if (!allyAttackMade && !g.GameEnded) g.Surge(c.Name);
                 g.Ui.Refresh();
                 return;
             }
             g.Say($"타이탄들의 충돌: {enemy.Name}이(가) {bestPlayer.Label}의 히어로를 공격합니다. (공격력 {atk})");
             // 전수 재검사 — 빌런은 부스트까지, 하수인은 강제 효과까지 정식 경로.
             //   기절로 공격이 이루어지지 않으면 쇄도한다.
-            bool wasStunned = enemy.Stunned;
-            bool wasExhausted = enemy.Exhausted && g.Minions.Contains(enemy);
+            // 구간11 판단3 — 기절·소진뿐 아니라 거미줄 포획·모킹버드 등 취소·대체로
+            // 실제 공격이 없었으면 쇄도한다(기존 결정과 같은 Last*AttackMade 판정).
+            bool heroAttackMade;
             using (g.As(bestPlayer))
             {
-                if (enemy == g.Villain) g.VillainAttacks("타이탄들의 충돌");
-                else g.MinionAttack(enemy, false, false);
+                if (enemy == g.Villain) { g.VillainAttacks("타이탄들의 충돌"); heroAttackMade = g.LastVillainAttackMade; }
+                else { g.MinionAttack(enemy, false, false); heroAttackMade = g.LastMinionAttackMade; }
             }
-            if (wasStunned || wasExhausted) g.Surge(c.Name);
+            if (!heroAttackMade && !g.GameEnded) g.Surge(c.Name);
             return;
         }
 

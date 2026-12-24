@@ -316,7 +316,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            rt.Say("유연한 움직임: [[공격]] 이벤트를 사용한 뒤의 히어로 반응으로만 사용할 수 있습니다.");
             rt.Sound(SoundKind.Deny);
         }
     }

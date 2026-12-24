@@ -92,12 +92,16 @@ namespace MarvelChampionsPC.Engine.Cards
         // ── 선택
         public int Choose(ChoicePrompt prompt) { return G.Choose(prompt); }
         public Card PickEnemy(string title, bool allowVillain = true, bool allowMinions = true,
-                              bool ignoreGuard = false, IList<Card> exclude = null)
-        { return G.PickEnemy(title, allowVillain, allowMinions, ignoreGuard, exclude); }
+                              bool ignoreGuard = false, IList<Card> exclude = null, bool mandatory = false)
+        { return G.PickEnemy(title, allowVillain, allowMinions, ignoreGuard, exclude, mandatory); }
         public Card PickSchemeForThreatRemoval(int amount) { return G.PickSchemeForThreatRemoval(amount); }
+        /// <summary>2026-12-24 전수조사 구간2 — 저지(thwart) 분류면 순찰 필터를 적용한다.</summary>
+        public Card PickSchemeForThreatRemoval(int amount, bool thwart) { return G.PickSchemeForThreatRemoval(amount, thwart); }
         public Card PickSchemeForThreatRemoval(int amount, string progress) { return G.PickSchemeForThreatRemoval(amount, progress); }
         public Card PickSchemeForThreatRemoval(int amount, string progress, bool mandatory) { return G.PickSchemeForThreatRemoval(amount, progress, mandatory); }
         public Card PickCharacter(string title, List<Card> candidates, bool mandatory = false) { return G.PickCharacter(title, candidates, mandatory); }
+        /// <summary>2026-12-24 — 강제 탐색은 취소 불가, 후보가 있으면 반드시 고른다.</summary>
+        public Card PickSearchCandidate(string title, List<Card> candidates) { return G.PickSearchCandidate(title, candidates); }
         public Card PickAlly(string title, bool requireReady = true, bool forceChoice = true)
         { return G.PickAlly(title, requireReady, forceChoice); }
 

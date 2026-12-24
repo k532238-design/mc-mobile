@@ -45,15 +45,22 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Game g = rt.Game;
+            // 2026-12-24 구간5 — 대상 플레이어를 먼저 고른다. 취소하면 활을 소진하지 않고
+            // 카드 플레이 자체를 중단한다(플레이 트랜잭션 롤백으로 비용·카드 복원).
+            PlayerState tgt = null;
+            if (g.PlayerCount > 1)
+            {
+                tgt = g.ChooseOnePlayer("폭발 화살 — 대상 플레이어",
+                    "빌런과 그 플레이어와 교전 중인 각각의 하수인에게 피해 3점을 줍니다.",
+                    null, cancelable: true);
+                if (tgt == null) { g.AbortPlayIfCanceled(-1); return; }
+            }
             if (!g.ConsumeHawkeyeBow("폭발 화살")) return;
             var targets = new List<Card>();
             if (g.Villain != null) targets.Add(g.Villain);
             // v2.0 Phase 3 (4.3 G) — "플레이어 하나를 정해 … 그 플레이어와 교전 중인 각 하수인"
-            if (g.PlayerCount > 1)
+            if (tgt != null)
             {
-                PlayerState tgt = g.ChooseOnePlayer("폭발 화살 — 대상 플레이어",
-                    "빌런과 그 플레이어와 교전 중인 각각의 하수인에게 피해 3점을 줍니다.");
-                if (tgt == null) tgt = g.Active;
                 targets.AddRange(g.MinionsEngagedWith(tgt));
                 g.Say($"폭발 화살: {tgt.Label}과(와) 교전 중인 각 하수인을 노립니다.");
             }
@@ -108,20 +115,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //  위협 제거는 공용 RemoveThreat 로 해야 부가 음모 격파 반응(노련한 수사관 등)이
             //  정상 해결된다. 전에는 위협을 직접 깎고 CompleteSideSchemePublic 을 불러
             //  격파 반응·장착물 정리를 건너뛰었다. 위기 무시는 무시 플래그로 통과시킨다.
-            var schemes = new List<Card>();
-            if (g.Threat > 0) schemes.Add(g.MainScheme);
-            schemes.AddRange(g.SideSchemes.Where(s => s.Threat > 0));
-            if (schemes.Count == 0) { g.Say("케이블 화살: 위협을 제거할 음모가 없습니다."); return; }
-            var p = new ChoicePrompt { Title = "케이블 화살", Mode = ChoiceMode.TargetScheme };
-            foreach (Card s in schemes)
-                p.Add(s == g.MainScheme ? $"메인 음모 ({g.Threat}/{g.MainSchemeMax})" : $"{s.Name} ({s.Threat}/{g.SideSchemeBaseThreat(s)})", s);
-            int i = g.Choose(p);
-            if (i < 0) { g.AbortPlayIfCanceled(i); return; }
-            Card sch = (Card)p.Options[i].Tag;
-            if (!g.ConsumeHawkeyeBow("케이블 화살")) return;
+            // 구간5B — (저지) 이벤트라 공용 후보 선택을 거친다(순찰·위협 제거 차단 필터 적용).
+            // 위기 무시는 후보 단계부터 적용되게 선택 전에 켠다.
             bool prevIgnoreCrisis = g.MtsIgnoreCrisis;
             g.MtsIgnoreCrisis = true;
-            try { g.RemoveThreat(sch, 3, "케이블 화살 (위기 무시)", ThreatRemovalSource.HeroThwart); }
+            try
+            {
+                Card sch = g.PickSchemeForThreatRemoval(3, true);
+                if (sch == null) return;
+                if (!g.ConsumeHawkeyeBow("케이블 화살")) return;
+                g.RemoveThreat(sch, 3, "케이블 화살 (위기 무시)", ThreatRemovalSource.HeroThwart);
+            }
             finally { g.MtsIgnoreCrisis = prevIgnoreCrisis; }
             return;
         }
@@ -222,7 +226,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.IsTextBlanked(c)) { g.Say(g.TextBlankBlock(c)); g.Ui.Sound(SoundKind.Deny); return; }
-            g.Say($"{c.Name}은(는) 지속 능력입니다.");
             g.Ui.Sound(SoundKind.Deny);
             return;
         }
@@ -236,7 +239,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.IsTextBlanked(c)) { g.Say(g.TextBlankBlock(c)); g.Ui.Sound(SoundKind.Deny); return; }
-            g.Say($"{c.Name}은(는) 카드 비용을 지불할 때 자원으로 씁니다.");
             g.Ui.Sound(SoundKind.Deny);
             return;
         }
@@ -438,12 +440,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     ///  실제 반응은 `Wave2AfterMinionDefeatByHero` 가 처리한다.
     /// </summary>
     [CardHandler("04048", Trigger = CardTrigger.Activate, Pack = "wave2")]
+    [CardHandler("04047", Trigger = CardTrigger.Activate, Pack = "wave2")] // 구간6: 반응 카드라 클릭 안내 없이 무음 거부
     public sealed class Wave2Activate_04048 : IActivateHandler
     {
         public void Activate(CardRuntime rt, Card c)
         {
             Game g = rt.Game;
-            g.Say("심문실은 '반응' 카드입니다 — 하수인을 격파한 뒤에 자동으로 물어봅니다.");
             g.Ui.Sound(SoundKind.Deny);
             return;
         }
@@ -486,7 +488,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //   골리앗이 2장 있어도 각각 단계당 1회씩 쓸 수 있다(옛 공용 bool 은 둘째 장까지 막았다).
             if (!g.LimitUsage.CanUse(LimitRegistry.ForAbility("04013", "action"), c, g.Active)) { g.Say("골리앗의 행동은 단계당 1회만 사용할 수 있습니다."); g.Ui.Sound(SoundKind.Deny); return; }
             g.LimitUsage.TryConsume(LimitRegistry.ForAbility("04013", "action"), c, g.Active);
-            c.TempAtk += 4;
+            g.W5FAddPhaseTemp(c, 4, 0);   // 구간5B — 페이즈 끝까지
             g.GoliathBoosted = c;
             g.Say("골리앗: 페이즈 끝까지 공격 +4 (페이즈 끝에 버립니다)");
             return;
@@ -862,24 +864,18 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 case "04164":
                 {
                     if (!PayResource(g, c, "physical")) return false;
-                    // 결정 20 — 덱이 5장 미만이면 모자란 만큼 버린 더미를 섞어 채워 버리고,
-                    //   덱 소진 시 뒷면 조우 카드 규칙을 적용한다.
+                    // 전수조사 구간7 — RRG v1.8 PLAYER DECK: 버리는 도중 덱이 비면
+                    //   재셔플(뒷면 조우 카드 포함) 뒤 새 덱에서 더 버리지 않는다.
+                    //   옛 '결정 20'(모자란 만큼 채워 버리기)은 되돌린다.
+                    if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
                     int discarded = 0;
-                    while (discarded < 5)
+                    while (discarded < 5 && g.Deck.Count > 0)
                     {
-                        if (g.Deck.Count == 0)
-                        {
-                            if (g.Discard.Count == 0) break;
-                            foreach (Card dc in g.Discard) { g.ResetCard(dc); dc.Zone = Zone.Deck; g.Deck.Add(dc); }
-                            g.Discard.Clear();
-                            g.Shuffle(g.Deck);
-                            g.Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
-                            g.Wave3GiveFacedownEncounter(g.Active, "덱 재순환");
-                        }
-                        Card top = g.TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
+                        Card top = g.TopDiscardCandidate();
                         if (top == null) break;
                         discarded++;
                     }
+                    if (discarded > 0 && g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
                     g.Say($"의료 응급 상황: 덱 맨 위 {discarded}장을 버립니다.");
                     return true;
                 }
@@ -1155,10 +1151,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 사용자 결정(2026-12-12) — 장착된 플레이어 업그레이드(아이덴티티·동료에 붙은 것)는
                 // Play 목록에 없어 후보에서 빠지던 것을 포함한다. 아이덴티티 자체는 제외.
                 // 조우 장착물(아이덴티티에 붙은 의무성 장착 등)은 조종하는 카드가 아니라 제외한다.
-                var cands = g.Play.Where(x => x.Def != null && !x.Def.Permanent &&
+                // 2026-12-24 전수조사 구간6: 환경 카드는 조종하는 카드가 아니라 후보에서 제외.
+                // 조우 진영 카드도 "card you control"이 아니므로 제외한다.
+                var cands = g.Play.Where(x => x.Def != null && !x.Def.Permanent && x.Def.Faction != Faction.Encounter &&
                     (x.Def.Kind == CardType.Upgrade || x.Def.Kind == CardType.Support ||
-                     x.Def.Kind == CardType.Ally || x.Def.Kind == CardType.Attachment ||
-                     x.Def.Kind == CardType.Environment)).ToList(); // 영속 카드는 버림 대상이 될 수 없다
+                     x.Def.Kind == CardType.Ally || x.Def.Kind == CardType.Attachment)).ToList(); // 영속 카드는 버림 대상이 될 수 없다
                 var hosts = new List<Card>();
                 if (g.Identity != null) hosts.Add(g.Identity);
                 hosts.AddRange(g.Play.Where(x => x.Def != null && x.Def.Kind == CardType.Ally));
@@ -1168,7 +1165,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                             cands.Add(a);
                 if (cands.Count > 0)
                 {
-                    Card pick = g.PickCharacter("버릴 카드", cands);
+                    Card pick = g.PickCharacter("버릴 카드", cands, true);
                     if (pick != null) g.DiscardFromPlay(pick, c.Name);
                 }
                 else g.Say("꿰뚫는 가시: 버릴 카드가 없습니다.");
@@ -1189,9 +1186,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (metal) { g.AddStatus(g.Villain, Status.Tough, "강인함"); g.Heal(g.Villain, 1); }
             if (stone && g.Villain != null)
             {
-                // v3.15.7 — "뒷면 부스트 1장"은 **다음** 활성화용이다. 지금 카드를 뽑아 해결하면 안 된다.
-                g.VillainExtraBoostCards += 1;
-                g.Say($"{c.Name}: 돌 — 업소빙 맨이 다음 활성화에 뒷면 부스트 카드 1장을 받습니다.");
+                // 2026-12-24 전수조사 구간6(사용자 결정): 뒷면 부스트 카드를 지금 뽑아
+                // 빌런에게 놓는다. 다음 활성화에 그 카드가 부스트로 공개된다.
+                g.MtsGiveFacedownBoost(c.Name + ": 돌");
             }
             if (wood && g.Hand.Count > 0) g.DiscardFromHand(g.Hand[g.Rng.Next(g.Hand.Count)], c.Name);
             return;
@@ -1229,14 +1226,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 웨이브2 재검사 — 버리는 도중 덱이 비면 버린 더미를 섞어 새 덱을 만들고 뒷면 조우
             // 카드 1장을 받는다(RRG PLAYER DECK). 새 덱에서 더 버리지는 않는다.
             if (dumped.Count > 0 && g.Deck.Count == 0 && g.Discard.Count > 0)
-            {
-                foreach (Card x in g.Discard) { g.ResetCard(x); x.Zone = Zone.Deck; g.Deck.Add(x); }
-                g.Discard.Clear();
-                g.Shuffle(g.Deck);
-                g.Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
-                g.Wave3GiveFacedownEncounter(g.Active, "덱 재순환");
-                g.MtsAfterDeckReset(g.Active);
-            }
+                g.RefillPlayerDeckIfEmpty();   // 2026-12-24 — 공용 재순환(해결 중 이벤트 제외)
             bool hit = g.Form == Form.AlterEgo
                 ? dumped.Any(x => g.HasTrait(x.Def, "Thwart"))
                 : dumped.Any(x => g.HasTrait(x.Def, "Attack"));
@@ -1311,7 +1301,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             chars.AddRange(g.Play.Where(x => x.Def.Kind == CardType.Ally && !x.Exhausted));
             for (int i = 0; i < n && chars.Count > 0; i++)
             {
-                Card pick = chars.Count == 1 ? chars[0] : g.PickCharacter("소진할 캐릭터", chars);
+                Card pick = chars.Count == 1 ? chars[0] : g.PickCharacter("소진할 캐릭터", chars, true);
                 if (pick == null) break;
                 pick.Exhausted = true;
                 chars.Remove(pick);
@@ -1329,7 +1319,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.MainScheme != null) g.PlaceThreat(g.MainScheme, 2, c.Name);
-            foreach (Card s in g.SideSchemes.ToList()) { s.Threat += 2; g.Say($"거짓 소문 퍼뜨리기: {s.Name} 위협 +2"); }
+            foreach (Card s in g.SideSchemes.ToList()) g.PlaceThreat(s, 2, c.Name);
             return;
         }
     }
@@ -1384,7 +1374,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                                 && !g.DuplicateUniqueInPlay(x)).ToList();
                 Card found = candidates.Count == 0 ? null
                     : candidates.Count == 1 ? candidates[0]
-                    : g.PickCharacter("하이드라 만세! — 교전 상태로 놓을 하이드라 하수인", candidates);
+                    : g.PickSearchCandidate("하이드라 만세! — 교전 상태로 놓을 하이드라 하수인", candidates);
                 if (found != null)
                 {
                     g.EncounterDeck.Remove(found);
@@ -1531,7 +1521,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             Game g = rt.Game;
-            s.Threat += g.PlayerCount;
+            // 2026-12-24 전수조사 구간6: 직접 가산하지 않고 위협 배치 창(방지·전환 난입)을 거친다.
+            g.PlaceThreat(s, g.PlayerCount, s.Name);
             g.Say($"{s.Name}: 위협 +{g.PlayerCount} (총 {s.Threat})");
             return;
         }
@@ -1546,14 +1537,16 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             int n = g.PlayerCount;
             int icons = 0;
-            for (int i = 0; i < n && g.EncounterDeck.Count > 0; i++)
+            for (int i = 0; i < n; i++)
             {
+                // 구간6: 덱이 부족하면 버린 더미를 섞어 마저 버린다(TopEncounter가 재섞기 처리).
                 Card top = g.TopEncounter();
                 if (top == null) break;
                 icons += top.Def.Boost;
                 g.ToEncounterDiscard(top);
             }
-            s.Threat += icons;
+            // 구간6: 직접 가산하지 않고 위협 배치 창을 거친다.
+            if (icons > 0) g.PlaceThreat(s, icons, s.Name);
             g.Say($"{s.Name}: 조우 덱 {n}장을 버려 부스트 아이콘 {icons}개 → 이곳에 위협 +{icons} (총 {s.Threat})");
             return;
         }
@@ -1576,7 +1569,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 sleeper.EngagedWith = first;
                 g.Say($"깨어난 잠자는 자: '잠자는 자'가 첫 번째 플레이어({first.Label})와 교전합니다.");
             }
-            else if (sleeper != null) { g.SetAside.Remove(sleeper); g.PutMinionForFirstPlayer(sleeper); }
+            else if (sleeper != null) { g.SetAside.Remove(sleeper); g.PutMinionForFirstPlayer(sleeper, false); }   // 구간3 — put into play
             // 웨이브2 재검사 — 잠자는 자가 이미 격파·제거된 뒤에 공개되면 위협 0인
             //  이 음모가 영구히 남았다. 위협이 없는 부가 음모는 격파된다(RRG Defeat).
             else if (!g.Minions.Any(m => m != null && m.Def != null && m.Def.Code == "04130") && s.Threat <= 0)
@@ -1607,7 +1600,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         .Where(c => c.Def != null && c.Def.Kind == CardType.Ally && DeckRules.IsHeroSpecific(c.Def))
                         .ToList();
                     if (pool.Count == 0) { g.Say($"{p.Label}: 영웅 전용 동료가 없습니다."); g.Shuffle(g.Deck); return; }   // v3.15.18 — 04122 탐색(RRG p.39)
-                    Card ally = pool.Count == 1 ? pool[0] : g.PickCharacter("하이드라 감옥 — 영웅 전용 동료", pool);
+                    Card ally = pool.Count == 1 ? pool[0] : g.PickSearchCandidate("하이드라 감옥 — 영웅 전용 동료", pool);
                     if (ally == null) { g.Shuffle(g.Deck); return; }   // v3.15.18 — 04122 탐색(RRG p.39)
                     g.Deck.Remove(ally); g.Discard.Remove(ally); g.Hand.Remove(ally);
                     ally.Zone = Zone.Play;
@@ -1621,7 +1614,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     g.Shuffle(g.Deck);
                 }
             });
-            if (total > 0) s.Threat += total;
+            if (total > 0) g.PlaceThreat(s, total, s.Name);
             g.Say($"{s.Name}: 동료 {placed.Count}명의 총 비용 {total} → 위협 +{total} (총 {s.Threat})");
             return;
         }
@@ -1635,15 +1628,20 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             Game g = rt.Game;
             var types = new HashSet<string>();
-            // v3.15.7 — "discards the top 5 cards" — 直로 버린다(드로우 반응이 끼어들지 않는다).
+            // 전수조사 구간7 — 버리는 도중 덱이 비면 재순환+뒷면 조우 카드까지 하고
+            //   새 덱에서 더 버리지 않는다(RRG PLAYER DECK). 위협은 PlaceThreat 경유.
+            if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
+            int dumped = 0;
             for (int i = 0; i < 5 && g.Deck.Count > 0; i++)
             {
-                Card c = g.TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
+                Card c = g.TopDiscardCandidate();
                 if (c == null) break;
+                dumped++;
                 foreach (string r in c.Def.Res) types.Add(r);
                 g.Say($"{s.Name}: 덱 맨 위 '{c.Name}'을(를) 버립니다.");
             }
-            s.Threat += types.Count;
+            if (dumped > 0 && g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
+            if (types.Count > 0) g.PlaceThreat(s, types.Count, s.Name);
             g.Say($"{s.Name}: 버린 자원 종류 {types.Count} → 위협 +{types.Count} (총 {s.Threat})");
             // 웨이브2 재검사 — 위협이 0이면 부가 음모는 격파된다(RRG Defeat).
             //  전에는 위기 아이콘만 남긴 채 영구히 플레이에 남았다.
@@ -1751,7 +1749,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //  덱·버린 더미에서 플레이어가 직접 고르고, 덱을 섞는다.
             var cands = g.Deck.Concat(g.Discard).Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
             if (cands.Count == 0) { g.Say("포로 수용소: 덱과 버린 더미에 동료가 없습니다."); g.Shuffle(g.Deck); return; }   // v3.15.18 — 04141 탐색(RRG p.39)
-            Card ally = cands.Count == 1 ? cands[0] : g.PickCharacter("포로 수용소 — 플레이에 놓을 동료", cands);
+            Card ally = cands.Count == 1 ? cands[0] : g.PickSearchCandidate("포로 수용소 — 플레이에 놓을 동료", cands);
             if (ally != null)
             {
                 g.Deck.Remove(ally); g.Discard.Remove(ally);
@@ -1822,7 +1820,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             return;
         }
     }
-    /// <summary>04143 — 히드라 증원</summary>
+    /// <summary>04143 — 하이드라 증원</summary>
     [CardHandler("04143", Trigger = CardTrigger.SideSchemeDefeat, Pack = "wave2")]
     public sealed class Wave2SchemeDefeat_04143 : ISideSchemeDefeatHandler
     {
@@ -1834,7 +1832,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 원문 "The player who defeated this scheme discards a non-Elite minion" —
             //  버릴 하수인은 격파자가 고른다. 연기 해결에 대비해 지금 캡처(조우 효과 격파면 Active 폴백).
             PlayerState defeater = g.LastSchemeDefeatCredit ?? g.Active;
-            if (g.TryDeferRevealResponse("히드라 증원", "부가 음모가 격파된 뒤", () => { ResolveDefeat(rt, s, defeater); return true; }, forced: true)) return;
+            if (g.TryDeferRevealResponse("하이드라 증원", "부가 음모가 격파된 뒤", () => { ResolveDefeat(rt, s, defeater); return true; }, forced: true)) return;
             ResolveDefeat(rt, s, defeater);
         }
 
@@ -1849,15 +1847,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // v3.15.7 — "이 음모를 격파한 플레이어는 [[정예]]가 아닌 하수인 1장을 버린다" —
             //  조우 덱이 아니라 **플레이 영역의** 하수인을 버린다(전에는 조우 덱에서 1장 빼 버렸다).
             var minions = g.Minions.Where(m => m.Def != null && !g.HasTrait(m, "Elite")).ToList();
-            if (minions.Count == 0) { g.Say("히드라 증원: 버릴 [[정예]]가 아닌 하수인이 없습니다."); return; }
-            Card pick = minions.Count == 1 ? minions[0] : g.PickCharacter("히드라 증원 — 버릴 하수인", minions);
+            if (minions.Count == 0) { g.Say("하이드라 증원: 버릴 [[정예]]가 아닌 하수인이 없습니다."); return; }
+            Card pick = minions.Count == 1 ? minions[0] : g.PickCharacter("하이드라 증원 — 버릴 하수인", minions, true);
             if (pick == null) return;
-            g.Say($"히드라 증원: 하수인 '{pick.Name}'을(를) 버립니다.");
-            g.DiscardFromPlay(pick, "히드라 증원");
+            g.Say($"하이드라 증원: 하수인 '{pick.Name}'을(를) 버립니다.");
+            g.DiscardFromPlay(pick, "하이드라 증원");
             return;
         }
     }
-    /// <summary>04154 — 히드라 순찰</summary>
+    /// <summary>04154 — 하이드라 순찰</summary>
     [CardHandler("04154", Trigger = CardTrigger.SideSchemeDefeat, Pack = "wave2")]
     public sealed class Wave2SchemeDefeat_04154 : ISideSchemeDefeatHandler
     {
@@ -1866,11 +1864,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             // v3.15.7 — "조우 덱과 조우 버린 카드 더미에서 [[하이드라]] 하수인을 찾아 공개" —
             //  1인도 버린 더미를 본다(전에는 조우 덱의 04152·04153 만 찾았다).
-            Card found = g.Wave2SearchEncounter("히드라 순찰 — 하이드라 하수인",
+            Card found = g.Wave2SearchEncounter("하이드라 순찰 — 하이드라 하수인",
                 d => d.Kind == CardType.Minion && Game.TraitsContain(d.Traits, "Hydra"))
                 ?? g.TakeFromEncounter("04152") ?? g.TakeFromEncounter("04153");
             if (found != null) g.PutMinion(found, false);   // v3.15.8 — puts it into play(격파 시)
-            else g.Say("히드라 순찰: 하이드라 하수인을 찾지 못했습니다.");
+            else g.Say("하이드라 순찰: 하이드라 하수인을 찾지 못했습니다.");
             g.Shuffle(g.EncounterDeck);
             return;
         }
@@ -1989,7 +1987,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.ToEncounterDiscard(c);
                 return true;
             }
-            Card t = cands.Count == 1 ? cands[0] : g.PickCharacter("뒤틀린 현실 — 부가 음모", cands);
+            Card t = cands.Count == 1 ? cands[0] : g.PickCharacter("뒤틀린 현실 — 부가 음모", cands, true);
             if (t == null)
             {
                 g.ToEncounterDiscard(c);

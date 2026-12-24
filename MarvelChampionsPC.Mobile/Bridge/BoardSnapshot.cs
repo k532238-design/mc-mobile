@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Nodes;
 using MarvelChampionsPC.Engine;
 
@@ -51,6 +52,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["sch"] = SchOf(c, g);
             o["maxHp"] = c.MaxHp;
             o["hp"] = c.MaxHp - c.Damage;
+            o["infiniteHp"] = c.NoHitPoints;   // 구간15 — 컬렉터 B면 ∞ 표시
             o["damage"] = c.Damage;
             o["threat"] = c.Threat;
             o["threatMax"] = d != null ? d.BaseThreat : 0;   // 부가 음모 위협 게이지 분모(시작 위협)
@@ -272,7 +274,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 case CardType.Villain:
                     s.Add("음모 " + Val(g != null ? g.VillainScheme : d.Sch));
                     s.Add("공격 " + Val(g != null ? g.VillainAtk : d.Atk));
-                    s.Add("체력 " + (c.MaxHp - c.Damage) + " / " + c.MaxHp);
+                    s.Add(c.NoHitPoints ? "체력 ∞" : "체력 " + (c.MaxHp - c.Damage) + " / " + c.MaxHp);
                     break;
                 case CardType.Minion:
                     s.Add("음모 " + Val(d.Sch));
@@ -463,7 +465,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
 
             // 조우 영역
             o["minions"] = CardList(g.Minions, g, "minion");
-            o["sideSchemes"] = CardList(g.SideSchemes, g, "scheme");
+            // 구간11 근사6 — 음모 목록에 든 자기 시간대 3B는 메인 음모와 같은 카드라 빼고,
+            // 다른 시간대 3B는 부가 음모 칸에 보인다.
+            o["sideSchemes"] = CardList(g.SideSchemes.Where(s => s != g.MainScheme).ToList(), g, "scheme");
+            // 구간11 근사5 — 게임에서 제거 영역 장수(확인 버튼 없음).
+            o["removedCount"] = g.RemovedFromGame != null ? g.RemovedFromGame.Count : 0;
             var envList = new List<Card>();
             if (g.Play != null)
                 foreach (Card c in g.Play)
@@ -521,7 +527,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                             // 할인(헬리캐리어 등)·비용 증가까지 반영한 최종 비용과 지불 가능 여부.
                             // 화면이 인쇄 비용(cost)만 보고 '자원 부족'을 판단하면 할인된 카드를
                             // 잘못 막으므로, 엔진 ComputeCost/CanAfford 판정을 그대로 내려준다.
-                            int eff = EffectiveCostOf(g, c);
+                            int eff = EffectiveCostOf(g, c, p);   // 헬리캐리어 할인은 손패 주인 기준
                             co["effectiveCost"] = eff;
                             co["costDiscount"] = c.Def != null && c.Def.Cost >= 0 && eff >= 0
                                 ? c.Def.Cost - eff : 0;
@@ -861,6 +867,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     vo["facedownBoostCount"] = boosts.Count;
                     vo["facedownBoosts"] = boosts;
                     vo["scheme"] = CrewSchemeOf(g, v, i, wrecking, tower);
+                    // 익스트림 — A 아래 B가 있으면 배지 표시용 코드.
+                    Card underB = g.CrewUnderVillains != null && i < g.CrewUnderVillains.Count
+                        ? g.CrewUnderVillains[i] : null;
+                    vo["underCode"] = underB != null && underB.Def != null ? underB.Def.Code : "";
                     villains.Add(vo);
                 }
             }
@@ -962,7 +972,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             JsonArray s = new JsonArray();
             s.Add("음모 " + sch);
             s.Add("공격 " + atk);
-            s.Add("체력 " + Math.Max(0, v.MaxHp - v.Damage) + " / " + v.MaxHp);
+            s.Add(v.NoHitPoints ? "체력 ∞" : "체력 " + Math.Max(0, v.MaxHp - v.Damage) + " / " + v.MaxHp);
             if (v.Tough) s.Add("강인함");
             if (v.Stunned) s.Add("기절");
             if (v.Confused) s.Add("혼란");
@@ -973,10 +983,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
         /// 손패 카드의 최종 비용 — 엔진 ComputeCost 그대로(헬리캐리어 할인·각종 비용 감소/증가 반영).
         /// 인쇄 비용이 없는 카드(자원 카드 등, cost=-1)는 -1 을 유지한다.
         /// </summary>
-        private static int EffectiveCostOf(Game g, Card c)
+        private static int EffectiveCostOf(Game g, Card c, PlayerState payer = null)
         {
             if (c == null || c.Def == null || c.Def.Cost < 0) return -1;
-            try { return Math.Max(0, g.ComputeCost(c.Def)); }
+            try { return Math.Max(0, g.ComputeCost(c.Def, null, payer)); }
             catch { return c.Def.Cost; }
         }
 

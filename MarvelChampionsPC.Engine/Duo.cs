@@ -28,6 +28,21 @@ namespace MarvelChampionsPC.Engine
         /// 빌런·메인 음모 단계 교체에는 쓰지 않는다 — 그쪽은 단계 진행 시 옛 단계를
         /// 게임에서 빼는 설계라 봇 검사에서도 종류로 제외한다.
         /// </summary>
+        /// <summary>
+        /// 구간11 근사5 — 카드를 게임에서 제거 영역으로 옮기고 연출한다.
+        /// 확인 버튼/팝업은 만들지 않는다(사용자 결정): 로그 + 사라짐 연출 + 화면의
+        /// 제거 영역 표시(장수)만으로 알린다.
+        /// </summary>
+        public void MoveToRemovedArea(Card c, string reason = null)
+        {
+            if (c == null) return;
+            SideSchemes.Remove(c);
+            c.Zone = Zone.Removed;
+            if (!RemovedFromGame.Contains(c)) RemovedFromGame.Add(c);
+            Say($"{c.Name}: 게임에서 제거됩니다." + (reason != null ? $" ({reason})" : ""));
+            Ui.Animate(AnimKind.Destroy, c.Uid, c.Def != null ? c.Def.Code : null);
+        }
+
         public void PreserveReplacedFace(Card old)
         {
             if (old == null) return;
@@ -88,6 +103,7 @@ namespace MarvelChampionsPC.Engine
             "15017", // 히어로의 직감
             "18017", // 격투 훈련 (웨이브3 재검사 — 아무 플레이어의 조종으로)
             "25017", // 격투 훈련 (웨이브4 재검사 — "Play under any player's control. Max 1 per player.")
+            "26016", // 구간24 E6 — 물처럼 흐르듯 "Play under any player's control. Max 1 per player." 
             "35015", // v3.13 전투의 분노(울버린 재판)
             "36018", // v3.13 언캐니 엑스맨
             "36026", // v3.13 인내력(스톰 재판)
@@ -97,12 +113,19 @@ namespace MarvelChampionsPC.Engine
             "21045", // 격투 훈련
             "21051", // 히어로의 직감
             "21063", // 방탄 조끼
+            "20021", // 구간18 E6 — 사이드 홀스터 "Play under any player's control. Max 1 per player."
+            "20029", // 구간18 E6 — 승무원 숙소 "Play under any player's control. Max 1 per player."
+            "22014", // 구간22 E5 — 정의 실현 "Play under any player's control. Max 1 per player."
+            "22019", // 구간22 E5 — 히어로의 직감 "Play under any player's control. Max 1 per player."
+            "22033", // 구간22 E5 — 가디언즈 오브 갤럭시 "Play under any player's control."
         };
 
         /// <summary>
         /// "플레이어 1명을 고릅니다" 효과의 대상. 1인에서는 프롬프트 없이 지금 플레이어다.
+        /// cancelable이면 취소 시 null을 돌려준다(폭발 화살 04006처럼 선택 취소로
+        /// 카드 플레이 자체를 중단해야 하는 경우). 기본값은 기존대로 취소 불가·첫 후보 대체.
         /// </summary>
-        public PlayerState ChooseOnePlayer(string title, string message = null, Func<PlayerState, bool> filter = null)
+        public PlayerState ChooseOnePlayer(string title, string message = null, Func<PlayerState, bool> filter = null, bool cancelable = false)
         {
             if (PlayerCount <= 1)
             {
@@ -112,7 +135,7 @@ namespace MarvelChampionsPC.Engine
             var living = new List<PlayerState>();
             // 지금 플레이어를 첫 번째 선택지로 — "내 조종으로"가 기본값이 되게 한다(호출 쪽 선택기가 첫 항목을 고르는 경우).
             if (!Active.Defeated && (filter == null || filter(Active))) living.Add(Active);
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == Active) continue;
                 if (p.Defeated) continue;
@@ -127,12 +150,12 @@ namespace MarvelChampionsPC.Engine
             {
                 Title = title,
                 Message = message ?? "플레이어를 고르세요.",
-                Cancelable = false
+                Cancelable = cancelable
             };
             foreach (PlayerState p in living) prompt.Add(p.Label + " — " + p.HeroName, p, null, true, p.Index);
             prompt.PlayerLabel = "";   // 어느 한 명을 미리 가리키지 않는다(고른 뒤에 그 매트로 간다)
             int i = Choose(prompt);
-            if (i < 0 || i >= prompt.Options.Count) return living[0];
+            if (i < 0 || i >= prompt.Options.Count) return cancelable ? null : living[0];
             return prompt.Options[i].Tag as PlayerState ?? living[0];
         }
 
@@ -156,7 +179,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (action == null) return;
             if (PlayerCount <= 1) { action(Active); return; }
-            foreach (PlayerState p in Players.ToList())
+            // 구간4 — "플레이어 순서"는 선 플레이어부터다(고정 배열 순서 아님).
+            foreach (PlayerState p in LivingPlayersFromFirst())
             {
                 if (GameEnded) break;
                 if (p.Defeated) continue;
@@ -169,7 +193,7 @@ namespace MarvelChampionsPC.Engine
         public PlayerState OtherPlayer(PlayerState p)
         {
             if (Players.Count <= 1) return p;
-            foreach (PlayerState q in Players)
+            foreach (PlayerState q in PlayersInPlayerOrder())
             {
                 if (q == p || q.Defeated) continue;
                 if (KangCrossZoneBlocked(p, q)) continue;
@@ -543,6 +567,7 @@ namespace MarvelChampionsPC.Engine
             List<string> stages = CurrentVillainStages();
             if (stages.Count == 0) throw new InvalidOperationException("빌런 단계가 없습니다: " + Scenario.Key);
             CrewVillains.Clear();
+            CrewUnderVillains.Clear();
             CrewSchemes.Clear();
             ActiveCrewIndex = 0;
             if (Scenario.Setup != "wrecking_crew")
@@ -550,6 +575,7 @@ namespace MarvelChampionsPC.Engine
                 Villain = NewCard(stages[0]);
                 Villain.Zone = Zone.Play;
                 Villain.MaxHp = Villain.Def.Hp * PlayerCount;
+                if (Villain.Def.ToughOnEntry) Villain.Status |= Status.Tough; // 구간11 캉 등 인쇄 강인함
                 VillainStage = 0;
             }
             foreach (PlayerState p in Players)
@@ -568,7 +594,7 @@ namespace MarvelChampionsPC.Engine
             // ── 로그
             Log.Clear();
             Say("═══ 마블 챔피언스 — 듀오 ═══");
-            string diff = Setup.Difficulty == Difficulty.Expert ? "전문가" : "일반";
+            string diff = Setup.Difficulty == Difficulty.Expert ? "전문가" : Setup.Difficulty == Difficulty.Extreme ? "익스트림" : "일반";
             Say($"{Players[0].HeroName} + {Players[1].HeroName} vs {Scenario.Ko} — {(module != null ? module.Ko : "")} ({diff})");
             for (int i = 0; i < PlayerCount; i++)
             {

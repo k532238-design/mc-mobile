@@ -35,7 +35,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!Wave3HeroUtil.IsHero(rt)) { rt.Say("앞으로 나아가기는 히어로 형태에서만 사용할 수 있습니다."); return; }
             int amount = rt.Game.AttackEventPlayedThisTurn ? 5 : 3;
-            Card sch = rt.PickSchemeForThreatRemoval(amount);
+            Card sch = rt.PickSchemeForThreatRemoval(amount, true); // 구간17 E2 (thwart) 순찰 필터
             if (sch == null) return;
             rt.Say(rt.Game.AttackEventPlayedThisTurn
                 ? "앞으로 나아가기: 이번 턴 공격 이벤트를 플레이 → 위협 5 제거"
@@ -75,11 +75,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            if (!Wave3HeroUtil.IsHero(rt)) { rt.Say("저지는 히어로 형태에서만 사용할 수 있습니다."); return; }
-            if (rt.Threat > 0)
+            if (!Wave3HeroUtil.IsHero(rt)) { rt.Say("가로막기는 히어로 형태에서만 사용할 수 있습니다."); return; }
+            // 구간17 E2 — (thwart)라 순찰 하수인과 교전 중이면 메인 음모를 저지할 수 없다.
+            if (rt.Threat > 0 && !rt.Game.PatrolBlocksMainAgainstActive())
             {
-                rt.Say("저지: 메인 음모에서 위협 3 제거");
-                rt.RemoveThreat(rt.MainScheme, 3, "저지", true);
+                rt.Say("가로막기: 메인 음모에서 위협 3 제거");
+                rt.RemoveThreat(rt.MainScheme, 3, "가로막기", true);
             }
             if (rt.Game.CardsPlayedThisRound == 1 && rt.Discard.Contains(card))
             {
@@ -87,7 +88,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Game.ResetCard(card);
                 card.Zone = Zone.Hand;
                 rt.Hand.Add(card);
-                rt.Say("저지: 이번 라운드 첫 카드 → 손으로 되돌립니다.");
+                rt.Say("가로막기: 이번 라운드 첫 카드 → 손으로 되돌립니다.");
             }
         }
     }
@@ -98,16 +99,16 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            if (rt.Villain == null) return;
+            Card target = rt.Game.PickVillainForEffect("결정적 순간 — 대상 빌런"); if (target == null) return; // 구간17 A6
             // 웨이브3 재검사 — (attack)이라 경호 하수인과 교전 중이면 빌런을 공격할 수 없다.
             if (rt.Game.GuardMinionInPlay) { rt.Say("결정적 순간: 경호 하수인이 있어 빌런을 공격할 수 없습니다."); return; }
             int amount = rt.Threat <= 0 ? 5 : 2;
-            rt.Animate(AnimKind.HeroStrike, rt.Villain.Uid, amount.ToString());
+            rt.Animate(AnimKind.HeroStrike, target.Uid, amount.ToString());
             rt.Pause(220);
             rt.Say(rt.Threat <= 0
                 ? "결정적 순간: 메인 음모에 위협이 없어 피해 5"
                 : "결정적 순간: 피해 2");
-            rt.StrikeAndRetaliate(rt.Identity, rt.Villain, amount, "결정적 순간", true);
+            rt.StrikeAndRetaliate(rt.Identity, target, amount, "결정적 순간", true);
         }
     }
 
@@ -438,7 +439,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             while (n < 2 && events.Count > 0)
             {
                 // 강제 버리기 — 선택 취소로 버릴 장수를 줄일 수 없다.
-                Card pick = Wave3HeroUtil.ChooseFrom(rt, $"이루지 못한 운명 — 버릴 이벤트 ({n + 1}/2)", events) ?? events[0];
+                Card pick = Wave3HeroUtil.ChooseFrom(rt, $"이루지 못한 운명 — 버릴 이벤트 ({n + 1}/2)", events, null, true) ?? events[0];
                 events.Remove(pick);
                 rt.DiscardCardFromHand(pick);
                 rt.Say($"이루지 못한 운명: {pick.Name}을(를) 버립니다.");

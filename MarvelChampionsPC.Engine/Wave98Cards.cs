@@ -194,7 +194,7 @@ namespace MarvelChampionsPC.Engine
                 string mode = i >= 0 && i < p.Options.Count ? (string)p.Options[i].Tag : "draw";
                 if (mode == "threat")
                 {
-                    Card scheme = PickSchemeForThreatRemoval(3);
+                    Card scheme = PickSchemeForThreatRemoval(3, null, true);   // 2026-12-24 — 강제 반응이라 취소 불가
                     if (scheme != null) RemoveThreat(scheme, 3, "닉 퓨리 시니어");
                     else DrawToHand(2);
                 }
@@ -205,7 +205,7 @@ namespace MarvelChampionsPC.Engine
                     else
                     {
                         Card t = chars.Count == 1 ? chars[0]
-                            : PickCharacter("닉 퓨리 시니어 — 강인함을 줄 캐릭터", chars);
+                            : PickCharacter("닉 퓨리 시니어 — 강인함을 줄 캐릭터", chars, true);   // 강제 반응이라 취소 불가(2026-12-24)
                         if (t != null)
                         {
                             AddStatus(t, Status.Tough, "강인함");
@@ -241,7 +241,7 @@ namespace MarvelChampionsPC.Engine
             Say($"전기 방전: {target.Name}에게 피해 4점");
             Ui.Animate(AnimKind.HeroStrike, target.Uid, "4");
             StrikeAndRetaliate(Identity, target, 4, "전기 방전", true);
-            if (energy && !GameEnded && Enemies.Contains(target))
+            if (energy && !GameEnded && EnemyAsSameCharacter(target) != null)
             {
                 Say($"전기 방전: [energy]로 지불해 {target.Name}을(를) 기절시킵니다.");
                 AddStatus(target, Status.Stunned, "기절");
@@ -459,10 +459,10 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>자원·난입 업그레이드 클릭 안내(직접 발동 능력 없음).</summary>
+        /// <summary>자원·난입 업그레이드 클릭(직접 발동 능력 없음).
+        /// 2026-12-24 구간5 — 안내 문구는 내지 않고 거부음만 낸다(message는 호출부 호환용).</summary>
         public void W98InterruptOnlyInfo(Card card, string message)
         {
-            Say(message);
             Ui.Sound(SoundKind.Deny);
         }
 
@@ -632,7 +632,7 @@ namespace MarvelChampionsPC.Engine
                     return;
                 }
                 Card pick = cands.Count == 1 ? cands[0]
-                    : PickCharacter("하이드라 암살조 — 공개할 [[하이드라]] 하수인", cands);
+                    : PickSearchCandidate("하이드라 암살조 — 공개할 [[하이드라]] 하수인", cands);
                 if (pick == null) { Shuffle(EncounterDeck); return; }
                 EncounterDeck.Remove(pick);
                 EncounterDiscard.Remove(pick);

@@ -345,7 +345,7 @@ namespace MarvelChampionsPC.Engine
             if (pick == null) return;
             card.Exhausted = true;
             W96DiscardTucked(Active, pick, true);
-            Identity.Exhausted = false;
+            TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
             W96AerialRound[Active] = Round;
             Say("유기 거미줄: 실크를 준비시키고 라운드 끝까지 [[비행]] 특성을 얻습니다.");
             Ui.Refresh();

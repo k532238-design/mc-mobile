@@ -143,7 +143,7 @@ namespace MarvelChampionsPC.Engine
                     if (!GameEnded)
                     {
                         var chars = new List<Card>();
-                        foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+                        foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
                         {
                             if (p.Identity != null) chars.Add(p.Identity);
                             chars.AddRange(p.Play.Where(c => c != null && c.Def != null &&
@@ -167,7 +167,7 @@ namespace MarvelChampionsPC.Engine
                     for (int left = 3; left > 0 && !GameEnded; left--)
                     {
                         var chars = new List<Card>();
-                        foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+                        foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
                         {
                             if (p.Identity != null && p.Identity.Damage > 0 &&
                                 (p.Identity.Def.En == "Jessica Jones" || p.Identity.Def.En == "Luke Cage"))
@@ -241,7 +241,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         string names = W115TeamUpNames(card.Def);
                         var inPlay = new List<string>();
-                        foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+                        foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
                         {
                             if (p.HeroDef != null) inPlay.Add(p.HeroDef.En);
                             inPlay.AddRange(p.Play.Where(c => c != null && c.Def != null &&
@@ -322,7 +322,7 @@ namespace MarvelChampionsPC.Engine
                             return;
                         }
                         var allies = new List<Card>();
-                        foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+                        foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
                             allies.AddRange(p.Play.Where(c => c != null && c.Def != null &&
                                 c.Def.Kind == CardType.Ally && HasTrait(c, "Defender")));
                         if (allies.Count == 0)
@@ -376,7 +376,6 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     default:
-                        Say(card.Name + ": 지금 클릭으로 발동하는 능력이 없습니다. (지속·반응·난입으로 해결됩니다)");
                         break;
                 }
             }
@@ -450,7 +449,7 @@ namespace MarvelChampionsPC.Engine
             if (W115Code(card, "62037"))
             {
                 var chars = new List<Card>();
-                foreach (PlayerState p in Players.Where(p => p != null && !p.Defeated))
+                foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
                 {
                     if (p.Identity != null &&
                         !p.Identity.Attachments.Any(a => W115Code(a, "62037")))

@@ -31,6 +31,7 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || !IsThreeForm) return;
             if (TinyHeroDef == null || TinyHeroDef.Code != "13001a") return;
             if (!IsTiny) return;
+            if (V192FormChangeLocked()) return;   // 구간12-14 — 잠금 중에는 전환 전제 카드를 제시하지 않는다
             Card ev = Hand.FirstOrDefault(c => c.Def.Code == "13005");
             if (ev == null) return;
             int cost = ComputeCost(ev.Def);
@@ -47,14 +48,21 @@ namespace MarvelChampionsPC.Engine
             if (Choose(p) != 0) return;
             if (!Hand.Contains(ev)) return;
             if (!V192PayAndPlay(ev)) return;
-            ApplyHeroForm(HeroSize.Giant);
             // 웨이브2 재검사 — +2는 이번 사용의 그 능력에만. 기본 능력 뒤에 되돌린다.
             if (kind == 0) { V192TurnAtk += 2; Active.V192RapidGrowthAtk = true; }
             else if (kind == 1) { V192TurnThw += 2; Active.V192RapidGrowthThw = true; }
             else { Active.V192RapidGrowthDef = true; }   // 방어 +2는 HeroDef_가 플래그로 반영, 방어 뒤 되돌림
-            OnFormChanged();
-            Wave2OnFormChanged();
+            // 구간12-14 — 직접 ApplyHeroForm 대신 잠금 검사·공용 후속 훅을 타는 경로로 전환한다.
             // v1.9.12 — 카드 효과로 형태를 바꿔도 상태이상은 유지된다(원작 룰).
+            if (!ChangeHeroFormByEffect(true))
+            {
+                if (kind == 0) { V192TurnAtk -= 2; Active.V192RapidGrowthAtk = false; }
+                else if (kind == 1) { V192TurnThw -= 2; Active.V192RapidGrowthThw = false; }
+                else { Active.V192RapidGrowthDef = false; }
+                Say("급속 성장: 형태를 바꿀 수 없어 전환하지 못합니다.");
+                Ui.Refresh();
+                return;
+            }
             Say("급속 성장: 자이언트 형태로 전환, 이번 사용 +2");
             Ui.Animate(AnimKind.Banner, null, "급속 성장!");
             Ui.Sound(SoundKind.Transform);
@@ -80,15 +88,27 @@ namespace MarvelChampionsPC.Engine
         {
             if (amount <= 0 || target == null || GameEnded) return amount;
             if (target.Tough) return amount;   // 강인함이 방지 난입보다 먼저 막는다
-            bool ally = Play.Contains(target) && target.Def.Kind == CardType.Ally;
+            // 구간14 확정13 — "a friendly character"라 다른 플레이어의 동료도 대상이고,
+            //   방패도 소유자가 히어로 형태면 다른 플레이어 것까지 제시한다
+            //   (아이덴티티 피해 경로 V193DamagePreventionOffers와 같은 기준).
+            bool ally = AllPlay.Contains(target) && target.Def.Kind == CardType.Ally;
             // 마법 방패 — 아군 캐릭터 피해 3 방지 (v1.9.3 — 기술 절도 시 본문 무효)
             // 히어로 자신의 피해는 공격 난입 목록(Wave1B/V193)에서 한 번만 물어본다(중복 창 방지).
             if (target != Identity)
             {
                 if (!ally) return amount;
-                // Hero Interrupt — 히어로 형태에서만 쓸 수 있다.
-                foreach (Card shield in (Form == Form.Hero ? Play : new List<Card>()).Where(c => c.Def.Code == "15008" && !IsTextBlanked(c)).ToList())
+                // Hero Interrupt — 방패 소유자가 히어로 형태에서만 쓸 수 있다.
+                var shields = new List<KeyValuePair<PlayerState, Card>>();
+                foreach (PlayerState owner in InterruptOwnersInOrder())
                 {
+                    if (owner.Form != Form.Hero) continue;
+                    foreach (Card s in owner.Play.Where(c => c.Def.Code == "15008" && !IsTextBlanked(c)))
+                        shields.Add(new KeyValuePair<PlayerState, Card>(owner, s));
+                }
+                foreach (KeyValuePair<PlayerState, Card> entry in shields)
+                {
+                    Card shield = entry.Value;
+                    if (!entry.Key.Play.Contains(shield)) continue;
                     if (amount <= 0) break;
                     var p = new ChoicePrompt
                     {
@@ -101,7 +121,7 @@ namespace MarvelChampionsPC.Engine
                     p.Add("버리고 피해 3 방지", shield);
                     p.Add("그냥 받는다");
                     if (Choose(p) != 0) continue;
-                    DiscardFromPlay(shield, "마법 방패");
+                    using (As(entry.Key)) DiscardFromPlay(shield, "마법 방패");
                     amount = Math.Max(0, amount - 3);
                     Say($"마법 방패: 피해 3 방지 (남은 피해 {amount})");
                     Ui.Animate(AnimKind.Banner, null, "마법 방패!");
@@ -119,22 +139,26 @@ namespace MarvelChampionsPC.Engine
         {
             if (amount <= 0 || GameEnded || !IsTiny || TinyHeroDef == null || TinyHeroDef.Code != "13001a")
                 return amount;
-            Card wings = Play.FirstOrDefault(c => c.Def.Code == "13009" && !IsTextBlanked(c) && !c.Exhausted);
-            if (wings == null) return amount;
-            var p = new ChoicePrompt
+            // 구간13 근사 — 사본마다 제시한다. 같은 피해 이벤트에서 2장을 소진해
+            // 2점을 막을 수 있고, 한 장을 거절해도 다음 사본은 따로 묻는다.
+            foreach (Card wings in Play.Where(c => c.Def.Code == "13009" && !IsTextBlanked(c) && !c.Exhausted).ToList())
             {
-                Title = "생체 합성 날개",
-                Message = $"{source} — 피해 {amount}점을 받으려 합니다. 생체 합성 날개를 소진해 1점을 방지할까요?",
-                PreviewCode = "13009",
-                Mode = ChoiceMode.Interrupt,
-                CancelLabel = "넘어간다"
-            };
-            p.Add("소진하고 피해 1 방지");
-            if (Choose(p) == 0)
-            {
-                wings.Exhausted = true;
-                amount = Math.Max(0, amount - 1);
-                Say($"생체 합성 날개: 피해 1 방지 (남은 피해 {amount})");
+                if (amount <= 0 || GameEnded) break;
+                var p = new ChoicePrompt
+                {
+                    Title = "생체 합성 날개",
+                    Message = $"{source} — 피해 {amount}점을 받으려 합니다. 생체 합성 날개를 소진해 1점을 방지할까요?",
+                    PreviewCode = "13009",
+                    Mode = ChoiceMode.Interrupt,
+                    CancelLabel = "넘어간다"
+                };
+                p.Add("소진하고 피해 1 방지");
+                if (Choose(p) == 0)
+                {
+                    wings.Exhausted = true;
+                    amount = Math.Max(0, amount - 1);
+                    Say($"생체 합성 날개: 피해 1 방지 (남은 피해 {amount})");
+                }
             }
             return amount;
         }
@@ -217,13 +241,24 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
+        /// <summary>
+        /// 구간12-12 — 옐로재킷(12027)의 「당신」은 앤트맨 플레이어다.
+        /// Active가 다른 플레이어여도 그 플레이어의 형태를 기준으로 판정한다.
+        /// 앤트맨 플레이어가 없으면 null.
+        /// </summary>
+        internal PlayerState V192AntManPlayer()
+        {
+            return Players.FirstOrDefault(pl => pl != null && !pl.Defeated && pl.HeroIs("12001a"));
+        }
+
         /// <summary>하수인 공격력 보정 — 옐로재킷 · 캉 (시간의 지배자).</summary>
         public int V192MinionAtkBonus(Card m)
         {
-            if (m == null) return 0;
+            if (m == null || m.Def == null) return 0;
             int v = 0;
-            if (m.Def.Code == "12027" && IsTiny) v += 1;
-            if (m.Def.Code == "11047") v += Play.Count(c => c.Def.Kind == CardType.Obligation);
+            PlayerState antMan = V192AntManPlayer();
+            if (m.Def.Code == "12027" && antMan != null && antMan.IsTiny && !IsTextBlanked(m)) v += 1;
+            // 11047 의무 보너스는 Wave1B 공용 경로에서 한 번만 센다(구간12 중복 제거).
             return v;
         }
 
@@ -277,9 +312,13 @@ namespace MarvelChampionsPC.Engine
         public bool V192PowerGlovesCanAttach(Card ally)
         {
             if (ally == null || ally.Def == null) return false;
+            // 구간12-17 — 파워 글러브 본문이 무효면(기술 절도 등) 「어벤져 동료에게
+            //   장착」 문장도 무효라 장착할 수 없고, 플레이 차단 검사
+            //   (PlayBlockReason의 AllPlay.Any(V192PowerGlovesCanAttach))도 함께 막힌다.
+            if (IsTextBlanked(CardDatabase.Get("12017"))) return false;
             if (ally.Def.Kind != CardType.Ally) return false;
             if (!HasTrait(ally, "Avenger")) return false;
-            return !ally.Attachments.Any(a => a.Def != null && a.Def.Code == "12017");
+            return !ally.Attachments.Any(a => a.Def != null && a.Def.Code == "12017" && !IsTextBlanked(a));
         }
 
         /// <summary>
@@ -331,6 +370,18 @@ namespace MarvelChampionsPC.Engine
             if (c == null || c.Def == null) return false;
             string code = c.Def.Code;
             if (code != "12025" && code != "13026" && code != "14024" && code != "15023") return false;
+
+            // 구간12-11 — 「스콧 랭 플레이어에게 줍니다」 등: 공개한 플레이어가 달라도
+            //   해당 영웅 플레이어에게 배정해 그 플레이어가 선택하고, 형태 잠금·준비
+            //   불가 같은 후속 상태도 그 플레이어에게 건다.
+            string heroCode = code == "12025" ? "12001a"
+                : code == "13026" ? "13001a"
+                : code == "14024" ? "14001a" : "15001a";
+            PlayerState owner = Players.FirstOrDefault(pl => pl != null && !pl.Defeated && pl.HeroIs(heroCode));
+            if (owner != null && owner != Active)
+            {
+                using (As(owner)) return V192ResolveObligation(c);
+            }
 
             Say($"의무 카드: {c.Name} — {IdentityName}에게 갑니다.");
             // 두 번째 선택지 가능 여부 — 12025는 손에서 카드 1장을 골라 버려야 하므로
@@ -457,18 +508,15 @@ namespace MarvelChampionsPC.Engine
                 }
                 default: // 15023 흔들리는 정신
                 {
-                    int stars = 0;
-                    for (int i = 0; i < 5; i++)
-                    {
-                        Card top = TopEncounter();
-                        if (top == null) break;
-                        // ★ 아이콘 = 부스트 영역의 ★(★ Boost 능력을 가진 카드). 본문의 "[star] 강제 난입"은
-                        //  부스트 영역의 ★가 아니므로 세지 않는다(BoostText 가 있는 카드만).
-                        bool star = top.Def != null && !string.IsNullOrEmpty(top.Def.BoostText);
-                        if (star) stars++;
-                        ToEncounterDiscard(top);
-                    }
-                    Say($"흔들리는 정신: 조우 덱 5장을 버렸습니다. ★ 아이콘 {stars}개");
+                    // 구간14 결정 — 조우 덱 버리기는 덱이 비면 멈춘다(RRG v1.8).
+                    var discarded = DiscardTopEncounterCards(5, "흔들리는 정신");
+                    // 구간14 확정3 — ★ 아이콘 = 부스트 영역의 ★(★ Boost 능력을 가진 카드).
+                    //  BoostText 유무만으로 가르면 데이터에서 BoostText가 빠진 ★ 카드
+                    //  10장(45058·49030 등)을 놓치므로 원문 "[star] Boost"까지 본다.
+                    //  본문의 "[star] 강제 난입"은 부스트 영역의 ★가 아니라 세지 않는다
+                    //  (12028 가짜 boostText는 이미 제거됨).
+                    int stars = discarded.Count(top => HasStarBoostIcon(top.Def));
+                    Say($"흔들리는 정신: 조우 덱 {discarded.Count}장을 버렸습니다. ★ 아이콘 {stars}개");
                     if (stars > 0 && !GameEnded) PlaceThreat(MainScheme, stars, "흔들리는 정신");
                     ToEncounterDiscard(c);
                     break;

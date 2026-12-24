@@ -109,21 +109,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.ApplyPayment(pay, cost);
             if (card.Host != null && card.Host.Attachments.Contains(card)) card.Host.Attachments.Remove(card);
             card.Host = null;
-            // 망토(24008)가 빠지면 침착도 사라진다 — 대기 중이던 기절/혼란 카드 1장이
-            // 이제 그대로 기절/혼란 상태가 된다(다른 침착 출처가 남아 있으면 제외).
-            if (card.Def.Code == "24008" && rt.Villain != null && !rt.Game.MtsIsSteady(rt.Villain))
-            {
-                if (rt.Villain.StunCards >= 1 && !rt.Villain.Stunned)
-                {
-                    rt.Villain.Status |= Status.Stunned;
-                    rt.Say("더 후드의 망토가 사라져 침착을 잃었습니다 — 기절 카드 1장으로 기절 상태가 됩니다.");
-                }
-                if (rt.Villain.ConfuseCards >= 1 && !rt.Villain.Confused)
-                {
-                    rt.Villain.Status |= Status.Confused;
-                    rt.Say("더 후드의 망토가 사라져 침착을 잃었습니다 — 혼란 카드 1장으로 혼란 상태가 됩니다.");
-                }
-            }
+            rt.Game.MtsSyncSteadyAfterLoss();   // 구간23 근사 A4
             rt.Game.ResetCard(card);
             card.Zone = Zone.EncounterDiscard;
             rt.Game.EncounterDiscard.Add(card);
@@ -195,24 +181,20 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Villain == null) return;
             // '더 후드가 암약/공격합니다'는 정식 활성화다 — 부스트 카드를 받고,
             // 혼란이면 암약이, 기절이면 공격이 취소된다(취소돼도 아래 반칙은 처리한다).
-            bool activated;
             if (rt.Form == Form.AlterEgo)
             {
                 rt.Say($"우위: {rt.Villain.Name}이(가) 암약합니다.");
-                activated = !rt.Villain.Confused;
                 rt.Game.VillainScheming("우위");
             }
             else
             {
                 rt.Say($"우위: {rt.Villain.Name}이(가) 당신을 공격합니다.");
                 rt.Game.VillainAttacks("우위");
-                activated = rt.Game.LastVillainAttackMade;
             }
             if (rt.GameEnded) return;
-            // 활성화가 실제로 일어났으면 확립된 지배력(24007)의 강제 반응이 먼저고,
+            // 구간23 E8 — 확립된 지배력(24007)은 카드 효과 활성화 공용 경로
+            // (VillainAttacks/VillainScheming 끝)에서 이미 발동했다. 여기서 또 부르면 이중 발동이다.
             // 그 뒤에 이 카드가 지시하는 반칙을 처리한다.
-            if (activated && rt.Villain != null) rt.Game.HoodAfterVillainActivated(rt.Villain);
-            if (rt.GameEnded) return;
             rt.Game.HoodFoulPlay("우위");
         }
     }
@@ -296,7 +278,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 재검사 — "아군 캐릭터"는 전 플레이어의 아이덴티티·동료다(전에는 지금
                 //  플레이어만 봤다). 동률이면 대상을 고른다.
                 var pool = new List<Card>();
-                foreach (PlayerState p in rt.Game.Players)
+                foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
                 {
                     if (p == null || p.Defeated) continue;
                     if (p.Identity != null) pool.Add(p.Identity);
@@ -411,25 +393,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.Minions.Remove(minion);
             // 재검사 — 장착물까지 함께 버린다(ResetCard만 하면 장착물이 사라진다).
             rt.Game.DiscardFromPlay(minion, "캘빈 자보");
-            // 확인 필요 2 — "(일상 형태여도)"가 없으므로 일상 형태에서는 활성화 규칙대로
-            // 공격 대신 암약한다(+2 ATK·압살은 공격에만 붙는다).
-            if (rt.Form != Form.Hero)
-            {
-                if (hyde.Confused)
-                {
-                    hyde.Status &= ~Status.Confused;
-                    rt.Say("미스터 하이드: 혼란 상태라 암약하지 못합니다. (혼란 제거)");
-                }
-                else
-                {
-                    int sch = rt.Game.EnemySchemeValue(hyde) + rt.Game.Wave1BMinionSchBonus(hyde)
-                              + rt.Game.W5FEnemySchemeBonus(hyde);
-                    rt.Say($"미스터 하이드: 일상 형태라 공격 대신 암약합니다. (암약 {sch})");
-                    rt.Game.PlaceThreat(rt.Game.MainScheme, sch, "미스터 하이드", activationThreat: true);
-                }
-                rt.Refresh();
-                return;
-            }
+            // 구간23 P4 결정 — 문구가 직접 공격을 지시하므로 일상 형태여도
+            // 암약으로 바꾸지 않고 +2 ATK·압살 공격을 유지한다(24036과 같은 처리).
             rt.Say("미스터 하이드: 공격 +2를 얻고 당신을 공격합니다. (압살)");
             // MinionAtk가 장착물 인쇄 공격 보정을 이미 합산한다(이중 합산 금지 — 2026-12-17 전수 대조).
             int atk = rt.Game.MinionAtk(hyde) + hyde.TempAtk + 2;
@@ -460,7 +425,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say("미스터 하이드: 플레이 영역의 히어로와 동료 각각에게 피해 1점");
             // 재검사 — "히어로와 동료 각각"은 전 플레이어다(전에는 지금 플레이어만).
             //  일상 형태 아이덴티티는 히어로가 아니므로 맞지 않는다.
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (rt.GameEnded) return;
                 if (p == null || p.Defeated) continue;
@@ -497,6 +462,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     rt.Say("하이드 포뮬라: 캘빈 자보가 암약 +3으로 암약한 뒤 피해 4점을 받습니다.");
                     rt.Game.PlaceThreat(rt.MainScheme, rt.Game.EnemySchemeValue(calvin) + 3, "하이드 포뮬라");
+                    rt.Game.OfferQuakeAfterMinionSchemes(calvin);   // 구간10 근사3
                 }
                 if (!rt.GameEnded) rt.DealDamage(calvin, 4, "하이드 포뮬라", true);
             }
@@ -510,7 +476,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 int atk = rt.Game.MinionAtk(hyde) + hyde.TempAtk;   // 장착 보정은 MinionAtk에 포함(이중 합산 금지)
                 rt.Game.AttackPlayer(atk, false, false, "미스터 하이드", true, hyde);
             }
-            if (neither) { rt.Say("하이드 포뮬라: 둘 다 없어 쇄도를 얻습니다."); rt.Game.Surge("하이드 포뮬러"); }
+            if (neither) { rt.Say("하이드 포뮬라: 둘 다 없어 쇄도를 얻습니다."); rt.Game.Surge("하이드 포뮬라"); }
             rt.Refresh();
         }
     }
@@ -621,7 +587,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>사악한 맹습(24048) — [[범죄자]] 적 각각이 암약/공격.</summary>
+    /// <summary>사악한 맹습(24048) — [[범죄자]] 적 각각이 암약/공격.
+    /// 구간23 E3 — 카드 효과로 인한 암약·공격도 활성화라 정식 경로를 탄다:
+    /// 빌런은 VillainScheming/VillainAttacks(부스트·혼란·기절·활성화 뒤 훅),
+    /// 하수인은 MinionAttack(일상 형태에서는 암약으로 대체, 악당 부스트·반응 포함).
+    /// 아무도 암약/공격하지 않았으면(적이 없거나 전부 혼란·기절·소진 등) 쇄도.</summary>
     [CardHandler("24048", Trigger = CardTrigger.Treachery)]
     public sealed class SinisterOnslaughtHandler : ITreacheryHandler
     {
@@ -630,25 +600,43 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // [[범죄자]] '적' 각각 — 빌런이 [[범죄자]]면 빌런도 포함한다.
             var criminals = rt.Game.Enemies
                 .Where(m => m != null && m.Def != null && Game.TraitsContain(m.Def.Traits, "Criminal")).ToList();
-            if (criminals.Count == 0)
-            {
-                rt.Say("사악한 맹습: [[범죄자]] 적이 없어 쇄도를 얻습니다.");
-                rt.Game.Surge("사악한 맹습");
-                return;
-            }
+            bool acted = false;
             foreach (Card m in criminals)
             {
                 if (rt.GameEnded) return;
-                if (rt.Form == Form.AlterEgo)
+                if (m == rt.Villain)
                 {
-                    rt.Say($"사악한 맹습: {m.Name}이(가) 암약합니다.");
-                    rt.Game.PlaceThreat(rt.MainScheme, rt.Game.HoodEnemySchemeValue(m), "사악한 맹습");
+                    if (rt.Form == Form.AlterEgo)
+                    {
+                        bool confused = m.Confused;
+                        rt.Say($"사악한 맹습: {m.Name}이(가) 암약합니다.");
+                        rt.Game.VillainScheming("사악한 맹습");
+                        if (!confused) acted = true;
+                    }
+                    else
+                    {
+                        rt.Say($"사악한 맹습: {m.Name}이(가) 당신을 공격합니다.");
+                        rt.Game.VillainAttacks("사악한 맹습");
+                        if (rt.Game.LastVillainAttackMade) acted = true;
+                    }
                 }
-                else
+                else if (rt.Minions.Contains(m))
                 {
-                    rt.Say($"사악한 맹습: {m.Name}이(가) 당신을 공격합니다.");
-                    rt.Game.AttackPlayer(rt.Game.HoodEnemyAttackValue(m), false, false, m.Name, true, m);
+                    rt.Say(rt.Form == Form.AlterEgo
+                        ? $"사악한 맹습: {m.Name}이(가) 암약합니다."
+                        : $"사악한 맹습: {m.Name}이(가) 당신을 공격합니다.");
+                    rt.Game.MinionAttack(m, false, false);
+                    if (rt.Form == Form.AlterEgo
+                            ? rt.Game.SmMinionActivationProceeded
+                            : rt.Game.LastMinionAttackMade) acted = true;
                 }
+            }
+            if (!acted && !rt.GameEnded)
+            {
+                rt.Say(rt.Form == Form.AlterEgo
+                    ? "사악한 맹습: 암약한 [[범죄자]] 적이 없어 쇄도를 얻습니다."
+                    : "사악한 맹습: 공격한 [[범죄자]] 적이 없어 쇄도를 얻습니다.");
+                rt.Game.Surge("사악한 맹습");
             }
             rt.Refresh();
         }
@@ -656,7 +644,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
     // ─────────────────────────────────────────────── 표준 II
 
-    /// <summary>어두운 거래(24050) — 빌런이 암약 +1.</summary>
+    /// <summary>어두운 거래(24050) — 빌런이 암약 +1.
+    /// 구간23 E2 — 카드 효과 암약도 활성화라 VillainScheming 정식 경로
+    /// (부스트 카드·혼란 취소·활성화 뒤 훅)를 탄다.</summary>
     [CardHandler("24050", Trigger = CardTrigger.Treachery)]
     public sealed class DarkDealHandler : ITreacheryHandler
     {
@@ -664,7 +654,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (rt.Villain == null) return;
             rt.Say($"어두운 거래: {rt.Villain.Name}이(가) 암약 +1로 암약합니다.");
-            rt.Game.PlaceThreat(rt.MainScheme, rt.Game.VillainScheme + 1, "어두운 거래");
+            rt.Game.VillainScheming("어두운 거래", 1);
             rt.Refresh();
         }
     }
@@ -691,16 +681,20 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Refresh();
                 return;
             }
+            // 구간23 E4 — 카드 효과 공격도 활성화라 정식 경로를 탄다:
+            // 빌런은 VillainAttacks(부스트·기절), 교전 하수인은 MinionAttack
+            // (악당 부스트·활성화 뒤 반응 포함, 코어 01189 협공과 같은 문형).
             if (rt.Villain != null)
             {
                 rt.Say($"군중 심리: {rt.Villain.Name}이(가) 공격합니다.");
-                rt.Game.AttackPlayer(rt.Game.VillainAtk, false, false, rt.Villain.Name, true, rt.Villain);
+                rt.Game.VillainAttacks("군중 심리");
             }
             foreach (Card m in rt.Game.MinionsEngagedWith(rt.Active).ToList())
             {
                 if (rt.GameEnded) return;
+                if (!rt.Minions.Contains(m)) continue;
                 rt.Say($"군중 심리: {m.Name}이(가) 공격합니다.");
-                rt.Game.AttackPlayer(rt.Game.HoodEnemyAttackValue(m), false, false, m.Name, true, m);
+                rt.Game.MinionAttack(m, false, false);
             }
             if (!rt.GameEnded) { rt.Say("군중 심리: 쇄도를 얻습니다."); rt.Game.Surge("군중 심리"); }
             rt.Refresh();
@@ -750,7 +744,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (rt.Form != Form.Hero || rt.Villain == null) return;
             rt.Say($"전면 분쇄: {rt.Villain.Name}이(가) 압살로 공격합니다.");
-            rt.Game.AttackPlayer(rt.Game.VillainAtk, true, false, rt.Villain.Name, true, rt.Villain);
+            // 구간23 E5 — 카드 효과로 인한 빌런 공격도 활성화라 부스트 카드를 받는다.
+            // 공용 VillainAttacks 경로에 이번 공격 한정 압살을 넘긴다.
+            rt.Game.VillainAttacks("전면 분쇄", overkill: true);
             rt.Refresh();
         }
     }
@@ -763,14 +759,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
-            foreach (PlayerState p in rt.Game.Players)
+            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (rt.GameEnded) return;
                 if (p.Defeated) continue;
                 rt.Game.MtsGiveFacedownEncounter(p, "잔혹한 의도");
             }
-            rt.Game.VillainExtraBoostCards += 1;
-            rt.Say("잔혹한 의도: 빌런이 다음 활성화에 뒷면 부스트 카드 1장을 더 받습니다.");
+            rt.Game.MtsGiveFacedownBoost("잔혹한 의도");
             rt.Refresh();
         }
     }
@@ -938,9 +933,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 if (rt.GameEnded) return;
                 if (s.Def == null || string.IsNullOrEmpty(s.Def.Text)) continue;
-                // 24064 최고의 인재는 방해 키워드 설명에만 '공개될 때'가 있어 처리할 능력이 아니다.
-                if (s.Def.Code == "24064") continue;
-                if (s.Def.Text.IndexOf("공개될 때", StringComparison.Ordinal) < 0) continue;
+                // 구간23 E6 — 방해 키워드의 괄호 설명 "(공개될 때 이곳에 위협…)"는
+                // 처리할 공개될 때 능력이 아니다(24011·24064). 굵은 머리말로 시작하는
+                // 진짜 능력("<b>공개될 때</b>"·"<b>공개될 때 (히어로)</b>" 등)만 후보로 본다.
+                if (s.Def.Text.IndexOf("<b>공개될 때", StringComparison.Ordinal) < 0) continue;
                 if (CardSystem.TrySideSchemeEnter(rt.Game, s))
                 {
                     resolved++;

@@ -668,6 +668,26 @@ namespace MarvelChampionsPC.Ui
         /// 승리 영역은 카드들을 보드에 늘어놓지 않고 조우 덱 오른쪽의 숫자 버튼으로 접어 둔다.
         /// 누르면 승리 영역 카드 목록 창이 열린다.
         /// </summary>
+        /// <summary>게임에서 제거 영역 표시 — 누를 수 없는 장수 배지(확인 버튼을 만들지 않는다).</summary>
+        private static UIElement BuildRemovedAreaBadge(int count)
+        {
+            var label = Theme.Txt("제거 " + count, 11, Theme.Dim, true);
+            return new Border
+            {
+                Background = Theme.Alpha(Theme.Ink, 0.55),
+                BorderBrush = Theme.Alpha(Theme.Dim, 0.55),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(8, 2, 8, 2),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(6, 2, 0, 0),
+                IsHitTestVisible = false,
+                Opacity = 0.9,
+                Child = label
+            };
+        }
+
         private UIElement BuildVictoryDisplayButton(int count)
         {
             var button = Theme.Button("승리 " + count, OpenVictoryDisplay, Theme.Gold, 11);
@@ -1192,6 +1212,15 @@ namespace MarvelChampionsPC.Ui
             //  동료에게 붙은 장착 카드는 그 동료 밑 탭으로 그대로 남는다.
             //  업그레이드가 아닌 아이덴티티 장착 카드가 있으면 예전처럼 영웅 카드 아래에 보여 준다.
             var nonUpgradeAttach = _game.Identity.Attachments.Where(a => a.Def == null || a.Def.Kind != CardType.Upgrade).ToList();
+            // 구간16 P5 — 복종의 물약·독은 "아무 플레이어나" 해제할 수 있어, 다른 플레이어
+            // 아이덴티티에 붙어 있어도 내 턴에 눌러 해제할 수 있게 함께 보여 준다.
+            foreach (var other in _game.Players)
+            {
+                if (other == null || other == _game.Active || other.Identity == null) continue;
+                foreach (Card a in other.Identity.Attachments)
+                    if (_game.IsAnyPlayerRemovableAttachment(a) && !nonUpgradeAttach.Contains(a))
+                        nonUpgradeAttach.Add(a);
+            }
             if (nonUpgradeAttach.Count > 0)
             {
                 var heroAttach = new WrapPanel
@@ -1294,7 +1323,7 @@ namespace MarvelChampionsPC.Ui
             }
             if (_game.IsVision)
             {
-                var dens = Theme.Pill(_game.VisionDense ? "밀집" : "투과", Theme.Sky);
+                var dens = Theme.Pill(_game.VisionDense ? "밀집" : "비실체", Theme.Sky);
                 dens.Margin = new Thickness(0, 0, 4, 4);
                 stats.Children.Add(dens);
             }
@@ -1748,6 +1777,9 @@ namespace MarvelChampionsPC.Ui
             // 승리 영역은 환경 카드 옆에 카드를 늘어놓지 않고, 조우 덱 오른쪽 숫자 버튼으로 접어 둔다.
             if (_game.VictoryDisplay.Count > 0)
                 deckBadges.Children.Add(BuildVictoryDisplayButton(_game.VictoryDisplay.Count));
+            // 구간11 근사5 — 게임에서 제거 영역: 장수만 보여 주는 표시(확인 버튼 없음, 사용자 결정).
+            if (_game.RemovedFromGame.Count > 0)
+                deckBadges.Children.Add(BuildRemovedAreaBadge(_game.RemovedFromGame.Count));
             Grid.SetColumn(deckBadges, 0);
             topRow.Children.Add(deckBadges);
 
@@ -1794,6 +1826,16 @@ namespace MarvelChampionsPC.Ui
                     AttachHover(cv);
                     var cardHost = new Grid();
                     cardHost.Children.Add(cv);
+                    // 익스트림 — A 아래 B가 있으면 오른쪽 위에 B 배지.
+                    if (i < _game.CrewUnderVillains.Count && _game.CrewUnderVillains[i] != null)
+                    {
+                        var underPill = Theme.Pill("B", Theme.Red, 10);
+                        underPill.HorizontalAlignment = HorizontalAlignment.Right;
+                        underPill.VerticalAlignment = VerticalAlignment.Top;
+                        underPill.Margin = new Thickness(0, 3, 3, 0);
+                        underPill.IsHitTestVisible = false;
+                        cardHost.Children.Add(underPill);
+                    }
                     if (active)
                     {
                         var star = Theme.Pill("★ 활성", Theme.Gold, 10);
@@ -1809,7 +1851,7 @@ namespace MarvelChampionsPC.Ui
                     // 2) 자기 체력바 — 카드 바로 아래
                     int max = v.MaxHp;
                     int hp = Math.Max(0, max - v.Damage);
-                    var hpBar = Theme.Bar(inner, 18, max > 0 ? (double)hp / max : 0, Theme.HealthBar, hp + " / " + max, Theme.Text);
+                    var hpBar = Theme.Bar(inner, 18, v.NoHitPoints ? 1 : (max > 0 ? (double)hp / max : 0), Theme.HealthBar, v.NoHitPoints ? "∞" : hp + " / " + max, Theme.Text);
                     hpBar.Margin = new Thickness(0, 3, 0, 0);
                     stack.Children.Add(hpBar);
 
@@ -2200,6 +2242,7 @@ namespace MarvelChampionsPC.Ui
                 }
                 foreach (Card sc in _game.SideSchemes)
                 {
+                    if (sc == _game.MainScheme) continue;   // 구간11 근사6 — 목록에 든 자기 시간대 3B는 메인 음모 칸에 이미 있다(다른 시간대 3B는 여기 보인다)
                     if (_game.IsWreckingCrew && _game.CrewSchemes.Contains(sc)) continue;   // 크루 음모는 빌런 칸에
                     var sv = new CardView(sc, 152, false, true, CardCrop.Scheme)
                     {
@@ -2724,7 +2767,8 @@ namespace MarvelChampionsPC.Ui
                 sp.Children.Add(pills);
             }
 
-            double hpRatio = max > 0 ? (double)hp / max : 0;
+            double hpRatio = _game.Villain.NoHitPoints ? 1 : (max > 0 ? (double)hp / max : 0);
+            string hpLabel = _game.Villain.NoHitPoints ? "∞" : hp + " / " + max;
 
             // v1.9.5 — 피해 흡수 장착(강화 라이노 슈트 01098 · 크로스본즈의 방어구 04065)이 있으면
             //   체력바를 140 으로 줄이고 오른쪽에 방어막바 68 을 나란히 놓아 합이 빌런 카드 폭 214 가 되게 한다.
@@ -2742,7 +2786,7 @@ namespace MarvelChampionsPC.Ui
                 bars.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });     // 체력
                 bars.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });       // 간격
                 bars.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });      // 방어막
-                var hpBar = Theme.Bar(140, 24, hpRatio, Theme.HealthBar, hp + " / " + max, Theme.Text);
+                var hpBar = Theme.Bar(140, 24, hpRatio, Theme.HealthBar, hpLabel, Theme.Text);
                 var sb = Theme.Bar(68, 24, cap > 0 ? (double)cur / cap : 0, Theme.ShieldBar, cur.ToString(), Theme.Text);
                 Grid.SetColumn(sb, 2);
                 bars.Children.Add(hpBar);
@@ -2751,7 +2795,7 @@ namespace MarvelChampionsPC.Ui
             }
             else
             {
-                sp.Children.Add(Theme.Bar(214, 24, hpRatio, Theme.HealthBar, hp + " / " + max, Theme.Text));
+                sp.Children.Add(Theme.Bar(214, 24, hpRatio, Theme.HealthBar, hpLabel, Theme.Text));
             }
             return sp;
         }

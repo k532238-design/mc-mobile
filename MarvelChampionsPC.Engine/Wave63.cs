@@ -477,7 +477,7 @@ namespace MarvelChampionsPC.Engine
         public int W63FirstTurnIndex()
         {
             if (PlayerCount <= 1) return FirstPlayerIndex;
-            foreach (PlayerState p in Players)
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated || p.Play == null) continue;
                 if (p.Play.Any(c => c.Def != null && c.Def.Code == "33004" && !IsTextBlanked(c))) return p.Index;
@@ -498,7 +498,7 @@ namespace MarvelChampionsPC.Engine
             if (utopia != null)
             {
                 var chars = new List<Card>();
-                foreach (PlayerState pl in Players)
+                foreach (PlayerState pl in PlayersInPlayerOrder())
                 {
                     if (pl == null || pl.Defeated) continue;
                     if (pl.Identity != null && HasTrait(pl.Identity, "X-Men")) chars.Add(pl.Identity);
@@ -622,69 +622,164 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════════════ 팀업
 
-        /// <summary>팀업 카드의 두 캐릭터가 모두 플레이에 있는가(아이덴티티 또는 동료).</summary>
+        /// <summary>
+        /// 팀업 카드의 두 캐릭터가 모두 플레이에 있는가(아이덴티티 또는 동료).
+        /// 2026-12-24 전수 수정 — cards.json 본문 "Team-Up (" 36장 전부에 케이스가 있다.
+        /// 예전에는 케이스 없는 팀업 카드가 default true라 조건 없이 써졌다
+        /// (군집 전술 12020/13020 제보 · 타노스의 딸들 22022 · 둘이서 세상을 마주하다 23024 ·
+        ///  미녀와 도둑 37019/38020 · 슈퍼 스파이들 50024 — 50024는 히어로 형태 검사만 있었다).
+        /// 다른 곳에서 검사하던 카드(동식물 16020/16048 PlayerActions · 어린 사랑 27019/27050
+        /// SmPlayBlock · 비상하는 마음 41020/42021 W73 · 팬서의 심장 51025 W95 · 오래된 라이벌
+        /// 59026 W106 · 악마와의 춤 60031/63027 W111/W116 · 악을 보지도 듣지도 말라 60055 W111 ·
+        /// 깨지지 않는 유대 61027/62024 W114/W115)도 여기 케이스를 둬서 이 함수가 36장 전부에
+        /// 대해 참/거짓을 제대로 답하게 했다. 형태 제한(비상하는 마음의 엔젤 형태, 팬서의 심장의
+        /// 양쪽 히어로 형태 등)은 기존 검사가 그대로 추가로 건다 — 여기는 형태 무관 캐릭터 존재만 본다.
+        /// 동료 코드는 cards.json에서 이름(en)이 같은 동료 전부다(부제가 다른 판본 포함 —
+        /// 행크 핌 앤트맨 12011, 재닛 반 다인 와스프 13012, 제인 포스터 토르 13011 등).
+        /// </summary>
         public bool W63TeamUpCharactersInPlay(string code)
         {
             switch (code)
             {
+                case "12020":
+                case "13020":
+                    // 군집 전술 — 앤트맨 12001a/동료 13002·12011 · 와스프 13001a/동료 12002·13012·29034.
+                    return (W63CharacterInPlay("12001a", "13002") || W63CharacterInPlay(null, "12011")) &&
+                           (W63CharacterInPlay("13001a", "12002") || W63CharacterInPlay(null, "13012") ||
+                            W63CharacterInPlay(null, "29034"));
                 case "14018":
                 case "15018":
                     // 웨이브2 재검사 — 질서와 혼돈 팀업(퀵실버와 스칼렛 위치).
-                    return W63CharacterInPlay("14001a", "15002") && W63CharacterInPlay("15001a", "14002");
+                    return W63CharacterInPlay("14001a", "15002") &&
+                           (W63CharacterInPlay("15001a", "14002") || W63CharacterInPlay(null, "58014"));
+                case "16020":
+                case "16048":
+                    // 식물군과 동물군 — 그루트 16001a/동료 16047 · 로켓 라쿤 16029a/동료 16019.
+                    return W63CharacterInPlay("16001a", "16047") && W63CharacterInPlay("16029a", "16019");
+                case "22022":
+                    // 타노스의 딸들 — 가모라 18001a/동료 22002·19020 · 네뷸라 22001a/동료 18002.
+                    return (W63CharacterInPlay("18001a", "22002") || W63CharacterInPlay(null, "19020")) &&
+                           W63CharacterInPlay("22001a", "18002");
+                case "23024":
+                    // 둘이서 세상을 마주하다 — 아이언맨 01029a/동료 23002·09039 · 워 머신 23001a/동료 01030·04020.
+                    return (W63CharacterInPlay("01029a", "23002") || W63CharacterInPlay(null, "09039")) &&
+                           (W63CharacterInPlay("23001a", "01030") || W63CharacterInPlay(null, "04020"));
+                case "27019":
+                case "27050":
+                    // 어린 사랑 — 그웬 스테이시 27001a/동료 27048 · 마일스 모랄레스 27030a/동료 27011·13019.
+                    return W63CharacterInPlay("27001a", "27048") &&
+                           (W63CharacterInPlay("27030a", "27011") || W63CharacterInPlay(null, "13019"));
                 case "32021":
                 case "32050":
-                    return W63CharacterInPlay("32001a", "32048") && W63CharacterInPlay("32030a", "32002");
+                    return (W63CharacterInPlay("32001a", "32048") || W63CharacterInPlay(null, "35021") ||
+                            W63CharacterInPlay(null, "45031")) &&
+                           (W63CharacterInPlay("32030a", "32002") || W63CharacterInPlay(null, "46019"));
                 case "33023":
                 case "34023":
-                    return W63CharacterInPlay("33001a", "34003") && W63CharacterInPlay("34001a", "33002");
+                    return (W63CharacterInPlay("33001a", "34003") || W63CharacterInPlay(null, "49015")) &&
+                           (W63CharacterInPlay("34001a", "33002") || W63CharacterInPlay(null, "49014"));
                 case "34035":
-                    return W63CharacterInPlay("34001a", null) && W63CharacterInPlay(null, "34021");
+                    // 소울 시스터즈 — 피닉스 34001a · 스톰 36001a/동료 34021.
+                    return W63CharacterInPlay("34001a", null) && W63CharacterInPlay("36001a", "34021");
                 case "35023":
                     // v3.13 패스트볼 스페셜 — 콜로서스와 울버린(아이덴티티 또는 동료).
-                    return (W63CharacterInPlay("32001a", "32048") || W63CharacterInPlay(null, "35021")) &&
-                           (W63CharacterInPlay("35001a", "32041"));
+                    return (W63CharacterInPlay("32001a", "32048") || W63CharacterInPlay(null, "35021") ||
+                            W63CharacterInPlay(null, "45031")) &&
+                           (W63CharacterInPlay("35001a", "32041") || W63CharacterInPlay(null, "47002"));
+                case "37019":
+                case "38020":
+                    // 미녀와 도둑 — 갬빗 37001a/동료 38003·48021 · 로그 38001a/동료 37002·48012.
+                    return (W63CharacterInPlay("37001a", "38003") || W63CharacterInPlay(null, "48021")) &&
+                           (W63CharacterInPlay("38001a", "37002") || W63CharacterInPlay(null, "48012"));
                 case "40026":
                 case "44031":
-                    // 웨이브7 검수·감사 B — 프레너미 팀업(케이블 40001a/동료 44002 · 데드풀 44001a/동료 40024).
-                    return W63CharacterInPlay("40001a", "44002") && W63CharacterInPlay("44001a", "40024");
+                    // 웨이브7 검수·감사 B — 프레너미 팀업(케이블 40001a/동료 44002·45011 · 데드풀 44001a/동료 40024).
+                    return (W63CharacterInPlay("40001a", "44002") || W63CharacterInPlay(null, "45011")) &&
+                           W63CharacterInPlay("44001a", "40024");
+                case "41020":
+                case "42021":
+                    // 비상하는 마음 — 엔젤 42001a/동료 41003·33019 · 사일록 41001a/동료 42002·35013.
+                    // 엔젤 형태 제한은 W73SoaringHeartsBlock이 추가로 건다.
+                    return (W63CharacterInPlay("42001a", "41003") || W63CharacterInPlay(null, "33019")) &&
+                           (W63CharacterInPlay("41001a", "42002") || W63CharacterInPlay(null, "35013"));
                 case "47022":
-                    // 주빌리 팩 검수 — 뜻밖의 콤비 팀업(주빌리 47001a/동료 35003 · 울버린 35001a/동료 47002·32041).
-                    return (W63CharacterInPlay("47001a", "35003")) &&
+                    // 주빌리 팩 검수 — 뜻밖의 콤비 팀업(주빌리 47001a/동료 35003·32088b · 울버린 35001a/동료 47002·32041).
+                    return (W63CharacterInPlay("47001a", "35003") || W63CharacterInPlay(null, "32088b")) &&
                            (W63CharacterInPlay("35001a", "47002") || W63CharacterInPlay(null, "32041"));
+                case "50024":
+                    // 슈퍼 스파이들 — 마리아 힐 50001a/동료 50036·01067 · 닉 퓨리 50034a/동료 50002·01084·08019.
+                    return (W63CharacterInPlay("50001a", "50036") || W63CharacterInPlay(null, "01067")) &&
+                           (W63CharacterInPlay("50034a", "50002") || W63CharacterInPlay(null, "01084") ||
+                            W63CharacterInPlay(null, "08019"));
+                case "51025":
+                    // 팬서의 심장 — 블랙 팬서/티찰라 01040a/동료 51002·23012 · 블랙 팬서/슈리 51001a/동료 01041.
+                    // 양쪽 히어로 형태 제한은 W95PlayBlock이 추가로 건다.
+                    return (W63CharacterInPlay("01040a", "51002") || W63CharacterInPlay(null, "23012")) &&
+                           W63CharacterInPlay("51001a", "01041");
                 case "52024":
-                    // Wave 9 — 탐사 보도 팀업(신디 문 52001a · 피터 파커 01001a/동료 27049·52022).
-                    return W63CharacterInPlay("52001a", null) &&
-                           (W63CharacterInPlay("01001a", "27049") || W63CharacterInPlay(null, "52022"));
+                    // Wave 9 — 탐사 보도 팀업(신디 문 52001a/동료 27010 · 피터 파커 01001a/동료 27049·52022·04045).
+                    return W63CharacterInPlay("52001a", "27010") &&
+                           (W63CharacterInPlay("01001a", "27049") || W63CharacterInPlay(null, "52022") ||
+                            W63CharacterInPlay(null, "04045"));
                 case "54022":
-                    // Wave 9 — 슈퍼 솔저스(캡틴 아메리카 03001a/동료 54012·21011 · 윈터 솔저 54001a/동료 08002).
+                    // Wave 9 — 슈퍼 솔저스(캡틴 아메리카 03001a/동료 54012·21011 · 윈터 솔저 54001a/동료 08002·53035).
                     return (W63CharacterInPlay("03001a", "54012") || W63CharacterInPlay(null, "21011")) &&
-                           W63CharacterInPlay("54001a", "08002");
+                           (W63CharacterInPlay("54001a", "08002") || W63CharacterInPlay(null, "53035"));
                 case "54023":
-                    // Wave 9 — 겨울, 과부, 병사, 스파이(블랙 위도우 08001a/동료 54003·01075 · 윈터 솔저 54001a/동료 08002).
+                    // Wave 9 — 겨울, 과부, 병사, 스파이(블랙 위도우 08001a/동료 54003·01075 · 윈터 솔저 54001a/동료 08002·53035).
                     return (W63CharacterInPlay("08001a", "54003") || W63CharacterInPlay(null, "01075")) &&
-                           W63CharacterInPlay("54001a", "08002");
+                           (W63CharacterInPlay("54001a", "08002") || W63CharacterInPlay(null, "53035"));
+                case "59026":
+                    // 오래된 라이벌 — 헤라클레스 59001a/동료 06011 · 토르 06001a/동료 59020·25013·13011.
+                    return W63CharacterInPlay("59001a", "06011") &&
+                           (W63CharacterInPlay("06001a", "59020") || W63CharacterInPlay(null, "25013") ||
+                            W63CharacterInPlay(null, "13011"));
+                case "60031":
+                case "63027":
+                    // 악마와의 춤 — 데어데블 60001a/동료 60039·63005·01058·31014 · 엘렉트라 63001a/동료 60007·04100.
+                    return (W63CharacterInPlay("60001a", "60039") || W63CharacterInPlay(null, "63005") ||
+                            W63CharacterInPlay(null, "01058") || W63CharacterInPlay(null, "31014")) &&
+                           (W63CharacterInPlay("63001a", "60007") || W63CharacterInPlay(null, "04100"));
+                case "60055":
+                    // 악을 보지도 듣지도 말라 — 데어데블 60001a/동료 60039·63005·01058·31014 · 에코 60037a/동료 61038.
+                    return (W63CharacterInPlay("60001a", "60039") || W63CharacterInPlay(null, "63005") ||
+                            W63CharacterInPlay(null, "01058") || W63CharacterInPlay(null, "31014")) &&
+                           W63CharacterInPlay("60037a", "61038");
+                case "61027":
+                case "62024":
+                    // 깨지지 않는 유대 — 제시카 존스 61001a/동료 62002·01059 · 루크 케이지 62001a/동료 61003·01076·64022.
+                    return (W63CharacterInPlay("61001a", "62002") || W63CharacterInPlay(null, "01059")) &&
+                           (W63CharacterInPlay("62001a", "61003") || W63CharacterInPlay(null, "01076") ||
+                            W63CharacterInPlay(null, "64022"));
                 case "62023":
                 case "64024":
-                    // Wave 11 구간 E·G — 파워 맨과 아이언 피스트(아이언 피스트 64001a/동료 64014·09014 · 루크 케이지 62001a/동료 64022·01076·61003).
-                    return (W63CharacterInPlay("64001a", "64014") || W63CharacterInPlay(null, "09014")) &&
+                    // Wave 11 구간 E·G — 파워 맨과 아이언 피스트(아이언 피스트 64001a/동료 64014·09014·62012 · 루크 케이지 62001a/동료 64022·01076·61003).
+                    return (W63CharacterInPlay("64001a", "64014") || W63CharacterInPlay(null, "09014") ||
+                            W63CharacterInPlay(null, "62012")) &&
                            (W63CharacterInPlay("62001a", "64022") || W63CharacterInPlay(null, "01076") || W63CharacterInPlay(null, "61003"));
                 default:
-                    return true;
+                    // 팀업 카드인데 케이스가 없으면 막는다 — 새 팀업 카드가 조건 없이
+                    // 써지는 사고(군집 전술 제보)를 다시 만들지 않기 위해서다.
+                    // 팀업이 아닌 코드는 이 함수와 무관하므로 true(기존 호출 V193 15018 ·
+                    // Wave96 52024 · Wave6Cards 32021/32050은 전부 케이스가 있어 영향 없음).
+                    return !DeckRules.IsTeamUpCard(code);
             }
         }
 
         /// <summary>그 캐릭터가 플레이에 있는가 — 아이덴티티 코드 또는 동료 코드.</summary>
         private bool W63CharacterInPlay(string heroCode, string allyCode)
         {
-            if (!string.IsNullOrEmpty(heroCode) && HeroDef != null && HeroDef.Code == heroCode) return true;
+            // HeroIs — 3면 영웅(앤트맨·와스프)은 자이언트 면에서 HeroDef가 12001c/13001c로
+            // 바뀌므로 타이니 면 코드로도 맞아야 한다. 일상/히어로 형태는 가리지 않는다.
+            if (!string.IsNullOrEmpty(heroCode) && Active != null && Active.HeroIs(heroCode)) return true;
             if (!string.IsNullOrEmpty(allyCode) && Play.Any(c => c.Def != null && c.Def.Code == allyCode)) return true;
             // 2인 — 다른 플레이어의 아이덴티티·동료도 센다.
             if (PlayerCount > 1)
             {
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p == Active || p.Defeated) continue;
-                    if (!string.IsNullOrEmpty(heroCode) && p.HeroDef != null && p.HeroDef.Code == heroCode) return true;
+                    if (!string.IsNullOrEmpty(heroCode) && p.HeroIs(heroCode)) return true;
                     if (!string.IsNullOrEmpty(allyCode) && p.Play != null && p.Play.Any(c => c.Def != null && c.Def.Code == allyCode)) return true;
                 }
             }
@@ -783,7 +878,7 @@ namespace MarvelChampionsPC.Engine
             if (Identity != null)
             {
                 Identity.Damage = 0;
-                Identity.Exhausted = false;
+                TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
             }
             // 피닉스 포스의 파워 카운터를 모두 제거한다(0이 되면 해방으로 뒤집힌다 — 카드 지시대로).
             Card f = W63ForceFront;

@@ -163,6 +163,13 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Deny);
                 return true;
             }
+            // 구간5B — (저지) 행동이라 바론 제모와 교전 중이면 발동 자체가 막힌다.
+            if (ThwartBlockedByZemo)
+            {
+                Say("바론 제모와 교전 중이라 저지할 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return true;
+            }
             if (Identity == null || Identity.Exhausted)
             {
                 Say("레미 르보가 이미 소진되어 있습니다.");
@@ -199,11 +206,11 @@ namespace MarvelChampionsPC.Engine
             int icons = Math.Max(0, disc.Def.Boost);
             if (icons > 0)
             {
-                Card scheme = PickSchemeForThreatRemoval(icons);
+                Card scheme = PickSchemeForThreatRemoval(icons, true);
                 if (scheme != null)
                 {
                     Say($"뛰어난 도둑: '{scheme.Name}'에서 위협 {icons} 제거");
-                    RemoveThreat(scheme, icons, "뛰어난 도둑");
+                    RemoveThreat(scheme, icons, "뛰어난 도둑", ThreatRemovalSource.HeroThwart);
                 }
             }
             Ui.Refresh();
@@ -268,7 +275,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card m in Minions) if (!list.Contains(m)) list.Add(m);
             if (PlayerCount > 1)
             {
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p == null || p.Defeated || p.Identity == null) continue;
                     if (p == Active) continue;                    // 로그 자신
@@ -502,7 +509,7 @@ namespace MarvelChampionsPC.Engine
             p.Add("사용한다 — 갬빗 준비");
             if (Choose(p) != 0) return;
             armor.Exhausted = true;
-            if (Identity != null) Identity.Exhausted = false;
+            if (Identity != null) TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
             Say("갬빗의 길드 아머: 갬빗을 준비시킵니다.");
             Ui.Animate(AnimKind.Banner, null, "준비!");
             Ui.Refresh();
@@ -722,7 +729,7 @@ namespace MarvelChampionsPC.Engine
         public void W65OfferIceman(Card minion)
         {
             if (minion == null || GameEnded || !Minions.Contains(minion)) return;
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 Card ice = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "38010" && c.Counters > 0 && !IsTextBlanked(c));
@@ -1046,7 +1053,7 @@ namespace MarvelChampionsPC.Engine
                 Surge("사이오닉 방패");
                 return;
             }
-            Card m = pool.Count == 1 ? pool[0] : PickCharacter("사이오닉 방패 — 장착할 하수인", pool);
+            Card m = pool.Count == 1 ? pool[0] : PickCharacter("사이오닉 방패 — 장착할 하수인", pool, true);
             if (m == null) { ToEncounterDiscard(shield); return; }
             W65AttachToMinion(shield, m, "사이오닉 방패");
         }
@@ -1490,7 +1497,7 @@ namespace MarvelChampionsPC.Engine
                 Surge("사이버네틱 강화");
                 return;
             }
-            Card m = pool.Count == 1 ? pool[0] : PickCharacter("사이버네틱 강화 — 장착할 하수인", pool);
+            Card m = pool.Count == 1 ? pool[0] : PickCharacter("사이버네틱 강화 — 장착할 하수인", pool, true);
             if (m == null) { ToEncounterDiscard(attachment); return; }
             W65AttachToMinion(attachment, m, "사이버네틱 강화");
         }

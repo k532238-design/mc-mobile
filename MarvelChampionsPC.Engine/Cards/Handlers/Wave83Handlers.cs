@@ -487,7 +487,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Ui.Refresh();
                 return true;
             }
-            Card m = pool.Count == 1 ? pool[0] : g.PickCharacter("유전자 실험 — 장착할 인피니트 하수인", pool);
+            Card m = pool.Count == 1 ? pool[0] : g.PickCharacter("유전자 실험 — 장착할 인피니트 하수인", pool, true);
             if (m == null) return false;
             attachment.Zone = Zone.Play;
             attachment.Host = m;
@@ -527,7 +527,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         }
                         int fewest = pool.Min(v => Math.Max(0, v.MaxHp - v.Damage));
                         var tied = pool.Where(v => Math.Max(0, v.MaxHp - v.Damage) == fewest).ToList();
-                        target = tied.Count == 1 ? tied[0] : g.PickCharacter("황금마 — 장착할 빌런", tied);
+                        target = tied.Count == 1 ? tied[0] : g.PickCharacter("황금마 — 장착할 빌런", tied, true);
                         break;
                     }
                 case "45091":   // 금속 날개 — 죽음에게 장착하고 활성 카운터를 죽음에게
@@ -555,7 +555,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         }
                         int best = pool.Max(x => x.Def.Hp);
                         var tied = pool.Where(x => x.Def.Hp == best).ToList();
-                        target = tied.Count == 1 ? tied[0] : g.PickCharacter("가장 적합한 자 — 장착할 하수인", tied);
+                        target = tied.Count == 1 ? tied[0] : g.PickCharacter("가장 적합한 자 — 장착할 하수인", tied, true);
                         break;
                     }
                 case "45137":   // 탈출한 뮤턴트 — 아이덴티티
@@ -574,7 +574,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                             g.Surge(attachment.Name);
                             return false;
                         }
-                        target = pool.Count == 1 ? pool[0] : g.PickCharacter("임페리얼 가드 병사 — 장착할 하수인", pool);
+                        target = pool.Count == 1 ? pool[0] : g.PickCharacter("임페리얼 가드 병사 — 장착할 하수인", pool, true);
                         break;
                     }
                     break;
@@ -659,7 +659,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var allies = g.W83MissionAllies.Where(a => a != null && a.Damage < a.MaxHp).ToList();
             if (allies.Count == 0) { rt.Say("아포칼립스의 요원 (부스트): 임무 지역에 동료가 없습니다."); return; }
             Card t = allies.Count == 1 ? allies[0]
-                : g.PickCharacter("아포칼립스의 요원 (부스트) — 피해 1점을 줄 임무 동료", allies);
+                : g.PickCharacter("아포칼립스의 요원 (부스트) — 피해 1점을 줄 임무 동료", allies, true);
             if (t != null) g.DealDamage(t, 1, false, "아포칼립스의 요원 (부스트)");
             g.W83MissionCleanup();
         }

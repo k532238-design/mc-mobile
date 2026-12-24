@@ -479,7 +479,7 @@ namespace MarvelChampionsPC.Engine
                 var xf = AllPlay.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted && !c.AsMinion && HasTrait(c, "X-Force")).ToList();
                 var xm = AllPlay.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted && !c.AsMinion && HasTrait(c, "X-Men")).ToList();
                 // 아이덴티티도 캐릭터다.
-                foreach (PlayerState q in Players)
+                foreach (PlayerState q in PlayersInPlayerOrder())
                 {
                     if (q == null || q.Defeated || q.Identity == null || q.Identity.Exhausted) continue;
                     if (HasTrait(q.Identity, "X-Force") && !xf.Contains(q.Identity)) xf.Add(q.Identity);
@@ -668,7 +668,7 @@ namespace MarvelChampionsPC.Engine
             if (cands.Count == 0) { Say("전투 슈트: 장착할 하수인이 없어 쇄도를 얻습니다."); Surge("전투 슈트"); return false; }
             int minHp = cands.Min(m => Math.Max(0, m.MaxHp - m.Damage));
             var few = cands.Where(m => Math.Max(0, m.MaxHp - m.Damage) == minHp).ToList();
-            Card host = few.Count == 1 ? few[0] : PickCharacter("전투 슈트 — 장착할 하수인", few);
+            Card host = few.Count == 1 ? few[0] : PickCharacter("전투 슈트 — 장착할 하수인", few, true);
             if (host == null) return false;
             attachment.Zone = Zone.Play;
             attachment.Host = host;
@@ -692,7 +692,7 @@ namespace MarvelChampionsPC.Engine
             if (cands.Count == 0) { Say("\"잃어버린\" 아이: 장착할 동료가 없어 쇄도를 얻습니다."); Surge("\"잃어버린\" 아이"); return false; }
             int maxCost = cands.Max(c => c.Def.Cost);
             var top = cands.Where(c => c.Def.Cost == maxCost).ToList();
-            Card host = top.Count == 1 ? top[0] : PickCharacter("\"잃어버린\" 아이 — 장착할 동료", top);
+            Card host = top.Count == 1 ? top[0] : PickCharacter("\"잃어버린\" 아이 — 장착할 동료", top, true);
             if (host == null) return false;
             PlayerState owner = PlayerOf(host) ?? Active;
             V35TurnAllyIntoMinion(host, attachment, "Regressed", owner, "\"잃어버린\" 아이");
@@ -751,7 +751,7 @@ namespace MarvelChampionsPC.Engine
                             drops.AddRange(p.Play.Where(c => c.Def != null && !c.Def.Permanent && (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Upgrade))); // 영속 제외
                             if (drops.Count > 0)
                             {
-                                Card d = drops.Count == 1 ? drops[0] : PickCharacter("아케이드의 놀이터 — 버릴 카드", drops);
+                                Card d = drops.Count == 1 ? drops[0] : PickCharacter("아케이드의 놀이터 — 버릴 카드", drops, true);
                                 if (d != null) DiscardFromPlay(d, "아케이드의 놀이터");
                             }
                         }
@@ -1027,7 +1027,7 @@ namespace MarvelChampionsPC.Engine
             if (!LimitUsage.CanUse(rule, rogue, rogueOwner)) { Say("로그: 이번 라운드에 이미 사용했습니다."); Ui.Sound(SoundKind.Deny); return; }
             // 나이트크롤러 검수 — "다른 아군 캐릭터"라 다른 플레이어의 아이덴티티·동료도 대상이다.
             var cands = new List<Card>();
-            foreach (PlayerState q in Players)
+            foreach (PlayerState q in PlayersInPlayerOrder())
             {
                 if (q == null || q.Defeated) continue;
                 if (q.Identity != null) cands.Add(q.Identity);
@@ -1650,7 +1650,7 @@ namespace MarvelChampionsPC.Engine
                                                                        a.Owner == Active && !cands.Contains(a)));
             }
             if (cands.Count == 0) { Say("버릴 카드가 없습니다."); return; }
-            Card d = cands.Count == 1 ? cands[0] : PickCharacter((confused ? "광대" : "트위들도프") + " — 버릴 카드", cands);
+            Card d = cands.Count == 1 ? cands[0] : PickCharacter((confused ? "광대" : "트위들도프") + " — 버릴 카드", cands, true);
             if (d == null) return;
             if (d.Host != null)
             {
@@ -1668,7 +1668,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || minion == null) return;
             var cands = new List<Card>();
-            foreach (PlayerState q in Players)
+            foreach (PlayerState q in PlayersInPlayerOrder())
             {
                 if (q == null || q.Defeated) continue;
                 if (q.Identity != null) cands.Add(q.Identity);
@@ -1677,7 +1677,7 @@ namespace MarvelChampionsPC.Engine
             if (cands.Count == 0) return;
             int minHp = cands.Min(c => Math.Max(0, c.MaxHp - c.Damage));
             var few = cands.Where(c => Math.Max(0, c.MaxHp - c.Damage) == minHp).ToList();
-            Card target = few.Count == 1 ? few[0] : PickCharacter("집행자 — 공격할 아군 캐릭터", few);
+            Card target = few.Count == 1 ? few[0] : PickCharacter("집행자 — 공격할 아군 캐릭터", few, true);
             if (target == null) return;
             PlayerState targetOwner = ControllerOf(target) ?? Active;
             bool wasAlly = target.Def != null && target.Def.Kind == CardType.Ally;

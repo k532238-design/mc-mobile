@@ -41,7 +41,8 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Deny);
                 return true;
             }
-            var mental = BuildPaymentOptions(null).Where(o => o.Type == "mental" || o.Type == "wild").ToList();
+            // 구간21 P4 — 시스템 충격 제거 비용은 손에 든 본인이 낸다(타 플레이어 대납 제외).
+            var mental = BuildPaymentOptions(null).Where(o => o.Source != "help" && (o.Type == "mental" || o.Type == "wild")).ToList();
             if (mental.Count == 0)
             {
                 Say("시스템 충격: [mental] 자원이 없습니다.");
@@ -224,6 +225,8 @@ namespace MarvelChampionsPC.Engine
             {
                 // v3.15.10 — 14024 속도에 대한 갈망: 다음 턴이 끝날 때까지 아이덴티티를 준비시킬 수 없다.
                 if (c == Identity && V192CannotReadyIdentity()) return false;
+                // 구간4 — 꽁꽁 묶인(02048): 카드 효과로도 준비될 수 없다.
+                if (c == Identity && TiedUpInPlay) { Say($"{c.Name}은(는) 꽁꽁 묶인 때문에 준비될 수 없습니다."); return false; }
                 // v3.15.10 — 11016 시간 속에 얼어붙다: 준비하려 할 때 대신 카드를 버린다(카드 효과 준비에도 적용).
                 if (c == Identity && V192FrozenInTime()) return false;
                 // v3.15.12 — 21159 부자연스러운 폭풍: 플레이어 카드 효과로는 준비될 수 없다(자연 준비는 허용).
@@ -301,7 +304,7 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded) return false;
             // 웨이브5 재검사 — 히어로 난입이라 조종 플레이어가 히어로 형태일 때만, 다른 플레이어의 핀포인트도 가능.
             Card pin = null;
-            foreach (PlayerState pl in Players)
+            foreach (PlayerState pl in PlayersInPlayerOrder())
             {
                 if (pl.Defeated || pl.Form != Form.Hero) continue;
                 pin = pl.Play.FirstOrDefault(c => c.Def.Code == "29035" && !c.Exhausted && !IsTextBlanked(c));

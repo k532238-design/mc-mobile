@@ -257,7 +257,7 @@ namespace MarvelChampionsPC.Engine
         public void W117EndOfPlayerPhase()
         {
             if (GameEnded) return;
-            foreach (PlayerState player in Players.Where(p => p != null && !p.Defeated).ToList())
+            foreach (PlayerState player in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
             {
                 if (!W117IsIronFist(player) || player.Form != Form.Hero || player.Identity == null)
                     continue;
@@ -281,7 +281,7 @@ namespace MarvelChampionsPC.Engine
         public void W117DiscardTemporary()
         {
             if (GameEnded) return;
-            foreach (PlayerState player in Players.Where(p => p != null && !p.Defeated).ToList())
+            foreach (PlayerState player in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
             {
                 foreach (Card c in player.Play
                              .Where(x => x != null && x.Def != null && x.Def.Temporary).ToList())
@@ -882,7 +882,7 @@ namespace MarvelChampionsPC.Engine
             else
             {
                 Card crane = inPlay.Count == 1 ? inPlay[0]
-                    : PickCharacter("강철 뱀 — 격파할 학의 딸", inPlay);
+                    : PickCharacter("강철 뱀 — 격파할 학의 딸", inPlay, true);
                 if (crane == null) return 0;
                 Say("강철 뱀: 학의 딸을 격파해 다보스가 이번 공격에 공격 +3을 얻습니다.");
                 DefeatMinion(crane);
@@ -1006,7 +1006,7 @@ namespace MarvelChampionsPC.Engine
         public bool W117TeamUpInPlay()
         {
             bool ironFist = Players.Any(p => p != null && !p.Defeated && W117IsIronFist(p)) ||
-                            AllPlay.Any(c => W117Code(c, "64014") || W117Code(c, "09014"));
+                            AllPlay.Any(c => W117Code(c, "64014") || W117Code(c, "09014") || W117Code(c, "62012"));
             bool lukeCage = Players.Any(p => p != null && !p.Defeated && p.HeroDef != null &&
                                              p.HeroDef.Code == "62001a") ||
                             AllPlay.Any(c => W117Code(c, "64022") || W117Code(c, "01076") ||

@@ -271,7 +271,7 @@ namespace MarvelChampionsPC.Engine
                         DiscardFromPlay(upgrade, "거미 송곳니");
                         foreach (Card t in targets)
                         {
-                            if (t == Villain ? Villain != null : Minions.Contains(t))
+                            if (EnemyAsSameCharacter(t) != null)
                                 AddStatus(t, Status.Stunned, "기절");
                         }
                         Say("거미 송곳니: 그 적들이 기절 상태가 됩니다.");
@@ -418,7 +418,7 @@ namespace MarvelChampionsPC.Engine
                     case "51024": // 오코예 — [[와칸다]] 히어로/동료 단계 끝까지 +1/+1
                     {
                         var cands = new List<Card>();
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p.Defeated || p.Identity == null) continue;
                             if (p.Form == Form.Hero && HasTrait(p.Identity, "Wakanda"))
@@ -543,7 +543,7 @@ namespace MarvelChampionsPC.Engine
             Card pick;
             using (As(controller))
                 pick = cands.Count == 1 ? cands[0]
-                    : PickCharacter("공감의 표시 — 위협 " + removedNow + "개를 놓을 하수인", cands);
+                    : PickCharacter("공감의 표시 — 위협 " + removedNow + "개를 놓을 하수인", cands, true);
             if (pick == null || !Minions.Contains(pick)) return false;
             pick.Threat += removedNow;
             Say("공감의 표시: " + pick.Name + "에 위협 " + removedNow + "개를 놓습니다. (총 " + pick.Threat + ")");
@@ -664,7 +664,7 @@ namespace MarvelChampionsPC.Engine
             Card host = c.Host;
             if (host == null || host.OriginalDef == null) return;
             PlayerState controller = host.Owner;
-            foreach (PlayerState p in Players) p.Play.Remove(host);
+            foreach (PlayerState p in PlayersInPlayerOrder()) p.Play.Remove(host);
             host.Attachments.Remove(c);
             c.Host = null;
             CardDef orig = host.OriginalDef;
@@ -793,7 +793,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>극한의 위험(51042) ★부스트 — 선택하면 추가 부스트 1장 + 드로우.</summary>
         public int W95ExtremeRiskBoost()
         {
-            if (GameEnded || CancelBoostAbility) return 0;
+            if (GameEnded) return 0;   // 구간10 — 카드별 취소는 ExtraBoostCount가 거른다
             if (!W95Ask("극한의 위험",
                     "활성화 중인 적에게 부스트 카드를 1장 추가로 줄까요? 그렇게 하면 카드 1장을 뽑습니다. (★부스트)",
                     "51042", "추가로 주고 카드 1장을 뽑는다"))
@@ -839,6 +839,7 @@ namespace MarvelChampionsPC.Engine
                     Say("함정 수사: " + minion.Name + "을(를) 버립니다.");
                     W71DiscardMinionFromPlay(minion);
                     W95AfterMinionLeavesPlay(minion);
+                    AfterPreparationTriggered(sting, owner);   // 구간10 근사1
                 }
             }
         }

@@ -13,7 +13,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public static System.Collections.Generic.List<Card> ControlledWeapons(CardRuntime rt)
         {
             var list = rt.Play.Where(c => c.Def.Kind == CardType.Upgrade && Wave3HeroUtil.Traits(c, "Weapon")).ToList();
-            foreach (Card host in rt.Play.Concat(new[] { rt.Identity }).Where(h => h != null))
+            // 구간18 A4 — 동료에게 장착된 무기 포함 (전 플레이어 플레이 영역의 동료 호스트까지)
+            foreach (Card host in rt.Game.AllPlay.Concat(new[] { rt.Identity }).Where(h => h != null))
                 foreach (Card a in host.Attachments)
                     if (a.Def.Kind == CardType.Upgrade && Wave3HeroUtil.Traits(a, "Weapon") && !list.Contains(a))
                         list.Add(a);
@@ -29,7 +30,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             if (!Wave3HeroUtil.IsHero(rt)) { rt.Say("적진 한복판은 히어로 형태에서만 사용할 수 있습니다."); return; }
-            Card sch = rt.PickSchemeForThreatRemoval(3);
+            Card sch = rt.PickSchemeForThreatRemoval(3, true);   // 구간18 E7 — (thwart) 순찰 필터
             if (sch != null) rt.RemoveThreat(sch, 3, "적진 한복판", true);
             bool mentalOnly = pay != null && pay.Used.Count > 0 &&
                 pay.Used.All(o => o.Type == "mental" || o.Type == "wild");
@@ -61,7 +62,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             Card found = weapons.Count == 1 ? weapons[0]
                 : Wave3HeroUtil.ChooseFrom(rt, "장전 완료 — 무기 업그레이드", weapons);
-            if (found == null) found = weapons[0];
+            if (found == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간18 P3 — 취소 시 플레이 롤백
             rt.Deck.Remove(found);
             found.Zone = Zone.Hand;
             rt.Hand.Add(found);
@@ -118,7 +119,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Game.GuardMinionInPlay) list.RemoveAll(e => e == rt.Game.Villain || rt.Game.IsCrewVillain(e));
             if (list.Count == 0) { rt.Say("공포 전술: 혼란 상태인 적이 없습니다."); return; }
             Card t = Wave3HeroUtil.ChooseFrom(rt, "공포 전술 — 혼란 상태인 적", list);
-            if (t == null) return;
+            if (t == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간18 P3 — 취소 시 플레이 롤백
             rt.Animate(AnimKind.HeroStrike, t.Uid, "3");
             rt.Pause(200);
             rt.StrikeAndRetaliate(rt.Identity, t, 3, "공포 전술", true);
@@ -135,7 +136,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var list = VnmUtil.ControlledWeapons(rt).Where(c => !c.Exhausted).ToList();
             if (list.Count == 0) { rt.Say("일제 사격: 소진할 무기 업그레이드가 없습니다."); return; }
             Card weapon = Wave3HeroUtil.ChooseFrom(rt, "일제 사격 — 소진할 무기", list);
-            if (weapon == null) return;
+            if (weapon == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간18 P3 — 취소 시 플레이 롤백
             weapon.Exhausted = true;
             Card t = rt.PickEnemy("일제 사격 — 피해 5");
             if (t == null) return;
@@ -177,7 +178,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!Wave3HeroUtil.IsHero(rt)) { rt.Say("\\\"어서 타\\\"는 히어로 형태에서만 사용할 수 있습니다."); return; }
             // v3.15.16 — 라운드 1장 한도는 공용 게이트(CardSystem.DispatchCore)가 개시 시점에 차감한다.
-            rt.Game.NextAllyDiscount = 2;
+            // 구간18 P1 — "이번 페이즈에 플레이되는 다음 동료"는 플레이어 단계 전체라
+            // 다른 플레이어가 내는 다음 동료도 할인 대상이다. 전원에게 걸고 한 번 쓰면 전원 해제.
+            foreach (PlayerState pl in rt.Game.Players) if (!pl.Defeated) pl.NextAllyDiscount = 2;
             rt.Say("\\\"어서 타\\\": 이번 페이즈 다음 동료의 자원 비용 -2");
         }
     }
@@ -289,6 +292,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.AddStatus(t, Status.Confused, "혼란");
                 rt.Say($"음파 소총: {t.Name}이(가) 혼란 상태가 됩니다. (충전 {card.Counters})");
             }
+            // 구간18 E3 — Uses 마지막 카운터 제거 시 버린다(51020 재판 포함).
+            if (card.Counters <= 0) rt.DiscardFromPlay(card, "음파 소총");
         }
     }
 
@@ -307,6 +312,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             card.Counters--;
             rt.Say($"플라스마 권총: {t.Name}에게 피해 1 (충전 {card.Counters})");
             rt.DealDamage(t, 1, "플라스마 권총");
+            // 구간18 E3 — Uses 마지막 카운터 제거 시 버린다.
+            if (card.Counters <= 0) rt.DiscardFromPlay(card, "플라스마 권총");
         }
     }
 

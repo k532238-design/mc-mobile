@@ -217,7 +217,7 @@ namespace MarvelChampionsPC.Engine
                         c => c.Def.Kind == CardType.Upgrade && TraitsContain(c.Def.Traits, "Weapon") && c.Def.Cost <= 3);
                     break;
                 case "40020":   // 방어선 구축 — 각 아이덴티티에 강인함
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated || p.Identity == null) continue;
                         using (As(p)) AddStatus(p.Identity, Status.Tough, "강인함");
@@ -571,7 +571,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         leader.Exhausted = true;
                         Say("임무 지휘관: 각 플레이어가 카드 1장을 뽑습니다.");
-                        foreach (PlayerState p2 in Players)
+                        foreach (PlayerState p2 in PlayersInPlayerOrder())
                         {
                             if (p2.Defeated) continue;
                             DrawFor(p2, 1);
@@ -874,7 +874,7 @@ namespace MarvelChampionsPC.Engine
             _w71EvaChecking = true;
             try
             {
-                foreach (PlayerState p in Players)
+                foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p == null || p.Defeated) continue;
                     using (As(p))

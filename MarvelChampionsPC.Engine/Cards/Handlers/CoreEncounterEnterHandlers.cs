@@ -29,7 +29,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 // v2.0 Phase 2 — "각 히어로에게 피해 1"은 플레이어 루프
                 g.Say("쇼커 공개: 각 히어로에게 피해 1");
-                foreach (PlayerState q in g.Players)
+                foreach (PlayerState q in g.PlayersInPlayerOrder())
                 {
                     if (g.GameEnded) break;
                     if (q.Defeated) continue;
@@ -152,7 +152,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // until a [[Masters of Evil]] minion is discarded"다. 그래서 버린 더미에서 찾지 않고,
             // 남은 조우 덱을 섞지도 않으며, 덱이 비면 그 자리에서 끝난다(RRG Encounter Deck).
             // (전에는 못 찾으면 버린 더미에서 코드 순서로 꺼내고, 찾든 못 찾든 덱을 섞었다.)
-            if (found != null) g.PutMinionForFirstPlayer(found);
+            if (found != null) g.PutMinionForFirstPlayer(found, false);   // 구간3 — put into play, 공개 아님
             else
             {
                 g.Say("악의 지배자들: 조우 덱에서 [[악의 지배자들]] 하수인을 찾지 못했습니다.");

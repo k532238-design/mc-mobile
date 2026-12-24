@@ -246,7 +246,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.Identity != null && !g.Identity.Exhausted) chars.Add(g.Identity);
             chars.AddRange(g.Play.Where(x => x.Def != null && x.Def.Kind == CardType.Ally && !x.Exhausted));
             if (chars.Count == 0) { g.Say("앙숙(부스트): 소진할 캐릭터가 없습니다."); return; }
-            Card pick = chars.Count == 1 ? chars[0] : g.PickCharacter("앙숙(부스트) — 소진할 캐릭터", chars);
+            Card pick = chars.Count == 1 ? chars[0] : g.PickCharacter("앙숙(부스트) — 소진할 캐릭터", chars, true);
             if (pick == null) return;
             pick.Exhausted = true;
             g.Say($"앙숙(부스트): {pick.Name} 소진");

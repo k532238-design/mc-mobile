@@ -89,7 +89,6 @@
      "target": "character",
      "title": "치료할 캐릭터",
      "amount": 2,
-     "allyHurtOnly": true,
      "forceChoose": true,
      "noTarget": "silent"
     }
@@ -228,7 +227,8 @@
     {
      "op": "stat",
      "target": "identity",
-     "thw": 1
+     "thw": 1,
+     "duration": "phase"
     },
     {
      "op": "say",
@@ -272,7 +272,7 @@
    ]
   },
   "04039": {
-   "note": "자가 동력 글라이더 — 준비 + 이번 페이즈 비행",
+   "note": "자가 추진 활공 — 준비 + 라운드 끝까지 비행",
    "event": [
     {
      "op": "ready",
@@ -283,7 +283,7 @@
     },
     {
      "op": "say",
-     "text": "자가 동력 글라이더: 스파이더우먼 준비 + 비행."
+     "text": "자가 추진 활공: 스파이더우먼 준비 + 비행."
     },
     {
      "op": "banner",
@@ -901,10 +901,10 @@
      "op": "pick",
      "target": "character",
      "title": "의료팀 — 치료할 캐릭터",
-     "allyHurtOnly": true,
      "anyPlayer": true,
      "forceChoose": true,
-     "noTarget": "silent"
+     "noTarget": "silent",
+     "hurtOnly": false
     },
     {
      "op": "counter",
@@ -1009,23 +1009,27 @@
      "sound": "Deny"
     },
     {
-     "op": "exhaust"
+     "op": "pick",
+     "target": "scheme",
+     "amount": 1,
+     "noTarget": "silent"
     },
     {
      "op": "counter",
      "delta": -1,
-     "exhaust": false
+     "exhaust": true,
+     "say": "감시팀: 위협 1 제거 (카운터 {counters})"
     },
     {
      "op": "thwart",
+     "useContextTarget": true,
      "amount": 1,
      "source": "감시팀",
      "optional": true,
      "asThwart": false
     },
     {
-     "op": "discardIfEmpty",
-     "reason": "잠복 카운터 소진"
+     "op": "discardIfEmpty"
     }
    ]
   },
@@ -1157,22 +1161,6 @@
   "20028": {
    "note": "반응 전용 — 일반 플레이 제한",
    "playBlock": "털어내기는 가디언 캐릭터가 공격으로 피해를 받은 뒤 반응으로만 사용할 수 있습니다."
-  },
-  "21043": {
-   "note": "마법 공격 — [[신비]] 특성 전용",
-   "playBlock": "마법 공격은 [[신비]] 특성을 가진 아이덴티티만 플레이할 수 있습니다."
-  },
-  "21050": {
-   "note": "침묵의 영역 — [[신비]] 특성 전용",
-   "playBlock": "침묵의 영역은 [[신비]] 특성을 가진 아이덴티티만 플레이할 수 있습니다."
-  },
-  "21055": {
-   "note": "소환 주문 — [[신비]] 특성 전용",
-   "playBlock": "소환 주문은 [[신비]] 특성을 가진 아이덴티티만 플레이할 수 있습니다."
-  },
-  "21061": {
-   "note": "수호 주문 — [[신비]] 특성 전용",
-   "playBlock": "수호 주문은 [[신비]] 특성을 가진 아이덴티티만 플레이할 수 있습니다."
   }
  }
 }

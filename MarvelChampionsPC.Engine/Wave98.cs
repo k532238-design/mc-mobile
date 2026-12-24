@@ -65,7 +65,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>그 이름(영문)의 캐릭터가 플레이 영역에 있으면 그 카드(아이덴티티·동료 모두).</summary>
         public Card W98CharacterByName(string en)
         {
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated))
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
             {
                 if (p.Identity != null && p.Identity.Def != null &&
                     string.Equals(p.Identity.Def.En, en, StringComparison.OrdinalIgnoreCase))
@@ -81,7 +81,7 @@ namespace MarvelChampionsPC.Engine
         public List<Card> W98ShieldCharacters()
         {
             var chars = new List<Card>();
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated))
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
             {
                 if (p.Identity != null && HasTrait(p.Identity, "S.H.I.E.L.D.")) chars.Add(p.Identity);
                 chars.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally &&
@@ -193,7 +193,7 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void W98RefreshTraits()
         {
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated))
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
             {
                 var chars = new List<Card>();
                 if (p.Identity != null) chars.Add(p.Identity);
@@ -662,7 +662,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>54021 닉 퓨리 시니어 — 라운드 종료 시 아직 플레이 영역에 있으면 버린다.</summary>
         public void W98EndOfRound()
         {
-            foreach (PlayerState p in Players.Where(x => x != null && !x.Defeated).ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
                 foreach (Card c in p.Play.Where(x => x.Def != null && x.Def.Code == "54021").ToList())
                 {

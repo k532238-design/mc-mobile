@@ -148,19 +148,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (a.Exhausted) { rt.TryReady(a, "준비"); ready++; }
             }
             if (g.HasTrait(g.Identity, "Avenger") && g.Identity.Exhausted) { rt.TryReady(g.Identity, "준비"); ready++; }
-            foreach (PlayerState pl in g.Players)
+            foreach (PlayerState pl in g.PlayersInPlayerOrder())
             {
                 if (pl.Defeated) continue;
                 if (pl.Identity != null && g.HasTrait(pl.Identity, "Avenger"))
-                {
-                    pl.Identity.TempAtk += 1;
-                    pl.Identity.TempThw += 1;
-                }
+                    g.W5FAddPhaseTemp(pl.Identity, 1, 1);   // 구간5B — "이번 페이즈"라 단계 끝에 만료
                 foreach (Card a in pl.Play.Where(c => c.Def.Kind == CardType.Ally && g.HasTrait(c, "Avenger")).ToList())
-                {
-                    a.TempAtk += 1;
-                    a.TempThw += 1;
-                }
+                    g.W5FAddPhaseTemp(a, 1, 1);
             }
             g.Say($"어벤져스 집결!: [[어벤져]] 캐릭터 {ready}명 준비, 이번 페이즈 공격·저지 +1");
             g.Ui.Animate(AnimKind.Banner, null, "어벤져스 집결!");
@@ -271,7 +265,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (Wave1PlayerHandlers.BlockIfExhausted(rt, card)) return;
-            g.Say($"{card.Name}은(는) 카드 비용을 지불할 때 자원으로 씁니다.");
             g.Ui.Sound(SoundKind.Deny);
         }
     }
@@ -284,7 +277,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (Wave1PlayerHandlers.BlockIfExhausted(rt, card)) return;
-            g.Say("생체 운동 폴리머 슈트는 이벤트 비용을 지불할 때 자원으로 씁니다.");
             g.Ui.Sound(SoundKind.Deny);
         }
     }
@@ -428,7 +420,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             Card c = card;
             c.Zone = Zone.Play;
+            c.Host = g.Identity;
             g.Play.Add(c);
+            g.SyncTiedUpLocks();   // 구간4 — 카드 효과 준비까지 차단
             g.Say($"{c.Name}을(를) 당신의 아이덴티티에 장착합니다.");
             g.Ui.Animate(AnimKind.Attach, g.Identity.Uid, c.Def.Code);
             return true;
@@ -493,6 +487,25 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         private void ResolveEnter(CardRuntime rt, Card ally)
         {
             Game g = rt.Game;
+            // 2026-12-24 구간5 — 선택 반응(Response)이라 먼저 사용 여부를 묻는다
+            // (에이전트 13·모킹버드·스쿼럴 걸과 통일). 수락한 뒤 음모 선택을 취소해도
+            // 동료 플레이 전체가 롤백되지 않게 SuppressPlayCancelDepth로 감싼다.
+            var offer = new ChoicePrompt
+            {
+                Title = ally.Def.Ko,
+                Message = ally.Def.Ko + "이(가) 플레이 영역에 들어왔습니다. 반응으로 조우 덱 맨 위 3장을 보고 배반 카드 수만큼 위협을 제거할까요?",
+                PreviewCode = ally.Def.Code
+            };
+            offer.Add("반응 사용");
+            offer.Add("넘어간다");
+            if (g.Choose(offer) != 0) return;
+            g.SuppressPlayCancelDepth++;
+            try { ResolveEnterAccepted(g); }
+            finally { g.SuppressPlayCancelDepth--; }
+        }
+
+        private void ResolveEnterAccepted(Game g)
+        {
             var peek = new List<Card>();
             // v2.0 P4 — 조우 덱이 3장보다 적으면 있는 만큼만 본다(예전에는 i=1에서 예외).
             for (int i = 0; i < 3 && i < g.EncounterDeck.Count; i++) peek.Add(g.EncounterDeck[i]);

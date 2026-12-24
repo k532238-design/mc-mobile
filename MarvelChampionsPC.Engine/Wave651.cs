@@ -162,7 +162,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (defeated == null || defeated.Def == null || GameEnded) return false;
             if (defeated.Def.Kind != CardType.Ally) return false;
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 Card lab = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "38028" &&
@@ -297,7 +297,7 @@ namespace MarvelChampionsPC.Engine
         public void W65OfferWarRoom(Card attacker)
         {
             if (GameEnded) return;
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 Card room = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "37030" &&
@@ -332,7 +332,7 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || flipping == null) return;
             // 웨이브6 로그 검수 — 전환한 플레이어의 일상 면 특성으로 판정(Active 면 아님).
             if (flipping.AlterDef == null || !TraitsContain(flipping.AlterDef.Traits ?? "", "Mutant")) return;
-            foreach (PlayerState p in Players.ToList())
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;
                 Card moira = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "38018" &&

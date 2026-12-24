@@ -79,7 +79,7 @@ namespace MarvelChampionsPC.Engine
                 // v3.15.17 — Limit once per 공용 게이트로 이관(RRG p.26-27).
                 LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("03001a", "all-day"), Identity, Active);
                 HeroAbilityUsed = true;
-                Identity.Exhausted = false;
+                TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
                 Say($"난 하루 종일이라도 할 수 있어!: {drop.Name}을(를) 버리고 캡틴 아메리카 준비!");
                 Ui.Animate(AnimKind.Banner, null, "준비!");
                 Ui.Refresh();
@@ -119,13 +119,7 @@ namespace MarvelChampionsPC.Engine
                     discardedList.Add(top);
                 }
                 if (Deck.Count == 0 && Discard.Count > 0)
-                {
-                    foreach (Card d in Discard) { ResetCard(d); Deck.Add(d); d.Zone = Zone.Deck; }
-                    Discard.Clear();
-                    Shuffle(Deck);
-                    Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
-                    Wave3GiveFacedownEncounter(Active, "덱 재순환");
-                }
+                    RefillPlayerDeckIfEmpty();   // 2026-12-24 — 공용 재순환(해결 중 이벤트 제외)
                 if (discardedList.Count > 0) Ui.RevealTaken(discardedList, "카드 버림!");
                 if (found == null) Say("십 대의 기운: 미즈 마블 카드를 찾지 못했습니다.");
                 Ui.Refresh();
@@ -379,14 +373,16 @@ namespace MarvelChampionsPC.Engine
             if (distinctTypes + Math.Min(wildTypes, 2) < 2) return false;
             ApplyPayment(pay, 2);
             DealDamage(target, 2, false, "레드 대거", true);
-            Play.Remove(ally);
+            // 전수조사 구간8 — 조종권이 넘어간 경우에도 소유자의 손으로 돌아간다(FAQ 01071).
+            PlayerState daggerOwner = ally.Owner != null && Players.Contains(ally.Owner) ? ally.Owner : Active;
+            foreach (PlayerState pp in Players) pp.Play.Remove(ally);
             // v3.15.19 — 손으로 돌아가면 장착물은 버려진다. (전에는 ResetCard가 목록만 비워
             //  장착 카드가 어느 구역에도 없이 사라졌다.)
             foreach (Card a in ally.Attachments.ToList()) DiscardFromPlay(a);
             ResetCard(ally);
             ally.Zone = Zone.Hand;
-            Hand.Add(ally);
-            Say("레드 대거: 자원을 소비해 손으로 되돌아갑니다.");
+            daggerOwner.Hand.Add(ally);
+            Say("레드 대거: 자원을 소비해 소유자의 손으로 되돌아갑니다.");
             Ui.Refresh();
             return true;
         }
@@ -442,6 +438,17 @@ namespace MarvelChampionsPC.Engine
         public bool TiedUpInPlay
         {
             get { return Play.Any(c => c.Def.Code == "02048"); }
+        }
+
+        /// <summary>구간4 — 꽁꽁 묶인이 붙은 플레이어의 아이덴티티 준비 잠금을 현재 플레이 영역과 맞춘다.
+        /// 직접 대입(Identity.Exhausted = false) 준비 경로까지 전부 막기 위한 동기화다.</summary>
+        public void SyncTiedUpLocks()
+        {
+            foreach (PlayerState p in Players)
+            {
+                if (p.Identity == null) continue;
+                p.Identity.CannotReadyLocked = p.Play.Any(c => c.Def != null && c.Def.Code == "02048");
+            }
         }
 
         /// <summary>Wave 1 배반 카드 효과 — 처리했으면 true.</summary>
@@ -655,7 +662,7 @@ namespace MarvelChampionsPC.Engine
                 int threat = VillainScheme + icons;
                 threat = OfferEmergencyInterrupt(threat, vname);
                 Say($"{vname} 암약 (암약 {VillainScheme} + 부스트 {icons} = 위협 {threat})");
-                PlaceThreat(MainScheme, threat, vname + " 암약", activationThreat: true);
+                PlaceThreat(MainScheme, threat, vname + " 암약", activationThreat: true, sourceCharacter: Villain);
                 ResolveBoostEffects(false);
                 AfterVillainSchemed();
                 Ui.Refresh();
@@ -700,8 +707,9 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded) return true;
             int boosts = 1 + VillainExtraBoostCards + Wave1ExtraBoostCards();
             VillainExtraBoostCards = 0;
-            int bic = DrawBoostCards(boosts, vname + " 활성화", BoostKind.Attack, VillainAtk);
-            int dmg = VillainAtk + bic;
+            int boostsDeferred = boosts;
+            DeferAttackBoost(Villain, boostsDeferred, () => DrawBoostCards(boostsDeferred, vname + " 활성화", BoostKind.Attack, VillainAtk));   // 구간5B
+            int dmg = VillainAtk;
             int before = Identity.Damage;
             AttackPlayer(dmg, false, false, vname, true, Villain);
             bool dealt = Identity != null && Identity.Damage > before;
@@ -865,9 +873,9 @@ namespace MarvelChampionsPC.Engine
                 // v3.15.19 — "while you are engaged with another minion": 에디슨과 교전 중인
                 //  플레이어가 다른 하수인과도 교전 중일 때만 면역이다.
                 //  (전에는 다른 플레이어와 교전 중인 하수인만 있어도 면역이었다.)
-                bool otherEngaged = target.EngagedWith == null
-                    ? Minions.Any(m => m != target)
-                    : Minions.Any(m => m != target && m.EngagedWith == target.EngagedWith);
+                // 구간8 — 교전 상대가 없으면 "다른 하수인과 교전 중"이 아니므로 면역 없음.
+                bool otherEngaged = target.EngagedWith != null
+                    && Minions.Any(m => m != target && m.EngagedWith == target.EngagedWith);
                 if (otherEngaged) { Say("토머스 에디슨: 다른 하수인과 교전 중이라 피해를 받지 않습니다."); return true; }
             }
             if (target.Def.Code == "05028") // 에디슨의 거대 로봇
@@ -952,6 +960,7 @@ namespace MarvelChampionsPC.Engine
                     shield.Exhausted = true;
                     box[0] = 0;
                     Say("방패 방어: 모든 피해를 방지합니다.");
+                    OfferMorphogenetics(sb);   // 구간8 — [[방어]] 이벤트 플레이 뒤 형태 유전
                     Ui.Animate(AnimKind.Banner, null, "방패 방어!");
                     Ui.Sound(SoundKind.Thwart);
                     return true;
@@ -1112,7 +1121,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     foreach (Card b in boosts) p.Add($"{b.Name} — 부스트 아이콘 {b.Def.Boost}개 취소", b, "부스트 카드");
                 }
-                else p.Add($"사용한다 — 피해 {(boosts.Count == 1 ? boosts[0].Def.Boost : BoostIcons)} 방지", ev, ev.Name + " (손패)");
+                else p.Add($"사용한다 — 부스트 아이콘 {(boosts.Count == 1 ? boosts[0].Def.Boost : BoostIcons)}개 취소, 빌런에게 피해 {(boosts.Count == 1 ? boosts[0].Def.Boost : BoostIcons)}", ev, ev.Name + " (손패)");
                 int pick = Choose(p);
                 if (pick < 0 || pick >= p.Options.Count) break;
                 if (!HandLikeCards().Contains(ev)) break;

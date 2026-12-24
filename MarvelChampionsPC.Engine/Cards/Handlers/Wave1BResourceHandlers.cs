@@ -34,6 +34,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             // v3.14.3 — '히어로 자원'은 히어로 형태에서만 쓴다.
             if (rt.Form != Form.Hero) return false;
+            if (rt.Game.IsTextBlanked(card)) return false;   // 구간8 — 본문 무효 검사
             Wave1BResourceHandlers.Add(rt.Game, card, opts, " (에너지 1)", "energy");
             return true;
         }
@@ -73,7 +74,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public bool AddResourceOption(CardRuntime rt, Card card, Card playing, List<ResourceOption> opts)
         {
             Game g = rt.Game;
-            if (g.Form != Form.AlterEgo) return false;
+            if (g.Form != Form.AlterEgo || g.IsTextBlanked(card)) return false; // 구간11 본문 무효
             Wave1BResourceHandlers.Add(g, card, opts, " (정신 1)", "mental");
             return true;
         }
@@ -86,6 +87,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public bool AddResourceOption(CardRuntime rt, Card card, Card playing, List<ResourceOption> opts)
         {
             Game g = rt.Game;
+            if (g.IsTextBlanked(card)) return false;   // 구간8 — 본문 무효 검사
             if (card.Counters <= 0) return false;
             // v3.14.3 — '히어로 자원'은 히어로 형태에서만 쓴다.
             if (g.Form != Form.Hero) return false;

@@ -109,7 +109,7 @@ namespace MarvelChampionsPC.Engine
                 case "60071": // 끈질긴 추격 — 장착 없는 동료에게, 없으면 쇄도
                 {
                     var allies = new List<Card>();
-                    foreach (PlayerState p in Players)
+                    foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p == null || p.Defeated) continue;
                         allies.AddRange(p.Play.Where(c =>
@@ -214,7 +214,7 @@ namespace MarvelChampionsPC.Engine
                         else
                         {
                             Card ally = allies.Count == 1 ? allies[0]
-                                : PickCharacter("모든 것이 무기다 — 제거할 동료", allies);
+                                : PickCharacter("모든 것이 무기다 — 제거할 동료", allies, true);
                             if (ally != null) W112RemoveFromGame(ally, "모든 것이 무기다");
                         }
                     }
@@ -245,7 +245,7 @@ namespace MarvelChampionsPC.Engine
                     else
                     {
                         Card support = personas.Count == 1 ? personas[0]
-                            : PickCharacter("빗나가지 않는 욕망 — 제거할 서포트", personas);
+                            : PickCharacter("빗나가지 않는 욕망 — 제거할 서포트", personas, true);
                         if (support != null) W112RemoveFromGame(support, "빗나가지 않는 욕망");
                     }
                     break;
@@ -329,7 +329,7 @@ namespace MarvelChampionsPC.Engine
                             chars.AddRange(Play.Where(c => c != null && c.Def != null &&
                                 c.Def.Kind == CardType.Ally && !c.AsMinion));
                             Card target = chars.Count == 1 ? chars[0]
-                                : PickCharacter("에너지 과부하 — 기절시킬 캐릭터", chars);
+                                : PickCharacter("에너지 과부하 — 기절시킬 캐릭터", chars, true);
                             if (target != null) AddStatus(target, Status.Stunned, "에너지 과부하");
                         }
                     }
@@ -470,6 +470,7 @@ namespace MarvelChampionsPC.Engine
                 int sch = EnemySchemeValue(minion);
                 Say($"카멜레온 공개: 암약합니다. (암약 {sch})");
                 PlaceThreat(MainScheme, sch, "카멜레온", activationThreat: true, sourceCharacter: Villain);   // Wave 11 중앙 검수 — 교통 체증(60189)
+                OfferQuakeAfterMinionSchemes(minion);   // 구간10 근사3
             }
             Ui.Refresh();
         }
@@ -487,7 +488,7 @@ namespace MarvelChampionsPC.Engine
                     int best = cands.Max(c => c.Def.Cost);
                     var top = cands.Where(c => c.Def.Cost == best).ToList();
                     Card pick = top.Count == 1 ? top[0]
-                        : PickCharacter("소방관 — 버릴 서포트/업그레이드", top);
+                        : PickCharacter("소방관 — 버릴 서포트/업그레이드", top, true);
                     if (pick != null)
                     {
                         Say($"소방관 격파: 비용이 가장 높은 '{pick.Name}'을(를) 버립니다.");
@@ -510,7 +511,7 @@ namespace MarvelChampionsPC.Engine
                     int best = allies.Max(c => c.Def.Atk);
                     var top = allies.Where(c => c.Def.Atk == best).ToList();
                     Card pick = top.Count == 1 ? top[0]
-                        : PickCharacter("경비원 — 버릴 동료", top);
+                        : PickCharacter("경비원 — 버릴 동료", top, true);
                     if (pick != null)
                     {
                         Say($"경비원 격파: 공격이 가장 높은 동료 '{pick.Name}'을(를) 버립니다.");
@@ -590,7 +591,7 @@ namespace MarvelChampionsPC.Engine
                         int fewest = Minions.Min(m => m.MaxHp - m.Damage);
                         var top = Minions.Where(m => m.MaxHp - m.Damage == fewest).ToList();
                         Card victim = top.Count == 1 ? top[0]
-                            : PickCharacter("권력 다툼 — 격파할 하수인", top);
+                            : PickCharacter("권력 다툼 — 격파할 하수인", top, true);
                         if (victim != null)
                         {
                             Say($"권력 다툼 공개: 남은 체력이 가장 적은 {victim.Name}을(를) 격파합니다.");
@@ -708,7 +709,7 @@ namespace MarvelChampionsPC.Engine
                         if (allies.Count > 0)
                         {
                             Card ally = allies.Count == 1 ? allies[0]
-                                : PickCharacter("사이오닉 베기(부스트) — 피해 3점을 줄 동료", allies);
+                                : PickCharacter("사이오닉 베기(부스트) — 피해 3점을 줄 동료", allies, true);
                             if (ally != null)
                             {
                                 Say($"사이오닉 베기(부스트): {ally.Name}에게 피해 3점.");
@@ -830,7 +831,7 @@ namespace MarvelChampionsPC.Engine
                     if (W112Code(c, "60105"))
                     {
                         var chars = new List<Card>();
-                        foreach (PlayerState p in Players)
+                        foreach (PlayerState p in PlayersInPlayerOrder())
                         {
                             if (p == null || p.Defeated) continue;
                             // "a hero or ally" — 일상 형태 아이덴티티는 대상이 아니다.
@@ -838,8 +839,9 @@ namespace MarvelChampionsPC.Engine
                             chars.AddRange(p.Play.Where(x => x != null && x.Def != null &&
                                 x.Def.Kind == CardType.Ally && !x.AsMinion));
                         }
+                        // 2026-12-24 — 강제 행동(불이익)이라 대상 취소로 피해만 건너뛸 수 없다.
                         Card target = chars.Count == 1 ? chars[0]
-                            : PickCharacter("\"싸워라.\" — 피해 2점을 줄 히어로/동료", chars);
+                            : PickCharacter("\"싸워라.\" — 피해 2점을 줄 히어로/동료", chars, true);
                         if (target != null)
                         {
                             Say($"\"싸워라.\": {target.Name}에게 피해 2점. (명령 카운터 {c.Counters}개 남음)");
@@ -1060,9 +1062,9 @@ namespace MarvelChampionsPC.Engine
                     {
                         if (attacked.Def != null && attacked.Def.Kind == CardType.Ally)
                         {
-                            int icons = DrawBoostCards(1, "에너지 개틀링건", BoostKind.Attack,
-                                VillainAtk, Villain);
-                            AttackPlayer(VillainAtk + icons, EnemyAttackHasOverkill(Villain),
+                            DeferAttackBoost(Villain, 1, () => DrawBoostCards(1, "에너지 개틀링건", BoostKind.Attack,
+                                VillainAtk, Villain));   // 구간5B
+                            AttackPlayer(VillainAtk, EnemyAttackHasOverkill(Villain),
                                 false, "에너지 개틀링건", true, Villain, attacked);
                             if (!GameEnded) ResolveBoostEffects(true);
                         }

@@ -22,7 +22,7 @@ namespace MarvelChampionsPC.Engine.Cards
         {
             { "03025", "Avenger" },   // 명예 어벤져 (v3.15.6 — 아이덴티티가 [[어벤져]]일 때만)
             { "08023", "Avenger" },   // 퀀캐리어
-            { "10030", "Avenger" },   // 영감감
+            { "10030", "Avenger" },   // 고무적인 존재감
             { "12014", "Avenger" },   // 스팅어
             { "12032", "Avenger" },   // 용기 결집
             { "13025", "Avenger" },   // 퀀캐리어
@@ -213,6 +213,11 @@ namespace MarvelChampionsPC.Engine.Cards
             { "33035", new HostPickRule { Kind = HostPickKind.Character, Title = "명예 엑스맨",
                 DuplicateMessage = "{0}에게는 이미 명예 엑스맨이 장착되어 있습니다. (캐릭터당 최대 1장)", NullOnDuplicate = true } },
             // v3.15.12 — 네뷸라·워 머신·비전 팩의 동료 장착 카드(전에는 장착 표가 없어 맨몸으로 놓였다).
+            // 구간17 E1 — 레이저 블래스터·통신 이식 장치도 가디언 동료 장착 표에 넣는다.
+            { "17019", new HostPickRule { Kind = HostPickKind.GuardianAlly, Title = "레이저 블래스터",
+                DuplicateMessage = "{0}에게는 이미 레이저 블래스터가 장착되어 있습니다. (동료당 최대 1장)", NullOnDuplicate = true } },
+            { "18030", new HostPickRule { Kind = HostPickKind.GuardianAlly, Title = "통신 이식 장치",
+                DuplicateMessage = "{0}에게는 이미 통신 이식 장치가 장착되어 있습니다. (동료당 최대 1장)", NullOnDuplicate = true } },
             { "22032", new HostPickRule { Kind = HostPickKind.GuardianAlly, Title = "에너지 창",
                 DuplicateMessage = "{0}에게는 이미 에너지 창이 장착되어 있습니다. (동료당 최대 1장)", NullOnDuplicate = true } },
             { "23035", new HostPickRule { Kind = HostPickKind.Ally, Title = "보조 무기",
@@ -221,7 +226,7 @@ namespace MarvelChampionsPC.Engine.Cards
                 DuplicateMessage = "{0}에게는 이미 명예 가디언이 장착되어 있습니다. (캐릭터당 최대 1장)", NullOnDuplicate = true } },
             // 사용자 결정(2026-12-12) — 장착 표에 없어 호스트 없이 놓이던 동료 장착 카드.
             { "21057", new HostPickRule { Kind = HostPickKind.Ally, Title = "영감",
-                DuplicateMessage = "{0}에게는 이미 영감가 장착되어 있습니다.", NullOnDuplicate = true } },
+                DuplicateMessage = "{0}에게는 이미 영감이 장착되어 있습니다.", NullOnDuplicate = true } },
             { "33015", new HostPickRule { Kind = HostPickKind.XMenTrainingAlly, Title = "데인저 룸 훈련",
                 DuplicateMessage = "{0}에게는 이미 [[훈련]] 업그레이드가 장착되어 있습니다. (동료당 훈련 1장)", NullOnDuplicate = true } },
             { "34016", new HostPickRule { Kind = HostPickKind.XMenTrainingAlly, Title = "임무 훈련",
@@ -553,8 +558,7 @@ namespace MarvelChampionsPC.Engine.Cards
         private static readonly Dictionary<string, HandInterruptRule> HandInterrupts =
             new Dictionary<string, HandInterruptRule>(StringComparer.Ordinal)
         {
-            // 큰 힘에는 큰 책임이 따른다 — 위협이 놓이려 할 때, 히어로
-            { "01061", new HandInterruptRule { Context = InterruptContext.Threat, RequiresHeroForm = true, RequiresPositiveAmount = true } },
+            // 큰 힘에는 큰 책임이 따른다(01061·30015)는 PlaceThreat가 전 플레이어 손패로 직접 처리한다.
             // 비상사태 — 빌런이 암약할 때
             { "01085", new HandInterruptRule { Context = InterruptContext.Scheme, RequiresHeroForm = false, RequiresPositiveAmount = true } },
             // 공중제비 — 방어 (Interrupt (defense)라 일상 형태에서도 가능)

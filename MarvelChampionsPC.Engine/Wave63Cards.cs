@@ -348,8 +348,7 @@ namespace MarvelChampionsPC.Engine
         public void W63PsychicKicker(Card ally)
         {
             if (ally == null) return;
-            ally.TempThw += 2;
-            ally.TempAtk += 2;
+            W5FAddPhaseTemp(ally, 2, 2);   // 구간5B — 이번 페이즈
             Say($"사이킥 추가타: {ally.Name}이(가) 다음 기본 저지 또는 공격에 저지 +2와 공격 +2를 얻습니다.");
         }
     }
