@@ -808,6 +808,7 @@
       case "deckBlock":
       case "deckImport":
       case "campaign":
+      case "imageCacheProgress":
       case "heroChoice":
       case "startFail":
       case "quit":
