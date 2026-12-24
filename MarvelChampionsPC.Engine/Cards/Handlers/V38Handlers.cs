@@ -183,17 +183,27 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Hand.Add(attached);
             rt.Say($"조캐스타: 장착된 '{attached.Name}'을(를) 손에 있는 것처럼 플레이합니다.");
             rt.Refresh();
-            rt.Game.PlayCard(attached);
-            // 웨이브4 재검사(26) — 비용 취소·플레이 불가로 손에 남으면 다시 뒷면으로 장착한다
-            //   (손에 있는 것처럼 플레이할 수 있을 뿐, 손으로 가져오는 카드가 아니다).
-            if (rt.Hand.Contains(attached))
+            bool played = rt.Game.PlayCard(attached);
+            // 구간22 재검수 — 블랙 팬서와 같은 판정: 플레이에 성공해 손으로 돌아온
+            //   이벤트는 그대로 손에 두고, 실패했을 때만 다시 뒷면으로 장착한다.
+            if (!played && rt.Hand.Contains(attached))
             {
                 rt.Hand.Remove(attached);
-                attached.Zone = Zone.Play;
-                attached.FaceDown = true;
-                attached.Host = card;
-                card.Attachments.Add(attached);
-                rt.Say($"조캐스타: '{attached.Name}'을(를) 플레이하지 않아 다시 뒷면으로 장착합니다.");
+                if (card.Zone == Zone.Play)
+                {
+                    attached.Zone = Zone.Play;
+                    attached.FaceDown = true;
+                    attached.Host = card;
+                    card.Attachments.Add(attached);
+                    rt.Say($"조캐스타: '{attached.Name}'을(를) 플레이하지 않아 다시 뒷면으로 장착합니다.");
+                }
+                else
+                {
+                    attached.Zone = Zone.Discard;
+                    attached.FaceDown = false;
+                    attached.Host = null;
+                    rt.Discard.Add(attached);
+                }
                 rt.Refresh();
             }
         }

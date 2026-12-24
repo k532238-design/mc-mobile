@@ -720,7 +720,9 @@ namespace MarvelChampionsPC.Engine
 
         public bool W106TeamUpInPlay()
         {
-            bool herc = Players.Any(p => W106IsHercules(p) && !p.Defeated);
+            bool herc = Players.Any(p => W106IsHercules(p) && !p.Defeated)
+                     || AllPlay.Any(c => c != null && c.Def != null &&
+                                         c.Def.Kind == CardType.Ally && c.Def.Code == "06011");
             bool thor = Players.Any(p => p.HeroDef != null && p.HeroDef.En == "Thor" &&
                                          !p.Defeated)
                      || AllPlay.Any(c => c != null && c.Def != null &&
@@ -790,6 +792,7 @@ namespace MarvelChampionsPC.Engine
                     "59015", "투구 소진 — 피해 -1"))
                 return amount;
             helm.Exhausted = true;
+            MarkDefenseLabelDefended();   // 구간11 재검수 A — 방어 창 전 (defense) 라벨(59015)도 방어한 뒤 반응을 연다
             _w106HelmUsed.Add(p);
             Say("헤라클레스의 투구: 공격 피해를 1 감소시킵니다.");
             return amount - 1;

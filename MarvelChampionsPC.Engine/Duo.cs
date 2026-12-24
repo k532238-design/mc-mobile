@@ -118,6 +118,12 @@ namespace MarvelChampionsPC.Engine
             "22014", // 구간22 E5 — 정의 실현 "Play under any player's control. Max 1 per player."
             "22019", // 구간22 E5 — 히어로의 직감 "Play under any player's control. Max 1 per player."
             "22033", // 구간22 E5 — 가디언즈 오브 갤럭시 "Play under any player's control."
+            // 구간22 재검수 E5 — 같은 문구의 재판·후속 팩 카드.
+            "38013", // 침착함 "Play under any player's control. Max 1 per player."
+            "41017", // 나비처럼 날아 "Play under any player's control. Max 1 per player."
+            "42023", // 곡예 비행 "Play under any player's control. Max 1 per player."
+            "50015", // S.H.I.E.L.D. 요원들 "Play under any player's control. Max 1 [[Team]] card per player."
+            "50028", // 위장 조직 "Play under any player's control. Max 1 per player."
         };
 
         /// <summary>
@@ -174,12 +180,37 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>"각 플레이어"(4.3 A) — 플레이어 순서로 한 번씩, 그 플레이어를 Active 로 두고 실행한다.
         /// 1인에서는 지금 플레이어로 한 번만 실행하므로 기존 동작과 같다.
+        /// 구간11 재검수 C — 캉 시간대 분리 중에는 카드 효과가 그 시간대에서만
+        /// 해결되므로, 지금 처리 중인 플레이어(Active)와 같은 시간대 플레이어에게만
+        /// 닿는다. 분리 전·합류 뒤에는 전원과 같아 기존 동작 그대로다.
+        /// 시간대와 무관하게 전원이 대상인 경로는 ForEachPlayerGlobal을 쓴다.
         /// </summary>
         public void ForEachPlayer(Action<PlayerState> action)
         {
             if (action == null) return;
             if (PlayerCount <= 1) { action(Active); return; }
+            PlayerState origin = Active;
             // 구간4 — "플레이어 순서"는 선 플레이어부터다(고정 배열 순서 아님).
+            foreach (PlayerState p in LivingPlayersFromFirst())
+            {
+                if (GameEnded) break;
+                if (p.Defeated) continue;
+                if (!KangSameZone(p, origin)) continue;
+                using (As(p)) action(p);
+            }
+        }
+
+        /// <summary>
+        /// 구간11 재검수 C — 시간대 분리 중에도 전원이 대상인 "각 플레이어" 경로.
+        /// 근거: 시간의 지배자(2A)는 분리 시작 전 전원이 자기 3A를 공개하는 단계이고,
+        /// 캉의 분노(4B)는 분리 종료 뒤 전원이 네메시스를 소환하는 단계라, 어느
+        /// 시간대에서 해결되는 카드 효과가 아니다. 각 플레이어 조우 지급처럼
+        /// 단계 자체가 전역인 경로도 여기에 속한다.
+        /// </summary>
+        public void ForEachPlayerGlobal(Action<PlayerState> action)
+        {
+            if (action == null) return;
+            if (PlayerCount <= 1) { action(Active); return; }
             foreach (PlayerState p in LivingPlayersFromFirst())
             {
                 if (GameEnded) break;
@@ -487,7 +518,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     SetupV192Identity();
                     ResetV192TurnBonuses();
-                    p.Identity = new Card(p.HeroDef) { Uid = NextUid(), Zone = Zone.Play, MaxHp = p.HeroDef.Hp };
+                    p.Identity = new Card(p.HeroDef) { Uid = NextUid(), Zone = Zone.Play, MaxHp = p.HeroDef.Hp, GameRef = this };   // 구간22 재검수 C A5
                     // v3.13.4 — 셋업은 일상 형태다(그 형태의 특성·이름이 읽히게 면을 맞춘다).
                     SyncIdentityDef();
                 }

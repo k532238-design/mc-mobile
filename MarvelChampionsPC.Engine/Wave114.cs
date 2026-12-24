@@ -683,24 +683,32 @@ namespace MarvelChampionsPC.Engine
         /// 마지못한 비행(61013) 히어로 난입(방어) — 공격 피해 3점 이상을 받으려 할 때
         /// 버려 모두 방지하고 피해 1점을 받는다. 최종 피해량을 돌려준다.
         /// </summary>
-        public int W114OfferReluctantFlier(int amount, Card attacker)
+        public int W114OfferReluctantFlier(int amount, Card attacker, PlayerState targetPlayer = null)
         {
-            if (GameEnded || amount < 3 || Form != Form.Hero) return amount;
-            Card card = Play.FirstOrDefault(c => W114Code(c, "61013") && !IsTextBlanked(c));
+            // 결정5 — 피해를 받는 플레이어 소유로 찾는다(Active 스코프면 교차
+            // 방어 등에서 소유자가 달라 제시 자체가 빠졌다).
+            PlayerState owner = targetPlayer ?? Active;
+            if (GameEnded || amount < 3 || owner == null || owner.Form != Form.Hero) return amount;
+            Card card = owner.Play.FirstOrDefault(c => W114Code(c, "61013") && !IsTextBlanked(c));
             if (card == null) return amount;
-            if (!W114Ask("마지못한 비행",
-                    (attacker != null ? attacker.Name : "적") + "의 공격으로 피해 " + amount +
-                    "점을 받으려 합니다. 마지못한 비행을 버려 모두 방지하고 피해 1점을 받을까요?",
-                    "61013", "버리고 방지한다"))
-                return amount;
-            Play.Remove(card);
-            ResetCard(card);
-            card.Zone = Zone.Discard;
-            Discard.Add(card);
-            Say("마지못한 비행: 공격 피해를 모두 방지하고 피해 1점을 받습니다.");
-            AfterPreparationTriggered(card, Active);   // 구간10 근사1
-            Ui.Refresh();
-            return 1;
+            using (As(owner))
+            {
+                if (!W114Ask("마지못한 비행",
+                        (attacker != null ? attacker.Name : "적") + "의 공격으로 피해 " + amount +
+                        "점을 받으려 합니다. 마지못한 비행을 버려 모두 방지하고 피해 1점을 받을까요?",
+                        "61013", "버리고 방지한다"))
+                    return amount;
+                owner.Play.Remove(card);
+                ResetCard(card);
+                card.Zone = Zone.Discard;
+                owner.Discard.Add(card);
+                Say("마지못한 비행: 공격 피해를 모두 방지하고 피해 1점을 받습니다.");
+                // 결정5 — (방어) 라벨: 소유자가 방어한 것으로 기록한다.
+                MarkDefenseLabelDefended(owner, attacker);
+                AfterPreparationTriggered(card, owner);   // 구간10 근사1
+                Ui.Refresh();
+                return 1;
+            }
         }
 
         /// <summary>에코(61038) — 적 공격으로 받는 피해를 히어로 방어만큼 줄인다.</summary>
@@ -888,10 +896,12 @@ namespace MarvelChampionsPC.Engine
             if (!Play.Contains(ally)) return;
             bool prev = AllyEnteringByPlay;
             bool prevHand = AllyEnteringFromHand;
+            PlayerState prevPlayedBy = AllyEnteringPlayedBy;
             AllyEnteringByPlay = byPlay;
             AllyEnteringFromHand = false;
+            if (byPlay) AllyEnteringPlayedBy = Active;   // 구간22 재검수 E8
             try { OnAllyEnter(ally); }
-            finally { AllyEnteringByPlay = prev; AllyEnteringFromHand = prevHand; }
+            finally { AllyEnteringByPlay = prev; AllyEnteringFromHand = prevHand; AllyEnteringPlayedBy = prevPlayedBy; }
             Ui.Refresh();
         }
 

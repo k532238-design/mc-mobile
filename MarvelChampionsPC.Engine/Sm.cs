@@ -310,7 +310,7 @@ namespace MarvelChampionsPC.Engine
         public bool SmIsSteady(Card c)
         {
             if (c == null || c.Def == null) return false;
-            if (c.Def.Steady) return true;
+            if (c.Def.Steady && !IsTextBlanked(c)) return true;   // 구간21 재검수
             PlayerState owner = ControllerOf(c);
             if (owner != null && c == owner.Identity && owner.Play.Any(x => x.Def.Code == "27188a" && !IsTextBlanked(x))) return true;
             return false;
@@ -408,11 +408,22 @@ namespace MarvelChampionsPC.Engine
                 dp.Add("준비시킨다");
                 if (Choose(dp) == 0)
                 {
-                    LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("27001a", "dizzying-reflexes"), Identity, Active);
-                    Active.GhostSpiderReadyUsedThisPhase = true;
-                    TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
-                    Say("어지러운 반사신경: 고스트 스파이더를 준비시킵니다.");
-                    Ui.Animate(AnimKind.Status, Identity.Uid, "준비!");
+                    // 구간25 재검수 — 준비 금지(21158·21159·27170 등)로 막히면
+                    // 페이즈당 1회 제한을 소모하지 않고 성공 로그도 남기지 않는다.
+                    // 11016 시간 속에 얼어붙다 대체(버리기)가 실제로 일어났으면 쓴 것으로 본다.
+                    Card frozen = Identity.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "11016");
+                    bool readied = TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
+                    bool replaced = frozen != null && !Identity.Attachments.Contains(frozen);
+                    if (readied || replaced)
+                    {
+                        LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("27001a", "dizzying-reflexes"), Identity, Active);
+                        Active.GhostSpiderReadyUsedThisPhase = true;
+                        if (readied)
+                        {
+                            Say("어지러운 반사신경: 고스트 스파이더를 준비시킵니다.");
+                            Ui.Animate(AnimKind.Status, Identity.Uid, "준비!");
+                        }
+                    }
                 }
             }
             // 웹 브레이슬릿(27009) — 구간25 P2: (Max 1 per event) 이벤트당 전체 1회, 소진 → 카드 1장.
@@ -474,16 +485,26 @@ namespace MarvelChampionsPC.Engine
                         Hand.Add(ev);
                     }
                     SmBasicResponsePlay = true;
-                    try { PlayCard(ev); }
+                    bool played;
+                    try { played = PlayCard(ev); }
                     finally { SmBasicResponsePlay = false; }
-                    // 결제 취소 등으로 손에 남았으면 조지에게 다시 장착한다.
-                    if (fromGeorge && Hand.Contains(ev) && george != null && Play.Contains(george) && george.Attachments.Count < 3)
+                    // 구간25 재검수 — 성공해 효과로 손에 돌아온 경우는 그대로 두고,
+                    // 결제 취소 등 실패로 손에 남았을 때만 조지에게 다시 장착한다.
+                    if (fromGeorge && !played && Hand.Contains(ev) && george != null && Play.Contains(george) && george.Attachments.Count < 3)
                     {
                         Hand.Remove(ev);
                         ev.Zone = Zone.Play;
                         ev.FaceDown = true;
                         ev.Host = george;
                         george.Attachments.Add(ev);
+                    }
+                    else if (fromGeorge && !played && Hand.Contains(ev))
+                    {
+                        // 그 사이 조지가 떠났으면 손에 챙기지 못하고 버린다.
+                        Hand.Remove(ev);
+                        ev.Host = null;
+                        ev.FaceDown = false;
+                        DiscardFromHand(ev);
                     }
                     Ui.Refresh();
                 }
@@ -492,9 +513,11 @@ namespace MarvelChampionsPC.Engine
             {
                 foreach (string code in new[] { "27037", "27038" })
                 {
+                    // 구간25 재검수 — 사본마다 각자 히어로 반응이라 소진되지 않은 사본을 전부 묻는다.
+                    foreach (Card up in Play.Where(c => c.Def.Code == code && !IsTextBlanked(c)).ToList())
+                    {
                     if (GameEnded) return;
-                    Card up = Play.FirstOrDefault(c => c.Def.Code == code && !IsTextBlanked(c));
-                    if (up == null) continue;
+                    if (!Play.Contains(up)) continue;
                     var p = new ChoicePrompt
                     {
                         Title = up.Name,
@@ -512,6 +535,7 @@ namespace MarvelChampionsPC.Engine
                     if (code == "27037") SmMilesVenomBlast("내면의 힘");
                     else SmMilesCamouflage("방어 메커니즘");
                     Ui.Refresh();
+                    }
                 }
             }
         }
@@ -732,6 +756,28 @@ namespace MarvelChampionsPC.Engine
         public bool SmBellTextBlanked => SideSchemes.Any(x => x.Def != null && x.Def.Code == "27079");
         public int SmBellLimit => 3 * PlayerCount;
 
+        /// <summary>
+        /// 구간26 판단 P1·근사 A2 — 종탑 상시 능력 뒤집힘: 고요 면에서 카운터가
+        /// 한도(3[per_hero]) 이상이거나 울림 면에서 카운터가 0이 되면 그 즉시 뒤집는다.
+        /// 상시 능력은 종탑 본문이므로 종탑을 지켜라(27079)로 본문이 무효인 동안에는
+        /// 뒤집지 않는다(27079 자신의 공개 효과로 뒤집는 것은 SmFlipBellTower 직접 호출).
+        /// </summary>
+        public bool SmBellTowerConstantFlip()
+        {
+            if (SmBellTower == null || SmBellTextBlanked) return false;
+            if (!SmBellRinging && SmBellTower.Counters >= SmBellLimit)
+            {
+                SmFlipBellTower("종소리 카운터 3[per_hero] 도달");
+                return true;
+            }
+            if (SmBellRinging && SmBellTower.Counters <= 0)
+            {
+                SmFlipBellTower("종소리 카운터 없음");
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>종탑이 카드를 뒤집는다 — 고요 ↔ 울림.</summary>
         public void SmFlipBellTower(string reason)
         {
@@ -756,9 +802,10 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>종탑 난입 — 공격으로 베놈에게 줄 피해를 대신 종소리 카운터로.</summary>
-        public bool SmBellTowerIntercept(ref int amount)
+        public bool SmBellTowerIntercept(Card target, ref int amount)
         {
-            if (!IsVenomScenario || SmBellTower == null || SmBellRinging || amount <= 0) return false;
+            // 구간26 E2 — 종탑 난입은 베놈에게 줄 공격 피해만(하수인 피해는 가로채지 않는다).
+            if (!IsVenomScenario || target == null || target != Villain || SmBellTower == null || SmBellRinging || amount <= 0) return false;
             if (SmBellTextBlanked) return false;   // 종탑을 지켜라 — 본문 무효
             // v3.7 (5-2) — 베놈이 강인함 상태면 그 피해는 강인함이 먼저 막는다.
             //  (전에는 강인함을 남겨 둔 채 종소리 카운터로 바꾸어 버렸다.)
@@ -779,7 +826,7 @@ namespace MarvelChampionsPC.Engine
             SmBellTower.Counters += amount;
             Say($"종탑: 피해 {amount}점을 종소리 카운터로 놓습니다. ({SmBellTower.Counters}/{SmBellLimit})");
             Ui.Animate(AnimKind.Flash, SmBellTower.Uid, "+" + amount);
-            if (SmBellTower.Counters >= SmBellLimit) SmFlipBellTower("종소리 카운터 3[per_hero] 도달");
+            SmBellTowerConstantFlip();   // 구간26 P1·A2 — 상시 능력(본문 무효 중 차단)
             Ui.Refresh();
             return true;
         }
@@ -805,7 +852,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"종탑(울림): 종소리 카운터 {prevent}개를 제거해 피해 {prevent}점을 방지합니다. (남은 {SmBellTower.Counters})");
                 Ui.Animate(AnimKind.Flash, SmBellTower.Uid, "-" + prevent);
             }
-            if (SmBellTower.Counters <= 0) SmFlipBellTower("종소리 카운터 없음");
+            SmBellTowerConstantFlip();   // 구간26 P1·A2 — 상시 능력(본문 무효 중 차단)
             return Math.Max(0, amount - prevent);
         }
 
@@ -832,16 +879,19 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsVenomScenario || Active == null || Active.SmIdentityBoosts.Count == 0) return 0;
             int icons = 0;
+            var moved = new List<Card>();
             foreach (Card c in Active.SmIdentityBoosts.ToList())
             {
                 Active.SmIdentityBoosts.Remove(c);
                 c.FaceDown = false;
                 BoostCards.Add(c);
+                moved.Add(c);
                 icons += c.Def.Boost + SmBoostIconBonusPerCard;
                 Say($"우리 좀 내버려 둬!: 아이덴티티의 뒷면 부스트 카드 '{c.Name}' (아이콘 +{c.Def.Boost + SmBoostIconBonusPerCard})을 베놈에게 옮깁니다.");
             }
             Ui.Refresh();
-            return icons;
+            // 구간14 재검수 A — 옮긴 카드 아이콘 세기도 보정 경유(카드당 보너스는 고정분).
+            return moved.Count == 0 ? 0 : CountBoostIcons(icons, moved);
         }
 
         // 베놈 (III) '응보' — 이번 턴 첫 공격인지 추적(플레이어·라운드별 공격 횟수).
@@ -885,13 +935,48 @@ namespace MarvelChampionsPC.Engine
         // ══════════════════════════════════════════════════════ 미스테리오 — 환영
 
         /// <summary>
+        /// 구간26 근사 A1 — 미스테리오의 활성화로 뽑힌 부스트 카드 집합. 환영 부스트의
+        /// 목적지 이동은 "미스테리오의 활성화 중 부스트 카드를 해결한 뒤"에만 적용되므로,
+        /// 악당 하수인 활성화 등 다른 활성화의 부스트 정리에서는 환영 카드도 조우 버린
+        /// 더미로 간다. 뽑는 시점에 활성화 주체를 기록해 정리 시점의 상태 변화와 무관하게 판정한다.
+        /// </summary>
+        internal readonly HashSet<Card> SmMysterioBoostCards = new HashSet<Card>();
+
+        /// <summary>DrawBoostCards가 뽑은 부스트를 기록한다 — 활성화 주체가 미스테리오(빌런)일 때만.</summary>
+        public void SmNoteBoostCardsDrawn(IEnumerable<Card> cards, Card activatingEnemy)
+        {
+            if (!IsMysterioScenario || cards == null) return;
+            if (activatingEnemy != null && activatingEnemy != Villain)
+            {
+                // 하수인 활성화 부스트는 제외 — 같은 카드의 낡은 기록도 지운다.
+                foreach (Card c in cards) if (c != null) SmMysterioBoostCards.Remove(c);
+                return;
+            }
+            foreach (Card c in cards) if (c != null) SmMysterioBoostCards.Add(c);
+        }
+
+        /// <summary>
+        /// 구간26 근사 A1 — 부스트 해결 직후(피해·위협 계산 전) 환영 부스트를 목적지로 옮긴다.
+        /// 활성화 종료의 부스트 정리(DiscardBoostCards)까지 미루지 않는다.
+        /// </summary>
+        public void SmRouteMysterioIllusionBoosts()
+        {
+            if (!IsMysterioScenario) return;
+            foreach (Card boost in BoostCards.ToList())
+                SmMysterioIllusionBoost(boost, "미스테리오");
+        }
+
+        /// <summary>
         /// [[환영]] 부스트 카드 처리 — 미스테리오 단계에 따라 <b>당신의</b> 버린 더미(I)/
         /// 덱 맨 아래(II)/덱 맨 위(III)에 놓는다. 처리했으면 true(부스트 정리에서 제외).
+        /// 구간26 A1 — 미스테리오의 활성화로 뽑힌 부스트 카드만 대상이다.
         /// </summary>
         public bool SmMysterioIllusionBoost(Card boost, string reason)
         {
             if (!IsMysterioScenario || boost == null || boost.Def == null) return false;
+            if (!SmMysterioBoostCards.Contains(boost)) return false;
             if (!HasTrait(boost, "Illusion")) return false;
+            SmMysterioBoostCards.Remove(boost);
             string code = Villain != null ? Villain.Def.Code : "";
             int mode = code == "27084" ? 0 : code == "27085" ? 1 : 2;
             string label = mode == 0 ? "당신의 버린 카드 더미" : mode == 1 ? "당신의 덱 맨 아래" : "당신의 덱 맨 위";
@@ -1508,7 +1593,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         SmBellTower.Counters--;
                         Say($"신랄한 응수 (부스트): 종소리 카운터 1개 제거 (남은 {SmBellTower.Counters})");
-                        if (SmBellTower.Counters <= 0 && SmBellRinging) SmFlipBellTower("종소리 카운터 없음");
+                        SmBellTowerConstantFlip();   // 구간26 A2 — 본문 무효(27079) 중에는 뒤집지 않는다
                     }
                     return true;
                 case "27090":   // 교묘한 신기루 — 부스트 카드 1장 추가 (ExtraBoostCount에서 처리)
@@ -1721,27 +1806,47 @@ namespace MarvelChampionsPC.Engine
                 AssignDamage(total, source);
                 return;
             }
-            // "플레이어들이 원하는 대로 나눈다" — 1점씩 받을 플레이어를 고른다.
+            // 구간26 근사 A4 — "플레이어들이 원하는 대로 나눈다": 1점마다 창을 띄우지 않고
+            // 가능한 분배를 한 창에서 고른다(2인 기준 분배안 total+1개).
             var shares = new Dictionary<PlayerState, int>();
-            for (int i = 0; i < total; i++)
+            if (alive.Count == 2)
             {
                 var prompt = new ChoicePrompt
                 {
                     Title = source,
-                    Message = $"간접 피해 {total}점을 나눕니다. 남은 {total - i}점 중 1점을 받을 플레이어를 고르세요.",
+                    Message = $"간접 피해 {total}점을 플레이어들 사이에 나눕니다. 분배를 고르세요.",
                     Cancelable = false, CancelLabel = null   // 2026-12-24 — 피해 분배는 반드시 고른다
                 };
-                foreach (PlayerState pl in alive)
-                {
-                    int cur;
-                    shares.TryGetValue(pl, out cur);
-                    prompt.Add($"{pl.Label} (지금까지 {cur}점)");
-                }
+                for (int i = 0; i <= total; i++)
+                    prompt.Add($"{alive[0].Label} {i}점 · {alive[1].Label} {total - i}점");
                 int pick = Choose(prompt);
-                if (pick < 0 || pick >= alive.Count) pick = 0;
-                int n;
-                shares.TryGetValue(alive[pick], out n);
-                shares[alive[pick]] = n + 1;
+                if (pick < 0 || pick > total) pick = 0;
+                shares[alive[0]] = pick;
+                shares[alive[1]] = total - pick;
+            }
+            else
+            {
+                // 3인 이상(현행 엔진에서는 도달하지 않음) — 종전대로 1점씩 고른다.
+                for (int i = 0; i < total; i++)
+                {
+                    var prompt = new ChoicePrompt
+                    {
+                        Title = source,
+                        Message = $"간접 피해 {total}점을 나눕니다. 남은 {total - i}점 중 1점을 받을 플레이어를 고르세요.",
+                        Cancelable = false, CancelLabel = null
+                    };
+                    foreach (PlayerState pl in alive)
+                    {
+                        int cur;
+                        shares.TryGetValue(pl, out cur);
+                        prompt.Add($"{pl.Label} (지금까지 {cur}점)");
+                    }
+                    int pick = Choose(prompt);
+                    if (pick < 0 || pick >= alive.Count) pick = 0;
+                    int n;
+                    shares.TryGetValue(alive[pick], out n);
+                    shares[alive[pick]] = n + 1;
+                }
             }
             foreach (PlayerState pl in alive)
             {
@@ -1783,8 +1888,9 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void SmDiscardControlledByCost(bool highest, string source)
         {
-            var pool = Play.Where(c => !c.Def.Permanent && (c.Def.Kind == CardType.Ally
-                || c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
+            // 구간26 근사 A3 — 장착된 업그레이드(아이덴티티·동료 호스트)도 후보에 포함한다.
+            var pool = HoodControlledCards(CardType.Ally, CardType.Upgrade, CardType.Support)
+                .Where(c => !c.Def.Permanent).ToList(); // 영속 제외
             if (pool.Count == 0) { Say($"{source}: 버릴 카드가 없습니다."); return; }
             int cost = highest ? pool.Max(c => c.Def.Cost) : pool.Min(c => c.Def.Cost);
             var tied = pool.Where(c => c.Def.Cost == cost).ToList();

@@ -82,7 +82,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     var schemes = new List<Card>();
                     if (MainScheme != null) schemes.Add(MainScheme);
-                    schemes.AddRange(SideSchemes.Where(s => s != null && s.Def != null));
+                    schemes.AddRange(VisibleSideSchemes().Where(s => s != null && s.Def != null)); // 구간11 재검수 B
                     if (schemes.Count == 0) { Say("모든 곳에서 동시에: 선택할 음모가 없습니다."); break; }
                     var prompt = new ChoicePrompt
                     {
@@ -198,7 +198,7 @@ namespace MarvelChampionsPC.Engine
             if (Villain != null) list.Add(Villain);
             list.AddRange(Minions.Where(m => m != null && m.Def != null));
             if (MainScheme != null) list.Add(MainScheme);
-            list.AddRange(SideSchemes.Where(s => s != null && s.Def != null));
+            list.AddRange(VisibleSideSchemes().Where(s => s != null && s.Def != null)); // 구간11 재검수 B: 3B 중복 제외
             return list.Where(c => !c.Attachments.Any(a => W105Code(a, "58032"))).ToList();
         }
 

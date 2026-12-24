@@ -25,6 +25,7 @@ namespace MarvelChampionsPC.Engine
             if (AlterDef.Code == "04031b")
             {
                 if (Form != Form.AlterEgo) { Say("이중 요원은 일상 형태에서만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
+                if (Identity != null && IsTextBlanked(Identity)) { Say("이중 요원: 본문이 무효입니다."); Ui.Sound(SoundKind.Deny); return true; }   // 구간6 재검수
                 // v3.15.18 — Limit once per 공용 게이트로 이관(RRG p.26-27). Wave2PhaseUsed 쓰기는 골든·테스트 호환용으로만 남긴다.
                 if (!LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("04031b", "double-agent"), Identity, Active)) { Say("이중 요원은 라운드당 1회만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
                 // 아무 덱 — 2026-12-12 사용자 결정: "덱이란 덱은 전부".
@@ -92,6 +93,7 @@ namespace MarvelChampionsPC.Engine
             if (AlterDef.Code == "13001b")
             {
                 if (Form != Form.AlterEgo) { Say("G.I.R.L.은 일상 형태에서만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
+                if (Identity != null && IsTextBlanked(Identity)) { Say("G.I.R.L.: 본문이 무효입니다."); Ui.Sound(SoundKind.Deny); return true; }   // 구간13 재검수
                 // v3.15.18 — Limit once per 공용 게이트로 이관(RRG p.26-27). WspGirlUsed 쓰기는 골든·테스트 호환용으로만 남긴다.
                 if (!LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("13001b", "girl"), Identity, Active)) { Say("G.I.R.L.은 라운드당 1회만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
                 var candidates = Discard.Where(c => c.Def != null && c.Def.Res != null && c.Def.Res.Contains("mental")).ToList();
@@ -136,6 +138,7 @@ namespace MarvelChampionsPC.Engine
                 bool pietro = AlterDef.Code == "14001b";
                 string siblingKo = pietro ? "완다 막시모프" : "피에트로 막시모프";
                 if (Form != Form.AlterEgo) { Say("초능력 남매는 일상 형태에서만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
+                if (Identity != null && IsTextBlanked(Identity)) { Say("초능력 남매: 본문이 무효입니다."); Ui.Sound(SoundKind.Deny); return true; }   // 구간13 재검수
                 // v3.15.18 — Limit once per 공용 게이트로 이관(RRG p.26-27). 피에트로(14001b)·완다(15001b) 각자의
                 //   능력이라 코드별로 따로 센다(2인에서 둘 다 참전하면 각자 라운드당 1회). W2SiblingsUsed 쓰기는 호환용으로만 남긴다.
                 if (!LimitUsage.CanUse(Cards.LimitRegistry.ForAbility(AlterDef.Code, "superpowered-siblings"), Identity, Active)) { Say("초능력 남매는 라운드당 1회만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
@@ -268,10 +271,9 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || Form != Form.Hero) return;
             if (Villain == null) return;
             if (Villain.Def.Code != "04093" && Villain.Def.Code != "04094" && Villain.Def.Code != "04095") return;
-            Card top = TopEncounter();
+            Card top;
+            int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
             if (top == null) return;
-            int icons = top.Def.Boost;
-            ToEncounterDiscard(top);
             Say($"태스크마스터: 히어로 형태로 전환 → 조우 덱 맨 위 '{top.Name}' ({icons} 부스트 아이콘)만큼 피해");
             // 강제 반응 알림창 — 내용과 결과를 보여 주고 확인을 받은 뒤 피해를 적용한다.
             var alert = new ChoicePrompt
@@ -413,6 +415,9 @@ namespace MarvelChampionsPC.Engine
         /// 플레이한다(조지 스테이시 27007과 같은 방식). 전에는 ResolveWave2Event만 직접
         /// 불러 Wave3OnCardPlayed 등 이벤트 플레이 후처리가 빠졌다.
         /// 결제 취소 등으로 화살이 손에 남으면 화살통으로 되돌린다.
+        /// 2026-12-24 결정1 — 장착된 화살은 평상시 손패가 아니다(Hand 목록에 없어
+        /// 손패 장수·버리기 후보·HandLikeCards 어디에도 안 들어간다). 손패 취급은
+        /// 이 플레이 순간뿐이라, 여기서만 손으로 옮기고 취소 시 되돌린다.
         /// </summary>
         internal bool PayAndPlayQuiverArrow(Card quiver, Card arrow)
         {
@@ -628,8 +633,8 @@ namespace MarvelChampionsPC.Engine
             // 웨이브2 확인 필요 15 — 훈련 캠프(04108)·졸라의 실험(04124)은 둘 다
             // "하수인이 플레이에 들어온 뒤" 강제 반응이라 같은 순간에 격발한다.
             // 텍스트 원칙(RRG 동시 격발): 선 플레이어가 해결 순서를 정한다.
-            bool campApplies = SideSchemes.Any(x => x.Def.Code == "04108") && !m.Tough;
-            bool experimentsApplies = SideSchemes.Any(x => x.Def.Code == "04124")
+            bool campApplies = SideSchemes.Any(x => x.Def.Code == "04108" && !IsTextBlanked(x)) && !m.Tough;
+            bool experimentsApplies = SideSchemes.Any(x => x.Def.Code == "04124" && !IsTextBlanked(x))
                 && EncounterDiscard.Any(x => x.Def.Kind == CardType.Attachment && HasTrait(x, "Tech"));
             bool campFirst = true;
             if (campApplies && experimentsApplies)
@@ -648,13 +653,13 @@ namespace MarvelChampionsPC.Engine
             void ResolveCamp()
             {
                 // 태스크마스터의 훈련 캠프 — 새 하수인에게 강인함.
-                if (SideSchemes.Any(x => x.Def.Code == "04108") && !m.Tough)
+                if (SideSchemes.Any(x => x.Def.Code == "04108" && !IsTextBlanked(x)) && !m.Tough)
                     AddStatus(m, Status.Tough, "강인함");
             }
             void ResolveExperiments()
             {
             // 졸라의 실험 — 조우 버린 더미의 기술 장착을 붙인다.
-            if (SideSchemes.Any(x => x.Def.Code == "04124"))
+            if (SideSchemes.Any(x => x.Def.Code == "04124" && !IsTextBlanked(x)))
             {
                 Card tech = EncounterDiscard.LastOrDefault(x => x.Def.Kind == CardType.Attachment && HasTrait(x, "Tech"));
                 if (tech != null)
@@ -720,7 +725,136 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>모킹버드(04004) — 빌런이 공격을 개시할 때 난입: 자원 1개 + 손으로 되돌려
-        /// 공격 자체를 발동하지 않은 것으로 한다(구간5B 사용자 결정).</summary>
+        /// <b>이 공격의 모든 피해를 방지</b>한다(2026-12-24 사용자 정정).
+        /// 원문 "prevent all damage from this attack" — 공격을 취소하거나 활성화를
+        /// 막는 효과가 아니다. 공격은 개시·진행되고(부스트 공개·해결, 방어자 선언,
+        /// 방어되지 않은 공격 판정, 공격 뒤 반응, 활성화 뒤 정리 전부 정상),
+        /// 이 공격으로 인한 피해만 0이 된다. 옛 "공격 개시 자체 없음" 모델
+        /// (구간5B·21·23 재검수)은 이 정정으로 폐기됐다.</summary>
+        /// <summary>구간5 재검수 — 이번 공격에서 모킹버드를 이미 제시했는가(개시 시점 선제시 뒤 AttackPlayer 중복 제시 방지).</summary>
+        public bool MockingbirdOfferedThisAttack;
+
+        // ── 모킹버드 피해 방지 예약 ──────────────────────────────────
+        // 개시 시점에 사용하면 곧바로 공격을 끝내지 않고 "이 공격의 피해 전부
+        // 방지"를 예약해 둔다. 예약은 그 공격의 피해 적용 지점(AttackPlayer의
+        // StrikeTarget·간접 배정 등)에서만 소비되고, 중첩 공격(부스트 ★ 등으로
+        // 끼어든 별개 공격)의 피해는 막지 않는다.
+        /// <summary>공격 한 번의 피해 적용 범위. AttackPlayer 진입마다 쌓고,
+        /// 중첩 공격은 자기 프레임을 위에 쌓아 바깥 공격의 방지를 가린다.</summary>
+        public sealed class AttackDamageFrame
+        {
+            public Card Attacker;
+            /// <summary>모킹버드(04004)로 이 공격의 모든 피해가 방지되는가.</summary>
+            public bool PreventAllDamage;
+            /// <summary>개시 시점 예약을 이 프레임이 이어받았는가(예약 정리용).</summary>
+            public bool ClaimedPending;
+        }
+        private readonly Stack<AttackDamageFrame> _attackDamageFrames = new Stack<AttackDamageFrame>();
+        /// <summary>개시 시점에 예약된 모킹버드 방지 — 그 공격의 피해 범위에서 이어받는다.</summary>
+        private Card _mockingbirdPreventPendingAttacker;
+        /// <summary>지금이 예약한 바로 그 공격의 피해 적용 범위인가.
+        /// 개시 지점(VillainAttacks·VillainActivation)이 피해 분기를 감쌀 때만 켠다 —
+        /// 그 사이 끼어든 중첩 공격이 예약을 가로채지 않게 한다.</summary>
+        private bool _mockingbirdPreventClaimable;
+
+        /// <summary>예약 상태 스냅샷 — 공격 진입 래퍼가 중첩·누수를 막는 데 쓴다.
+        /// 제시 여부(MockingbirdOfferedThisAttack)도 함께 담아, AttackPlayer를 거치지
+        /// 않는 간접 공격 뒤에 제시 기록이 다음 공격으로 새지 않게 한다.</summary>
+        public (Card Pending, bool Claimable, bool Offered) MockingbirdPreventSnapshot()
+            => (_mockingbirdPreventPendingAttacker, _mockingbirdPreventClaimable, MockingbirdOfferedThisAttack);
+
+        /// <summary>예약 상태를 스냅샷으로 되돌린다(바깥 공격의 예약 복원·이 공격 예약 폐기).</summary>
+        public void MockingbirdPreventRestore((Card Pending, bool Claimable, bool Offered) snap)
+        {
+            _mockingbirdPreventPendingAttacker = snap.Pending;
+            _mockingbirdPreventClaimable = snap.Claimable;
+            MockingbirdOfferedThisAttack = snap.Offered;
+        }
+
+        /// <summary>예약한 공격의 피해 분기 시작 — 이 범위 안에서만 예약을 이어받을 수 있다.</summary>
+        public void BeginMockingbirdClaimScope() => _mockingbirdPreventClaimable = true;
+        /// <summary>예약한 공격의 피해 분기 끝.</summary>
+        public void EndMockingbirdClaimScope() => _mockingbirdPreventClaimable = false;
+
+        /// <summary>AttackPlayer 진입 — 이 공격의 피해 프레임을 쌓는다.</summary>
+        public AttackDamageFrame PushAttackDamageFrame(Card attacker)
+        {
+            var frame = new AttackDamageFrame { Attacker = attacker };
+            _attackDamageFrames.Push(frame);
+            return frame;
+        }
+
+        /// <summary>AttackPlayer 종료 — 프레임을 거둔다.</summary>
+        public void PopAttackDamageFrame(AttackDamageFrame frame)
+        {
+            if (_attackDamageFrames.Count > 0 && _attackDamageFrames.Peek() == frame)
+                _attackDamageFrames.Pop();
+        }
+
+        /// <summary>지금 해결 중인 공격의 피해가 모킹버드로 전부 방지되는가.</summary>
+        public bool CurrentAttackDamagePrevented(Card attacker)
+        {
+            return _attackDamageFrames.Count > 0
+                && _attackDamageFrames.Peek().PreventAllDamage
+                && (attacker == null || _attackDamageFrames.Peek().Attacker == attacker);
+        }
+
+        /// <summary>
+        /// 개시 시점 예약을 지금 공격 프레임으로 이어받는다. 예약한 바로 그 공격의
+        /// 피해 범위(claimable)이고 공격자가 일치할 때만 성공한다.
+        /// </summary>
+        public bool ClaimMockingbirdPending(Card attacker)
+        {
+            if (!_mockingbirdPreventClaimable || attacker == null
+                || _mockingbirdPreventPendingAttacker != attacker
+                || _attackDamageFrames.Count == 0)
+                return false;
+            _mockingbirdPreventPendingAttacker = null;
+            AttackDamageFrame frame = _attackDamageFrames.Peek();
+            frame.PreventAllDamage = true;
+            frame.ClaimedPending = true;
+            return true;
+        }
+
+        /// <summary>
+        /// AttackPlayer를 거치지 않는 간접 공격 분기(샌드맨 모래 폭격·★부스트 간접 등)에서
+        /// 개시 시점 예약을 직접 소비한다. 소비했으면 그 간접 피해는 전부 방지된다.
+        /// </summary>
+        public bool ConsumeMockingbirdPendingForIndirect(Card attacker)
+        {
+            if (CurrentAttackDamagePrevented(attacker)) return true;
+            if (!_mockingbirdPreventClaimable || attacker == null
+                || _mockingbirdPreventPendingAttacker != attacker)
+                return false;
+            _mockingbirdPreventPendingAttacker = null;
+            return true;
+        }
+
+        /// <summary>AttackPlayer 안에서 직접 제시해 사용한 모킹버드 — 이 프레임의 피해를 전부 방지한다.</summary>
+        public void PreventCurrentAttackDamage(Card attacker)
+        {
+            if (_attackDamageFrames.Count == 0) return;
+            AttackDamageFrame frame = _attackDamageFrames.Peek();
+            if (frame.Attacker == null) frame.Attacker = attacker;
+            frame.PreventAllDamage = true;
+        }
+
+        /// <summary>
+        /// 구간5 재검수 — 공격 개시 시점(스파이더센스와 같은 시점, 드론 배치·캉 선택·
+        /// 약탈자 난입·선제타보다 먼저)에 모킹버드를 제시한다. 사용하면 이 공격의
+        /// 피해 전부 방지를 예약하고 true를 돌려주되, <b>공격은 그대로 진행된다</b>
+        /// (2026-12-24 정정 — 호출부가 공격을 끝내면 안 된다).
+        /// 제시했으면(사용·거절 모두) MockingbirdOfferedThisAttack을 세워
+        /// AttackPlayer에서 다시 묻지 않는다.
+        /// </summary>
+        public bool OfferMockingbirdAtInitiation(Card attacker)
+        {
+            bool used = OfferMockingbird();
+            MockingbirdOfferedThisAttack = true;
+            if (used) _mockingbirdPreventPendingAttacker = attacker;
+            return used;
+        }
+
         public bool OfferMockingbird()
         {
             if (GameEnded) return false;
@@ -731,12 +865,14 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "모킹버드",
-                Message = "빌런이 공격을 개시합니다. 자원 1개를 소비하고 모킹버드를 손으로 되돌려 공격 자체를 없던 것으로 할까요?",
+                // 2026-12-24 정정 — 공격 취소가 아니라 이 공격의 모든 피해 방지다.
+                // 공격 자체는 그대로 진행된다(부스트·방어 선언·공격 뒤 반응 포함).
+                Message = "빌런이 공격을 개시합니다. 자원 1개를 소비하고 모킹버드를 손으로 되돌려 이 공격의 모든 피해를 방지할까요? (공격은 그대로 진행됩니다)",
                 PreviewCode = "04004",
                 Mode = ChoiceMode.Interrupt,
                 CancelLabel = "넘어간다"
             };
-            p.Add("사용한다 — 공격 취소", null, "모킹버드 (필드)");
+            p.Add("사용한다 — 이 공격의 모든 피해 방지", null, "모킹버드 (필드)");
             if (Choose(p) != 0) return false;
             var req = new PaymentRequest
             {
@@ -758,7 +894,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(mb);
             mb.Zone = Zone.Hand;
             Hand.Add(mb);
-            Say("모킹버드: 공격이 발동하지 않은 것으로 하고 손으로 되돌립니다.");
+            Say("모킹버드: 손으로 되돌립니다. 이 공격의 모든 피해를 방지합니다. (공격은 그대로 진행됩니다)");
             Ui.Animate(AnimKind.Banner, null, "모킹버드!");
             Ui.Sound(SoundKind.Thwart);
             Ui.Refresh();

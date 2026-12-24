@@ -211,11 +211,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int before = g.SmBellTower.Counters;
             g.SmBellTower.Counters = Math.Max(0, before - 2);
             rt.Say($"누구를 위해 종은 울리나: 종소리 카운터 {before - g.SmBellTower.Counters}개 제거 (남은 {g.SmBellTower.Counters})");
+            // 구간26 판단 P1 — 카운터가 0이 되면 상시 능력이 즉시 [고요]로 뒤집으므로,
+            // 울림 면에서 정확히 2개를 제거하면 다음 문장은 고요 면으로 판정해 피해 1을 받는다.
+            // (본문 무효 중이면 A2대로 뒤집히지 않아 울림 면 판정이 유지된다.)
+            g.SmBellTowerConstantFlip();
             if (g.SmBellRinging)
             {
                 rt.Say("울림 면: 메인 음모에서 위협 1 제거");
                 rt.RemoveThreat(g.MainScheme, 1, "누구를 위해 종은 울리나", false);
-                if (g.SmBellTower != null && g.SmBellTower.Counters <= 0) g.SmFlipBellTower("종소리 카운터 없음");
             }
             else
             {
@@ -243,6 +246,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 using (g.As(p))
                 {
                     c.Zone = Zone.Deck;
+                    c.FaceDown = true;   // 구간26 E8 — 덱에 섞는 조우 카드는 뒷면
                     g.Deck.Add(c);
                     g.Shuffle(g.Deck);
                     rt.Say($"{p.Label}: '{c.Name}'을(를) 덱에 섞어 넣습니다.");
@@ -355,6 +359,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             using (g.As(owner))
             {
                 treachery.Zone = Zone.Deck;
+                treachery.FaceDown = true;   // 구간26 E8 — 같은 규칙(데자뷰 자신도 뒷면으로)
                 g.Deck.Add(treachery);
                 g.Shuffle(g.Deck);
             }
@@ -407,7 +412,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             Card v = g.SmVillainByOrder(true);
             if (v == null) { g.SmAmbush("고양된 사기"); v = g.ActiveCrewVillain; }
-            if (v == null) return false;
+            if (v == null)
+            {
+                // 구간26 근사 A5 — 장착할 빌런이 없고 매복!으로도 놓이지 않으면 이 카드는 버려진다.
+                // false를 돌려주면 기본 경로(AttachToVillain)가 빌런 없음 상태에서 깨지거나 엉뚱한 빌런에 붙는다.
+                rt.Say("고양된 사기: 장착할 빌런이 없어 버려집니다.");
+                attachment.Host = null;
+                g.ToEncounterDiscard(attachment);
+                return true;
+            }
             attachment.Zone = Zone.Play;
             attachment.Host = v;
             v.Attachments.Add(attachment);
@@ -431,7 +444,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 v = tied.Count == 1 ? tied[0] : g.PickCharacter("도발적인 위압 — 남은 체력이 가장 많은 빌런", tied, true);   // 2026-12-24 — 취소하면 매복이 오발동하므로 취소 불가
             }
             if (v == null) { g.SmAmbush("도발적인 위압"); v = g.ActiveCrewVillain; }
-            if (v == null) return false;
+            if (v == null)
+            {
+                // 구간26 근사 A5 — 장착할 빌런이 없고 매복!으로도 놓이지 않으면 이 카드는 버려진다.
+                // false를 돌려주면 기본 경로(AttachToVillain)가 빌런 없음 상태에서 깨지거나 엉뚱한 빌런에 붙는다.
+                rt.Say("도발적인 위압: 장착할 빌런이 없어 버려집니다.");
+                attachment.Host = null;
+                g.ToEncounterDiscard(attachment);
+                return true;
+            }
             attachment.Zone = Zone.Play;
             attachment.Host = v;
             v.Attachments.Add(attachment);
@@ -449,7 +470,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             Card v = g.SmVillainByOrder(false);
             if (v == null) { g.SmAmbush("팀 리더"); v = g.ActiveCrewVillain; }
-            if (v == null) return false;
+            if (v == null)
+            {
+                // 구간26 근사 A5 — 장착할 빌런이 없고 매복!으로도 놓이지 않으면 이 카드는 버려진다.
+                // false를 돌려주면 기본 경로(AttachToVillain)가 빌런 없음 상태에서 깨지거나 엉뚱한 빌런에 붙는다.
+                rt.Say("팀 리더: 장착할 빌런이 없어 버려집니다.");
+                attachment.Host = null;
+                g.ToEncounterDiscard(attachment);
+                return true;
+            }
             attachment.Zone = Zone.Play;
             attachment.Host = v;
             v.Attachments.Add(attachment);
@@ -473,7 +502,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 v = tied.Count == 1 ? tied[0] : g.PickCharacter("팀을 위한 희생 — 공격 수치가 가장 높은 빌런", tied, true);   // 2026-12-24 — 취소하면 매복이 오발동하므로 취소 불가
             }
             if (v == null) { g.SmAmbush("팀을 위한 희생"); v = g.ActiveCrewVillain; }
-            if (v == null) return false;
+            if (v == null)
+            {
+                // 구간26 근사 A5 — 장착할 빌런이 없고 매복!으로도 놓이지 않으면 이 카드는 버려진다.
+                // false를 돌려주면 기본 경로(AttachToVillain)가 빌런 없음 상태에서 깨지거나 엉뚱한 빌런에 붙는다.
+                rt.Say("팀을 위한 희생: 장착할 빌런이 없어 버려집니다.");
+                attachment.Host = null;
+                g.ToEncounterDiscard(attachment);
+                return true;
+            }
             attachment.Zone = Zone.Play;
             attachment.Host = v;
             v.Attachments.Add(attachment);
@@ -748,7 +785,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 else
                 {
                     rt.Say("지금 아니면 영원히: 메인 음모에 가속 카운터 1개");
-                    g.MainAccel++;
+                    g.PlaceAccelerationTokenOnMain("지금 아니면 영원히");   // 구간26 E5 — 27064 강제 반응
                 }
                 return;
             }
@@ -1255,7 +1292,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public bool Attach(CardRuntime rt, Card attachment)
         {
             Game g = rt.Game;
-            var allies = rt.Play.Where(c => c.Def.Kind == CardType.Ally).ToList();
+            var allies = rt.Play.Where(c => c.Def.Kind == CardType.Ally && !g.MtsCannotHaveEncounterAttached(c)).ToList();
             if (allies.Count == 0) { rt.Say("조종된 정신: 동료가 없어 쇄도를 얻습니다."); g.Surge("조종된 정신"); return true; }
             int lowest = allies.Min(c => c.Def.Cost);
             var tied = allies.Where(c => c.Def.Cost == lowest).ToList();
@@ -1477,7 +1514,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 rt.Say($"난도질: 프라울러가 남은 체력이 가장 적은 {weakest.Label}을(를) 공격합니다.");
                 g.SmMinionActivationProceeded = false;
-                // 카드 효과 공격이라 소진 여부·일상 형태와 무관하게 공격한다.
+                // 2026-12-24 사용자 결정 — 소진한 프라울러도 난도질로 공격한다.
+                // 기절 등 다른 사유로 공격이 이루어지지 않으면 쇄도를 얻는다.
+                // 일상 형태인 플레이어도 공격 대상이 되는 것은 forceAttack이 맡는다.
                 g.MinionAttack(prowler, false, false, 0, true);
             }
             bool defeatedAny = before.Any(c => c.Damage >= c.MaxHp &&

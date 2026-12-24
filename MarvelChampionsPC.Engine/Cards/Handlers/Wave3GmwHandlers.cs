@@ -71,8 +71,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //   방지 후 피해량이 남은 체력 이상이고 적이 실제로 격파됐는지로 본다.
             //   비치명 피해 뒤 다른 효과로 떠난 경우·무한 체력 빌런은 제외된다.
             int hpLeft = Math.Max(0, t.MaxHp - t.Damage);
-            rt.StrikeAndRetaliate(rt.Identity, t, 5, "뿌리 밟기", true);
-            if (hpLeft > 0 && rt.Game.LastStrikePostPreventionAmount >= hpLeft &&
+            rt.Game.StrikeAndRetaliate(rt.Identity, t, 5, "뿌리 밟기", true, false, false, false, out int postPrevention);
+            if (hpLeft > 0 && postPrevention >= hpLeft &&
                 !rt.EnemiesContain(t) && !rt.Game.GameEnded)
             {
                 rt.Say("뿌리 밟기: 적을 격파해 성장 카운터 1개를 놓습니다.");
@@ -208,9 +208,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             p.Add("그루트에게 성장 카운터 2개 + 그루트 준비");
             // 구간14 결정 — "a Rocket Raccoon upgrade"는 로켓 고유 카드 중
             // 모든 업그레이드다(기술 특성으로 제한하지 않는다).
-            PlayerState rocketPlayer = rt.Game.GmwRocketPlayer;
-            bool rocketOption = rocketPlayer != null &&
-                rocketPlayer.Play.Any(c => c.Def.Kind == CardType.Upgrade && c.Def.Set == "rocket");
+            // 구간14 재검수 C — 로켓 플레이어의 Play 목록만이 아니라 장착물 포함
+            // 전 플레이 영역에서 찾는다. 로켓이 동료로만 있어도 같은 기준이다.
+            bool rocketOption = rt.Game.GmwRocketUpgradesInPlay().Count > 0;
             p.Add("로켓 고유 업그레이드 하나에 충전 2개 + 준비", null,
                 rocketOption ? null : "로켓 라쿤 고유 업그레이드가 없습니다", rocketOption);
             int pick = rt.Choose(p);
@@ -236,10 +236,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             else
             {
-                PlayerState rocket = rt.Game.GmwRocketPlayer;
-                if (rocket == null) { rt.Say("동식물: 로켓 라쿤 플레이어가 없습니다."); return; }
-                var pool = rocket.Play;
-                var techs = pool.Where(c => c.Def.Kind == CardType.Upgrade && c.Def.Set == "rocket").ToList();
+                // 구간14 재검수 C — 장착물 포함 전 플레이 영역의 로켓 고유 업그레이드.
+                var techs = rt.Game.GmwRocketUpgradesInPlay();
                 if (techs.Count == 0) { rt.Say("동식물: 로켓 고유 업그레이드가 없습니다."); return; }
                 Card up = rt.PickCharacter("동식물 — 충전 카운터 2개", techs);
                 if (up == null) return;
@@ -262,7 +260,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            rt.Game.GmwReadyTechUpgrades();
+            rt.Game.GmwReadyTechUpgrades(rt.Active);
             rt.Refresh();
         }
     }
@@ -304,7 +302,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             if (card.Counters <= 0) { rt.Say("배터리 팩: 충전 카운터가 없습니다."); rt.Sound(SoundKind.Bad); return; }
-            var techs = rt.Play.Where(c => c != card && c.Def.Kind == CardType.Upgrade && rt.HasTrait(c, "Tech")).ToList();
+            // 구간14 재검수 C — Play 목록만이 아니라 장착된 [[기술]] 업그레이드도
+            // "you control" 후보다(아이덴티티·동료 장착 포함).
+            var techs = rt.Game.ControlledUpgradesInPlay(rt.Active)
+                .Where(c => c != card && rt.HasTrait(c, "Tech")).ToList();
             if (techs.Count == 0) { rt.Say("배터리 팩: 옮길 [[기술]] 업그레이드가 없습니다."); rt.Sound(SoundKind.Bad); return; }
             Card up = rt.PickCharacter("배터리 팩 — 충전 카운터를 옮길 업그레이드", techs);
             if (up == null) return;
@@ -324,23 +325,23 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (rt.Form != Form.Hero) { rt.Say("입자 포는 히어로 형태에서만 사용할 수 있습니다."); rt.Sound(SoundKind.Deny); return; }
             if (card.Counters <= 0) { rt.Say("입자 포: 충전 카운터가 없습니다."); rt.Sound(SoundKind.Bad); return; }
+            // 구간14 확정6 — 원거리(Ranged)는 보복만 무시하고 경호(Guard)는 무시하지
+            //   않는다. (attack) 능력이라 경호 하수인과 교전 중이면 빌런을 고를 수 없다.
+            // 구간14 재검수 C — 유효 공격 대상을 먼저 확정하고 그 뒤에 비용을 낸다.
+            // 기절 상태에서도 대상이 없으면(또는 선택을 취소하면) 소진·충전·기절
+            // 제거가 일어나지 않는다.
+            Card t = rt.PickEnemy("입자 포 — 피해 4", true, true, false);
+            if (t == null) return;
+            card.Exhausted = true;
+            card.Counters--;
             // 웨이브3 재검사 — (attack) 능력이라 기절이면 비용만 내고 기절을 제거한다.
             if ((rt.Identity.Status & Status.Stunned) != 0)
             {
-                card.Exhausted = true;
-                card.Counters--;
                 rt.Identity.Status &= ~Status.Stunned;
                 rt.Say("입자 포: 기절 상태라 공격 대신 기절을 제거합니다.");
                 rt.Refresh();
                 return;
             }
-            // 구간14 확정6 — 원거리(Ranged)는 보복만 무시하고 경호(Guard)는 무시하지
-            //   않는다. (attack) 능력이라 경호 하수인과 교전 중이면 빌런을 고를 수 없다.
-            // 공격 경로(StrikeAndRetaliate)로 후속타·추적 반응까지 연결한다.
-            Card t = rt.PickEnemy("입자 포 — 피해 4", true, true, false);
-            if (t == null) return;
-            card.Exhausted = true;
-            card.Counters--;
             rt.Say($"입자 포: 충전 카운터 1개 제거(남은 {card.Counters}) → 피해 4 (압살·원거리)");
             rt.Animate(AnimKind.HeroStrike, t.Uid, "4");
             rt.Pause(240);
@@ -359,14 +360,19 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (rt.Form != Form.Hero) { rt.Say("로켓 발사기는 히어로 형태에서만 사용할 수 있습니다."); rt.Sound(SoundKind.Deny); return; }
             if (card.Counters <= 0) { rt.Say("로켓 발사기: 충전 카운터가 없습니다."); rt.Sound(SoundKind.Bad); return; }
-            PlayerState target = rt.PlayerCount > 1 ? rt.ChooseOnePlayer("로켓 발사기", "플레이어 1명을 정합니다.") : rt.Active;
-            if (target == null) target = rt.Active;
+            // 구간14 재검수 C — 대상 플레이어와 (다중 빌런이면) 대상 빌런을 비용
+            // 전에 모두 확정한다. 선택을 취소하면 소진·충전이 소모되지 않는다.
+            PlayerState target = rt.PlayerCount > 1
+                ? rt.Game.ChooseOnePlayer("로켓 발사기", "플레이어 1명을 정합니다.", null, true)
+                : rt.Active;
+            if (target == null) return;
+            // v3.7 (0-16) — 다중 빌런 전투에서는 빌런을 골라 때린다.
+            Card rocketTarget = rt.Game.PickVillainForEffect("로켓 발사기 — 대상 빌런");
+            if (rocketTarget == null) return;
             card.Exhausted = true;
             card.Counters--;
             rt.Say($"로켓 발사기: 충전 카운터 1개 제거(남은 {card.Counters}) → {target.Label} 기준 피해 2");
-            // v3.7 (0-16) — 다중 빌런 전투에서는 빌런을 골라 때린다.
-            Card rocketTarget = rt.Game.PickVillainForEffect("로켓 발사기 — 대상 빌런");
-            if (rocketTarget != null) rt.DealDamage(rocketTarget, 2, "로켓 발사기", true);
+            rt.DealDamage(rocketTarget, 2, "로켓 발사기", true);
             foreach (Card m in rt.Minions.Where(x => x.EngagedWith == target).ToList())
                 rt.DealDamage(m, 2, "로켓 발사기", false);
             rt.Refresh();
@@ -381,20 +387,21 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (rt.Form != Form.Hero) { rt.Say("로켓의 권총은 히어로 형태에서만 사용할 수 있습니다."); rt.Sound(SoundKind.Deny); return; }
             if (card.Counters <= 0) { rt.Say("로켓의 권총: 충전 카운터가 없습니다."); rt.Sound(SoundKind.Bad); return; }
+            // 구간14 재검수 C — 유효 공격 대상을 먼저 확정하고 그 뒤에 비용을 낸다.
+            // 기절 상태에서도 대상이 없으면(또는 선택을 취소하면) 소진·충전·기절
+            // 제거가 일어나지 않는다.
+            Card t = rt.PickEnemy("로켓의 권총 — 피해 2");
+            if (t == null) return;
+            card.Exhausted = true;
+            card.Counters--;
             // 웨이브3 재검사 — (attack) 능력이라 기절이면 비용만 내고 기절을 제거한다.
             if ((rt.Identity.Status & Status.Stunned) != 0)
             {
-                card.Exhausted = true;
-                card.Counters--;
                 rt.Identity.Status &= ~Status.Stunned;
                 rt.Say("로켓의 권총: 기절 상태라 공격 대신 기절을 제거합니다.");
                 rt.Refresh();
                 return;
             }
-            Card t = rt.PickEnemy("로켓의 권총 — 피해 2");
-            if (t == null) return;
-            card.Exhausted = true;
-            card.Counters--;
             rt.Say($"로켓의 권총: 충전 카운터 1개 제거(남은 {card.Counters}) → 피해 2");
             rt.Animate(AnimKind.HeroStrike, t.Uid, "2");
             rt.Pause(200);
@@ -435,9 +442,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //   구간13의 13013과 같은 방지 후 피해량 기준이다. 강인함으로 막히면
             //   dealt 0이라 초과 0, 피해 보정(후속타 16045 +1 포함)과 공격 불가
             //   (StrikeAndRetaliate 조기 반환)도 그대로 반영된다.
-            int dealt = rt.Game.StrikeAndRetaliate(rt.Identity, t, 6, "난전 속으로", true);
+            // 구간14 재검수 B — 방지·상한 후 피해량은 지역 변수로 보관한다
+            // (공격 뒤 반응의 다른 공격이 전역 기록을 덮어써도 초과 피해가 바뀌지 않게).
+            int dealt = rt.Game.StrikeAndRetaliate(rt.Identity, t, 6, "난전 속으로", true, false, false, false, out int postPrevention);
             int excess = dealt > 0 && !rt.Minions.Contains(t)
-                ? Math.Max(0, rt.Game.LastStrikePostPreventionAmount - Math.Max(0, hpLeft)) : 0;
+                ? Math.Max(0, postPrevention - Math.Max(0, hpLeft)) : 0;
             if (excess > 0 && !rt.Game.GameEnded)
             {
                 rt.Say($"난전 속으로: 초과 피해 {excess}점 → 메인 음모 위협 {excess} 제거");
@@ -560,8 +569,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             p.Add("동료"); p.Add("이벤트"); p.Add("업그레이드"); p.Add("서포트"); p.Add("자원");
             int pick = rt.Choose(p);
             CardType want = pick == 0 ? CardType.Ally : pick == 1 ? CardType.Event : pick == 2 ? CardType.Upgrade : pick == 3 ? CardType.Support : CardType.Resource;
-            // 웨이브3 재검사 — 덱이 비면 버린 더미를 섞어 다시 만들고(뒷면 조우 1장), 그래도 없으면 드로우만 시도한다.
-            if (rt.Deck.Count == 0) rt.Game.RefillPlayerDeckIfEmpty();
+            // 구간16 재검수 — 덱 맨 위 보기는 있는 카드만 본다(덱 보기 판정).
+            // 비어 있으면 재셔플해 마저 보지 않고, 뒤의 뽑기에서 재셔플한다.
             if (rt.Deck.Count == 0) { rt.Say("브레인스토밍: 덱이 비어 있습니다."); rt.Draw(1); return; }
             Card top = rt.Deck[0];
             rt.Deck.RemoveAt(0);
@@ -676,7 +685,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int pick = rt.Choose(p);
             if (pick < 0 || pick >= opts.Count) return;
             Status st = opts[pick];
-            t.Status &= ~st;
+            // 구간16 재검수 — 상태 카드 1장만 제거한다(여러 장이면 나머지는 남는다).
+            if (st == Status.Tough) { t.ToughCards = Math.Max(0, t.ToughCards - 1); if (t.ToughCards == 0) t.Status &= ~st; }
+            else if (st == Status.Stunned) { t.StunCards = Math.Max(0, t.StunCards - 1); if (t.StunCards == 0) t.Status &= ~st; }
+            else { t.ConfuseCards = Math.Max(0, t.ConfuseCards - 1); if (t.ConfuseCards == 0) t.Status &= ~st; }
             if (st == Status.Tough)
             {
                 Card e = rt.PickEnemy("창의적 해결책 — 피해 3", true, true, true);   // 공격이 아닌 피해 효과라 경호 무시
@@ -741,14 +753,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 구간16 P1 — (attack) 이벤트라 공격 경로로 준다(보복·파워 스톤·경호).
             if (e != null) rt.StrikeAndRetaliate(rt.Identity, e, 5, "위험에 맞서기", true);
             if (rt.Game.GameEnded) return;   // 구간16 근사 — 게임이 끝나면 후속 버리기·자해 없음
-            Card top = rt.Game.TopEncounter();
-            int icons = 0;
+            // 구간14 재검수 A — 버린 카드 아이콘 세기는 보정 경유.
+            Card top;
+            int icons = rt.Game.V192DiscardTopBoost(out top);
             if (top != null)
-            {
-                icons = top.Def.Boost;
                 rt.Say($"위험에 맞서기: {top.Name}을(를) 버립니다. (부스트 아이콘 {icons})");
-                rt.Game.ToEncounterDiscard(top);
-            }
             if (icons > 0 && rt.Identity != null) rt.DealDamage(rt.Identity, icons, "위험에 맞서기");
         }
     }
@@ -843,10 +852,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             // 웨이브3 재검사 — '아군 캐릭터'는 다른 플레이어의 아이덴티티·동료도 포함한다.
-            var allies = GmwMarketHelp.FriendlyCharacters(rt).Where(c => c.Exhausted).ToList();
+            // 구간16 재검수 — 이미 준비된 아군도 대상이 될 수 있다(효과 없어도 개시 통일).
+            var allies = GmwMarketHelp.FriendlyCharacters(rt);
             if (allies.Count > 0)
             {
-                Card t = allies.Count == 1 ? allies[0] : rt.PickCharacter("열렬한 결의 — 준비시킬 캐릭터", allies);
+                Card t = allies.Count == 1 ? allies[0] : rt.PickCharacter("열렬한 결의 — 준비시킬 캐릭터", allies, true);
                 if (t != null) { rt.TryReady(t, "준비"); rt.Say($"{t.Name}을(를) 준비시킵니다."); }
             }
             rt.Draw(1);
@@ -951,9 +961,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             // 웨이브3 재검사 — '최대 3명의 캐릭터'라 거절 가능하고 적 캐릭터도 대상이 될 수 있다.
-            var targets = GmwMarketHelp.FriendlyCharacters(rt).Where(c => c.Exhausted).ToList();
-            if (rt.Villain != null && rt.Villain.Exhausted) targets.Add(rt.Villain);
-            targets.AddRange(rt.Minions.Where(m => m.Exhausted));
+            // 구간16 재검수 — 이미 준비된 캐릭터도 '최대 3명' 대상이 될 수 있다.
+            var targets = GmwMarketHelp.FriendlyCharacters(rt);
+            if (rt.Villain != null) targets.Add(rt.Villain);
+            targets.AddRange(rt.Minions);
             for (int i = 0; i < 3 && targets.Count > 0; i++)
             {
                 Card t = GmwMarketHelp.PickOptional(rt, "삼중 위협 — 준비", targets, "16177");
@@ -1026,7 +1037,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var chars = GmwMarketHelp.FriendlyCharacters(rt);
             if (chars.Count > 0)
             {
-                Card t = rt.PickCharacter("화물칸 — 치료", chars);
+                Card t = rt.PickCharacter("화물칸 — 치료", chars, true); // 구간16 재검수 — 대상 강제
                 if (t != null) rt.Heal(t, 1);
             }
             if (GmwMarketHelp.ControlsMilano(rt) && rt.Identity != null) rt.Heal(rt.Identity, 1);
@@ -1041,7 +1052,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             card.Exhausted = true;
             int dmg = GmwMarketHelp.ControlsMilano(rt) ? 3 : 2;
-            Card t = rt.PickEnemy($"장착 레이저 — 피해 {dmg}", true, true, true);   // 공격이 아닌 피해 효과라 경호 무시
+            Card t = rt.PickEnemy($"장착 레이저 — 피해 {dmg}", true, true, true, null, true); // 구간16 재검수 — 대상 강제   // 공격이 아닌 피해 효과라 경호 무시
             if (t != null) rt.DealDamage(t, dmg, "장착 레이저", dmg >= 3);
         }
     }
@@ -1066,7 +1077,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             else
             {
-                Card drop = rt.PickCharacter("항법 기둥 — 버릴 카드", new List<Card>(rt.Hand));
+                Card drop = rt.PickCharacter("항법 기둥 — 버릴 카드", new List<Card>(rt.Hand), true); // 구간16 재검수 — 비용 강제
                 if (drop != null) rt.DiscardCardFromHand(drop);
             }
             rt.Draw(1);
@@ -1081,7 +1092,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             card.Exhausted = true;
             int n = GmwMarketHelp.ControlsMilano(rt) ? 3 : 2;
-            Card s = rt.PickSchemeForThreatRemoval(n);
+            Card s = rt.PickSchemeForThreatRemoval(n, null, true); // 구간16 재검수 — 대상 강제
             if (s != null) rt.RemoveThreat(s, n, "조준 화면", false);   // 저지가 아닌 직접 제거
         }
     }
@@ -1094,7 +1105,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
-            rt.Game.GmwChargeUp("바둔 공병");
+            if (!rt.Game.IsTextBlanked(minion)) rt.Game.GmwChargeUp("바둔 공병"); // 구간15 재검수 — 본문 무효 검사
         }
     }
 
@@ -1246,6 +1257,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
+            if (rt.Game.IsTextBlanked(minion)) return; // 구간16 재검수 — 본문 무효면 강제 반응 없음
             if (rt.Form != Form.Hero) { rt.Say("바둔 암살자: 일상 형태라 공격하지 않습니다."); return; }
             rt.Say("바둔 암살자: 교전한 뒤 공격 +2로 공격합니다.");
             // 웨이브3 GMW 재검사 — 직접 피해가 아니라 정식 공격(방어·보복·장착 보정 적용).
@@ -1259,6 +1271,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
+            if (rt.Game.IsTextBlanked(minion)) return; // 구간16 재검수 — 본문 무효면 강제 반응 없음
             int others = rt.Minions.Count(m => m != minion && m.EngagedWith == rt.Active);
             if (others > 0) return;
             rt.Say("바둔 병졸: 다른 하수인이 없어 뒷면 조우 카드 1장을 받습니다.");
@@ -2061,8 +2074,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Identity.Confused)
             {
                 // 웨이브3 재검사 — "1 card you control": 동료도 포함하고 영속 카드는 제외한다.
-                var cards = rt.Play.Where(c => !c.Def.Permanent &&
-                    (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList();
+                // 구간15 재검수 — 다른 플레이어 캐릭터에 장착했지만 조종자는 나인 카드까지 포함.
+                var cards = rt.Game.HoodControlledCards(CardType.Ally, CardType.Upgrade, CardType.Support)
+                    .Where(c => !c.Def.Permanent).ToList();
                 if (cards.Count > 0)
                 {
                     // 구간15 E9 — 강제 버리기: 취소 불가(필수 선택) + 취소 누수 시 첫 후보 폴백.
@@ -2081,18 +2095,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnSideSchemeEnter(CardRuntime rt, Card scheme)
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
-            while (true)   // 구간15 P2 — 탐색 상한 없음(덱 소진 시 재섞기·가속은 TopEncounter 표준 처리)
-            {
-                Card c = rt.Game.TopEncounter();
-                if (c == null) break;
-                rt.Say($"살의: {c.Name} 확인");
-                if (c.Def.Kind == CardType.Attachment && (c.Def.Code == "16094" || c.Def.Code == "16095" || c.Def.Code == "16096" || c.Def.Code == "16097" || c.Def.Code == "16098"))
-                {
-                    rt.Game.RevealDealtEncounterCard(c, "살의", rt.Active);
-                    break;
-                }
-                rt.Game.ToEncounterDiscard(c);
-            }
+            // 구간15 재검수 — 탐색 상한 없음 + 조우 덱 버리기는 덱이 비면 멈춤(RRG v1.8).
+            Card c = rt.Game.DiscardEncounterUntil(
+                x => x.Def.Kind == CardType.Attachment && (x.Def.Code == "16094" || x.Def.Code == "16095" || x.Def.Code == "16096" || x.Def.Code == "16097" || x.Def.Code == "16098"),
+                "살의");
+            if (c != null) rt.Game.RevealDealtEncounterCard(c, "살의", rt.Active);
         }
     }
 
@@ -2102,21 +2109,16 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
-            while (true)   // 구간15 P2 — 탐색 상한 없음(덱 소진 시 재섞기·가속은 TopEncounter 표준 처리)
+            // 구간15 재검수 — 탐색 상한 없음 + 조우 덱 버리기는 덱이 비면 멈춤(RRG v1.8).
+            Card c = rt.Game.DiscardEncounterUntil(
+                x => x.Def.Kind == CardType.Attachment && (x.Def.Code == "16094" || x.Def.Code == "16095" || x.Def.Code == "16096" || x.Def.Code == "16097" || x.Def.Code == "16098"),
+                "결전 준비");
+            if (c != null)
             {
-                Card c = rt.Game.TopEncounter();
-                if (c == null) break;
-                rt.Say($"결전 준비: {c.Name} 확인");
-                if (c.Def.Kind == CardType.Attachment && (c.Def.Code == "16094" || c.Def.Code == "16095" || c.Def.Code == "16096" || c.Def.Code == "16097" || c.Def.Code == "16098"))
-                {
-                    rt.Game.RevealDealtEncounterCard(c, "결전 준비", rt.Active);
-                    // 웨이브3 GMW 재검사 — 찾은 그 카드의 '특수'만 처리하고 장착된 채 남긴다
-                    //  (전에는 모든 기법을 처리하고 전부 버렸다).
-                    if (rt.Villain != null && rt.Villain.Attachments.Contains(c))
-                        rt.Game.GmwResolveNebulaTechniqueSpecial(c, rt.Active);
-                    break;
-                }
-                rt.Game.ToEncounterDiscard(c);
+                rt.Game.RevealDealtEncounterCard(c, "결전 준비", rt.Active);
+                // 웨이브3 GMW 재검사 — 찾은 그 카드의 '특수'만 처리하고 장착된 채 남긴다
+                if (rt.Villain != null && rt.Villain.Attachments.Contains(c))
+                    rt.Game.GmwResolveNebulaTechniqueSpecial(c, rt.Active);
             }
         }
     }
@@ -2291,6 +2293,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
+            if (rt.Game.IsTextBlanked(minion)) return; // 구간16 재검수 — 본문 무효면 공개 효과 없음
             if (rt.Identity == null) return;
             bool already = rt.Identity.Confused;
             rt.AddStatus(rt.Identity, Status.Confused, "혼란");
@@ -2354,15 +2357,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
-            Card found = null;
-            while (true)   // 구간15 P2 — 탐색 상한 없음(덱 소진 시 재섞기·가속은 TopEncounter 표준 처리)
-            {
-                Card c = rt.Game.TopEncounter();
-                if (c == null) break;
-                rt.Say($"행성 침공: {c.Name} 확인");
-                if (c.Def.Kind == CardType.Minion) { found = c; break; }
-                rt.Game.ToEncounterDiscard(c);
-            }
+            // 구간15 재검수 — 탐색 상한 없음 + 조우 덱 버리기는 덱이 비면 멈춤(RRG v1.8).
+            Card found = rt.Game.DiscardEncounterUntil(c => c.Def.Kind == CardType.Minion, "행성 침공");
             if (found == null) { rt.Say("행성 침공: 하수인을 찾지 못했습니다."); return; }
             rt.Game.PutMinion(found);   // 공개된다
             if (rt.Minions.Contains(found)) rt.AddStatus(found, Status.Tough, "강인함");

@@ -820,14 +820,14 @@ namespace MarvelChampionsPC.Engine
                 PreviewCode = "39040",
                 Cancelable = false, CancelLabel = null   // 2026-12-24 — 둘 중 하나를 반드시 고른다
             };
-            bool hasScheme = SideSchemes.Count > 0;
+            bool hasScheme = VisibleSideSchemes().Count > 0; // 구간11 재검수 B: 3B 제외
             p.Add("부가 음모 하나의 위협을 메인 음모로 옮긴다", "move",
                 hasScheme ? null : "플레이 영역에 부가 음모가 없습니다", hasScheme);
             p.Add("부가 음모가 나올 때까지 조우 덱을 버리고 공개한다", "dig");
             int pick = Choose(p);
             if (pick == 0)
             {
-                var schemes = SideSchemes.ToList();
+                var schemes = VisibleSideSchemes();
                 if (schemes.Count == 0) { Say("모조는 기본이지: 부가 음모가 없습니다."); return; }
                 Card s = schemes.Count == 1 ? schemes[0] : PickCharacter("위협을 옮길 부가 음모", schemes, true);
                 if (s == null) return;

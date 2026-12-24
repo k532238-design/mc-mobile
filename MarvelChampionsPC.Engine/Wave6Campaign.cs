@@ -431,8 +431,7 @@ namespace MarvelChampionsPC.Engine
                         pr.Add("가속 1개를 놓고 회복한다");
                         if (Choose(pr) == 0)
                         {
-                            MainAccel += 1;
-                            V311OnAccelerationPlacedOnMain("익스퍼트 캠페인 회복");
+                            PlaceAccelerationTokenOnMain("익스퍼트 캠페인 회복");
                             Identity.Damage = 0;
                             Say($"{p.Label}: 메인 음모에 가속 토큰 1개 — 최대 체력까지 회복합니다.");
                         }

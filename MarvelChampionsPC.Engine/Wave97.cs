@@ -52,13 +52,13 @@ namespace MarvelChampionsPC.Engine
             return Players.FirstOrDefault(p => p != null && !p.Defeated && W97IsFalcon(p));
         }
 
-        /// <summary>부스트 영역 아이콘 수 — 인쇄 [boost] + ★ 부스트 능력 1개.</summary>
+        /// <summary>부스트 영역 아이콘 인쇄값 — 인쇄 [boost] + ★ 1개(표시·미리보기용).
+        /// 구간14 재검수 A — ★ 판정은 HasStarBoostIcon 통일, 실제 세기는
+        /// CountBoostAreaIcons로 보정까지 적용한다.</summary>
         public int W97BoostIcons(Card c)
         {
             if (c == null || c.Def == null) return 0;
-            int n = Math.Max(0, c.Def.Boost);
-            if (HasBoostStarEffect(c.Def)) n += 1;
-            return n;
+            return Math.Max(0, c.Def.Boost) + (HasStarBoostIcon(c.Def) ? 1 : 0);
         }
 
         /// <summary>
@@ -176,7 +176,7 @@ namespace MarvelChampionsPC.Engine
             Card talon = owner.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "53012" &&
                                                          !IsTextBlanked(c));
             if (talon == null) return;
-            int icons = W97BoostIcons(discarded);
+            int icons = CountBoostAreaIcons(discarded);   // 구간14 재검수 A
             var p = new ChoicePrompt
             {
                 Title = "발톱 와이어",
@@ -647,7 +647,7 @@ namespace MarvelChampionsPC.Engine
             if (Choose(p) != 0) return 0;
             card.Exhausted = true;
             Card discarded = W97DiscardTopEncounter("전장 파악");
-            int icons = W97BoostIcons(discarded);
+            int icons = CountBoostAreaIcons(discarded);   // 구간14 재검수 A
             Say("전장 파악: 이번 기본 " + power + " 능력 +" + icons);
             Ui.Refresh();
             return icons;
@@ -674,7 +674,7 @@ namespace MarvelChampionsPC.Engine
                 if (c == discard) continue;
                 EncounterDeck.Insert(0, c);
             }
-            int icons = W97BoostIcons(discard);
+            int icons = CountBoostAreaIcons(discard);   // 구간14 재검수 A
             Say("미스티 나이트: 조우 덱 맨 위에서 '" + discard.Name + "'을(를) 버립니다. (아이콘 " +
                 icons + "개 → 이번 저지 +" + icons + ")");
             Card scheme = SideSchemes.FirstOrDefault(s => s.Def != null && s.Def.Code == "53031" &&
@@ -777,6 +777,10 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(card);
                 card.Zone = Zone.Discard;
                 falcon.Discard.Add(card);
+                // 결정5 — (방어) 라벨: 팔콘 플레이어가 방어한 것으로 기록한다
+                // (공격 대상이 다른 플레이어여도 소유자 스코프로 반응을 연다).
+                MarkDefenseLabelDefended(falcon, BoostActivatingEnemy ?? Villain,
+                    DefenseLabelTiming.CurrentOrUpcomingAttack);
                 Card boost = BoostCards[0];
                 Card top = EncounterDeck.Count > 0 ? EncounterDeck[0] : null;
                 Say("하늘 높이: 부스트 카드 '" + boost.Name + "' (아이콘 " + W97BoostIcons(boost) +
@@ -804,7 +808,7 @@ namespace MarvelChampionsPC.Engine
                         Say("하늘 높이: 두 카드를 교환합니다. 현재 부스트 카드는 '" + boost.Name + "'입니다.");
                     }
                 }
-                int draw = W97BoostIcons(boost);
+                int draw = CountBoostAreaIcons(boost);   // 구간14 재검수 A
                 if (draw > 0)
                 {
                     Say("하늘 높이: 현재 부스트 카드의 아이콘 " + draw + "개만큼 카드 " + draw +

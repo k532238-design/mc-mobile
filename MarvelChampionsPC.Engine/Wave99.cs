@@ -378,10 +378,11 @@ namespace MarvelChampionsPC.Engine
                 W99PlaceCharm(Active, 1, "인챈트리스");
             if (W99Code(attacker, "55017") && !IsTextBlanked(attacker))
                 W99PlaceCharm(Active, 1, "매료된 졸개");
-            if (W99Code(attacker, "55058") && !IsTextBlanked(attacker) && SideSchemes.Count > 0)
+            int wheelSide = VisibleSideSchemes().Count; // 구간11 재검수 B: 3B 제외
+            if (W99Code(attacker, "55058") && !IsTextBlanked(attacker) && wheelSide > 0)
             {
-                Say($"휠윈드: 플레이에 있는 부가 음모 {SideSchemes.Count}장만큼 간접 피해 {SideSchemes.Count}점을 받습니다.");
-                AssignDamage(SideSchemes.Count, "휠윈드");
+                Say($"휠윈드: 플레이에 있는 부가 음모 {wheelSide}장만큼 간접 피해 {wheelSide}점을 받습니다.");
+                AssignDamage(wheelSide, "휠윈드");
             }
             if (W99Code(attacker, "55039") && !IsTextBlanked(attacker))
             {
@@ -631,10 +632,11 @@ namespace MarvelChampionsPC.Engine
             {
                 Say("악동 로키: 배반 카드를 해결한 뒤 메인 음모에 위협 1개와 부가 음모에 위협 1개를 놓습니다.");
                 PlaceThreat(MainScheme, 1, "악동 로키");
-                if (SideSchemes.Count > 0)
+                var sideSchemes = VisibleSideSchemes();
+                if (sideSchemes.Count > 0)
                 {
-                    Card scheme = SideSchemes.Count == 1 ? SideSchemes[0]
-                        : PickCharacter("악동 로키 — 위협을 놓을 부가 음모", SideSchemes.ToList(), true) ?? SideSchemes[0];
+                    Card scheme = sideSchemes.Count == 1 ? sideSchemes[0]
+                        : PickCharacter("악동 로키 — 위협을 놓을 부가 음모", sideSchemes, true) ?? sideSchemes[0];
                     PlaceThreat(scheme, 1, "악동 로키");
                 }
             }

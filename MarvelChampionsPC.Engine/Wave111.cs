@@ -363,7 +363,7 @@ namespace MarvelChampionsPC.Engine
                 case "60003":
                     list.AddRange(Enemies);
                     if (MainScheme != null) list.Add(MainScheme);
-                    list.AddRange(SideSchemes);
+                    list.AddRange(VisibleSideSchemes()); // 구간11 재검수 B: 3B 중복·타시간대 제외
                     break;
                 case "60004":
                 case "60005":
@@ -371,7 +371,7 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "60006":
                     if (MainScheme != null) list.Add(MainScheme);
-                    list.AddRange(SideSchemes);
+                    list.AddRange(VisibleSideSchemes()); // 구간11 재검수 B: 3B 중복·타시간대 제외
                     break;
             }
             return list.Where(c => c != null).ToList();
@@ -1167,11 +1167,16 @@ namespace MarvelChampionsPC.Engine
                     }
                     return true;
                 }
-                case "60024": // 긴장 완화
+                case "60024": // 긴장 완화 — 플레이 영역의 가속 토큰 1개 제거(캉 2B 토큰 포함)
                     if (MainAccel > 0)
                     {
                         MainAccel--;
                         Say("긴장 완화: 가속 토큰 1개를 제거합니다. (가속 토큰 " + MainAccel + ")");
+                    }
+                    else if (Kang2BAccel > 0)
+                    {
+                        Kang2BAccel--;
+                        Say("긴장 완화: 시간의 지배자 (2B)의 가속 토큰 1개를 제거합니다. (2B 가속 토큰 " + Kang2BAccel + ")");
                     }
                     else Say("긴장 완화: 제거할 가속 토큰이 없습니다.");
                     Ui.Refresh();
@@ -1428,6 +1433,10 @@ namespace MarvelChampionsPC.Engine
                             W111SenseLeavesPlay(hearing, "예민한 청각");
                             _w111HearingAttacker = attacker;
                             _w111HearingAtkDelta = -3;
+                            // 결정5 — (방어) 라벨: 소유자가 방어한 것으로 기록한다
+                            // (공격 선언 시점이라 AttackPlayer 진입 전 예약).
+                            MarkDefenseLabelDefended(owner, attacker,
+                                DefenseLabelTiming.UpcomingAttack);
                             Say("예민한 청각: " + attacker.Name + "의 이번 공격 -3");
                         }
                     }

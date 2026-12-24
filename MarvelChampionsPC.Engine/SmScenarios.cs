@@ -39,13 +39,18 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>샌드맨의 공격 — 간접 피해, 아이덴티티가 피해를 받으면 밀려드는 모래.</summary>
-        public void SmSandmanAttack(int amount, string source)
+        /// <summary>샌드맨의 공격 — 간접 피해, 아이덴티티가 피해를 받으면 밀려드는 모래.
+        /// preventAllDamage는 모킹버드(04004) 예약이 확정된 경우로, 공격은 진행되되
+        /// 간접 피해만 전부 방지된다(밀려드는 모래도 피해가 없어 발동하지 않는다).</summary>
+        public void SmSandmanAttack(int amount, string source, bool preventAllDamage = false)
         {
             if (amount <= 0) return;
             Say($"{source}: 모래 폭격 — 공격이 간접 피해 {amount}점을 줍니다.");
             int before = Identity != null ? Identity.Damage : 0;
-            AssignDamage(amount, source + " (모래 폭격)");
+            if (preventAllDamage)
+                Say($"모킹버드: 이 공격의 간접 피해 {amount}점을 전부 방지합니다.");
+            else
+                AssignIndirectAttackDamage(amount, source + " (모래 폭격)", Villain);   // 구간22 재검수 E7
             bool took = Identity != null && Identity.Damage > before;
             if (took && !GameEnded) SmSurgingSands("모래 폭격");
             Ui.Refresh();
@@ -173,7 +178,8 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "27097":   // 사냥꾼 크레이븐 — 업그레이드/서포트 1장 버리기
                     {
-                        var targets = Play.Where(c => !c.Def.Permanent && (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
+                        // 구간26 근사 A3 — 아이덴티티·동료에 장착된 업그레이드도 후보에 포함한다.
+                        var targets = HoodControlledCards(CardType.Upgrade, CardType.Support).Where(c => !c.Def.Permanent).ToList(); // 영속 제외
                         if (targets.Count == 1) { Say($"사냥꾼 크레이븐: {targets[0].Name}을(를) 버립니다."); DiscardFromPlay(targets[0], "사냥꾼 크레이븐"); }
                         else if (targets.Count > 1)
                         {

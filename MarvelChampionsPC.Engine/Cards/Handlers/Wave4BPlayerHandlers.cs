@@ -188,13 +188,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (minion != null)
             {
                 // 확인 필요 5 — 하수인 가모라도 암약이 아니라 공격으로 처리한다(일상 형태 포함).
-                // 기절·소진 상태면 공격이 이루어지지 않으므로 쇄도를 얻는다.
-                if (minion.Exhausted)
-                {
-                    rt.Say("옛 라이벌: 가모라(하수인)가 소진 상태라 공격하지 못합니다. — 쇄도를 얻습니다.");
-                    rt.Game.Surge("옛 라이벌");
-                    return;
-                }
+                // 기절 상태면 공격이 이루어지지 않으므로 쇄도를 얻는다.
+                // 소진 상태여도 카드 효과 공격은 한다(2026-12-24 결정).
                 if (minion.Stunned)
                 {
                     minion.Status &= ~Status.Stunned;
@@ -275,17 +270,32 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Hand.Add(attached);
             rt.Say($"블랙 팬서: 장착된 '{attached.Name}'을(를) 손에 있는 것처럼 플레이합니다.");
             rt.Refresh();
-            rt.Game.PlayCard(attached);
+            bool played = rt.Game.PlayCard(attached);
             // 구간22 E4 — 비용 부족·취소로 플레이하지 못하면 손패에 남기지 않고
             //   다시 뒷면으로 장착한다(조캐스타 26013·화살통과 같은 처리).
-            if (rt.Hand.Contains(attached) && card.Zone == Zone.Play)
+            // 구간22 재검수 E4 — 성패는 손패 잔류가 아니라 PlayCard 반환값으로 가른다.
+            //   효과가 자기 자신을 손으로 되돌린 성공 플레이는 손에 그대로 두고,
+            //   실패했는데 해결 중에 블랙 팬서가 플레이 영역을 떠났으면 재장착할 곳이
+            //   없으므로 버린 더미로 보낸다(손에 남기지 않는다).
+            if (!played && rt.Hand.Contains(attached))
             {
                 rt.Hand.Remove(attached);
-                attached.Zone = Zone.Play;
-                attached.FaceDown = true;
-                attached.Host = card;
-                card.Attachments.Add(attached);
-                rt.Say($"블랙 팬서: '{attached.Name}'을(를) 플레이하지 않아 다시 뒷면으로 장착합니다.");
+                if (card.Zone == Zone.Play && rt.Play.Contains(card))
+                {
+                    attached.Zone = Zone.Play;
+                    attached.FaceDown = true;
+                    attached.Host = card;
+                    card.Attachments.Add(attached);
+                    rt.Say($"블랙 팬서: '{attached.Name}'을(를) 플레이하지 않아 다시 뒷면으로 장착합니다.");
+                }
+                else
+                {
+                    attached.Host = null;
+                    attached.FaceDown = false;
+                    attached.Zone = Zone.Discard;
+                    if (!rt.Discard.Contains(attached)) rt.Discard.Add(attached);
+                    rt.Say($"블랙 팬서: '{attached.Name}'을(를) 플레이하지 못했고 블랙 팬서가 떠나 버린 더미로 보냅니다.");
+                }
                 rt.Refresh();
             }
         }
@@ -459,8 +469,20 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
     /// <summary>23018 세상을 구하라 — 동료 1명을 버리고 그 기본 비용만큼 위협 제거.</summary>
     [CardHandler("23018", Trigger = CardTrigger.Event)]
-    public sealed class W4BSaveTheDay : IEventCardHandler
+    public sealed class W4BSaveTheDay : IEventCardHandler, IPlayBlockHandler
     {
+        // 구간22 재검수 A4 — 버릴 동료가 없으면 비용을 내기 전에 막는다.
+        public string BlockReason(CardRuntime rt, Card card)
+        {
+            var allies = rt.Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally).ToList();
+            if (allies.Count == 0) return "세상을 구하라: 버릴 동료가 없습니다.";
+            // 비용 0 동료만 있으면 위협 제거가 0이라 음모 후보가 없어도 낼 수 있다.
+            if (allies.All(c => Math.Max(0, c.Def.Cost) > 0) &&
+                rt.Game.ThreatRemovalCandidates(false).Count == 0)
+                return "세상을 구하라: 위협을 제거할 음모가 없습니다.";
+            return null;
+        }
+
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             var cands = rt.Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally).ToList(); // 영속 제외
@@ -469,19 +491,40 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (pick == null) return;
             // 웨이브4 재검사(23) — 기본 비용 그대로다(비용 0 동료면 위협 0 제거).
             int n = Math.Max(0, pick.Def.Cost);
+            // 구간22 재검수 A4 — 대상 음모를 먼저 고르고, 취소·후보 없음이면 동료를
+            //   버리지 않는다. 동료를 버리는 반응으로 고른 음모가 사라졌으면 다시 고른다.
+            Card s = null;
+            if (n > 0)
+            {
+                s = rt.PickSchemeForThreatRemoval(n);
+                if (s == null) return;
+            }
             rt.Say($"세상을 구하라: {pick.Name}을(를) 버립니다. (기본 비용 {n})");
             rt.Game.DiscardFromPlay(pick, "세상을 구하라");
             if (n <= 0) return;
-            Card s = rt.PickSchemeForThreatRemoval(n);
-            if (s == null) return;
+            if (!rt.Game.ThreatRemovalCandidates(false).Contains(s))
+            {
+                s = rt.PickSchemeForThreatRemoval(n);
+                if (s == null) return;
+            }
             rt.RemoveThreat(s, n, "세상을 구하라", true);
         }
     }
 
     /// <summary>23019 마지막까지 싸워라 — 동료를 버리고 그 기본 비용만큼 피해.</summary>
     [CardHandler("23019", Trigger = CardTrigger.Event)]
-    public sealed class W4BFightToTheLast : IEventCardHandler
+    public sealed class W4BFightToTheLast : IEventCardHandler, IPlayBlockHandler
     {
+        // 구간22 재검수 A4 — 버릴 동료가 없으면 비용을 내기 전에 막는다.
+        public string BlockReason(CardRuntime rt, Card card)
+        {
+            bool any = rt.Play.Any(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally);
+            if (!any) return "마지막까지 싸워라: 버릴 동료가 없습니다.";
+            if (rt.Game.PickEnemyCandidates(true, true, true).Count == 0)
+                return "마지막까지 싸워라: 피해를 줄 적이 없습니다.";
+            return null;
+        }
+
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             var cands = rt.Play.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Ally).ToList(); // 영속 제외
@@ -489,10 +532,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card pick = cands.Count == 1 ? cands[0] : rt.PickCharacter("마지막까지 싸워라 — 버릴 동료", cands);
             if (pick == null) return;
             int n = Math.Max(0, pick.Def.Cost);
-            rt.Say($"마지막까지 싸워라: {pick.Name}을(를) 버립니다. (기본 비용 {n})");
-            rt.Game.DiscardFromPlay(pick, "마지막까지 싸워라");
+            // 구간22 재검수 A4 — 대상 적을 먼저 고르고, 취소·후보 없음이면 동료를
+            //   버리지 않는다. 동료를 버리는 반응으로 고른 적이 사라졌으면 다시 고른다.
             Card t = rt.PickEnemy("마지막까지 싸워라 — 피해 " + n, true, true, true);
             if (t == null) return;
+            rt.Say($"마지막까지 싸워라: {pick.Name}을(를) 버립니다. (기본 비용 {n})");
+            rt.Game.DiscardFromPlay(pick, "마지막까지 싸워라");
+            if (!rt.EnemiesContain(t))
+            {
+                t = rt.PickEnemy("마지막까지 싸워라 — 피해 " + n, true, true, true);
+                if (t == null) return;
+            }
             // 웨이브4 재검사(23) — 공격이 아닌 피해라 경호·보복이 적용되지 않는다.
             rt.DealDamage(t, n, "마지막까지 싸워라", true);
         }
@@ -635,6 +685,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var gu = Wave4BUnion.GuardianCharacters(rt).Where(c => !c.Exhausted).ToList();
             // 구간22 P2 — 한 캐릭터가 두 특성을 다 가져도 서로 다른 2명이 필요하다.
             if (!av.Any(a => gu.Any(g => g != a))) return "하나되어!: 준비된 [[어벤져]]·[[가디언]] 캐릭터가 모두 있어야 합니다.";
+            // 구간22 재검수 A3 — 공격 후보가 없으면 비용을 내고 사라지지 않게 막는다
+            //   (경호 하수인 자체는 후보라 경호만으로는 막지 않는다).
+            if (rt.Game.PickEnemyCandidates(true, true, false).Count == 0)
+                return "하나되어!: 공격할 적이 없습니다.";
             return null;
         }
 
@@ -648,11 +702,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card g = Wave4BUnion.Pick(rt, "하나되어! — [[가디언]] 캐릭터", gu.Where(c => c != a).ToList());
             if (a == null || g == null) return;
             int atk = Wave4BUnion.AtkOf(rt, a) + Wave4BUnion.AtkOf(rt, g);
-            a.Exhausted = true;
-            g.Exhausted = true;
-            // 웨이브4 재검사(23) — (attack) 이벤트라 경호 하수인이 있으면 빌런을 고를 수 없다.
+            // 구간22 재검수 A3 — 대상을 먼저 고르고, 취소·후보 없음이면 두 캐릭터를
+            //   소진하지 않는다. 웨이브4 재검사(23) — (attack) 이벤트라 경호 하수인이
+            //   있으면 빌런을 고를 수 없다(경호 하수인 자체는 후보).
             Card t = rt.PickEnemy("하나되어! — 피해 " + atk, true, true, false);
             if (t == null) return;
+            a.Exhausted = true;
+            g.Exhausted = true;
             rt.Say($"하나되어!: 두 캐릭터를 소진해 {t.Name}에게 피해 {atk}점 (압살)");
             rt.Game.StrikeAndRetaliate(rt.Identity, t, atk, "하나되어!", true, true);
         }
@@ -798,9 +854,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.EnforceAllyLimitAfterPlay(found);
             if (rt.Play.Contains(found))
             {
+                // 구간22 재검수 E8 — 중첩 시 이전 값 복원, 플레이한 플레이어 기록.
+                bool prevByPlay = rt.Game.AllyEnteringByPlay;
+                PlayerState prevPlayedBy = rt.Game.AllyEnteringPlayedBy;
                 rt.Game.AllyEnteringByPlay = true;
+                rt.Game.AllyEnteringPlayedBy = rt.Active;
                 try { rt.Game.OnAllyEnter(found); }
-                finally { rt.Game.AllyEnteringByPlay = false; }
+                finally { rt.Game.AllyEnteringByPlay = prevByPlay; rt.Game.AllyEnteringPlayedBy = prevPlayedBy; }
             }
             rt.Refresh();
         }

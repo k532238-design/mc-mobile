@@ -158,6 +158,9 @@ namespace MarvelChampionsPC.EngineTests
             g.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
             g.Threat = g.MainSchemeMax - 1;
             g.PlaceThreat(g.MainScheme, 1, "테스트");
+            Check(g.KangDefeatPending && g.MainStageIndex == 1,
+                "지역 음모(3B) 완료는 단계 끝까지 4A로 진행하지 않는다");
+            g.KangProcessPendingPhaseEnd(); // 구간11 재검수 B 단계 끝 진행
             Check(g.MainStageIndex == 2 && g.MainScheme.Def.Code == "11013" && g.VillainStage == 2,
                 "지역 음모가 위협으로 완료되어도 캉 (III) 단계로 넘어간다",
                 $"{g.MainStageIndex}/{g.MainScheme.Def.Code}/{g.VillainStage}");

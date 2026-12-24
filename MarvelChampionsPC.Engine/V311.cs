@@ -88,14 +88,35 @@ namespace MarvelChampionsPC.Engine
         /// 원작 27064: "Forced Response: After an acceleration token is placed on this scheme,
         /// deal 3 indirect damage to the first player."
         /// </summary>
+        /// <summary>
+        /// 메인 음모에 가속 토큰 1개를 놓는 공용 경로 — 증가·안내·27064 강제 반응을 한곳에서.
+        /// 구간26 검수 E5: 직접 MainAccel을 올리면 가여운 보행자들(27064) 강제 반응이
+        /// 누락되므로, 가속 토큰을 놓는 모든 경로는 이 메서드를 거친다.
+        /// </summary>
+        public void PlaceAccelerationTokenOnMain(string reason, Action announce = null)
+        {
+            // 구간11 재검수 B — 11008(2B) 강제 난입: 다른 음모에 놓일 가속 토큰은
+            // 대신 2B에 놓인다. 메인 음모 토큰(MainAccel)으로 세지 않는다.
+            if (Kang2BInPlay)
+            {
+                Kang2BAccel++;
+                Say($"시간의 지배자 (2B): 가속 토큰이 대신 이곳에 놓입니다. (2B 가속 합계 {Kang2BAccel})");
+                V311OnAccelerationPlacedOnMain(reason);   // 27064는 캉과 무관해 기존 반응 유지
+                return;
+            }
+            MainAccel++;
+            if (announce != null) announce();
+            V311OnAccelerationPlacedOnMain(reason);
+        }
+
         public void V311OnAccelerationPlacedOnMain(string reason)
         {
             if (GameEnded || MainScheme == null || MainScheme.Def == null) return;
             if (MainScheme.Def.Code != "27064") return;
             PlayerState first = FirstPlayerOrFirst();
             if (first == null || first.Defeated) return;
-            Say($"모래성 (1B): 가속 토큰이 놓였습니다 — 선 플레이어 {first.Label}에게 간접 피해 3점.");
-            using (As(first)) AssignDamage(3, "모래성 (1B)");
+            Say($"가여운 보행자들 (1B): 가속 토큰이 놓였습니다 — {first.Label}에게 간접 피해 3점.");
+            using (As(first)) AssignDamage(3, "가여운 보행자들 (1B)");
             Ui.Refresh();
         }
 

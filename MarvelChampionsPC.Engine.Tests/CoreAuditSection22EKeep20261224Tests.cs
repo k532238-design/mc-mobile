@@ -11,7 +11,7 @@ namespace MarvelChampionsPC.EngineTests
             Section("전수조사 구간22 E7-E11·P2-P4 킵 (2026-12-24)");
             ui.MultiChooser = null; ui.PayOverride = null;
 
-            // E7 — 동료가 직접 공격 대상: 방어 선언 전 창에서 넘겨도 동료 피해 시점에 다시 제시
+            // E7 — 동료가 직접 공격 대상/방어: 피해 시점에 한 번만 제시(구간22 재검수)
             foreach (bool allyDefends in new[] { false, true })
             {
                 Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-man", 22);
@@ -25,7 +25,7 @@ namespace MarvelChampionsPC.EngineTests
                 {
                     int si = p.Options.FindIndex(o => (o.Data as ReactionOffer)?.Code == "23034" ||
                                                      (o.Tag as ReactionOffer)?.Code == "23034");
-                    if (si >= 0) { standPrompts++; return standPrompts == 1 ? -1 : si; }
+                    if (si >= 0) { standPrompts++; return si; }
                     if (p.Mode == ChoiceMode.Defense)
                     {
                         string want = allyDefends ? "ally" : "none";
@@ -40,7 +40,7 @@ namespace MarvelChampionsPC.EngineTests
                 int vhp = g.Villain.Damage;
                 if (allyDefends) g.AttackPlayer(3, false, false, "테스트", true, g.Villain);
                 else g.AttackPlayer(3, false, false, "테스트", true, g.Villain, defender);
-                Check(standPrompts >= 2 && defender.Damage == 0 && g.Villain.Damage == vhp + 3,
+                Check(standPrompts == 1 && defender.Damage == 0 && g.Villain.Damage == vhp + 3,
                     allyDefends ? "E7 동료 방어 피해에도 함께 맞선다 제시·방지·반사"
                                 : "E7 동료 직접 대상 피해에도 함께 맞선다 제시·방지·반사",
                     "prompts=" + standPrompts + " defenderDmg=" + defender.Damage + " villainDmg=" + g.Villain.Damage + " | " + string.Join(" / ", g.Log.Skip(System.Math.Max(0, g.Log.Count - 6))));

@@ -597,8 +597,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         foreach (Card w in g.Minions.Where(m => m.Def != null && m.Def.Code == "40133").ToList())
                         {
                             PlayerState engaged = w.EngagedWith ?? rt.Active;
-                            // 소진·기절한 버드나무는 공격하지 못하므로 '공격받음'으로 세지 않는다.
-                            if (engaged == rt.Active && !w.Exhausted && !w.Stunned) attacked = true;
+                            // 기절한 버드나무는 공격하지 못하므로 '공격받음'으로 세지 않는다.
+                            // 소진한 버드나무는 카드 효과 공격을 한다(2026-12-24 결정).
+                            if (engaged == rt.Active && !w.Stunned) attacked = true;
                             using (g.As(engaged))
                             {
                                 g.Say($"{n}: '{w.Name}'이(가) {engaged.Label}을(를) 공격합니다.");

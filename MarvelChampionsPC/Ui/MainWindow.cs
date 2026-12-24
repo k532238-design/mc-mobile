@@ -2117,6 +2117,35 @@ namespace MarvelChampionsPC.Ui
             msBar.ToolTip = Theme.Tip("메인 음모 위협", "0이 되면 승리합니다.", Theme.ThreatBar);
             schemeCell.Children.Add(msBar);
 
+            // 결정8(2026-12-24) — 캉 시간의 지배자(2B) 실물 카드를 메인 음모 칸에
+            // 함께 그린다. 중앙 영역 메인 음모라 자기 시간대 3B와 나란히 있고,
+            // 위협(—)은 쌓이지 않으며 다른 음모로 갈 가속 토큰만 이곳에 모인다.
+            Card kang2b = _game.Kang2BCardInPlay();
+            if (kang2b != null)
+            {
+                var kangCell = new StackPanel
+                {
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Margin = new Thickness(0, 8, 0, 0)
+                };
+                var kangView = new CardView(kang2b, 152, false, true, CardCrop.Scheme)
+                {
+                    HorizontalAlignment = HorizontalAlignment.Right
+                };
+                kangView.Clicked += OnCardClicked;
+                AttachHover(kangView);
+                kangCell.Children.Add(kangView);
+                var kangBar = Theme.Bar(152, 20, 0, Theme.ThreatBar,
+                    "위협 " + kang2b.Threat + " · 가속 " + _game.Kang2BAccel, Theme.Text);
+                kangBar.Margin = new Thickness(0, 3, 0, 0);
+                kangBar.ToolTip = Theme.Tip("시간의 지배자 (2B)",
+                    "중앙 영역 메인 음모입니다. 다른 음모에 놓일 가속 토큰이 대신 이곳에 놓입니다.",
+                    Theme.ThreatBar);
+                kangCell.Children.Add(kangBar);
+                schemeCell.Children.Add(kangCell);
+                _views[kang2b.Uid] = kangView;
+            }
+
             // v3.15.1 — 앞에 놓인 뒷면 조우 카드(스타로드의 무모한 계획 등)는 메인 음모 아래 '고정 높이 선반'에 보여 준다.
             //  · 예전에는 동료/서포트 줄 아래 추가 영역 줄에 쌓여 있어 플레이매트가 위로 밀렸다.
             //  · 빌런 칸(카드 184 + 체력바 35 + 장착 선반 48 ≈ 279)과 메인 음모 칸(카드 172 + 위협바 28 ≈ 200)의

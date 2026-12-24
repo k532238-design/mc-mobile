@@ -279,7 +279,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             Card env = g.UltronDronesEnv;
-            if (env == null) { g.ToEncounterDiscard(attachment); return false; }
+            // 구간3 재검수 — 환경이 없으면 버리고 끝낸다. false를 돌려주면 기본 경로가
+            // 버린 더미의 같은 카드를 빌런에게 장착해 두 구역에 중복된다.
+            if (env == null) { g.ToEncounterDiscard(attachment); return true; }
             attachment.Host = env;
             env.Attachments.Add(attachment);
             g.Say($"{attachment.Name}을(를) {env.Name} 환경 카드에 장착합니다. (드론 +1/+1)");

@@ -250,8 +250,11 @@ namespace MarvelChampionsPC.Engine
                         {
                             Card swan = NewCard("21182b");
                             PutMinion(swan, false);   // v3.15.8 — 캠페인 셋업: 놓기
-                            if (swan != null) swan.EngagedWith = first;
-                            Say("캠페인: 블랙 스완이 첫 번째 플레이어와 교전합니다.");
+                            if (Minions.Contains(swan))
+                            {
+                                swan.EngagedWith = first;
+                                Say("캠페인: 블랙 스완이 첫 번째 플레이어와 교전합니다.");
+                            }
                         }
                     }
                     if (save.TowerDamaged)

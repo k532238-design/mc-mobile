@@ -389,7 +389,7 @@ namespace MarvelChampionsPC.EngineTests
             g.AddStatus(g.Villain, Status.Tough, "강인함");
             int beforeCounters = g.SmBellTower.Counters;
             int amount = 3;
-            bool converted = g.SmBellTowerIntercept(ref amount);
+            bool converted = g.SmBellTowerIntercept(g.Villain, ref amount);
             Check(!converted && g.SmBellTower.Counters == beforeCounters,
                 "베놈이 강인함이면 종소리 카운터를 놓지 않는다");
 
@@ -400,6 +400,7 @@ namespace MarvelChampionsPC.EngineTests
             Card illusion = g.NewCard("27089");
             illusion.Zone = Zone.EncounterDeck;
             g.EncounterDeck.Add(illusion);
+            g.SmNoteBoostCardsDrawn(new[] { illusion }, null);   // 구간26 A1 — 미스테리오 활성화 부스트로 기록
             g.SmMysterioIllusionBoost(illusion, "테스트");
             Check(g.Deck.Count > 0 && g.Deck[g.Deck.Count - 1] == illusion,
                 "환영(2단계) — 플레이어 덱 맨 아래로 간다");
@@ -407,6 +408,7 @@ namespace MarvelChampionsPC.EngineTests
             Card illusion2 = g.NewCard("27089");
             illusion2.Zone = Zone.EncounterDeck;
             g.EncounterDeck.Add(illusion2);
+            g.SmNoteBoostCardsDrawn(new[] { illusion2 }, null);   // 구간26 A1 — 미스테리오 활성화 부스트로 기록
             g.SmMysterioIllusionBoost(illusion2, "테스트");
             Check(g.Deck.Count > 0 && g.Deck[0] == illusion2,
                 "환영(3단계) — 플레이어 덱 맨 위로 간다");
@@ -482,10 +484,10 @@ namespace MarvelChampionsPC.EngineTests
             sandMinion.Zone = Zone.Play;
             sandMinion.MaxHp = sandMinion.Def.Hp;
             g.Minions.Add(sandMinion);
-            // 인쇄 공격력 -1 + (모래 카운터) = 모래 카운터 - 1
-            int sandAtk = sandMinion.Def.Atk + g.SmMinionAtkBonus(sandMinion);
-            Check(sandAtk == g.SmSandCounters - 1,
-                "샌드맨 — 모래 분신의 공격력은 모래 카운터 수 -1", sandAtk + "/" + g.SmSandCounters);
+            // 구간26 4절 — 인쇄 ATK X: 실제 공격력은 max(0,-1)+모래 카운터 = 모래 카운터 수
+            int sandAtk = System.Math.Max(0, sandMinion.Def.Atk) + g.SmMinionAtkBonus(sandMinion);
+            Check(sandAtk == g.SmSandCounters,
+                "샌드맨 — 모래 분신의 공격력은 모래 카운터 수", sandAtk + "/" + g.SmSandCounters);
 
             // 스타로드 — '무모한 계획' 선택지에 취소와 겹치는 '그냥 낸다'가 없다
             g = NewSetup(ui, "drang", Difficulty.Normal, "band_of_badoon", "star-lord");

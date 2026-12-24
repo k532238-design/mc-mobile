@@ -1734,7 +1734,7 @@ namespace MarvelChampionsPC.Engine
                     int amt = Math.Max(0, removedAmount);
                     var others = new List<Card>();
                     if (MainScheme != null && MainScheme != target && Threat > 0) others.Add(MainScheme);
-                    others.AddRange(SideSchemes.Where(sc => sc != target && sc.Threat > 0));
+                    others.AddRange(VisibleSideSchemes().Where(sc => sc != target && sc.Threat > 0)); // 구간11 재검수 B
                     if (amt > 0 && others.Count > 0)
                     {
                         var ask = new ChoicePrompt { Title = "레이디 스파이더", Message = $"다른 음모에서 같은 양({amt})의 위협을 제거할까요?", PreviewCode = "30012", CancelLabel = "넘어간다" };
@@ -1822,11 +1822,10 @@ namespace MarvelChampionsPC.Engine
             }
             if (ally.Def.Code == "31021" && !IsTextBlanked(ally))
             {
-                Card top = TopEncounter();
+                Card top;
+                int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
                 if (top == null) return;
-                int icons = top.Def.Boost;
                 Say($"스파이더햄: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다. (부스트 {icons})");
-                ToEncounterDiscard(top);
                 // v3.15.17 — 보복으로 이미 격파된 스파이더햄은 조우 덱 버리기는 그대로 해결하지만,
                 //   자기 자신에게 줄 피해는 받을 대상이 플레이 영역에 없어 적용하지 않는다.
                 //   (이미 버려진 카드에 DealDamage를 부르면 DefeatAlly가 또 돌아간다.)
@@ -1950,6 +1949,11 @@ namespace MarvelChampionsPC.Engine
             if (c == null) return;
             c.TempAtk += atk; c.TempThw += thw; c.TempDef += def;
             _w5PhaseTemp.Add((c, atk, thw, def));
+        }
+        /// <summary>구간5 재검수 — 카드가 플레이를 떠나 Temp가 0으로 지워지면 단계 보정 기록도 지운다(단계 끝 이중 차감 방지).</summary>
+        public void W5FForgetPhaseTemp(Card c)
+        {
+            if (c != null) _w5PhaseTemp.RemoveAll(t => t.Card == c);
         }
         public void W5FClearPhaseTemp()
         {
@@ -2131,15 +2135,7 @@ namespace MarvelChampionsPC.Engine
             if (minion.Def.Code == "31033")
             {
                 Say($"홉고블린: 공격 대신 조우 덱 맨 위에서 {atk}장을 버립니다.");
-                int icons = 0;
-                for (int i = 0; i < atk; i++)
-                {
-                    Card top = TopEncounter();
-                    if (top == null) break;
-                    icons += top.Def.Boost;
-                    Say($"홉고블린: '{top.Name}' 버림 (부스트 {top.Def.Boost})");
-                    ToEncounterDiscard(top);
-                }
+                int icons = DiscardTopBoostIcons(atk, "홉고블린");   // 구간14 재검수 A
                 if (icons > 0)
                 {
                     Say($"홉고블린: 간접 피해 {icons}점");

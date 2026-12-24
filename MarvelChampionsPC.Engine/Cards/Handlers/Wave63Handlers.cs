@@ -619,7 +619,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 var schemes = new List<Card>();
                 if (g.Threat > 0) schemes.Add(g.MainScheme);
-                schemes.AddRange(g.SideSchemes.Where(x => x.Threat > 0));
+                schemes.AddRange(g.VisibleSideSchemes().Where(x => x.Threat > 0)); // 구간11 재검수 B: 3B 중복 제외
                 if (schemes.Count == 0) break;
                 Card s = schemes.Count == 1 ? schemes[0] : rt.PickSchemeForThreatRemoval(Math.Min(left, 99));
                 if (s == null) break;

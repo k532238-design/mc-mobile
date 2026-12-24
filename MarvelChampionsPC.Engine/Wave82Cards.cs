@@ -354,13 +354,13 @@ namespace MarvelChampionsPC.Engine
                     Title = "선두 지휘",
                     Message = "저지 +1·공격 +1을 줄 플레이어를 정하세요.",
                     PreviewCode = "45018",
-                    CancelLabel = "취소"
+                    CancelLabel = null   // 구간2 재검수 — 이미 낸 이벤트의 대상 선택이라 취소 불가(01070·04018과 통일)
                 };
                 foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
                     prompt.Add(p.Label + " (" + p.IdentityName + ")", p, "플레이어 선택");
                 int i = Choose(prompt);
-                if (i < 0 || i >= prompt.Options.Count) return;
-                chosen = prompt.Options[i].Tag as PlayerState ?? Active;
+                if (i >= 0 && i < prompt.Options.Count)
+                    chosen = prompt.Options[i].Tag as PlayerState ?? Active;
             }
             if (chosen == null) chosen = Active;
             chosen.LeadFromTheFront += 1;
@@ -680,7 +680,7 @@ namespace MarvelChampionsPC.Engine
             Say($"시간 속임수: '{pick.Name}'을(를) 버립니다. (자원 아이콘 {icons}개)");
             if (icons <= 0) return;
             if (MainScheme != null) PlaceThreat(MainScheme, icons, "시간 속임수");
-            foreach (Card s in SideSchemes.ToList())
+            foreach (Card s in VisibleSideSchemes()) // 구간11 재검수 B: 각 음모(3B 중복·타시간대 제외)
                 if (icons > 0 && s != null) PlaceThreat(s, icons, "시간 속임수");
             Ui.Refresh();
         }

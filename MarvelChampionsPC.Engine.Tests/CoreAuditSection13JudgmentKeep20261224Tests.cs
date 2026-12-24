@@ -109,7 +109,7 @@ namespace MarvelChampionsPC.EngineTests
                     "13017: 교전 상대 플레이어의 매복 발동", "damage=" + m.Damage);
             }
 
-            // 판단7) 비틀 매니아 — 실제 공격이 없으면 쇄도
+            // 판단7) 비틀 매니아 — 소진한 비틀도 공격하므로 쇄도 없음(2026-12-24 뒤집힘)
             {
                 Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "wasp");
                 g.ChangeHeroForm(false);
@@ -117,10 +117,12 @@ namespace MarvelChampionsPC.EngineTests
                 beetle.EngagedWith = g.Active; beetle.Exhausted = true;
                 g.Minions.Add(beetle);
                 int facedown = g.Active.FacedownEncounters.Count;
+                int dmg = g.Identity.Damage;
                 ui.Chooser = p => p.Cancelable ? -1 : 0;
                 g.ResolveEncounter(g.NewCard("13030"));
-                Check(g.Active.FacedownEncounters.Count == facedown + 1,
-                    "13030: 소진으로 공격이 없으면 쇄도");
+                Check(g.Identity.Damage > dmg && beetle.Exhausted &&
+                      g.Active.FacedownEncounters.Count == facedown,
+                    "13030: 소진한 비틀도 카드 효과 공격, 쇄도 없음, 소진 유지");
             }
 
             // 판단10) 워록 — 피해 0이어도 치료 능력 개시 가능

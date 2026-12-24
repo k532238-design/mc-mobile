@@ -36,8 +36,9 @@ namespace MarvelChampionsPC.Engine
             // 결정 23 — 2장 장착이면 각 복사본이 발동한다(복사본마다 부가 음모 수만큼).
             int copies = villain.Attachments.Count(a => a != null && a.Def != null && a.Def.Code == "04134");
             if (copies == 0) return 0;
-            int n = SideSchemes.Count * copies;
-            if (n > 0) Say($"최고 전략가 {copies}장: 부가 음모 {SideSchemes.Count}개 × {copies} → 이번 활성화에 부스트 카드 {n}장 추가");
+            int sideCount = VisibleSideSchemes().Count; // 구간11 재검수 B: 3B 제외
+            int n = sideCount * copies;
+            if (n > 0) Say($"최고 전략가 {copies}장: 부가 음모 {sideCount}개 × {copies} → 이번 활성화에 부스트 카드 {n}장 추가");
             return n;
         }
 
@@ -53,7 +54,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (villain == null || villain != Villain) return;
             Card weapon = villain.Attachments.FirstOrDefault(a => a != null && a.Def != null && a.Def.Code == "11015");
-            if (weapon != null)
+            // 구간12 재검수 — 본문이 무효면 기절도, 공격 뒤 버리기도 일어나지 않는다.
+            if (weapon != null && !IsTextBlanked(weapon))
             {
                 if (dealt && Identity != null) AddStatus(Identity, Status.Stunned, "기절");
                 villain.Attachments.Remove(weapon);
@@ -85,7 +87,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>하수인의 악당(Villainous) 여부 — 모든 웨이브 공통.</summary>
         public bool V311IsVillainous(Card m)
         {
-            return m != null && m.Def != null && (m.Def.Villainous || W5FGrantVillainous(m) || W93GrantVillainous(m) || W94IsReluctantFoe(m) || W112GrantVillainous(m));   // v3.16.14 — 사이오닉 개조·모니카·꺼리는 적 · Wave 11 — 퍼플맨 II/III [[조종]] 악당
+            return m != null && m.Def != null && ((m.Def.Villainous && !IsTextBlanked(m)) || W5FGrantVillainous(m) || W93GrantVillainous(m) || W94IsReluctantFoe(m) || W112GrantVillainous(m));   // v3.16.14 — 사이오닉 개조·모니카·꺼리는 적 · Wave 11 — 퍼플맨 II/III [[조종]] 악당
         }
 
         /// <summary>
@@ -121,6 +123,7 @@ namespace MarvelChampionsPC.Engine
         public void V311AfterMinionAttackDamage(Card minion, bool dealt)
         {
             if (GameEnded || minion == null || minion.Def == null) return;
+            if ((minion.Def.Code == "16138" || minion.Def.Code == "16139") && IsTextBlanked(minion)) return; // 구간16 재검수
             switch (minion.Def.Code)
             {
                 case "16138":   // v3.15.11 해적 사령관 — 손에서 카드 1장을 무작위로 게임에서 제거
@@ -238,7 +241,7 @@ namespace MarvelChampionsPC.Engine
         public void V311AfterUndefendedAttack(Card attacker, int amount)
         {
             if (GameEnded || attacker == null || attacker.Def == null) return;
-            if (attacker.Def.Code != "04145" || amount <= 0) return;
+            if (attacker.Def.Code != "04145" || IsTextBlanked(attacker)) return; // 피해가 0으로 줄어도 방어되지 않은 공격은 일어난 것
             Say("하이드라 화염 병사: 방어되지 않은 공격 → 서포트 1장을 버립니다.");
             V311DiscardOwnSupport("하이드라 화염 병사");
         }
@@ -256,36 +259,21 @@ namespace MarvelChampionsPC.Engine
         {
             if (minion == null || minion.Def == null) return false;
             if (minion.Def.Code != "13028" || IsTextBlanked(minion)) return false;
-            var phys = BuildPaymentOptions(null).Where(o => o.Type == "physical" || o.Type == "wild").ToList();
-            bool paid = false;
-            if (phys.Count > 0)
+            // 결정11(2026-12-24) — 격파한 플레이어가 선택한다(Active 고정 아님).
+            // 자기 자원으로 내거나 다른 플레이어에게 자원 요청을 해 그 플레이어가
+            // 확인 후 자기 손패 자원 카드로 대신 낼 수 있다. 거절하면 격파
+            // 플레이어의 선택(자기 자원/섞기)으로 돌아간다.
+            PlayerState defeater = CurrentDefeatCredit() ?? Active;
+            bool paid = TryPayResourceWithRequest(defeater, "비틀",
+                "격파될 때: 육체 자원 1개를 소모하거나, 비틀을 조우 덱에 섞어 넣습니다.",
+                "13028", minion.Def, 1, "p",
+                o => o.Type == "physical" || o.Type == "wild",
+                "섞어 넣는다", "육체 자원 1개를 소모한다", "육체 자원 1개를 소모합니다.");
+            if (paid)
             {
-                var p = new ChoicePrompt
-                {
-                    Title = "비틀",
-                    Message = "격파될 때: 육체 자원 1개를 소모하거나, 비틀을 조우 덱에 섞어 넣습니다.",
-                    PreviewCode = "13028",
-                    CancelLabel = "섞어 넣는다"
-                };
-                p.Add("육체 자원 1개를 소모한다");
-                if (Choose(p) == 0)
-                {
-                    var req = new PaymentRequest
-                    {
-                        Title = "비틀", Message = "육체 자원 1개를 소모합니다.",
-                        Card = minion.Def, Cost = 1, RequireMix = "p", CancelLabel = "취소"
-                    };
-                    req.Options.AddRange(phys);
-                    PaymentResult pay = Ui.Pay(req);
-                    if (pay != null && !pay.Cancelled && PaymentMeets(req, pay))
-                    {
-                        ApplyPayment(pay, 1);
-                        paid = true;
-                        Say("비틀: 육체 자원을 소모해 격파를 확정합니다.");
-                    }
-                }
+                Say("비틀: 육체 자원을 소모해 격파를 확정합니다.");
+                return false;
             }
-            if (paid) return false;
             BeetleShuffleOnDefeat.Add(minion);
             Say("비틀: 격파된 뒤 버리는 대신 조우 덱에 섞어 넣습니다.");
             return false;
@@ -313,7 +301,7 @@ namespace MarvelChampionsPC.Engine
         public bool V311BoostEffect(Card boost, bool attackDealtDamage, bool undefended)
         {
             if (boost == null || boost.Def == null) return false;
-            if (boost.Def.Code == "04145" && undefended)
+            if (boost.Def.Code == "04145" && undefended && !IsTextBlanked(boost))
             {
                 Say("하이드라 화염 병사 (부스트): 방어되지 않은 공격 → 서포트 1장을 버립니다.");
                 V311DiscardOwnSupport("하이드라 화염 병사 (부스트)");

@@ -544,8 +544,12 @@ namespace MarvelChampionsPC.Engine
                     pg.Add("준비시킨다");
                     if (Choose(pg) == 0)
                     {
-                        gray.Exhausted = false;
-                        Say("그레이몰킨: 준비됩니다.");
+                        // 구간22 재검수 C P3 — 준비 표준 절차(TryReady): 준비 차단·추가 비용
+                        // (50174 서포트 준비 자원 1 등)을 거친다. 원문은 선택 반응이라
+                        // 차단·추가 비용 거부로 준비가 안 되면 그 반응 창은 지나간 것으로
+                        // 보고(제한 횟수는 없음) 성공 로그를 남기지 않는다.
+                        if (TryReady(gray, "그레이몰킨", owner))
+                            Say("그레이몰킨: 준비됩니다.");
                     }
                 }
             }

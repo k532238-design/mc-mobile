@@ -557,7 +557,7 @@ namespace MarvelChampionsPC.Engine
             camp.GainedEvidence = new List<string>(W94GainedEvidence);
 
             // 시나리오별 로그 기록.
-            if (order == 1) camp.Scenario1Count = Minions.Count + SideSchemes.Count;
+            if (order == 1) camp.Scenario1Count = Minions.Count + TrueSideSchemes().Count;
             if (order == 2) camp.Scenario2Rescued = W94RescuedCaptivesThisGame;
             if (order == 3)
                 camp.AdaptoidEnvironments = AllPlay

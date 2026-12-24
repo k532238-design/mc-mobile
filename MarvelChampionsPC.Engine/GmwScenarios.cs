@@ -93,7 +93,7 @@ namespace MarvelChampionsPC.Engine
         public void GmwAfterMinionActivates(Card minion)
         {
             if (!IsGmw || minion == null) return;
-            if (minion.Def.Code == "16065") GmwChargeUp("바둔 공병 활성화");
+            if (minion.Def.Code == "16065" && !IsTextBlanked(minion)) GmwChargeUp("바둔 공병 활성화"); // 구간15 재검수 — 본문 무효면 강제 반응 없음
         }
 
         // ══════════════════════════════════════════════════════ 1. 바둔 형제단
@@ -199,7 +199,7 @@ namespace MarvelChampionsPC.Engine
                 Villain.Attachments.Add(stone);
                 Say("파워 스톤을 네뷸라에게 장착합니다.");
             }
-            // 조우 덱 맨 위 2[per_hero]장을 버리고, 버린 [[기법]] 장착을 네뷸라에게 장착한다.
+            // 조우 덱 맨 위 2[per_hero]장을 버리고, 버린 [[테크닉]] 장착을 네뷸라에게 장착한다.
             int count = 2 * PlayerCount;
             var techs = new List<Card>();
             for (int i = 0; i < count; i++)
@@ -223,7 +223,7 @@ namespace MarvelChampionsPC.Engine
                 InitEntryCounters(t);
                 t.Host = Villain;
                 Villain.Attachments.Add(t);
-                Say($"기법 '{t.Name}'을(를) 네뷸라에게 장착합니다.");
+                Say($"[[테크닉]] '{t.Name}'을(를) 네뷸라에게 장착합니다.");
             }
         }
 
@@ -530,7 +530,7 @@ namespace MarvelChampionsPC.Engine
             return false;
         }
 
-        /// <summary>[[기법]] 장착이 공개된 직후 — 매 라운드 첫 기법 장착은 쇄도를 얻는다.
+        /// <summary>[[테크닉]] 장착이 공개된 직후 — 매 라운드 첫 기법 장착은 쇄도를 얻는다.
         /// 구간15 결정 — 부스트 카드로 뒤집힌 기법은 공개가 아니므로 쇄도가 없고
         /// 라운드 첫 공개 자리도 소모하지 않는다(revealed=false).</summary>
         public void GmwAfterAttachmentEnter(Card c, bool revealed = true)
@@ -542,7 +542,7 @@ namespace MarvelChampionsPC.Engine
             if (c.Def.Kind != CardType.Attachment || !GmwIsTechnique(c.Def.Code)) return;
             if (_gmwTechniqueSurgeUsed) return;
             _gmwTechniqueSurgeUsed = true;
-            Say("네뷸라: 이번 라운드에 처음 공개된 [[기법]] 장착 → 쇄도!");
+            Say("네뷸라: 이번 라운드에 처음 공개된 [[테크닉]] 장착 → 쇄도!");
             Surge(c.Name);
         }
 
@@ -575,7 +575,8 @@ namespace MarvelChampionsPC.Engine
         public bool GmwTryKreeShipCancel(Card treachery)
         {
             if (!IsGmw || treachery == null || treachery.Def.Kind != CardType.Treachery) return false;
-            if (GmwEnvironment("16108") == null) return false;
+            Card kreeShip = GmwEnvironment("16108");
+            if (kreeShip == null || IsTextBlanked(kreeShip)) return false; // 구간15 재검수 — 본문 무효 검사
             // 웨이브3 GMW 재검사 — 첫 번째 플레이어 난입이라 결제·선택은 첫 번째 플레이어 기준이다.
             PlayerState first = FirstPlayerOrFirst();
             if (first != null && first != Active)

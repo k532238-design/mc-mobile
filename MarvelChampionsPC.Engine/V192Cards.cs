@@ -233,7 +233,15 @@ namespace MarvelChampionsPC.Engine
                     p.Add("버리고 피해 3");
                     if (Choose(p) != 0) continue;
                     DiscardFromPlay(lie, "매복");
-                    if (Minions.Contains(m)) DealDamage(m, 3, false, "매복");
+                    // 구간13 재검수 — 원문은 Hero Response (attack)이라 공격 능력이다.
+                    // 기절한 히어로가 발동하면 기절을 버리는 것으로 대체되고 피해는 없고,
+                    // 살아남은 하수인의 보복도 공격 뒤에 발동한다.
+                    if (Identity != null && Identity.Stunned)
+                    {
+                        Identity.Status &= ~Status.Stunned;
+                        Say("매복: 기절 상태라 공격 대신 기절을 버립니다.");
+                    }
+                    else if (Minions.Contains(m)) StrikeAndRetaliate(Identity, m, 3, "매복", false);
                     AfterPreparationTriggered(lie, engaged);   // 구간10 근사1 — 위도우메이커·합성 슈트 통지
                 }
             }
@@ -247,7 +255,7 @@ namespace MarvelChampionsPC.Engine
             // 구간13 — 격파자 플레이어뿐 아니라 격파 주체(와스프 본인/플레이한 이벤트)까지
             // 본다. 동료 공격·서포트 효과로 격파하면 발동하지 않는다.
             if (HeroIs("13001a") && IsTiny && Villain != null && LastMinionDefeatCredit == Active &&
-                LastMinionDefeatByIdentityOrEvent)
+                LastMinionDefeatByIdentityOrEvent && !IsTextBlanked(Identity))   // 구간13 재검수 — 아이덴티티 본문 무효
             {
                 var p = new ChoicePrompt
                 {
@@ -274,7 +282,7 @@ namespace MarvelChampionsPC.Engine
             // 웨이브2 결정 34 — 부가 음모 격파 출처 추적(LastSchemeDefeatCredit)으로
             // 본인이 격파했을 때만 제시한다.
             if (HeroIs("13001a") && IsTiny && Villain != null && LastSchemeDefeatCredit == Active &&
-                LastSchemeDefeatByIdentityOrEvent)   // 구간13 — 동료 저지·서포트 효과 격파 제외
+                LastSchemeDefeatByIdentityOrEvent && !IsTextBlanked(Identity))   // 구간13 — 동료 저지·서포트 효과 격파 제외 + 재검수 본문 무효
             {
                 var p = new ChoicePrompt
                 {
@@ -303,7 +311,7 @@ namespace MarvelChampionsPC.Engine
         public void OfferCampaignImprovedDraw(string code, string reason)
         {
             if (GameEnded) return;
-            Card up = Play.FirstOrDefault(c => c.Def.Code == code && !c.Exhausted);
+            Card up = Play.FirstOrDefault(c => c.Def.Code == code && !c.Exhausted && !IsTextBlanked(c));
             if (up == null) return;
             var p = new ChoicePrompt
             {

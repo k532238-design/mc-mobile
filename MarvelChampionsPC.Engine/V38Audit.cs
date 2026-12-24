@@ -306,16 +306,77 @@ namespace MarvelChampionsPC.Engine
             return list;
         }
 
+        // 구간22 재검수 E7 — 함께 맞선다(23034)는 한 공격에 한 번만 기회다.
+        // 방어 선언 전 창(OfferAttackInterrupts)에서는 빼고, 실제 피해 대상이 정해진
+        // 시점(동료 방어·직접 대상·몰록/켈리 대신 받기·히어로 최종 피해·간접 배정)에만
+        // 제시한다. 거절하면 같은 공격에서 다시 제시하지 않는다.
+        private readonly Stack<int> _standTogetherFrames = new Stack<int>();
+        private readonly HashSet<int> _standTogetherOffered = new HashSet<int>();
+        private int _standTogetherSeq;
+        private Card _standTogetherIndirectAttacker;
+
+        /// <summary>공격 단위 기회 프레임을 연다(중첩 공격은 각자 한 번).</summary>
+        public int BeginStandTogetherAttack()
+        {
+            int id = ++_standTogetherSeq;
+            _standTogetherFrames.Push(id);
+            return id;
+        }
+
+        public void EndStandTogetherAttack(int id)
+        {
+            if (_standTogetherFrames.Count > 0 && _standTogetherFrames.Peek() == id)
+                _standTogetherFrames.Pop();
+            _standTogetherOffered.Remove(id);
+        }
+
+        /// <summary>
+        /// 간접 <b>공격</b> 피해 배정 — 배정받은 아군 캐릭터가 피해를 받으려 할 때
+        /// 함께 맞선다를 제시한다(AssignDamage가 맥락을 본다). 간접 피해 일반
+        /// (부스트·배반 효과 등)은 공격이 아니므로 이 경로를 타지 않는다.
+        /// </summary>
+        public void AssignIndirectAttackDamage(int amount, string source, Card attacker)
+        {
+            // 모킹버드(04004) — 이 공격의 모든 피해 방지에는 간접 배정도 포함된다.
+            // 공격 자체와 공격 뒤 처리는 호출부가 정상 진행하고, 배정만 하지 않는다.
+            if (amount > 0 && ConsumeMockingbirdPendingForIndirect(attacker))
+            {
+                Say($"모킹버드: 이 공격의 간접 피해 {amount}점을 전부 방지합니다.");
+                Ui.Refresh();
+                return;
+            }
+            bool ownFrame = _standTogetherFrames.Count == 0;
+            int frame = ownFrame ? BeginStandTogetherAttack() : 0;
+            Card prev = _standTogetherIndirectAttacker;
+            _standTogetherIndirectAttacker = attacker;
+            try { AssignDamage(amount, source); }
+            finally
+            {
+                _standTogetherIndirectAttacker = prev;
+                if (ownFrame) EndStandTogetherAttack(frame);
+            }
+        }
+
+        /// <summary>지금 간접 공격 배정 중이면 그 공격자(아니면 null).</summary>
+        public Card StandTogetherIndirectAttacker => _standTogetherIndirectAttacker;
+
         /// <summary>
         /// 구간22 E7 — 함께 맞선다(23034)는 "아군 캐릭터"가 공격 피해를 받을 때라
         /// 동료가 방어하거나 동료가 직접 공격 대상인 경우에도, 최종 피해가 정해진
-        /// 시점에 다시 제시한다(방어 선언 전 창만으로는 동료 피해 시점에 뜨지 않았다).
+        /// 시점에 제시한다. 구간22 재검수 — 한 공격 한 번 기회라 이미 제시했으면
+        /// (거절 포함) 다시 제시하지 않는다. 공격자가 아군(가모라 등)이면 원문
+        /// "attacking enemy"라 제시하지 않는다(Available의 Enemies 검사).
         /// </summary>
         public int OfferStandTogetherInterrupt(int amount, Card attacker)
         {
             if (GameEnded || amount <= 0 || attacker == null) return amount;
+            int frame = _standTogetherFrames.Count > 0 ? _standTogetherFrames.Peek() : 0;
+            if (frame != 0 && _standTogetherOffered.Contains(frame)) return amount;
             var box = new int[] { amount };
             var offers = V38AttackInterruptOffers(box, attacker).Where(o => o.Code == "23034").ToList();
+            if (offers.Count == 0 || offers[0].Available == null || !offers[0].Available())
+                return amount;   // 쓸 수 없으면 기회를 소모하지 않는다
+            if (frame != 0) _standTogetherOffered.Add(frame);
             ResolveOffersViaQueue(offers, "피해를 받으려 할 때", TriggerKind.Interrupt,
                 StageLabel + " 난입!",
                 () => $"피해 {box[0]}점을 받으려 합니다. 함께 맞선다로 막을까요?");

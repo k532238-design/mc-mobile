@@ -64,7 +64,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             Card c = treachery;
-            var ups = g.Play.Where(x => x.Def.Kind == CardType.Upgrade).ToList();
+            var ups = g.HoodControlledCards(CardType.Upgrade);   // 구간9 재검수 — 장착 업그레이드 포함
             if (ups.Count == 0)
             {
                 g.Say("감옥의 혼란: 업그레이드가 없어 쇄도를 얻습니다.");
@@ -88,7 +88,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (drop != null) g.DiscardFromPlay(drop, "감옥의 혼란");
                 // 전수조사 구간9 — 공식 재정: 마지막 업그레이드를 버려 0장이 되면
                 // 문장 단위 해결이라 "업그레이드가 없다면 쇄도"를 다시 검사한다.
-                if (!g.GameEnded && !g.Play.Any(x => x.Def.Kind == CardType.Upgrade))
+                if (!g.GameEnded && g.HoodControlledCards(CardType.Upgrade).Count == 0)
                 {
                     g.Say("감옥의 혼란: 업그레이드가 없어 쇄도를 얻습니다.");
                     g.Surge(c.Name);
@@ -501,7 +501,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // "이 공격이 방어되지 않았다면" — 암약 부스트에서는 발동하지 않는다.
             if (g.LastBoostKind == BoostKind.Attack && g.LastAttackUndefended)
             {
-                var ups = g.Play.Where(x => x.Def.Kind == CardType.Upgrade && !x.Def.Permanent).ToList(); // 영속 제외
+                var ups = g.HoodControlledCards(CardType.Upgrade).Where(x => !x.Def.Permanent).ToList(); // 구간9 재검수 — 장착 포함, 영속 제외
                 if (ups.Count > 0)
                 {
                     Card drop = g.PickCharacter("감옥의 혼란(부스트) — 버릴 업그레이드", ups, true);
@@ -677,7 +677,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // v2.0 Phase 3 (4.3 A) — "각 플레이어는 조종하는 … 가장 비싼 것을 버립니다"
                 g.ForEachPlayer(p =>
                 {
-                    var cands = g.Play.Where(c => !c.Def.Permanent && (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support) && c.Def.Cost >= 0).ToList(); // 영속 제외
+                    var cands = g.HoodControlledCards(CardType.Upgrade, CardType.Support).Where(c => !c.Def.Permanent && c.Def.Cost >= 0).ToList(); // 구간9 재검수 — 장착 포함, 영속 제외
                     if (cands.Count == 0) return;
                     int max = cands.Max(c => c.Def.Cost);
                     var tied = cands.Where(c => c.Def.Cost == max).ToList();
@@ -688,7 +688,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 });
                 return;
             }
-            var cands = g.Play.Where(c => !c.Def.Permanent && (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support) && c.Def.Cost >= 0).ToList(); // 영속 제외
+            var cands = g.HoodControlledCards(CardType.Upgrade, CardType.Support).Where(c => !c.Def.Permanent && c.Def.Cost >= 0).ToList(); // 구간9 재검수 — 장착 포함, 영속 제외
             if (cands.Count > 0)
             {
                 int max = cands.Max(c => c.Def.Cost);

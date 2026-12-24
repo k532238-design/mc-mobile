@@ -513,7 +513,7 @@ namespace MarvelChampionsPC.Engine
             //   또 Identity.Exhausted 를 직접 풀어 준비 불가(14024 속도에 대한 갈망·11016·21159)와
             //   준비 추가 비용(24027)을 우회했다. TryReady 로 보내고, 마찰 저항(14009) 반응은
             //   TryReady 안의 공용 훅이 항상 달려라(14003) 등 다른 준비 효과에서도 묻는다.
-            if (HeroIs("14001a") && Form == Form.Hero && Identity != null && Identity.Exhausted
+            if (HeroIs("14001a") && Form == Form.Hero && Identity != null && !IsTextBlanked(Identity) && Identity.Exhausted   // 구간13 재검수 — 본문 무효
                 && Identity.Damage < Identity.MaxHp
                 && LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("14001a", "super-speed"), Identity, Active) && !HeroTriggersBlocked)   // v3.5 27153
             {
@@ -564,6 +564,32 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
+        /// 구간14 재검수 A — 조우 덱 맨 위 N장을 버리고 그 부스트 아이콘
+        /// 합계를 보정(15024·15009·15001a)까지 적용해 돌려준다. 버리기
+        /// 자체는 DiscardTopEncounterCards 규칙(시작 시 비면 재섞은 덱에서
+        /// 버리고, 도중 비면 멈춤)을 따른다.
+        /// </summary>
+        public int DiscardTopBoostIcons(int count, string source = null)
+        {
+            var discarded = DiscardTopEncounterCards(count, source);
+            if (discarded.Count == 0) return 0;
+            return CountBoostIcons(discarded.Sum(c => Math.Max(0, c.Def.Boost)), discarded);
+        }
+
+        /// <summary>
+        /// 구간14 재검수 A — 부스트 영역 아이콘([star]+[boost])을 세는 경로.
+        /// 인쇄 [boost]에 ★ 1개를 더한 값을 CountBoostIcons에 넘기므로
+        /// 다음 진화·문장·혼돈 통제 보정이 [boost] 쪽에만 걸리고 ★는
+        /// 고정분으로 남는다.
+        /// </summary>
+        public int CountBoostAreaIcons(Card card)
+        {
+            if (card == null || card.Def == null) return 0;
+            int printed = Math.Max(0, card.Def.Boost) + (HasStarBoostIcon(card.Def) ? 1 : 0);
+            return CountBoostIcons(printed, new List<Card> { card });
+        }
+
+        /// <summary>
         /// 조우 덱 맨 위 카드를 버리고 그 부스트 아이콘 수를 돌려준다.
         /// 기본값은 아이콘을 "세는" 경로라 보정(15024·15009·15001a)을 적용한다.
         /// 아이콘을 세지 않고 버리기만 하는 경로(15003 혼돈 마법)와 혼돈 통제
@@ -572,11 +598,12 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         internal int V192DiscardTopBoost(out Card card, bool countCorrections = true)
         {
-            // 구간14 결정 — 조우 덱 버리기는 덱이 비면 멈춘다(RRG v1.8).
-            // 이미 비어 있으면 재섞기+가속만 하고 새 덱에서 버리지 않는다.
+            // 구간14 재검수 A — 시작 시점에 이미 비어 있으면 재섞은 뒤
+            // 그 덱에서 1장을 버린다(DiscardTopEncounterCards와 같은 판정).
+            // 덱·버린 더미가 모두 비어 있을 때만 버릴 카드가 없다.
+            if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
             if (EncounterDeck.Count == 0)
             {
-                ResetEncounterDeckIfEmpty();
                 card = null;
                 return 0;
             }
@@ -743,9 +770,9 @@ namespace MarvelChampionsPC.Engine
                 if ((!CrisisInPlay || InEncounterEffect || via == ThreatRemovalSource.Encounter ||
                      SmIgnoreCrisis || W6IgnoresCrisis || Wave4IgnoresCrisis || W73IgnoreCrisisThisThwart) &&
                     allowed(MainScheme)) schemes.Add(MainScheme);
-                schemes.AddRange(SideSchemes.Where(s => allowed(s)));
+                schemes.AddRange(VisibleSideSchemes().Where(s => allowed(s))); // 구간11 재검수 B: 3B 중복 제외
                 schemes.RemoveAll(s => chosen.Contains(s));
-                if (schemes.Count == 0) schemes.AddRange(SideSchemes.Where(s => allowed(s)));
+                if (schemes.Count == 0) schemes.AddRange(VisibleSideSchemes().Where(s => allowed(s))); // 구간11 재검수 B: 3B 중복 제외
                 if (schemes.Count == 0) break;
                 Card sch = firstScheme != null && chosen.Count == 0 && schemes.Contains(firstScheme)
                     ? firstScheme

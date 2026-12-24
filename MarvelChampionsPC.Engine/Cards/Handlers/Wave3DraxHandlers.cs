@@ -223,14 +223,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 return;
             }
             Card yotath = rt.Minions.FirstOrDefault(m => m.Def.Code == "19027");
-            if (yotath != null && yotath.Exhausted && !yotath.Stunned)
-            {
-                // 구간18 P2 — 소진 상태라 공격이 이루어지지 않으므로 빌런이 공격한다.
-                rt.Say("\"내가 널 파괴하겠다!\": 요타트가 소진 상태라 공격이 없어 빌런이 공격합니다.");
-                if (rt.Villain != null)
-                    rt.Game.AttackPlayer(Math.Max(0, rt.Game.VillainAtk), false, false, "\"내가 널 파괴하겠다!\"", true, rt.Villain);
-                return;
-            }
+            // 소진한 요타트도 카드 효과 공격은 한다(2026-12-24 결정) — 아래 공격 경로로 간다.
             if (yotath != null && yotath.Stunned)
             {
                 // 기절이면 공격이 이루어지지 않으므로 원문대로 빌런이 공격한다.

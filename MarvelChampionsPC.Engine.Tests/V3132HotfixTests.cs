@@ -174,7 +174,7 @@ namespace MarvelChampionsPC.EngineTests
             Check(DeckOrder(g) == deckBefore4 && !g.Log.Any(l => l.Contains("조우 덱을 섞습니다")),
                 "01133 — 공격이 있었으면 조우 덱을 섞지 않는다");
 
-            // ══════════════════════════════════════════ 5. 기절·소진한 하수인은 '공격'이 아니다
+            // ══════════════════════════════════════════ 5. 기절한 하수인은 '공격'이 아니고, 소진한 하수인은 카드 효과 공격을 한다
             Section("v3.13.2 — 대혼란의 지배자들(01133) 기절·소진 하수인 (5)");
             g = NewSetup(ui, "rhino", Difficulty.Normal, "masters_of_evil", "spider-man");
             g.Form = Form.Hero;
@@ -209,9 +209,10 @@ namespace MarvelChampionsPC.EngineTests
 
             g.ResolveEncounter(g.NewCard("01133"));
 
-            Check(g.Identity.Damage == dmgBefore4, "01133 — 소진한 하수인은 공격하지 않는다",
+            Check(g.Identity.Damage > dmgBefore4 && tired.Exhausted,
+                "01133 — 소진한 하수인도 카드 효과 공격을 하고 소진은 유지된다",
                 $"{dmgBefore4} → {g.Identity.Damage}");
-            Check(g.Minions.Any(m => m.Def.Code == "01132"), "01133 — 소진으로 공격이 없었으면 탐색한다");
+            Check(!g.Minions.Any(m => m.Def.Code == "01132"), "01133 — 소진 공격이 있었으면 탐색하지 않는다");
 
             // ══════════════════════════════════════════ 6. 2인 — '교전 중인 히어로'를 공격한다
             Section("v3.13.2 — 대혼란의 지배자들(01133) 2인 교전 대상 (6)");

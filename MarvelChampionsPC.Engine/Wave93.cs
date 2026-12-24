@@ -394,7 +394,7 @@ namespace MarvelChampionsPC.Engine
             // 버린 인쇄 [energy] 자원 1개마다 위협 1.
             foreach (Card scheme in SideSchemes.Where(s => W93Code(s, "50162") && !IsTextBlanked(s)).ToList())
             {
-                int x = minion.Def.Boost;
+                int x = CountBoostIcons(Math.Max(0, minion.Def.Boost), new List<Card> { minion });   // 구간14 재검수 A
                 if (x <= 0) continue;
                 using (As(player))
                 {
@@ -1246,7 +1246,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     var others = new List<Card>();
                     if (MainScheme != null && MainScheme != scheme && Threat > 0) others.Add(MainScheme);
-                    others.AddRange(SideSchemes.Where(s => s != scheme && s.Threat > 0));
+                    others.AddRange(VisibleSideSchemes().Where(s => s != scheme && s.Threat > 0)); // 구간11 재검수 B
                     if (others.Count == 0) return;
                     if (!W93Ask("비행 인휴먼",
                         "비행 인휴먼이 저지했습니다. 다른 음모에서 위협 1을 제거할까요?",
@@ -1357,6 +1357,7 @@ namespace MarvelChampionsPC.Engine
                 if (n > 0)
                 {
                     icons += n;
+                    RecordBoostStarIcons(b, n);   // 구간22 재검수 P1
                     Say($"외교 제재(부스트): 승리 영역의 [[A.I.M.]] 하수인 {n}명 → 부스트 아이콘 +{n}");
                 }
             }

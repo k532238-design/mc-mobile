@@ -663,9 +663,7 @@ namespace MarvelChampionsPC.Engine
                 Say("사이드와인더: 조우 덱이 비어 있습니다. (강제 난입)");
                 return;
             }
-            bool hasBoost = top.Def != null &&
-                (!string.IsNullOrEmpty(top.Def.BoostText) ||
-                 (top.Def.TextEn ?? "").Contains("<b>Boost</b>"));
+            bool hasBoost = HasStarBoostIcon(top.Def);   // 구간14 재검수 A ★ 판정 통일
             Say("사이드와인더: 조우 덱 맨 위 카드 " + top.Name + "을(를) 버립니다. (강제 난입)");
             ToEncounterDiscard(top);
             if (!hasBoost) return;

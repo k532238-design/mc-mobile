@@ -502,6 +502,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnSideSchemeEnter(CardRuntime rt, Card scheme)
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
+            if (rt.Game.IsTextBlanked(scheme)) return;   // 구간20 재검수 — 본문 무효 검사
             // 웨이브4 재검사 C — 스톤은 놓인 플레이어 영역에 남으므로 전 플레이어 영역을 본다.
             var stones = rt.Game.AllPlay.Where(Game.IsInfinityStone).ToList();
             if (stones.Count == 0) { rt.Say("타이탄의 왕좌: 플레이 영역에 스톤이 없습니다."); return; }
@@ -517,6 +518,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
+            if (rt.Game.IsTextBlanked(scheme)) return;   // 구간21 재검수
             rt.Say("공물: 이 음모를 격파한 플레이어에게 뒷면 조우 카드 1장");
             // 웨이브4 재검사 C — 활성 플레이어가 아니라 실제 격파자(출처 추적)에게 준다.
             PlayerState defeater = rt.Game.LastSchemeDefeatCredit ?? rt.Active;
@@ -605,6 +607,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 구간21 E4 — 붙일 동료가 없으면 버려진다. false를 돌려주면
                 // AttachEncounter 기본 폴백으로 빌런에게 장착되므로 true로 끝낸다.
                 rt.Say("전사한 전사: 덱에 동료 카드가 없어 버려집니다.");
+                rt.Game.ToEncounterDiscard(attachment);
+                return true;
+            }
+            // 구간21 재검수 — 고유 동료 중복이면 들어올 수 없다.
+            if (rt.Game.DuplicateUniqueInPlay(ally))
+            {
+                rt.Say($"전사한 전사: {ally.Name}은(는) 고유 카드가 이미 플레이 중이라 버려집니다.");
+                rt.Discard.Add(ally); ally.Zone = Zone.Discard;
                 rt.Game.ToEncounterDiscard(attachment);
                 return true;
             }
@@ -804,6 +814,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
+            if (rt.Game.IsTextBlanked(scheme)) return;   // 구간21 재검수
             rt.Say("착륙장 사수: 이 카드를 뒤집습니다 — 코스모가 첫 번째 플레이어의 조종으로 들어옵니다.");
             // v3.7 (4-4) — 코스모가 이미 플레이 영역에 있으면(캠페인 풀 등) 또 넣지 않는다.
             if (rt.Game.AllPlay.Any(x => x.Def != null && x.Def.Code == "21180b")) return;
@@ -852,7 +863,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
-            foreach (Card c in scheme.Attachments.ToList())
+            if (rt.Game.IsTextBlanked(scheme)) return;   // 구간21 재검수
+            foreach (Card c in scheme.Attachments.Where(x => x.FaceDown).ToList())   // 구간21 재검수 — 뒷면으로 놓인 카드만 반환
             {
                 c.Host = null;
                 c.FaceDown = false;
@@ -882,6 +894,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
+            if (rt.Game.IsTextBlanked(scheme)) return;   // 구간21 재검수
             foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
@@ -901,9 +914,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             using (rt.Game.As(rt.Game.FirstPlayer))
             {
                 rt.Game.PutMinion(swan, false);   // v3.15.8 — 뒤집혀 등장(공개 아님)
-                swan.EngagedWith = rt.Game.FirstPlayer;
+                if (rt.Game.Minions.Contains(swan)) swan.EngagedWith = rt.Game.FirstPlayer;
             }
-            rt.Say("블랙 스완이 첫 번째 플레이어와 교전합니다.");
+            if (rt.Game.Minions.Contains(swan)) rt.Say("블랙 스완이 첫 번째 플레이어와 교전합니다.");
             rt.Refresh();
         }
     }
@@ -924,6 +937,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
+            if (rt.Game.IsTextBlanked(scheme)) return;   // 구간21 재검수
             foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
@@ -964,6 +978,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
+            if (rt.Game.IsTextBlanked(scheme)) return;   // 구간21 재검수
             foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
@@ -986,6 +1001,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
+            if (rt.Game.IsTextBlanked(scheme)) return;   // 구간21 재검수
             Card odin = rt.Game.MtsOdin;
             if (odin == null) return;
             rt.Say("오딘의 갑옷 탈환: 오딘의 피해를 모두 치료하고 [[왕]] 면으로 뒤집습니다.");
@@ -1014,12 +1030,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            if (rt.Form != Form.Hero) { rt.Say("노른 스톤의 영웅 행동은 히어로 형태에서만 사용할 수 있습니다."); return; }
+            if (rt.Game.IsTextBlanked(card)) return;
+            PlayerState owner = rt.Game.ControllerOf(card) ?? rt.Active;
+            if (owner.Form != Form.Hero) { rt.Say("노른 스톤의 영웅 행동은 히어로 형태에서만 사용할 수 있습니다."); return; }
             // 웨이브4 재검사 D — 준비가 막히면(얼어붙음·부자연스러운 폭풍) 뒤집기도
             // 일어나지 않는다. 뒤집기는 뒷면(21187b) 정의로 실제로 바꾼다(전에는
             // FaceDown 표시만 해 영웅 행동을 반복할 수 있었고 일상 행동에 닿지 못했다).
             // 확인 필요 11 — 이미 준비 상태여도 뒤집기는 허용한다(TryReady가 그대로 통과).
-            if (!rt.TryReady(rt.Identity, "준비")) { rt.Say("노른 스톤: 히어로를 준비시킬 수 없어 뒤집지 않습니다."); return; }
+            if (!rt.TryReady(owner.Identity, "준비", owner)) { rt.Say("노른 스톤: 히어로를 준비시킬 수 없어 뒤집지 않습니다."); return; }
             if (CardDatabase.All.TryGetValue("21187b", out CardDef back)) card.Def = back;
             card.FaceDown = false;
             rt.Say("노른 스톤: 히어로를 준비시킵니다. (카드를 뒤집습니다)");
@@ -1032,10 +1050,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            if (rt.Form != Form.AlterEgo) { rt.Say("노른 스톤의 일상 행동은 일상 형태에서만 사용할 수 있습니다."); return; }
+            if (rt.Game.IsTextBlanked(card)) return;
+            PlayerState owner = rt.Game.ControllerOf(card) ?? rt.Active;
+            if (owner.Form != Form.AlterEgo) { rt.Say("노른 스톤의 일상 행동은 일상 형태에서만 사용할 수 있습니다."); return; }
             if (card.Exhausted) { rt.Say("노른 스톤은 이미 소진되었습니다."); return; }
             card.Exhausted = true;
-            rt.Heal(rt.Identity, 1);
+            using (rt.Game.As(owner)) rt.Heal(owner.Identity, 1);
             rt.Say("노른 스톤: 아이덴티티 피해 1점을 치료합니다.");
             rt.Refresh();
         }
@@ -1076,6 +1096,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
+            if (rt.Game.IsTextBlanked(scheme)) return;   // 구간21 재검수
             string[] captives = { "21190", "21191", "21192", "21193" };
             // 웨이브4 재검사 D — 각 플레이어가 선 플레이어 순서로 고르고, 동료 진입
             // 효과(볼스태그 강인함 등)도 거친다. 같은 이름의 고유 동료가 이미 있으면
@@ -1129,6 +1150,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public bool Attach(CardRuntime rt, Card attachment)
         {
             if (rt.Villain == null) return false;
+            if (rt.Villain.Attachments.Contains(attachment)) return true;   // 구간21 재검수 — 중복 장착 시 체력 이중 증가 방지
             attachment.Zone = Zone.Play;
             attachment.Host = rt.Villain;
             rt.Villain.Attachments.Add(attachment);

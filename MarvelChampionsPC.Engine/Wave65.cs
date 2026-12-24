@@ -203,7 +203,7 @@ namespace MarvelChampionsPC.Engine
             EncounterDeck.Remove(disc);
             ToEncounterDiscard(disc);
             Say($"뛰어난 도둑: '{disc.Name}'을(를) 버립니다. (부스트 아이콘 {disc.Def.Boost})");
-            int icons = Math.Max(0, disc.Def.Boost);
+            int icons = CountBoostIcons(Math.Max(0, disc.Def.Boost), new List<Card> { disc });   // 구간14 재검수 A
             if (icons > 0)
             {
                 Card scheme = PickSchemeForThreatRemoval(icons, true);
@@ -270,7 +270,7 @@ namespace MarvelChampionsPC.Engine
             var list = new List<Card>();
             // 웨이브6 로그 검수 — 다른 플레이어의 동료도 "다른 캐릭터"다(Play는 Active 영역뿐).
             foreach (Card c in AllPlay)
-                if (c.Def != null && c.Def.Kind == CardType.Ally && !list.Contains(c)) list.Add(c);
+                if (c.Def != null && c.Def.Kind == CardType.Ally && !MtsCannotHaveCardsAttached(c) && !list.Contains(c)) list.Add(c);   // 구간21 재검수 — 오딘 포로
             if (Villain != null && !list.Contains(Villain)) list.Add(Villain);
             foreach (Card m in Minions) if (!list.Contains(m)) list.Add(m);
             if (PlayerCount > 1)
@@ -1163,7 +1163,7 @@ namespace MarvelChampionsPC.Engine
             var mates = Minions.Where(m => m != minion && HasTrait(m, "Reaver") && m.EngagedWith == owner).ToList();
             foreach (Card m in mates)
             {
-                if (GameEnded || !Minions.Contains(m) || m.Exhausted) continue;
+                if (GameEnded || !Minions.Contains(m)) continue;   // 소진해도 팀워크 활성화는 한다(2026-12-24 결정)
                 Say($"팀워크: {m.Name}이(가) 활성화합니다.");
                 using (As(owner)) MinionActivation(m);
             }

@@ -44,6 +44,7 @@ namespace MarvelChampionsPC.EngineTests
                 g.PutSideScheme(storm, "테스트");
                 Check(g.SideSchemes.Contains(storm), "E2 폭풍 — 부가 음모로 플레이 영역에 있음");
                 Check(ally.Exhausted, "E2 폭풍 — 공개될 때 동료 소진(기존 동작)");
+                g.Form = Form.Hero;   // 구간21 재검수 — 원문 "Heroes"라 히어로 형태만 차단
                 g.Identity.Exhausted = true;
                 Check(!g.TryReady(g.Identity, "테스트") && g.Identity.Exhausted,
                     "E2 폭풍 — 히어로 카드 효과 준비 차단");

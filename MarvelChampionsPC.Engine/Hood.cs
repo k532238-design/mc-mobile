@@ -158,21 +158,16 @@ namespace MarvelChampionsPC.Engine
                 // 버린 순서대로 최대 maxGive 장까지 뒷면 조우 카드로 받는다.
                 // (II)는 그중 첫 장만, (III)은 각각 받는다. 받는 카드는 이미 버려진
                 // 카드라 이름이 공개된 상태로 뒷면 지급된다 — 즉시 공개하지 않는다.)
-                var discarded = new List<Card>();
-                for (int i = 0; i < discardCount && !GameEnded; i++)
-                {
-                    Card c = TopEncounter();
-                    if (c == null) { NoticeNoEncounterDeck(); break; }
-                    Say($"  {c.Name} — 버립니다.");
-                    ToEncounterDiscard(c);
-                    discarded.Add(c);
-                }
+                // 구간23 재검수 — 지정 장수 버리기는 덱이 도중 비면 그 자리에서
+                // 멈춘다(재섞은 덱에서 이어 버리지 않는다). 공용 처리 사용.
+                var discarded = DiscardTopEncounterCards(discardCount, "반칙");
                 int given = 0;
                 foreach (Card c in discarded)
                 {
                     if (GameEnded || given >= maxGive) break;
                     if (IsHoodSetCard(c)) continue;
                     EncounterDiscard.Remove(c);
+                    EncounterDeck.Remove(c);   // 버리기 뒤 재섞기로 덱에 돌아갔을 수 있다
                     c.Zone = Zone.SetAside;
                     c.FaceDown = true;
                     p.FacedownEncounters.Add(c);
@@ -252,9 +247,8 @@ namespace MarvelChampionsPC.Engine
                     Say("약속된 번영 (2A): 따로 놓은 모듈러 세트 1종을 무작위로 조우 덱에 섞고, 메인 음모에 가속 카운터 1개");
                     HoodShuffleRandomSetAside();
                     if (GameEnded) return;
-                    MainAccel += 1;
-                    Say($"메인 음모 가속 카운터 +1 (가속 {MainAccel})");
-                    V311OnAccelerationPlacedOnMain("약속된 번영 (2A)");
+                    PlaceAccelerationTokenOnMain("약속된 번영 (2A)",
+                        () => Say($"메인 음모 가속 카운터 +1 (가속 {MainAccel})"));
                     Say("약속된 번영 (2B) 공개: 각 플레이어는 플레이어 순서로 더 후드의 '반칙'을 처리합니다.");
                     foreach (PlayerState p in LivingPlayersFromFirst())
                     {
@@ -276,9 +270,8 @@ namespace MarvelChampionsPC.Engine
                     Say("범죄 국가 (3A): 따로 놓은 모듈러 세트 1종을 무작위로 조우 덱에 섞고, 가속 카운터 1개, 각 플레이어 반칙");
                     HoodShuffleRandomSetAside();
                     if (GameEnded) return;
-                    MainAccel += 1;
-                    Say($"메인 음모 가속 카운터 +1 (가속 {MainAccel})");
-                    V311OnAccelerationPlacedOnMain("범죄 국가 (3A)");
+                    PlaceAccelerationTokenOnMain("범죄 국가 (3A)",
+                        () => Say($"메인 음모 가속 카운터 +1 (가속 {MainAccel})"));
                     HoodFoulPlayByStage("범죄 국가 (3A)");
                     break;
             }
@@ -289,7 +282,7 @@ namespace MarvelChampionsPC.Engine
         public void HoodVillainPhaseBegin()
         {
             if (!IsHood || GameEnded) return;
-            if (!SideSchemes.Any(s => s.Def.Code == "24011")) return;
+            if (!SideSchemes.Any(s => s.Def.Code == "24011" && !IsTextBlanked(s))) return;   // 구간23 재검수 — 본문 무효 검사
             Say("억제되지 않은 야망: 빌런 페이즈가 시작되어 각 플레이어가 더 후드의 '반칙'을 처리합니다.");
             HoodFoulPlayByStage("억제되지 않은 야망");
         }
@@ -357,16 +350,10 @@ namespace MarvelChampionsPC.Engine
             if (minion.Def.Code == "24018" && !IsTextBlanked(minion) && !activationCancelled)
             {
                 Say("그림 형제: 활성화할 때 조우 덱에서 장착 카드가 나올 때까지 버리고 그 카드를 공개합니다.");
-                Card found = null;
-                int dig = EncounterDeck.Count > 0 ? EncounterDeck.Count : 30;
-                for (int i = 0; i < dig && !GameEnded; i++)
-                {
-                    Card c = TopEncounter();
-                    if (c == null) break;
-                    Say($"그림 형제: {c.Name}");
-                    if (c.Def.Kind == CardType.Attachment) { found = c; break; }
-                    ToEncounterDiscard(c);
-                }
+                // 구간23 재검수 — 탐색 공용 처리(시작 시 빈 덱이면 재섞기만 하고 종료).
+                Card found = DiscardEncounterUntil(
+                    c => c.Def.Kind == CardType.Attachment, "그림 형제");
+                if (found != null) Say($"그림 형제: {found.Name}");
                 // v3.15.18 — 공개 유사 경로(F, RRG v1.8 p.38 REVEAL): 카드 본문이 "공개"라
                 //   직접 ResolveEncounter()로 여는 공개에도 스코프를 열어, 이 공개의 반응이
                 //   공개 1~4단계가 끝날 때까지 대기하게 한다. 이미 공개 중이면 중첩돼
@@ -555,10 +542,25 @@ namespace MarvelChampionsPC.Engine
         public List<Card> HoodControlledCards(params CardType[] kinds)
         {
             var pool = Play.Where(c => c.Def != null && kinds.Contains(c.Def.Kind)).ToList();
+            // 구간23 재검수 — 내 캐릭터에 장착됐어도 조종자가 다른 플레이어면
+            // "you control"이 아니다. Owner가 비어 있는(셋업·테스트) 카드는
+            // 지금까지처럼 내 것으로 본다.
             if (Identity != null)
-                pool.AddRange(Identity.Attachments.Where(c => c.Def != null && kinds.Contains(c.Def.Kind)));
+                pool.AddRange(Identity.Attachments.Where(c => c.Def != null && kinds.Contains(c.Def.Kind)
+                    && (c.Owner == null || c.Owner == Active)));
             foreach (Card ally in Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList())
-                pool.AddRange(ally.Attachments.Where(c => c.Def != null && kinds.Contains(c.Def.Kind)));
+                pool.AddRange(ally.Attachments.Where(c => c.Def != null && kinds.Contains(c.Def.Kind)
+                    && (c.Owner == null || c.Owner == Active)));
+            // 구간3 재검수 — 다른 플레이어의 아이덴티티·동료에게 장착했지만 조종자는
+            // 지금 플레이어인 업그레이드도 "you control"이다(01173·01188 등).
+            foreach (PlayerState pl in Players)
+            {
+                if (pl == null || pl == Active) continue;
+                if (pl.Identity != null)
+                    pool.AddRange(pl.Identity.Attachments.Where(c => c.Def != null && kinds.Contains(c.Def.Kind) && c.Owner == Active));
+                foreach (Card ally in pl.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList())
+                    pool.AddRange(ally.Attachments.Where(c => c.Def != null && kinds.Contains(c.Def.Kind) && c.Owner == Active));
+            }
             return pool.Distinct().ToList();
         }
 
@@ -692,7 +694,7 @@ namespace MarvelChampionsPC.Engine
             else if (HoodAttackIsIndirect(target))
             {
                 // 24037 화염방사기 장착 시 이 공격도 간접 피해를 준다.
-                AssignDamage(atk, "스피드 데몬");
+                AssignIndirectAttackDamage(atk, "스피드 데몬", target);   // 구간22 재검수 E7
             }
             else if (attacker.Def != null && attacker.Def.Kind == CardType.Ally)
             {

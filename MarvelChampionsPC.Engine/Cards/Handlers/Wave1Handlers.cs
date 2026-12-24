@@ -398,6 +398,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             Card c = card;
             if (Wave1PlayerHandlers.BlockIfExhausted(rt, c)) return;
+            if (g.IsTextBlanked(c)) return;   // 구간4 재검수 — 본문 무효면 행동도 없음
             var req = new PaymentRequest
             {
                 Title = "꽁꽁 묶인",
@@ -516,7 +517,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             for (int i = 0; i < treach; i++)
             {
                 Card sch = g.PickSchemeForThreatRemoval(1, treach > 1 ? $"{i + 1}/{treach}" : null);
-                if (sch != null) g.RemoveThreat(sch, 1, "팔콘");
+                // 구간5 재검수 — 수락 후 대상 취소는 효과 전체 취소라 남은 제거도 접는다.
+                if (sch == null) break;
+                g.RemoveThreat(sch, 1, "팔콘");
             }
             if (treach == 0) g.Say("팔콘: 배반 카드가 없어 위협을 제거하지 못합니다.");
         }

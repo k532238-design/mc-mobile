@@ -323,18 +323,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
-            Card found = null;
-            // 재검사 — 상한 30이면 조우 덱이 그보다 클 때 깊은 곳의 크루를 못 찾는다.
-            //  지금 덱 장수만큼만 버린다(덱이 비면 이 효과는 거기서 끝난다).
-            int dig = rt.Game.EncounterDeck.Count > 0 ? rt.Game.EncounterDeck.Count : 30;
-            for (int i = 0; i < dig && !rt.GameEnded; i++)
-            {
-                Card c = rt.Game.TopEncounter();
-                if (c == null) break;
-                rt.Say($"십자포화: {c.Name}");
-                if (c.Def.Kind == CardType.Minion && Game.TraitsContain(c.Def.Traits, "Crossfire's Crew")) { found = c; break; }
-                rt.Game.ToEncounterDiscard(c);
-            }
+            // 구간23 재검수 — "…까지 버린다" 탐색 공용 처리: 시작 시 덱이 비어
+            // 있으면 재섞기+가속만 하고 끝내고, 도중 비면 그 자리에서 멈춘다.
+            Card found = rt.Game.DiscardEncounterUntil(
+                c => c.Def.Kind == CardType.Minion && Game.TraitsContain(c.Def.Traits, "Crossfire's Crew"),
+                "십자포화");
+            if (found != null) rt.Say($"십자포화: {found.Name}");
             if (found != null)
             {
                 // v3.15.17 — 공개 유사 경로(H, RRG p.38): 직접 ResolveEncounter()로 공개하므로
@@ -392,7 +386,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say("캘빈 자보: 미스터 하이드가 플레이 영역에 있어 이 카드를 버립니다.");
             rt.Game.Minions.Remove(minion);
             // 재검사 — 장착물까지 함께 버린다(ResetCard만 하면 장착물이 사라진다).
-            rt.Game.DiscardFromPlay(minion, "캘빈 자보");
+            rt.Game.DiscardFromPlay(minion, "미스터 하이드");   // 구간23 재검수 — 로그 이름 중복 방지
             // 구간23 P4 결정 — 문구가 직접 공격을 지시하므로 일상 형태여도
             // 암약으로 바꾸지 않고 +2 ATK·압살 공격을 유지한다(24036과 같은 처리).
             rt.Say("미스터 하이드: 공격 +2를 얻고 당신을 공격합니다. (압살)");
@@ -668,16 +662,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Form == Form.AlterEgo)
             {
                 // 맨 위 7장을 전부 버리고, 그중 첫 번째 하수인만 교전 상태로 놓는다.
-                Card found = null;
-                for (int i = 0; i < 7 && !rt.GameEnded; i++)
+                // 구간23 재검수 — 지정 장수 버리기는 덱이 도중 비면 그 자리에서
+                // 멈춘다(재섞은 덱에서 이어 버리지 않는다). 공용 처리 사용.
+                var discarded = rt.Game.DiscardTopEncounterCards(7, "군중 심리");
+                Card found = discarded.FirstOrDefault(c => c.Def != null && c.Def.Kind == CardType.Minion);
+                if (found != null)
                 {
-                    Card c = rt.Game.TopEncounter();
-                    if (c == null) break;
-                    rt.Say($"군중 심리: {c.Name}");
-                    if (found == null && c.Def.Kind == CardType.Minion) found = c;
-                    else rt.Game.ToEncounterDiscard(c);
+                    // 버리기가 끝난 뒤 재섞기로 버린 더미가 덱으로 돌아갔을 수 있다.
+                    rt.Game.EncounterDiscard.Remove(found);
+                    rt.Game.EncounterDeck.Remove(found);
+                    rt.Game.PutMinion(found, false);   // v3.15.8 — put into play
                 }
-                if (found != null) rt.Game.PutMinion(found, false);   // v3.15.8 — put into play
                 rt.Refresh();
                 return;
             }
@@ -777,16 +772,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             rt.Game.ApplyIncite(treachery);   // 재검사 — 선동 1이 빠져 있었다
-            Card found = null;
-            int dig = rt.Game.EncounterDeck.Count > 0 ? rt.Game.EncounterDeck.Count : 30;
-            for (int i = 0; i < dig && !rt.GameEnded; i++)
-            {
-                Card c = rt.Game.TopEncounter();
-                if (c == null) break;
-                rt.Say($"파멸: {c.Name}");
-                if (c.Def.Kind == CardType.SideScheme) { found = c; break; }
-                rt.Game.ToEncounterDiscard(c);
-            }
+            // 구간23 재검수 — 탐색 공용 처리(시작 시 빈 덱이면 재섞기만 하고 종료).
+            Card found = rt.Game.DiscardEncounterUntil(
+                c => c.Def.Kind == CardType.SideScheme, "파멸");
+            if (found != null) rt.Say($"파멸: {found.Name}");
             if (found != null && !rt.GameEnded)
             {
                 // v3.15.17 — 공개 유사 경로(H, RRG p.38): 직접 ResolveEncounter()로 공개하므로
@@ -933,6 +922,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 if (rt.GameEnded) return;
                 if (s.Def == null || string.IsNullOrEmpty(s.Def.Text)) continue;
+                if (rt.Game.IsTextBlanked(s)) continue;   // 구간23 재검수 — 본문 무효면 공개될 때 없음
                 // 구간23 E6 — 방해 키워드의 괄호 설명 "(공개될 때 이곳에 위협…)"는
                 // 처리할 공개될 때 능력이 아니다(24011·24064). 굵은 머리말로 시작하는
                 // 진짜 능력("<b>공개될 때</b>"·"<b>공개될 때 (히어로)</b>" 등)만 후보로 본다.
@@ -984,8 +974,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 if (rt.GameEnded) return;
                 if (!rt.Minions.Contains(m)) continue;
-                // 소진했거나 활성화할 수 없는 하수인은 활성화한 것으로 세지 않는다.
-                if (m.Exhausted || rt.Game.W63CannotActivate(m)) continue;
+                // 활성화할 수 없는 하수인은 활성화한 것으로 세지 않는다.
+                // 소진한 하수인은 카드 효과 활성화를 한다(2026-12-24 결정).
+                if (rt.Game.W63CannotActivate(m)) continue;
                 PlayerState owner = m.EngagedWith ?? rt.Active;
                 // 기절·혼란·완전 동결 등으로 활성화가 취소/대체되면 활성화한
                 // 것으로 세지 않는다(생명력 흡수 46031과 같은 판정, 2026-12-13).

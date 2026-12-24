@@ -181,8 +181,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
             // 웨이브4 재검사 C — 영속 카드는 버릴 수 없어 후보에서 뺀다.
-            var cands = rt.Play.Where(c => c.Def != null && !c.Def.Permanent &&
-                (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support)).ToList();
+            var cands = rt.Game.HoodControlledCards(CardType.Ally, CardType.Support)
+                .Where(c => c.Def != null && !c.Def.Permanent).ToList();   // 구간21 재검수 — 장착분 포함
             if (cands.Count == 0) { rt.Say("코버스 글레이브(부스트): 버릴 동료·서포트가 없습니다."); return; }
             Card drop = cands.Count == 1 ? cands[0] : rt.PickCharacter("코버스 글레이브(부스트) — 버릴 카드", cands, true);
             if (drop == null) drop = cands[0];
@@ -198,8 +198,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
             // 웨이브4 재검사 C — 영속 카드는 버릴 수 없어 후보에서 뺀다.
-            var cands = rt.Play.Where(c => c.Def != null && !c.Def.Permanent &&
-                (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Upgrade)).ToList();
+            var cands = rt.Game.HoodControlledCards(CardType.Ally, CardType.Upgrade)
+                .Where(c => c.Def != null && !c.Def.Permanent).ToList();   // 구간21 재검수 — 장착 업그레이드 포함
             if (cands.Count == 0) { rt.Say("프록시마 미드나이트(부스트): 버릴 동료·업그레이드가 없습니다."); return; }
             Card drop = cands.Count == 1 ? cands[0] : rt.PickCharacter("프록시마 미드나이트(부스트) — 버릴 카드", cands, true);
             if (drop == null) drop = cands[0];
@@ -227,6 +227,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
             if (rt.Villain == null) return;
+            string vc = rt.Villain.Def != null ? rt.Villain.Def.Code : "";
+            bool helaGear = boost.Def.Code == "21146" || boost.Def.Code == "21147" || boost.Def.Code == "21148";
+            bool okVillain = helaGear ? (vc == "21136a" || vc == "21136b" || vc == "21137a" || vc == "21137b")
+                : (vc == "21160" || vc == "21161" || vc == "21162" || vc == "21163" || vc == "21164");
+            if (!okVillain) { rt.Say($"{boost.Name}(부스트): 장착할 빌런이 없습니다."); return; }
             rt.Say($"{boost.Name}(부스트): {rt.Villain.Name}에게 장착합니다.");
             rt.Game.AttachToVillain(boost);
         }
@@ -272,11 +277,16 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 활성화 종류·활성화 적으로 "빌런이 공격 중"을 판정한다.
             if (rt.Game.LastBoostKind != BoostKind.Attack) return;
             if (rt.Game.BoostActivatingEnemy != null && rt.Game.BoostActivatingEnemy != rt.Villain) return;
-            if (!attackDealtDamage && rt.Game.LastAttackDamagedCharacter == null) return;
-            Card victim = rt.Game.LastAttackDamagedCharacter ?? rt.Identity;
-            if (victim == null) return;
-            rt.AddStatus(victim, Status.Stunned, "기절");
-            rt.Say($"서리 거인(부스트): {victim.Name}을(를) 기절시킵니다.");
+            var victims = rt.Game.LastAttackDamagedCharacters != null && rt.Game.LastAttackDamagedCharacters.Count > 0
+                ? rt.Game.LastAttackDamagedCharacters.Distinct().ToList()
+                : (rt.Game.LastAttackDamagedCharacter != null ? new List<Card> { rt.Game.LastAttackDamagedCharacter } : new List<Card>());
+            if (!attackDealtDamage && victims.Count == 0) return;
+            if (victims.Count == 0 && rt.Identity != null) victims.Add(rt.Identity);
+            foreach (Card victim in victims)
+            {
+                rt.AddStatus(victim, Status.Stunned, "기절");
+                rt.Say($"서리 거인(부스트): {victim.Name}을(를) 기절시킵니다.");
+            }
         }
     }
 
@@ -288,6 +298,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
             if (rt.Villain == null) return;
+            string vc = rt.Villain.Def != null ? rt.Villain.Def.Code : "";
+            bool helaGear = boost.Def.Code == "21146" || boost.Def.Code == "21147" || boost.Def.Code == "21148";
+            bool okVillain = helaGear ? (vc == "21136a" || vc == "21136b" || vc == "21137a" || vc == "21137b")
+                : (vc == "21160" || vc == "21161" || vc == "21162" || vc == "21163" || vc == "21164");
+            if (!okVillain) { rt.Say($"{boost.Name}(부스트): 장착할 빌런이 없습니다."); return; }
             rt.Say($"{boost.Name}(부스트): {rt.Villain.Name}에게 장착합니다.");
             rt.Game.AttachToVillain(boost);
         }

@@ -337,6 +337,7 @@ namespace MarvelChampionsPC.EngineTests
                 gg.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
                 gg.Threat = gg.MainSchemeMax - 1;
                 gg.PlaceThreat(gg.MainScheme, 1, "테스트");
+                gg.KangProcessPendingPhaseEnd(); // 구간11 재검수 B — 3B 완료 합류는 단계 끝
                 Check(gg.KangTimeSplit && gg.KangZones[0].Cleared && !gg.GameEnded,
                     "P5-D3 3B 완료: 그 시간대만 무너지고 게임은 계속",
                     gg.KangZones[0].Cleared + " / ended=" + gg.GameEnded);
@@ -371,6 +372,7 @@ namespace MarvelChampionsPC.EngineTests
                 gg.VillainDefeated();
                 gg.KangProcessPendingPhaseEnd(); // 구간11 단계 끝 진행
                 gg.DefeatPlayer(gg.Players[0], "테스트 탈락");
+                gg.KangProcessPendingPhaseEnd(); // 구간11 재검수 B — 전원 패배 정리는 단계 끝
                 Check(gg.KangTimeSplit && gg.KangZones[0].Cleared && !gg.GameEnded,
                     "P5-D3 탈락: P1 이 쓰러지면 P1 시간대도 무너지고 게임은 계속",
                     gg.KangZones[0].Cleared + " / ended=" + gg.GameEnded);

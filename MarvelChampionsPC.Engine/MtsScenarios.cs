@@ -345,11 +345,10 @@ namespace MarvelChampionsPC.Engine
         public void TdCorvusUndefended(Card corvus)
         {
             if (!IsTowerDefense || corvus == null) return;
-            Card top = TopEncounter();
+            Card top;
+            int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
             if (top == null) return;
-            int icons = top.Def.Boost;
             Say($"코버스 글레이브: 방어되지 않은 공격 → 조우 덱 맨 위 {top.Name} (부스트 아이콘 {icons})");
-            ToEncounterDiscard(top);
             if (icons > 0) TdDamageTower(icons, "코버스 글레이브");
         }
 
@@ -598,6 +597,7 @@ namespace MarvelChampionsPC.Engine
         // ══════════════════════════════════════════════════════ 4. 헬라
 
         public Card MtsOdin;
+        private object _mtsIllusionPreventKey;   // 구간21 재검수 — 환영의 대가가 방지한 공격 식별
         /// <summary>헬라가 부상(무한 체력) 면인가.</summary>
         public bool MtsHelaWounded
         {
@@ -731,6 +731,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsMts || scheme == null) return;
             MtsDefeatedSchemes.Add(scheme.Def.Code);
+            if (IsTextBlanked(scheme)) return;   // 구간21 재검수 — 본문 무효면 사슬·뒤집기·스톤/교체 없음
             if (IsHela)
             {
                 if (MtsHelaWounded)
@@ -768,8 +769,11 @@ namespace MarvelChampionsPC.Engine
                 using (As(first))
                 {
                     PutMinion(m);
-                    if (m != null) m.EngagedWith = first;
-                    Say($"{reason} 격파: '{m.Name}'이(가) 공개되어 첫 번째 플레이어와 교전합니다.");
+                    if (Minions.Contains(m))
+                    {
+                        m.EngagedWith = first;
+                        Say($"{reason} 격파: '{m.Name}'이(가) 공개되어 첫 번째 플레이어와 교전합니다.");
+                    }
                 }
             }
             foreach (PlayerState p in PlayersInPlayerOrder())
@@ -952,9 +956,7 @@ namespace MarvelChampionsPC.Engine
             // 확인 필요 9 — 동시 강제 효과(부가 음모 공개 · 요르문간드 제거 · 다음 로키로 진행)의
             // 해결 순서는 첫 번째 플레이어가 정한다.
             var effects = new List<KeyValuePair<string, Action>>();
-            bool hasSide = EncounterDeck.Any(x => x.Def != null && x.Def.Kind == CardType.SideScheme)
-                        || EncounterDiscard.Any(x => x.Def != null && x.Def.Kind == CardType.SideScheme);
-            if (hasSide)
+            // 구간21 재검수 — 찾을 음모가 없어도 덱을 버리는 효과 자체는 해결한다.
             {
                 effects.Add(new KeyValuePair<string, Action>(
                     "부가 음모를 공개한다 (로키 격파될 때)",
@@ -970,7 +972,7 @@ namespace MarvelChampionsPC.Engine
                         else Say("로키 격파: 조우 덱에 부가 음모가 없습니다.");
                     }));
             }
-            if (loki.Attachments.Any(a => a.Def != null && a.Def.Code == "21189b"))
+            if (loki.Attachments.Any(a => a.Def != null && a.Def.Code == "21189b" && !IsTextBlanked(a)))
             {
                 effects.Add(new KeyValuePair<string, Action>(
                     "요르문간드를 게임에서 제거한다",
@@ -1147,7 +1149,7 @@ namespace MarvelChampionsPC.Engine
                 bool encounterSource = source != null && CardDatabase.All.Values.Any(d => d.Ko == source &&
                     (d.Faction == Faction.Encounter || d.Faction == Faction.Campaign)) &&
                     !CardDatabase.All.Values.Any(d => d.Ko == source && d.Faction != Faction.Encounter && d.Faction != Faction.Campaign);
-                if (!encounterSource && SideSchemes.Any(s => s.Def.Code == "21116"))
+                if (!encounterSource && SideSchemes.Any(s => s.Def.Code == "21116" && !IsTextBlanked(s)))   // 구간20 재검수 — 본문 무효면 차단 없음
                 {
                     Say("생크추어리: 타노스는 플레이어 카드로 피해를 받을 수 없습니다.");
                     Ui.Sound(SoundKind.Deny);
@@ -1161,7 +1163,7 @@ namespace MarvelChampionsPC.Engine
                     if (amount <= 0) return true;
                 }
                 // 로키 (I) — 분신: 부가 음모가 플레이 영역에 있는 동안 피해를 받지 않는다.
-                if (Villain.Def.Code == "21160" && SideSchemes.Count > 0 && !IsTextBlanked(Villain))
+                if (Villain.Def.Code == "21160" && VisibleSideSchemes().Count > 0 && !IsTextBlanked(Villain))
                 {
                     Say("로키 (분신): 부가 음모가 있는 동안 피해를 받지 않습니다.");
                     Ui.Sound(SoundKind.Deny);
@@ -1170,8 +1172,15 @@ namespace MarvelChampionsPC.Engine
                 // 환영의 대가(21173) — 공격 피해를 받으려 할 때 조우 덱 맨 위가 배반이면 모두 방지.
                 // 웨이브4 재검사 D — "공격으로 피해를 받으려 할 때"라 공격이 아닌 피해에는
                 // 발동하지 않고, 강인함 상태 카드가 먼저 피해를 막으면 발동하지 않는다.
-                bool attackDamage = source == "기본 공격" ||
+                bool attackDamage = source == "기본 공격" || GmwCurrentStrikeAttacker != null ||
                     (ResolvingEventCard != null && HasTrait(ResolvingEventCard, "Attack"));
+                // 구간21 재검수 — 배반으로 방지한 공격의 후속 피해 인스턴스도 전부 방지.
+                object illusionKey = (object)ResolvingEventCard ?? GmwCurrentStrikeAttacker;
+                if (attackDamage && illusionKey != null && ReferenceEquals(_mtsIllusionPreventKey, illusionKey))
+                {
+                    Say("환영의 대가: 이 공격의 피해를 모두 방지합니다.");
+                    return true;
+                }
                 Card illusion = attackDamage && !Villain.Tough
                     ? Villain.Attachments.FirstOrDefault(a => a.Def.Code == "21173" && !IsTextBlanked(a))
                     : null;
@@ -1186,6 +1195,7 @@ namespace MarvelChampionsPC.Engine
                         if (treach)
                         {
                             Say("환영의 대가: 배반이 나와 이 공격의 피해를 모두 방지하고 카드를 버립니다.");
+                            _mtsIllusionPreventKey = illusionKey;
                             DiscardFromPlay(illusion, "환영의 대가");
                             Ui.Animate(AnimKind.Banner, null, "환영!");
                             return true;

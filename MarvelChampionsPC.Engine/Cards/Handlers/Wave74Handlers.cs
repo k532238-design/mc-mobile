@@ -579,7 +579,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public string BlockReason(CardRuntime rt, Card card)
         {
             // 웨이브7 감사 B — 케이블 히어로(40001a)·데드풀 동료(40024)도 인정한다.
-            bool cable = rt.Game.W74FindCharacter("40001a", "44002") != null;
+            bool cable = rt.Game.W74FindCharacter("40001a", "44002", "45011") != null;
             bool dp = rt.Game.W74FindCharacter("44001a", "40024") != null;
             if (cable && dp) return null;
             return "프레너미: 케이블과 데드풀이 모두 플레이에 있어야 합니다.";
@@ -604,7 +604,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public string BlockReason(CardRuntime rt, Card card)
         {
-            return rt.Game.SideSchemes.Any(s => s.Def != null) ? null : "기습: 장착할 부가 음모가 없습니다.";
+            return rt.Game.VisibleSideSchemes().Any(s => s.Def != null) ? null : "기습: 장착할 부가 음모가 없습니다."; // 구간11 재검수 B: 3B 제외
         }
     }
 
@@ -614,7 +614,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public string BlockReason(CardRuntime rt, Card card)
         {
-            return rt.Game.SideSchemes.Any(s => s.Def != null && !s.Def.Permanent) ? null : "정면 돌파: 장착할 부가 음모가 없습니다.";
+            return rt.Game.VisibleSideSchemes().Any(s => s.Def != null && !s.Def.Permanent) ? null : "정면 돌파: 장착할 부가 음모가 없습니다."; // 구간11 재검수 B: 3B 제외
         }
     }
 

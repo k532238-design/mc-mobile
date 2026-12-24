@@ -289,8 +289,10 @@ namespace MarvelChampionsPC.Engine
             }
 
             // 가모라의 검(18010) — 공격 이벤트를 플레이한 뒤 적 하나에게 피해 1.
-            if (atk && Form == Form.Hero && Play.Any(c => c.Def.Code == "18010" && !IsTextBlanked(c)) && !GameEnded && Enemies.Any())
+            // 구간17 재검수 E4 — 가모라의 검은 사본마다 반응한다.
+            foreach (Card sword in Play.Where(c => c.Def.Code == "18010" && !IsTextBlanked(c)).ToList())
             {
+                if (!atk || Form != Form.Hero || GameEnded || !Enemies.Any()) break;
                 // 웨이브3 재검사 — 선택 반응(Response)이라 쓸지 묻고, 공격 능력이 아니라 경호를 무시한다.
                 var sp = new ChoicePrompt { Title = "가모라의 검", Message = "공격 이벤트를 플레이했습니다. 적 하나에게 피해 1점을 줄까요?", PreviewCode = "18010", CancelLabel = "넘어간다" };
                 sp.Add("가모라의 검 — 피해 1");
@@ -373,11 +375,10 @@ namespace MarvelChampionsPC.Engine
                 if (Choose(p) != 0) break;
                 if (PayThenDiscard(lead, "선두 타격", ComputeCost(lead.Def)))
                 {
-                    Card top = TopEncounter();
+                    Card top;
+                    int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
                     if (top != null)
                     {
-                        int icons = top.Def.Boost;
-                        ToEncounterDiscard(top);
                         Say($"선두 타격: {top.Name}을(를) 버립니다. (부스트 아이콘 {icons})");
                         atk = Math.Max(0, atk - icons);
                         readyAfter = true;
@@ -508,24 +509,36 @@ namespace MarvelChampionsPC.Engine
         {
             Wave3SubdueOffered = true; // 구간18 A1
             if (minion == null || GameEnded) return false;
-            // 제압(19018, 손패) — 이 공격 동안 공격 -3
-            Card suppress = Hand.FirstOrDefault(c => c.Def.Code == "19018");
-            if (suppress != null && Form == Form.Hero)
+            // 제압(19018, 손패) — 이 공격 동안 공격 -3. 구간18 재검수: 원문에 'you' 제한이
+            // 없어 전 플레이어 히어로 손패·사본마다 제시하고, 기절한 하수인은 공격을
+            // 개시하지 못하므로 제시하지 않는다(선제타와 같은 판정).
+            if (!minion.Stunned)
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(pl => !pl.Defeated && pl.Form == Form.Hero).ToList())
             {
-                int cost = ComputeCost(suppress.Def);
-                var p = new ChoicePrompt
+                Card suppress;
+                while (!GameEnded && (suppress = HandLikeCards(owner).FirstOrDefault(c => c.Def.Code == "19018")) != null)
                 {
-                    Title = "제압",
-                    Message = $"'{minion.Name}'이(가) 공격을 개시합니다. 그 공격에 공격 -3을 줄까요? (비용 {cost})",
-                    PreviewCode = "19018",
-                    CancelLabel = "넘어간다"
-                };
-                p.Add($"제압 — 공격 -3 (비용 {cost})");
-                p.Add("넘어간다");
-                if (Choose(p) == 0 && PayThenDiscard(suppress, "제압", cost))
-                {
-                    MinionTempAtkPenalty = 3;
-                    Say($"제압: {minion.Name}의 이번 공격 공격 -3");
+                    bool used = false;
+                    using (As(owner))
+                    {
+                        int cost = ComputeCost(suppress.Def);
+                        var p = new ChoicePrompt
+                        {
+                            Title = "제압",
+                            Message = $"'{minion.Name}'이(가) 공격을 개시합니다. 그 공격에 공격 -3을 줄까요? (비용 {cost})",
+                            PreviewCode = "19018",
+                            CancelLabel = "넘어간다"
+                        };
+                        p.Add($"제압 — 공격 -3 (비용 {cost})");
+                        p.Add("넘어간다");
+                        if (Choose(p) == 0 && PayThenDiscard(suppress, "제압", cost))
+                        {
+                            MinionTempAtkPenalty += 3;
+                            Say($"제압: {minion.Name}의 이번 공격 공격 -3");
+                            used = true;
+                        }
+                    }
+                    if (!used) break;
                 }
             }
             // 선제타(18015, 손패) — 하수인이 공격을 개시할 때 그 하수인에게 피해 2.
@@ -627,7 +640,7 @@ namespace MarvelChampionsPC.Engine
                         }
                     }
                     Card sch = PickSchemeForThreatRemoval(1, true); // 구간17 P3 반격 (thwart) 순찰 적용
-                    if (sch != null) RemoveThreat(sch, 1, "반격", ThreatRemovalSource.Direct);
+                    if (sch != null) RemoveThreat(sch, 1, "반격", ThreatRemovalSource.HeroThwart); // 구간17 재검수 P3 — (thwart)라 저지 출처
                     Wave3AfterEventPlayed(riposte);
                     return true;
                 }
@@ -666,26 +679,34 @@ namespace MarvelChampionsPC.Engine
         {
             Wave3SubdueOffered = true; // 구간18 A1
             if (GameEnded || dmg <= 0 || villain == null) return dmg;
-            Card suppress;
-            while ((suppress = Hand.FirstOrDefault(c => c.Def.Code == "19018")) != null && Form == Form.Hero && dmg > 0) // 구간18 A3 사본마다
+            // 구간18 재검수 — 원문에 'you' 제한이 없어 전 플레이어 히어로 손패·사본마다 제시.
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(pl => !pl.Defeated && pl.Form == Form.Hero).ToList())
             {
-            int cost = ComputeCost(suppress.Def);
-            var p = new ChoicePrompt
-            {
-                Title = "제압",
-                Message = $"'{villain.Name}'이(가) 공격을 개시합니다. 그 공격에 공격 -3을 줄까요? (비용 {cost})",
-                PreviewCode = "19018",
-                CancelLabel = "넘어간다"
-            };
-            p.Add($"제압 — 공격 -3 (비용 {cost})");
-            p.Add("넘어간다");
-            if (Choose(p) != 0) break;
-            if (PayThenDiscard(suppress, "제압", cost))
-            {
-                Say($"제압: {villain.Name}의 이번 공격 공격 -3 (피해 {dmg} → {Math.Max(0, dmg - 3)})");
-                dmg = Math.Max(0, dmg - 3);
-            }
-            else break;
+                Card suppress;
+                while (!GameEnded && dmg > 0 && (suppress = HandLikeCards(owner).FirstOrDefault(c => c.Def.Code == "19018")) != null)
+                {
+                    bool used = false;
+                    using (As(owner))
+                    {
+                        int cost = ComputeCost(suppress.Def);
+                        var p = new ChoicePrompt
+                        {
+                            Title = "제압",
+                            Message = $"'{villain.Name}'이(가) 공격을 개시합니다. 그 공격에 공격 -3을 줄까요? (비용 {cost})",
+                            PreviewCode = "19018",
+                            CancelLabel = "넘어간다"
+                        };
+                        p.Add($"제압 — 공격 -3 (비용 {cost})");
+                        p.Add("넘어간다");
+                        if (Choose(p) == 0 && PayThenDiscard(suppress, "제압", cost))
+                        {
+                            Say($"제압: {villain.Name}의 이번 공격 공격 -3 (피해 {dmg} → {Math.Max(0, dmg - 3)})");
+                            dmg = Math.Max(0, dmg - 3);
+                            used = true;
+                        }
+                    }
+                    if (!used) break;
+                }
             }
             return dmg;
         }
@@ -1044,10 +1065,14 @@ namespace MarvelChampionsPC.Engine
             p.Add("빌런", "villain");
             p.Add("메인 음모", "mainscheme");
             p.Add("장착물", "attachment");
+            // 구간22 재검수 C A7 — '아무 카드 종류'라 환경·플레이어 부가 음모도 고를 수 있다.
+            p.Add("환경", "environment");
+            p.Add("플레이어 부가 음모", "playersidescheme");
             int pick = Choose(p);
             if (pick < 0) return false;
             string want = (string)p.Options[pick].Tag;
-            var q = new ChoicePrompt { Title = "코스모", Message = "어느 덱의 맨 위를 버릴까요?", PreviewCode = "17020", CancelLabel = "넘어간다" };
+            // 구간22 재검수 C A7 — 덱 선택 창 미리보기도 실제 코스모 코드(17020/22020)로.
+            var q = new ChoicePrompt { Title = "코스모", Message = "어느 덱의 맨 위를 버릴까요?", PreviewCode = preview, CancelLabel = "넘어간다" };
             // "a player deck" — 다른 플레이어 덱도 고를 수 있다.
             foreach (PlayerState pl in Players) q.Add(pl.Label + " 덱", pl);
             q.Add("조우 덱", null);
@@ -1100,6 +1125,8 @@ namespace MarvelChampionsPC.Engine
                 case CardType.Villain: return "villain";
                 case CardType.MainScheme: return "mainscheme";
                 case CardType.Attachment: return "attachment";
+                case CardType.Environment: return "environment";   // 구간22 재검수 C A7
+                case CardType.PlayerSideScheme: return "playersidescheme";   // 구간22 재검수 C A7
                 default: return "other";
             }
         }
@@ -1250,13 +1277,13 @@ namespace MarvelChampionsPC.Engine
         public bool Wave3BlocksThreatRemoval(Card scheme, ThreatRemovalSource via = ThreatRemovalSource.Direct)
         {
             if (scheme == null) return false;
-            if (scheme.Def != null && scheme.Def.Code == "18025" && !IsGamora && !IsEncounterThreatRemoval(via)) // 구간17 A5 조우 측 제거는 막지 않음
+            if (scheme.Def != null && scheme.Def.Code == "18025" && !IsGamora && !IsTextBlanked(scheme) && !IsEncounterThreatRemoval(via)) // 구간17 A5 조우 측 제거는 막지 않음 · 구간11 재검수 A 본문 무효면 차단 없음
             {
                 Say("자매의 경쟁: 가모라만 이 음모에서 위협을 제거할 수 있습니다.");
                 Ui.Sound(SortBad());
                 return true;
             }
-            if (scheme.Def != null && scheme.Def.Code == "20024" &&
+            if (scheme.Def != null && scheme.Def.Code == "20024" && !IsTextBlanked(scheme) &&
                 (Minions.Any(m => HasTrait(m, "Symbiote")) || SideSchemes.Any(s => s.Def.Code == "20024" && HasTrait(Villain, "Symbiote"))))
             {
                 Say("클린타르의 광란: 공생체 적이 있는 동안 이 음모에서 위협을 제거할 수 없습니다.");
@@ -1296,7 +1323,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>영광의 불꽃(17015) — 페이즈 끝에 피해 1을 받을 가디언 캐릭터.</summary>
         public readonly List<Card> Wave3FlameTargets = new List<Card>();
         public int Wave3FlameActiveCount; // 구간17 A4 해결 뒤 들어온 가디언도 포함
-        public void Wave3ApplyFlameTo(Card c) { if (Wave3FlameActiveCount<=0 || c==null || Wave3FlameTargets.Contains(c) || !HasTrait(c,"Guardian")) return; for(int i=0;i<Wave3FlameActiveCount;i++) W5FAddPhaseTemp(c,2,2); Wave3FlameTargets.Add(c); Say($"영광의 불꽃: {c.Name}이(가) 이번 페이즈 저지 +2, 공격 +2"); }
+        public void Wave3ApplyFlameTo(Card c) { if (Wave3FlameActiveCount<=0 || c==null || Wave3FlameTargets.Contains(c) || !HasTrait(c,"Guardian")) return; for(int i=0;i<Wave3FlameActiveCount;i++) W5FAddPhaseTemp(c,2,2); Wave3FlameTargets.Add(c); Say($"영광의 불꽃: {c.Name}이(가) 이번 단계 저지 +2, 공격 +2"); }
 
         /// <summary>
         /// 페이즈 끝 — 영광의 불꽃 피해.
@@ -1313,7 +1340,8 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void Wave3EndOfPhaseFlame()
         {
-            if (Wave3FlameTargets.Count == 0) return;
+            // 구간17 재검수 E3/A4 — 대상이 없어도 활성 카운트를 비워 다음 단계로 새지 않게 한다.
+            if (Wave3FlameTargets.Count == 0) { Wave3FlameActiveCount = 0; return; }
             var list = new List<Card>(Wave3FlameTargets);
             Wave3FlameTargets.Clear(); Wave3FlameActiveCount = 0;
             foreach (Card c in list)
@@ -1334,7 +1362,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (Identity == null || HeroDef == null || HeroDef.Code != "19001a") return false;
             if (Form != Form.Hero) return false;   // Hero Interrupt — 히어로 형태에서만
-            Card c = Play.FirstOrDefault(x => x.Def.Code == "19011");
+            Card c = Play.FirstOrDefault(x => x.Def.Code == "19011" && !IsTextBlanked(x)); // 구간18 재검수 본문 무효
             if (c == null) return false; // 구간18 A8 피해 없는 격파에서도 격발 (호출부가 격파 시점 보장)
             // 원문은 선택 난입(Hero Interrupt)이다.
             var cp = new ChoicePrompt { Title = "죽기엔 너무 고집스러워", Message = "드랙스가 격파되려 합니다. 체력을 4로 맞추고 일상 형태로 전환할까요?", PreviewCode = "19011", CancelLabel = "넘어간다" };
@@ -1476,8 +1504,12 @@ namespace MarvelChampionsPC.Engine
         /// <summary>사격 연습(17017) — 무기 업그레이드를 가진 동료의 공격 +2 (카드 버림).</summary>
         public int Wave3OfferTargetPractice(Card ally, int atk)
         {
+            if (ally == null) return atk;
+            // 구간17 재검수 P2 — 사본마다 따로 버려 중첩할 수 있다. 조종자(Play) 것만 개시.
+            while (true)
+            {
             Card tp = Play.FirstOrDefault(c => c.Def.Code == "17017" && !IsTextBlanked(c)); // 구간17 P2 조종자만 개시
-            if (tp == null || ally == null) return atk;
+            if (tp == null) return atk;
             // 원작: '[[무기]] 장착 업그레이드를 가진 동료' — 그 동료에게 장착된 무기 업그레이드가 있어야 한다.
             bool weapon = ally.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade && TraitsContain(a.Def.Traits ?? "", "Weapon"));
             if (!weapon) return atk;
@@ -1493,39 +1525,49 @@ namespace MarvelChampionsPC.Engine
             if (Choose(p) != 0) return atk;
             DiscardFromPlay(tp, "사격 연습");
             Say("사격 연습: 공격 +2");
-            return atk + 2;
+            atk += 2;
+            }
         }
 
         /// <summary>가디언 캐릭터가 공격으로 피해를 받은 뒤 — 털어내기(20028)로 강인함.</summary>
         public void Wave3OfferShedIt(Card target)
         {
-            if (GameEnded || target == null || Form != Form.Hero) return;
+            if (GameEnded || target == null) return;
             if (!HasTrait(target, "Guardian")) return;
-            Card ev = Hand.FirstOrDefault(c => c.Def.Code == "20028"); // 구간18 A6 손패 이벤트는 본문 무효 대상 아님
-            if (ev == null) return;
-            int cost = ComputeCost(ev.Def);
-            var p = new ChoicePrompt
+            // 구간18 재검수 — 원문에 'you' 제한이 없어 전 플레이어 히어로 손패에서 제시.
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(pl => !pl.Defeated && pl.Form == Form.Hero).ToList())
             {
-                Title = "털어내기",
-                Message = $"{target.Name}이(가) 공격으로 피해를 받았습니다. 털어내기로 강인함을 줄까요? (비용 {cost})",
-                PreviewCode = "20028",
-                CancelLabel = "넘어간다"
-            };
-            p.Add($"털어내기 — 강인함 (비용 {cost})");
-            p.Add("넘어간다");
-            if (Choose(p) != 0) return;
-            if (!PayThenDiscard(ev, "털어내기", cost)) return;
-            // 웨이브3 재검사 — 그 피해로 격파된 캐릭터에게는 강인함을 줄 수 없다.
-            if (target == null || (target != Identity && !AllPlay.Contains(target))) return;
-            AddStatus(target, Status.Tough, "강인함");
-            Say($"털어내기: {target.Name}이(가) 강인함을 얻습니다.");
+                Card ev = HandLikeCards(owner).FirstOrDefault(c => c.Def.Code == "20028"); // 구간18 A6 손패 이벤트는 본문 무효 대상 아님
+                if (ev == null) continue;
+                bool paid = false;
+                using (As(owner))
+                {
+                    int cost = ComputeCost(ev.Def);
+                    var p = new ChoicePrompt
+                    {
+                        Title = "털어내기",
+                        Message = $"{target.Name}이(가) 공격으로 피해를 받았습니다. 털어내기로 강인함을 줄까요? (비용 {cost})",
+                        PreviewCode = "20028",
+                        CancelLabel = "넘어간다"
+                    };
+                    p.Add($"털어내기 — 강인함 (비용 {cost})");
+                    p.Add("넘어간다");
+                    if (Choose(p) == 0 && PayThenDiscard(ev, "털어내기", cost)) paid = true;
+                }
+                if (!paid) continue;
+                // 웨이브3 재검사 — 그 피해로 격파된 캐릭터에게는 강인함을 줄 수 없다.
+                if (!Players.Any(pl => pl.Identity == target) && !AllPlay.Contains(target)) return;
+                AddStatus(target, Status.Tough, "강인함");
+                Say($"털어내기: {target.Name}이(가) 강인함을 얻습니다.");
+                return;
+            }
         }
 
         /// <summary>재집결(19032) — 동료가 적의 공격으로 격파되려 할 때 손으로 되돌린다.</summary>
         public bool Wave3OfferRegroup(Card ally)
         {
             if (GameEnded || ally == null) return false;   // 원문에 히어로 형태 제한 없음
-            Card rg = AllPlay.FirstOrDefault(c => c.Def.Code == "19032");
+            Card rg = AllPlay.FirstOrDefault(c => c.Def.Code == "19032" && !IsTextBlanked(c)); // 구간18 재검수 본문 무효
             if (rg == null) return false;
             var p = new ChoicePrompt
             {
@@ -1542,6 +1584,7 @@ namespace MarvelChampionsPC.Engine
             PlayerState allyOwner = Players.FirstOrDefault(pl => pl.Play.Contains(ally)) ?? ControllerOf(ally) ?? Active;
             if (allyOwner.Play.Contains(ally))
             {
+                DiscardAttachmentsOf(ally, "재집결"); // 구간18 재검수 — 장착물은 버려진다(고아로 남기지 않음)
                 allyOwner.Play.Remove(ally);
                 ResetCard(ally);
                 ally.Zone = Zone.Hand;

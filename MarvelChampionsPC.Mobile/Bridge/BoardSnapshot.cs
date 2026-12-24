@@ -76,7 +76,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["unique"] = d != null && d.Unique;
             // v3 — 카드에 인쇄된 심볼(위기·가속·증폭·수렁). 화면은 ui/symbols/*.png 를 얹는다.
             o["crisis"] = d != null && d.Crisis;
-            o["accel"] = d != null ? d.Accel : 0;
+            // 결정8 — 캉 2B(11008)의 가속 표시는 인쇄 아이콘이 아니라 카드 위에
+            // 모인 가속 토큰 수다(다른 음모로 갈 토큰이 강제 난입으로 이곳에 온다).
+            o["accel"] = d != null && d.Code == "11008" && g != null && g.Kang2BInPlay
+                ? g.Kang2BAccel
+                : d != null ? d.Accel : 0;
             o["hazard"] = d != null ? d.Hazard : 0;
             o["amplify"] = d != null ? d.Amplify : 0;
             o["revealed"] = !c.FaceDown;
@@ -299,8 +303,17 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     s.Add("체력 " + (c.MaxHp - c.Damage) + " / " + c.MaxHp);
                     break;
                 case CardType.MainScheme:
-                    s.Add("위협 " + c.Threat + " / " + (g != null ? g.MainSchemeMax : d.BaseThreat));
-                    if (g != null && g.MainAccel > 0) s.Add("가속 " + g.MainAccel);
+                    // 결정8 — 2B는 시작/목표 위협이 "—"라 분모 없이 위협·가속만 보인다.
+                    if (d.Code == "11008" && g != null && g.Kang2BInPlay)
+                    {
+                        s.Add("위협 " + c.Threat);
+                        s.Add("가속 " + g.Kang2BAccel);
+                    }
+                    else
+                    {
+                        s.Add("위협 " + c.Threat + " / " + (g != null ? g.MainSchemeMax : d.BaseThreat));
+                        if (g != null && g.MainAccel > 0) s.Add("가속 " + g.MainAccel);
+                    }
                     break;
                 case CardType.SideScheme:
                 case CardType.PlayerSideScheme:
@@ -467,7 +480,13 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["minions"] = CardList(g.Minions, g, "minion");
             // 구간11 근사6 — 음모 목록에 든 자기 시간대 3B는 메인 음모와 같은 카드라 빼고,
             // 다른 시간대 3B는 부가 음모 칸에 보인다.
-            o["sideSchemes"] = CardList(g.SideSchemes.Where(s => s != g.MainScheme).ToList(), g, "scheme");
+            // 결정8 — 캉 2B(중앙 영역 메인 음모)도 메인 음모 옆 음모 더미 맨 앞에
+            // 실물 카드로 보인다(위협 숫자 + 가속 아이콘). 엔진 SideSchemes에는 없다.
+            var sideList = g.SideSchemes.Where(s => s != g.MainScheme).ToList();
+            Card kang2b = g.Kang2BCardInPlay();
+            if (kang2b != null && !sideList.Contains(kang2b)) sideList.Insert(0, kang2b);
+            o["sideSchemes"] = CardList(sideList, g, "scheme");
+            o["kang2bAccel"] = g.Kang2BInPlay ? g.Kang2BAccel : 0;
             // 구간11 근사5 — 게임에서 제거 영역 장수(확인 버튼 없음).
             o["removedCount"] = g.RemovedFromGame != null ? g.RemovedFromGame.Count : 0;
             var envList = new List<Card>();

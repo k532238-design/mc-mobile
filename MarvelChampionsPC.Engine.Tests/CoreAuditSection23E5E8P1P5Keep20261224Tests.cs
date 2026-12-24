@@ -199,7 +199,7 @@ namespace MarvelChampionsPC.EngineTests
                 Check(!g.Minions.Contains(calvin), "P4 캘빈 자보 — 이 카드는 버려진다");
             }
 
-            // P5 소진 공격 불가 결정 — 군중 심리(24051)에서 소진한 교전 하수인은 공격하지 않는다.
+            // P5 뒤집힘(2026-12-24) — 군중 심리(24051)에서 소진한 교전 하수인도 공격한다.
             {
                 Game g = NewSetup(ui, "the_hood", Difficulty.Normal, null, "spider-man", 23);
                 g.Form = Form.Hero;
@@ -213,8 +213,8 @@ namespace MarvelChampionsPC.EngineTests
                 g.EncounterDeck.Add(g.NewCard("24008"));   // 쇄도 공개분(망토 장착, 피해 없음)
                 int idBefore = g.Identity.Damage;
                 g.ResolveTreachery(g.NewCard("24051"));
-                Check(g.Identity.Damage == idBefore && beetle.Exhausted,
-                    "P5 군중 심리 — 소진한 하수인은 카드 효과로도 공격 불가",
+                Check(g.Identity.Damage > idBefore && beetle.Exhausted,
+                    "P5 군중 심리 — 소진한 하수인도 카드 효과 공격, 소진 유지",
                     "id " + idBefore + "→" + g.Identity.Damage);
             }
 

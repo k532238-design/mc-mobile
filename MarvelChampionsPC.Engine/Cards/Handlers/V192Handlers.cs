@@ -304,11 +304,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (target == null) return;
             int hpLeft = target.MaxHp - target.Damage;
             g.Ui.Animate(AnimKind.HeroStrike, target.Uid, "6");
-            int dealt = g.StrikeAndRetaliate(g.Identity, target, 6, "난전 속으로", false);
+            // 구간14 재검수 B — 방지·상한 후 피해량은 지역 변수로 보관한다
+            // (공격 뒤 반응의 다른 공격이 전역 기록을 덮어써도 초과 피해가 바뀌지 않게).
+            int dealt = g.StrikeAndRetaliate(g.Identity, target, 6, "난전 속으로", false, false, false, false, out int postPrevention);
             // 구간13 — 초과 피해는 방지 후 피해량 기준(강인함 방지 시 dealt 0이라 0).
             // 전에는 반환값(남은 체력으로 잘린 실제 피해)을 써서 항상 0이었다.
             int excess = dealt > 0 && !g.Minions.Contains(target)
-                ? Math.Max(0, g.LastStrikePostPreventionAmount - Math.Max(0, hpLeft)) : 0;
+                ? Math.Max(0, postPrevention - Math.Max(0, hpLeft)) : 0;
             if (!g.GameEnded && excess > 0 && g.Threat > 0 && !g.CrisisInPlay)
             {
                 g.Say($"난전 속으로: 초과 피해 {excess}점 → 메인 음모 위협 {excess} 제거");
@@ -663,7 +665,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 구간14 결정 — 플레이할 카드가 없거나 선택을 취소하면 혼돈 마법
             // 플레이 전체를 롤백한다(카드·비용이 손으로 돌아간다).
             if (cands.Count == 0) { g.Say("혼돈 마법: 플레이할 카드가 손패에 없습니다."); g.AbortPlayIfCanceled(-1); return; }
-            Card pick = cands.Count == 1 ? cands[0] : g.PickCharacter("혼돈 마법 — 플레이할 카드", cands);
+            // 구간14 재검수 B — 후보가 1장이어도 확인 창을 띄운다. 취소하면
+            // PickCharacter의 AbortPlayIfCanceled가 혼돈 마법 플레이 전체를 롤백한다.
+            Card pick = g.PickCharacter("혼돈 마법 — 플레이할 카드", cands);
             if (pick == null) { g.AbortPlayIfCanceled(-1); return; }
             // 웨이브2 결정(54) — 무시하는 것은 자원 비용뿐이다. 추가 비용은 지불한다.
             //   · 신체적 피로(09027)의 이벤트 추가 비용(EventCostPenalty)은 자원 비용과
@@ -776,7 +780,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         };
                         sp.Add("기절");
                         sp.Add("혼란");
-                        sp.Add("강인함");
+                        // 구간14 재검수 A — 강인함이 이미 최대면 골라도 조용히
+                        // 무효가 되므로 선택지를 비활성화한다(기절·혼란은
+                        // 상태 카드가 한 장 더 놓여 최대가 없다).
+                        int toughNow = t.Tough ? Math.Max(1, t.ToughCards) : 0;
+                        int toughMax = g.W6ToughMax(t);
+                        bool toughFull = toughNow >= toughMax;
+                        sp.Add("강인함", null,
+                            toughFull ? $"이미 강인함 상태 카드를 최대({toughMax}장)로 가지고 있습니다" : null,
+                            !toughFull);
                         int si = g.Choose(sp);
                         if (si == 1) g.AddStatus(t, Status.Confused, "혼란");
                         else if (si == 2) g.AddStatus(t, Status.Tough, "강인함");
@@ -797,16 +809,26 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             Card target = g.PickEnemy("분자 붕괴 — 공격 대상");
             if (target == null) return;
+            // 2026-12-24 결정13 — 피해 5를 먼저 해결한 뒤 조우 덱을 버리고,
+            //   추가 피해는 별도 피해로 해결한다(강인함·방지·반응이 각각 적용).
+            g.Ui.Animate(AnimKind.HeroStrike, target.Uid, "5");
+            g.Ui.Pause(260);
+            g.StrikeAndRetaliate(g.Identity, target, 5, "분자 붕괴", false);
+            if (g.GameEnded) return;
             // 구간14 확정1 — 버린 2장의 아이콘 합계를 셀 때 다음 진화(+1/장)·
             //   문장(±1)·혼돈 통제(한 장 대체)가 걸린다(FFG #106·#115).
             // 구간14 결정 — 덱이 2장 미만이면 있는 만큼만 버리고 멈춘다(RRG v1.8).
+            //   첫 피해로 대상이 격파됐어도 버리기는 그대로 하고, 추가 피해만
+            //   대상이 남아 있을 때 준다(빌런 단계 전환 시 옛 단계 대상도 없음).
             var discarded = g.DiscardTopEncounterCards(2, "분자 붕괴");
             int printed = discarded.Sum(c => c.Def.Boost);
             int bonus = g.CountBoostIcons(printed, discarded);
-            int dmg = 5 + bonus;
-            g.Ui.Animate(AnimKind.HeroStrike, target.Uid, dmg.ToString());
-            g.Ui.Pause(260);
-            g.StrikeAndRetaliate(g.Identity, target, dmg, "분자 붕괴", false);
+            if (bonus > 0 && !g.GameEnded && g.Enemies.Contains(target))
+            {
+                g.Ui.Animate(AnimKind.HeroStrike, target.Uid, bonus.ToString());
+                g.Ui.Pause(260);
+                g.StrikeAndRetaliate(g.Identity, target, bonus, "분자 붕괴", false);
+            }
             return;
         }
     }
@@ -873,7 +895,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     !g.PatrolBlocksMainThwart() &&
                     !g.ThreatRemovalBlockedForCandidate(g.MainScheme, ThreatRemovalSource.HeroThwart))
                     others.Add(g.MainScheme);
-                foreach (Card s in g.SideSchemes)
+                foreach (Card s in g.VisibleSideSchemes()) // 구간11 재검수 B: 3B 중복·타시간대 제외
                 {
                     if (ReferenceEquals(s, sch) || s.Threat <= 0) continue;
                     if (g.ThreatRemovalBlockedForCandidate(s, ThreatRemovalSource.HeroThwart)) continue;
@@ -910,6 +932,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Say("신속한 응징: 경호 하수인이 있어 빌런을 공격할 수 없습니다.");
             else if (!g.GameEnded && g.Villain != null && g.Play.Any(c => c.Def.Code == "11049"))
                 g.Say("신속한 응징: 캉에 대한 두려움 때문에 빌런을 공격할 수 없습니다.");
+            // 구간14 재검수 B — 미스티크(32080)가 플레이에 있으면 빌런을 공격할 수 없다.
+            else if (!g.GameEnded && g.Villain != null && g.W6MystiqueBlocksVillain)
+                g.Say("신속한 응징: 미스티크 때문에 빌런을 공격할 수 없습니다.");
             else if (!g.GameEnded && g.Villain != null)
             {
                 g.Ui.Animate(AnimKind.HeroStrike, g.Villain.Uid, "4");
@@ -961,6 +986,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.GuardMinionInPlay)
             {
                 g.Say("위압: 경호 하수인이 있어 빌런을 공격할 수 없습니다.");
+                return;
+            }
+            // 구간14 재검수 B — 미스티크(32080)가 플레이에 있으면 빌런을 공격할 수 없다.
+            if (g.W6MystiqueBlocksVillain)
+            {
+                g.Say("위압: 미스티크 때문에 빌런을 공격할 수 없습니다.");
                 return;
             }
             Card target = g.PickVillainForEffect("위압 — 공격 대상");
@@ -1497,8 +1528,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // v3.15.17 — 공개 과정 반응 연기(G, RRG v1.8 p.38): 이 반응이 공개 과정 중에
             //   격발되면 공개 1~4단계가 끝날 때까지 대기한다. 공개 밖이면 바로 해결한다.
             Game g = rt.Game;
-            if (g.TryDeferRevealResponse("와스프", "동료가 들어온 뒤", () => { ResolveEnter(rt, ally); return true; })) return;
-            ResolveEnter(rt, ally);
+            // 구간12 재검수 — "당신"은 조종자다. 다른 플레이어 차례에 조종자 영역으로
+            // 들어와도 조종자의 형태 기준으로 제시한다.
+            PlayerState controller = g.ControllerOf(ally) ?? g.Active;
+            if (g.TryDeferRevealResponse("와스프", "동료가 들어온 뒤", () => { using (g.As(controller)) ResolveEnter(rt, ally); return true; })) return;
+            using (g.As(controller)) ResolveEnter(rt, ally);
         }
 
         private void ResolveEnter(CardRuntime rt, Card ally)

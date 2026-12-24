@@ -12,7 +12,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
     // ─────────────────────────────────────────────── 네뷸라
 
-    /// <summary>가모라(22002) — 등장 뒤 [[기법]] 하나의 특수를 처리한다.</summary>
+    /// <summary>가모라(22002) — 등장 뒤 [[테크닉]] 하나의 특수를 처리한다.</summary>
     [CardHandler("22002", Trigger = CardTrigger.AllyEnter)]
     public sealed class NebulaGamoraEnterHandler : IAllyEnterHandler
     {
@@ -30,7 +30,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         private void ResolveEnter(CardRuntime rt, Card ally)
         {
             var techs = rt.Game.NebulaTechniques;
-            if (techs.Count == 0) { rt.Say("가모라: [[기법]] 업그레이드가 없습니다."); return; }
+            if (techs.Count == 0) { rt.Say("가모라: [[테크닉]] 업그레이드가 없습니다."); return; }
             var p = new ChoicePrompt { Title = "가모라", PreviewCode = "22002", CancelLabel = "넘어간다" };
             foreach (Card t in techs) p.Add(t.Name, t);
             int i = rt.Choose(p);
@@ -67,26 +67,26 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             var p = new ChoicePrompt { Title = card.Name, PreviewCode = "22009", Cancelable = false };
-            p.Add("버린 더미의 [[기법]]을 최대 2장 덱에 섞어 넣는다");
-            p.Add("덱에서 [[기법]]이 나올 때까지 버리고, 그 카드를 내고 특수 능력을 처리한다");
+            p.Add("버린 더미의 [[테크닉]]을 최대 2장 덱에 섞어 넣는다");
+            p.Add("덱에서 [[테크닉]]이 나올 때까지 버리고, 그 카드를 내고 특수 능력을 처리한다");
             int pick = rt.Choose(p);
             if (pick == 0)
             {
                 // 웨이브4 재검사 — "up to 2": 어느 기법을 몇 장 섞을지 플레이어가 고른다.
                 var pool = rt.Discard.Where(c => Game.IsTechniqueCard(c)).ToList();
-                if (pool.Count == 0) { rt.Say("전투 준비: 버린 더미에 [[기법]]이 없습니다."); return; }
+                if (pool.Count == 0) { rt.Say("전투 준비: 버린 더미에 [[테크닉]]이 없습니다."); return; }
                 var techs = new List<Card>();
                 while (techs.Count < 2)
                 {
                     var left = pool.Where(c => !techs.Contains(c)).ToList();
                     if (left.Count == 0) break;
-                    var cp = new ChoicePrompt { Title = $"전투 준비 — 덱에 섞을 [[기법]] ({techs.Count}/2)", PreviewCode = "22009", CancelLabel = "그만 고른다" };
+                    var cp = new ChoicePrompt { Title = $"전투 준비 — 덱에 섞을 [[테크닉]] ({techs.Count}/2)", PreviewCode = "22009", CancelLabel = "그만 고른다" };
                     foreach (Card t in left) cp.Add(t.Name, t);
                     int ci = rt.Choose(cp);
                     if (ci < 0 || ci >= cp.Options.Count) break;
                     techs.Add((Card)cp.Options[ci].Tag);
                 }
-                if (techs.Count == 0) { rt.Say("전투 준비: 아무 [[기법]]도 섞지 않았습니다."); return; }
+                if (techs.Count == 0) { rt.Say("전투 준비: 아무 [[테크닉]]도 섞지 않았습니다."); return; }
                 foreach (Card t in techs)
                 {
                     rt.Discard.Remove(t);
@@ -103,7 +103,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 원문에 덱 섞기가 없으므로 찾은 뒤 덱을 섞지 않는다.
             if (!rt.Deck.Any(c => Game.IsTechniqueCard(c)) && !rt.Discard.Any(c => Game.IsTechniqueCard(c)))
             {
-                rt.Say("전투 준비: 덱과 버린 더미에 [[기법]]이 없습니다.");
+                rt.Say("전투 준비: 덱과 버린 더미에 [[테크닉]]이 없습니다.");
                 return;
             }
             Card found = null;
@@ -117,7 +117,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             if (found == null)
             {
-                rt.Say("전투 준비: [[기법]]이 나오지 않았습니다.");
+                rt.Say("전투 준비: [[테크닉]]이 나오지 않았습니다.");
                 rt.Refresh();
                 return;
             }
@@ -130,14 +130,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>살의(22010) — 히어로 행동: [[기법]]을 최대 X장까지 골라 특수를 처리한다.</summary>
+    /// <summary>살의(22010) — 히어로 행동: [[테크닉]]을 최대 X장까지 골라 특수를 처리한다.</summary>
     [CardHandler("22010", Trigger = CardTrigger.Event)]
     public sealed class NebulaKillerInstinctHandler : IEventCardHandler
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             var pool = rt.Game.NebulaTechniques;
-            if (pool.Count == 0) { rt.Say("살의: [[기법]] 업그레이드가 없습니다."); return; }
+            if (pool.Count == 0) { rt.Say("살의: [[테크닉]] 업그레이드가 없습니다."); return; }
             // 웨이브4 재검사 — 비용 X: 처리할 기법 수만큼 자원을 지불해야 한다
             // (예전에는 비용 0으로 전부 처리했다). 속도 회오리(14006)와 같은 방식.
             int x = pay != null ? pay.Total : 0;
@@ -147,13 +147,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 var xp = new ChoicePrompt
                 {
                     Title = "살의",
-                    Message = "처리할 [[기법]] 수만큼 자원을 소모합니다.",
+                    Message = "처리할 [[테크닉]] 수만큼 자원을 소모합니다.",
                     PreviewCode = "22010",
                     Mode = ChoiceMode.Dialog,
                     CancelLabel = "취소"
                 };
-                for (int n = 1; n <= max; n++) xp.Add($"자원 {n}개 → 기법 최대 {n}장", n);
-                xp.Add("자원 0개 → 기법 0장", 0);
+                for (int n = 1; n <= max; n++) xp.Add($"자원 {n}개 → 테크닉 최대 {n}장", n);
+                xp.Add("자원 0개 → 테크닉 0장", 0);
                 int xi = rt.Choose(xp);
                 if (xi < 0 || xi >= xp.Options.Count) { rt.Game.AbortPlayIfCanceled(-1); return; }
                 x = (int)xp.Options[xi].Tag;
@@ -173,7 +173,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     rt.Game.ApplyPayment(px, x);
                 }
             }
-            if (x <= 0) { rt.Say("살의: 아무 [[기법]]도 처리하지 않았습니다."); return; }
+            if (x <= 0) { rt.Say("살의: 아무 [[테크닉]]도 처리하지 않았습니다."); return; }
             var chosen = new List<Card>();
             while (chosen.Count < Math.Min(x, pool.Count))
             {
@@ -190,7 +190,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (i < 0 || i >= p.Options.Count) break;
                 chosen.Add((Card)p.Options[i].Tag);
             }
-            if (chosen.Count == 0) { rt.Say("살의: 아무 [[기법]]도 고르지 않았습니다."); return; }
+            if (chosen.Count == 0) { rt.Say("살의: 아무 [[테크닉]]도 고르지 않았습니다."); return; }
             foreach (Card t in chosen)
             {
                 if (rt.GameEnded) break;
@@ -199,7 +199,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>열등감(22027) — 의무: 일상을 소진해 제거하거나 [[기법]] 2장을 버린다.</summary>
+    /// <summary>열등감(22027) — 의무: 일상을 소진해 제거하거나 [[테크닉]] 2장을 버린다.</summary>
     [CardHandler("22027", Trigger = CardTrigger.Obligation)]
     public sealed class NebulaInferiorityHandler : IObligationHandler
     {
@@ -212,7 +212,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             obligation.Zone = Zone.Play;
             obligation.Host = rt.Identity;
             rt.Identity.Attachments.Add(obligation);
-            // 두 번째 선택지는 [[기법]]이 없어도 쇄도로 부분 해결되므로 항상 고를 수 있고,
+            // 두 번째 선택지는 [[테크닉]]이 없어도 쇄도로 부분 해결되므로 항상 고를 수 있고,
             // 일상 전환은 선택이다. 첫 선택지는 일상 형태에서 소진할 수 있을 때만 고를 수 있다.
             if (rt.Form == Form.Hero)
             {
@@ -224,7 +224,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             bool canRemove = rt.Form == Form.AlterEgo && !rt.Identity.Exhausted;
             var p = new ChoicePrompt { Title = obligation.Name, PreviewCode = "22027", Cancelable = false };
             p.Add("일상을 소진 → 열등감을 게임에서 제거", "remove", null, canRemove);
-            p.Add("[[기법]] 업그레이드 2장 버리기 (없으면 쇄도)", "tech");
+            p.Add("[[테크닉]] 업그레이드 2장 버리기 (없으면 쇄도)", "tech");
             int i = rt.Choose(p);
             if (i == 0 && canRemove)
             {
@@ -247,7 +247,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card t = left[0];
                 if (left.Count > 1)
                 {
-                    var tp = new ChoicePrompt { Title = $"열등감 — 버릴 [[기법]] ({dropped + 1}/2)", PreviewCode = "22027", Cancelable = false };
+                    var tp = new ChoicePrompt { Title = $"열등감 — 버릴 [[테크닉]] ({dropped + 1}/2)", PreviewCode = "22027", Cancelable = false };
                     foreach (Card c in left) tp.Add(c.Name, c);
                     int ti = rt.Choose(tp);
                     if (ti >= 0 && ti < tp.Options.Count) t = (Card)tp.Options[ti].Tag;
@@ -260,7 +260,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.EncounterDiscard.Add(obligation);
             rt.Identity.Attachments.Remove(obligation);
             obligation.Host = null;
-            if (dropped == 0) { rt.Say("열등감: 버린 [[기법]]이 없어 쇄도를 얻습니다."); g.Surge("열등감"); }
+            if (dropped == 0) { rt.Say("열등감: 버린 [[테크닉]]이 없어 쇄도를 얻습니다."); g.Surge("열등감"); }
             rt.Refresh();
         }
     }
@@ -539,7 +539,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>워 머신 이벤트의 탄약 부족을 플레이 전에 막는다.</summary>
+    /// <summary>워 머신 이벤트의 탄약 부족·대상 없음을 플레이 전에 막는다.</summary>
     [CardHandler("23008", Trigger = CardTrigger.PlayBlock)]
     [CardHandler("23009", Trigger = CardTrigger.PlayBlock)]
     [CardHandler("23010", Trigger = CardTrigger.PlayBlock)]
@@ -551,11 +551,26 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (card == null || card.Def == null) return null;
             int need = card.Def.Code == "23010" ? 3 : card.Def.Code == "23011" ? 4 : 1;
             if (rt.Form != Form.Hero) return "히어로 형태에서만 사용할 수 있습니다.";
+            // 구간22 재검수 E3 — 대상 후보가 아예 없으면 비용을 내고 이벤트가 사라지지
+            //   않게 플레이 전에 막는다. 정밀 타격(23009)은 (저지)라 순찰 중 메인 음모만
+            //   있고 부가 음모가 없으면 후보가 없고, 리펄서 빔·완전 자동 사격은 경호
+            //   하수인 자체는 후보지만 빌런 공격이 막히고 고를 하수인도 없으면 후보가 없다.
+            //   후보 판정은 해결 시점의 선택 창(PickSchemeForThreatRemoval·PickEnemy)과
+            //   같은 목록을 쓴다.
+            if (card.Def.Code == "23009" && rt.Game.ThreatRemovalCandidates(true).Count == 0)
+                return "정밀 타격: 위협을 제거할 음모가 없습니다.";
+            if ((card.Def.Code == "23008" || card.Def.Code == "23011") &&
+                rt.Game.PickEnemyCandidates(true, true, false).Count == 0)
+                return card.Def.Ko + ": 공격할 적이 없습니다.";
             // 웨이브4 재검사(23) — 건틀릿 건(23005)으로 이 이벤트 비용을 지불하면 탄약이
             //   1개씩 붙으므로, 준비된 건틀릿 건 수만큼은 탄약 부족을 메울 수 있다.
+            // 구간22 재검수 A2 — 다만 건틀릿 건은 실제 비용을 낼 때만 쓸 수 있어,
+            //   할인으로 줄어든 현재 비용(ComputeCost, 헬리캐리어 등 할인 반영)보다
+            //   많이 셀 수 없다. 비용이 0이면 건틀릿 건으로 탄약을 얻을 수 없다.
             int gauntlets = rt.Play.Count(c => c.Def != null && c.Def.Code == "23005" && !c.Exhausted &&
                                                !rt.Game.IsTextBlanked(c));
-            if (rt.Game.WmAmmo + gauntlets < need) return $"탄약 카운터가 {need}개 필요합니다. (지금 {rt.Game.WmAmmo}개)";
+            int payableGauntlets = Math.Min(gauntlets, rt.Game.ComputeCost(card.Def));
+            if (rt.Game.WmAmmo + payableGauntlets < need) return $"탄약 카운터가 {need}개 필요합니다. (지금 {rt.Game.WmAmmo}개)";
             return null;
         }
     }

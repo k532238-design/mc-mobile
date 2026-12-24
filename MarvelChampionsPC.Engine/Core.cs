@@ -323,6 +323,24 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public PlayerState EngagedWith;
 
+        /// <summary>
+        /// 구간11 재검수 C — 캉 시간대 분리 중 이 카드가 들어온 시간대 index.
+        /// Owner 없는 부가 음모·교전 상대 없는 하수인·환경처럼 소속으로 시간대를
+        /// 가릴 수 없는 카드는 진입/생성 시점에 여기에 기록해 양쪽 시간대 후보에
+        /// 중복으로 들어가지 않게 한다. -1이면 기록 없음(분리 전 진입 등),
+        /// -2이면 양쪽 시간대 모두 적용(결정9 — 분리 전 소속 없던 환경 카드).
+        /// 필드를 떠나면 ResetCard가 -1로 되돌린다.
+        /// </summary>
+        public int KangZoneTag = -1;
+
+        /// <summary>
+        /// 구간22 재검수 C A5 — 이 카드가 속한 게임 역참조(<see cref="Game.NewCard"/>가 심는다).
+        /// MaxHp 게터가 장착물 본문 무효를 판정하려면 게임 상태(기술 절도·비비안 등)가
+        /// 필요한데, 소유자 없는 조우 장착물(45066·13029 등)은 Owner.G로 닿을 수 없다.
+        /// 직접 `new Card`로 만든 카드는 비어 있을 수 있어 게터가 Owner.G 등으로 폴백한다.
+        /// </summary>
+        public Game GameRef;
+
         private int _maxHp;
         /// <summary>
         /// 최대 체력 — 기본값(<see cref="MaxHpBase"/>)에 **장착물의 인쇄 체력(hp) 보정**을 더한 값.
@@ -335,23 +353,34 @@ namespace MarvelChampionsPC.Engine
             get
             {
                 int v = _maxHp;
+                // 구간22 재검수 C A5 — 장착물 본문이 무효면 체력 보정도 없다(명예 가디언
+                // 22035 등). 게임 참조는 GameRef → Owner.G → EngagedWith.G 순으로 찾고,
+                // 장착물 쪽 참조도 본다(소유자 없는 조우 장착물 45066·인쇄 Hp 장착물 포함).
+                // 참조를 전혀 못 찾으면(게임 밖에서 만든 카드) 무효 판정을 건너뛴다.
+                Game g = GameRef ?? (Owner != null ? Owner.G : null)
+                         ?? (EngagedWith != null ? EngagedWith.G : null);
                 for (int i = 0; i < Attachments.Count; i++)
                 {
                     Card a = Attachments[i];
-                    if (a == null || a.Def == null) continue;
-                    if (a.Def.Kind == CardType.Attachment && a.Def.Hp > 0) v += a.Def.Hp;
+                    if (a == null || a.Def == null || a.FaceDown) continue;
+                    int bonus = 0;
+                    if (a.Def.Kind == CardType.Attachment && a.Def.Hp > 0) bonus += a.Def.Hp;
                     // v3.16.2 — 엑스포스 신병(42032): 장착된 캐릭터는 최대 체력 +1(업그레이드 장착물).
-                    if (a.Def.Code == "42032") v += 1;
+                    if (a.Def.Code == "42032") bonus += 1;
                     // v3.15.12 — 명예 가디언(22035): 장착된 캐릭터는 체력 +1.
-                    if (a.Def.Code == "22035") v += 1;   // 웨이브4 재검사 — 명예 가디언은 업그레이드라 Kind 검사에 걸려 +1이 안 붙었다
+                    if (a.Def.Code == "22035") bonus += 1;   // 웨이브4 재검사 — 명예 가디언은 업그레이드라 Kind 검사에 걸려 +1이 안 붙었다
                     // v3.16.9 — 45015 사이드킥: 장착된 동료는 체력 +2(업그레이드라 위 Kind 검사에 걸린다).
-                    if (a.Def.Code == "45015" && !a.FaceDown) v += 2;
+                    if (a.Def.Code == "45015") bonus += 2;
                     // 웨이브8 검수 — 필사의 수단(45176): 장착된 동료 체력 +1.
-                    if (a.Def.Code == "45176" && !a.FaceDown) v += 1;
+                    if (a.Def.Code == "45176") bonus += 1;
                     // Wave 11 구간 E — 검은 띠(62037): 장착된 동료 체력 +1(아이덴티티는 RecalcIdentity가 맡아 이중 방지).
-                    if (a.Def.Code == "62037" && !a.FaceDown && Def != null && Def.Kind == CardType.Ally) v += 1;
+                    if (a.Def.Code == "62037" && Def != null && Def.Kind == CardType.Ally) bonus += 1;
                     // 웨이브8 검수 A — 유전자 실험(45066): 장착된 하수인 체력 +2.
-                    if (a.Def.Code == "45066" && !a.FaceDown) v += 2;
+                    if (a.Def.Code == "45066") bonus += 2;
+                    if (bonus == 0) continue;
+                    Game ag = g ?? a.GameRef ?? (a.Owner != null ? a.Owner.G : null);
+                    if (ag != null && ag.IsTextBlanked(a)) continue;
+                    v += bonus;
                     // v3.16 — 프로토타입(40068): 행운 카운터 1개마다 체력 +1.
                 }
                 // v3.16.11 — 신병 모집 연결 동료 인드라(49036): 조종자 아이덴티티가

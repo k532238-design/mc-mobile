@@ -282,6 +282,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (HeroDef == null || HeroDef.Code != "05001a") return;
             if (Form != Form.Hero || Identity == null || Identity.Exhausted) return;
+            if (IsTextBlanked(Identity)) return;   // 구간8 재검수 — 아이덴티티 본문 무효면 형태 유전 없음
             if (HeroTriggersBlocked) return;   // v3.5 27153
             if (eventCard == null) return;
             // 코어 확인 필요 정리 — 01012·01013처럼 특성이 한글로 들어온 카드도 별칭으로 판정한다.
@@ -337,7 +338,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>동료 격파 시 Wave 1 반응 — 레드 대거.</summary>
         public bool OfferRedDaggerSave(Card ally)
         {
-            if (ally == null || ally.Def.Code != "05002") return false;
+            if (ally == null || ally.Def.Code != "05002" || IsTextBlanked(ally)) return false;   // 구간8 재검수 — 본문 무효면 난입 없음
             var opts = BuildPaymentOptions(null);
             if (opts.Count == 0) return false;
             var p = new ChoicePrompt
@@ -367,10 +368,13 @@ namespace MarvelChampionsPC.Engine
             if (pay == null || pay.Cancelled || pay.Total < 2) return false;
             // v3.15.6 — "서로 다른 종류의 자원 2개": 같은 종류 2개로는 살릴 수 없다.
             //  만능([wild])은 원하는 종류로 낼 수 있으므로, 그것으로 다른 종류를 채울 수 있으면 인정한다.
-            var usedTypes = pay.Used.Select(o => o.Type).ToList();
-            int distinctTypes = usedTypes.Where(t => t != "wild").Distinct().Count();
-            int wildTypes = usedTypes.Count(t => t == "wild");
-            if (distinctTypes + Math.Min(wildTypes, 2) < 2) return false;
+            // 구간8 재검수 — 자원 선택지 1개가 2개를 생성할 수 있으므로 개수가 아니라
+            // 생성량으로 센다. 만능 2개는 서로 다른 두 종류로 지정할 수 있다.
+            int distinctTypes = pay.Used.Where(o => o.Type != "wild" && o.Value > 0)
+                .Select(o => o.Type).Distinct().Count();
+            int wildUnits = pay.Used.Where(o => o.Type == "wild").Sum(o => o.Value);
+            bool twoDifferent = distinctTypes >= 2 || (distinctTypes == 1 && wildUnits >= 1) || wildUnits >= 2;
+            if (!twoDifferent) return false;
             ApplyPayment(pay, 2);
             DealDamage(target, 2, false, "레드 대거", true);
             // 전수조사 구간8 — 조종권이 넘어간 경우에도 소유자의 손으로 돌아간다(FAQ 01071).
@@ -437,7 +441,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>꽁꽁 묶인 — 준비/형태 변경을 막는다.</summary>
         public bool TiedUpInPlay
         {
-            get { return Play.Any(c => c.Def.Code == "02048"); }
+            get { return Play.Any(c => c.Def.Code == "02048" && !IsTextBlanked(c)); }   // 구간4 재검수 — 본문 무효면 제한 없음
         }
 
         /// <summary>구간4 — 꽁꽁 묶인이 붙은 플레이어의 아이덴티티 준비 잠금을 현재 플레이 영역과 맞춘다.
@@ -447,7 +451,7 @@ namespace MarvelChampionsPC.Engine
             foreach (PlayerState p in Players)
             {
                 if (p.Identity == null) continue;
-                p.Identity.CannotReadyLocked = p.Play.Any(c => c.Def != null && c.Def.Code == "02048");
+                p.Identity.CannotReadyLocked = p.Play.Any(c => c.Def != null && c.Def.Code == "02048" && !IsTextBlanked(c));
             }
         }
 
@@ -755,7 +759,8 @@ namespace MarvelChampionsPC.Engine
         public void AfterVillainAttackWave1(bool dealt, string vname)
         {
             if (GameEnded || Villain == null) return;
-            if (Villain.Def.Code == "02014" || Villain.Def.Code == "02015" || Villain.Def.Code == "02016")
+            if ((Villain.Def.Code == "02014" || Villain.Def.Code == "02015" || Villain.Def.Code == "02016")
+                && !IsTextBlanked(Villain))   // 구간4 재검수 — 본문 무효면 강제 반응 없음
             {
                 if (dealt)
                 {
@@ -764,9 +769,11 @@ namespace MarvelChampionsPC.Engine
                     PlaceThreat(MainScheme, t, "그린 고블린");
                 }
             }
-            Card bombs = Villain.Attachments.FirstOrDefault(a => a.Def.Code == "02021" || a.Def.Code == "02034");
-            if (bombs != null && !GameEnded)
+            // 구간4 재검수 — 호박 폭탄이 두 장 붙어 있으면 각각 폭발하고, 본문 무효면 폭발하지 않는다.
+            foreach (Card bombs in Villain.Attachments
+                         .Where(a => (a.Def.Code == "02021" || a.Def.Code == "02034") && !IsTextBlanked(a)).ToList())
             {
+                if (GameEnded) break;
                 Villain.Attachments.Remove(bombs);
                 bombs.Host = null;
                 ToEncounterDiscard(bombs);
@@ -868,7 +875,7 @@ namespace MarvelChampionsPC.Engine
         public bool Wave1DamageImmune(Card target)
         {
             if (target == null) return false;
-            if (target.Def.Code == "05027") // 토머스 에디슨
+            if (target.Def.Code == "05027" && !IsTextBlanked(target)) // 토머스 에디슨 (구간8 재검수 — 본문 무효면 면역 없음)
             {
                 // v3.15.19 — "while you are engaged with another minion": 에디슨과 교전 중인
                 //  플레이어가 다른 하수인과도 교전 중일 때만 면역이다.
@@ -1273,7 +1280,7 @@ namespace MarvelChampionsPC.Engine
         {
             // v3.15.19 — "While Baron Zemo is engaged with you": 지금 플레이어와 교전 중일 때만이다.
             //  (전에는 다른 플레이어와 교전 중인 제모도 저지를 막았다.)
-            get { return Minions.Any(m => m.Def.Code == "03028" && (m.EngagedWith == null || m.EngagedWith == Active)); }
+            get { return Minions.Any(m => m.Def.Code == "03028" && !IsTextBlanked(m) && (m.EngagedWith == Active || (PlayerCount <= 1 && m.EngagedWith == null))); } // 구간5 재검수 — 본문 무효면 차단 없음, 교전 상대 없음은 1인에서만 자기 교전
         }
 
         // ────────────────────────────────────────── 록죠 — 버린 더미에서 플레이

@@ -94,10 +94,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 }
                 else if (g.Minions.Contains(e))
                 {
-                    // 소진했거나 활성화할 수 없는(정신 마비 34008) 하수인은 활성화하지
+                    // 활성화할 수 없는(정신 마비 34008) 하수인은 활성화하지
                     // 않으므로 쇄도 판정에도 세지 않는다(합동 작전 24069와 같은 처리).
+                    // 소진한 하수인은 카드 효과 활성화를 한다(2026-12-24 결정).
                     // 기절·혼란·완전 동결 등으로 취소/대체된 활성화도 세지 않는다.
-                    if (e.Exhausted || g.W63CannotActivate(e)) continue;
+                    if (g.W63CannotActivate(e)) continue;
                     rt.Say(rt.Form == Form.Hero
                         ? $"{e.Name}이(가) 공격합니다. (강인함)"
                         : $"{e.Name}이(가) 암약합니다. (강인함)");

@@ -36,7 +36,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>v3.15.12 — 24054 전면 분쇄: 이번 활성화가 공격이면 그 공격은 압살을 얻는다.</summary>
         public bool Wave4BBoostGrantsOverkill()
         {
-            return BoostCards.Any(b => b != null && b.Def != null && b.Def.Code == "24054") && LastBoostKind == BoostKind.Attack;
+            return BoostCards.Any(b => b != null && b.Def != null && b.Def.Code == "24054" && !BoostAbilityCanceled(b)) && LastBoostKind == BoostKind.Attack;   // 구간23 재검수 — 취소된 ★부스트는 압살 없음
         }
 
         /// <summary>v3.15.12 — 24012 야전 모집·24018 그림 형제처럼 '이 활성화가 끝난 뒤' 처리하는 효과.</summary>

@@ -91,12 +91,14 @@ namespace MarvelChampionsPC.Engine
             // 구간14 확정13 — "a friendly character"라 다른 플레이어의 동료도 대상이고,
             //   방패도 소유자가 히어로 형태면 다른 플레이어 것까지 제시한다
             //   (아이덴티티 피해 경로 V193DamagePreventionOffers와 같은 기준).
-            bool ally = AllPlay.Contains(target) && target.Def.Kind == CardType.Ally;
+            // 구간14 재검수 B — 아이덴티티가 대상인 직접 피해도 DealDamage 공용 경로에서
+            //   여기서 제시한다. 적 공격·간접 경로에서 이미 제시된 피해는
+            //   MagicShieldSuppressDepth로 DealDamage 쪽 제시를 건너뛰어 이중 창을 막는다.
+            bool friendly = Players.Any(pl => pl != null && pl.Identity == target) ||
+                            (AllPlay.Contains(target) && target.Def != null && target.Def.Kind == CardType.Ally);
             // 마법 방패 — 아군 캐릭터 피해 3 방지 (v1.9.3 — 기술 절도 시 본문 무효)
-            // 히어로 자신의 피해는 공격 난입 목록(Wave1B/V193)에서 한 번만 물어본다(중복 창 방지).
-            if (target != Identity)
+            if (friendly)
             {
-                if (!ally) return amount;
                 // Hero Interrupt — 방패 소유자가 히어로 형태에서만 쓸 수 있다.
                 var shields = new List<KeyValuePair<PlayerState, Card>>();
                 foreach (PlayerState owner in InterruptOwnersInOrder())
@@ -113,7 +115,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "마법 방패",
-                        Message = $"{source} — {target.Name}이(가) 피해 {amount}점을 받으려 합니다. 마법 방패를 버려 3점을 방지할까요?",
+                        Message = $"{(string.IsNullOrEmpty(source) ? "피해" : source)} — {target.Name}이(가) 피해 {amount}점을 받으려 합니다. 마법 방패를 버려 3점을 방지할까요?",
                         PreviewCode = "15008",
                         Mode = ChoiceMode.Interrupt,
                         CancelLabel = "넘어간다"
@@ -226,7 +228,7 @@ namespace MarvelChampionsPC.Engine
         public void V192AfterEnemyActivation(Card enemy)
         {
             if (enemy == null) return;
-            foreach (Card a in enemy.Attachments.Where(x => x.Def.Code == "12028").ToList())
+            foreach (Card a in enemy.Attachments.Where(x => x.Def.Code == "12028" && !IsTextBlanked(x)).ToList())  // 구간12 재검수 — 본문 무효면 카운터 감소 없음
             {
                 if (a.Counters <= 0) continue;
                 a.Counters--;
@@ -265,7 +267,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>마더스 오더(13027) — 기본 공격의 추가 비용 1.</summary>
         public bool V192PayMothersOrders()
         {
-            if (!SideSchemes.Any(s => s.Def.Code == "13027")) return true;
+            if (!SideSchemes.Any(s => s.Def.Code == "13027" && !IsTextBlanked(s))) return true;   // 구간13 재검수 — 본문 무효
             if (MaxPayable() <= 0) { Say("어머니의 명령: 기본 공격 비용으로 낼 자원이 없습니다."); Ui.Sound(SoundKind.Deny); return false; }
             var req = new PaymentRequest
             {

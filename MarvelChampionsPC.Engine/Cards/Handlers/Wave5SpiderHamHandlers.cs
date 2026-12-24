@@ -76,7 +76,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //   위협 제거는 저지 능력이 아니므로 viaHeroThwart=false.
             var p = new ChoicePrompt { Title = "속아 넘어감", PreviewCode = "30004", CancelLabel = "취소" };
             if (g.Minions.Count > 0) p.Add("하수인 하나에게 피해 5", "minion");
-            if (g.SideSchemes.Count > 0) p.Add("부가 음모 하나에서 위협 5 제거", "scheme");
+            if (g.VisibleSideSchemes().Count > 0) p.Add("부가 음모 하나에서 위협 5 제거", "scheme"); // 구간11 재검수 B: 3B 제외
             if (p.Options.Count == 0) { rt.Say("속아 넘어감: 대상이 없습니다."); return; }
             int i = rt.Choose(p);
             if (i < 0 || i >= p.Options.Count) return;
@@ -90,7 +90,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             else
             {
-                Card s = g.SideSchemes.Count == 1 ? g.SideSchemes[0] : g.PickSchemeList("속아 넘어감 — 부가 음모", g.SideSchemes.ToList());
+                var sideSchemes = g.VisibleSideSchemes();
+                Card s = sideSchemes.Count == 1 ? sideSchemes[0] : g.PickSchemeList("속아 넘어감 — 부가 음모", sideSchemes);
                 if (s == null) return;
                 g.W5FSpendToon(1, "속아 넘어감");
                 rt.Say($"속아 넘어감: {s.Name}에서 위협 5 제거");
@@ -291,7 +292,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Game g = rt.Game;
-            var targets = g.SideSchemes.ToList();
+            var targets = g.VisibleSideSchemes(); // 구간11 재검수 B: 각 부가 음모(3B 제외)
             if (targets.Count == 0) { rt.Say("균형 맞추기: 부가 음모가 없습니다."); return; }
             var cleared = new List<Card>();
             foreach (Card s in targets)
@@ -404,8 +405,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say($"팀 빌딩 훈련: '{pick.Name}'의 비용을 1 줄여 플레이합니다.");
             g.PlayCard(pick);
             // UX 2차 섹션 5 — 성사 시 기존 보너스(saved)도 이 카드에 소모됐으므로 되살리지 않는다.
-            g.HelicarrierBonus = g.Hand.Contains(pick) ? saved : 0;
-            if (g.Hand.Contains(pick)) card.Exhausted = false;
+            // 구간12 재검수 — 재판 12024와 동일하게, 해결 과정에서 새로 생긴 보너스는 지우지 않는다.
+            if (g.Hand.Contains(pick))
+            {
+                g.HelicarrierBonus = saved + Math.Max(0, g.HelicarrierBonus - (saved + 1));
+                card.Exhausted = false;
+            }
+            else if (g.HelicarrierBonus >= saved + 1) g.HelicarrierBonus -= saved + 1;
             rt.Refresh();
         }
     }

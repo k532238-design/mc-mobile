@@ -645,7 +645,9 @@ namespace MarvelChampionsPC.EngineTests
                 Card s = g.NewCard("04071"); s.Zone = Zone.EncounterDeck;
                 int before = g.EncounterDeck.Count;
                 g.PutSideScheme(s, "테스트");
-                Dc("04071", before - g.EncounterDeck.Count >= 2 && s.Threat >= s.Def.BaseThreat,
+                // 구간6 재검수: 덱 2장을 다 버리면 재섞어 덱이 다시 2장이 된다(이어 버리지 않음).
+                Dc("04071", g.EncounterDeck.Count == before && s.Threat >= s.Def.BaseThreat
+                    && g.Log.Any(l => l.Contains("조우 덱 2장을 버려")),
                     "H-04071 몰린 직원들 — 조우 덱에서 [per_hero] 2장을 버린다",
                     $"deck {before}→{g.EncounterDeck.Count}, threat {s.Threat}");
             }

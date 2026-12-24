@@ -95,13 +95,18 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
     /// <summary>18029 — 결정적 순간: 빌런에게 피해 2 (메인 음모에 위협이 없으면 5).</summary>
     [CardHandler("18029", Trigger = CardTrigger.Event)]
-    public sealed class GamEvent_18029 : IEventCardHandler
+    public sealed class GamEvent_18029 : IEventCardHandler, IPlayBlockHandler
     {
+        // 구간17 재검수 A6 — (attack)이라 경호 하수인과 교전 중이면 비용을 내기 전에 막는다.
+        public string BlockReason(CardRuntime rt, Card card)
+        {
+            return rt.Game.GuardMinionInPlay ? "결정적 순간은 경호 하수인이 있어 빌런을 공격할 수 없습니다." : null;
+        }
+
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            Card target = rt.Game.PickVillainForEffect("결정적 순간 — 대상 빌런"); if (target == null) return; // 구간17 A6
-            // 웨이브3 재검사 — (attack)이라 경호 하수인과 교전 중이면 빌런을 공격할 수 없다.
             if (rt.Game.GuardMinionInPlay) { rt.Say("결정적 순간: 경호 하수인이 있어 빌런을 공격할 수 없습니다."); return; }
+            Card target = rt.Game.PickVillainForEffect("결정적 순간 — 대상 빌런"); if (target == null) return; // 구간17 A6
             int amount = rt.Threat <= 0 ? 5 : 2;
             rt.Animate(AnimKind.HeroStrike, target.Uid, amount.ToString());
             rt.Pause(220);

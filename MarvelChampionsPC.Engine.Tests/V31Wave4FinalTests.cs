@@ -72,8 +72,10 @@ namespace MarvelChampionsPC.EngineTests
             g.EncounterDeck.Add(g.NewCard("24013"));
             g.Active.FacedownEncounters.Clear();
             int given2 = g.HoodFoulPlay("테스트");
+            // 구간23 재검수 — 버리기로 덱이 비면 버린 더미를 재섞으므로
+            // 버린 카드는 새 조우 덱에 있다(덱 버리기 판정).
             Check(given2 == 0 && g.Active.FacedownEncounters.Count == 0 &&
-                g.EncounterDiscard.Any(c => c.Def.Code == "24013"),
+                g.EncounterDeck.Any(c => c.Def.Code == "24013"),
                 "반칙 — 더 후드 세트 카드는 받지 않고 버린다", given2.ToString());
 
             // 빌런 (II) 공개 — 따로 놓은 모듈러 세트를 무작위로 섞는다.
@@ -93,7 +95,8 @@ namespace MarvelChampionsPC.EngineTests
             g.EncounterDeck.Add(g.NewCard("24013"));   // 더 후드 세트 → 받지 못함
             int threatBefore = g.Threat;
             g.HoodOnMainSchemeRevealed(g.NewCard("24005"));
-            Check(g.MainAccel == 1, "약속된 번영 (2A) — 가속 카운터 1", g.MainAccel.ToString());
+            // 구간23 재검수 — 2A 가속 1 + 반칙 버리기로 덱이 비어 재섞은 가속 1.
+            Check(g.MainAccel == 2, "약속된 번영 (2A) — 가속 카운터 1 (+재섞기 가속)", g.MainAccel.ToString());
             Check(g.Threat == threatBefore + 2, "약속된 번영 (2B) — 뒷면 카드를 못 받아 위협 2",
                 $"{threatBefore}→{g.Threat}");
 

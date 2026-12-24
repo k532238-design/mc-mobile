@@ -190,10 +190,9 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || villain == null || !IsSabretoothScenario) return;
             // 웨이브6 검수 B — 누적 피해가 없어도 강제 반응이라 조우 덱 위 카드는 버린다(회복만 0).
-            Card top = TopEncounter();
+            Card top;
+            int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
             if (top == null) return;
-            int icons = top.Def.Boost;
-            ToEncounterDiscard(top);
             Say($"세이버투스: {top.Name}을(를) 버립니다. (부스트 아이콘 {icons})");
             if (icons > 0)
             {
@@ -211,6 +210,10 @@ namespace MarvelChampionsPC.Engine
         public void W6VillainSchemesByEffect(string source, int schBonus)
         {
             if (GameEnded || Villain == null) return;
+            // 구간25 재검수 — 카드 효과 암약도 활성화다: 거미줄 결박(27006)·완전 동결(46007) 창을 연다.
+            bool webCancelled = false;
+            if (SmOfferWebBinding(Villain, out webCancelled) && webCancelled) return;
+            if (W81FrozenSolidCancelsActivation(Villain)) { Ui.Refresh(); return; }
             if (Villain.Confused)
             {
                 Villain.Status &= ~Status.Confused;

@@ -191,17 +191,30 @@ namespace MarvelChampionsPC.Engine
             chosen.Zone = Zone.Hand;
             Hand.Add(chosen);
             Say($"조지 스테이시: 장착된 '{chosen.Name}'을(를) 손에 있는 것처럼 사용합니다.");
-            PlayCard(chosen);
-            // 구간25 E8 — 결제·선택 취소로 손에 남으면 조지에게 다시 장착한다(무료로 챙기기 방지).
-            if (Hand.Contains(chosen) && Play.Contains(gs))
+            bool played = PlayCard(chosen);
+            // 구간25 재검수 — 플레이에 성공해 효과로 손에 돌아온 경우는 그대로 손에 두고
+            // (블랙 팬서 23012·조캐스타 26013·발키리 25001a와 같은 판정),
+            // 결제·선택 취소로 실패했을 때만 조지에게 다시 장착한다(무료로 챙기기 방지).
+            // 그 사이 조지가 플레이 영역을 떠났으면 손에 챙기지 못하고 버린 더미로 간다.
+            if (!played && Hand.Contains(chosen))
             {
                 Hand.Remove(chosen);
-                ResetCard(chosen);
-                chosen.Zone = Zone.Play;
-                chosen.FaceDown = true;
-                chosen.Host = gs;
-                gs.Attachments.Add(chosen);
-                Say($"조지 스테이시: '{chosen.Name}'을(를) 다시 뒷면으로 장착합니다. ({gs.Attachments.Count}/3)");
+                if (Play.Contains(gs) && gs.Attachments.Count < 3)
+                {
+                    ResetCard(chosen);
+                    chosen.Zone = Zone.Play;
+                    chosen.FaceDown = true;
+                    chosen.Host = gs;
+                    gs.Attachments.Add(chosen);
+                    Say($"조지 스테이시: '{chosen.Name}'을(를) 다시 뒷면으로 장착합니다. ({gs.Attachments.Count}/3)");
+                }
+                else
+                {
+                    chosen.Host = null;
+                    chosen.FaceDown = false;
+                    DiscardFromHand(chosen);
+                    Say($"조지 스테이시: '{chosen.Name}'은(는) 다시 장착할 수 없어 버립니다.");
+                }
                 Ui.Refresh();
             }
         }
@@ -345,6 +358,7 @@ namespace MarvelChampionsPC.Engine
                     p.Add($"사용한다 — 효과 취소 + 피해 {dmg}", card);
                     if (Choose(p) != 0) return false;
                     if (!MtsPayAndDiscard(card, "피루엣 앤 펀치")) return false;
+                    dmg = CountBoostIcons(Math.Max(0, revealed.Def.Boost), new List<Card> { revealed }) + 1;   // 구간14 재검수 A
                     SmPirouetteSuppressed = revealed;
                     Say($"피루엣 앤 펀치: '{revealed.Name}'의 \"공개될 때\" 효과를 취소합니다.");
                     Card target = PickVillainForEffect("피루엣 앤 펀치 — 대상 빌런");
@@ -408,9 +422,16 @@ namespace MarvelChampionsPC.Engine
             }
             if (ally.Def.Code == "27049" || ally.Def.Code == "52022")   // Wave 9 — 실크 팩 재판
             {
+                // 구간26 E3 — 다른 플레이어의 [[웹 워리어]] 아이덴티티·동료도 후보(자신 제외).
+                //   E4 — 준비는 TryReady 경유(27170 등 준비 금지 존중, 구간25에서 적용).
                 var chars = new List<Card>();
-                if (Identity != null && HasTrait(Identity, "Web-Warrior")) chars.Add(Identity);
-                chars.AddRange(Play.Where(c => c != ally && HasTrait(c, "Web-Warrior") && c.Def.Kind == CardType.Ally));
+                foreach (PlayerState pl in Players)
+                {
+                    if (pl == null || pl.Defeated) continue;
+                    if (pl.Identity != null && pl.Identity != ally && HasTrait(pl.Identity, "Web-Warrior"))
+                        chars.Add(pl.Identity);
+                    chars.AddRange(pl.Play.Where(c => c != ally && HasTrait(c, "Web-Warrior") && c.Def.Kind == CardType.Ally));
+                }
                 if (chars.Count == 0) return;
                 if (!SmAskUse("스파이더맨", "다른 [[웹 워리어]] 캐릭터 하나를 골라 준비시킬까요?", ally.Def.Code, "사용한다")) return;
                 Card pick = chars.Count == 1 ? chars[0] : PickCharacter("스파이더맨 — 준비", chars);
@@ -552,15 +573,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     if (SmAskUse("스파이더맨", "조우 덱 맨 위 3장을 버리고, 버린 부스트 아이콘 수만큼 빌런에게 피해를 줄까요?", "27017", "사용한다"))
                     {
-                        int icons = 0;
-                        for (int i = 0; i < 3; i++)
-                        {
-                            Card top = TopEncounter();
-                            if (top == null) break;
-                            icons += top.Def.Boost;
-                            Say($"스파이더맨: 조우 덱 위 '{top.Name}'을(를) 버립니다. (부스트 {top.Def.Boost})");
-                            ToEncounterDiscard(top);
-                        }
+                        int icons = DiscardTopBoostIcons(3, "스파이더맨");   // 구간14 재검수 A
                         if (icons > 0 && Villain != null && !GameEnded)
                         {
                             Card target = PickVillainForEffect("스파이더맨 — 대상 빌런");
@@ -832,7 +845,7 @@ namespace MarvelChampionsPC.Engine
                     if (m == scheme) continue;
                     if (m.Threat > t) return false;
                 }
-            foreach (Card s in SideSchemes)
+            foreach (Card s in VisibleSideSchemes()) // 구간11 재검수 B: 타시간대 3B 위협 제외
                 if (s != scheme && s.Threat > t) return false;
             return true;
         }
@@ -889,11 +902,10 @@ namespace MarvelChampionsPC.Engine
                 };
                 p.Add("조우 덱 맨 위 카드를 버린다");
                 if (Choose(p) != 0) continue;
-                Card top = TopEncounter();
+                Card top;
+                int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
                 if (top == null) break;
-                int icons = top.Def.Boost;
                 Say($"{kn.Name}: 조우 덱 위 '{top.Name}'을(를) 버립니다. (부스트 {icons})");
-                ToEncounterDiscard(top);
                 int limit = kn.Def.Code == "27187b" ? 1 : 0;
                 if (icons <= limit && target != null && Enemies.Contains(target))
                 {
@@ -1089,6 +1101,7 @@ namespace MarvelChampionsPC.Engine
                         Card top = TopEncounter();
                         if (top == null) break;
                         top.Zone = Zone.Deck;
+                        top.FaceDown = true;   // 구간26 E8 — 덱에 섞는 조우 카드는 뒷면
                         Deck.Add(top);
                     }
                     Shuffle(Deck);
@@ -1716,7 +1729,7 @@ namespace MarvelChampionsPC.Engine
             if (revealed == null || GameEnded) return;
             Card venom = Play.FirstOrDefault(c => c.Def.Code == "27190" && !IsTextBlanked(c));
             if (venom == null || Enemies.Count() == 0) return;
-            int icons = Math.Max(0, revealed.Def.Boost) + (string.IsNullOrEmpty(revealed.Def.BoostText) ? 0 : 1);
+            int icons = Math.Max(0, revealed.Def.Boost) + (HasStarBoostIcon(revealed.Def) ? 1 : 0);   // 구간14 재검수 A ★ 판정
             var p = new ChoicePrompt
             {
                 Title = "베놈",
@@ -1726,6 +1739,7 @@ namespace MarvelChampionsPC.Engine
             };
             p.Add($"베놈에게 피해 1 → 적 하나에게 피해 {icons}");
             if (Choose(p) != 0) return;
+            icons = CountBoostIcons(icons, new List<Card> { revealed });   // 구간14 재검수 A
             Card target = icons > 0 ? PickEnemy("베놈 — 피해 " + icons, true, true, true) : null;
             if (icons > 0 && target == null) return;
             Say("베놈: 자신에게 피해 1점");

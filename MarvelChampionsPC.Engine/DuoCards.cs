@@ -94,8 +94,9 @@ namespace MarvelChampionsPC.Engine
                         {
                             if (Form != Form.Hero) continue;
                             Say($"하이드라 만세!: {m.Name}이(가) {w.Label}을(를) 공격합니다.");
-                            // v3.15.19 — 기절·소진으로 공격이 일어나지 않으면 공격받은 것이 아니다.
-                            if (!m.Stunned && !m.Exhausted) attacked.Add(w);
+                            // 기절로 공격이 일어나지 않으면 공격받은 것이 아니다.
+                            // 소진한 하수인은 카드 효과 공격을 한다(2026-12-24 결정).
+                            if (!m.Stunned) attacked.Add(w);
                             MinionAttack(m);
                         }
                     }
@@ -277,14 +278,10 @@ namespace MarvelChampionsPC.Engine
                 case "03027": // 암살조 — 플레이어 순서로 각자 조우 덱 1장 버리고 아이콘만큼 피해
                     ForEachPlayer(p =>
                     {
-                        int icons = 0;
-                        Card top = TopEncounter();
+                        Card top;
+                        int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
                         if (top != null)
-                        {
-                            icons = top.Def.Boost;
-                            ToEncounterDiscard(top);
                             Say($"암살조: {p.Label} — 조우 덱에서 {top.Name}을(를) 버립니다. (부스트 {icons})");
-                        }
                         if (icons > 0) HitIdentity(icons, "암살조");
                     });
                     return true;
@@ -416,14 +413,7 @@ namespace MarvelChampionsPC.Engine
 
                 case "02041": // 전력 흡수 — 조우 2장 버리고, 아이콘 수만큼 각자 자원 카드 버리기
                 {
-                    int icons = 0;
-                    for (int i = 0; i < 2; i++)
-                    {
-                        Card top = TopEncounter();
-                        if (top == null) break;
-                        icons += top.Def.Boost;
-                        ToEncounterDiscard(top);
-                    }
+                    int icons = DiscardTopBoostIcons(2, "전력 흡수");   // 구간14 재검수 A
                     Say($"전력 흡수: 버린 조우 카드의 부스트 아이콘 {icons}개");
                     ForEachPlayer(p =>
                     {
@@ -623,7 +613,7 @@ namespace MarvelChampionsPC.Engine
                 case "11008a": // 시간의 지배자 (2A) — 구간11 판단6: 실제 경로(V192KangVillainDefeatedNow)와 통일
                     // 부가 음모 1장마다 2B에 가속 토큰 1개를 놓고 모든 부가 음모를 버린다.
                     // 기존 메인 가속도 2B로 옮겨 3B 위협에 더해지지 않게 한다.
-                    Kang2BInPlay = true;
+                    KangReveal2B(); // 결정8 — 2B 실물 카드 공개
                     Kang2BAccel += MainAccel; MainAccel = 0;
                     var kangSide = SideSchemes.Where(s => s.Def == null || s.Def.Kind != CardType.MainScheme).ToList();
                     int kangAccel = kangSide.Count;
@@ -634,7 +624,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     Kang2BAccel += kangAccel;
                     Say($"시간의 지배자 (2A): 부가 음모 {kangAccel}장을 버리고 2B에 가속 카운터 {kangAccel}개를 놓습니다. (2B 가속 합계 {Kang2BAccel})");
-                    ForEachPlayer(p => Say($"시간의 지배자: {p.Label}이(가) 자기 3A를 공개합니다."));
+                    ForEachPlayerGlobal(p => Say($"시간의 지배자: {p.Label}이(가) 자기 3A를 공개합니다.")); // 구간11 재검수 C — 분리 전 전역 단계
                     return true;
 
                 case "02004":
@@ -665,7 +655,8 @@ namespace MarvelChampionsPC.Engine
 
                 case "11013": // 캉의 분노 (4B) — 각자 자기 네메시스 하수인
                     Say("캉의 분노: 각 플레이어가 자기 네메시스 하수인을 소환합니다.");
-                    ForEachPlayer(p =>
+                    // 구간11 재검수 C — 분리 종료 뒤 전역 단계라 전원이 대상이다.
+                    ForEachPlayerGlobal(p =>
                     {
                         string code = p.HeroDeck != null ? p.HeroDeck.NemesisMinion : null;
                         if (string.IsNullOrEmpty(code)) return;

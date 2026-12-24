@@ -213,7 +213,10 @@
     var key = c && (c.uid || c.code);
     var peak = Math.max(num(key && peakThreatByUid[key]), base, threat);
     if (key) peakThreatByUid[key] = peak;
-    return { label: String(threat), width: peak > 0 ? pct(threat, peak) * 100 : (threat > 0 ? 100 : 0), peak: peak };
+    // 결정8 — 캉 시간의 지배자(2B)는 위협이 쌓이지 않고 가속 토큰만 모이므로
+    // 위협 숫자와 함께 가속 개수를 글자로도 보여 준다.
+    var label = c && c.code === "11008" ? threat + " · 가속 " + num(c.accel) : String(threat);
+    return { label: label, width: peak > 0 ? pct(threat, peak) * 100 : (threat > 0 ? 100 : 0), peak: peak };
   }
   // 지금 판에 없는 부가 음모의 peak 기록은 지운다(새 게임에서 uid가 재사용돼도 옛 최대치가 남지 않게).
   function prunePeakThreat() {

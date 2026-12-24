@@ -91,7 +91,7 @@ namespace MarvelChampionsPC.EngineTests
                 g.SmGhostSpiderAlterAbility();
                 Check(george.Exhausted, "E10 공모의 망상 중 조지 준비 불가");
             }
-            // E11·P1 카드 효과 공격 거미줄 결박 / 소진 하수인 공격 불가
+            // E11·P1 카드 효과 공격 거미줄 결박 / 소진 하수인도 카드 효과 공격(2026-12-24 뒤집힘)
             {
                 Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "ghost-spider", 25);
                 g.Form = Form.Hero;
@@ -103,7 +103,8 @@ namespace MarvelChampionsPC.EngineTests
                 Check(g.Identity.Damage == hp && g.Discard.Contains(bind), "E11 카드 효과 빌런 공격 결박 취소");
                 Card lizard = g.NewCard("27027"); g.PutMinion(lizard); lizard.Exhausted = true;
                 g.MinionAttack(lizard, false, false);
-                Check(g.Identity.Damage == hp, "P1 소진 하수인 카드 효과 공격 불가");
+                Check(g.Identity.Damage > hp && lizard.Exhausted,
+                    "P1 소진 하수인도 카드 효과 공격, 소진 유지");
             }
             // P2 웹 브레이슬릿 이벤트당 1회
             {

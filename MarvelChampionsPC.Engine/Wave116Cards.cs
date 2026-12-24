@@ -41,7 +41,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     var schemes = new List<Card>();
                     if (MainScheme != null) schemes.Add(MainScheme);
-                    schemes.AddRange(SideSchemes);
+                    schemes.AddRange(VisibleSideSchemes()); // 구간11 재검수 B: 3B 중복 제외
                     if (schemes.Count == 0) break;
                     Card scheme = schemes.Count == 1 ? schemes[0]
                         : PickSchemeList("은밀한 이동 — 위협을 제거할 음모", schemes);

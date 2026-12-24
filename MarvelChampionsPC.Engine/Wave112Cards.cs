@@ -114,6 +114,7 @@ namespace MarvelChampionsPC.Engine
                         if (p == null || p.Defeated) continue;
                         allies.AddRange(p.Play.Where(c =>
                             c != null && c.Def != null && c.Def.Kind == CardType.Ally && !c.AsMinion &&
+                            !MtsCannotHaveEncounterAttached(c) &&
                             c.Attachments.All(a => !W112Code(a, "60071"))));
                     }
                     if (allies.Count == 0)
@@ -153,7 +154,8 @@ namespace MarvelChampionsPC.Engine
                 case "60100": // 조종 — 비용 가장 높은 동료를 [[조종]] 하수인으로
                 {
                     var mine = Play.Where(c =>
-                        c != null && c.Def != null && c.Def.Kind == CardType.Ally && !c.AsMinion).ToList();
+                        c != null && c.Def != null && c.Def.Kind == CardType.Ally && !c.AsMinion &&
+                        !MtsCannotHaveEncounterAttached(c)).ToList();
                     if (mine.Count == 0)
                     {
                         Say("조종: 조종할 동료가 없어 쇄도를 얻습니다.");
@@ -559,9 +561,8 @@ namespace MarvelChampionsPC.Engine
             Card charge = W112VillainAttachment("60079");
             if (charge == null || charge.Counters <= 0) return;
             charge.Counters--;
-            Card top = TopEncounter();
-            int icons = top != null && top.Def != null ? top.Def.Boost : 0;
-            if (top != null) ToEncounterDiscard(top);
+            Card top;
+            int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
             Say($"위플래시: 충전 카운터 1개 제거(남은 {charge.Counters}개) — 조우 덱 맨 위 '{(top != null ? top.Name : "없음")}' 버리기, 부스트 아이콘 {icons}개만큼 공격자에게 피해.");
             if (icons > 0 && !GameEnded) DealDamage(attacker, icons, false, "위플래시");
             Ui.Refresh();
@@ -932,7 +933,7 @@ namespace MarvelChampionsPC.Engine
                 Card extra = TopEncounter();
                 if (extra != null)
                 {
-                    int icons = extra.Def != null ? extra.Def.Boost : 0;
+                    int icons = extra.Def != null ? CountBoostIcons(Math.Max(0, extra.Def.Boost), new List<Card> { extra }) : 0;   // 구간14 재검수 A
                     Say($"레이디 불스아이: 방어되지 않은 공격이라 부스트 카드 '{extra.Name}'을(를) 추가로 공개합니다. (아이콘 {icons}개)");
                     if (icons > 0) DealDamage(Identity, icons, false, "레이디 불스아이 (추가 부스트)");
                     if (!GameEnded && extra.Def != null && extra.Def.Set != "purple_man")

@@ -59,6 +59,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             bool already = rt.Active.SpectrumForm == "21002";
             bool changed = g.MtsChangeForm("21002", "감마 폭발", true);
             Card t = rt.PickEnemy("감마 폭발 — 피해 7", true, true, false);
+            if (t == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간19 재검수 — 대상 취소는 형태 변경 포함 플레이 롤백
             if (t != null)
             {
                 rt.Animate(AnimKind.HeroStrike, t.Uid, "7");
@@ -84,6 +85,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             try
             {
                 Card s = rt.PickSchemeForThreatRemoval(4, true);   // 구간19 E4 — (thwart) 순찰 필터
+                if (s == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간19 재검수 — 음모 취소는 형태 변경 포함 플레이 롤백
                 if (s != null)
                 {
                     if (already && s == rt.MainScheme && rt.CrisisInPlay)
@@ -332,7 +334,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Card t = rt.PickEnemy("마법 공격 — 대상", true, true, false);
-            if (t == null) return;
+            if (t == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간19 재검수 — 대상 취소는 플레이 롤백
             int n = MtsUtil.DiscardChoice(rt, 5, "마법 공격");
             if (n <= 0) return;
             rt.Animate(AnimKind.HeroStrike, t.Uid, n.ToString());
@@ -348,7 +350,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Card t = rt.PickEnemy("어퍼컷 — 피해 5", true, true, false);
-            if (t == null) return;
+            if (t == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간19 재검수 — 대상 취소는 플레이 롤백
             rt.Animate(AnimKind.HeroStrike, t.Uid, "5");
             rt.Pause(280);
             rt.StrikeAndRetaliate(rt.Identity, t, 5, "어퍼컷", true);
@@ -383,7 +385,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             bool mental = pay != null && pay.HasType("mental");
             int amount = mental ? 4 : 3;
             Card s = rt.PickSchemeForThreatRemoval(amount, true);   // 구간19 E4 — (thwart) 순찰 필터
-            if (s == null) return;
+            if (s == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간19 재검수 — 음모 취소는 플레이 롤백
             rt.RemoveThreat(s, amount, "정의를 위해!", true);
             if (mental) rt.Say("정의를 위해!: 정신 자원으로 지불 → 위협 4");
         }
@@ -396,7 +398,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Card s = rt.PickSchemeForThreatRemoval(4, true);   // 구간19 E4 — (thwart) 순찰 필터
-            if (s == null) return;
+            if (s == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간19 재검수 — 음모 취소는 플레이 롤백
             int n = MtsUtil.DiscardChoice(rt, 4, "침묵의 영역");
             if (n <= 0) return;
             rt.RemoveThreat(s, n, "침묵의 영역", true);
@@ -471,6 +473,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
+            if (rt.Game.IsTextBlanked(card)) { rt.Say("소울 월드: 본문이 무효라 사용할 수 없습니다."); return; }
             if (rt.Form != Form.AlterEgo) { rt.Say("소울 월드의 행동은 일상 형태에서만 사용할 수 있습니다."); return; }
             if (card.Exhausted) { rt.Say("소울 월드는 이미 소진되었습니다."); return; }
             if (card.Counters <= 0) { rt.Say("소울 월드: 영혼 카운터가 없습니다."); return; }
@@ -512,7 +515,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Card t = rt.PickEnemy("카르마 폭발 — 피해 4", true, true, false);
-            if (t == null) return;
+            if (t == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간19 재검수 — 대상 취소는 플레이 롤백
             int discardCount = MtsUtil.ChooseDiscardCount(rt, 4, "카르마 폭발");
             rt.Animate(AnimKind.HeroStrike, t.Uid, "4");
             rt.Pause(240);
@@ -534,7 +537,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Card s = rt.PickSchemeForThreatRemoval(3, true);   // 구간19 E4 — (thwart) 순찰 필터
-            if (s == null) return;
+            if (s == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간19 재검수 — 음모 취소는 플레이 롤백
             int discardCount = MtsUtil.ChooseDiscardCount(rt, 4, "코스믹 인식");
             rt.RemoveThreat(s, 3, "코스믹 인식", true);
             int kinds = MtsUtil.DiscardDistinctAspects(rt, 4, "코스믹 인식", discardCount);

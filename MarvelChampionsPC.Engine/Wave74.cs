@@ -39,7 +39,8 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         // 웨이브7 감사 B — 데이터에 빠진 위기 아이콘 보정(40087·40146·40168a/b)도 센다.
         // (cards.json에 crisis를 넣으면 이중 계산되므로 코드 보정으로 통일 — 40202 증폭과 같은 택일.)
-        public int W74CrisisIconCount => CardsInPlay().Count(d => d.Def != null && !W81SchemeIconsLost(d) &&
+        // 구간11 재검수 C — 다른 시간대 위기 아이콘은 세지 않는다(Active 시간대 기준).
+        public int W74CrisisIconCount => CardsInPlay().Count(d => d.Def != null && KangCardInActiveZone(d) && !W81SchemeIconsLost(d) &&
             (d.Def.Crisis || W72SchemeCrisisDataFix(d)));
 
         /// <summary>
@@ -49,8 +50,9 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public int W74IconCount => W74CrisisIconCount + AccelIconsInPlay() + AmplifyIconsInPlay() + HazardIconsInPlay();
 
-        /// <summary>데드풀의 가속 토큰 수(메인 음모). 케이블·몽타주·기 빨리는 성격이 읽는다.</summary>
-        public int W74AccelTokens => Math.Max(0, MainAccel);
+        /// <summary>메인 음모 위 가속 토큰 수. 케이블·몽타주·기 빨리는 성격이 읽는다.
+        /// 구간11 재검수 B — 캉 2B 토큰은 메인 음모 위 토큰이 아니다.</summary>
+        public int W74AccelTokens => Kang2BInPlay ? 0 : Math.Max(0, MainAccel);
 
         // ══════════════════════════════════════════════ 셋업
 
@@ -544,8 +546,8 @@ namespace MarvelChampionsPC.Engine
             {
                 if (Identity.MaxHp > 1) Identity.Damage = Identity.MaxHp - 1;
                 W74SurviveToAlterEgo("재생하는 타락한 놈");
-                MainAccel += 1;
-                Say($"재생하는 타락한 놈: 패배 대신 체력 1 · 일상 형태가 되고 메인 음모에 가속 토큰 1개를 놓습니다. (가속 {MainAccel})");
+                PlaceAccelerationTokenOnMain("재생하는 타락한 놈",
+                    () => Say($"재생하는 타락한 놈: 패배 대신 체력 1 · 일상 형태가 되고 메인 음모에 가속 토큰 1개를 놓습니다. (가속 {MainAccel})"));
                 Ui.Animate(AnimKind.Banner, null, "안 죽어!");
                 Ui.Refresh();
                 return true;
@@ -766,7 +768,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     if (MtsPayAndDiscard(meta, "메타 지식"))
                     {
-                        int dmg = W74BoostAreaIcons(revealed);
+                        int dmg = CountBoostAreaIcons(revealed);   // 구간14 재검수 A
                         W74RevealedSuppressed = revealed;
                         W74SuppressDiscard = true;
                         Say($"메타 지식: '{revealed.Name}'의 효과를 취소하고 버립니다.");
@@ -849,14 +851,14 @@ namespace MarvelChampionsPC.Engine
             return false;
         }
 
-        /// <summary>카드의 부스트 영역 아이콘 수([star] + [boost]) — 44005 메타 지식 · 43033 · 44058.</summary>
+        /// <summary>카드의 부스트 영역 아이콘 수([star] + [boost]) 인쇄값 — 44005 메타 지식 · 44058.
+        /// 구간14 재검수 A — ★ 판정은 HasStarBoostIcon으로 통일한다(boostText에
+        /// "[star]"가 적힌 일부 카드만 세던 누락 수정). 실제 세기는 호출처에서
+        /// CountBoostAreaIcons로 보정까지 적용한다.</summary>
         public int W74BoostAreaIcons(Card c)
         {
             if (c == null || c.Def == null) return 0;
-            int n = c.Def.Boost;
-            string t = c.Def.BoostText ?? "";
-            if (t.Contains("[star]")) n += 1;
-            return n;
+            return Math.Max(0, c.Def.Boost) + (HasStarBoostIcon(c.Def) ? 1 : 0);
         }
 
         /// <summary>★부스트 처리 — x23 · deadpool · dreadpool 세트.</summary>

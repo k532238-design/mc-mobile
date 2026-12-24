@@ -718,7 +718,8 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || ally == null || ally.Def == null) return;
             // 전수조사 구간7 — 04161b 개량 방어 업그레이드: 동료 방어도 플레이어가
             //  방어한 것이므로 히어로 형태면 "방어한 뒤" 반응을 제시한다.
-            if (Form == Form.Hero) OfferCampaignImprovedDraw("04161b", "방어");
+            PlayerState allyOwner = Players.FirstOrDefault(pl => pl.Play.Contains(ally)) ?? Active;
+            if (allyOwner.Form == Form.Hero) { using (As(allyOwner)) OfferCampaignImprovedDraw("04161b", "방어"); }
             if (ally.Def.Code != "42013" || IsTextBlanked(ally)) return;
             if (Form != Form.Hero) return;   // 코드42 검수 — 히어로 반응이라 일상 형태에서는 발동하지 않는다
             var events = HandLikeCards().Where(c => c.Def != null && c.Def.Kind == CardType.Event &&

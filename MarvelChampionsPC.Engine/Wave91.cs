@@ -726,7 +726,7 @@ namespace MarvelChampionsPC.Engine
             {
                 var schemes = new List<Card>();
                 if (MainScheme != null && SchemeThreatOf(MainScheme) > 0) schemes.Add(MainScheme);
-                schemes.AddRange(SideSchemes.Where(s => SchemeThreatOf(s) > 0));
+                schemes.AddRange(VisibleSideSchemes().Where(s => SchemeThreatOf(s) > 0)); // 구간11 재검수 B: 3B 중복 제외
                 if (schemes.Count > 0)
                 {
                     using (As(owner))

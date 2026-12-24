@@ -119,7 +119,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (code == "55062")
             {
-                var allies = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
+                var allies = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !MtsCannotHaveEncounterAttached(c)).ToList();
                 if (allies.Count == 0)
                 {
                     Say("삼각관계: 장착할 동료가 없어 쇄도를 얻습니다.");
@@ -673,7 +673,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     int removed = 0;
                     if (Threat > 0) { RemoveThreat(MainScheme, 1, "휠윈드"); removed++; }
-                    foreach (Card scheme in SideSchemes.Where(s => s.Threat > 0).ToList())
+                    foreach (Card scheme in VisibleSideSchemes().Where(s => s.Threat > 0)) // 구간11 재검수 B: 각 음모(3B 중복 제외)
                     {
                         RemoveThreat(scheme, 1, "휠윈드");
                         removed++;

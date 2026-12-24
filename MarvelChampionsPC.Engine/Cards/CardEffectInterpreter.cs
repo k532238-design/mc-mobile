@@ -28,6 +28,21 @@ namespace MarvelChampionsPC.Engine.Cards
             // 동료 플레이 전체가 롤백되지 않는다(SuppressPlayCancelDepth).
             // 2026-12-24 구간5 — 스쿼럴 걸(03013)도 같은 선택 반응이라 사전 질문을 넣는다
             // (팔콘 03011은 핸들러 쪽에서 같은 방식으로 묻는다).
+            // 구간5 재검수 — 정형 효과 동료 등장 선택 반응도 공개 과정 중이면
+            // 공개 1~4단계 뒤로 미룬다(팔콘 등 핸들러 동료와 통일).
+            if (ctx != null && ctx.Trigger == CardTrigger.AllyEnter && ctx.Card != null && ctx.Card.Def != null
+                && !ctx.Flags.ContainsKey("revealDeferred")
+                && (ctx.Card.Def.Code == "01011" || ctx.Card.Def.Code == "01067" || ctx.Card.Def.Code == "01083"
+                    || ctx.Card.Def.Code == "03020" || ctx.Card.Def.Code == "03002"
+                    || ctx.Card.Def.Code == "03013" || ctx.Card.Def.Code == "06002"))
+            {
+                ctx.Flags["revealDeferred"] = true;
+                if (rt.Game.TryDeferRevealResponse(ctx.Card.Def.Ko, "동료가 들어온 뒤",
+                        () => { Run(rt, ctx, ops); return true; })) return;
+            }
+            // 구간8 재검수 — 본문이 무효인 동료는 등장 반응이 없다(레이디 시프 포함).
+            if (ctx != null && ctx.Trigger == CardTrigger.AllyEnter && ctx.Card != null
+                && rt.Game.IsTextBlanked(ctx.Card)) return;
             bool preChosen = false;
             if (ctx != null && ctx.Trigger == CardTrigger.AllyEnter && ctx.Card != null && ctx.Card.Def != null
                 && (ctx.Card.Def.Code == "01011" || ctx.Card.Def.Code == "01067" || ctx.Card.Def.Code == "01083"
@@ -51,6 +66,39 @@ namespace MarvelChampionsPC.Engine.Cards
                 if (rt.Choose(offer) != 0) return;
                 preChosen = ctx.Card.Def.Code == "01083" || ctx.Card.Def.Code == "03020"
                     || ctx.Card.Def.Code == "03002" || ctx.Card.Def.Code == "03013" || ctx.Card.Def.Code == "06002";
+            }
+            // 구간8 재검수 — 레이디 시프(06002)는 "ready Thor or Odinson"이라
+            // 지금 플레이어의 아이덴티티가 아니라 토르/오딘손 캐릭터를 준비시킨다.
+            // 조종권이 넘어가 다른 플레이어가 써도 토르 플레이어(또는 토르 동료)가 대상이다.
+            if (preChosen && ctx.Card.Def.Code == "06002")
+            {
+                Game g = rt.Game;
+                var candidates = new List<Card>();
+                foreach (PlayerState pl in g.Players)
+                    if (pl.Identity != null && pl.HeroDef != null && pl.HeroDef.Code == "06001a")
+                        candidates.Add(pl.Identity);
+                candidates.AddRange(g.AllPlay.Where(c => c.Def != null && c.Def.Kind == CardType.Ally
+                    && (c.Def.En == "Thor" || c.Def.En == "Odinson") && !candidates.Contains(c)));
+                if (candidates.Count == 0) return;
+                Card target = candidates[0];
+                if (candidates.Count > 1)
+                {
+                    var pick = new ChoicePrompt
+                    {
+                        Title = "레이디 시프",
+                        Message = "준비시킬 토르/오딘손을 고르세요.",
+                        PreviewCode = "06002",
+                        CancelLabel = "넘어간다"
+                    };
+                    foreach (Card c in candidates) pick.Add(c.Name, c);
+                    int i = rt.Choose(pick);
+                    if (i < 0 || i >= pick.Options.Count) return;
+                    target = (Card)pick.Options[i].Tag;
+                }
+                g.SuppressPlayCancelDepth++;
+                try { g.TryReady(target, "레이디 시프"); }
+                finally { g.SuppressPlayCancelDepth--; }
+                return;
             }
             var state = new RunState();
             if (preChosen) rt.Game.SuppressPlayCancelDepth++;

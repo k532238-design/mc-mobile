@@ -134,7 +134,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say("멀티버스행 티켓: 손을 버리고 버린 더미를 덱에 섞은 뒤 손패 크기만큼 뽑습니다.");
             g.DrawToMaxHand();
             // 웨이브5 검수 A — 동료판 고스트 스파이더(27048)도 "Ghost-Spider card"다.
-            foreach (Card c in rt.Play.Where(x => (rt.Identity != null && x.Def.Set == rt.Identity.Def.Set) || x.Def.Code == "27048")) // 구간25 P4 — 고스트 스파이더 카드만
+            // 구간25 재검수 — 아이덴티티 세트 대리 판정이 아니라 고스트 스파이더 세트로 고정하고,
+            // 다른 캐릭터에 장착돼 조종 중인 고스트 스파이더 카드도 포함한다.
+            foreach (Card c in g.HoodControlledCards(CardType.Ally, CardType.Support, CardType.Upgrade)
+                         .Where(x => x.Def.Set == "ghost_spider" || x.Def.Code == "27048").Distinct())
                 rt.TryReady(c, "준비");
             rt.TryReady(rt.Identity, "준비");
             g.SmRemoveFromPlay(card);
@@ -335,6 +338,18 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     if (next == null) return;
                     using (g.As(next))
                     {
+                        // 구간25 재검수 — 반복할 수 없는 플레이어(소진할 웹 워리어·버린 더미 동료 없음)에게는
+                        // 자원 3개를 먼저 받지 않는다.
+                        bool canRepeat =
+                            ((rt.Identity != null && !rt.Identity.Exhausted && g.HasTrait(rt.Identity, "Web-Warrior")) ||
+                             rt.Play.Any(c => g.HasTrait(c, "Web-Warrior") && !c.Exhausted)) &&
+                            rt.Discard.Any(c => c.Def.Kind == CardType.Ally && g.HasTrait(c, "Web-Warrior") &&
+                                                !(c.Def.Unique && g.DuplicateUniqueInPlay(c)));
+                        if (!canRepeat)
+                        {
+                            rt.Say("스파이더버스 너머로: 반복할 수 있는 [[웹 워리어]]나 동료가 없어 반복하지 않습니다.");
+                            return;
+                        }
                         var again = new ChoicePrompt { Title = "스파이더버스 너머로", PreviewCode = "27018", CancelLabel = "그만둔다" };
                         again.Add("자원 3개를 소비해 한 번 더");
                         if (rt.Choose(again) != 0) return;
@@ -479,7 +494,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Draw(1);
             if (rt.Form == Form.Hero && rt.Hand.Count > 0)
             {
-                Card pick = rt.Hand.Count == 1 ? rt.Hand[0] : rt.PickCharacter("갱크 리 — 버릴 카드", new List<Card>(rt.Hand));
+                // 구간25 재검수 — 히어로 형태의 버리기는 강제라 취소로 건너뛸 수 없다.
+                Card pick = rt.Hand.Count == 1 ? rt.Hand[0] : rt.PickCharacter("갱크 리 — 버릴 카드", new List<Card>(rt.Hand), true);
                 if (pick != null)
                 {
                     rt.Game.DiscardFromHand(pick, "갱크 리");
@@ -736,7 +752,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // list 앞쪽이 덱 맨 위다: orderedTop을 맨 앞에, toBottom을 맨 뒤에 둔다.
             foreach (Card c in orderedTop) list.Remove(c);
             list.InsertRange(0, orderedTop);
-            foreach (Card c in toBottom)
+            // 구간25 재검수 — 먼저 고른 카드가 맨 아래이므로 뒤집어 붙인다
+            // (그대로 붙이면 마지막에 고른 카드가 맨 아래가 된다).
+            foreach (Card c in Enumerable.Reverse(toBottom))
             {
                 c.Zone = isEncounter ? Zone.EncounterDeck : Zone.Deck;
                 list.Add(c);

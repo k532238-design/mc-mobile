@@ -360,8 +360,9 @@ namespace MarvelChampionsPC.Engine
                         if (extra != null)
                         {
                             BoostCards.Add(extra);
-                            Say($"하푼: 부스트 카드 '{extra.Name}'을(를) 1장 더 공개합니다. (부스트 아이콘 +{extra.Def.Boost})");
-                            return extra.Def.Boost;
+                            int extraIcons = CountBoostIcons(Math.Max(0, extra.Def.Boost), new List<Card> { extra });   // 구간14 재검수 A
+                            Say($"하푼: 부스트 카드 '{extra.Name}'을(를) 1장 더 공개합니다. (부스트 아이콘 +{extraIcons})");
+                            return extraIcons;
                         }
                         return 0;
                     }

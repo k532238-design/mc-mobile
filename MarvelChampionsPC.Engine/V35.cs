@@ -217,12 +217,17 @@ namespace MarvelChampionsPC.Engine
         /// 캐릭터를 준비시키면 미스터 피어 비용은 준비시키는 쪽이 낸다. 준비 금지 판정은
         /// 대상 조종자 기준으로 본다.
         /// </summary>
-        public bool TryReady(Card c, string reason, PlayerState payer = null)
+        public bool TryReady(Card c, string reason, PlayerState payer = null, bool extraCostAlreadyPaid = false)
         {
             if (c == null) return false;
             PlayerState owner = ControllerOf(c) ?? Active;
             using (As(owner))
             {
+                // 구간22 재검수 C P3 — 카드 자체 준비 금지 플래그(14024·55035 등)도
+                // 표준 절차에서 막는다. 전에는 Exhausted 세터가 대입만 조용히 막아
+                // TryReady가 성공(true)으로 돌아가 호출자가 거짓 성공 로그를 남겼다.
+                if (c.Exhausted && (c.CannotReady || c.CannotReadyLocked))
+                { Say($"{c.Name}은(는) 준비될 수 없습니다."); return false; }
                 // v3.15.10 — 14024 속도에 대한 갈망: 다음 턴이 끝날 때까지 아이덴티티를 준비시킬 수 없다.
                 if (c == Identity && V192CannotReadyIdentity()) return false;
                 // 구간4 — 꽁꽁 묶인(02048): 카드 효과로도 준비될 수 없다.
@@ -233,7 +238,7 @@ namespace MarvelChampionsPC.Engine
                 if (MtsBlocksPlayerReady(c)) return false;
                 // 웨이브4 재검사 D — 21158 얼어붙음: 장착된 아이덴티티는 어떤 효과로도
                 // 준비될 수 없다(전에는 자연 준비만 막고 카드 효과 준비는 통과했다).
-                if (MtsCannotReady(c)) { Say($"{c.Name}은(는) 준비될 수 없습니다. (속박·얼어붙음)"); return false; }
+                if (MtsCannotReady(c)) { Say($"{c.Name}은(는) " + (c.Attachments.Any(a => a.Def != null && a.Def.Code == "21158" && !IsTextBlanked(a)) ? "얼어붙음" : "속박") + " 때문에 준비될 수 없습니다."); return false; }
                 // 웨이브5 재검사(28021) — 세상의 무게가 있는 동안 슈퍼노바 헬멧은 준비될 수 없다.
                 if (W5FCannotReady(c)) { Say($"{c.Name}은(는) 준비될 수 없습니다. (세상의 무게)"); return false; }
                 // 웨이브5 재검사 D — 27170 공모의 망상: 카드 효과로도 준비시킬 수 없다.
@@ -248,7 +253,7 @@ namespace MarvelChampionsPC.Engine
             }
             using (As(payer ?? Active))
             {
-                if (!ReadyExtraCost(c, reason)) return false;
+                if (!extraCostAlreadyPaid && !ReadyExtraCost(c, reason)) return false;
             }
             bool wasExhausted = c.Exhausted;
             c.Exhausted = false;
@@ -270,22 +275,31 @@ namespace MarvelChampionsPC.Engine
         {
             if (!wasExhausted || Identity == null || Identity.Exhausted) return;
             if (Form != Form.Hero || !HeroIs("14001a") || GameEnded) return;
-            Card fr = Play.FirstOrDefault(x => x.Def != null && x.Def.Code == "14009" && x.Exhausted && !x.FaceDown && !IsTextBlanked(x));
-            if (fr == null) return;
-            var p = new ChoicePrompt
+            // 구간13 재검수 — 사본마다 각자 Hero Response라 소진한 사본을 전부 묻는다.
+            foreach (Card fr in Play.Where(x => x.Def != null && x.Def.Code == "14009" && x.Exhausted && !x.FaceDown && !IsTextBlanked(x)).ToList())
             {
-                Title = "마찰 저항",
-                Message = "퀵실버를 준비시켰습니다. 마찰 저항 반응으로 이 카드도 준비시킬까요?",
-                PreviewCode = "14009",
-                Mode = ChoiceMode.Interrupt,
-                CancelLabel = "넘어간다"
-            };
-            p.Add("준비시킨다");
-            if (Choose(p) == 0 && Play.Contains(fr) && fr.Exhausted)
-            {
-                fr.Exhausted = false;
-                Say("마찰 저항: 퀵실버를 준비시켜 이 카드도 준비됩니다.");
-                Ui.Refresh();
+                if (GameEnded) break;
+                var p = new ChoicePrompt
+                {
+                    Title = "마찰 저항",
+                    Message = "퀵실버를 준비시켰습니다. 마찰 저항 반응으로 이 카드도 준비시킬까요?",
+                    PreviewCode = "14009",
+                    Mode = ChoiceMode.Interrupt,
+                    CancelLabel = "넘어간다"
+                };
+                p.Add("준비시킨다", fr);
+                if (Choose(p) == 0 && Play.Contains(fr) && fr.Exhausted)
+                {
+                    // 구간22 재검수 C P3 — 준비 표준 절차(TryReady): 준비 차단·추가 비용을
+                    // 거친다. 원문은 선택 히어로 반응이라 차단·추가 비용 거부로 준비가
+                    // 안 되면 그 반응 창은 지나간 것으로 보고(제한 횟수는 없음) 성공
+                    // 로그를 남기지 않는다. 사본마다 각자 반응이라 다음 사본은 계속 묻는다.
+                    if (TryReady(fr, "마찰 저항", ControllerOf(fr) ?? Active))
+                    {
+                        Say("마찰 저항: 퀵실버를 준비시켜 이 카드도 준비됩니다.");
+                        Ui.Refresh();
+                    }
+                }
             }
         }
 
@@ -400,7 +414,7 @@ namespace MarvelChampionsPC.Engine
                 else
                 {
                     // 웨이브5 재검사 C — 위협을 제거할 부가 음모는 플레이어가 고른다.
-                    var cands = SideSchemes.Where(s => s.Threat > 0).ToList();
+                    var cands = VisibleSideSchemes().Where(s => s.Threat > 0).ToList(); // 구간11 재검수 B: 3B 제외
                     if (cands.Count == 0) Say("흔한 범죄자: 위협이 있는 부가 음모가 없습니다.");
                     else if (cands.Count == 1) RemoveThreat(cands[0], 3, "흔한 범죄자");
                     else

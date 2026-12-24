@@ -220,7 +220,7 @@ namespace MarvelChampionsPC.Engine
         /// 거치고, 그 밖의 부가 음모는 PlaceThreat로 놓는다.</summary>
         public void PlaceThreatOnEachSideScheme(int amount, string source)
         {
-            foreach (Card scheme in SideSchemes.ToList())
+            foreach (Card scheme in VisibleSideSchemes()) // 구간11 재검수 B: 3B는 부가 음모 아님
             {
                 if (GameEnded) break;
                 if (!SideSchemes.Contains(scheme)) continue;
@@ -288,18 +288,28 @@ namespace MarvelChampionsPC.Engine
             return v.Def.Sch + v.Attachments.Where(a => !IsTextBlanked(a)).Sum(a => a.Def.Sch);   // 구간9 근사 — 본문 무효 장착물 보정 없음
         }
 
-        /// <summary>지정 빌런의 조우 덱으로 잠시 바꿔 실행하고 활성 빌런 덱으로 되돌린다.</summary>
+        /// <summary>지정 빌런의 조우 덱으로 잠시 바꿔 실행하고 원래 덱으로 되돌린다.
+        /// 결정6 — 중첩 공격(다른 크루 빌런 덱으로 해결 중)에서 들어오면 활성
+        /// 빌런 덱이 아니라 바깥 공격의 덱으로 복원한다. 도중에 활성 빌런이
+        /// 바뀌었으면 그 변경을 존중해 새 활성 빌런 덱을 로드한 상태로 둔다.</summary>
         public void WithCrewDeck(int index, Action body)
         {
             if (index < 0 || index >= CrewVillains.Count) { body(); return; }
             string set = CrewVillains[index].Def.Set;
             if (_loadedCrewSet == set) { body(); return; }
+            string prevLoadedSet = _loadedCrewSet;
+            int prevActiveIndex = ActiveCrewIndex;
             SwapCrewDeck(set);
             try { body(); }
             finally
             {
-                Card active = ActiveCrewVillain;
-                if (active != null && _loadedCrewSet != active.Def.Set) SwapCrewDeck(active.Def.Set);
+                if (ActiveCrewIndex != prevActiveIndex)
+                {
+                    Card active = ActiveCrewVillain;
+                    if (active != null && _loadedCrewSet != active.Def.Set) SwapCrewDeck(active.Def.Set);
+                }
+                else if (!string.IsNullOrEmpty(prevLoadedSet) && _loadedCrewSet != prevLoadedSet)
+                    SwapCrewDeck(prevLoadedSet);
             }
         }
 
@@ -436,10 +446,14 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded) return;
 
             // 1b) 탈옥 — 각 부가 음모에 위협 1, 가장 많은 빌런으로 활성 이동
-            Say("[star] 탈옥: 각 부가 음모에 위협 1을 놓습니다.");
-            PlaceThreatOnEachSideScheme(1, "탈옥");   // 구간9 근사 — 각 부가 음모 전부
-            if (GameEnded) return;
-            MoveActiveCrewToMostThreat("탈옥");
+            // 구간9 재검수 — 메인 음모 본문이 무효면 강제 반응도 발동하지 않는다.
+            if (MainScheme == null || !IsTextBlanked(MainScheme))
+            {
+                Say("[star] 탈옥: 각 부가 음모에 위협 1을 놓습니다.");
+                PlaceThreatOnEachSideScheme(1, "탈옥");   // 구간9 근사 — 각 부가 음모 전부
+                if (GameEnded) return;
+                MoveActiveCrewToMostThreat("탈옥");
+            }
             Ui.Pause(260);
 
             // 2) 활성 빌런 하나만 활성화 — v2.0 Phase 2: 플레이어 수만큼(각 플레이어를 대상으로)
@@ -502,8 +516,17 @@ namespace MarvelChampionsPC.Engine
                 ResolveBoostEffectsPreDamage();
                 int threat = CrewSch(v) + icons;
                 threat = OfferEmergencyInterrupt(threat, v.Def.Ko);   // 비상사태 — 렉킹 크루 빌런 암약도 제안한다
-                Say($"{v.Name} 암약 (암약 {CrewSch(v)} + 부스트 {icons} = 위협 {threat}) — 자신의 부가 음모에 위협");
-                AddCrewThreat(index, threat, v.Def.Ko + " 암약");
+                // 구간9 재검수 — "암약하면 자기 부가 음모에"는 빌런 본문이라 무효면 메인 음모로 간다.
+                if (IsTextBlanked(v))
+                {
+                    Say($"{v.Name} 암약 (암약 {CrewSch(v)} + 부스트 {icons} = 위협 {threat}) — 본문 무효라 메인 음모에 위협");
+                    PlaceThreat(MainScheme, threat, v.Def.Ko + " 암약", activationThreat: true, sourceCharacter: v);
+                }
+                else
+                {
+                    Say($"{v.Name} 암약 (암약 {CrewSch(v)} + 부스트 {icons} = 위협 {threat}) — 자신의 부가 음모에 위협");
+                    AddCrewThreat(index, threat, v.Def.Ko + " 암약");
+                }
                 ResolveBoostEffects(false);
                 AfterCrewVillainSchemed(index);
                 Ui.Refresh();
@@ -533,6 +556,9 @@ namespace MarvelChampionsPC.Engine
             int before = Identity.Damage;
             AttackPlayer(atk, overkill, false, v.Def.Ko, true, v);
             int dealt = CrewAttackDamageDealt(before, allyBefore);
+            // 구간5 재검수 — 공격 자체가 취소됐으면(거미줄 포획 등) 부스트 해결·공격 뒤 반응 없음.
+            // 모킹버드(04004)는 피해 방지일 뿐 공격이 진행되므로 여기를 통과한다(2026-12-24 정정).
+            if (!LastAttackPlayerMade) { DiscardPendingAttackBoost(v); Ui.Refresh(); return; }
             ResolveBoostEffects(dealt > 0);
             if (GameEnded) return;
             AfterCrewVillainAttacked(v, dealt);
@@ -894,11 +920,21 @@ namespace MarvelChampionsPC.Engine
                 ResolveBoostEffectsPreDamage();
                 placed = CrewSch(v) + schBonus + icons;
                 placed = OfferEmergencyInterrupt(placed, v.Def.Ko);   // 비상사태 — 카드 효과 암약도 제안한다
-                Say($"{source}: {v.Name} 암약 → 자신의 부가 음모에 위협 {placed}");
-                // 구간9 근사 — 위협 방지 난입으로 줄거나 사라진 양은 세지 않는다.
-                // 실제로 놓인 양을 돌려줘야 황소 돌진(07055)이 그만큼만 버린다.
-                AddCrewThreat(index, placed, source, out int actuallyPlaced);
-                placed = actuallyPlaced;
+                // 구간9 재검수 — 빌런 본문이 무효면 암약 위협은 메인 음모로 간다.
+                if (IsTextBlanked(v))
+                {
+                    Say($"{source}: {v.Name} 암약 → 본문 무효라 메인 음모에 위협 {placed}");
+                    PlaceThreat(MainScheme, placed, source, activationThreat: true, sourceCharacter: v);
+                    placed = LastPlacedThreatAmount;
+                }
+                else
+                {
+                    Say($"{source}: {v.Name} 암약 → 자신의 부가 음모에 위협 {placed}");
+                    // 구간9 근사 — 위협 방지 난입으로 줄거나 사라진 양은 세지 않는다.
+                    // 실제로 놓인 양을 돌려줘야 황소 돌진(07055)이 그만큼만 버린다.
+                    AddCrewThreat(index, placed, source, out int actuallyPlaced);
+                    placed = actuallyPlaced;
+                }
                 ResolveBoostEffects(false);
             });
             if (!GameEnded) AfterCrewVillainSchemed(index);
@@ -953,7 +989,8 @@ namespace MarvelChampionsPC.Engine
                     }
                     var allyBefore = Play.Where(c => c.Def.Kind == CardType.Ally).ToDictionary(c => c, c => c.Damage);
                     int before = Identity.Damage;
-                    // 취소(거미줄 포획·모킹버드 등)로 공격이 없으면 false로 남는다.
+                    // 취소(거미줄 포획 등)로 공격이 없으면 false로 남는다.
+                    // 모킹버드(04004)는 피해 방지라 공격·방어 판정은 정상 진행된다.
                     LastAttackUndefended = false;
                     AttackPlayer(CrewAtk(v) + atkBonus, overkill, false, source, true, v);
                     capturedUndefended = LastAttackUndefended;

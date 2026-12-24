@@ -6,7 +6,8 @@ namespace MarvelChampionsPC.EngineTests
 {
     /// <summary>
     /// 전수조사 구간 5 묶음 B 킵 수정(2026-12-24) 회귀 테스트.
-    /// 4) 모킹버드(04004) 공격 개시 시점 제시 + 공격 자체가 발동하지 않음.
+    /// 4) 모킹버드(04004) 공격 개시 시점 제시 + 이 공격의 모든 피해 방지
+    ///    (2026-12-24 사용자 정정으로 옛 "공격 자체가 발동하지 않음" 기대값 교체).
     /// 8) 방어자 선언·전문 방어(03033) 결정이 부스트 공개 전.
     /// 9) 각 플레이어 처리는 선 플레이어부터.
     /// 10) 저지 분류 위협 제거의 순찰·차단 우회 차단.
@@ -19,7 +20,7 @@ namespace MarvelChampionsPC.EngineTests
     {
         private static void CoreAuditSection5BKeep20261224(StubUi ui)
         {
-            Section("구간5B — 모킹버드 공격 개시 시점·공격 미발동");
+            Section("구간5B — 모킹버드 공격 개시 시점·피해 전부 방지 (2026-12-24 정정)");
             {
                 Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "hawkeye", 51004);
                 g.Form = Form.Hero;
@@ -30,18 +31,27 @@ namespace MarvelChampionsPC.EngineTests
                 g.EncounterDeck.Insert(0, boost);
                 int dmg0 = g.Identity.Damage;
                 ui.Prompts.Clear(); ui.Events.Clear();
-                ui.Chooser = p => 0;   // 모킹버드 사용
+                // 모킹버드 사용 → 방어 선언은 하지 않는다(그냥 맞기).
+                ui.Chooser = p => p.Title == "모킹버드" ? 0
+                    : p.Mode == ChoiceMode.Defense ? p.IndexOfTag("none")
+                    : p.Cancelable ? -1 : 0;
                 g.VillainAttacks("테스트");
                 Check(g.Hand.Contains(mb) && !g.Play.Contains(mb),
                     "04004: 사용하면 손으로 돌아온다");
-                Check(g.Identity.Damage == dmg0, "04004: 공격 피해 없음",
+                Check(g.Identity.Damage == dmg0, "04004: 공격 피해 전부 방지",
                     "damage=" + g.Identity.Damage);
-                Check(!g.LastAttackUndefended,
-                    "04004: 방어되지 않은 공격으로 처리하지 않는다");
-                Check(!ui.Prompts.Any(p => p.Mode == ChoiceMode.Defense),
-                    "04004: 방어자 선언 창이 뜨지 않는다(개시 시점 제시)");
-                Check(g.EncounterDiscard.Contains(boost),
-                    "04004: 나눠 둔 부스트 카드는 공개 없이 조우 버린 더미로 간다");
+                // 2026-12-24 정정 — 옛 기대값(방어되지 않은 공격 아님·방어 창 없음·
+                // 부스트 덱 잔류)은 "공격 취소" 모델이라 폐기. 공격은 진행되므로
+                // 방어 선언 창이 뜨고, 선언하지 않으면 방어되지 않은 공격이며,
+                // 부스트 카드는 공개·해결돼 버린 더미로 간다.
+                Check(g.LastVillainAttackMade,
+                    "04004: 공격은 이루어진 것으로 남는다");
+                Check(g.LastAttackUndefended,
+                    "04004: 방어 선언을 안 했으면 방어되지 않은 공격이다");
+                Check(ui.Prompts.Any(p => p.Mode == ChoiceMode.Defense),
+                    "04004: 방어자 선언 창이 뜬다(공격 진행)");
+                Check(!g.EncounterDeck.Contains(boost) && g.EncounterDiscard.Contains(boost),
+                    "04004: 부스트 카드는 공개·해결돼 버린 더미로 간다");
             }
 
             Section("구간5B — 전문 방어 결정이 부스트 공개 전");

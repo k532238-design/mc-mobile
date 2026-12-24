@@ -49,7 +49,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     var schemes = new List<Card>();
                     if (MainScheme != null) schemes.Add(MainScheme);
-                    schemes.AddRange(SideSchemes);
+                    schemes.AddRange(VisibleSideSchemes()); // 구간11 재검수 B: 3B 중복 제외
                     if (schemes.Count == 0) break;
                     Card scheme = schemes.Count == 1 ? schemes[0]
                         : PickSchemeList("아테나의 지혜 — 위협 4를 제거할 음모", schemes);
@@ -279,7 +279,7 @@ namespace MarvelChampionsPC.Engine
                 if (!Minions.Contains(minion)) continue;
                 PlayerState engaged = minion.EngagedWith ?? Active;
                 if (engaged == null || engaged.Defeated) continue;
-                bool canActivate = !minion.Exhausted && !minion.Stunned;
+                bool canActivate = !minion.Stunned;   // 소진해도 카드 효과 활성화는 한다(2026-12-24 결정)
                 using (As(engaged))
                     MinionAttack(minion, false, true, 0, true);
                 if (canActivate) anyActivated = true;

@@ -59,7 +59,9 @@ namespace MarvelChampionsPC.Engine.Cards
         public List<Card> Play { get { return G.Play; } }
         public List<Card> Deck { get { return G.Deck; } }
         public List<Card> Discard { get { return G.Discard; } }
-        public List<Card> SideSchemes { get { return G.SideSchemes; } }
+        /// <summary>구간11 재검수 B — 진짜 부가 음모만(캉 3B는 메인 음모라 제외,
+        /// 다른 시간대 부가 음모도 제외). 원본 목록이 필요하면 Game.SideSchemes.</summary>
+        public List<Card> SideSchemes { get { return G.VisibleSideSchemes(); } }
         public List<Card> Minions { get { return G.Minions; } }
         public Card Villain { get { return G.Villain; } }
         public Card MainScheme { get { return G.MainScheme; } }
@@ -82,7 +84,7 @@ namespace MarvelChampionsPC.Engine.Cards
         // ── 로그 · 연출
         public void Say(string text) { G.Say(text); }
         /// <summary>v3.5 — 준비(24027 미스터 피어의 추가 비용 포함).</summary>
-        public bool TryReady(Card c, string reason, PlayerState payer = null) { return G.TryReady(c, reason, payer); }
+        public bool TryReady(Card c, string reason, PlayerState payer = null, bool extraCostAlreadyPaid = false) { return G.TryReady(c, reason, payer, extraCostAlreadyPaid); }
         public void Animate(AnimKind kind, string targetUid, string text, string attackerUid = null)
         { G.Ui.Animate(kind, targetUid, text, attackerUid); }
         public void Pause(int ms) { G.Ui.Pause(ms); }
@@ -99,7 +101,7 @@ namespace MarvelChampionsPC.Engine.Cards
         public Card PickSchemeForThreatRemoval(int amount, bool thwart) { return G.PickSchemeForThreatRemoval(amount, thwart); }
         public Card PickSchemeForThreatRemoval(int amount, string progress) { return G.PickSchemeForThreatRemoval(amount, progress); }
         public Card PickSchemeForThreatRemoval(int amount, string progress, bool mandatory) { return G.PickSchemeForThreatRemoval(amount, progress, mandatory); }
-        public Card PickCharacter(string title, List<Card> candidates, bool mandatory = false) { return G.PickCharacter(title, candidates, mandatory); }
+        public Card PickCharacter(string title, List<Card> candidates, bool mandatory = false, int chooserIndex = -1) { return G.PickCharacter(title, candidates, mandatory, chooserIndex); }
         /// <summary>2026-12-24 — 강제 탐색은 취소 불가, 후보가 있으면 반드시 고른다.</summary>
         public Card PickSearchCandidate(string title, List<Card> candidates) { return G.PickSearchCandidate(title, candidates); }
         public Card PickAlly(string title, bool requireReady = true, bool forceChoice = true)

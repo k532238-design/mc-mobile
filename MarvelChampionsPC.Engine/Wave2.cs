@@ -305,7 +305,7 @@ namespace MarvelChampionsPC.Engine
                     Villain.Attachments.Any(a => HasTrait(a, "Weapon"))) return true;
                 if (Villain.Attachments.Any(a => (a.Def.Code == "04148" || a.Def.Code == "04132") && !IsTextBlanked(a))) return true;
                 // v2.7 — 광신(16110): 분노 카운터가 남아 있는 동안 압살·관통
-                if (Villain.Attachments.Any(a => a.Def.Code == "16110" && a.Counters > 0)) return true;
+                if (Villain.Attachments.Any(a => a.Def.Code == "16110" && a.Counters > 0 && !IsTextBlanked(a))) return true;
                 // v3.0 — 헬라의 나이트소드(21146) · 프록시마의 창(21103) · 스커지
                 if (Villain.Attachments.Any(a => (a.Def.Code == "21146" || a.Def.Code == "21103") && !IsTextBlanked(a))) return true;
                 if (Villain.Def.Code == "21144" && !IsTextBlanked(Villain)) return true;   // 스커지
@@ -328,7 +328,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (attacker == null) return false;
             if (W63RangedOnce && attacker == Identity) return true;   // v3.12 옵틱 블래스트(바이저)
-            if (attacker.Def.Ranged) return true;
+            if (attacker.Def.Ranged && !IsTextBlanked(attacker)) return true;   // 구간21 재검수
             if (attacker.Def.Code == "50099" && !IsTextBlanked(attacker)) return true;   // v3.16.14 라피도 — 공격은 원거리
             if (W93AttackRanged(attacker)) return true;   // v3.16.14 — 최고 과학자·사라 가르자·블래스터·환경
             if (W102AttackRanged(attacker)) return true;   // Wave 10 — 동력 건틀릿·팔라딘의 권총
@@ -411,6 +411,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (card == null || HeroDef == null || HeroDef.Code != "04031a") return;
             if (Form != Form.Hero || Identity == null) return;
+            if (IsTextBlanked(Identity)) return;   // 구간6 재검수: 아이덴티티 본문 무효면 초인적 민첩 없음
             if (HeroTriggersBlocked) return;   // v3.5 27153
             Faction f = card.Def.Faction;
             if (f == Faction.Basic || f == Faction.Hero || f == Faction.Encounter || f == Faction.Campaign) return;
@@ -475,12 +476,14 @@ namespace MarvelChampionsPC.Engine
             Villain.GrantedTraits.Clear();
             foreach (string t in own) Villain.GrantedTraits.Add(t);
             // 2026-12-24 전수조사 구간6: 환경은 조종자가 없는 플레이 중 조우 카드라 2인에서도 전 영역에서 본다.
+            // 구간6 재검수: 빌런 본문이 무효면 환경 특성 획득 능력도 없다.
+            if (!IsTextBlanked(Villain))
             foreach (Card env in AllPlay.Where(x => x.Def.Kind == CardType.Environment))
                 foreach (string t in TraitList(env.Def.Traits))
                     if (!Villain.GrantedTraits.Contains(t)) Villain.GrantedTraits.Add(t);
             string names = string.Join(", ", Villain.GrantedTraits.Select(TraitNameKo));
             if (!string.IsNullOrEmpty(names)) Say($"업소빙 맨: 환경의 특성을 얻습니다 — {names}");
-            if (SideSchemes.Any(x => x.Def.Code == "04092"))
+            if (SideSchemes.Any(x => x.Def.Code == "04092" && !IsTextBlanked(x)))   // 구간6 재검수: 본문 무효면 4특성 부여 없음
             {
                 foreach (string t in new[] { "Ice", "Metal", "Stone", "Wood" })
                     if (!Villain.GrantedTraits.Contains(t)) Villain.GrantedTraits.Add(t);
@@ -692,7 +695,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (Villain == null) return 0;
             if (Villain.Def.Code == "04125" || Villain.Def.Code == "04126" || Villain.Def.Code == "04127")
-                return SideSchemes.Count;
+                return VisibleSideSchemes().Count; // 구간11 재검수 B: 3B 제외
             return 0;
         }
 
@@ -780,7 +783,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || Scenario == null || Scenario.Setup != "absorbing_man") return;
             Card env = AllPlay.FirstOrDefault(c => c.Def.Kind == CardType.Environment); // 구간6: 2인 전체 영역 조회
-            if (env == null) return;
+            if (env == null || IsTextBlanked(env)) return;   // 구간6 재검수: 환경 본문 무효면 강제 반응 없음
             Cards.CardSystem.TryEnvironmentResponse(this, env);
         }
 
@@ -820,27 +823,38 @@ namespace MarvelChampionsPC.Engine
             if (suppressWhenRevealed) { /* 구간25 A4 — 다른 환경 버리기(공개될 때)를 하지 않는다 */ }
             else if (settingEnv)
             {
-                foreach (Card other in AllPlay.Where(x => x != c && x.Def != null &&
+                // 구간11 재검수 C — 다른 시간대 환경은 밀어내지 않는다.
+                foreach (Card other in AllPlay.Where(x => x != c && x.Def != null && KangCardInActiveZone(x) &&
                              x.Def.Kind == CardType.Environment && TraitsContain(x.Def.Traits, "Setting")).ToList())
                 {
                     foreach (PlayerState p in Players) p.Play.Remove(other);
                     other.Zone = Zone.EncounterDiscard;
                     EncounterDiscard.Add(other);
                     Say($"환경 카드 '{other.Name}'을(를) 버립니다.");
+                    // 구간23 재검수 — 밀려난 환경이 견고함 원천(24063 등)이면
+                    // 대기 중 기절·혼란 카드를 견고함으로 바꿔 준다.
+                    if (other.Def.Code == "24063" || other.Def.Code == "24049" || other.Def.Code == "24049a" || other.Def.Code == "24049b")
+                        MtsSyncSteadyAfterLoss();
                 }
             }
-            else if (!IsGmw && !spellEnv)
-            {
-                foreach (Card other in AllPlay.Where(x => x != c && x.Def.Kind == CardType.Environment && !x.Def.Permanent && !W93IsProtectedEnv(x) && !W113IsProtectedEnv(x) && !TraitsContain(x.Def.Traits, "Board Member")).ToList())   // v3.16.14 — 구금실·어댑토이드 환경·지원대·이사 환경은 밀려나지 않는다 · Wave 11 구간 C 캠페인/재난/데일리 뷰글/대중의 지지 보호 · 구간6: 2인 전체 영역에서 버린다
+            else if (!IsGmw && !spellEnv && !(Scenario != null && Scenario.Setup == "absorbing_man"
+                     && MainScheme != null && MainScheme.Def.Code == "04079" && IsTextBlanked(MainScheme)))
+            {   // 구간6 재검수: 아무도 지나갈 수 없다(04079) 본문 무효면 다른 환경 버리기 강제 난입 없음
+                foreach (Card other in AllPlay.Where(x => x != c && KangCardInActiveZone(x) && x.Def.Kind == CardType.Environment && !x.Def.Permanent && !W93IsProtectedEnv(x) && !W113IsProtectedEnv(x) && !TraitsContain(x.Def.Traits, "Board Member")).ToList())   // v3.16.14 — 구금실·어댑토이드 환경·지원대·이사 환경은 밀려나지 않는다 · Wave 11 구간 C 캠페인/재난/데일리 뷰글/대중의 지지 보호 · 구간6: 2인 전체 영역에서 버린다
                 {
                     foreach (PlayerState p in Players) p.Play.Remove(other);
                     other.Zone = Zone.EncounterDiscard;
                     EncounterDiscard.Add(other);
                     Say($"환경 카드 '{other.Name}'을(를) 버립니다.");
+                    // 구간23 재검수 — 밀려난 환경이 견고함 원천(24063 등)이면
+                    // 대기 중 기절·혼란 카드를 견고함으로 바꿔 준다.
+                    if (other.Def.Code == "24063" || other.Def.Code == "24049" || other.Def.Code == "24049a" || other.Def.Code == "24049b")
+                        MtsSyncSteadyAfterLoss();
                 }
             }
             c.Zone = Zone.Play;
             InitEntryCounters(c);   // v1.9.13 — 환경 카드도 인쇄된 기본 카운터로 시작한다
+            KangTagCardZone(c);   // 구간11 재검수 C — 진입 시간대 기록
             Play.Add(c);
             Say($"환경 카드 '{c.Name}'이(가) 플레이에 들어옵니다.");
             Ui.Animate(AnimKind.Banner, null, c.Name + "!");
@@ -923,6 +937,8 @@ namespace MarvelChampionsPC.Engine
                 // 위협이 0인데 격파 처리되지 않는 경우(기본 위협 0) 직접 격파한다.
                 SideSchemes.Remove(scheme);
                 ToEncounterDiscard(scheme);
+                // 구간26 검수 A2 — 종탑을 지켜라(27079) 이탈 시 종탑 상시 뒤집힘 재검사
+                if (scheme.Def != null && scheme.Def.Code == "27079") SmBellTowerConstantFlip();
             }
         }
 

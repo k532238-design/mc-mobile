@@ -69,11 +69,25 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var chosen = new List<Card>();
             for (int n = 0; n < 3 && !rt.GameEnded; n++)
             {
+                // 구간11 재검수 A — "different enemies": 빌런 단계가 전환돼 새 단계 카드가
+                // 들어와도 같은 빌런이라 다시 고를 수 없다(난투 05030과 같은 판정).
+                var excl = new List<Card>(chosen);
+                foreach (Card c in chosen)
+                {
+                    if (c == null || c.Def == null || c.Def.Kind != CardType.Villain) continue;
+                    Card same = rt.EnemyAsSameCharacter(c);
+                    if (same != null && !excl.Contains(same)) excl.Add(same);
+                    string baseName = BrawlHandler.BaseVillainName(c.Name);
+                    foreach (Card e in rt.Enemies.ToList())
+                        if (e != null && e.Def != null && e.Def.Kind == CardType.Villain &&
+                            BrawlHandler.BaseVillainName(e.Name) == baseName && !excl.Contains(e))
+                            excl.Add(e);
+                }
                 // v3.14.3 — '적'은 경호 하수인과 교전 중에도 고를 수 있다(경호 무시).
                 // 구간11: "최대 3명" — 이미 고른 뒤 취소하면 롤백 없이 여기서 끝낸다.
                 if (chosen.Count > 0) rt.Game.SuppressPlayCancelDepth++;
                 Card t;
-                try { t = rt.PickEnemy("썬더클랩 (" + (n + 1) + "/3) — 피해 3", true, true, true, chosen); }
+                try { t = rt.PickEnemy("썬더클랩 (" + (n + 1) + "/3) — 피해 3", true, true, true, excl); }
                 finally { if (chosen.Count > 0) rt.Game.SuppressPlayCancelDepth--; }
                 if (t == null) break;
                 chosen.Add(t);
@@ -103,9 +117,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var excl = new List<Card> { first };
             if (first.Def != null && first.Def.Kind == CardType.Villain)
             {
-                string baseName = BrawlBaseVillainName(first.Name);
+                string baseName = BaseVillainName(first.Name);
                 foreach (Card e in rt.Enemies.ToList())
-                    if (e != null && e.Def != null && e.Def.Kind == CardType.Villain && BrawlBaseVillainName(e.Name) == baseName)
+                    if (e != null && e.Def != null && e.Def.Kind == CardType.Villain && BaseVillainName(e.Name) == baseName)
                         if (!excl.Contains(e)) excl.Add(e);
             }
             Card second = rt.PickEnemy("난투 — 두 번째 대상", true, true, false, excl);
@@ -115,8 +129,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.StrikeAndRetaliate(rt.Identity, second, 3, "난투", true);
         }
 
-        /// <summary>v3.12.1 — 빌런 단계 표기를 떼어 같은 빌런인지 비교한다("클로 (II)" → "클로").</summary>
-        private static string BrawlBaseVillainName(string name)
+        /// <summary>v3.12.1 — 빌런 단계 표기를 떼어 같은 빌런인지 비교한다("클로 (II)" → "클로").
+        /// 구간11 재검수 A — 썬더클랩(10005)도 같은 판정을 쓴다.</summary>
+        internal static string BaseVillainName(string name)
         {
             if (string.IsNullOrEmpty(name)) return "";
             return name.Replace(" (I)", "").Replace(" (II)", "").Replace(" (III)", "").Trim();

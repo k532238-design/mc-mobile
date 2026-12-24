@@ -31,7 +31,7 @@ namespace MarvelChampionsPC.Engine
             p.Add("넘어간다");
             if (Choose(p) != 0) return;
             Card discarded = W97DiscardTopEncounter("랩터");
-            int icons = W97BoostIcons(discarded);
+            int icons = CountBoostAreaIcons(discarded);   // 구간14 재검수 A
             if (icons > 0 && Enemies.Contains(target))
                 DealDamage(target, icons, false, "랩터", icons >= 3);
         }
@@ -56,7 +56,7 @@ namespace MarvelChampionsPC.Engine
             p.Add("넘어간다");
             if (Choose(p) != 0) return;
             Card discarded = W97DiscardTopEncounter("조감도");
-            int icons = W97BoostIcons(discarded);
+            int icons = CountBoostAreaIcons(discarded);   // 구간14 재검수 A
             if (icons > 0 && (scheme == MainScheme || SideSchemes.Contains(scheme)))
                 RemoveThreat(scheme, icons, "조감도", ThreatRemovalSource.Direct);
         }
@@ -78,7 +78,7 @@ namespace MarvelChampionsPC.Engine
                 string.Join(", ", traits.Select(TraitNameKo)) + ")");
             for (int i = 0; i < n && !GameEnded; i++)
             {
-                bool canThreat = MainScheme != null || SideSchemes.Count > 0;
+                bool canThreat = MainScheme != null || VisibleSideSchemes().Count > 0;
                 bool canDamage = Enemies.Any();
                 if (!canThreat && !canDamage) break;
                 var p = new ChoicePrompt
@@ -134,7 +134,7 @@ namespace MarvelChampionsPC.Engine
                 if (!owner.Hand.Contains(ally)) owner.Hand.Add(ally);
                 Say("레드윙: 손으로 되돌립니다.");
                 Card discarded = W97DiscardTopEncounter("레드윙");
-                int x = W97BoostIcons(discarded);
+                int x = CountBoostAreaIcons(discarded);   // 구간14 재검수 A
                 if (x <= 0 || GameEnded)
                 {
                     Say("레드윙: 버린 카드의 아이콘이 없어 효과가 없습니다.");
@@ -242,7 +242,7 @@ namespace MarvelChampionsPC.Engine
                     : PickCharacter("후긴과 무닌 — 플레이 영역에 놓을 하수인", minions);
                 if (minion == null) return;
                 EncounterDeck.Remove(minion);
-                int icons = W97BoostIcons(minion);
+                int icons = CountBoostAreaIcons(minion);   // 구간14 재검수 A
                 PutMinion(minion, false);
                 if (Minions.Contains(minion)) minion.EngagedWith = owner;
                 Say("후긴과 무닌: " + minion.Name + "을(를) 교전 상태로 놓습니다. (부스트 아이콘 " +

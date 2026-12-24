@@ -643,6 +643,10 @@ namespace MarvelChampionsPC.Engine
                 DiscardFromHand(def, "반항");
                 BoostCards.Remove(b);
                 Say("반항: 부스트 카드를 대신 버립니다.");
+                // 결정5 — (방어) 라벨: 쓴 플레이어가 방어한 것으로 기록한다.
+                // 부스트 공개는 지연 공개면 공격 안, 아니면 공격 전이다.
+                MarkDefenseLabelDefended(Active, BoostActivatingEnemy ?? Villain,
+                    DefenseLabelTiming.CurrentOrUpcomingAttack);
                 ToEncounterDiscard(b);
                 // 반항도 플레이한 카드다 — 무술의 달인·피 흘릴 시간은 없다·천 번 베여 죽기 반응과
                 // [[방어]] 카드 플레이 뒤 반응(물처럼 흐르듯)이 격발된다.

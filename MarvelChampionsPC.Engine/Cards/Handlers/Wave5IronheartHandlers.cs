@@ -510,7 +510,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Form != Form.Hero || g.IsTextBlanked(ally)) return;
             var cand = new List<Card>();
             foreach (Card m in g.Minions) if (!g.HasTrait(m, "Elite")) cand.Add(m);
-            foreach (Card s in g.SideSchemes) if (!s.Def.Permanent) cand.Add(s);
+            foreach (Card s in g.VisibleSideSchemes()) if (!s.Def.Permanent) cand.Add(s); // 구간11 재검수 B: 3B는 부가 음모 아님
             var hosts = new List<Card>();
             if (g.Villain != null) hosts.Add(g.Villain);
             hosts.AddRange(g.Minions);

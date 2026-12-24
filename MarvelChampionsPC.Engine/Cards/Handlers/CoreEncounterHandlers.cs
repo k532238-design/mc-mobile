@@ -76,7 +76,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // v3.15.5 — 인쇄 공격력(g.AttackPlayer(m.Def.Atk)) 대신 하수인 공격 경로를 쓴다.
             //  ① 공격력 보정(경보·아지트·타이타니아 X 등) ② 교전 중인 하수인만
             //  ③ 공격 뒤 강제 반응(01129 · 01131 · 01181 · 01130 등)이 함께 발동한다.
-            //  카드 효과 공격도 활성화라 소진한 하수인은 공격하지 않는다(MinionAttack에서 검사).
+            //  소진한 하수인도 카드 효과 공격은 한다(2026-12-24 결정).
             foreach (Card m in g.Minions.Where(m => m != null && m.EngagedWith == g.Active).ToList())
             {
                 if (g.GameEnded) break;
@@ -399,8 +399,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
             // 1) 각 [[악의 지배자들]] 하수인이 '교전 중인 히어로'를 공격한다.
             //    - 교전한 플레이어가 일상(AlterEgo) 형태면 그 히어로는 공격 대상이 아니므로 공격하지 않는다(암약도 아니다).
-            //    - 기절·소진한 하수인은 공격하지 못하고, '공격을 했다'로 세지 않는다(원작: 공격이 없었다면 탐색).
-            //      카드 효과 공격도 활성화이므로 소진한 하수인은 공격할 수 없다(RRG).
+            //    - 기절한 하수인은 공격하지 못하고, '공격을 했다'로 세지 않는다(원작: 공격이 없었다면 탐색).
+            //      소진한 하수인은 카드 효과 공격을 한다(2026-12-24 결정).
             //    1인에서는 모두 같은 플레이어와 교전하므로 기존 동작과 같다.
             foreach (Card m in g.Minions.Where(IsMastersMinion).ToList())
             {
@@ -414,11 +414,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     if (g.Form != Form.Hero)
                     {
                         g.Say($"대혼란의 지배자들: {m.Name}은(는) 일상 형태의 {owner.Label}와(과) 교전 중이라 공격하지 않습니다.");
-                        continue;
-                    }
-                    if (m.Exhausted)
-                    {
-                        g.Say($"대혼란의 지배자들: {m.Name}은(는) 소진 상태라 공격하지 않습니다.");
                         continue;
                     }
                     if (m.Stunned)
@@ -528,11 +523,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     return;
                 }
                 // 원문 "for each damage dealt by this attack" — 동료가 방어해 맞은 피해도 센다.
-                var beforeDmg = g.Players.SelectMany(p => new[] { p.Identity }.Concat(p.Play.Where(x => x.Def.Kind == CardType.Ally)))
-                                       .Where(c => c != null).ToDictionary(c => c, c => c.Damage);
+                // 구간3 재검수 — 전후 피해 차이로 세면 공격 뒤 반응으로 치료된 만큼 빠지고
+                // 압살 초과분도 빠진다. 활성화 측정 프레임의 실제 입힌 피해를 쓴다.
                 g.VillainAttacks("울트론의 분노");
-                int dealt = beforeDmg.Sum(kv => Math.Max(0, kv.Key.Damage - kv.Value));
-                g.DiscardTopCards(dealt, "울트론의 분노");
+                g.DiscardTopCards(Math.Max(0, g.LastActivationMeasure.DamageDealt), "울트론의 분노");
             }
         }
     }
@@ -567,18 +561,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.Form != Form.Hero) g.Say("무리 공격: 일상 형태라 드론이 공격하지 않습니다. (대체 효과)");
             // 원문 "Each [[Drone]] minion engaged with your hero attacks" —
             // 뒷면 드론뿐 아니라 고급 울트론 드론(01143)도 포함하고, 다른 플레이어와 교전 중인 드론은 제외한다.
-            // 카드 효과 공격도 활성화라 소진·기절한 드론은 공격하지 못해
-            // '공격이 있었다'로 세지 않는다(전부 소진·기절이면 대체 효과로 드론을 놓는다).
+            // 기절한 드론은 공격하지 못해 '공격이 있었다'로 세지 않는다.
+            // 소진한 드론은 카드 효과 공격을 한다(2026-12-24 결정).
             foreach (Card dr in g.Minions.Where(m => m.EngagedWith == g.Active && g.HasTrait(m, "Drone")).ToList())
             {
                 if (g.GameEnded) break;
                 if (g.Form != Form.Hero) break;
                 if (!g.Minions.Contains(dr) || dr.Damage >= dr.MaxHp) continue;
-                if (dr.Exhausted)
-                {
-                    g.Say($"무리 공격: {dr.Name}은(는) 소진 상태라 공격하지 않습니다.");
-                    continue;
-                }
                 if (dr.Stunned)
                 {
                     dr.Status &= ~Status.Stunned;
@@ -650,14 +639,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            Card top = g.TopEncounter();
-            int x = 1;
+            Card top;
+            int x = 1 + g.V192DiscardTopBoost(out top);   // 구간14 재검수 A
             if (top != null)
-            {
-                x += top.Def.Boost;
-                g.Say($"의식 결투: 조우 카드 {top.Name} (부스트 {top.Def.Boost}) → X = {x}");
-                g.ToEncounterDiscard(top);
-            }
+                g.Say($"의식 결투: 조우 카드 {top.Name} (부스트 {x - 1}) → X = {x}");
             // 코어 재검사 — "deal X damage to your hero": 일상 형태에서는 히어로와 상호작용하지
             // 않으므로(RRG Form) 그 선택지를 고를 수 없다.
             bool heroForm = g.Form == Form.Hero;
@@ -677,10 +662,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             Card titania = g.Minions.FirstOrDefault(m => m.Def.Code == "01162");
-            // 카드 효과 공격도 활성화라 소진했으면 공격하지 못한다.
+            // 소진했어도 카드 효과 공격은 한다(2026-12-24 결정).
             // 기절했으면 공격하지 못하므로(기절만 제거) 원문의 "did not attack" 분기로 간다.
             bool attacked = false;
-            if (titania != null && g.Form == Form.Hero && !titania.Stunned && !titania.Exhausted)
+            if (titania != null && g.Form == Form.Hero && !titania.Stunned)
             {
                 g.MinionAttack(titania, false, false);
                 // 코어 검수 — 공격을 시도했어도 거미줄 포획(01009) 등으로 취소되거나
@@ -691,9 +676,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             else
             {
-                if (titania != null && titania.Exhausted)
-                    g.Say("타이타니아가 소진 상태라 공격하지 못합니다.");
-                else if (titania != null && titania.Stunned)
+                if (titania != null && titania.Stunned)
                 {
                     titania.Status &= ~Status.Stunned;
                     g.Say("타이타니아가 기절 상태라 공격하지 못합니다. (기절 제거)");
@@ -843,7 +826,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            if (g.SideSchemes.Count == 0)
+            if (g.VisibleSideSchemes().Count == 0) // 구간11 재검수 B: 3B는 부가 음모 아님
             {
                 int guard = 0;
                 Card found = null;
@@ -868,7 +851,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 부가 음모가 있을 때만 각 부가 음모에 위협 4 (v1.8.2 — 새로 꺼낸 음모에 위협을 더 놓지 않는다)
                 // 코어 검수 B — 음모마다 별도 배치라 PlaceThreat 를 음모별로 한 번씩만 거친다
                 // (같은 배치에 난입 창이 겹쳐 열리지 않게; 이의 있습니다는 라운드당 1회 제한이 막는다).
-                foreach (Card s in g.SideSchemes.ToList())
+                foreach (Card s in g.VisibleSideSchemes())
                 {
                     if (g.GameEnded) break;
                     if (!g.SideSchemes.Contains(s)) continue;

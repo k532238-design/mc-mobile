@@ -1029,6 +1029,7 @@ namespace MarvelChampionsPC.Engine
             p.Add("사용한다 — 이번 단계 공격 -3", ev);
             if (Choose(p) != 0) return false;
             if (!MtsPayAndDiscard(ev, "급속 냉동", cost)) return false;
+            MarkDefenseLabelDefended();   // 구간11 재검수 A — 방어 창 전 (defense) 라벨도 방어한 뒤 반응을 연다
             Active.W64FrostStacks += 3;
             amount = Math.Max(0, amount - 3);
             Say($"급속 냉동: 이번 단계 빌런과 교전 하수인이 당신을 공격하는 동안 공격 -3. (이번 공격 {amount})");
@@ -1648,7 +1649,7 @@ namespace MarvelChampionsPC.Engine
             // 웨이브6 검수 — 대상은 전 플레이어 동료 중 저지가 가장 낮은 동료다.
             var allies = Players.Where(p => p != null && p.Play != null)
                 .SelectMany(p => p.Play)
-                .Where(a => a.Def != null && a.Def.Kind == CardType.Ally &&
+                .Where(a => a.Def != null && a.Def.Kind == CardType.Ally && !MtsCannotHaveEncounterAttached(a) &&
                                         !a.Attachments.Any(x => x.Def != null && x.Def.Code == "36038")).ToList();
             if (allies.Count == 0)
             {
@@ -1885,10 +1886,9 @@ namespace MarvelChampionsPC.Engine
         {
             extraConseq = 0;
             if (ally == null || ally.Def == null || ally.Def.Code != "36014" || IsTextBlanked(ally)) return atk;
-            Card top = TopEncounter();
+            Card top;
+            int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
             if (top == null) return atk;
-            int icons = top.Def.Boost;
-            ToEncounterDiscard(top);
             Say($"하복: '{top.Name}'을(를) 버립니다. (부스트 아이콘 {icons})");
             if (icons > 0)
             {
@@ -1949,7 +1949,7 @@ namespace MarvelChampionsPC.Engine
             if (Choose(lp) != 0) return;
             Card top = TopEncounter();
             if (top == null) return;
-            bool star = !string.IsNullOrEmpty(top.Def.BoostText);
+            bool star = HasStarBoostIcon(top.Def);   // 구간14 재검수 A ★ 판정
             ToEncounterDiscard(top);
             Say($"롱샷: '{top.Name}'을(를) 버립니다. (★ 부스트 {(star ? "있음" : "없음")})");
             if (star)

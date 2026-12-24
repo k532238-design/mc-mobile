@@ -112,8 +112,10 @@ namespace MarvelChampionsPC.EngineTests
             g.MainStageIndex = 1;
             g.MainScheme = g.NewCard("11009");
             g.MainScheme.Zone = Zone.Play;
+            g.VillainStage = 1;   // 캉 (II) 단계에서 3B 완료
             g.Threat = 9;
             g.CheckMainSchemeThreshold();
+            g.KangProcessPendingPhaseEnd(); // 구간11 재검수 B — 4A 진행은 단계 끝
             Check(!g.GameEnded && g.MainStageIndex == 2,
                 "캉 3B 완료 → 패배가 아니라 4B로 진행(원작 전략 팁)", "ended=" + g.GameEnded + " idx=" + g.MainStageIndex);
 

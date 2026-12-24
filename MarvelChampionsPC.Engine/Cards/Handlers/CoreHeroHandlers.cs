@@ -262,6 +262,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             Card c = card;
+            if (g.IsTextBlanked(c)) { g.Ui.Sound(SoundKind.Deny); return; }   // 구간1 재검수 — 본문 무효면 행동 없음
             if (CoreHeroCardHelpers.BlockIfExhausted(rt, c)) return;
             c.Exhausted = true;
             g.Say("워 머신: 자신에게 피해 2점을 입히고 각 적에게 피해 1점씩");
@@ -289,6 +290,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             Game g = rt.Game;
+            if (g.IsTextBlanked(card)) { g.Ui.Sound(SoundKind.Deny); return; }   // 구간1 재검수
             if (CoreHeroCardHelpers.BlockIfExhausted(rt, card)) return;
             g.Ui.Sound(SoundKind.Deny);
         }
@@ -319,7 +321,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 !g.SmIgnorePatrol && !g.W6IgnoresPatrol && !g.Wave4IgnoresPatrol && !g.W73IgnorePatrolThisThwart;
             if (g.Threat > 0 && !g.CrisisInPlay && !patrolBlocks &&
                 !g.ThreatRemovalBlockedForCandidate(g.MainScheme, ThreatRemovalSource.HeroThwart)) schemes.Add(g.MainScheme);
-            schemes.AddRange(g.SideSchemes.Where(s => s.Threat > 0 &&
+            schemes.AddRange(g.VisibleSideSchemes().Where(s => s.Threat > 0 && // 구간11 재검수 B: 3B 중복 제외
                 !g.ThreatRemovalBlockedForCandidate(s, ThreatRemovalSource.HeroThwart)));
             if (schemes.Count == 0) { g.Say("위협을 제거할 음모가 없습니다."); g.Ui.Sound(SoundKind.Deny); return; }
             c.Exhausted = true;
@@ -494,7 +496,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public static void ResolveSequence(CardRuntime rt, ref int retaliate, ref Card retaliateTarget, string previewCode = "01043a")
         {
             Game g = rt.Game;
-            var ups = g.Play.Where(c => c.Def.Kind == CardType.Upgrade && (c.Def.Traits ?? "").Contains("Black Panther")).ToList();
+            var ups = g.Play.Where(c => c.Def.Kind == CardType.Upgrade && (c.Def.Traits ?? "").Contains("Black Panther") && !g.IsTextBlanked(c)).ToList();   // 구간1 재검수 — 본문 무효 업그레이드는 특별 능력 없음
             if (ups.Count == 0)
             {
                 g.Say("와칸다 포에버!: 조종 중인 블랙 팬서 업그레이드가 없습니다.");
@@ -604,7 +606,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 case "01048": // 전술 천재
                 {
                     int amount = final ? 2 : 1;
-                    Card sch = g.PickSchemeForThreatRemoval(amount);
+                    Card sch = g.PickSchemeForThreatRemoval(amount, true); // 구간5 재검수 — Special (thwart)라 순찰·차단 필터 적용
                     if (sch != null) g.RemoveThreat(sch, amount, "전술 천재", ThreatRemovalSource.HeroThwart);
                     break;
                 }
@@ -732,28 +734,38 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Game g = rt.Game;
-            bool aerial = g.Aerial;
-            if (aerial)
+            // 구간1 재검수 — "Then, if you have the Aerial trait"라 비행 여부는
+            // 첫 위협 제거가 끝난 뒤에 판정한다.
+            Card first = g.PickSchemeForThreatRemoval(2);
+            if (first != null) g.RemoveThreat(first, 2, "위기 개입", ThreatRemovalSource.HeroThwart);
+            if (first != null && g.Aerial)
             {
-                Card first = g.PickSchemeForThreatRemoval(2);
-                if (first != null) g.RemoveThreat(first, 2, "위기 개입", ThreatRemovalSource.HeroThwart);
                 var others = new List<Card>();
                 // 2026-12-24 — 비행 시 두 번째 음모 후보에도 위협 제거 차단 필터를 적용한다.
-                if (first != g.MainScheme && g.Threat > 0 && !g.CrisisInPlay &&
+                // 구간1 재검수 — 순찰·위기 무시·캉 시간대·자매의 경쟁·복수 메인 음모까지
+                // PickSchemeForThreatRemoval 후보 필터와 같게 맞춘다.
+                bool patrolBlocks = g.PatrolBlocksMainAgainstActive() &&
+                    !g.SmIgnorePatrol && !g.W6IgnoresPatrol && !g.Wave4IgnoresPatrol && !g.W73IgnorePatrolThisThwart;
+                bool crisisOk = !g.CrisisInPlay || g.MtsIgnoreCrisis || g.Wave4IgnoresCrisis ||
+                    g.W6IgnoresCrisis || g.W73IgnoreCrisisThisThwart;
+                if (first != g.MainScheme && g.Threat > 0 && crisisOk && !patrolBlocks &&
                     !g.ThreatRemovalBlockedForCandidate(g.MainScheme, ThreatRemovalSource.HeroThwart))
                     others.Add(g.MainScheme);
-                others.AddRange(g.SideSchemes.Where(s => s != first && s.Threat > 0 &&
+                if (g.IsTowerDefense && crisisOk && !patrolBlocks)
+                    others.AddRange(g.TdSchemes.Where(m => m != g.MainScheme && m != first && m.Threat > 0 &&
+                        !g.ThreatRemovalBlockedForCandidate(m, ThreatRemovalSource.HeroThwart)));
+                if (g.IsVenomGoblin)
+                    others.AddRange(g.SmMains.Where(m => m != g.MainScheme && m != first && m.Threat > 0 &&
+                        !g.ThreatRemovalBlockedForCandidate(m, ThreatRemovalSource.HeroThwart)));
+                others.AddRange(g.VisibleSideSchemes().Where(s => s != first && s.Threat > 0 && // 구간11 재검수 B: 3B 중복 제외
+                    !(g.KangTimeSplit && s.Owner != null && !g.KangSameZone(s.Owner, g.Active)) &&
+                    !(s.Def != null && s.Def.Code == "18025" && !g.IsGamora) &&
                     !g.ThreatRemovalBlockedForCandidate(s, ThreatRemovalSource.HeroThwart)));
                 if (others.Count > 0)
                 {
                     Card second = g.PickSchemeList("위기 개입 — 두 번째 음모", others);
                     if (second != null) g.RemoveThreat(second, 2, "위기 개입 (비행)", ThreatRemovalSource.HeroThwart);
                 }
-            }
-            else
-            {
-                Card sch = g.PickSchemeForThreatRemoval(2);
-                if (sch != null) g.RemoveThreat(sch, 2, "위기 개입", ThreatRemovalSource.HeroThwart);
             }
         }
     }

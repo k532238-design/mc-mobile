@@ -123,6 +123,19 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public bool Attach(CardRuntime rt, Card attachment)
         {
             if (rt.Villain == null) return false;
+            // 구간21 재검수 — "헬라/로키에게 장착"이라 다른 빌런에게는 붙지 않는다.
+            string vc = rt.Villain.Def != null ? rt.Villain.Def.Code : "";
+            bool helaGear = attachment.Def.Code == "21146" || attachment.Def.Code == "21147" || attachment.Def.Code == "21148";
+            bool lokiGear = attachment.Def.Code == "21170" || attachment.Def.Code == "21171" || attachment.Def.Code == "21172" || attachment.Def.Code == "21173";
+            bool okVillain = helaGear ? (vc == "21136a" || vc == "21136b" || vc == "21137a" || vc == "21137b")
+                : lokiGear ? (vc == "21160" || vc == "21161" || vc == "21162" || vc == "21163" || vc == "21164")
+                : true;
+            if (!okVillain)
+            {
+                rt.Say($"{attachment.Name}: 장착할 빌런이 없어 버려집니다.");
+                rt.Game.ToEncounterDiscard(attachment);
+                return true;
+            }
             attachment.Zone = Zone.Play;
             attachment.Host = rt.Villain;
             rt.Villain.Attachments.Add(attachment);
@@ -168,23 +181,34 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            if (card.Exhausted == false) { rt.Say("시프는 이미 준비되어 있습니다."); return; }
-            // 웨이브4 재검사 D — 준비가 막혀 있으면 자원을 내기 전에 멈춘다.
-            if (rt.Game.MtsBlocksPlayerReady(card)) return;
-            // 구간21 P4 — 시프 준비 비용은 조종자 본인이 낸다(타 플레이어 대납 제외).
-            var opts = rt.Game.BuildPaymentOptions(null).Where(o => o.Source != "help" && (o.Type == "physical" || o.Type == "wild")).ToList();
-            if (opts.Count == 0) { rt.Say("시프: 육체 자원이 없습니다."); return; }
-            var req = new PaymentRequest
+            if (card.Exhausted == false) { rt.Say("레이디 시프는 이미 준비되어 있습니다."); return; }
+            if (rt.Game.IsTextBlanked(card)) return;
+            // 구간21 재검수 — 준비 차단·추가 비용을 육체 자원 지불 전에 확정한다.
+            //   (전에는 추가 비용 취소 시 육체 자원만 사라졌다.)
+            if (rt.Game.MtsBlocksPlayerReady(card) || rt.Game.MtsCannotReady(card) ||
+                rt.Game.W5FCannotReady(card) || rt.Game.SmCannotReady(card) ||
+                rt.Game.W113SupportCannotReady(card) || rt.Game.W72CannotReady(card)) return;
+            PlayerState owner = rt.Game.ControllerOf(card) ?? rt.Active;
+            PaymentResult pay;
+            using (rt.Game.As(owner))
             {
-                Title = "시프", CardKo = card.Def.Ko, Message = "육체 자원 1개를 소비하세요.",
-                Card = card.Def, Cost = 1, RequirePhysical = true, PhysicalNeeded = 1
-            };
-            req.Options.AddRange(opts);
-            PaymentResult pay = rt.Game.Ui.Pay(req);
-            if (pay == null || pay.Cancelled || !Game.PaymentMeets(req, pay)) return;
-            rt.Game.ApplyPayment(pay, 1);
-            rt.TryReady(card, "준비");
-            rt.Say("시프를 준비시킵니다.");
+                // 구간21 P4 — 시프 준비 비용은 조종자 본인이 낸다(타 플레이어 대납 제외).
+                var opts = rt.Game.BuildPaymentOptions(null).Where(o => o.Source != "help" && (o.Type == "physical" || o.Type == "wild")).ToList();
+                if (opts.Count == 0) { rt.Say("레이디 시프: 육체 자원이 없습니다."); return; }
+                var req = new PaymentRequest
+                {
+                    Title = "레이디 시프", CardKo = card.Def.Ko, Message = "육체 자원 1개를 소비하세요.",
+                    Card = card.Def, Cost = 1, RequirePhysical = true, PhysicalNeeded = 1
+                };
+                req.Options.AddRange(opts);
+                pay = rt.Game.Ui.Pay(req);
+                if (pay == null || pay.Cancelled || !Game.PaymentMeets(req, pay)) return;
+                // 추가 비용을 확정하기 전에는 육체 지불을 적용하지 않는다(취소 시 둘 다 보존).
+                if (!rt.Game.ReadyExtraCost(card, "준비")) return;
+                rt.Game.ApplyPayment(pay, 1);
+            }
+            if (rt.TryReady(card, "준비", owner, extraCostAlreadyPaid: true))
+                rt.Say("레이디 시프를 준비시킵니다.");
             rt.Refresh();
         }
     }
@@ -214,15 +238,21 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
-            if (rt.Hand.Count == 0) return;
-            // 웨이브4 재검사 D — "손에서 카드 1장을 버립니다"는 그 플레이어가 고른다
-            // (전에는 무작위였다). 시스템 충격(21185)은 골라 버릴 수 없다.
-            var cands = rt.Hand.Where(c => c.Def.Code != "21185").ToList();
-            if (cands.Count == 0) { rt.Say("블랙 스완: 버릴 수 있는 손패가 없습니다."); return; }
-            Card lost = cands.Count == 1 ? cands[0] : rt.PickCharacter("블랙 스완 — 버릴 카드", cands, true);
-            if (lost == null) lost = cands[0];
-            rt.DiscardCardFromHand(lost);
-            rt.Say($"블랙 스완: 손에서 {lost.Name}을(를) 버립니다.");
+            // 구간21 재검수 — 어떤 경로로 등장해도 첫 번째 플레이어와 교전하고 그 손패를 버린다.
+            PlayerState first = rt.Game.FirstPlayer;
+            if (first != null && !first.Defeated) minion.EngagedWith = first;
+            if (rt.Game.IsTextBlanked(minion)) return;
+            PlayerState target = minion.EngagedWith ?? first ?? rt.Active;
+            using (rt.Game.As(target))
+            {
+                if (rt.Hand.Count == 0) return;
+                var cands = rt.Hand.Where(c => c.Def.Code != "21185").ToList();
+                if (cands.Count == 0) { rt.Say("블랙 스완: 버릴 수 있는 손패가 없습니다."); return; }
+                Card lost = cands.Count == 1 ? cands[0] : rt.PickCharacter("블랙 스완 — 버릴 카드", cands, true, target.Index);
+                if (lost == null) lost = cands[0];
+                rt.DiscardCardFromHand(lost);
+                rt.Say($"블랙 스완: 손에서 {lost.Name}을(를) 버립니다.");
+            }
         }
     }
 

@@ -386,18 +386,29 @@ namespace MarvelChampionsPC.Engine.Cards
         public static bool TryTreacheryCancel(Game game, Card treachery)
         {
             Ensure();
-            if (game == null || treachery == null || game.Hand == null) return false;
-            foreach (Card handCard in game.Hand.ToList())
+            if (game == null || treachery == null) return false;
+            // 구간1 재검수 — 향상된 스파이더센스(01004)는 "당신" 제한이 없는 히어로
+            // 난입이라, 배반을 공개한 플레이어가 아닌 다른 플레이어(스파이더맨)도
+            // 자기 손패에서 쓸 수 있다(내 뒤로! 26020과 같은 판정). 소유자 기준으로
+            // 형태·비용·손패를 본다.
+            foreach (PlayerState owner in game.PlayersInPlayerOrder())
             {
-                if (handCard == null || handCard.Def == null) continue;
-                List<HandlerEntry> handlers = HandlersFor(handCard.Def.Code, CardTrigger.Interrupt);
-                if (handlers.Count == 0) continue;
-                var rt = new CardRuntime(game);
-                NewSystemResolves++;
-                foreach (HandlerEntry e in handlers)
+                if (owner == null || owner.Defeated) continue;
+                using (game.As(owner))
                 {
-                    var h = e.Handler as IInterruptHandler;
-                    if (h != null && h.TryCancel(rt, handCard, treachery)) return true;
+                    foreach (Card handCard in game.Hand.ToList())
+                    {
+                        if (handCard == null || handCard.Def == null) continue;
+                        List<HandlerEntry> handlers = HandlersFor(handCard.Def.Code, CardTrigger.Interrupt);
+                        if (handlers.Count == 0) continue;
+                        var rt = new CardRuntime(game);
+                        NewSystemResolves++;
+                        foreach (HandlerEntry e in handlers)
+                        {
+                            var h = e.Handler as IInterruptHandler;
+                            if (h != null && h.TryCancel(rt, handCard, treachery)) return true;
+                        }
+                    }
                 }
             }
             return false;
@@ -425,6 +436,8 @@ namespace MarvelChampionsPC.Engine.Cards
             // 팩 한정 호출(pack != null)은 그 팩 핸들러만 본다 — 팩별 디스패처가 서로의 카드를 가로채지 않게.
             // (v3.15.16 — 처리 여부를 먼저 가려야 Limit 게이트가 미등록 카드를 소모하지 않는다.
             //  팩 폴백(TryResolveEvent → ResolveWave2Event → …)에서 두 번 차감되는 것을 막는다.)
+            // 구간17 재검수 A4 — 등장 핸들러가 없는 가디언 동료도 영광의 불꽃을 받는다.
+            if (trigger == CardTrigger.AllyEnter) game.Wave3ApplyFlameTo(card);
             bool hasJson = pack == null && _effects.TryGetValue(card.Def.Code, out def) && def.Has(trigger);
             List<HandlerEntry> handlers = hasJson ? NoHandlers : HandlersFor(card.Def.Code, trigger, pack, exceptPack);
             if (!hasJson && handlers.Count == 0)
@@ -451,7 +464,6 @@ namespace MarvelChampionsPC.Engine.Cards
             // 안쪽 카드로 범위를 다시 열어야 출처가 그 카드로 바뀐다.
             using (game.EffectScope(card))
             {
-            if (trigger == CardTrigger.AllyEnter) game.Wave3ApplyFlameTo(card); // 구간17 A4
             if (hasJson)
             {
                 var rt = new CardRuntime(game) { Ctx = ctx };   // v3.15.8 — 공개/놓기 문맥

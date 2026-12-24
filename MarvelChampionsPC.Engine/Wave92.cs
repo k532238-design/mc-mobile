@@ -1040,6 +1040,7 @@ namespace MarvelChampionsPC.Engine
                 else
                 {
                     icons += 3;
+                    RecordBoostStarIcons(b, 3);   // 구간22 재검수 P1
                     Say("용병들 (부스트): 부스트 아이콘 3개를 얻습니다.");
                 }
             }

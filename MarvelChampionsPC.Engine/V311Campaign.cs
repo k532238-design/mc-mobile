@@ -141,7 +141,7 @@ namespace MarvelChampionsPC.Engine
                             "익스퍼트 캠페인");
                         if (tech != null)
                         {
-                            Say($"익스퍼트 캠페인: 기법 부착물 '{tech.Name}'을(를) 네뷸라에게 붙입니다.");
+                            Say($"익스퍼트 캠페인: [[테크닉]] 부착물 '{tech.Name}'을(를) 네뷸라에게 붙입니다.");
                             AttachToVillain(tech);
                         }
                         break;
@@ -369,9 +369,8 @@ namespace MarvelChampionsPC.Engine
                 };
                 pr.Add("가속 토큰 1개를 놓고 회복한다");
                 if (Choose(pr) != 0) continue;
-                MainAccel++;
-                Say($"익스퍼트 캠페인: 메인 음모에 가속 토큰 1개 (가속 {MainAccel})");
-                V311OnAccelerationPlacedOnMain("익스퍼트 캠페인");
+                PlaceAccelerationTokenOnMain("익스퍼트 캠페인",
+                    () => Say($"익스퍼트 캠페인: 메인 음모에 가속 토큰 1개 (가속 {MainAccel})"));
                 using (As(p)) V311HealToFull(p, "익스퍼트 캠페인");
             }
         }
@@ -517,7 +516,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"캠페인 기록: 실험용 무기 {V311ExperimentsEntered.Distinct().Count()}종을 캠페인 로그에 남깁니다.");
         }
 
-        /// <summary>졸라 승리 지시 — 교전 기록과 히드라 감옥 아래 동료 제거.</summary>
+        /// <summary>졸라 승리 지시 — 교전 기록과 하이드라 감옥 아래 동료 제거.</summary>
         public void RsV311ZolaRecords(CampaignSave save, out bool prisonInPlay,
                                      out List<int> engaged, out List<string> removedAllies)
         {
@@ -538,11 +537,11 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card a in prison.Attachments)
                     if (a.Def != null && a.Def.Kind == CardType.Ally) removedAllies.Add(a.Def.Code);
                 if (removedAllies.Count > 0)
-                    Say($"졸라: 히드라 감옥 아래 동료 {removedAllies.Count}명은 남은 캠페인에서 사용할 수 없습니다.");
+                    Say($"졸라: 하이드라 감옥 아래 동료 {removedAllies.Count}명은 남은 캠페인에서 사용할 수 없습니다.");
             }
             else
             {
-                Say("졸라: 히드라 감옥이 플레이에 없습니다 — 영웅 형태의 플레이어는 기본 조건 업그레이드를 개량판으로 바꿀 수 있습니다.");
+                Say("졸라: 하이드라 감옥이 플레이에 없습니다 — 영웅 형태의 플레이어는 기본 조건 업그레이드를 개량판으로 바꿀 수 있습니다.");
             }
         }
 

@@ -177,6 +177,136 @@ namespace MarvelChampionsPC.Engine
             Say($"{owner.Label} 대납: {c.Name}을(를) 자원으로 사용 (버린 더미)");
         }
 
+        /// <summary>
+        /// 결정11(2026-12-24) — 자원 요청 결제(공용). 지불할 플레이어(payer)가
+        /// 자기 자원으로 낼지, 다른 플레이어에게 요청할지 고른다. 요청받은
+        /// 플레이어는 확인 창에서 수락해야 자기 손패 자원 카드로 대신 낸다
+        /// (확인 없이 남의 손패를 쓰는 대납과 다르다). 거절하거나 결제를
+        /// 취소하면 payer의 선택으로 돌아간다(거절한 플레이어에게는 같은
+        /// 결제에서 다시 요청하지 않는다). payer가 취소(declineLabel)를
+        /// 고르면 false를 돌려줘 호출부가 대체 효과(조우 덱에 섞기 등)로 간다.
+        /// 낼 수 있는 자원이 아무에게도 없으면 창 없이 false다.
+        /// 위험(Peril) 해결 중에는 요청할 수 없다(대납과 같은 제한).
+        /// </summary>
+        public bool TryPayResourceWithRequest(PlayerState payer, string title, string message,
+            string previewCode, CardDef cardDef, int cost, string requireMix,
+            Func<ResourceOption, bool> eligible, string declineLabel,
+            string ownLabel = "내 자원으로 지불한다", string payMessage = null)
+        {
+            if (payer == null || GameEnded || eligible == null) return false;
+            var declined = new HashSet<PlayerState>();
+
+            List<ResourceOption> OwnOptions()
+            {
+                using (As(payer))
+                    return BuildPaymentOptions(null)
+                        .Where(o => o.Source != "help" && o.Value > 0 && eligible(o)).ToList();
+            }
+            List<ResourceOption> PartnerHandOptions(PlayerState partner)
+            {
+                using (As(partner))
+                    return BuildPaymentOptions(null)
+                        .Where(o => o.Source == "hand" && o.Value > 0 && eligible(o)).ToList();
+            }
+            List<PlayerState> RequestablePartners()
+            {
+                if (PlayerCount <= 1 || PerilResolving) return new List<PlayerState>();
+                return PlayersInPlayerOrder()
+                    .Where(p => p != null && p != payer && !p.Defeated && !declined.Contains(p) &&
+                                PartnerHandOptions(p).Count > 0)
+                    .ToList();
+            }
+
+            while (!GameEnded)
+            {
+                List<ResourceOption> own = OwnOptions();
+                List<PlayerState> partners = RequestablePartners();
+                if (own.Count == 0 && partners.Count == 0) return false;
+
+                var prompt = new ChoicePrompt
+                {
+                    Title = title,
+                    Message = message,
+                    PreviewCode = previewCode,
+                    PlayerIndex = payer.Index,
+                    PlayerLabel = payer.Label,
+                    CancelLabel = declineLabel
+                };
+                if (own.Count > 0) prompt.Add(ownLabel, "own");
+                foreach (PlayerState partner in partners)
+                    prompt.Add(partner.Label + "에게 자원 요청", partner);
+                int pick;
+                using (As(payer)) pick = Choose(prompt);
+                if (pick < 0 || pick >= prompt.Options.Count) return false;
+                object tag = prompt.Options[pick].Tag;
+
+                if (tag is string)
+                {
+                    // 자기 자원으로 지불 — 취소하면 선택으로 돌아간다.
+                    var req = new PaymentRequest
+                    {
+                        Title = title, Message = payMessage ?? message,
+                        Card = cardDef, Cost = cost, RequireMix = requireMix ?? "",
+                        CancelLabel = "취소"
+                    };
+                    req.Options.AddRange(own);
+                    PaymentResult pay;
+                    using (As(payer)) pay = Ui.Pay(req);
+                    if (pay != null && !pay.Cancelled && PaymentMeets(req, pay))
+                    {
+                        using (As(payer)) ApplyPayment(pay, cost);
+                        return true;
+                    }
+                    continue;
+                }
+
+                if (tag is PlayerState requested)
+                {
+                    var confirm = new ChoicePrompt
+                    {
+                        Title = title + " — 자원 요청",
+                        Message = payer.Label + "이(가) 자원 지불을 요청합니다. " + message +
+                                  " 자기 손패 자원 카드로 대신 지불할까요?",
+                        PreviewCode = previewCode,
+                        PlayerIndex = requested.Index,
+                        PlayerLabel = requested.Label,
+                        CancelLabel = "거절한다"
+                    };
+                    confirm.Add("지불한다", "confirm");
+                    int answer;
+                    using (As(requested)) answer = Choose(confirm);
+                    if (answer != 0)
+                    {
+                        declined.Add(requested);
+                        Say($"{requested.Label}이(가) 자원 요청을 거절합니다.");
+                        continue;
+                    }
+                    var req = new PaymentRequest
+                    {
+                        Title = title, Message = payMessage ?? message,
+                        Card = cardDef, Cost = cost, RequireMix = requireMix ?? "",
+                        CancelLabel = "취소"
+                    };
+                    req.Options.AddRange(PartnerHandOptions(requested));
+                    PaymentResult pay;
+                    using (As(requested)) pay = Ui.Pay(req);
+                    if (pay != null && !pay.Cancelled && PaymentMeets(req, pay))
+                    {
+                        using (As(requested)) ApplyPayment(pay, cost);
+                        Say($"{requested.Label}이(가) 자원 요청을 받아 대신 지불합니다.");
+                        return true;
+                    }
+                    // 수락 뒤 결제 취소도 거절로 보고 payer 선택으로 돌아간다.
+                    declined.Add(requested);
+                    Say($"{requested.Label}이(가) 자원 지불을 취소합니다.");
+                    continue;
+                }
+
+                return false;
+            }
+            return false;
+        }
+
         // ══════════════════════════════════════════════ 다른 플레이어의 [행동] 카드
 
         /// <summary>

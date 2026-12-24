@@ -281,10 +281,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (t == null) return;
             rt.Say($"{card.Name}: {t.Name}이(가) 당신을 공격합니다.");
             if (t == g.Villain) g.VillainAttacks(card.Name);
-            // 카드 효과 공격도 활성화라 소진된 하수인은 공격하지 않는다(피해 5는 그대로 해결).
+            // 소진된 하수인도 카드 효과 공격은 한다(2026-12-24 결정).
             else if (g.Minions.Contains(t)) g.MinionAttack(t, false, false, 0, true);
             if (g.GameEnded) return;
-            if (t != null && rt.EnemiesContain(t))
+            // 공격 중 단계가 넘어갔으면 같은 캐릭터인 새 단계에게 피해 5를 준다.
+            t = rt.EnemyAsSameCharacter(t);
+            if (t != null)
             {
                 rt.Say($"{card.Name}: {t.Name}에게 피해 5점");
                 rt.Animate(AnimKind.HeroStrike, t.Uid, "5");

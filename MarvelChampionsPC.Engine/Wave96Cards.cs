@@ -18,7 +18,7 @@ namespace MarvelChampionsPC.Engine
             var targets = new List<Card>();
             targets.AddRange(Enemies);
             if (MainScheme != null) targets.Add(MainScheme);
-            targets.AddRange(SideSchemes);
+            targets.AddRange(VisibleSideSchemes()); // 구간11 재검수 B: 3B 중복 제외
             targets = targets.Where(c => c != null && c.Def != null &&
                 !string.IsNullOrEmpty(c.Def.Set)).ToList();
             if (targets.Count == 0)
@@ -82,7 +82,7 @@ namespace MarvelChampionsPC.Engine
         {
             var schemes = new List<Card>();
             if (MainScheme != null) schemes.Add(MainScheme);
-            schemes.AddRange(SideSchemes);
+            schemes.AddRange(VisibleSideSchemes()); // 구간11 재검수 B: 3B 중복 제외
             if (schemes.Count == 0)
             {
                 Say("벽 타기: 위협을 제거할 음모가 없습니다.");
@@ -96,7 +96,7 @@ namespace MarvelChampionsPC.Engine
 
             var schemes2 = new List<Card>();
             if (MainScheme != null) schemes2.Add(MainScheme);
-            schemes2.AddRange(SideSchemes);
+            schemes2.AddRange(VisibleSideSchemes()); // 구간11 재검수 B: 3B 중복 제외
             Card chosen = schemes2.Count == 1 ? schemes2[0]
                 : PickSchemeList("벽 타기 — 끼워 넣은 카드와 맞출 음모 선택", schemes2);
             if (chosen == null) return;
@@ -276,7 +276,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (card == null || card.Exhausted || GameEnded) return;
             bool canSearch = Form == Form.AlterEgo;
-            bool canThwart = SideSchemes.Count > 0;
+            bool canThwart = VisibleSideSchemes().Count > 0; // 구간11 재검수 B: 3B 제외
             if (!canSearch && !canThwart)
             {
                 Say("J. 조나 제임슨: 지금 발동할 수 있는 능력이 없습니다.");
@@ -315,8 +315,9 @@ namespace MarvelChampionsPC.Engine
             }
             else
             {
-                Card scheme = SideSchemes.Count == 1 ? SideSchemes[0]
-                    : PickSchemeList("J. 조나 제임슨 — 위협 2 제거", SideSchemes.ToList());
+                var sideSchemes = VisibleSideSchemes();
+                Card scheme = sideSchemes.Count == 1 ? sideSchemes[0]
+                    : PickSchemeList("J. 조나 제임슨 — 위협 2 제거", sideSchemes);
                 if (scheme == null) return;
                 Say($"J. 조나 제임슨: '{scheme.Name}'에서 위협 2를 제거합니다.");
                 RemoveThreat(scheme, 2, "J. 조나 제임슨");

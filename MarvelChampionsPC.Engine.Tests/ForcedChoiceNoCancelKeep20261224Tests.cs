@@ -76,7 +76,7 @@ namespace MarvelChampionsPC.EngineTests
                 Game g = NewDuo(ui);
                 Reset(p => 1);
                 g.SmDealIndirectToPlayers(2, "모래 폭풍");
-                Check(ui.Prompts.Count(p => p.Title == "모래 폭풍" && p.Message.Contains("나눕니다")) == 2 &&
+                Check(ui.Prompts.Count(p => p.Title == "모래 폭풍" && p.Message.Contains("나눕니다")) == 1 &&
                       ui.Prompts.Where(p => p.Title == "모래 폭풍" && p.Message.Contains("나눕니다"))
                         .All(p => !p.Cancelable && p.CancelLabel == null),
                     "27071 모래 폭풍: 분배 창 취소 없음");

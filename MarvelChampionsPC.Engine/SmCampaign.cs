@@ -642,7 +642,7 @@ namespace MarvelChampionsPC.Engine
                             Card c = TopEncounter();
                             if (c == null) break;
                             c.Zone = Zone.Deck;
-                            c.FaceDown = false;
+                            c.FaceDown = true;   // 구간26 E8 — 덱에 섞는 조우 카드는 뒷면
                             p.Deck.Add(c);
                             moved++;
                         }
@@ -831,7 +831,8 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public int SmAccelTokenCount()
         {
-            int n = Math.Max(0, MainAccel);
+            // 구간11 재검수 B — 캉 2B 토큰도 플레이 영역 토큰이지만 메인 음모 토큰은 아니다.
+            int n = Math.Max(0, MainAccel) + Math.Max(0, Kang2BAccel);
             foreach (Card s in SideSchemes)
                 if (s != null && s.Def != null &&
                     (s.Def.Code == "27057" || s.Def.Code == "50081" || s.Def.Code == "50095" ||
@@ -860,7 +861,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (rep > 0) conditions.Add($"승리 영역 +{rep}");
             if (Minions.Count == 0) { rep++; conditions.Add("하수인 없음 +1"); }
-            if (SideSchemes.Count == 0) { rep++; conditions.Add("부가 음모 없음 +1"); }
+            if (TrueSideSchemes().Count == 0) { rep++; conditions.Add("부가 음모 없음 +1"); }
             int mainThreat = IsVenomGoblin ? SmMains.Sum(s => s == MainScheme ? Threat : s.Threat) : Threat;
             if (mainThreat <= 0) { rep++; conditions.Add("메인 음모 위협 없음 +1"); }
             int accel = SmAccelTokenCount();   // 가속 아이콘이 아니라 가속 토큰만 센다

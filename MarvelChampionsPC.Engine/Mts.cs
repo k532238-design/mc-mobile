@@ -82,6 +82,14 @@ namespace MarvelChampionsPC.Engine
             return MainScheme == null || !MainScheme.Attachments.Contains(c);
         }
 
+        /// <summary>구간21 재검수 — 오딘에게는 조우 카드를 장착할 수 없다(21139a 포로·21139b 왕).</summary>
+        public bool MtsCannotHaveEncounterAttached(Card c)
+        {
+            if (c == null || c.Def == null || IsTextBlanked(c)) return false;
+            if (c.Def.Code == "21139b") return true;
+            return MtsCannotHaveCardsAttached(c);
+        }
+
         // ══════════════════════════════════════════════════════ 침착 (Steady)
 
         /// <summary>
@@ -362,7 +370,7 @@ namespace MarvelChampionsPC.Engine
             };
             foreach (Card c in facedown) p.Add(MtsFormName(c.Def.Code), c.Def.Code);
             int i = Choose(p);
-            if (i < 0 || i >= p.Options.Count) return false;
+            if (i < 0 || i >= p.Options.Count) i = 0;   // 구간19 재검수 — 강제 반응이라 취소 누수가 와도 첫 형태를 고른다
             return MtsChangeForm((string)p.Options[i].Tag, "에너지 변환");
         }
 
@@ -852,9 +860,8 @@ namespace MarvelChampionsPC.Engine
                 case "21132":   // 리얼리티 스톤 — 동료·업그레이드·서포트 1장 버리기
                     {
                         // 웨이브4 재검사 C — 영속 카드는 버릴 수 없어 후보에서 뺀다.
-                        var own = Play.Where(c => !c.Def.Permanent &&
-                                                  (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Upgrade ||
-                                                   c.Def.Kind == CardType.Support)).ToList();
+                        var own = HoodControlledCards(CardType.Ally, CardType.Upgrade, CardType.Support)
+                            .Where(c => !c.Def.Permanent).ToList();   // 구간21 재검수 — 장착 업그레이드 포함
                         if (own.Count > 0)
                         {
                             var p = new ChoicePrompt { Title = "리얼리티 스톤", PreviewCode = "21132", Cancelable = false };
@@ -875,18 +882,9 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "21134":   // 스페이스 스톤 — 조우 덱에서 하수인이 나올 때까지 버리고 그 하수인과 교전
                     {
-                        Card m = null;
-                        // 웨이브4 재검사 C — 상한 20장이면 덱 깊이 있는 하수인을 놓쳤다.
-                        //   조우 덱+버린 더미 전체를 한 번씩만 본다(하수인이 없으면 무한 재섞기 방지).
-                        int limit = EncounterDeck.Count + EncounterDiscard.Count;
-                        for (int i = 0; i < limit && !GameEnded; i++)
-                        {
-                            Card c = TopEncounter();
-                            if (c == null) break;
-                            Say($"스페이스 스톤: {c.Name}");
-                            if (c.Def.Kind == CardType.Minion) { m = c; break; }
-                            ToEncounterDiscard(c);
-                        }
+                        // 구간21 재검수 — 조우 덱 버리기 판정: 지금 덱에서만 찾고,
+                        //   시작 시 비면 재섞기·가속만, 도중 비면 멈추고 재섞기·가속.
+                        Card m = MtsDigEncounter(c => c.Def != null && c.Def.Kind == CardType.Minion, "스페이스 스톤");
                         if (m != null) { Say("스페이스 스톤: 그 하수인과 교전합니다."); PutMinion(m, false); }   // v3.15.8 — put that minion into play
                         break;
                     }
@@ -931,7 +929,7 @@ namespace MarvelChampionsPC.Engine
             //   TopEncounter()는 덱이 비면 버린 더미를 재섞어 계속 뒤지므로, 방금 버린 카드까지
             //   다시 뒤지는 일이 생긴다. 덱이 비어 시작하면 먼저 재섞고(덱 소진 규칙),
             //   못 찾고 덱이 비면 재섞기+가속 토큰으로 마무리한다.
-            if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
+            if (EncounterDeck.Count == 0) { ResetEncounterDeckIfEmpty(); return null; }   // 구간21 재검수 — 시작 시 비면 재섞기·가속만 하고 종료
             for (int i = 0; i < limit && !GameEnded && EncounterDeck.Count > 0; i++)
             {
                 Card c = EncounterDeck[0];
@@ -1004,6 +1002,8 @@ namespace MarvelChampionsPC.Engine
             if (env == null) return;
             // 웨이브4 재검사 — 주문 효과는 그 주문이 놓인 플레이어를 기준으로 해결한다.
             //   에보니 모 강제 난입처럼 다른 플레이어 문맥에서 만료될 수 있어 소유자로 맞춘다.
+            // 구간20 재검수 A7 — 본문이 무효면 강제 반응이 발동하지 않아 버리지도, 효과도 없다.
+            if (IsTextBlanked(env)) return;
             PlayerState spellOwner = Players.FirstOrDefault(p => p != null && p.Play.Contains(env));
             if (spellOwner != null && spellOwner != Active)
             {
@@ -1115,7 +1115,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>격파된 카드를 승리 영역에 넣는다.</summary>
         public bool MtsTryScoreVictory(Card c)
         {
-            if (c == null) return false;
+            if (c == null || IsTextBlanked(c)) return false;   // 구간21 재검수 — 본문 무효면 승리 키워드 없음
             int v = MtsVictoryValue(c.Def.Code);
             if (v <= 0) return false;
             if (VictoryDisplay.Contains(c)) return true;   // 봇 검수(2026-12-15) — 승리 영역 중복 추가 금지
@@ -1238,13 +1238,16 @@ namespace MarvelChampionsPC.Engine
             // 블랙 오더 — [[블랙 오더]] 하수인이 있는 동안
             if (code == "21087" && !IsTextBlanked(scheme) && Minions.Any(m => HasTrait(m, "Black Order"))) return true;
             // 헬라 — 가름·스커지·니드호그가 연결된 음모
-            if (code == "21140" && Minions.Any(m => m.Def.Code == "21143")) return true;
-            if (code == "21142" && Minions.Any(m => m.Def.Code == "21144")) return true;
-            if (code == "21141" && Minions.Any(m => m.Def.Code == "21145")) return true;
-            // 캠페인 — 노른 스톤 찾기: 헬라가 부상 특성이 아닐 때
-            if (code == "21186a" && !MtsHelaWounded) return true;
-            // 캠페인 — 오딘의 갑옷 탈환: 첫 번째 플레이어가 오딘을 조종하지 않을 때
-            if (code == "21186b" && (MtsOdin == null || !FirstPlayer.Play.Contains(MtsOdin))) return true;
+            if (!IsTextBlanked(scheme))
+            {
+                if (code == "21140" && Minions.Any(m => m.Def.Code == "21143" && !IsTextBlanked(m))) return true;
+                if (code == "21142" && Minions.Any(m => m.Def.Code == "21144" && !IsTextBlanked(m))) return true;
+                if (code == "21141" && Minions.Any(m => m.Def.Code == "21145" && !IsTextBlanked(m))) return true;
+                // 캠페인 — 노른 스톤 찾기: 헬라가 부상 특성이 아닐 때
+                if (code == "21186a" && !MtsHelaWounded) return true;
+                // 캠페인 — 오딘의 갑옷 탈환: 첫 번째 플레이어가 오딘을 조종하지 않을 때
+                if (code == "21186b" && (MtsOdin == null || !FirstPlayer.Play.Contains(MtsOdin))) return true;
+            }
             // 진리의 보편 교회 — 광신도
             if (code == "21068" && !IsTextBlanked(scheme) && Minions.Any(m => m.Def.Code == "21069")) return true;
             return false;
@@ -1430,7 +1433,7 @@ namespace MarvelChampionsPC.Engine
                 // v3.15.12 — '피해를 입힌 그 캐릭터'를 기절시킨다(전에는 항상 아이덴티티였다).
                 Card victim = LastAttackDamagedCharacter ?? Identity;
                 if (victim == null) return;
-                Say($"{minion.Name}: 피해를 입힌 {victim.Name}을(를) 기절시키킵니다.");
+                Say($"{minion.Name}: 피해를 입힌 {victim.Name}을(를) 기절시킵니다.");
                 AddStatus(victim, Status.Stunned, "기절");
             }
         }
@@ -1439,9 +1442,9 @@ namespace MarvelChampionsPC.Engine
         public void MtsAfterHeroBasicAttackOnVillain(Card villain)
         {
             if (!IsMts || villain == null || GameEnded || villain != Villain) return;
-            var gear = villain.Attachments.Where(a =>
+            var gear = villain.Attachments.Where(a => !IsTextBlanked(a) && (
                 a.Def.Code == "21117" || a.Def.Code == "21118" ||
-                a.Def.Code == "21170" || a.Def.Code == "21171" || a.Def.Code == "21172").ToList();
+                a.Def.Code == "21170" || a.Def.Code == "21171" || a.Def.Code == "21172")).ToList();   // 구간21 재검수 — 본문 무효면 해제 반응 없음
             foreach (Card g in gear)
             {
                 if (GameEnded) break;
@@ -1486,35 +1489,35 @@ namespace MarvelChampionsPC.Engine
             foreach (Card c in MtsStoneDiscard) { ResetCard(c); c.Zone = Zone.SetAside; MtsStoneDeck.Add(c); }
             MtsStoneDiscard.Clear();
             Shuffle(MtsStoneDeck);
-            Say($"{reason}: 인피니티 스톤 덱의 버린 더미를 섬습니다.");
+            Say($"{reason}: 인피니티 스톤 덱의 버린 더미를 섞습니다.");
         }
 
-        /// <summary>산 자의 자리 없음(21154) — 비용이 가장 높은 업그레이드·서포토를 버리거나 수만큼 피해.</summary>
+        /// <summary>산 자의 자리 없음(21154) — 비용이 가장 높은 업그레이드·서포트를 버리거나 수만큼 피해.</summary>
         public void MtsNoPlaceForLiving(PlayerState p)
         {
             if (p == null) return;
             using (As(p))
             {
-                var ups = Play.Where(c => c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support).ToList();
+                var ups = HoodControlledCards(CardType.Upgrade, CardType.Support);   // 구간21 재검수 — 장착분 포함(개수·최고 비용)
                 // 웨이브4 재검사 D — 비용이 가장 높은 카드가 여럿이면 그 플레이어가 고른다.
                 // 영속 카드는 버릴 수 없어 가장 높은 비용이 전부 영속이면 버리기 선택지를
                 // 고를 수 없고 피해를 받아야 한다.
                 int best = ups.Count > 0 ? ups.Max(c => c.Def.Cost) : 0;
                 var top = ups.Where(c => c.Def.Cost == best && !c.Def.Permanent).ToList();
-                var q = new ChoicePrompt { Title = "산 자의 자리 없음", PreviewCode = "21154", Cancelable = false };
-                q.Add(top.Count > 0 ? $"비용이 가장 높은 카드 버리기" : "버릴 수 있는 업그레이드·서포토 없음", "drop", null, top.Count > 0);
-                q.Add($"업그레이드·서포토 {ups.Count}장만큼 피해 받기");
+                var q = new ChoicePrompt { Title = "산 자의 자리 없음", PreviewCode = "21154", Cancelable = false, PlayerIndex = p.Index };
+                q.Add(top.Count > 0 ? $"비용이 가장 높은 카드 버리기" : "버릴 수 있는 업그레이드·서포트 없음", "drop", null, top.Count > 0);
+                q.Add($"업그레이드·서포트 {ups.Count}장만큼 피해 받기");
                 int i = Choose(q);
                 if (top.Count > 0 && i == 0)
                 {
-                    Card drop = top.Count == 1 ? top[0] : PickCharacter("산 자의 자리 없음 — 버릴 카드", top, true);
+                    Card drop = top.Count == 1 ? top[0] : PickCharacter("산 자의 자리 없음 — 버릴 카드", top, true, p.Index);
                     if (drop == null) drop = top[0];
                     DiscardFromPlay(drop, "산 자의 자리 없음");
                     Say($"{p.Label}: {drop.Name}을(를) 버립니다.");
                 }
                 else
                 {
-                    Say($"{p.Label}: 업그레이드·서포토 {ups.Count}장만큼 피해 {ups.Count}점");
+                    Say($"{p.Label}: 업그레이드·서포트 {ups.Count}장만큼 피해 {ups.Count}점");
                     DealDamage(Identity, ups.Count, false, "산 자의 자리 없음", true);
                 }
             }
@@ -1700,38 +1703,49 @@ namespace MarvelChampionsPC.Engine
             return fallback;
         }
 
-        /// <summary>공격 피해 난입 — 수호 주문 · 트롤 핍(손패에서). 펄서 실드는 방어 선언 뒤(MtsAddDefenseOffers).</summary>
+        /// <summary>
+        /// 구간20 재검수 E3 — 수호 주문(21061)은 방어 선언 전 창에서 제시하지 않는다.
+        /// 그 시점 피해는 부스트 공개 전이라, 버릴 장수가 최종 피해와 다르고 부스트
+        /// 피해는 방지되지 않았다. StrikeTarget의 최종 피해(방어력·부스트 반영 뒤)에서
+        /// "받으려 하는 피해만큼 버리고 모두 방지"로 제시한다.
+        /// </summary>
+        public int MtsOfferShieldSpell(int damage, Card attacker)
+        {
+            if (damage <= 0 || GameEnded || attacker == null || attacker.Def == null ||
+                (attacker.Def.Kind != CardType.Villain && attacker.Def.Kind != CardType.Minion) ||
+                Form != Form.Hero || Identity == null || !HasTrait(Identity, "Mystic") || Identity.Tough)
+                return damage;
+            Card ward = HandLikeCards().FirstOrDefault(c => c.Def != null && c.Def.Code == "21061");
+            if (ward == null || !IsHandLike(ward)) return damage;
+            // 버릴 장수를 실제로 버릴 수 있을 때만(덱이 모자라면 재순환 뒤 더 버리지 않는다).
+            int canDiscard = Deck.Count > 0 ? Deck.Count : Discard.Count;
+            if (canDiscard < damage) return damage;
+            var q = new ChoicePrompt
+            {
+                Title = "수호 주문",
+                Message = $"공격으로 피해 {damage}점을 받으려 합니다. 덱 맨 위 {damage}장을 버리고 모두 방지할까요?",
+                PreviewCode = "21061",
+                Mode = ChoiceMode.Dialog,
+                CancelLabel = "그냥 받는다"
+            };
+            q.Add($"수호 주문 — 덱 맨 위 {damage}장 버리고 피해 모두 방지", "ward");
+            q.Add($"그냥 받는다 (피해 {damage})", "none");
+            if (Choose(q) != 0) return damage;
+            if (!MtsPayAndDiscard(ward, "수호 주문", 0)) return damage;
+            DiscardTopCards(damage, "수호 주문");
+            Say("수호 주문: 이 공격의 피해를 모두 방지합니다.");
+            Ui.Animate(AnimKind.Banner, null, "수호 주문!");
+            // (defense) 라벨 능력이라 방어자가 없던 공격에서는 아이덴티티가 방어자가 된다(RRG).
+            MarkDefenseLabelDefended();
+            LastAttackUndefended = false;
+            return 0;
+        }
+
+        /// <summary>공격 피해 난입 — 트롤 핍(손패에서). 수호 주문은 최종 피해 시점(MtsOfferShieldSpell).</summary>
         public List<ReactionOffer> MtsAttackInterruptOffers(int[] box, Card attacker, bool heroTarget = true)
         {
             var list = new List<ReactionOffer>();
             if (box == null || box[0] <= 0) return list;
-
-            // 수호 주문(21061) — 공격 피해만큼 덱 위를 버리고 피해를 모두 방지.
-            Card ward = HandLikeCards().FirstOrDefault(c => c.Def.Code == "21061");
-            list.Add(new ReactionOffer
-            {
-                Name = "수호 주문",
-                Label = "공격 피해 모두 방지",
-                Detail = "수호 주문 (손패)",
-                Code = "21061",
-                Title = "수호 주문",
-                MessageOf = () => $"피해 {box[0]}점을 받으려 합니다. 덱 맨 위 {box[0]}장을 버리고 모두 방지할까요?",
-                // [[신비]] 아이덴티티만 플레이할 수 있다(난입 경로도 플레이 조건을 지킨다).
-                Available = () => !GameEnded && attacker != null && heroTarget && Form == Form.Hero && ward != null && IsHandLike(ward) &&   // 구간20 E3 — 공격 피해·본인 대상만
-                    Identity != null && HasTrait(Identity, "Mystic") &&
-                    Deck.Count + Discard.Count >= box[0],
-                Use = () =>
-                {
-                    if (ward == null || !IsHandLike(ward)) return false;
-                    int need = box[0];
-                    if (!MtsPayAndDiscard(ward, "수호 주문", 0)) return false;
-                    DiscardTopCards(need, "수호 주문");
-                    box[0] = 0;
-                    Say("수호 주문: 이 공격의 피해를 모두 방지합니다.");
-                    Ui.Animate(AnimKind.Banner, null, "수호 주문!");
-                    return true;
-                }
-            });
 
             // 트롤 핍(21032) — 플레이어가 공격받을 때, 손에 들고 있는 플레이어가
             // [energy][mental]을 소비해 공격받은 플레이어 조종으로 플레이 영역에 놓는다.

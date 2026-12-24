@@ -29,6 +29,7 @@ namespace MarvelChampionsPC.EngineTests
             Card illusion = g.NewCard("27091");
             illusion.Zone = Zone.EncounterDeck;
             g.EncounterDeck.Add(illusion);
+            g.SmNoteBoostCardsDrawn(new[] { illusion }, null);   // 구간26 A1 — 미스테리오 활성화 부스트로 기록
             Check(g.SmMysterioIllusionBoost(illusion, "테스트") && g.Discard.Contains(illusion),
                 "① 환영 부스트: 미스테리오 (I) 원문대로 버린 더미에 놓임");
             Check(g.HasTrait(illusion, "Illusion"),

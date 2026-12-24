@@ -259,7 +259,7 @@ namespace MarvelChampionsPC.Engine
                     !SmIgnorePatrol && !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart;
                 if (MainScheme != null && Threat > 0 && !used.Contains(MainScheme) && !patrol &&
                     !CrisisInPlay && W71ThreatRemovalBlock(MainScheme) == null) cands.Add(MainScheme);
-                cands.AddRange(SideSchemes.Where(s => s.Threat > 0 && !used.Contains(s) &&
+                cands.AddRange(VisibleSideSchemes().Where(s => s.Threat > 0 && !used.Contains(s) &&
                     W71ThreatRemovalBlock(s) == null));
                 if (cands.Count == 0) break;
                 Card sch = PickSchemeList("프레너미 — 위협 3", cands);
@@ -275,7 +275,7 @@ namespace MarvelChampionsPC.Engine
         {
             int per = Math.Max(1, PlayerCount);
             int defeated = 0;
-            foreach (Card s in SideSchemes.ToList())
+            foreach (Card s in VisibleSideSchemes()) // 구간11 재검수 B: 각 부가 음모(3B 제외)
             {
                 if (GameEnded) break;
                 if (s == null || s.Threat <= 0) continue;
@@ -295,7 +295,7 @@ namespace MarvelChampionsPC.Engine
         public void W71TeamInvestigation()
         {
             int amount = 3 * Math.Max(1, PlayerCount);
-            var cands = SideSchemes.Where(s => s.Threat > 0 && W71ThreatRemovalBlock(s) == null).ToList();
+            var cands = VisibleSideSchemes().Where(s => s.Threat > 0 && W71ThreatRemovalBlock(s) == null).ToList();
             if (cands.Count == 0) { Say("합동 수사: 위협을 제거할 부가 음모가 없습니다."); return; }
             Card sch = PickSchemeList("합동 수사", cands);
             if (sch == null) return;
@@ -769,20 +769,36 @@ namespace MarvelChampionsPC.Engine
                 canceled = cp.Options[ci].Tag as Card ?? canceled;
             }
             card.Exhausted = true;
-            int cut = Math.Max(0, canceled.Def.Boost);
+            // 구간22 재검수 P1 — 인쇄 아이콘 중 아직 취소되지 않은 몫과, ★능력으로
+            // 이미 얻은 아이콘 보정(GMW +2/+3·아이콘 보정 등)을 함께 되돌린다.
+            // 전에는 인쇄 아이콘만 빼서 ★ 보정이 그대로 남았다.
+            int printedCut = Math.Max(0, canceled.Def.Boost - BoostIconsCanceledOf(canceled));
+            int starCut = BoostStarIconsOf(canceled);
+            int cut = printedCut + starCut;
             icons = Math.Max(0, icons - cut);
+            RecordBoostIconsCanceled(canceled, printedCut);
             // 웨이브7 검수(40047) — 그 카드의 ★ 능력도 취소한다(사전 해결·장부 양쪽).
+            // 구간22 재검수 P1 — 카드별 취소 집합에도 기록해 뒤의 판정이 보게 한다.
+            CancelBoostAbilityOf(canceled);
             _boostPreResolved.Add(canceled);
             TryMarkResolved("boost:" + canceled.Uid);
-            Say($"운도 실력: '{canceled.Name}'의 부스트 아이콘 {cut}과(와) 능력을 취소합니다.");
+            Say($"운도 실력: '{canceled.Name}'의 부스트 아이콘 {printedCut}개" +
+                (starCut > 0 ? $"와 ★ 아이콘 보정 {starCut}개" : "") + "와 능력을 취소합니다.");
             Card extra = TopEncounter();
             if (extra != null)
             {
                 // 웨이브7 검수(40047) — 추가 부스트 카드는 BoostCards에 넣어 ★ 능력까지 해결되게 한다.
                 BoostCards.Add(extra);
-                int add = Math.Max(0, extra.Def.Boost);
+                int add = CountBoostIcons(Math.Max(0, extra.Def.Boost), new List<Card> { extra });   // 구간14 재검수 A
                 icons += add;
                 Say($"운도 실력: 부스트 카드 '{extra.Name}'을(를) 더 받습니다. (아이콘 +{add})");
+                // 구간22 재검수 P1 — 더 받은 카드에도 레이스·목표 확보·아이콘 취소
+                // 창을 열고, 추가 부스트 ★면 그만큼 더 뽑아 인쇄 아이콘을 더한다.
+                var drawnExtra = new List<Card>();
+                int extraCanceled = OfferBoostRevealBatches(new List<Card> { extra }, kind, drawnExtra);
+                icons = Math.Max(0, icons - extraCanceled);
+                foreach (Card drawn in drawnExtra)
+                    icons += CountBoostIcons(Math.Max(0, drawn.Def.Boost), new List<Card> { drawn });
             }
             W71SuperpowerFeedback();   // 도미노 전용 카드 능력
             return icons;
@@ -975,7 +991,7 @@ namespace MarvelChampionsPC.Engine
             var others = new List<Card>();
             if (MainScheme != null && !ReferenceEquals(scheme, MainScheme) && Threat > 0 &&
                 !CrisisInPlay && W71ThreatRemovalBlock(MainScheme) == null) others.Add(MainScheme);
-            others.AddRange(SideSchemes.Where(s => !ReferenceEquals(s, scheme) && s.Threat > 0 &&
+            others.AddRange(VisibleSideSchemes().Where(s => !ReferenceEquals(s, scheme) && s.Threat > 0 && // 구간11 재검수 B
                 W71ThreatRemovalBlock(s) == null));
             if (others.Count == 0) return;
             var p = new ChoicePrompt
@@ -1265,7 +1281,7 @@ namespace MarvelChampionsPC.Engine
             if (ally.Damage < ally.MaxHp) return false;
             ally.Damage = Math.Max(0, ally.Damage - 3);
             Say("데드풀: 필수 피해로 격파되는 대신 피해 3점을 치료합니다. 메인 음모에 가속 카운터 1개를 놓습니다.");
-            MainAccel += 1;
+            PlaceAccelerationTokenOnMain("데드풀 (40024)");
             Ui.Animate(AnimKind.Banner, null, "데드풀!");
             Ui.Refresh();
             return true;

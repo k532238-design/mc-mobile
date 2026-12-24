@@ -13,10 +13,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public static System.Collections.Generic.List<Card> ControlledWeapons(CardRuntime rt)
         {
             var list = rt.Play.Where(c => c.Def.Kind == CardType.Upgrade && Wave3HeroUtil.Traits(c, "Weapon")).ToList();
-            // 구간18 A4 — 동료에게 장착된 무기 포함 (전 플레이어 플레이 영역의 동료 호스트까지)
-            foreach (Card host in rt.Game.AllPlay.Concat(new[] { rt.Identity }).Where(h => h != null))
+            // 구간18 A4 — 동료에게 장착된 무기 포함. 구간18 재검수: 원문은 "you control"이라
+            // 다른 플레이어가 조종하는 무기(그쪽 동료 장착분)는 빼고, 내가 조종해 다른
+            // 플레이어 캐릭터에 장착한 무기(Owner=나)만 더한다.
+            foreach (Card host in rt.Game.AllPlay.Concat(rt.Game.Players.Where(p => p != null && p.Identity != null).Select(p => p.Identity)).Where(h => h != null))
                 foreach (Card a in host.Attachments)
-                    if (a.Def.Kind == CardType.Upgrade && Wave3HeroUtil.Traits(a, "Weapon") && !list.Contains(a))
+                    if (a.Def.Kind == CardType.Upgrade && Wave3HeroUtil.Traits(a, "Weapon") && !list.Contains(a) &&
+                        (rt.Play.Contains(host) || host == rt.Identity || a.Owner == rt.Active))
                         list.Add(a);
             return list;
         }

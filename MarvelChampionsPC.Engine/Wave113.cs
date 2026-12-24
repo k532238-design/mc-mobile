@@ -1831,9 +1831,11 @@ namespace MarvelChampionsPC.Engine
         /// 활성화하는 적에게 다른 부스트 카드 1장을 준다. DrawBoostCards에서
         /// 추가 부스트를 다 뽑은 뒤, 아이콘 합산 전에 부른다.
         /// </summary>
-        public void W113OfferBettyBoost()
+        /// <returns>구간22 재검수 P1 — 교체로 새로 공개된 부스트 카드(없으면 null).
+        /// 호출부가 그 카드에도 레이스·목표 확보·아이콘 취소 창을 열고 추가 부스트를 뽑는다.</returns>
+        public Card W113OfferBettyBoost()
         {
-            if (GameEnded || BoostCards.Count == 0) return;
+            if (GameEnded || BoostCards.Count == 0) return null;
             foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
             {
                 Card betty = owner.Play.FirstOrDefault(c => W113Code(c, "60154") &&
@@ -1877,9 +1879,10 @@ namespace MarvelChampionsPC.Engine
                         Say("베티 브랜트: 활성화하는 적이 다른 부스트 카드 1장을 받습니다.");
                     }
                     Ui.Refresh();
-                    return;   // 베티는 소진됐으므로 이번 부스트 공개에서는 한 번만
+                    return replacement;   // 베티는 소진됐으므로 이번 부스트 공개에서는 한 번만
                 }
             }
+            return null;
         }
 
         /// <summary>

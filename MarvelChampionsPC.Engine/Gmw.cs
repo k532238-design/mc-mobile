@@ -68,7 +68,8 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>웨이브3 확인 필요 11 — StrikeAndRetaliate가 지금 공격 중인 캐릭터.
         /// 쾌재(16032)·"죽였어!"(16029a)의 "당신이 준 피해"는 로켓 아이덴티티가 준 것만 센다.
-        /// 동료 공격은 여기서 걸러지고, 이벤트·업그레이드 직접 피해는 활성 플레이어 기준으로 본다.</summary>
+        /// 동료 공격은 여기서 걸러지고, 공격이 아닌 피해는 구간14 재검수 C부터
+        /// 효과 출처 카드와 그 조종자(CurrentEffectSourceCard/Controller)로 본다.</summary>
         public Card GmwCurrentStrikeAttacker;
 
         public int GmwCostReduction(CardDef def)
@@ -290,6 +291,54 @@ namespace MarvelChampionsPC.Engine
         public PlayerState GmwRocketPlayer =>
             Players.FirstOrDefault(p => p != null && !p.Defeated && p.HeroDef != null && p.HeroDef.Code == "16029a");
 
+        /// <summary>
+        /// 구간14 재검수 C — 플레이 영역의 업그레이드 전부(장착물 포함).
+        /// 장착된 업그레이드는 어느 플레이어의 Play 목록에도 없어서, Play만 보면
+        /// 아이덴티티·동료 등에 장착된 업그레이드가 후보에서 빠진다
+        /// (식물군과 동물군 16020 · 배터리 팩 16034).
+        /// </summary>
+        public List<Card> UpgradesInPlayIncludingAttachments()
+        {
+            var pool = new List<Card>();
+            void Add(Card c)
+            {
+                if (c != null && c.Def != null && c.Def.Kind == CardType.Upgrade && !pool.Contains(c))
+                    pool.Add(c);
+            }
+            foreach (Card c in AllPlay) Add(c);
+            var hosts = new List<Card>();
+            foreach (PlayerState p in Players)
+                if (p != null && p.Identity != null) hosts.Add(p.Identity);
+            hosts.AddRange(AllPlay);
+            hosts.AddRange(Enemies);
+            hosts.AddRange(SideSchemes);
+            if (MainScheme != null) hosts.Add(MainScheme);
+            foreach (Card h in hosts.Distinct())
+                if (h != null && h.Attachments != null)
+                    foreach (Card a in h.Attachments) Add(a);
+            return pool;
+        }
+
+        /// <summary>
+        /// 구간14 재검수 C — 식물군과 동물군(16020) 후보: 플레이 영역의
+        /// 로켓 고유(Set=="rocket") 업그레이드 전부(장착물 포함, 어느 플레이어
+        /// 영역이든). 로켓이 동료(16019)로만 있어 로켓 플레이어가 없어도 같은 기준이다.
+        /// </summary>
+        public List<Card> GmwRocketUpgradesInPlay() =>
+            UpgradesInPlayIncludingAttachments().Where(c => c.Def.Set == "rocket").ToList();
+
+        /// <summary>
+        /// 구간14 재검수 C — 그 플레이어가 조종하는 업그레이드 전부(장착물 포함).
+        /// 배터리 팩(16034)의 "another [[tech]] upgrade you control" 후보용.
+        /// 다른 플레이어 캐릭터·적에게 장착됐어도 소유자가 그 플레이어면 조종 중이다.
+        /// </summary>
+        public List<Card> ControlledUpgradesInPlay(PlayerState p)
+        {
+            if (p == null) return new List<Card>();
+            return UpgradesInPlayIncludingAttachments()
+                .Where(c => EffectSourceControllerOf(c) == p).ToList();
+        }
+
         /// <summary>그루트의 성장 카운터(최대 10).</summary>
         public int GmwGrowth
         {
@@ -414,18 +463,41 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// 구간14 판단 — 이 피해가 로켓 본인이 준 피해인가("you deal damage").
-        /// 공격이면 공격자가 로켓 아이덴티티일 때만(동료·다른 히어로 공격 제외,
-        /// 2인에서 로켓 턴이 아니어도 본인 공격이면 인정). 공격이 아닌 카드 효과
-        /// 피해는 그 효과를 해결 중인 플레이어(Active)가 로켓일 때만 인정하고,
-        /// 조우 효과가 준 피해는 제외한다.
+        /// 구간14 재검수 C — 이 피해가 그 플레이어 본인이 준 피해인가("you deal damage").
+        /// 공격이면 공격자가 그 아이덴티티일 때만(동료·다른 히어로 공격 제외,
+        /// 2인에서 그 플레이어 턴이 아니어도 본인 공격이면 인정). 공격이 아닌
+        /// 피해는 효과 출처 카드로 본다: 그 아이덴티티 본인, 또는 그 플레이어가
+        /// 조종하는 이벤트·업그레이드·서포트 등의 효과면 인정하고, 동료(다른
+        /// 캐릭터)의 능력 피해와 조우 효과 피해는 제외한다. 전에는 Active가
+        /// 로켓인지로만 봐서 로켓 턴 동료 능력 피해를 세고, 다른 플레이어 턴에
+        /// 로켓 조종 업그레이드가 준 피해를 놓쳤다.
+        /// 출처를 알 수 없는 직접 피해(효과 범위 밖 엔진 훅)는
+        /// <paramref name="fallbackToActive"/>일 때만 Active 기준으로 본다.
         /// </summary>
-        private bool GmwDamageDealtByRocket(PlayerState rk)
+        public bool DamageDealtByPlayer(PlayerState p, bool fallbackToActive)
         {
-            if (rk == null || rk.Identity == null || InEncounterEffect) return false;
-            if (GmwCurrentStrikeAttacker != null) return GmwCurrentStrikeAttacker == rk.Identity;
-            return Active == rk;
+            if (p == null || p.Identity == null || InEncounterEffect) return false;
+            if (GmwCurrentStrikeAttacker != null) return GmwCurrentStrikeAttacker == p.Identity;
+            Card src = CurrentEffectSourceCard;
+            if (src == null && ResolvingEventCard != null) src = ResolvingEventCard;
+            if (src != null)
+            {
+                if (src == p.Identity) return true;
+                if (src.Def == null || src.Def.Faction == Faction.Encounter) return false;
+                // 동료·다른 아이덴티티·적 캐릭터의 능력 피해는 "당신"이 준 피해가 아니다.
+                if (src.Def.Kind == CardType.Ally || src.Def.Kind == CardType.Villain ||
+                    src.Def.Kind == CardType.Minion) return false;
+                if (Players.Any(q => q != null && q.Identity == src)) return false;
+                PlayerState controller = CurrentEffectSourceCard != null
+                    ? CurrentEffectController
+                    : EffectSourceControllerOf(src) ?? Active;
+                return controller == p;
+            }
+            return fallbackToActive && Active == p;
         }
+
+        /// <summary>구간14 재검수 C — 로켓 본인이 준 피해인가(쾌재 16032·"죽였어!" 16029a 공용).</summary>
+        private bool GmwDamageDealtByRocket(PlayerState rk) => DamageDealtByPlayer(rk, true);
 
         /// <summary>구간14 판단 — "죽였어!"(16029a)는 선택 반응이라 사용 여부를 묻는다.</summary>
         private void GmwOfferMurderedYou(PlayerState rk, bool prevented)
@@ -487,7 +559,7 @@ namespace MarvelChampionsPC.Engine
             else return;    // 하수인·동료의 공격 — 히어로/빌런이 아니므로 옮기지 않는다
             if (receiver == target) return;
             // 웨이브3 GMW 재검사 — 우월한 전술(16113): 파워 스톤은 로난에게서 떼어낼 수 없다.
-            if (target == Villain && SideSchemes.Any(s => s.Def != null && s.Def.Code == "16113"))
+            if (target == Villain && SideSchemes.Any(s => s.Def != null && s.Def.Code == "16113" && !IsTextBlanked(s))) // 구간16 재검수 — 본문 무효면 잠금 없음
             {
                 Say("우월한 전술: 파워 스톤은 고발자 로난에게서 떼어낼 수 없습니다.");
                 return;
@@ -501,22 +573,29 @@ namespace MarvelChampionsPC.Engine
             RecalcIdentity();
         }
 
-        /// <summary>넘어가려는 피해를 막는 카드(스타호크 16012 · 컬렉터의 생체도형 상 16074).</summary>
-        public bool GmwTryPreventLethal(Card target, int amount)
+        /// <summary>
+        /// 넘어가려는 피해를 막는 카드(스타호크 16012 · 컬렉터의 생체도형 상 16074).
+        /// 구간14 재검수 C — 스타호크는 "정확히 같은 피해"라 피해 조정(증가·감소·
+        /// 방지 난입)이 모두 끝난 최종 피해량으로 판정해야 한다. DealDamage는
+        /// 조정 전 지점에서 <paramref name="includeStarhawk"/>=false로 생체도형
+        /// 상만 처리하고, 최종 피해량 확정 지점에서 스타호크만 다시 묻는다.
+        /// 피해 이동(MoveDamage)처럼 조정이 없는 경로는 기본값으로 둘 다 처리한다.
+        /// </summary>
+        public bool GmwTryPreventLethal(Card target, int amount, bool includeStarhawk = true, bool includeStatue = true)
         {
             if (target == null || amount <= 0) return false;
             // 스타호크 — 남은 체력과 정확히 같은 피해를 받을 때 손으로 되돌린다.
-            if (target.Def.Kind == CardType.Ally && target.Def.Code == "16012" && !IsTextBlanked(target))
+            if (includeStarhawk && target.Def != null && target.Def.Kind == CardType.Ally && target.Def.Code == "16012" && !IsTextBlanked(target))
             {
                 int left = target.MaxHp - target.Damage;
                 if (amount == left && left > 0)
                 {
+                    PlayerState starOwner = ControllerOf(target) ?? Active;
                     // 웨이브3 확인 필요 10 — 난입(선택)이라 사용 여부를 묻는다.
-                    var sp = new ChoicePrompt { Title = "스타호크", Message = "스타호크가 남은 체력과 정확히 같은 피해를 받으려 합니다. 손으로 되돌릴까요?", PreviewCode = "16012", CancelLabel = "넘어간다" };
+                    var sp = new ChoicePrompt { Title = "스타호크", Message = "스타호크가 남은 체력과 정확히 같은 피해를 받으려 합니다. 손으로 되돌릴까요?", PreviewCode = "16012", CancelLabel = "넘어간다", PlayerIndex = starOwner != null ? starOwner.Index : -1, PlayerLabel = starOwner != null ? starOwner.Label : "" };
                     sp.Add("손으로 되돌린다");
                     sp.Add("넘어간다");
                     if (Choose(sp) != 0) return false;
-                    PlayerState starOwner = ControllerOf(target) ?? Active;
                     // 구간14 판단 — 장착물은 버려진다. ResetCard의 Attachments.Clear()만으로는
                     //   장착 카드가 어느 구역에도 남지 않고 사라진다.
                     DiscardAttachmentsOf(target, "스타호크");
@@ -531,7 +610,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 생체도형 상(16074) — 컬렉터가 피해를 받으려 할 때 이 카드를 수집품에 넣고 피해를 모두 방지.
-            if (target == Villain && target != null)
+            if (includeStatue && target == Villain && target != null)
             {
                 Card statue = target.Attachments.FirstOrDefault(a => a.Def.Code == "16074");
                 // v3.15.11 — 인쇄대로 '어떤 피해든' 막는다(전에는 그 피해로 쓰러질 때만이었다).
@@ -726,7 +805,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>경보를 울려라(16140) — 각각의 적은 공격 +1.</summary>
         public int GmwAlarmBonus()
         {
-            return IsGmw && SideSchemes.Any(s => s.Def.Code == "16140") ? 1 : 0;
+            return IsGmw && SideSchemes.Any(s => s.Def.Code == "16140" && !IsTextBlanked(s)) ? 1 : 0; // 구간16 재검수 — 본문 무효면 +1 없음
         }
 
         /// <summary>순찰(Patrol) — 이 하수인과 교전하는 동안 메인 음모를 저지할 수 없다.</summary>
@@ -839,7 +918,7 @@ namespace MarvelChampionsPC.Engine
         public void GmwAddMilanoResource(List<ResourceOption> opts)
         {
             Card m = GmwMilano;
-            if (m == null || m.Exhausted) return;
+            if (m == null || m.Exhausted || IsTextBlanked(m)) return; // 구간16 재검수 — 본문 무효면 자원 능력 없음
             opts.Add(new ResourceOption
             {
                 Id = "milano:" + m.Uid,
@@ -857,7 +936,7 @@ namespace MarvelChampionsPC.Engine
         public void GmwChargeUp(string source = null)
         {
             Card ship = GmwEnvironment("16063");
-            if (ship == null) return;
+            if (ship == null || IsTextBlanked(ship)) return; // 구간15 재검수 — 본문 무효면 충전 없음
             ship.Counters++;
             Say($"바둔 함선 충전: 포격 카운터 {ship.Counters}/4" + (string.IsNullOrEmpty(source) ? "" : $" ({source})"));
             Ui.Animate(AnimKind.Flash, ship.Uid, null);
@@ -879,7 +958,7 @@ namespace MarvelChampionsPC.Engine
         public void GmwNebulaShipTick()
         {
             Card ship = GmwEnvironment("16093");
-            if (ship == null) return;
+            if (ship == null || IsTextBlanked(ship)) return; // 구간15 재검수 — 본문 무효면 회피 카운터 없음
             ship.Counters++;
             Say($"네뷸라의 함선: 회피 카운터 +1 (총 {ship.Counters})");
             // v3.7 (3-2) — 2B 의 임계치(+X per player)가 카운터 수를 따라 올라간다.
@@ -951,11 +1030,12 @@ namespace MarvelChampionsPC.Engine
         public void GmwResolveNebulaTechniques(PlayerState target)
         {
             if (!IsGmw || GmwScenarioKey != "nebula" || Villain == null) return;
+            if (IsTextBlanked(Villain)) return; // 구간15 재검수 — 네뷸라 본문 무효면 기법 강제 난입 없음
             if (_gmwTechniquesResolvedThisActivation) return;
             _gmwTechniquesResolvedThisActivation = true;
             var techs = Villain.Attachments.Where(a => GmwIsTechnique(a.Def.Code)).ToList();
             if (techs.Count == 0) return;
-            Say($"네뷸라: 기법 {techs.Count}장의 '특수' 능력을 처리합니다.");
+            Say($"네뷸라: [[테크닉]] {techs.Count}장의 '특수' 능력을 처리합니다.");
             foreach (Card t in techs)
             {
                 if (GameEnded) break;
@@ -995,7 +1075,7 @@ namespace MarvelChampionsPC.Engine
                         Villain.Attachments.Remove(chosen);
                         chosen.Host = null;
                         ToEncounterDiscard(chosen);
-                        Say($"네뷸라: 기법 '{chosen.Name}'을(를) 버립니다.");
+                        Say($"네뷸라: [[테크닉]] '{chosen.Name}'을(를) 버립니다.");
                     }
                 }
             }
@@ -1017,6 +1097,7 @@ namespace MarvelChampionsPC.Engine
         public void GmwResolveNebulaTechniqueSpecial(Card t, PlayerState target)
         {
             if (t == null || t.Def == null) return;
+            if (IsTextBlanked(t)) return; // 구간15 재검수 — 기법 본문 무효면 '특수' 없음(버림은 네뷸라 능력대로)
             if (target == null) target = Active;
             switch (t.Def.Code)
             {
@@ -1082,9 +1163,8 @@ namespace MarvelChampionsPC.Engine
                 Play.Add(flipped);
                 GmwLibraryFlipped = true;
                 Say("도서관 미궁을 뒤집습니다 — 박물관 함선이 됩니다.");
-                MainAccel++;
-                Say("메인 음모에 가속 토큰 1개.");
-                V311OnAccelerationPlacedOnMain("도서관 미궁");
+                PlaceAccelerationTokenOnMain("도서관 미궁",
+                    () => Say("메인 음모에 가속 토큰 1개."));
                 GmwShuffleShipCommandBack();
             }
             // 네뷸라 2A — 회피 카운터 2개, 그 수만큼 덱·조우 덱 맨 위 2장 버리기.
@@ -1182,7 +1262,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsGmw || MainScheme == null) return false;
             if (MainScheme.Def.Code == "16107b" && Villain != null &&
-                Villain.Attachments.Any(a => a.Def.Code == "16149"))
+                Villain.Attachments.Any(a => a.Def.Code == "16149" && !IsTextBlanked(a)))   // 구간11 재검수 A — 본문 무효면 차단 없음
                 return true;
             return false;
         }
@@ -1208,7 +1288,7 @@ namespace MarvelChampionsPC.Engine
             _gmwCollectionUsedThisRound.Clear();
             if (GmwEnvironment("16093") != null) GmwNebulaShipTick();
             Card museumShip = GmwEnvironment("16085b");
-            if (museumShip != null)
+            if (museumShip != null && !IsTextBlanked(museumShip)) // 구간15 재검수 — 본문 무효 검사
             {
                 // 실물 본문은 간접 피해 2[per_hero]/3[per_hero] — 인당 2점/3점이므로
                 //  총량은 (2 또는 3) × 플레이어 수다(2인 시 4점/6점). 그 총량을 플레이어 사이에 배분한다.
@@ -1337,8 +1417,11 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             }
+            // 구간15 재검수 — 핸드 캐논 사본마다 따로 제시한다(제한은 사본 수 제한일 뿐).
+            while (Form == Form.Hero)
+            {
             Card cannon = Play.FirstOrDefault(c => c.Def.Code == "16046" && !c.Exhausted && c.Counters > 0 && !IsTextBlanked(c));
-            if (cannon != null && Form == Form.Hero)
+            if (cannon == null) break;
             {
                 var p = new ChoicePrompt
                 {
@@ -1349,7 +1432,8 @@ namespace MarvelChampionsPC.Engine
                     CancelLabel = "넘어간다"
                 };
                 p.Add("사용한다 — 공격 +2 · 압살", cannon);
-                if (Choose(p) == 0 && !cannon.Exhausted && cannon.Counters > 0)
+                if (Choose(p) != 0) break;
+                if (!cannon.Exhausted && cannon.Counters > 0)
                 {
                     cannon.Counters--;
                     cannon.Exhausted = true;
@@ -1359,6 +1443,7 @@ namespace MarvelChampionsPC.Engine
                     // 구간15 E5 — Uses: 마지막 카운터를 제거하면 버린다.
                     if (cannon.Counters <= 0) DiscardFromPlay(cannon, "핸드 캐논 충전 소진");
                 }
+            }
             }
         }
 
@@ -1468,7 +1553,7 @@ namespace MarvelChampionsPC.Engine
                 Card plate = owner.Play.FirstOrDefault(c => c.Def.Code == "16162" && !c.Exhausted && !IsTextBlanked(c));
                 if (plate == null) continue;
                 Card milano = GmwMilano;
-                int n = milano != null && milano.Owner == owner ? 2 : 1;
+                int n = milano != null ? 2 : 1; // 구간16 재검수 — 밀라노 조종권 공유 결정대로 소유자와 무관
                 var p = new ChoicePrompt
                 {
                     Title = "장갑판",
@@ -1488,7 +1573,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>공격 피해를 받으려 할 때 — 부스터 부츠(16052) · 반항(16153).
         /// 장갑판(16162)은 DealDamage 공용 경로(GmwOfferArmorPlating)에서만 묻는다.</summary>
-        public List<ReactionOffer> GmwDamagePreventionOffers(int[] box, Card attacker = null)
+        public List<ReactionOffer> GmwDamagePreventionOffers(int[] box, Card attacker = null, bool heroTarget = true)
         {
             var offers = new List<ReactionOffer>();
             offers.Add(new ReactionOffer
@@ -1500,7 +1585,7 @@ namespace MarvelChampionsPC.Engine
                 Title = "부스터 부츠",
                 MessageOf = () => $"부스터 부츠를 소진하고 덱 맨 위 카드를 버려 피해 1을 방지할까요? (피해 {box[0]} → {Math.Max(0, box[0] - 1)})",
                 // 구간15 E8 — "공격으로 인한 피해"만 (attacker==null인 비공격 효과 피해 제외).
-                Available = () => !GameEnded && attacker != null && Form == Form.Hero && box[0] > 0 && Play.Any(c => c.Def.Code == "16052" && !c.Exhausted && !IsTextBlanked(c)),
+                Available = () => !GameEnded && attacker != null && heroTarget && Form == Form.Hero && box[0] > 0 && Play.Any(c => c.Def.Code == "16052" && !c.Exhausted && !IsTextBlanked(c)),
                 Use = () =>
                 {
                     Card boots = Play.FirstOrDefault(c => c.Def.Code == "16052" && !c.Exhausted && !IsTextBlanked(c));
@@ -1512,7 +1597,7 @@ namespace MarvelChampionsPC.Engine
                     return true;
                 }
             });
-            if (attacker != null) GmwAddInDefianceOffer(offers, box);   // 반항(16153)도 공격 피해만
+            if (attacker != null && heroTarget) GmwAddInDefianceOffer(offers, box);   // 반항(16153)도 공격 피해·아이덴티티 대상만(구간15 재검수)
             return offers;
         }
 
@@ -1655,14 +1740,21 @@ namespace MarvelChampionsPC.Engine
             Say($"인양: '{pick.Name}'을(를) 덱 맨 위에 놓습니다.");
         }
 
-        /// <summary>로켓의 기술 업그레이드 정비 — 재장전(16031) 등에서 쓴다.</summary>
-        public void GmwReadyTechUpgrades()
+        /// <summary>
+        /// 재장전(16031) — "Ready each [[tech]] upgrade you control".
+        /// 구간14 재검수 잔여 — Play 목록만이 아니라 장착된(아이덴티티·동료·
+        /// 다른 플레이어 캐릭터 장착 포함) 조종 기술 업그레이드 전부.
+        /// 본문이 무효인 카드는 [[기술]] 특성을 잃은 것으로 보아 제외하고,
+        /// 준비는 TryReady 공용 경로(준비 차단·추가 비용)를 거친다.
+        /// </summary>
+        public void GmwReadyTechUpgrades(PlayerState controller = null)
         {
+            controller = controller ?? Active;
             int n = 0;
-            foreach (Card c in Play.Where(x => x.Def.Kind == CardType.Upgrade && HasTrait(x, "Tech") && x.Exhausted).ToList())
+            foreach (Card c in ControlledUpgradesInPlay(controller)
+                .Where(x => x.Exhausted && HasTrait(x, "Tech") && !IsTextBlanked(x)).ToList())
             {
-                c.Exhausted = false;
-                n++;
+                if (TryReady(c, "재장전", controller) && !c.Exhausted) n++;
             }
             Say($"기술 업그레이드 {n}장을 준비시킵니다.");
         }

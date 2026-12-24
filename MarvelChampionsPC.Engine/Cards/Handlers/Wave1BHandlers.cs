@@ -18,6 +18,59 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
     }
 
+    /// <summary>
+    /// 구간11 재검수 A — 적 하나가 공격하게 하는 공용 경로(정면 승부 10015 · 타이탄들의 충돌 10028).
+    /// 다중 빌런(크루·타워 디펜스·시니스터 식스 등)에서 비활성 빌런이 대상/공격자여도
+    /// MinionAttack으로 빠져 "이미 처치"가 되지 않게, 빌런이면 빌런 공격 경로를 탄다.
+    /// 실제로 공격이 이루어졌으면 true(기절·거미줄 포획 등 취소면 false).
+    /// </summary>
+    internal static class Wave1BEnemyAttack
+    {
+        public static bool Attack(Game g, Card enemy, string source, Card targetedAlly = null, bool forceAttack = false)
+        {
+            if (g == null || enemy == null || enemy.Def == null) return false;
+            if (enemy.Def.Kind != CardType.Villain)
+            {
+                g.MinionAttack(enemy, false, false, 0, forceAttack, targetedAlly);
+                return g.LastMinionAttackMade;
+            }
+            // 렉킹 크루는 빌런별 조우 덱·공격력 경로(CrewAttackFrom)가 정식 경로다.
+            // 동료 대상은 그 경로가 받지 못하므로 아래 활성 빌런 교체 경로로 해결한다.
+            if (g.IsWreckingCrew && targetedAlly == null && g.CrewVillains.Contains(enemy))
+            {
+                g.LastAttackPlayerMade = false;
+                g.CrewAttackFrom(g.CrewVillains.IndexOf(enemy), source);
+                return g.LastAttackPlayerMade;
+            }
+            // 활성 빌런 교체/복원(Wave4MtsEncounterHandlers 패턴) — 공격 뒤 원래 활성 빌런으로 되돌린다.
+            Card prev = g.Villain;
+            if (enemy != prev) g.Villain = enemy;
+            try
+            {
+                // 결정6(2026-12-24) — 렉킹 크루 빌런이 동료를 공격할 때도
+                // (타이탄들의 충돌 10028 등) 부스트 카드는 활성 빌런 덱이 아니라
+                // 그 빌런 전용 조우 덱에서 받는다. 공격 전체를 그 덱으로 바꿔
+                // 해결하고 끝나면 활성 빌런 덱으로 되돌린다(WithCrewDeck).
+                if (g.IsWreckingCrew && g.CrewVillains.Contains(enemy))
+                {
+                    bool made = false;
+                    g.WithCrewDeck(g.CrewVillains.IndexOf(enemy), () =>
+                    {
+                        g.VillainAttacks(source, false, 0, targetedAlly);
+                        made = g.LastVillainAttackMade;
+                    });
+                    return made;
+                }
+                g.VillainAttacks(source, false, 0, targetedAlly);
+                return g.LastVillainAttackMade;
+            }
+            finally
+            {
+                if (prev != null && prev != enemy && g.CrewVillains.Contains(prev)) g.Villain = prev;
+            }
+        }
+    }
+
     /// <summary>06003 — 아홉 왕국의 수호자</summary>
     [CardHandler("06003", Trigger = CardTrigger.Event, Pack = "wave1b")]
     public sealed class Wave1BEvent_06003 : IEventCardHandler
@@ -277,7 +330,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (top != null)
             {
                 g.Ui.RevealTaken(new List<Card> { top }, "아스트랄 투영 — 조우 덱 맨 위 카드 확인");
-                int extra = Math.Max(0, top.Def.Boost);
+                int extra = g.CountBoostIcons(Math.Max(0, top.Def.Boost), new List<Card> { top });   // 구간14 재검수 A
                 g.Say($"아스트랄 투영: 조우 덱 맨 위 {top.Name} (부스트 {extra}) — 카드를 맨 위에 그대로 둡니다.");
                 if (extra > 0) g.RemoveThreat(sch, extra, "아스트랄 투영", ThreatRemovalSource.HeroThwart);
                 g.Ui.Refresh();
@@ -519,8 +572,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.Say($"정면 승부: {target.Name}이(가) 당신을 공격합니다.");
             // 전수 재검사 — 빌런 공격은 부스트 카드까지, 하수인 공격은 공격력 보정·
             //   '공격할 때/한 뒤' 강제 효과(09028·10026)까지 정식 경로를 탄다.
-            if (target == g.Villain) g.VillainAttacks("정면 승부");
-            else g.MinionAttack(target, false, false);
+            // 구간11 재검수 A — 비활성 빌런(크루 등)도 빌런 공격 경로로 공격한다.
+            Wave1BEnemyAttack.Attack(g, target, "정면 승부");
             if (g.GameEnded) return;
             if (g.Enemies.Contains(target))
             {
@@ -539,7 +592,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             // 전수 재검사 — 원문은 "an ally"라 다른 플레이어의 동료도 고를 수 있다.
-            var allies = g.Players.Where(p => !p.Defeated)
+            // 구간11 재검수 C — 단, 시간대 분리 중에는 다른 시간대 동료는 고를 수 없다.
+            var allies = g.Players.Where(p => !p.Defeated && g.KangSameZone(p, g.Active))
                 .SelectMany(p => p.Play.Where(c => c.Def.Kind == CardType.Ally)).ToList();
             if (allies.Count == 0) { g.Say("고무적인 존재감: 동료가 없습니다."); return; }
             Card pick = g.PickCharacter("고무적인 존재감 — 대상 동료", allies);
@@ -1012,6 +1066,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         private void ResolveEnter(CardRuntime rt, Card ally)
         {
             Game g = rt.Game;
+            if (g.IsTextBlanked(ally)) return;   // 구간8 재검수 — 본문 무효면 등장 반응 없음
             if (g.Minions.Count == 0) { g.Say("발키리: 하수인이 없어 피해를 주지 못합니다."); return; }
             // v3.14.3 — 원문: "(If this card's cost was paid using a [energy] resource, deal 3 damage instead.)"
             bool energy = g.PlayingPayment != null && !g.PlayingPayment.Cancelled && g.PlayingPayment.HasType("energy");
@@ -1486,15 +1541,19 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // v3.14.3 — 원문: "The enemy with the highest ATK attacks the hero or ally with the highest ATK
             //  (the first player chooses on ties). If the attack is not made this way, this card gains surge."
             //  ① 적의 공격력은 지금 적용되는 보정까지 포함해 고른다.
-            var enemies = g.Enemies.Where(e => e != null && e.Def != null).ToList();
+            // 구간11 재검수 C — 시간대 분리 중에는 공개한 플레이어(Active)의 시간대
+            // 적만 공격자 후보가 된다. 다른 시간대 하수인은 이 시간대 캐릭터를 공격할 수 없다.
+            var enemies = g.Enemies.Where(e => e != null && e.Def != null && g.KangCardInActiveZone(e)).ToList();
             if (enemies.Count == 0) { g.Surge(c.Name); return; }
             // 전수 재검사 — 동률이면 첫 번째 플레이어가 고른다(프롬프트로 선택).
+            int firstIdx = Math.Max(0, Math.Min(g.Players.Count - 1, g.FirstPlayerIndex));
             int maxEnemyAtk = enemies.Max(e => EnemyAtkFor(g, e));
             var tiedEnemies = enemies.Where(e => EnemyAtkFor(g, e) == maxEnemyAtk).ToList();
             Card enemy;
             if (tiedEnemies.Count == 1) enemy = tiedEnemies[0];
-            else using (g.As(g.Players[Math.Max(0, Math.Min(g.Players.Count - 1, g.FirstPlayerIndex))]))
-                enemy = g.PickCharacter("타이탄들의 충돌 — 공격할 적 (동률, 첫 번째 플레이어 선택)", tiedEnemies, true);
+            else using (g.As(g.Players[firstIdx]))
+                // 구간11 재검수 C — 프롬프트 PlayerIndex를 첫 번째 플레이어로 실어 UI가 전환되게 한다.
+                enemy = g.PickCharacter("타이탄들의 충돌 — 공격할 적 (동률, 첫 번째 플레이어 선택)", tiedEnemies, true, firstIdx);
             if (enemy == null) enemy = tiedEnemies[0];
             //  ② 공격 대상은 '공격력이 가장 높은 히어로 또는 동료' — 동료도 포함한다.
             var candidates = new List<KeyValuePair<PlayerState, Card>>();
@@ -1502,6 +1561,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || p.Identity == null) continue;
+                // 구간11 재검수 C — 대상 후보도 공개한 플레이어와 같은 시간대만.
+                if (!g.KangSameZone(p, g.Active)) continue;
                 using (g.As(p))
                 {
                     if (g.Form == Form.Hero)
@@ -1522,9 +1583,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (candidates.Count == 1) { bestPlayer = candidates[0].Key; bestChar = candidates[0].Value; }
             else if (candidates.Count > 1)
             {
-                using (g.As(g.Players[Math.Max(0, Math.Min(g.Players.Count - 1, g.FirstPlayerIndex))]))
+                using (g.As(g.Players[firstIdx]))
+                    // 구간11 재검수 C — 프롬프트 PlayerIndex를 첫 번째 플레이어로 실어 UI가 전환되게 한다.
                     bestChar = g.PickCharacter("타이탄들의 충돌 — 공격 대상 (동률, 첫 번째 플레이어 선택)",
-                        candidates.Select(kv => kv.Value).ToList(), true);
+                        candidates.Select(kv => kv.Value).ToList(), true, firstIdx);
                 if (bestChar == null) bestChar = candidates[0].Value;
                 bestPlayer = candidates.First(kv => kv.Value == bestChar).Key;
             }
@@ -1538,13 +1600,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             if (bestChar.Def != null && bestChar.Def.Kind == CardType.Ally)
             {
-                // 전수 재검사 — 기절·소진한 적은 공격하지 못하고, 공격이 없으면 쇄도한다.
-                if (enemy.Exhausted && g.Minions.Contains(enemy))
-                {
-                    g.Say($"타이탄들의 충돌: {enemy.Name}이(가) 소진 상태라 공격하지 못합니다. (쇄도)");
-                    g.Surge(c.Name);
-                    return;
-                }
+                // 기절한 적은 공격하지 못하고, 공격이 없으면 쇄도한다.
+                // 소진한 하수인은 카드 효과 공격을 한다(2026-12-24 결정).
                 if (enemy.Stunned)
                 {
                     enemy.Status &= ~Status.Stunned;
@@ -1563,8 +1620,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 bool allyAttackMade;
                 using (g.As(bestPlayer))
                 {
-                    if (enemy == g.Villain) { g.VillainAttacks("타이탄들의 충돌", false, 0, bestChar); allyAttackMade = g.LastVillainAttackMade; }
-                    else { g.MinionAttack(enemy, false, false, 0, true, bestChar); allyAttackMade = g.LastMinionAttackMade; }
+                    // 구간11 재검수 A — 비활성 빌런도 빌런 공격 경로로 공격한다.
+                    allyAttackMade = Wave1BEnemyAttack.Attack(g, enemy, "타이탄들의 충돌", bestChar, forceAttack: true);
                 }
                 if (!allyAttackMade && !g.GameEnded) g.Surge(c.Name);
                 g.Ui.Refresh();
@@ -1573,13 +1630,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.Say($"타이탄들의 충돌: {enemy.Name}이(가) {bestPlayer.Label}의 히어로를 공격합니다. (공격력 {atk})");
             // 전수 재검사 — 빌런은 부스트까지, 하수인은 강제 효과까지 정식 경로.
             //   기절로 공격이 이루어지지 않으면 쇄도한다.
-            // 구간11 판단3 — 기절·소진뿐 아니라 거미줄 포획·모킹버드 등 취소·대체로
+            // 구간11 판단3 — 기절·소진뿐 아니라 거미줄 포획 등 취소·대체로
             // 실제 공격이 없었으면 쇄도한다(기존 결정과 같은 Last*AttackMade 판정).
+            // 모킹버드(04004)는 피해 방지일 뿐 공격은 이루어진 것이라 쇄도하지 않는다
+            // (2026-12-24 정정 — 옛 모델에서는 취소로 보아 쇄도했다).
             bool heroAttackMade;
             using (g.As(bestPlayer))
             {
-                if (enemy == g.Villain) { g.VillainAttacks("타이탄들의 충돌"); heroAttackMade = g.LastVillainAttackMade; }
-                else { g.MinionAttack(enemy, false, false); heroAttackMade = g.LastMinionAttackMade; }
+                // 구간11 재검수 A — 비활성 빌런도 빌런 공격 경로로 공격한다.
+                heroAttackMade = Wave1BEnemyAttack.Attack(g, enemy, "타이탄들의 충돌");
             }
             if (!heroAttackMade && !g.GameEnded) g.Surge(c.Name);
             return;
@@ -1590,6 +1649,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (e == null || e.Def == null) return 0;
             if (e == g.Villain) return g.VillainAtk;
+            // 구간11 재검수 A — 비활성 빌런은 하수인 공격력이 아니라 빌런 공격력으로 비교한다.
+            if (e.Def.Kind == CardType.Villain && g.CrewVillains.Contains(e))
+                return g.IsSinisterSix ? g.VillainAtkOfSm(e) : g.CrewAtk(e) + e.TempAtk;
             return g.MinionAtk(e);
         }
     }

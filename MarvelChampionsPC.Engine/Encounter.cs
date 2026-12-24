@@ -67,10 +67,12 @@ namespace MarvelChampionsPC.Engine
                 _encRevealInitialShare[p] = 1;
                 _encRevealPlanned[p] = p.FacedownEncounters.Count + 1;
             }
-            for (int i = 0; i < hazard; i++)
+            // 구간11 재검수 C — 분리 중 수렁 몫은 시간대별로 나눈다(HazardShares).
+            var hazardShares = HazardShares(order);
+            foreach (PlayerState p in order)
             {
-                _encRevealInitialShare[order[i % order.Count]]++;
-                _encRevealPlanned[order[i % order.Count]]++;
+                _encRevealInitialShare[p] += hazardShares[p];
+                _encRevealPlanned[p] += hazardShares[p];
             }
         }
 
@@ -429,9 +431,8 @@ namespace MarvelChampionsPC.Engine
             foreach (Card c in EncounterDiscard) { EncounterDeck.Add(c); c.Zone = Zone.EncounterDeck; }
             EncounterDiscard.Clear();
             Shuffle(EncounterDeck);
-            MainAccel += 1;
-            Say($"조우 덱을 다시 섞습니다. — 메인 음모에 가속 토큰 1개 (가속 {MainAccel})");
-            V311OnAccelerationPlacedOnMain("조우 덱 재섞기");
+            PlaceAccelerationTokenOnMain("조우 덱 재섞기",
+                () => Say($"조우 덱을 다시 섞습니다. — 메인 음모에 가속 토큰 1개 (가속 {MainAccel})"));
             if (IsMojoMania) W66OnEncounterDeckReset();
         }
 
@@ -443,10 +444,18 @@ namespace MarvelChampionsPC.Engine
         /// 덱이 비면 효과는 그 자리에서 끝나고, 그 뒤 재섞기+가속 토큰 1개를 처리한다.
         /// 조건에 안 맞는 카드는 버리고, 맞는 카드는 버리지 않은 채 돌려준다(못 찾으면 null).
         /// 맞는 카드까지 버리는 효과는 호출 쪽에서 Say+ToEncounterDiscard 한다.
+        /// 구간14 재검수 A — 시작 시점에 이미 비어 있으면 재섞기+가속만 하고
+        /// 탐색은 종료한다(새 덱에서 이어 뒤지지 않는다). 버리는 도중 비는
+        /// 경우와 같은 자리에서 끝나는 처리다. 모든 호출처가 "…까지 버린다"
+        /// 탐색 효과라 인자 없이 공용으로 적용한다.
         /// </summary>
         public Card DiscardEncounterUntil(Func<Card, bool> match, string source)
         {
-            if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
+            if (EncounterDeck.Count == 0)
+            {
+                ResetEncounterDeckIfEmpty();
+                return null;
+            }
             Card found = null;
             while (!GameEnded && EncounterDeck.Count > 0)
             {
@@ -466,17 +475,16 @@ namespace MarvelChampionsPC.Engine
         /// 그 자리에서 충족된 것으로 끝나고, 새로 섞은 덱에서 이어 버리지 않는다.
         /// 재섞기+가속 토큰은 버리기가 끝난 뒤 일어난다. 버리기 효과가 아닌
         /// 경우(조우 카드 지급·공개 등)는 TopEncounter가 재섞은 뒤 계속한다.
-        /// 시작 시점에 이미 비어 있으면 재섞기만 하고 버리지 않는다.
+        /// 구간14 재검수 A — 시작 시점에 이미 비어 있으면 재섞은 덱에서
+        /// N장을 버린다(덱이 빈 순간 재섞기가 일어났어야 하는 상태라,
+        /// 버리는 도중 비어 멈추는 경우와 다르다). 버리는 도중 비면
+        /// 그 자리에서 멈추고 새 덱에서 이어 버리지 않는다.
         /// </summary>
         public List<Card> DiscardTopEncounterCards(int count, string source = null)
         {
             var discarded = new List<Card>();
             if (count <= 0) return discarded;
-            if (EncounterDeck.Count == 0)
-            {
-                ResetEncounterDeckIfEmpty();
-                return discarded;
-            }
+            if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
             while (discarded.Count < count && !GameEnded && EncounterDeck.Count > 0)
             {
                 Card top = EncounterDeck[0];
@@ -1101,8 +1109,12 @@ namespace MarvelChampionsPC.Engine
         public void VillainAttacks(string source, bool stunOnDamage = false, int atkBonus = 0, Card targetedAlly = null, bool overkill = false)
         {
             BeginActivationMeasure();
+            // 모킹버드(04004) 피해 방지 예약은 이 공격 안에서만 유효하다.
+            // 중첩 공격이 바깥 예약·제시 기록을 덮거나, 이 공격의 예약이
+            // 다음 공격으로 새지 않게 스냅샷을 되돌린다.
+            var mockingbirdSnap = MockingbirdPreventSnapshot();
             try { VillainAttacksCore(source, stunOnDamage, atkBonus, targetedAlly, overkill); }
-            finally { EndActivationMeasure(); }
+            finally { MockingbirdPreventRestore(mockingbirdSnap); EndActivationMeasure(); }
         }
 
         private void VillainAttacksCore(string source, bool stunOnDamage = false, int atkBonus = 0, Card targetedAlly = null, bool overkill = false)
@@ -1113,6 +1125,8 @@ namespace MarvelChampionsPC.Engine
             // 구간25 E11 — 카드 효과 공격도 활성화라 거미줄 결박(27006) 창을 연다.
             bool webCancelled = false;
             if (SmOfferWebBinding(Villain, out webCancelled) && webCancelled) return;
+            // 구간25 재검수 — 완전 동결(46007)도 같은 "활성화하려 할 때"라 카드 효과 공격을 취소한다.
+            if (W81FrozenSolidCancelsActivation(Villain)) { Ui.Refresh(); return; }
             VillainTempAtkBonus = 0;   // v3.13.3 — 활성화 한정 보정
             VillainTempSchBonus = 0;
             // v3.15.7 — 04146 하이드라 제트 병사 ★부스트: "그 공격에는 부스트 카드를 주지 않는다"
@@ -1196,6 +1210,15 @@ namespace MarvelChampionsPC.Engine
             // 스파이더센스(01001a) — 카드 효과 공격도 "빌런이 공격을 개시"에 포함된다.
             if (OfferSpiderSenseInterrupt()) { Ui.Refresh(); return; }   // 휘감는 촉수 — 공격 취소
             if (GameEnded) return;
+            // 구간5 재검수 — 모킹버드도 개시 시점에 제시한다(드론 배치·캉 선택·약탈자
+            // 난입·선제타·샌드맨 간접 공격보다 먼저).
+            // 2026-12-24 사용자 정정 — 모킹버드는 공격 취소가 아니라 이 공격의 모든
+            // 피해 방지다. 사용해도 공격은 그대로 진행된다: 부스트 공개·해결, 방어자
+            // 선언, 방어되지 않은 공격 판정, 공격 뒤 반응, 활성화 뒤 정리(인피니티
+            // 건틀렛·동상 회수·확립된 지배력 등) 전부 정상 처리하고 피해만 0이 된다.
+            // 옛 구간21·23 재검수(건틀렛·확립된 지배력 미처리)는 이 정정으로 폐기됐다.
+            if (targetedAlly == null && !W72VillainAttackHitsHope())
+                OfferMockingbirdAtInitiation(Villain);
             // v3.15.5 — 울트론 (II): 카드 효과로 인한 공격에서도 드론을 놓고 공격력 +1.
             int ultronDroneBonus = UltronPreAttackDroneBonus(source);
             // 히스테리 — 그린 고블린이 공격할 때 부스트 카드를 1장 더 받는다.
@@ -1209,8 +1232,9 @@ namespace MarvelChampionsPC.Engine
             VillainExtraBoostCards = 0;
             if (skipBoost) Say("이번 공격에는 부스트 카드를 주지 않습니다.");
             W83BeforeVillainAttack(Villain);   // 웨이브8 검수 — 카드 효과 공격도 강제 난입
+            Card w111VillainAttacker = Villain;
             W111OfferEnemyAttackInterrupts(Villain, Active);   // Wave 11 — 주목 끌기·강력한 펀치·홀로 맞서기·예민한 청각(부스트 공개 전)
-            if (GameEnded || Villain == null) return;
+            if (GameEnded || Villain == null) { ClearPendingDefenseLabelPreAttack(w111VillainAttacker); return; }
             // 구간5B — 부스트 공개는 방어자 선언 뒤로 미룬다.
             int boostNDeferred = boostN;
             int droneBonusDeferred = ultronDroneBonus;
@@ -1228,17 +1252,24 @@ namespace MarvelChampionsPC.Engine
             int totalAtk = Math.Max(0, ApplyPreemptiveStrike(VillainAtk + ultronDroneBonus + SmTakeAttackBonus() + v192KangAtk + atkBonus + w72MarauderAtk) + W111EnemyAtkDelta(Villain) + w113Atk);   // 구간5B — 부스트 아이콘은 공개 시점에 더한다
             LastVillainAttackMade = true;
             // 웨이브3 GMW 재검사 — 광신(16110)의 압살도 카드 효과 공격에 붙는다(관통은 AttackHasPiercing이 본다).
-            bool fanaticismOverkill = Villain.Attachments.Any(a => a.Def.Code == "16110" && a.Counters > 0);
+            bool fanaticismOverkill = Villain.Attachments.Any(a => a.Def.Code == "16110" && a.Counters > 0 && !IsTextBlanked(a));
             // 웨이브4 재검사 C — 건틀렛은 부스트 ★ 해결 뒤에 처리한다.
             MtsDeferGauntlet = true;
             // 웨이브4 재검사 — 프록시마의 창(21103) 압살도 카드 효과 공격에 붙는다.
             // 웨이브5 재검사 C — 27122 ★부스트면 이 공격은 간접 피해다.
+            // 모킹버드 예약은 이 공격의 피해 분기 안에서만 이어받을 수 있다.
+            BeginMockingbirdClaimScope();
+            try
+            {
             if (IsSandmanScenario && Villain != null
                 && (Villain.Def.Code == "27061" || Villain.Def.Code == "27062"))
             {
                 // 샌드맨 (I)(II) 모래 폭격 — 카드 효과 공격도 간접 피해 + 밀려드는 모래.
+                // 모킹버드 예약은 부스트 공개 전에 확정한다(중첩 공격 가로채기 방지).
+                bool mockingbirdPrevent = ConsumeMockingbirdPendingForIndirect(Villain);
                 totalAtk += RevealPendingAttackBoostAmount(Villain);   // 구간5B
-                SmSandmanAttack(totalAtk, source);
+                ClearPendingDefenseLabelPreAttack(Villain);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
+                SmSandmanAttack(totalAtk, source, mockingbirdPrevent);
             }
             else if (W72VillainAttackHitsHope())
             {
@@ -1251,10 +1282,16 @@ namespace MarvelChampionsPC.Engine
             else if (SmBoostIndirectAttack)
             {
                 SmBoostIndirectAttack = false;
+                // 모킹버드 예약은 부스트 공개 전에 확정한다(중첩 공격 가로채기 방지).
+                bool mockingbirdPrevent = ConsumeMockingbirdPendingForIndirect(Villain);
                 totalAtk += RevealPendingAttackBoostAmount(Villain);   // 구간5B
+                ClearPendingDefenseLabelPreAttack(Villain);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
                 Say($"{Villain.Name}: 공격이 간접 피해 {totalAtk}점을 줍니다. (심비오트 괴수 부스트)");
                 var indirectSnapshot = SnapshotFriendlyCharacterDamage();
-                AssignDamage(totalAtk, source);
+                if (mockingbirdPrevent)
+                    Say($"모킹버드: 이 공격의 간접 피해 {totalAtk}점을 전부 방지합니다.");
+                else
+                    AssignIndirectAttackDamage(totalAtk, source, Villain);   // 구간22 재검수 E7
                 RecordAttackDamagedCharacters(indirectSnapshot);
                 W113AfterEnemyAttack(Villain);   // Wave 11 구간 C — 간접 공격 뒤 강제 반응
             }
@@ -1263,14 +1300,17 @@ namespace MarvelChampionsPC.Engine
                 try { AttackPlayer(totalAtk, overkill || fanaticismOverkill || EnemyAttackHasOverkill(Villain), stunOnDamage, source, true, Villain, targetedAlly); }
                 finally { W72ForceOverkillNextAttack = false; MtsDeferGauntlet = false; }
                 // 샌드맨 (III) 모래 파도 — 아이덴티티가 피해를 받았으면 밀려드는 모래.
+                // 모킹버드로 피해가 방지됐으면 피해를 받지 않았으므로 발동하지 않는다.
                 if (IsSandmanScenario && Villain != null && Villain.Def.Code == "27063"
                     && Identity != null && Identity.Damage > dmgBefore && !GameEnded)
                     SmSurgingSands("모래 파도");
             }
+            }
+            finally { EndMockingbirdClaimScope(); }
             // 광신 — 공격이 끝날 때 분노 카운터 1개 제거.
             if (Villain != null)
             {
-                Card fan = Villain.Attachments.FirstOrDefault(a => a.Def.Code == "16110" && a.Counters > 0);
+                Card fan = Villain.Attachments.FirstOrDefault(a => a.Def.Code == "16110" && a.Counters > 0 && !IsTextBlanked(a));
                 if (fan != null)
                 {
                     fan.Counters--;
@@ -1477,6 +1517,7 @@ namespace MarvelChampionsPC.Engine
                 if (isRevealed && c.Def.Faction == Faction.Encounter && W5FCriminalSurge(c)) Surge(c.Name);
                 Minions.Add(c);
                 c.EngagedWith = Active;   // v2.0 Phase 2 — 공개한 플레이어와 교전한다(3.6)
+                KangTagCardZone(c);   // 구간11 재검수 C — 교전 상대가 없어져도 진입 시간대로 귀속
                 W95OfferTargetSpotter(c);   // Wave 9 — 표적 관측수(51038) 교전 난입
                 W83OnMinionEntered(c, isRevealed);   // 웨이브8 검수 — 프렐레이트·유니바이크 교전, 동적 키워드
                 // v3.8 — 예비 동작(25035): 하수인과 교전하게 될 때 카드를 버리고 히어로 준비.
@@ -1637,7 +1678,7 @@ namespace MarvelChampionsPC.Engine
             if (minion == null || GameEnded) return;
             // 39049 광신도 — 크라켄 신속은 강제 반응 완료(광신도 버림) 뒤에 호출부가 해결한다.
             if (W66IsQuickstrikeDeferred(minion)) return;
-            bool quick = (minion.Def.Quickstrike && !IsTextBlanked(minion)) || minion.Def.Code == "01167" || minion.Def.Code == "02038" || minion.Def.Code == "03028" || W6BrotherhoodQuickstrike(minion)
+            bool quick = ((minion.Def.Quickstrike || minion.Def.Code == "01167" || minion.Def.Code == "02038" || minion.Def.Code == "03028") && !IsTextBlanked(minion)) || W6BrotherhoodQuickstrike(minion) // 구간5 재검수 — 하드코드 신속도 본문 무효면 없음
                 || (minion.Def.Code == "27121" && SmSymbioteEnvironments().Count > 0)   // 웨이브5 재검사 C — 심비오트 환경이 있는 동안 신속
                 || W72MarauderQuickstrike(minion)   // 웨이브7 검수 B — 뮤턴트 사냥꾼(40101) 신속 부여
                 || (minion.Def.Code == "48027" && !IsTextBlanked(minion)) || W83HasQuickstrike(minion)   // 나이트크롤러 검수 — 아자젤 신속 / 웨이브8 검수 — 동적 신속
@@ -1650,13 +1691,12 @@ namespace MarvelChampionsPC.Engine
                 Say($"{minion.Name}은(는) 이미 처치되어 신속 공격을 하지 않습니다.");
                 return;
             }
-            if (minion.Exhausted) return;
             Ui.Refresh();
             Ui.Pause(420);      // 등장 슬라이드 + 텀 (v1.8.8 — 650 → 420)
             if (Form != Form.Hero) { Say($"신속: 일상 형태라 {minion.Name}이(가) 공격하지 않습니다."); return; }
             Say($"신속: {minion.Name}이(가) 곧바로 공격합니다.");
             SmMinionActivationProceeded = false;
-            MinionAttack(minion, false, false);   // 신속 공격(소진한 하수인은 위에서 이미 제외)
+            MinionAttack(minion, false, false);   // 신속 공격(소진 상태여도 공격, 2026-12-24 결정)
             if (SmMinionActivationProceeded) MtsAfterMinionActivated(minion);   // 구간20 E5 — 신속 뒤 매구스 등
         }
 
@@ -1692,6 +1732,7 @@ namespace MarvelChampionsPC.Engine
                 threat += SideSchemeHinderThreat(c);
                 c.Threat = threat;
                 if (KangTimeSplit) c.Owner = Active; // 구간11 시간대 표시
+                KangTagCardZone(c);   // 구간11 재검수 C — Owner가 지워져도 진입 시간대로 귀속
                 SideSchemes.Add(c);
                 SmWristNavigatorEnter(c);
                 Say($"{c.Name} 등장 (위협 {c.Threat}/{SideSchemeBaseThreat(c)})");   // 웨이브1 검수 A — 분모도 인당 시작 위협 총량
@@ -1931,6 +1972,15 @@ namespace MarvelChampionsPC.Engine
 
         public void AttachToVillain(Card c)
         {
+            // 구간26 근사 A5 — 빌런이 플레이 영역에 없으면(시니스터 식스 전원 격파 등)
+            // 장착할 곳이 없어 조우 버린 더미로 간다(널 참조 방지).
+            if (Villain == null)
+            {
+                Say($"{c.Name}: 장착할 빌런이 없어 버려집니다.");
+                c.Host = null;
+                ToEncounterDiscard(c);
+                return;
+            }
             // Wave 9 — 픽서(53038) 강제 난입: 시나리오 고유 아닌 [[테크]] 장착은 픽서에게.
             if (W97RedirectTechToFixer(c)) return;
             c.Zone = Zone.Play;
@@ -2185,6 +2235,14 @@ namespace MarvelChampionsPC.Engine
             {
                 if (GameEnded) break;
                 if (kv.Value <= 0) continue;
+                // 구간22 재검수 E7 — 간접 공격 배정으로 아군 캐릭터가 피해를 받으려
+                // 할 때 함께 맞선다를 한 번 제시한다(거절하면 이 공격에서는 끝).
+                int assigned = kv.Value;
+                if (StandTogetherIndirectAttacker != null && !kv.Key.Tough)
+                {
+                    assigned = OfferStandTogetherInterrupt(assigned, StandTogetherIndirectAttacker);
+                    if (assigned <= 0) continue;
+                }
                 // 그룹 배분에서는 다른 플레이어의 캐릭터도 대상이라, 피해 방지 난입이
                 // 그 플레이어 기준으로 제시되도록 소유자를 Active로 두고 적용한다.
                 PlayerState owner = PlayerOf(kv.Key) ?? Players.FirstOrDefault(q => q.Play.Contains(kv.Key));
@@ -2192,14 +2250,14 @@ namespace MarvelChampionsPC.Engine
                 {
                     using (As(owner))
                     {
-                        Say($"간접 피해 {kv.Value}점 → {NameOf(kv.Key)}");
-                        ApplyIndirectDamage(kv.Key, kv.Value, source);
+                        Say($"간접 피해 {assigned}점 → {NameOf(kv.Key)}");
+                        ApplyIndirectDamage(kv.Key, assigned, source);
                     }
                 }
                 else
                 {
-                    Say($"간접 피해 {kv.Value}점 → {NameOf(kv.Key)}");
-                    ApplyIndirectDamage(kv.Key, kv.Value, source);
+                    Say($"간접 피해 {assigned}점 → {NameOf(kv.Key)}");
+                    ApplyIndirectDamage(kv.Key, assigned, source);
                 }
             }
             if (left > 0 && !GameEnded)
@@ -2230,7 +2288,13 @@ namespace MarvelChampionsPC.Engine
                 int dmg = target == Identity
                     ? OfferIndirectDamagePrevention(amount, target)
                     : V192PreventDamage(amount, target, source);   // 동료 — 마법 방패 등
-                if (dmg > 0) dealtIndirect = DealDamage(target, dmg, false, source);
+                // 구간14 재검수 B — 간접 피해 창에서 이미 제시한 마법 방패를 DealDamage에서 다시 묻지 않는다.
+                if (dmg > 0)
+                {
+                    MagicShieldSuppressDepth++;
+                    try { dealtIndirect = DealDamage(target, dmg, false, source); }
+                    finally { MagicShieldSuppressDepth--; }
+                }
                 if (!GameEnded && dealtIndirect > 0) W73AfterIndirectDamage(target);   // v3.16.2 — 통째로 속기
                 return;
             }
@@ -2241,7 +2305,12 @@ namespace MarvelChampionsPC.Engine
                 int dmg = target == Identity
                     ? OfferIndirectDamagePrevention(1, target)
                     : V192PreventDamage(1, target, source);   // 동료 — 마법 방패 등
-                if (dmg > 0) dealtIndirect += DealDamage(target, dmg, false, source);
+                if (dmg > 0)
+                {
+                    MagicShieldSuppressDepth++;
+                    try { dealtIndirect += DealDamage(target, dmg, false, source); }
+                    finally { MagicShieldSuppressDepth--; }
+                }
             }
             if (!GameEnded && dealtIndirect > 0) W73AfterIndirectDamage(target);   // v3.16.2 — 통째로 속기
         }
@@ -2514,9 +2583,8 @@ namespace MarvelChampionsPC.Engine
                 }
                 else if (accelToken)
                 {
-                    MainAccel++;
-                    Say($"{title}: 메인 음모에 가속 토큰 1개 (가속 합계 {MainAccel})");
-                    V311OnAccelerationPlacedOnMain(title);
+                    PlaceAccelerationTokenOnMain(title,
+                        () => Say($"{title}: 메인 음모에 가속 토큰 1개 (가속 합계 {MainAccel})"));
                     c.Zone = Zone.EncounterDiscard;
                     EncounterDiscard.Add(c);
                     Ui.Refresh();

@@ -504,7 +504,8 @@ namespace MarvelChampionsPC.Engine
             string summary = a.Offer != null ? a.Offer.Label : "";
             try
             {
-                using (EffectScope(a.Name, code, summary))
+                // 구간14 재검수 C — 출처 카드까지 실어 피해 귀속 판정에 쓴다.
+                using (EffectScope(a.Name, code, summary, a.Offer != null ? a.Offer.Card : null))
                     if (a.IsAvailable() && a.Resolve != null) a.Resolve();
             }
             catch { /* RunReactions와 같은 방침: 한 능력의 실패가 나머지를 막지 않는다 */ }
@@ -605,7 +606,9 @@ namespace MarvelChampionsPC.Engine
         {
             if (offer == null || offer.Use == null) return false;
             string code = offer.Code ?? (offer.Card != null && offer.Card.Def != null ? offer.Card.Def.Code : "");
-            using (EffectScope(offer.Name, code, offer.Label))
+            // 구간14 재검수 C — 출처 카드까지 실어 피해 귀속 판정에 쓴다
+            // (동료 반응 피해와 조종 업그레이드 반응 피해를 가른다).
+            using (EffectScope(offer.Name, code, offer.Label, offer.Card))
                 return offer.Use();
         }
 
@@ -636,11 +639,16 @@ namespace MarvelChampionsPC.Engine
         {
             if (card == null) return false;
             // 구간17 P1 — 손에서 내는 난입/반응 이벤트도 스타로드 할인 제안(일반 플레이와 같은 게이트).
+            int facedownBefore = Active.FacedownEncounters.Count;
+            bool starLordDiscounted = false;
             if (IsHandLike(card) && LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("17001a", "what-could-go-wrong"), Identity, Active))
             {
                 int discounted = Wave3OfferStarLordDiscount(card, cost);
                 if (discounted < cost)
+                {
                     LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("17001a", "what-could-go-wrong"), Identity, Active);
+                    starLordDiscounted = true;
+                }
                 cost = discounted;
             }
             PaymentResult w6Pay = null;
@@ -657,7 +665,20 @@ namespace MarvelChampionsPC.Engine
                 };
                 req.Options.AddRange(BuildPaymentOptions(card));
                 PaymentResult pay = Ui.Pay(req);
-                if (pay == null || pay.Cancelled) return false;
+                if (pay == null || pay.Cancelled)
+                {
+                    // 구간17 재검수 P1 — 결제 취소면 할인으로 받은 뒷면 조우 카드를 되돌린다
+                    //   (한도 차감은 일반 플레이 롤백과 같이 남는다).
+                    if (starLordDiscounted && Active.FacedownEncounters.Count > facedownBefore)
+                    {
+                        Card given = Active.FacedownEncounters[Active.FacedownEncounters.Count - 1];
+                        Active.FacedownEncounters.RemoveAt(Active.FacedownEncounters.Count - 1);
+                        given.Zone = Zone.EncounterDeck;
+                        EncounterDeck.Add(given);
+                        StarLordDiscountUsed = false;
+                    }
+                    return false;
+                }
                 w6Pay = pay;
                 ApplyPayment(pay, cost);
             }
@@ -901,12 +922,14 @@ namespace MarvelChampionsPC.Engine
             var offers = new List<ReactionOffer>();
             offers.AddRange(Wave1DamagePreventionOffers(box, usedBarriers));
             offers.AddRange(Wave1BDamagePreventionOffers(box, Identity));
-            offers.AddRange(GmwDamagePreventionOffers(box, attacker));   // v2.7 부스터 부츠 · 장갑판 (구간15 E8 — 공격 피해만)
+            offers.AddRange(GmwDamagePreventionOffers(box, attacker, heroTarget));   // v2.7 부스터 부츠 · 장갑판 (구간15 E8 — 공격 피해만)
             offers.AddRange(Wave3AttackInterruptOffers(box, attacker));   // v2.8 배드 보이·제트 부츠·반격·받아넘기기·튕겨내기·휘감는 촉수
             offers.AddRange(MtsAttackInterruptOffers(box, attacker, heroTarget));     // v3.0 수호 주문·트롤 핍 (펄서 실드는 방어 선언 뒤)
             offers.AddRange(SmAttackInterruptOffers(box, attacker));      // v3.3 공중제비
             offers.AddRange(W5FAttackInterruptOffers(box, attacker));     // v3.4 역장 투사 · 카툰 물리학 · 에너지 배리어 · 역장 발생기
-            offers.AddRange(V38AttackInterruptOffers(box, attacker));     // v3.8 옆걸음 · 함께 맞선다
+            // 구간22 재검수 E7 — 함께 맞선다(23034)는 방어 선언 전이 아니라 실제
+            // 피해 대상이 정해진 시점에 한 번만 제시한다(OfferStandTogetherInterrupt).
+            offers.AddRange(V38AttackInterruptOffers(box, attacker).Where(o => o.Code != "23034"));   // v3.8 옆걸음
             offers.AddRange(W6AttackInterruptOffers(box, attacker));     // v3.9 나이트크롤러 · 강력한 펀치 · 뮤턴트 수호자들 · 그림자와 강철 · 퀵 시프트
             offers.AddRange(W65AttackInterruptOffers(box, attacker));    // v3.14 갬빗의 스태프 · 방탄 미녀
             if (attacker != null && Play.Any(c => c.Def.Code == "05012")) offers.Add(NovaInterruptOffer(attacker));
@@ -931,12 +954,21 @@ namespace MarvelChampionsPC.Engine
                 if (def != null && def.TextEn != null && def.TextEn.Contains("(defense)") && o.Use != null)
                 {
                     Func<bool> orig = o.Use;
-                    o.Use = () => { bool ok = orig(); if (ok) PendingDefenseLabelDefended = true; return ok; };
+                    o.Use = () => { bool ok = orig(); if (ok) MarkDefenseLabelDefended(); return ok; };   // 구간11 재검수 A — 공격 스코프 안에서만 기록
                 }
                 queue.EnqueueOffer(o, "피해를 받으려 할 때");
             }
-            ResolveTriggerQueue(queue, StageLabel + " 난입!",
-                () => $"피해 {box[0]}점을 받으려 합니다. 쓸 난입 카드를 고르세요.");
+            // 구간14 재검수 B — 강인함인 아이덴티티는 강인함이 먼저 피해를 막으므로
+            // 마법 방패(15008) 방지 창을 열지 않는다. 관통 공격이면 강인함이 벗겨져
+            // 피해가 들어가므로 예외로 제시한다(V193DamagePreventionOffers가 이 값을 본다).
+            bool prevPiercing = AttackPiercingForPrevention;
+            AttackPiercingForPrevention = attacker != null && EnemyAttackHasPiercing(attacker);
+            try
+            {
+                ResolveTriggerQueue(queue, StageLabel + " 난입!",
+                    () => $"피해 {box[0]}점을 받으려 합니다. 쓸 난입 카드를 고르세요.");
+            }
+            finally { AttackPiercingForPrevention = prevPiercing; }
             return box[0];
         }
     }

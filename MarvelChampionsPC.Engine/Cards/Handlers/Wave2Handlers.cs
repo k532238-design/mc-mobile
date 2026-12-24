@@ -55,16 +55,35 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     null, cancelable: true);
                 if (tgt == null) { g.AbortPlayIfCanceled(-1); return; }
             }
+            // 결정4(2026-12-24) — 다중 빌런에서 "the villain"의 지시 대상.
+            //  · 렉킹 크루 삽입물 'The Active Villain': "Any card effect that refers to
+            //    \"the villain\" only refers to the active villain." → 활성 빌런만 맞는다(선택 없음).
+            //  · 시니스터 식스 삽입물 'The Active Counter': 활성 한정은 "**Encounter** card
+            //    effects"뿐이라 플레이어 카드인 폭발 화살은 빌런 하나를 골라 맞힌다.
+            //    타워 디펜스 삽입물도 같은 문구("Encounter cards that refer to \"the villain\"")라 같다.
+            //  · 폭발 화살은 (attack) 라벨이 없어 경호·공격 불가 제한을 받지 않는다.
+            Card villainTarget = g.Villain;
+            if (g.IsSinisterSix || g.IsTowerDefense)
+            {
+                var aliveVillains = g.CrewVillains
+                    .Where(v => v != null && v.Damage < v.MaxHp).ToList();
+                if (aliveVillains.Count > 1)
+                {
+                    villainTarget = g.PickCharacter("폭발 화살 — 대상 빌런", aliveVillains);
+                    if (villainTarget == null) { g.AbortPlayIfCanceled(-1); return; }
+                }
+                else if (aliveVillains.Count == 1) villainTarget = aliveVillains[0];
+            }
             if (!g.ConsumeHawkeyeBow("폭발 화살")) return;
             var targets = new List<Card>();
-            if (g.Villain != null) targets.Add(g.Villain);
+            if (villainTarget != null) targets.Add(villainTarget);
             // v2.0 Phase 3 (4.3 G) — "플레이어 하나를 정해 … 그 플레이어와 교전 중인 각 하수인"
             if (tgt != null)
             {
                 targets.AddRange(g.MinionsEngagedWith(tgt));
                 g.Say($"폭발 화살: {tgt.Label}과(와) 교전 중인 각 하수인을 노립니다.");
             }
-            else targets.AddRange(g.Minions);
+            else targets.AddRange(g.MinionsEngagedWith(g.Active)); // 구간5 재검수 — 1인도 교전 중인 하수인만
             // 웨이브2 재검사 — 동시 피해라 시작 시점 상태로 판정하는 배치를 연다
             //  (울트론 드론 면역 등이 도중에 바뀐 수로 재계산되지 않게).
             g.BeginEnemyDamageBatch();
@@ -122,7 +141,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             try
             {
                 Card sch = g.PickSchemeForThreatRemoval(3, true);
-                if (sch == null) return;
+                // 구간5 재검수 — 후보가 없으면 카드·비용까지 낭비되지 않게 플레이를 되돌린다.
+                if (sch == null) { g.AbortPlayIfCanceled(-1); return; }
                 if (!g.ConsumeHawkeyeBow("케이블 화살")) return;
                 g.RemoveThreat(sch, 3, "케이블 화살 (위기 무시)", ThreatRemovalSource.HeroThwart);
             }
@@ -562,7 +582,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         private void ResolveEnter(CardRuntime rt, Card ally)
         {
             Game g = rt.Game;
-            var schemes = g.SideSchemes.Where(s => s.Threat > 0).ToList();
+            var schemes = g.VisibleSideSchemes().Where(s => s.Threat > 0).ToList(); // 구간11 재검수 B: 3B 제외
             if (schemes.Count == 0) return;
             // 웨이브2 재검사 — 선택 반응("Response")이라 거절할 수 있게 묻는다.
             var offer = new ChoicePrompt
@@ -992,14 +1012,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.Form == Form.AlterEgo) { g.Surge(c.Name); return; }
             {
                 int n = g.Villain != null ? g.VillainAtk : 2;
-                int icons = 0;
-                for (int i = 0; i < n; i++)
-                {
-                    Card top = g.TopEncounter();
-                    if (top == null) break;
-                    icons += top.Def.Boost;
-                    g.ToEncounterDiscard(top);
-                }
+                int icons = g.DiscardTopBoostIcons(n, c.Name);   // 구간14 재검수 A
                 g.Say($"{c.Name}: 조우 덱 {n}장을 버려 부스트 아이콘 {icons}개 → 간접 피해 {icons}");
                 if (icons > 0) g.AssignDamage(icons, c.Name);
             }
@@ -1294,7 +1307,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card c)
         {
             Game g = rt.Game;
-            int n = g.SideSchemes.Count;
+            int n = g.VisibleSideSchemes().Count; // 구간11 재검수 B: 3B 제외
             var chars = new List<Card>();
             // v3.15.7 — "소진할 캐릭터"이므로 이미 소진된 캐릭터는 고를 수 없다(아이덴티티도 포함).
             if (g.Identity != null && !g.Identity.Exhausted) chars.Add(g.Identity);
@@ -1318,8 +1331,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card c)
         {
             Game g = rt.Game;
+            // 구간11 재검수 B — each scheme: 메인 음모(자기 시간대 3B) 1회 + 진짜 부가 음모만.
             if (g.MainScheme != null) g.PlaceThreat(g.MainScheme, 2, c.Name);
-            foreach (Card s in g.SideSchemes.ToList()) g.PlaceThreat(s, 2, c.Name);
+            foreach (Card s in g.VisibleSideSchemes()) g.PlaceThreat(s, 2, c.Name);
             return;
         }
     }
@@ -1355,8 +1369,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         && (x.EngagedWith == null || x.EngagedWith == g.Active)).ToList())
                 {
                     if (g.GameEnded) break;
-                    // 기절·소진으로 공격이 일어나지 않으면 '공격받지 않은 플레이어'다.
-                    if (!m.Stunned && !m.Exhausted) attacked = true;
+                    // 기절로 공격이 일어나지 않으면 '공격받지 않은 플레이어'다.
+                    // 소진한 하수인은 카드 효과 공격을 한다(2026-12-24 결정).
+                    if (!m.Stunned) attacked = true;
                     g.Say($"하이드라 만세!: {m.Name}이(가) 공격합니다.");
                     g.MinionAttack(m);
                 }
@@ -1522,8 +1537,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             Game g = rt.Game;
             // 2026-12-24 전수조사 구간6: 직접 가산하지 않고 위협 배치 창(방지·전환 난입)을 거친다.
+            int before = s.Threat;
             g.PlaceThreat(s, g.PlayerCount, s.Name);
-            g.Say($"{s.Name}: 위협 +{g.PlayerCount} (총 {s.Threat})");
+            g.Say($"{s.Name}: 위협 +{Math.Max(0, s.Threat - before)} (총 {s.Threat})");   // 구간6 재검수: 실제 놓인 양만 로그
             return;
         }
     }
@@ -1536,18 +1552,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             Game g = rt.Game;
             int n = g.PlayerCount;
-            int icons = 0;
-            for (int i = 0; i < n; i++)
-            {
-                // 구간6: 덱이 부족하면 버린 더미를 섞어 마저 버린다(TopEncounter가 재섞기 처리).
-                Card top = g.TopEncounter();
-                if (top == null) break;
-                icons += top.Def.Boost;
-                g.ToEncounterDiscard(top);
-            }
+            // 구간6 재검수: 조우 덱 버리기는 덱이 비면 그 자리에서 멈추고
+            // 재섞은 덱에서 이어 버리지 않는다(RRG Encounter Deck, 구간14 결정).
+            var discarded = g.DiscardTopEncounterCards(n, s.Name);
+            int icons = discarded.Count == 0 ? 0
+                : g.CountBoostIcons(discarded.Sum(x => Math.Max(0, x.Def.Boost)), discarded);   // 구간14 재검수 A
             // 구간6: 직접 가산하지 않고 위협 배치 창을 거친다.
+            int before = s.Threat;
             if (icons > 0) g.PlaceThreat(s, icons, s.Name);
-            g.Say($"{s.Name}: 조우 덱 {n}장을 버려 부스트 아이콘 {icons}개 → 이곳에 위협 +{icons} (총 {s.Threat})");
+            g.Say($"{s.Name}: 조우 덱 {discarded.Count}장을 버려 부스트 아이콘 {icons}개 → 이곳에 위협 +{Math.Max(0, s.Threat - before)} (총 {s.Threat})");
             return;
         }
     }
@@ -1979,7 +1992,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             // v3.15.7 — "Incite 1": 장착물도 공개될 때 선동 1을 적용한다(전에는 이 경로가 없었다).
             g.ApplyIncite(c);
-            var cands = g.SideSchemes.ToList();
+            var cands = g.VisibleSideSchemes(); // 구간11 재검수 B: 장착할 부가 음모(3B 제외)
             if (cands.Count == 0)
             {
                 // v3.15.7 — 붙일 부가 음모가 없으면 빌런이 아니라 버린다(장착 대상이 아니다).

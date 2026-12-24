@@ -6,7 +6,7 @@ namespace MarvelChampionsPC.Engine
 {
     /// <summary>
     /// v3.1 (Wave 4 3/3) — 영웅 팩 4종의 카드 밖 규칙.
-    ///  · 네뷸라: [[기법]] 업그레이드의 '특수' · 전투 프로토콜(턴 시작) · 사이버 개조.
+    ///  · 네뷸라: [[테크닉]] 업그레이드의 '특수' · 전투 프로토콜(턴 시작) · 사이버 개조.
     ///  · 워 머신: 탄약 카운터(아이덴티티) · 형태 전환 시 장전/탄약 버리기 · 탄약고.
     ///  · 발키리: 죽음의 빛(게임 밖 ↔ 적 장착) · 공격/방어 보정 · 격파 반응.
     ///  · 비전: 밀도 형태(비실체/밀집) 양면 전환 · 폼별 수치·제한·피해 감소.
@@ -68,7 +68,7 @@ namespace MarvelChampionsPC.Engine
             if (IsNebula && Form == Form.AlterEgo && IsTechniqueCard(card)) NebulaCyberModification();
         }
 
-        // ══════════════════════════════════════════════════════ 네뷸라 — [[기법]]
+        // ══════════════════════════════════════════════════════ 네뷸라 — [[테크닉]]
 
         public const string TechniqueTrait = "Technique";
 
@@ -78,7 +78,7 @@ namespace MarvelChampionsPC.Engine
             return c.Def.Kind == CardType.Upgrade && TraitsContain(c.Def.Traits, TechniqueTrait);
         }
 
-        /// <summary>지금 플레이 영역에 있는 [[기법]] 업그레이드.</summary>
+        /// <summary>지금 플레이 영역에 있는 [[테크닉]] 업그레이드.</summary>
         public List<Card> NebulaTechniques =>
             Play.Where(c => IsTechniqueCard(c) && !c.FaceDown && c.Zone == Zone.Play).ToList();
 
@@ -164,10 +164,13 @@ namespace MarvelChampionsPC.Engine
         public void NebulaCombatProtocol()
         {
             if (!IsNebula || Form != Form.Hero || GameEnded) return;
+            // 구간22 재검수 A6 — 아이덴티티 본문이 무효면 전투 프로토콜 자체가 없다
+            //   ([[테크닉]]을 처리·버리지 않는다).
+            if (Identity != null && IsTextBlanked(Identity)) return;
             if (HeroTriggersBlocked) return;   // v3.5 27153
             var techs = NebulaTechniques.Where(t => !IsTextBlanked(t)).ToList();
             if (techs.Count == 0) return;
-            Say("전투 프로토콜: [[기법]] 업그레이드의 특수 능력을 모두 처리하고 버립니다.");
+            Say("전투 프로토콜: [[테크닉]] 업그레이드의 특수 능력을 모두 처리하고 버립니다.");
             // 웨이브4 재검사 — 처리 순서는 플레이어가 정한다(원문에 순서 지정이 없음).
             var remaining = techs.ToList();
             while (remaining.Count > 0 && !GameEnded)
@@ -192,7 +195,7 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>사이버 개조 — [[기법]] 업그레이드를 플레이한 뒤 카드 2장(라운드당 1회).</summary>
+        /// <summary>사이버 개조 — [[테크닉]] 업그레이드를 플레이한 뒤 카드 2장(라운드당 1회).</summary>
         public void NebulaCyberModification()
         {
             // v3.15.18 — Limit once per 공용 게이트로 이관(RRG p.26-27). NebulaCyberUsed 쓰기는 골든·테스트 호환용으로만 남긴다.
@@ -201,7 +204,7 @@ namespace MarvelChampionsPC.Engine
             var cp = new ChoicePrompt
             {
                 Title = "사이버 개조",
-                Message = "[[기법]] 업그레이드를 플레이했습니다. 카드 2장을 뽑을까요? (라운드당 1회)",
+                Message = "[[테크닉]] 업그레이드를 플레이했습니다. 카드 2장을 뽑을까요? (라운드당 1회)",
                 PreviewCode = "22001b",
                 CancelLabel = "넘어간다"
             };
@@ -209,7 +212,7 @@ namespace MarvelChampionsPC.Engine
             if (Choose(cp) != 0) return;
             LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("22001b", "cybernetic-upgrades"), Identity, Active);
             NebulaCyberUsed = true;
-            Say("사이버 개조: [[기법]] 업그레이드를 플레이해 카드 2장을 뽑습니다.");
+            Say("사이버 개조: [[테크닉]] 업그레이드를 플레이해 카드 2장을 뽑습니다.");
             DrawToHand(2);
             Ui.Refresh();
         }
@@ -446,6 +449,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsValkyrie) return false;
             if (!RequirePlayerPhase()) return true;
+            // 구간24 재검수 — 아이덴티티 본문이 무효면 죽음의 감지도 없다.
+            if (Identity != null && IsTextBlanked(Identity)) { Say("죽음의 감지: 아이덴티티 본문이 무효입니다."); Ui.Sound(SoundKind.Deny); return true; }
             if (Form != Form.Hero) { Say("죽음의 감지는 히어로 형태에서만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
             // 웨이브4 재검사(25) — "따로 놓은" 죽음의 빛만 손에 있는 것처럼 플레이한다.
             //  이미 장착됐거나 버린 더미에 있는 죽음의 빛은 이 능력으로 낼 수 없다.
@@ -463,8 +468,10 @@ namespace MarvelChampionsPC.Engine
             dg.Zone = Zone.Hand;
             dg.Owner = Active;
             Hand.Add(dg);
-            PlayCard(dg);
-            if (Hand.Contains(dg))
+            bool played = PlayCard(dg);
+            // 구간22 재검수와 같은 판정 — 플레이에 성공해 손으로 돌아온 경우는
+            // 그대로 손에 두고, 실패했을 때만 다시 따로 놓는다.
+            if (!played && Hand.Contains(dg))
             {
                 Hand.Remove(dg);
                 dg.Zone = Zone.SetAside;
@@ -480,6 +487,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsValkyrie) return;
             if (!RequirePlayerPhase()) return;
+            if (Identity != null && IsTextBlanked(Identity)) { Say("\"오늘은 아니야.\": 아이덴티티 본문이 무효입니다."); Ui.Sound(SoundKind.Deny); return; }
             Card dg = ValkyrieDeathGlowCard;
             // 웨이브4 재검사(25) — "떼어내"는 장착된 죽음의 빛에만 쓴다(따로 놓인 상태에서는 효과 없음).
             if (dg == null || dg.Host == null) { Say("장착된 죽음의 빛이 없습니다."); Ui.Sound(SoundKind.Deny); return; }
@@ -503,14 +511,22 @@ namespace MarvelChampionsPC.Engine
             //  · 지금 해결 중인 공격(StrikeAndRetaliate 안)의 공격자가 발키리면 "공격해 격파".
             //  · 공격 이벤트를 직접 피해로 해결하는 경로도 발키리의 공격으로 본다.
             //  · Wave4LastAttacker는 대상까지 일치할 때만 쓴다(옛 공격 기록으로 오발동 방지).
+            // 구간14 재검수 C — 로켓 피해 귀속과 같은 출처 판정(출처 카드+조종자).
+            // 공격 능력 업그레이드(권총류) 피해도 발키리의 공격이고, 동료 능력
+            // 피해는 발키리가 격파한 것이 아니다.
+            Card dmgSrc = CurrentEffectSourceCard;
             bool byValkyrieAttack = valk != null &&
                 (GmwCurrentStrikeAttacker == valk.Identity ||
                  (ResolvingEventCard != null && HasTrait(ResolvingEventCard, "Attack") && Active == valk) ||
+                 (dmgSrc != null && DamageDealtByPlayer(valk, false) &&
+                  (HasTrait(dmgSrc, "Attack") ||
+                   (dmgSrc.Def != null && dmgSrc.Def.TextEn != null && dmgSrc.Def.TextEn.Contains("(attack)")))) ||
                  (Wave4LastAttacker == valk.Identity &&
                   (Wave4LastAttackTarget == null || Wave4LastAttackTarget == enemy)));
-            // 공격이 아닌 발키리 이벤트 피해로 격파해도 "발키리가 격파"라 준비는 된다(발할라는 공격 전용).
+            // 공격이 아닌 발키리 본인 카드(이벤트·업그레이드·서포트) 피해로 격파해도
+            // "발키리가 격파"라 준비는 된다(발할라는 공격 전용).
             bool byValkyrie = byValkyrieAttack ||
-                (valk != null && ResolvingEventCard != null && Active == valk);
+                (valk != null && DamageDealtByPlayer(valk, false));
             Wave4LastAttacker = null;
             Wave4LastAttackTarget = null;
             // 본문이 무효면 강제 난입 자체가 없다(장착물은 격파 정리 경로로 버려진다).
@@ -674,6 +690,7 @@ namespace MarvelChampionsPC.Engine
         public bool VisionFlipDensity(string reason = null)
         {
             if (!IsVision) return false;
+            if (Identity != null && IsTextBlanked(Identity)) { Say("밀도 조작: 아이덴티티 본문이 무효입니다."); Ui.Sound(SoundKind.Deny); return true; }
             if (Form != Form.Hero) { Say("밀도 조작은 히어로 형태에서만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
             // v3.15.18 — Limit once per 공용 게이트로 이관(RRG p.26-27). VisionDensityUsed 쓰기는 골든·테스트 호환용으로만 남긴다.
             if (!LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("26001a", "density-manipulation"), Identity, Active))
@@ -710,7 +727,7 @@ namespace MarvelChampionsPC.Engine
         /// 본문을 키워드를 제외하고 없는 것으로 본다(공격·방어 불가 / +2/+2 / 피해 -2 / 반응 드로우가 모두 꺼진다).
         /// </summary>
         public bool VisionDensityBlanked =>
-            Identity != null && Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "26028");
+            Identity != null && Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "26028" && !IsTextBlanked(a));   // 구간24 재검수 — 오염된 프로그램 자체가 무효면 밀도 본문도 살아난다
 
         private void VisionAfterFormChanged(bool toDense)
         {
@@ -826,12 +843,11 @@ namespace MarvelChampionsPC.Engine
             // 제트팩(24039) — 장착된 하수인이 공격으로 피해를 받으려 할 때 조우 덱 위를 버리고 부스트 아이콘만큼 감소.
             if (target.Attachments != null && target.Attachments.Any(a => a.Def.Code == "24039" && !IsTextBlanked(a)))
             {
-                Card top = TopEncounter();
+                Card top;
+                int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
                 if (top != null)
                 {
-                    int icons = top.Def.Boost;
                     Say($"제트팩: 조우 덱 위 {top.Name} (부스트 아이콘 {icons})");
-                    ToEncounterDiscard(top);
                     if (icons > 0)
                     {
                         int before = amount;
@@ -913,7 +929,7 @@ namespace MarvelChampionsPC.Engine
         internal int Wave4HandBonus()
         {
             if (Identity == null || Form != Form.AlterEgo) return 0;
-            if (IsVision && VisionIntangible) return 1;   // 웨이브4 재검사(26) — 일상 면 능력이라 밀도 본문 무효와 무관
+            if (IsVision && VisionIntangible && !IsTextBlanked(Identity)) return 1;   // 웨이브4 재검사(26) — 일상 면 능력이라 밀도 본문 무효와 무관
             return 0;
         }
 
@@ -921,7 +937,7 @@ namespace MarvelChampionsPC.Engine
         internal int Wave4RecBonus()
         {
             if (Identity == null || Form != Form.AlterEgo) return 0;
-            if (IsVision && VisionDense) return 2;   // 웨이브4 재검사(26) — 일상 면 능력이라 밀도 본문 무효와 무관
+            if (IsVision && VisionDense && !IsTextBlanked(Identity)) return 2;   // 웨이브4 재검사(26) — 일상 면 능력이라 밀도 본문 무효와 무관
             return 0;
         }
 

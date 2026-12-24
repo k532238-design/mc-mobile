@@ -337,7 +337,7 @@ namespace MarvelChampionsPC.Engine
             if (!W91PaySupportCost(card)) return;
             var schemes = new List<Card>();
             if (MainScheme != null) schemes.Add(MainScheme);
-            schemes.AddRange(SideSchemes.ToList());
+            schemes.AddRange(VisibleSideSchemes()); // 구간11 재검수 B: 각 음모(3B 중복 제외)
             foreach (Card s in schemes)
             {
                 if (GameEnded) break;
@@ -893,6 +893,9 @@ namespace MarvelChampionsPC.Engine
                     if (Choose(p) != 0) continue;
                     Say($"{prep.Name}: 공격 피해 {amount}점을 전부 방지합니다.");
                     W91DiscardPreparation(prep, player);
+                    // 결정5 — 전자기 방패(50042)만 (방어) 라벨이다.
+                    // 라이프 모델 디코이(50010)는 라벨이 없어 기록하지 않는다.
+                    if (code == "50042") MarkDefenseLabelDefended(player, attacker);
                     return 0;
                 }
             }

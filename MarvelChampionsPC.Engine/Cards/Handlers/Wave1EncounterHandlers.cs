@@ -33,8 +33,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         && (x.EngagedWith == null || x.EngagedWith == g.Active)).ToList())
                 {
                     if (g.GameEnded) break;
-                    // v3.15.19 — 기절·소진으로 공격이 일어나지 않으면 '공격받지 않은 플레이어'다.
-                    if (!m.Stunned && !m.Exhausted) any = true;
+                    // 기절로 공격이 일어나지 않으면 '공격받지 않은 플레이어'다.
+                    // 소진한 하수인은 카드 효과 공격을 한다(2026-12-24 결정).
+                    if (!m.Stunned) any = true;
                     g.Say($"하이드라 만세!: {m.Name}이(가) 공격합니다.");
                     g.MinionAttack(m);
                 }
@@ -289,8 +290,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             else
             {
-                g.VillainExtraBoostCards += 1;
-                g.Say("협박: 빌런이 다음 활성화에 부스트 카드를 1장 더 받습니다.");
+                // 구간4 재검수 — "give the villain 1 facedown boost card": 카운터가 아니라
+                // 실제 조우 카드 1장을 뒷면으로 빌런에게 준다(덱 맨 위가 그만큼 빠진다).
+                g.MtsGiveFacedownBoost("협박");
             }
         }
     }
@@ -335,20 +337,19 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             Card scorpion = g.Minions.FirstOrDefault(m => m.Def.Code == "02038");
-            if (scorpion != null && g.Form == Form.Hero && !scorpion.Stunned && !scorpion.Exhausted)
+            bool attacked = false;
+            if (scorpion != null && g.Form == Form.Hero)
             {
+                // 구간4 재검수 — 소진한 하수인도 카드 효과 공격은 한다(2026-12-24 결정).
+                // 기절·거미줄 포획 등으로 취소되면 MinionAttack이 기절만 제거하고
+                // LastMinionAttackMade=false로 남으므로 아래 기절 분기로 간다.
                 g.Say("꼬리 휘두르기: 스콜피온이 공격합니다.");
                 g.MinionAttack(scorpion, false, false);
+                attacked = g.LastMinionAttackMade;
             }
-            else if (scorpion != null && g.Form == Form.Hero && scorpion.Stunned && !scorpion.Exhausted)
+            if (!attacked && !g.GameEnded)
             {
-                // 공격이 이루어지지 않았으므로 당신은 기절한다(스콜피온의 기절도 제거된다).
-                scorpion.Status &= ~Status.Stunned;
-                g.AddStatus(g.Identity, Status.Stunned, "기절");
-                g.Say("꼬리 휘두르기: 스콜피온이 기절 상태라 공격이 이루어지지 않아 당신은 기절합니다.");
-            }
-            else
-            {
+                // "If no attack was made this way, you are stunned" — 일상 형태에서도 기절한다.
                 g.AddStatus(g.Identity, Status.Stunned, "기절");
                 g.Say("꼬리 휘두르기: 공격이 이루어지지 않아 당신은 기절합니다.");
             }
@@ -383,14 +384,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card c)
         {
             Game g = rt.Game;
-            int icons = 0;
-            for (int i = 0; i < 2; i++)
-            {
-                Card top = g.TopEncounter();
-                if (top == null) break;
-                icons += top.Def.Boost;
-                g.ToEncounterDiscard(top);
-            }
+            int icons = g.DiscardTopBoostIcons(2, "번개");   // 구간14 재검수 A
             g.Say($"번개: 부스트 아이콘 {icons}개 → 간접 피해 {icons}");
             if (icons > 0) g.AssignDamage(icons, "번개");   // v1.8.9 — 간접 피해는 나누어 받는다
         }
@@ -403,14 +397,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card c)
         {
             Game g = rt.Game;
-            int icons = 0;
-            for (int i = 0; i < g.PlayerCount; i++)
-            {
-                Card top = g.TopEncounter();
-                if (top == null) break;
-                icons += top.Def.Boost;
-                g.ToEncounterDiscard(top);
-            }
+            int icons = g.DiscardTopBoostIcons(g.PlayerCount, "전기 충격 요법");   // 구간14 재검수 A
             g.Say($"전기 충격 요법: 부스트 아이콘 {icons}개 → 빌런 피해 {icons} 치료");
             if (icons > 0) g.Heal(g.Villain, icons);
         }
@@ -624,7 +611,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             p.Add("빌런에게 부스트 카드 1장");
             // 범죄 조직이 플레이 영역에 없으면(광기의 상태) 악명 선택지는 고를 수 없다.
             p.Add("범죄 조직에 악명 카운터 2개", null, g.IsNormanSide ? null : "범죄 조직이 없습니다", g.IsNormanSide);
-            if (g.Choose(p) == 0) { g.VillainExtraBoostCards += 1; g.Say("청부업자: 빌런이 다음 활성화에 부스트 카드를 1장 더 받습니다."); }
+            if (g.Choose(p) == 0) { g.MtsGiveFacedownBoost("청부업자"); }   // 구간4 재검수 — 실제 뒷면 부스트 카드
             else g.AddInfamy(2);
         }
     }
@@ -734,14 +721,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             Game g = rt.Game;
-            int icons = 0;
-            Card top = g.TopEncounter();
+            Card top;
+            int icons = g.V192DiscardTopBoost(out top);   // 구간14 재검수 A
             if (top != null)
-            {
-                icons = top.Def.Boost;
-                g.ToEncounterDiscard(top);
                 g.Say($"암살조: 조우 덱에서 {top.Name}을(를) 버립니다. (부스트 {icons})");
-            }
             if (icons > 0) g.HitIdentity(icons, "암살조");
         }
     }
@@ -812,14 +795,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         private void ResolveDefeat(CardRuntime rt, Card scheme)
         {
             Game g = rt.Game;
-            int icons = 0;
-            for (int i = 0; i < 2; i++)
-            {
-                Card top = g.TopEncounter();
-                if (top == null) break;
-                icons += top.Def.Boost;
-                g.ToEncounterDiscard(top);
-            }
+            int icons = g.DiscardTopBoostIcons(2, "전력 흡수");   // 구간14 재검수 A
             g.Say($"전력 흡수: 버린 조우 카드의 부스트 아이콘 {icons}개");
             for (int i = 0; i < icons; i++)
             {

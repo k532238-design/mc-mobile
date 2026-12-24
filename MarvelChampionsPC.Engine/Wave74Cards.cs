@@ -425,9 +425,8 @@ namespace MarvelChampionsPC.Engine
         /// <summary>43029 레이디 데스스트라이크 — 격파될 때 조우 덱 맨 위를 버리고 부스트 아이콘 수만큼 간접 피해.</summary>
         public void W74LadyDeathstrikeDefeat()
         {
-            Card top = TopEncounter();
-            if (top != null) ToEncounterDiscard(top);
-            int icons = top != null ? W74BoostAreaIcons(top) : 0;
+            Card top;
+            int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A — 원문은 [boost] 아이콘만 센다
             // 웨이브7 검수(43) — 간접 피해는 격파한 플레이어가 받는다.
             PlayerState credit = LastMinionDefeatCredit ?? Active;
             Say($"레이디 데스스트라이크: 조우 덱 맨 위를 버립니다 — 부스트 아이콘 {icons}개만큼 간접 피해 ({credit.Label})");
@@ -529,8 +528,8 @@ namespace MarvelChampionsPC.Engine
             int i = Choose(p);
             if (i == 0)
             {
-                MainAccel += 1;
-                Say($"기 빨리는 성격: 메인 음모에 가속 토큰 1개 (가속 {MainAccel})");
+                PlaceAccelerationTokenOnMain("기 빨리는 성격",
+                    () => Say($"기 빨리는 성격: 메인 음모에 가속 토큰 1개 (가속 {MainAccel})"));
                 if (Villain != null)
                 {
                     AddStatus(Villain, Status.Stunned, "기절");
@@ -1343,15 +1342,10 @@ namespace MarvelChampionsPC.Engine
             if (card == null || card.Exhausted) { Ui.Sound(SoundKind.Deny); return; }
             if (!RequirePlayerPhase()) return;
             card.Exhausted = true;
-            Card enc = null;
-            if (EncounterDeck.Count > 0)
-            {
-                enc = EncounterDeck[0];
-                EncounterDeck.RemoveAt(0);
-            }
-            int selfHarm = W74BoostAreaIcons(enc);
+            var encDiscarded = DiscardTopEncounterCards(1, "전쟁");   // 구간14 재검수 A
+            Card enc = encDiscarded.Count > 0 ? encDiscarded[0] : null;
+            int selfHarm = enc != null ? CountBoostAreaIcons(enc) : 0;
             Say($"전쟁: 조우 덱 맨 위를 버립니다{(enc != null ? " — " + enc.Name : "")} — 아이콘 {selfHarm}개만큼 피해");
-            if (enc != null) ToEncounterDiscard(enc);
             if (selfHarm > 0) DealDamage(Identity, selfHarm, false, "전쟁", true);
             if (GameEnded) { Ui.Refresh(); return; }
             Card mine = W74DiscardTopOfDeck("전쟁");
@@ -1424,8 +1418,8 @@ namespace MarvelChampionsPC.Engine
             }
             if (dealt == 0)
             {
-                MainAccel += 1;
-                Say($"메타 살의: 피해가 전혀 들어가지 않아 메인 음모에 가속 토큰 1개 (가속 {MainAccel})");
+                PlaceAccelerationTokenOnMain("메타 살의",
+                    () => Say($"메타 살의: 피해가 전혀 들어가지 않아 메인 음모에 가속 토큰 1개 (가속 {MainAccel})"));
             }
             Ui.Refresh();
         }
@@ -1435,7 +1429,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (card == null) return false;
             var cands = Players.Where(q => q != null && !q.Defeated).SelectMany(q => q.Play)
-                .Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.AsMinion &&
+                .Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.AsMinion && !MtsCannotHaveEncounterAttached(c) &&
                                         !c.Attachments.Any(a => a.Def != null && a.Def.Code == "44041")).ToList();
             if (cands.Count == 0)
             {

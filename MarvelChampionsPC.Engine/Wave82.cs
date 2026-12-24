@@ -900,10 +900,15 @@ namespace MarvelChampionsPC.Engine
                 Ui.Refresh();
                 return null;
             }
+            // 구간22 재검수 E8 — 중첩 시 이전 값 복원, 플레이한 플레이어 기록.
+            bool prevByPlay = AllyEnteringByPlay;
+            bool prevFromHand = AllyEnteringFromHand;
+            PlayerState prevPlayedBy = AllyEnteringPlayedBy;
             AllyEnteringByPlay = true;
             AllyEnteringFromHand = true;
+            AllyEnteringPlayedBy = Active;
             try { OnAllyEnter(card); }
-            finally { AllyEnteringByPlay = false; AllyEnteringFromHand = false; }
+            finally { AllyEnteringByPlay = prevByPlay; AllyEnteringFromHand = prevFromHand; AllyEnteringPlayedBy = prevPlayedBy; }
             if (!Play.Contains(card)) return null;
             Say("콜로서스: 손에서 플레이해 소진하지 않은 채 방어자로 선언합니다.");
             Ui.Refresh();

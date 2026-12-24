@@ -85,7 +85,10 @@ namespace MarvelChampionsPC.EngineTests
             // 10-15 캉 셋업·단계 끝·2B·뒷면·의무 제거
             {
                 Game g = NewSetup(ui, "kang", Difficulty.Normal, "temporal", "spider-man");
-                Check(!g.EncounterDeck.Any(c => c.Def.Kind == CardType.Obligation), "캉 셋업: 의무 카드 제거");
+                Check(!g.EncounterDeck.Any(c => c.Def.Code == g.Players[0].HeroDeck.Obligation)
+                      && new[] { "11018", "11019", "11020", "11021" }.All(code =>
+                          g.EncounterDeck.Concat(g.Active.FacedownEncounters).Count(c => c.Def.Code == code) == 2),
+                      "캉 셋업: 영웅 의무만 제거, 캉 세트 의무 11018~11021은 조우 덱에 남음");
                 Check(g.Active.FacedownEncounters.Count >= 1, "캉 1B: 조우 카드 뒷면 지급", g.Active.FacedownEncounters.Count.ToString());
                 Check(g.Villain.Tough, "캉 I 강인함");
                 g.Villain.Status |= Status.Stunned;

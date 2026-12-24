@@ -372,7 +372,7 @@ namespace MarvelChampionsPC.Engine
                 flipped++;
                 Say($"{character.Name} 악당 부스트 공개: {boost.Name} (부스트 아이콘 {boost.Def.Boost})");
                 icons += boost.Def.Boost;
-                bool hasBoostAbility = !string.IsNullOrEmpty(boost.Def.BoostText);
+                bool hasBoostAbility = HasStarBoostIcon(boost.Def);   // 구간14 재검수 A ★ 판정
                 bool cancelled = false;
                 if (elektra && hasBoostAbility)
                 {
@@ -403,6 +403,9 @@ namespace MarvelChampionsPC.Engine
                 icons += amplify * flipped;
                 Say($"증폭 아이콘 {amplify}개 × 부스트 카드 {flipped}장 — 부스트 아이콘 +{amplify * flipped}");
             }
+            // 구간14 재검수 A — 악당 부스트 아이콘 세기도 보정 경유
+            // (살인 본능 +1·★ 능력·증폭은 고정분, 인쇄값만 카드별 추적).
+            if (flipped > 0) icons = CountBoostIcons(icons, boosts.Take(flipped).ToList());
             Say($"{character.Name}: 악당 부스트로 이번 {power} +{icons}");
             Ui.Refresh();
             return icons;

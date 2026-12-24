@@ -1729,7 +1729,7 @@ namespace MarvelChampionsPC.Engine
                             prompt.Add("유전자 풀에 위협 2를 놓는다");
                             prompt.Add("활성화하는 적 암약·공격 +2");
                             if (Choose(prompt) == 0) W83PlaceGenePoolThreat(2, "인피니트 사냥꾼 (부스트)");
-                            else { extraIcons += 2; Say("인피니트 사냥꾼(부스트): 활성화하는 적이 이번 활성화 동안 암약·공격 +2."); }
+                            else { extraIcons += 2; RecordBoostStarIcons(b, 2); Say("인피니트 사냥꾼(부스트): 활성화하는 적이 이번 활성화 동안 암약·공격 +2."); }
                             break;
                         }
                     case "45066":   // 유전자 실험 — 이 카드를 [[인피니트]] 하수인에게 장착
@@ -1798,6 +1798,7 @@ namespace MarvelChampionsPC.Engine
                         if (Identity != null && Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "45137"))
                         {
                             extraIcons += 3;
+                            RecordBoostStarIcons(b, 3);   // 구간22 재검수 P1
                             Say("치안관(부스트): '탈출한 뮤턴트'가 장착되어 있어 부스트 아이콘 +3.");
                         }
                         break;
@@ -1819,7 +1820,9 @@ namespace MarvelChampionsPC.Engine
                         break;
                     case "45159":   // 오지맨디아스 — 고대 의식 위협 3 또는 이 카드 부스트 아이콘 +3(선택)
                     case "45162":   // 폭군 숭배 — 고대 의식 위협 3 또는 이 카드 부스트 아이콘 +3(선택)
-                        extraIcons += W83RitualBoostChoice(b);
+                        int ritual = W83RitualBoostChoice(b);
+                        extraIcons += ritual;
+                        RecordBoostStarIcons(b, ritual);   // 구간22 재검수 P1
                         break;
                     case "45161":   // 아카바 일족 광신도 — 고대 의식에 위협 1
                         W83PlaceRitualThreat(1, "아카바 일족 광신도 (부스트)");

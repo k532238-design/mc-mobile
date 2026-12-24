@@ -244,6 +244,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 finally { if (chosen.Count > 0) rt.Game.SuppressPlayCancelDepth--; }
                 if (t == null) break;
                 chosen.Add(t);
+            }
+            // 구간17 재검수 E5 — "Choose up to X enemies → deal 3 to each chosen"이라
+            //   대상을 다 고른 뒤 피해를 준다(중간 반응으로 대상 구성이 바뀌지 않음).
+            foreach (Card t in chosen)
+            {
+                if (rt.GameEnded) return;
                 rt.Animate(AnimKind.HeroStrike, t.Uid, "3");
                 rt.DealDamage(t, 3, "공중 우위");
             }
@@ -272,7 +278,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 rt.Game.W5FAddPhaseTemp(c, 2, 2);   // 구간5B — 이번 페이즈
                 rt.Game.Wave3FlameTargets.Add(c);
-                rt.Say($"영광의 불꽃: {c.Name}이(가) 이번 페이즈 저지 +2, 공격 +2");
+                rt.Say($"영광의 불꽃: {c.Name}이(가) 이번 단계 저지 +2, 공격 +2");
             }
         }
     }
@@ -372,15 +378,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card t = rt.PickEnemy("맥동 수류탄 — 적 하나");
             if (t == null) return;
             rt.DiscardFromPlay(card, "맥동 수류탄");
-            int icons = 0;
-            for (int i = 0; i < 2; i++)
-            {
-                Card top = rt.Game.TopEncounter();
-                if (top == null) break;
-                icons += top.Def.Boost;
-                rt.Say($"맥동 수류탄: {top.Name} 공개 (부스트 {top.Def.Boost})");
-                rt.Game.ToEncounterDiscard(top);
-            }
+            int icons = rt.Game.DiscardTopBoostIcons(2, "맥동 수류탄");   // 구간14 재검수 A
             rt.Say($"맥동 수류탄: {t.Name}에게 피해 {icons}");
             // 웨이브3 재검사 — Hero Action (attack)이라 보복을 받는다(아이콘 0이어도 공격은 해결됨).
             rt.StrikeAndRetaliate(rt.Identity, t, icons, "맥동 수류탄", false);

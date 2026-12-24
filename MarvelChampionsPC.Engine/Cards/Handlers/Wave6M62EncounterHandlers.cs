@@ -1541,14 +1541,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 using (g.As(p))
                 {
-                    int icons = 0;
-                    for (int i = 0; i < 2; i++)
-                    {
-                        Card c = g.TopEncounter();
-                        if (c == null) break;
-                        icons += c.Def.Boost;
-                        g.ToEncounterDiscard(c);
-                    }
+                    int icons = g.DiscardTopBoostIcons(2, scheme.Name);   // 구간14 재검수 A
                     if (icons > 0)
                     {
                         rt.Say($"{p.Label}: 부스트 아이콘 {icons}개 → 간접 피해 {icons}.");

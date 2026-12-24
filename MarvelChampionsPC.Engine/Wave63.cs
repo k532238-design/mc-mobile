@@ -206,8 +206,8 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>명예 엑스맨(33035)이 붙은 캐릭터인가 — 특성 부여 판정.</summary>
-        public static bool W63HasHonoraryXMen(Card c) =>
-            c != null && c.Attachments.Any(a => a.Def != null && a.Def.Code == "33035");
+        public bool W63HasHonoraryXMen(Card c) =>
+            c != null && c.Attachments.Any(a => a.Def != null && a.Def.Code == "33035" && !IsTextBlanked(a)); // 구간5 재검수 — 명예 어벤져와 같은 본문 무효 검사
 
         // ══════════════════════════════════════════════════════ 결제 (사이오닉 유대 · 루비 쿼츠 바이저)
 

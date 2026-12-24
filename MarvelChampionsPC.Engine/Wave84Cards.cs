@@ -416,9 +416,14 @@ namespace MarvelChampionsPC.Engine
                 Say("뮤턴트 소동: 플레이 영역에 [[엑스포스]] 동료와 [[엑스맨]] 동료가 모두 있어야 합니다.");
                 return;
             }
-            Card a = xf.Count == 1 ? xf[0] : PickCharacter("뮤턴트 소동 — [[엑스포스]] 동료", xf);
+            // 구간22 재검수 C P2 — 첫 선택 후보는 골라도 상대([[엑스맨]])가 남는 동료로 좁힌다.
+            // 두 특성을 모두 가진 동료가 유일한 [[엑스맨]]인데 먼저 골라 버리면 두 번째 후보가
+            // 없어 막다른 선택이 된다. 두 특성을 모두 가진 동료 한 명으로 두 자리를 채울 수
+            // 없다 — 서로 다른 동료 2명이다.
+            var xfFirst = xf.Where(c => xm.Any(o => o != c)).ToList();
+            if (xfFirst.Count == 0) { Say("뮤턴트 소동: 서로 다른 [[엑스포스]] 동료와 [[엑스맨]] 동료가 필요합니다."); return; }
+            Card a = xfFirst.Count == 1 ? xfFirst[0] : PickCharacter("뮤턴트 소동 — [[엑스포스]] 동료", xfFirst);
             if (a == null) return;
-            // 두 특성을 모두 가진 동료 한 명으로 두 자리를 채울 수 없다 — 서로 다른 동료 2명이다.
             xm = xm.Where(c => c != a).ToList();
             if (xm.Count == 0) { Say("뮤턴트 소동: [[엑스포스]] 동료와 다른 [[엑스맨]] 동료가 필요합니다."); return; }
             Card b = xm.Count == 1 ? xm[0] : PickCharacter("뮤턴트 소동 — [[엑스맨]] 동료", xm);
@@ -486,7 +491,11 @@ namespace MarvelChampionsPC.Engine
                     if (HasTrait(q.Identity, "X-Men") && !xm.Contains(q.Identity)) xm.Add(q.Identity);
                 }
                 if (xf.Count == 0 || xm.Count == 0) continue;
-                if (xf.Count == 1 && xm.Count == 1 && xf[0] == xm[0]) continue;
+                // 구간22 재검수 C P2 — 첫 선택 후보는 골라도 상대([[엑스맨]])가 남는 캐릭터로
+                // 좁힌다(두 특성을 모두 가진 캐릭터가 유일한 [[엑스맨]]이면 먼저 고를 수 없다).
+                // 서로 다른 2명을 소진하는 결정은 그대로다.
+                var xfFirst = xf.Where(c => xm.Any(o => o != c)).ToList();
+                if (xfFirst.Count == 0) continue;
                 using (As(owner))
                 {
                     var p = new ChoicePrompt
@@ -499,7 +508,7 @@ namespace MarvelChampionsPC.Engine
                     };
                     p.Add("소진하고 방지", ev, "히어로 난입");
                     if (Choose(p) != 0) continue;
-                    Card xfPick = xf.Count == 1 ? xf[0] : PickCharacter("봉사와 보호 — [[엑스포스]] 캐릭터", xf);
+                    Card xfPick = xfFirst.Count == 1 ? xfFirst[0] : PickCharacter("봉사와 보호 — [[엑스포스]] 캐릭터", xfFirst);
                     if (xfPick == null) continue;
                     var xmCands = xm.Where(c => c != xfPick).ToList();
                     if (xmCands.Count == 0) { Say("봉사와 보호: 서로 다른 두 캐릭터가 필요합니다."); continue; }
@@ -687,7 +696,7 @@ namespace MarvelChampionsPC.Engine
             var cands = new List<Card>();
             foreach (PlayerState p in Players)
                 if (p != null)
-                    cands.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.AsMinion &&
+                    cands.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.AsMinion && !MtsCannotHaveEncounterAttached(c) &&
                                                      !c.Attachments.Any(a => a.Def != null && a.Def.Code == "47027")));
             if (cands.Count == 0) { Say("\"잃어버린\" 아이: 장착할 동료가 없어 쇄도를 얻습니다."); Surge("\"잃어버린\" 아이"); return false; }
             int maxCost = cands.Max(c => c.Def.Cost);
@@ -1110,6 +1119,7 @@ namespace MarvelChampionsPC.Engine
                     if (Choose(p) != 0) continue;
                     DealDamage(north, 1, false, "노스타");
                     canceled += boost.Def.Boost;
+                    RecordBoostIconsCanceled(boost, boost.Def.Boost);   // 구간22 재검수 P1 — 이중 취소 방지
                     Say($"노스타: '{boost.Name}'의 부스트 아이콘 {boost.Def.Boost}개를 취소합니다.");
                     Ui.Refresh();
                 }
@@ -2019,7 +2029,7 @@ namespace MarvelChampionsPC.Engine
             {
                 if (MainScheme != null && SchemeThreatOf(MainScheme) > 0)
                     RemoveThreat(MainScheme, 1, "키드 오메가", ThreatRemovalSource.Direct);
-                foreach (Card sc in SideSchemes.ToList())
+                foreach (Card sc in VisibleSideSchemes()) // 구간11 재검수 B: 음모 각각(3B 중복 제외)
                     if (sc != null && SchemeThreatOf(sc) > 0)
                         RemoveThreat(sc, 1, "키드 오메가", ThreatRemovalSource.Direct);
             }
@@ -2450,8 +2460,9 @@ namespace MarvelChampionsPC.Engine
             {
                 if (GameEnded) return;
                 if (!Minions.Contains(m) || m.EngagedWith == null) continue;
-                // 소진했거나 금속에 휘감긴 하수인은 활성화할 수 없다 — 활성화로 세지 않는다.
-                if (m.Exhausted || W84WrappedInMetal(m)) continue;
+                // 금속에 휘감긴 하수인은 활성화할 수 없다 — 활성화로 세지 않는다.
+                // 소진한 하수인은 카드 효과 활성화를 한다(2026-12-24 결정).
+                if (W84WrappedInMetal(m)) continue;
                 PlayerState target = m.EngagedWith;
                 anyActivated = true;
                 using (As(target))

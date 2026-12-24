@@ -21,7 +21,9 @@ namespace MarvelChampionsPC.Engine
         {
             get
             {
-                return SideSchemes.Any(s => s != null && s.Def != null && s.Def.Code == "12026");
+                // 구간12 재검수 — 캉 시간대 분리 중 다른 영역의 기술 절도는 이 영역에 걸리지 않는다.
+                return SideSchemes.Any(s => s != null && s.Def != null && s.Def.Code == "12026" &&
+                    (s.Owner == null || KangSameZone(s.Owner, Active)));
             }
         }
 
@@ -162,6 +164,9 @@ namespace MarvelChampionsPC.Engine
                 Available = () =>
                 {
                     if (GameEnded || box[0] <= 0) return false;
+                    // 구간14 재검수 B — 강인함이 먼저 막는 피해에는 제시하지 않는다
+                    // (관통 공격이면 강인함이 벗겨지므로 예외).
+                    if (target != null && target.Tough && !AttackPiercingForPrevention) return false;
                     if (target != null && target != Identity && !AllPlay.Contains(target)) return false;
                     // v3.15.22 항목 18 — "a friendly character"라 다른 플레이어 필드의
                     //   마법 방패도 쓸 수 있다(Hero Interrupt라 소유자가 히어로 형태여야 함).
@@ -192,9 +197,10 @@ namespace MarvelChampionsPC.Engine
         /// v3.15.18 — 항목 E: 두 카드 모두 원문이 "Hero Interrupt: When an encounter/
         /// treachery card is revealed..."라 공용 격발 큐에 Interrupt 등급으로 태그해 공개
         /// 도중에 해결한다(RRG p.5 2단계 · p.38). 한 창에 합치면 난입 창의 다중 선택으로
-        /// 둘 다 쓸 수 있게 돼 취소가 겹치므로, 옛 순서대로 한 장씩 묻는다. 현실 왜곡을
-        /// 거절하면 질서와 혼돈을 묻고, 현실 왜곡을 골랐다가 지불을 취소하면 옛 동작처럼
-        /// 질서와 혼돈을 묻지 않고 끝낸다(attempted 플래그).
+        /// 둘 다 쓸 수 있게 돼 취소가 겹치므로, 옛 순서대로 한 장씩 묻는다.
+        /// 구간14 재검수 B — 현실 왜곡은 2인에서 소유자별로 차례로 제시한다(첫 소유자가
+        /// 거절하거나 지불을 취소하면 다음 소유자). 지불 취소는 사용이 아니므로
+        /// 모든 소유자가 거절·취소한 뒤에는 질서와 혼돈도 제시한다.
         /// </summary>
         public bool V193OfferEncounterCancel(Card revealed)
         {
@@ -202,69 +208,91 @@ namespace MarvelChampionsPC.Engine
 
             // 현실 왜곡 (15006) — 조우 카드 전체 취소. Hero Interrupt라 히어로 형태에서만.
             // 웨이브2 확인 필요 52 — 경고(09021)와 비슷하게 2인에서는 전 플레이어 손패에서 찾는다.
-            Card reality = FindInterruptHandCard("15006", true, out PlayerState realityOwner);
-            if (reality != null)
+            // 구간14 재검수 B — 소유자별 차례 제시: 한 소유자가 거절하거나 지불을
+            // 취소하면 다음 소유자에게 묻는다(같은 소유자에게 다시 묻지 않는다).
             {
                 int icons = revealed.Def.Boost;
-                bool attempted = false;
-                bool used = ResolveSingleOfferViaQueue(new ReactionOffer
+                // 확인 문구 — 인쇄 아이콘 수에 보정(다음 진화·문장·혼돈 통제)이
+                // 걸릴 수 있으면 그 가능성을 함께 표시한다(실제 장수는 사용 시점에 셈).
+                bool correctionPossible =
+                    SideSchemes.Any(sc => sc.Def != null && sc.Def.Code == "15024" && !IsTextBlanked(sc)) ||
+                    Players.Any(pl => pl != null && !pl.Defeated &&
+                        pl.Play.Any(c => c.Def != null && c.Def.Code == "15009" && !c.Exhausted && !IsTextBlanked(c))) ||
+                    Players.Any(pl => pl != null && !pl.Defeated && pl.Form == Form.Hero &&
+                        pl.HeroIs("15001a") && pl.Identity != null && !IsTextBlanked(pl.Identity));
+                string discardNote = correctionPossible
+                    ? $"조우 덱 맨 위를 공개된 카드의 부스트 아이콘 수(인쇄 {icons}개, 다음 진화·문장·혼돈 통제 보정에 따라 달라질 수 있음)만큼 버립니다"
+                    : $"조우 덱 맨 위 {icons}장을 버립니다";
+                foreach (PlayerState realityOwner in InterruptOwnersInOrder().ToList())
                 {
-                    Label = "사용한다 — 효과 취소",
-                    Detail = reality.Name + " (손패)" + (PlayerCount > 1 ? $" — {realityOwner.Label}" : ""),
-                    Card = reality,
-                    Code = "15006",
-                    Title = "현실 왜곡",
-                    Message = $"'{revealed.Def.Ko}'의 모든 효과를 취소하고 버릴까요? (조우 덱 맨 위 {icons}장을 버립니다)",
-                    Available = () =>
+                    if (GameEnded) return false;
+                    if (realityOwner.Form != Form.Hero) continue;
+                    Card reality = HandLikeCards(realityOwner).FirstOrDefault(c => c.Def.Code == "15006");
+                    if (reality == null) continue;
+                    using (As(realityOwner)) { if (!CanAfford(ComputeCost(reality.Def))) continue; }
+                    PlayerState owner = realityOwner;
+                    bool paymentCancelled = false;
+                    bool used = ResolveSingleOfferViaQueue(new ReactionOffer
                     {
-                        using (As(realityOwner))
+                        Label = "사용한다 — 효과 취소",
+                        Detail = reality.Name + " (손패)" + (PlayerCount > 1 ? $" — {owner.Label}" : ""),
+                        Card = reality,
+                        Code = "15006",
+                        Title = "현실 왜곡",
+                        Message = $"'{revealed.Def.Ko}'의 모든 효과를 취소하고 버릴까요? ({discardNote})",
+                        Available = () =>
                         {
-                            Card card = Hand.FirstOrDefault(c => c.Def.Code == "15006");
-                            return !GameEnded && Form == Form.Hero && card != null && CanAfford(ComputeCost(card.Def));
-                        }
-                    },
-                    Use = () =>
-                    {
-                      using (As(realityOwner))
-                      {
-                        attempted = true;
-                        Card card = Hand.FirstOrDefault(c => c.Def.Code == "15006");
-                        if (card == null) return false;
-                        int cost = ComputeCost(card.Def);
-                        if (cost > 0)
-                        {
-                            var req = new PaymentRequest
+                            using (As(owner))
                             {
-                                Title = "현실 왜곡",
-                                CardKo = card.Def.Ko,
-                                Message = $"비용 {cost}을(를) 지불하세요.",
-                                Card = card.Def,
-                                PlayingCard = card,
-                                Cost = cost
-                            };
-                            req.Options.AddRange(BuildPaymentOptions(card));
-                            PaymentResult pay = Ui.Pay(req);
-                            if (pay == null || pay.Cancelled) return false;
-                            ApplyPayment(pay, cost);
+                                Card card = HandLikeCards().FirstOrDefault(c => c.Def.Code == "15006");
+                                return !GameEnded && Form == Form.Hero && card != null && CanAfford(ComputeCost(card.Def));
+                            }
+                        },
+                        Use = () =>
+                        {
+                          using (As(owner))
+                          {
+                            Card card = HandLikeCards().FirstOrDefault(c => c.Def.Code == "15006");
+                            if (card == null) return false;
+                            int cost = ComputeCost(card.Def);
+                            if (cost > 0)
+                            {
+                                var req = new PaymentRequest
+                                {
+                                    Title = "현실 왜곡",
+                                    CardKo = card.Def.Ko,
+                                    Message = $"비용 {cost}을(를) 지불하세요.",
+                                    Card = card.Def,
+                                    PlayingCard = card,
+                                    Cost = cost
+                                };
+                                req.Options.AddRange(BuildPaymentOptions(card));
+                                PaymentResult pay = Ui.Pay(req);
+                                // 지불 취소는 거절과 구분해 기록만 하고, 다음 소유자·
+                                // 질서와 혼돈 제시를 막지 않는다(사용한 것이 아니다).
+                                if (pay == null || pay.Cancelled) { paymentCancelled = true; return false; }
+                                ApplyPayment(pay, cost);
+                            }
+                            if (IsHandLike(card)) DiscardFromHand(card);
+                            ToEncounterDiscard(revealed);
+                            Say($"현실 왜곡: '{revealed.Name}'의 모든 효과를 취소하고 버립니다.");
+                            Ui.Animate(AnimKind.Banner, null, "현실 왜곡!");
+                            Ui.Sound(SoundKind.Thwart);
+                            // 구간14 확정1 — 버릴 장수는 공개된 카드의 부스트 아이콘을
+                            //   세는 것이라 다음 진화(+1)·문장(±1)·혼돈 통제(대체)가 걸린다.
+                            int discardCount = CountBoostIcons(icons, new List<Card> { revealed });
+                            // 구간14 결정 — 모든 효과 취소라 쇄도까지 사라진다(현행 유지).
+                            // 조우 덱 버리기는 덱이 비면 멈춘다(RRG v1.8).
+                            if (!GameEnded) DiscardTopEncounterCards(discardCount, "현실 왜곡");
+                            Ui.Refresh();
+                            return true;
+                          }
                         }
-                        if (IsHandLike(card)) DiscardFromHand(card);
-                        ToEncounterDiscard(revealed);
-                        Say($"현실 왜곡: '{revealed.Name}'의 모든 효과를 취소하고 버립니다.");
-                        Ui.Animate(AnimKind.Banner, null, "현실 왜곡!");
-                        Ui.Sound(SoundKind.Thwart);
-                        // 구간14 확정1 — 버릴 장수는 공개된 카드의 부스트 아이콘을
-                        //   세는 것이라 다음 진화(+1)·문장(±1)·혼돈 통제(대체)가 걸린다.
-                        int discardCount = CountBoostIcons(icons, new List<Card> { revealed });
-                        // 구간14 결정 — 모든 효과 취소라 쇄도까지 사라진다(현행 유지).
-                        // 조우 덱 버리기는 덱이 비면 멈춘다(RRG v1.8).
-                        if (!GameEnded) DiscardTopEncounterCards(discardCount, "현실 왜곡");
-                        Ui.Refresh();
-                        return true;
-                      }
-                    }
-                }, "조우 카드가 공개될 때", TriggerKind.Interrupt);
-                if (used) return true;
-                if (attempted) return false;   // 골랐다가 지불 취소 — 옛 동작처럼 다음 카드를 묻지 않는다
+                    }, "조우 카드가 공개될 때", TriggerKind.Interrupt);
+                    if (used) return true;
+                    // 거절이든 지불 취소든 이 소유자는 넘어가고 다음 소유자에게 묻는다.
+                    _ = paymentCancelled;
+                }
             }
 
             // 질서와 혼돈 (14018 · 15018) — 배반의 '공개될 때' 취소 + 빌런에게 피해 2
@@ -351,45 +379,56 @@ namespace MarvelChampionsPC.Engine
         // ══════════════════════════════════════════════ 동료 공격 난입 (15029) · 저지 반응 (15015)
 
 
-        /// <summary>최후의 저항(15029) — 조종 중인 동료가 공격할 때, +3 공격력. 공격이 끝나면 그 동료를 버린다.</summary>
+        /// <summary>최후의 저항(15029) — 조종 중인 동료가 공격할 때, +3 공격력. 공격이 끝나면 그 동료를 버린다.
+        /// 구간14 재검수 B — 같은 공격에 사본을 연속으로 쓸 수 있다(거절한 사본은 다시 묻지 않음).
+        /// 동료 버리기는 사본 수와 무관하게 공격 뒤 한 번만이다(V193LastStandUsed).</summary>
         public int V193OfferLastStand(Card ally)
         {
             V193LastStandUsed = false;
             if (GameEnded || ally == null || Form != Form.Hero) return 0;
-            Card ev = Hand.FirstOrDefault(c => c.Def.Code == "15029");
-            if (ev == null || !CanAfford(ComputeCost(ev.Def))) return 0;
-            var p = new ChoicePrompt
+            int bonus = 0;
+            var declined = new HashSet<Card>();
+            while (!GameEnded)
             {
-                Title = "최후의 저항",
-                Message = $"{ally.Name}의 공격에 공격 +3을 줄까요? (공격이 끝나면 그 동료를 버립니다)",
-                PreviewCode = "15029",
-                Mode = ChoiceMode.Interrupt,
-                CancelLabel = "넘어간다"
-            };
-            p.Add("사용한다 — 공격 +3", ev, ev.Name + " (손패)");
-            if (Choose(p) != 0) return 0;
-            if (!Hand.Contains(ev)) return 0;
-            int cost = ComputeCost(ev.Def);
-            if (cost > 0)
-            {
-                var req = new PaymentRequest
+                Card ev = Hand.FirstOrDefault(c => c.Def.Code == "15029" && !declined.Contains(c) &&
+                                                   CanAfford(ComputeCost(c.Def)));
+                if (ev == null) break;
+                var p = new ChoicePrompt
                 {
                     Title = "최후의 저항",
-                    CardKo = ev.Def.Ko,
-                    Message = $"비용 {cost}을(를) 지불하세요.",
-                    Card = ev.Def,
-                    PlayingCard = ev,
-                    Cost = cost
+                    Message = bonus > 0
+                        ? $"{ally.Name}의 공격에 최후의 저항을 한 장 더 써서 공격 +3을 추가로 줄까요? (현재 +{bonus}, 공격이 끝나면 그 동료를 버립니다)"
+                        : $"{ally.Name}의 공격에 공격 +3을 줄까요? (공격이 끝나면 그 동료를 버립니다)",
+                    PreviewCode = "15029",
+                    Mode = ChoiceMode.Interrupt,
+                    CancelLabel = "넘어간다"
                 };
-                req.Options.AddRange(BuildPaymentOptions(ev));
-                PaymentResult pay = Ui.Pay(req);
-                if (pay == null || pay.Cancelled) return 0;
-                ApplyPayment(pay, cost);
+                p.Add("사용한다 — 공격 +3", ev, ev.Name + " (손패)");
+                if (Choose(p) != 0) { declined.Add(ev); continue; }
+                if (!Hand.Contains(ev)) break;
+                int cost = ComputeCost(ev.Def);
+                if (cost > 0)
+                {
+                    var req = new PaymentRequest
+                    {
+                        Title = "최후의 저항",
+                        CardKo = ev.Def.Ko,
+                        Message = $"비용 {cost}을(를) 지불하세요.",
+                        Card = ev.Def,
+                        PlayingCard = ev,
+                        Cost = cost
+                    };
+                    req.Options.AddRange(BuildPaymentOptions(ev));
+                    PaymentResult pay = Ui.Pay(req);
+                    if (pay == null || pay.Cancelled) { declined.Add(ev); continue; }
+                    ApplyPayment(pay, cost);
+                }
+                DiscardFromHand(ev);
+                V193LastStandUsed = true;
+                bonus += 3;
+                Say($"최후의 저항: {ally.Name}의 이번 공격 +3 (합계 +{bonus}, 공격이 끝나면 버립니다)");
             }
-            DiscardFromHand(ev);
-            V193LastStandUsed = true;
-            Say($"최후의 저항: {ally.Name}의 이번 공격 +3 (공격이 끝나면 버립니다)");
-            return 3;
+            return bonus;
         }
 
         /// <summary>최후의 저항 — 공격이 끝난 뒤 그 동료를 버린다.</summary>
@@ -406,6 +445,9 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 전세 역전(15015) — 내 히어로가 저지해 음모의 위협을 모두 제거한 뒤, 적 하나에게 피해 3.
+        /// 구간14 재검수 B — 사본을 연속으로 쓸 수 있다(적을 추적하다 방식: 거절한
+        /// 사본은 기록해 다시 묻지 않는다). 대상이 없으면 확인 창 전에 걸러 비용·카드만
+        /// 소모되지 않게 하고, 대상 선택은 취소 불가로 둔다(기절 대체 시에는 대상 불필요).
         /// </summary>
         public void V193OfferTotalDomination(Card scheme)
         {
@@ -414,59 +456,69 @@ namespace MarvelChampionsPC.Engine
                 ? Threat <= 0
                 : scheme.Threat <= 0;
             if (!cleared) return;
-            Card ev = Hand.FirstOrDefault(c => c.Def.Code == "15015");
-            if (ev == null || !CanAfford(ComputeCost(ev.Def))) return;
-            var p = new ChoicePrompt
+            var declined = new HashSet<Card>();
+            while (!GameEnded)
             {
-                Title = "전세 역전",
-                Message = $"'{scheme.Name}'의 위협을 모두 제거했습니다. 적 하나에게 피해 3을 줄까요?",
-                PreviewCode = "15015",
-                Mode = ChoiceMode.Interrupt,
-                CancelLabel = "넘어간다"
-            };
-            p.Add("사용한다 — 적 하나에게 피해 3", ev, ev.Name + " (손패)");
-            if (Choose(p) != 0) return;
-            if (!Hand.Contains(ev)) return;
-            int cost = ComputeCost(ev.Def);
-            if (cost > 0)
-            {
-                var req = new PaymentRequest
+                // 대상 검사 — 기절 상태면 기절 제거로 대체돼 대상이 없어도 쓸 수 있다.
+                bool stunned = Identity != null && Identity.Stunned;
+                if (!stunned && PickEnemyCandidates().Count == 0) return;
+                Card ev = Hand.FirstOrDefault(c => c.Def.Code == "15015" && !declined.Contains(c) &&
+                                                   CanAfford(ComputeCost(c.Def)));
+                if (ev == null) return;
+                var p = new ChoicePrompt
                 {
                     Title = "전세 역전",
-                    CardKo = ev.Def.Ko,
-                    Message = $"비용 {cost}을(를) 지불하세요.",
-                    Card = ev.Def,
-                    PlayingCard = ev,
-                    Cost = cost
+                    Message = $"'{scheme.Name}'의 위협을 모두 제거했습니다. 적 하나에게 피해 3을 줄까요?",
+                    PreviewCode = "15015",
+                    Mode = ChoiceMode.Interrupt,
+                    CancelLabel = "넘어간다"
                 };
-                req.Options.AddRange(BuildPaymentOptions(ev));
-                PaymentResult pay = Ui.Pay(req);
-                if (pay == null || pay.Cancelled) return;
-                ApplyPayment(pay, cost);
-            }
-            DiscardFromHand(ev);
-            // 구간14 확정14 — Response (attack)이라 기절 상태면 비용은 지불하되
-            //   기절만 제거하고 피해는 주지 않는다(공격 이벤트 기절 대체 규칙,
-            //   적을 추적하다의 혼란 처리와 같은 방식).
-            if (Identity != null && Identity.Stunned)
-            {
-                Identity.Status &= ~Status.Stunned;
-                Say("전세 역전: 기절 상태라 피해를 주지 못하고 기절만 제거합니다.");
-                Ui.Animate(AnimKind.Status, Identity.Uid, "기절!");
+                p.Add("사용한다 — 적 하나에게 피해 3", ev, ev.Name + " (손패)");
+                if (Choose(p) != 0) { declined.Add(ev); continue; }
+                if (!Hand.Contains(ev)) return;
+                int cost = ComputeCost(ev.Def);
+                if (cost > 0)
+                {
+                    var req = new PaymentRequest
+                    {
+                        Title = "전세 역전",
+                        CardKo = ev.Def.Ko,
+                        Message = $"비용 {cost}을(를) 지불하세요.",
+                        Card = ev.Def,
+                        PlayingCard = ev,
+                        Cost = cost
+                    };
+                    req.Options.AddRange(BuildPaymentOptions(ev));
+                    PaymentResult pay = Ui.Pay(req);
+                    if (pay == null || pay.Cancelled) { declined.Add(ev); continue; }
+                    ApplyPayment(pay, cost);
+                }
+                DiscardFromHand(ev);
+                // 구간14 확정14 — Response (attack)이라 기절 상태면 비용은 지불하되
+                //   기절만 제거하고 피해는 주지 않는다(공격 이벤트 기절 대체 규칙,
+                //   적을 추적하다의 혼란 처리와 같은 방식).
+                if (Identity != null && Identity.Stunned)
+                {
+                    Identity.Status &= ~Status.Stunned;
+                    Say("전세 역전: 기절 상태라 피해를 주지 못하고 기절만 제거합니다.");
+                    Ui.Animate(AnimKind.Status, Identity.Uid, "기절!");
+                    Ui.Refresh();
+                    continue;
+                }
+                // 구간14 재검수 B — 비용을 낸 뒤 대상 선택을 취소해 카드·비용만
+                // 소모되지 않게 취소 불가로 고른다(확인 창 전 대상 검사와 한 쌍).
+                Card t = PickEnemy("전세 역전 — 피해 3", true, true, false, null, true);   // Response (attack) — 경호가 적용된다
+                if (t != null)
+                {
+                    Say($"전세 역전: {t.Name}에게 피해 3");
+                    Ui.Animate(AnimKind.HeroStrike, t.Uid, "3");
+                    Ui.Pause(220);
+                    // 구간14 판단 — Response (attack)이라 공격 경로로 해결한다:
+                    //   보복(Retaliate)이 발동하고 「공격한 뒤」 반응에도 잡힌다.
+                    StrikeAndRetaliate(Identity, t, 3, "전세 역전", false);
+                }
                 Ui.Refresh();
-                return;
             }
-            Card t = PickEnemy("전세 역전 — 피해 3");   // Response (attack) — 경호가 적용된다
-            if (t != null)
-            {
-                Say($"전세 역전: {t.Name}에게 피해 3");
-                Ui.Animate(AnimKind.HeroStrike, t.Uid, "3");
-                Ui.Pause(220);
-                // 구간14 판단 — Response (attack)이라 공격 경로로 해결한다:
-                //   보복(Retaliate)이 발동하고 「공격한 뒤」 반응에도 잡힌다.
-                StrikeAndRetaliate(Identity, t, 3, "전세 역전", false);
-            }
-            Ui.Refresh();
         }
 
         // ══════════════════════════════════════════════ 동료 저지 반응 (15010 · 15011)

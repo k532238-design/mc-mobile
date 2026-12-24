@@ -156,7 +156,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsMts || GameEnded) return;
             Card prot = SideSchemes.FirstOrDefault(s => s.Def != null && s.Def.Code == "21184b");
-            if (prot == null) return;
+            if (prot == null || IsTextBlanked(prot)) return;   // 구간21 재검수
             prot.Counters++;
             Say($"방어 프로토콜: 플레이어 단계 종료 → 충돌 카운터 +1 (총 {prot.Counters})");
             Ui.Animate(AnimKind.Flash, prot.Uid, null);
@@ -188,15 +188,16 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public bool MtsBlocksPlayerReady(Card c)
         {
-            if (!IsMts || c == null || c.Def == null) return false;
+            if (c == null || c.Def == null) return false;   // 구간21 재검수 — 모듈러로 다른 시나리오에 넣어도 적용
             // 구간21 E2 — 21159는 부가 음모라 SideSchemes에 있다(AllPlay만 보면 못 찾는다).
             Card storm = SideSchemes.FirstOrDefault(x => x != null && x.Def != null && x.Def.Code == "21159")
                 ?? MtsFindInPlay("21159");
             if (storm == null || IsTextBlanked(storm)) return false;
             // 웨이브4 재검사 D — "히어로와 동료"는 모든 플레이어의 히어로다
             // (전에는 활성 플레이어의 아이덴티티만 막았다).
-            bool isIdentity = Players.Any(p => p.Identity == c);
-            if (!isIdentity && c.Def.Kind != CardType.Ally) return false;
+            // 원문 "Heroes and allies" — 일상 형태 아이덴티티는 히어로가 아니라 막지 않는다.
+            bool isHero = Players.Any(p => p.Identity == c && p.Form == Form.Hero);
+            if (!isHero && c.Def.Kind != CardType.Ally) return false;
             Say("부자연스러운 폭풍: 플레이어 카드 효과로는 준비될 수 없습니다.");
             return true;
         }
@@ -265,15 +266,17 @@ namespace MarvelChampionsPC.Engine
             // 웨이브4 재검사 D — 덱이 바닥나면 버린 더미 재섞기 + 뒷면 조우 카드까지
             // 공용 경로(TopDiscardCandidate)로 처리한다. 찾을 카드가 덱+버린 더미에
             // 아예 없으면 덱만 버리고 멈춘다(재섞기 반복 방지).
-            bool exists = Deck.Any(match) || Discard.Any(match);
-            for (int i = 0; i < limit && !GameEnded; i++)
+            // 구간21 재검수 — 덱 버리기 판정: 지금 덱에서만 찾는다.
+            //   시작 시 비면 재섞기+뒷면 조우 카드만 받고 종료, 도중 비면 멈추고 재섞는다.
+            if (Deck.Count == 0) { RefillPlayerDeckIfEmpty(); return null; }
+            for (int i = 0; i < limit && !GameEnded && Deck.Count > 0; i++)
             {
-                if (Deck.Count == 0 && !exists) break;
                 Card c = TopDiscardCandidate();
                 if (c == null) break;
                 Say($"{reason}: {c.Name}");
                 if (match(c)) { Discard.Remove(c); return c; }
             }
+            if (Deck.Count == 0) RefillPlayerDeckIfEmpty();
             return null;
         }
 

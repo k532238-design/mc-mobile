@@ -134,12 +134,9 @@ namespace MarvelChampionsPC.Engine
         public Card _teamworkAlly;
         /// <summary>직전 적 공격이 준 피해(연출·표시용).</summary>
         public int EnemyAttackDamage;
-        /// <summary>부스트 카드 효과를 취소했는가(1회성). 공중 민첩성(42004)처럼 이번 공격의
-        /// 모든 "부스트" 능력을 무시하는 경우에만 켠다.</summary>
-        public bool CancelBoostAbility;
-        /// <summary>구간10 — 능력이 취소된 부스트 카드들(목표 확보 08024·위기일발 16158·레이스 22012처럼
-        /// "그 카드"의 부스트 능력만 취소하는 경우). 전역 플래그와 달리 다른 부스트 카드는 해결된다.</summary>
-        public HashSet<Card> CanceledBoostCards = new HashSet<Card>();
+        // 구간22 재검수 E6/P1 — 부스트 취소 상태는 플레이어별이 아니라 게임/활성화 단위다.
+        // 교차 방어로 Active가 바뀌어도 레이스·목표 확보 취소가 사라지면 안 되므로
+        // Game 쪽 필드(_cancelBoostAbilityAll·_canceledBoostCards, Players.cs 아래)로 옮겼다.
         /// <summary>이벤트 비용 추가(1회성).</summary>
         public int EventCostPenalty;
         /// <summary>v3.14.3 — 09027 신체적 피로: 다음 이벤트를 플레이한 뒤 버려야 하는 의무 카드.</summary>
@@ -330,7 +327,7 @@ namespace MarvelChampionsPC.Engine
             {
                 using (G.As(this))
                 {
-                    int v = Form == Form.Hero ? HeroHandSize : AlterDef.Hand + G.Wave1BHandBonus;
+                    int v = Form == Form.Hero ? HeroHandSize : AlterDef.Hand + G.Wave1BHandBonus + G.Wave4HandBonus();   // 구간24 재검수 — 비전 일상 면 비실체 손패 +1은 일상 형태 손패에 붙는다(히어로 손패 경로에만 있어 죽어 있었다)
                     v -= Play.Count(c => c.Def.Code == "04165");   // v1.9.0 계엄령 (2026-12-15 의무 감사 — 장수만큼)
                     // v3.15.7 — 바이퍼(04054): "바이퍼가 당신과 교전 중인 동안 당신의 손패 크기가 1 줄어듭니다."
                     if (G.Minions.Any(m => m != null && m.Def != null && m.Def.Code == "04054" && m.EngagedWith == this))
@@ -460,7 +457,7 @@ namespace MarvelChampionsPC.Engine
                         // v2.7 — 로켓 추진 부츠(히어로 형태 저지 +1)
                         if (c.Def.Code == "16039" && Form == Form.Hero && !G.IsTextBlanked(c)) v += 1;   // 웨이브3 재검사 — 본문 무효 시 보정 없음
                         // v3.15.11 — 복종의 물약(16123): 장착된 아이덴티티 -1
-                        if (c.Def.Code == "16123") v -= 1;
+                        if (c.Def.Code == "16123" && !G.IsTextBlanked(c)) v -= 1; // 구간16 재검수 — 본문 무효면 -1 없음
                         if (c.Def.Code == "40173") v -= 1;      // 웨이브7 검수 C — 사이킥 관성 -1
                         // v3.15.12 — 히어로의 직감(22019): 히어로 저지 +1
                         if (c.Def.Code == "22019" && !G.IsTextBlanked(c)) v += 1;
@@ -515,7 +512,7 @@ namespace MarvelChampionsPC.Engine
                     foreach (Card c in BonusCards)
                     {
                         if (c.Def.Code == "01057") v += 1;      // 격투 훈련
-                        if (c.Def.Code == "01028") v += 2;      // 초인적 힘 (쉬헐크)
+                        if (c.Def.Code == "01028" && !G.IsTextBlanked(c)) v += 2;      // 초인적 힘 (쉬헐크) — 구간1 재검수 본문 무효면 보정 없음
                         // v1.9.0 — 호크아이의 활 · 격투 훈련 · 캠페인 기본 공격 업그레이드
                         if (c.Def.Code == "04002" && !G.IsTextBlanked(c)) v += 1;   // 웨이브2 재검사 — 본문 무효 시 보정 없음
                         if (c.Def.Code == "04041" && !G.IsTextBlanked(c)) v += 1;
@@ -524,7 +521,7 @@ namespace MarvelChampionsPC.Engine
                         // v2.7 — 로켓 사이버네틱 골격(히어로 형태 공격 +1)
                         if (c.Def.Code == "16035" && Form == Form.Hero && !G.IsTextBlanked(c)) v += 1;   // 웨이브3 재검사 — 본문 무효 시 보정 없음
                         // v3.15.11 — 복종의 물약(16123): 장착된 아이덴티티 -1
-                        if (c.Def.Code == "16123") v -= 1;
+                        if (c.Def.Code == "16123" && !G.IsTextBlanked(c)) v -= 1; // 구간16 재검수 — 본문 무효면 -1 없음
                         if (c.Def.Code == "40173") v -= 1;      // 웨이브7 검수 C — 사이킥 관성 -1
                         if (c.Def.Code == "40092") v -= 1;   // 웨이브7 검수 B — 억제 목걸이 인쇄 -1 ATK
                         // v3.15.12 — 격투 훈련(25017): 히어로 공격 +1
@@ -592,7 +589,7 @@ namespace MarvelChampionsPC.Engine
                         if (c.Def.Code == "04161a" || c.Def.Code == "04161b") v += 1;
                         if (c.Def.Code == "04166") v -= 1;      // 반영웅 선전
                         // v3.15.11 — 복종의 물약(16123): 장착된 아이덴티티 방어 -1
-                        if (c.Def.Code == "16123") v -= 1;
+                        if (c.Def.Code == "16123" && !G.IsTextBlanked(c)) v -= 1; // 구간16 재검수 — 본문 무효면 -1 없음
                         // v3.16.2 — 무술 훈련(41009): 사일록 방어 +1
                         if (c.Def.Code == "41009" && !G.IsTextBlanked(c)) v += 1;
                         if (c.Def.Code == "46006" && !G.IsTextBlanked(c)) v += 1;   // Wave 8 — 아이스 슬라이드 방어 +1
@@ -896,26 +893,84 @@ namespace MarvelChampionsPC.Engine
         // using (EffectScope(card, summary)) 로 감싸면, 그 안에서 뜨는
         // ChoicePrompt에 Choose()가 출처를 실어 준다. 중첩하면 안쪽이 우선한다.
 
-        private readonly List<(string Name, string Code, string Summary)> _effectStack =
-            new List<(string, string, string)>();
+        // 구간14 재검수 C — 출처 카드 객체와 그 조종자까지 함께 싣는다.
+        // "당신이 준 피해"(로켓 16029a·16032 등)는 Active가 누구인지가 아니라
+        // 피해를 준 카드가 누구의 아이덴티티/조종 카드인지로 판정해야 하기 때문이다
+        // (로켓 턴 동료 능력 피해는 제외, 다른 플레이어 턴 로켓 조종 업그레이드
+        // 피해는 포함). 조종자는 범위를 여는 시점에 확정한다 — 해결 도중 카드가
+        // 버린 더미로 가거나 장착이 풀려도 출처가 바뀌지 않게.
+        private readonly List<(string Name, string Code, string Summary, Card Source, PlayerState Controller)> _effectStack =
+            new List<(string, string, string, Card, PlayerState)>();
 
         /// <summary>지금 해결 중인 가장 안쪽 효과의 출처(없으면 빈 값).</summary>
         public (string Name, string Code, string Summary) CurrentEffect =>
-            _effectStack.Count > 0 ? _effectStack[_effectStack.Count - 1] : ("", "", "");
+            _effectStack.Count > 0
+                ? (_effectStack[_effectStack.Count - 1].Name,
+                   _effectStack[_effectStack.Count - 1].Code,
+                   _effectStack[_effectStack.Count - 1].Summary)
+                : ("", "", "");
+
+        /// <summary>구간14 재검수 C — 지금 해결 중인 가장 안쪽 효과의 출처 카드(없으면 null).
+        /// 안쪽 범위가 카드 없이 열렸으면 바깥 카드로 거슬러 올라가지 않는다
+        /// (그 피해는 바깥 카드가 준 것이 아니다).</summary>
+        public Card CurrentEffectSourceCard =>
+            _effectStack.Count > 0 ? _effectStack[_effectStack.Count - 1].Source : null;
+
+        /// <summary>구간14 재검수 C — 출처 카드의 조종자(범위를 연 시점 확정, 없으면 null).</summary>
+        public PlayerState CurrentEffectController =>
+            _effectStack.Count > 0 ? _effectStack[_effectStack.Count - 1].Controller : null;
 
         /// <summary>실제 발동 카드로 효과 범위를 연다. summary는 효과 한 줄 요약(없으면 생략).</summary>
         public EffectSourceScope EffectScope(Card source, string summary = null)
         {
             string name = source != null && source.Def != null ? source.Def.Ko : "";
             string code = source != null && source.Def != null ? source.Def.Code : "";
-            return EffectScope(name, code, summary);
+            return EffectScope(name, code, summary, source);
         }
 
-        /// <summary>카드 객체 없이 이름·코드로 효과 범위를 연다(반응 offer 등).</summary>
-        public EffectSourceScope EffectScope(string name, string code, string summary = null)
+        /// <summary>카드 객체 없이 이름·코드로 효과 범위를 연다(반응 offer 등).
+        /// <paramref name="source"/>를 알면 함께 넘겨 피해 출처 판정에 쓴다.</summary>
+        public EffectSourceScope EffectScope(string name, string code, string summary = null, Card source = null)
         {
-            _effectStack.Add((name ?? "", code ?? "", summary ?? ""));
+            PlayerState controller = source != null ? EffectSourceControllerOf(source) : Active;
+            _effectStack.Add((name ?? "", code ?? "", summary ?? "", source, controller));
             return new EffectSourceScope(this);
+        }
+
+        /// <summary>
+        /// 구간14 재검수 C — 효과 출처 카드의 조종자.
+        /// 아이덴티티는 그 플레이어, 플레이 영역 카드는 그 영역의 플레이어,
+        /// 장착물은 소유자(다른 플레이어 캐릭터·적에게 붙어 있어도 낸 사람이 조종),
+        /// 손패·덱·버린 더미 카드는 그 더미의 플레이어다. 조우 카드는 조종자가 없다.
+        /// </summary>
+        public PlayerState EffectSourceControllerOf(Card c)
+        {
+            if (c == null || c.Def == null) return null;
+            if (c.Def.Faction == Faction.Encounter) return null;
+            foreach (PlayerState p in Players)
+                if (p != null && p.Identity == c) return p;
+            // 장착물은 붙은 캐릭터의 조종자가 아니라 소유자가 조종한다
+            // (HoodControlledCards의 "다른 플레이어에게 장착했지만 조종자는 나"와 같은 기준).
+            Card host = c.Host;
+            if (host == null)
+            {
+                foreach (Card h in AllPlay.Concat(Players.Where(p => p != null && p.Identity != null).Select(p => p.Identity))
+                             .Concat(Enemies).Concat(SideSchemes)
+                             .Concat(MainScheme != null ? new[] { MainScheme } : new Card[0]))
+                    if (h != null && h.Attachments != null && h.Attachments.Contains(c)) { host = h; break; }
+            }
+            if (host != null)
+            {
+                if (c.Owner != null) return c.Owner;
+                foreach (PlayerState p in Players)
+                    if (p != null && (p.Identity == host || p.Play.Contains(host))) return p;
+                return null;   // 적·음모에 붙은 소유자 없는 장착물 — 조우 측이다
+            }
+            foreach (PlayerState p in Players)
+                if (p != null && p.Play.Contains(c)) return p;
+            foreach (PlayerState p in Players)
+                if (p != null && (p.Hand.Contains(c) || p.Deck.Contains(c) || p.Discard.Contains(c))) return p;
+            return c.Owner;
         }
 
         public struct EffectSourceScope : IDisposable
@@ -1038,20 +1093,64 @@ namespace MarvelChampionsPC.Engine
         public bool AttackBoostOverkill { get { return Active.AttackBoostOverkill; } set { Active.AttackBoostOverkill = value; } }
         private Card _teamworkAlly { get { return Active._teamworkAlly; } set { Active._teamworkAlly = value; } }
         public int EnemyAttackDamage { get { return Active.EnemyAttackDamage; } set { Active.EnemyAttackDamage = value; } }
-        public bool CancelBoostAbility { get { return Active.CancelBoostAbility; } set { Active.CancelBoostAbility = value; } }
+        // ── 구간22 재검수 E6/P1 — 부스트 취소 상태(게임/활성화 단위)
+        // 전에는 Active 플레이어에 있어, 교차 방어로 Active가 바뀌면 레이스(22012)·
+        // 목표 확보(08024) 취소가 사라졌다. 활성화 단위로 게임에 두고, 새 부스트를
+        // 뽑을 때와 부스트 해결이 끝날 때 정리한다(중첩 활성화는 스냅샷이 복원).
+        private bool _cancelBoostAbilityAll;
+        private readonly HashSet<Card> _canceledBoostCards = new HashSet<Card>();
+        /// <summary>구간22 재검수 — 카드별로 이미 취소된 인쇄 아이콘 수(노스타·공중 곡예·무산!·위기일발).
+        /// 운도 실력(40047)이 같은 아이콘을 두 번 빼지 않게 한다.</summary>
+        private readonly Dictionary<Card, int> _boostIconsCanceledByCard = new Dictionary<Card, int>();
+        /// <summary>구간22 재검수 — ★능력으로 얻은 아이콘 보정(GMW +2/+3·아이콘 보정 등)의 카드별 기록.
+        /// 운도 실력이 취소할 때 인쇄 아이콘과 함께 되돌린다.</summary>
+        private readonly Dictionary<Card, int> _boostStarIconBonus = new Dictionary<Card, int>();
+
+        /// <summary>이번 공격의 모든 "부스트" 능력을 무시하는가(공중 민첩성 42004).</summary>
+        public bool CancelBoostAbility { get { return _cancelBoostAbilityAll; } set { _cancelBoostAbilityAll = value; } }
 
         /// <summary>구간10 — 이 부스트 카드의 ★능력이 취소됐는가(전역 무시 또는 카드별 취소).</summary>
         public bool BoostAbilityCanceled(Card b)
         {
-            return Active != null && (Active.CancelBoostAbility ||
-                (b != null && Active.CanceledBoostCards.Contains(b)));
+            return _cancelBoostAbilityAll || (b != null && _canceledBoostCards.Contains(b));
         }
 
         /// <summary>구간10 — 이 부스트 카드의 ★능력만 취소한다(목표 확보·위기일발·레이스).</summary>
         public void CancelBoostAbilityOf(Card b)
         {
-            if (Active != null && b != null) Active.CanceledBoostCards.Add(b);
+            if (b != null) _canceledBoostCards.Add(b);
         }
+
+        /// <summary>구간22 재검수 — 부스트 취소 상태를 활성화 단위로 비운다.</summary>
+        public void ClearBoostCancelState()
+        {
+            _cancelBoostAbilityAll = false;
+            _canceledBoostCards.Clear();
+            _boostIconsCanceledByCard.Clear();
+            _boostStarIconBonus.Clear();
+        }
+
+        /// <summary>구간22 재검수 — 이 카드의 인쇄 아이콘 중 이미 취소된 수.</summary>
+        public int BoostIconsCanceledOf(Card b) =>
+            b != null && _boostIconsCanceledByCard.TryGetValue(b, out int n) ? n : 0;
+
+        /// <summary>구간22 재검수 — 이 카드의 인쇄 아이콘 취소를 기록한다.</summary>
+        public void RecordBoostIconsCanceled(Card b, int n)
+        {
+            if (b == null || n <= 0) return;
+            _boostIconsCanceledByCard[b] = BoostIconsCanceledOf(b) + n;
+        }
+
+        /// <summary>구간22 재검수 — ★능력으로 얻은 아이콘 보정을 카드별로 기록한다.</summary>
+        public void RecordBoostStarIcons(Card b, int n)
+        {
+            if (b == null || n <= 0) return;
+            _boostStarIconBonus[b] = BoostStarIconsOf(b) + n;
+        }
+
+        /// <summary>구간22 재검수 — 이 카드의 ★능력으로 얻은 아이콘 보정 합.</summary>
+        public int BoostStarIconsOf(Card b) =>
+            b != null && _boostStarIconBonus.TryGetValue(b, out int n) ? n : 0;
         public int EventCostPenalty { get { return Active.EventCostPenalty; } set { Active.EventCostPenalty = value; } }
 
         public bool V192PhaseUsed { get { return Active.V192PhaseUsed; } set { Active.V192PhaseUsed = value; } }
