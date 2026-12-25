@@ -1468,7 +1468,16 @@ namespace MarvelChampionsPC.Engine
                             code, "플레이한다"))
                         continue;
                     if (!MtsPayAndDiscard(ev, ev.Name)) continue;
-                    if (code == "60049")
+                    // 구간53 같은 패턴 — 강력한 펀치(60051)는 (attack/defense)라
+                    // 기절 중에도 제시하되, 비용 지불 뒤 능력 전체가 취소되고
+                    // 기절만 제거된다(32014·팔 방어 54004와 같은 처리).
+                    if (code == "60051" && Identity != null && Identity.Stunned)
+                    {
+                        Identity.Status &= ~Status.Stunned;
+                        AttackEnergyBonusPending = 0;
+                        Say("강력한 펀치: 기절 상태라 능력이 취소되고 기절만 제거됩니다.");
+                    }
+                    else if (code == "60049")
                     {
                         Card sch = PickSchemeForThreatRemoval(3);
                         if (sch != null) RemoveThreat(sch, 3, "주목 끌기", ThreatRemovalSource.HeroThwart);

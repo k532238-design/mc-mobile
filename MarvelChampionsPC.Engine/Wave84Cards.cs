@@ -494,12 +494,19 @@ namespace MarvelChampionsPC.Engine
             if (ally.MaxHp <= 0) ally.MaxHp = ally.Def.Hp;
             if (ally.Def.ToughOnEntry) AddStatus(ally, Status.Tough, "강인함");
             Say($"{source}: {Josa.QEul(ally.Name)} 비용 없이 플레이합니다.");
-            // 구간46 P2 — 뮤턴트 소동은 "play those allies"라 손에서 플레이한 뒤 반응이 발동한다.
-            bool prevFromHand = AllyEnteringFromHand;
-            AllyEnteringFromHand = source == "뮤턴트 소동";
-            try { Cards.CardSystem.TryAllyEnter(this, ally); }
-            finally { AllyEnteringFromHand = prevFromHand; }
+            // 구간53 A6 — 동료 한도를 진입 능력보다 먼저 적용하고, 카드별
+            // 핸들러만이 아니라 공용 등장 반응까지 전체 OnAllyEnter를 탄다.
             EnforceAllyLimitAfterPlay(ally);
+            if (Play.Contains(ally) && !GameEnded)
+            {
+                // 구간46 P2 — 뮤턴트 소동은 "play those allies"라 손에서 플레이한 뒤 반응이 발동한다.
+                bool prevFromHand = AllyEnteringFromHand;
+                bool prevByPlay = AllyEnteringByPlay;
+                AllyEnteringFromHand = source == "뮤턴트 소동";
+                AllyEnteringByPlay = source == "뮤턴트 소동";
+                try { OnAllyEnter(ally); }
+                finally { AllyEnteringFromHand = prevFromHand; AllyEnteringByPlay = prevByPlay; }
+            }
             Ui.Refresh();
         }
 

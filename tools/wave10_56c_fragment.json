@@ -211,7 +211,7 @@
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Captain America and his Avengers are forced to go underground or face arrest for refusing to register with S.H.I.E.L.D. When Iron Man and Captain Marvel start rounding up their superpowered friends, the resistance decides to fight back.",
+   "flavor": "캡틴 아메리카와 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부해 지하로 숨어들거나 체포당할 처지에 놓였습니다. 아이언맨과 캡틴 마블이 초능력을 가진 옛 동료들을 잡아들이기 시작하자, 저항군은 맞서 싸우기로 합니다.",
    "deckLimit": 1
   },
   "56142b": {
@@ -1234,7 +1234,7 @@
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Captain America and his Avengers are forced to go underground or face arrest for refusing to register with S.H.I.E.L.D. When Iron Man and Captain Marvel start rounding up their superpowered friends, the resistance decides to fight back.",
+   "flavor": "캡틴 아메리카와 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부해 지하로 숨어들거나 체포당할 처지에 놓였습니다. 아이언맨과 캡틴 마블이 초능력을 가진 옛 동료들을 잡아들이기 시작하자, 저항군은 맞서 싸우기로 합니다.",
    "deckLimit": 1
   },
   "56173b": {
@@ -2190,7 +2190,7 @@
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Captain America and his Avengers are forced to go underground or face arrest for refusing to register with S.H.I.E.L.D. When Iron Man and Captain Marvel start rounding up their superpowered friends, the resistance decides to fight back.",
+   "flavor": "캡틴 아메리카와 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부해 지하로 숨어들거나 체포당할 처지에 놓였습니다. 아이언맨과 캡틴 마블이 초능력을 가진 옛 동료들을 잡아들이기 시작하자, 저항군은 맞서 싸우기로 합니다.",
    "deckLimit": 1
   },
   "56201b": {
@@ -2250,7 +2250,7 @@
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Captain America and his Avengers are forced to go underground or face arrest for refusing to register with S.H.I.E.L.D. When Iron Man and Captain Marvel start rounding up their superpowered friends, the resistance decides to fight back.",
+   "flavor": "캡틴 아메리카와 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부해 지하로 숨어들거나 체포당할 처지에 놓였습니다. 아이언맨과 캡틴 마블이 초능력을 가진 옛 동료들을 잡아들이기 시작하자, 저항군은 맞서 싸우기로 합니다.",
    "deckLimit": 1
   },
   "56202b": {
@@ -2957,6 +2957,12 @@
      "esc": 1,
      "lose": true
     }
+   ],
+   "fixedModules": [
+    "new_avengers",
+    "secret_avengers",
+    "namor_modular",
+    "atlanteans"
    ],
    "entries": [
     {

@@ -340,7 +340,7 @@ namespace MarvelChampionsPC.Engine
                 cards.RemoveAt(0);
                 Card c = NewCard(code);
                 c.Zone = Zone.SetAside;
-                p.FacedownEncounters.Add(c);
+                W97DealFacedownEncounter(p, c);
                 Say($"{p.Label}: 뒷면 조우 카드 {Josa.QEul(c.Name)} 받습니다. (블랙 톰 캐시디 셋업)");
             }
             foreach (string code in cards)

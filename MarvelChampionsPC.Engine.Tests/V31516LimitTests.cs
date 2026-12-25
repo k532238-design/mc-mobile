@@ -10,7 +10,8 @@ namespace MarvelChampionsPC.EngineTests
     /// v3.15.16 — Limit once per 공용 게이트(RRG p.26-27 Limit).
     ///
     /// 확인하는 것:
-    ///  1. cards.json 전수 추출 표(77장 · 78개 능력, Wave 9까지)가 코드와 어긋나지 않는다.
+    ///  1. cards.json 전수 추출 표(78장 · 79개 능력, Wave 9까지)가 코드와 어긋나지 않는다.
+    ///     (구간52 E1 — 추출에서 빠져 있던 53001b 같은 깃털의 새들을 등록해 77/78 → 78/79)
     ///  2. card_effects.json "limit" 선택 필드가 기존 스키마 1을 깨지 않고 파싱된다.
     ///  3. 디스패치 게이트가 개시 시점에 차감하고, 두 번째 사용을 플레이 전에 막는다(17015·19030·14005).
     ///  4. 단계 한도는 페이즈가 바뀌면 다시 쓸 수 있다(19030 에포크 · 가모라 기교 페이즈 종료 초기화).
@@ -21,9 +22,9 @@ namespace MarvelChampionsPC.EngineTests
         private static void V31516LimitOncePer(StubUi ui)
         {
             // ══════════════════════════════════════════ 1. 레지스트리 전수
-            Section("v3.15.16 — Limit 표: 77장 · 78개 능력");
-            Check(LimitRegistry.ByCode.Count == 77, "Limit 표 77장(Wave 9까지)", LimitRegistry.ByCode.Count.ToString());
-            Check(LimitRegistry.RuleCount == 78, "Limit 규칙 78개(가모라 기교·정밀함 2개 포함, Wave 9까지)",
+            Section("v3.15.16 — Limit 표: 78장 · 79개 능력");
+            Check(LimitRegistry.ByCode.Count == 80, "Limit 표 80장(Wave 10 티그라·헐클링 일상 행동 2장 포함, 구간55 E11)", LimitRegistry.ByCode.Count.ToString());
+            Check(LimitRegistry.RuleCount == 81, "Limit 규칙 81개(가모라 기교·정밀함 2개 포함, Wave 10까지)",
                 LimitRegistry.RuleCount.ToString());
             foreach (KeyValuePair<string, List<LimitRule>> kv in LimitRegistry.ByCode)
             {

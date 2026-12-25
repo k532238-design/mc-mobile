@@ -1899,7 +1899,7 @@ namespace MarvelChampionsPC.Engine
                             BoostCards.Remove(b);
                             b.Zone = Zone.SetAside;
                             b.FaceDown = true;
-                            Active.FacedownEncounters.Add(b);
+                            W97DealFacedownEncounter(Active, b);
                             Say("프테로사우르스(부스트): 뒷면 조우 카드로 받습니다.");
                         }
                         break;
@@ -1917,7 +1917,7 @@ namespace MarvelChampionsPC.Engine
                             BoostCards.Remove(b);
                             b.Zone = Zone.SetAside;
                             b.FaceDown = true;
-                            Active.FacedownEncounters.Add(b);
+                            W97DealFacedownEncounter(Active, b);
                             Say("글래디에이터(부스트): 뒷면 조우 카드로 받습니다.");
                         }
                         break;
@@ -1950,7 +1950,7 @@ namespace MarvelChampionsPC.Engine
                         BoostCards.Remove(b);
                         b.Zone = Zone.SetAside;
                         b.FaceDown = true;
-                        Active.FacedownEncounters.Add(b);
+                        W97DealFacedownEncounter(Active, b);
                         Say("북미 방파제(부스트): 뒷면 조우 카드로 받습니다.");
                         break;
                 }

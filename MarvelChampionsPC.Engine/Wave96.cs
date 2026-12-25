@@ -467,7 +467,16 @@ namespace MarvelChampionsPC.Engine
             if (Choose(prompt) != 0) return;
             if (!PayThenDiscard(quip, "\"자꾸 왜 자기를 때려!\"", ComputeCost(quip.Def))) return;
             Say($"\"자꾸 왜 자기를 때려!\": {attacker.Name}에게 피해 {defense}점");
-            DealDamage(attacker, defense, false, "\"자꾸 왜 자기를 때려!\"");
+            // 구간52 E5/A5 — (attack) 라벨 반응 이벤트라 공용 공격 경로를 타 보복이 발동하고,
+            //   해결 중인 공격 이벤트로 표시해 공격 대상 기록도 남긴다(수동 지불 경로라 직접 설정).
+            Card prevResolving = ResolvingEventCard;
+            LastAttackEventTarget = null; LastAttackEventTargets.Clear();
+            HeroStrikeJarnOffered.Clear(); HeroStrikeFuryOffered = false; CrewTauntOfferedThisEvent = false;
+            W83HorseWingOfferedThisEvent.Clear();
+            ResolvingEventCard = quip;
+            try { StrikeAndRetaliate(Identity, attacker, defense, "\"자꾸 왜 자기를 때려!\"", defense >= 3); }
+            finally { ResolvingEventCard = prevResolving; }
+            if (!GameEnded) Wave1BAfterHeroAttackEvent(quip);
         }
 
         // ────────────────────────────────────────── 피해 대신 받기·방지
@@ -481,13 +490,16 @@ namespace MarvelChampionsPC.Engine
             if (target == null || amount <= 0 || GameEnded) return false;
 
             // 52013 스칼렛 스파이더 — 다른 [[웹 워리어]] 캐릭터가 받을 피해를 대신 받는다.
-            if (!W96RedirectGuard && HasTrait(target, "Web-Warrior"))
+            // 구간52 A3 — "another [[Web-Warrior]] character": 아군(아이덴티티·동료)만 대상.
+            bool friendlyTarget = Players.Any(p => p != null && (p.Identity == target ||
+                p.Play.Any(c => c == target && c.Def != null && c.Def.Kind == CardType.Ally)));
+            if (!W96RedirectGuard && friendlyTarget && HasTrait(target, "Web-Warrior"))
             {
                 foreach (PlayerState p in Players)
+                foreach (Card scarlet in p.Play.Where(c => c.Def != null && c.Def.Code == "52013" &&
+                        !IsTextBlanked(c)).ToList())
                 {
-                    Card scarlet = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "52013" &&
-                        !IsTextBlanked(c));
-                    if (scarlet == null || scarlet == target) continue;
+                    if (scarlet == target) continue;
                     bool use;
                     using (As(p))
                     {
@@ -526,15 +538,18 @@ namespace MarvelChampionsPC.Engine
                         var prompt = new ChoicePrompt
                         {
                             Title = "에너지 방패",
-                            Message = $"{Josa.Iga(target.Name)} 피해 {amount}점을 받으려 합니다. [energy] 자원 1개를 소비해 1점 방지할까요? (지금까지 방지 {prevented})",
+                            Message = $"{Josa.Iga(target.Name)} 피해 {amount}점을 받으려 합니다. [energy] 자원을 소비해 소비한 개수만큼 방지할까요? (지금까지 방지 {prevented})",
                             PreviewCode = "52018",
                             CancelLabel = prevented > 0 ? "그만둔다" : "사용하지 않음"
                         };
-                        prompt.Add("[energy] 1개 소비 — 1점 방지");
+                        prompt.Add("[energy] 자원 소비 — 소비한 개수만큼 방지");
                         if (Choose(prompt) != 0) break;
-                        if (!W96SpendResource("energy", "에너지 방패",
-                                "[energy] 자원 1개를 소비해 피해 1점을 방지합니다.", shield.Def)) break;
-                        prevented++;
+                        // 구간52 E6 — 아이콘이 2개인 카드(에너지 등)는 자원 2개를 생성하므로
+                        //   실제로 낸 자원 개수만큼 방지한다(X 소비 → X점 방지).
+                        int paid = W96SpendResourceValue("energy", "에너지 방패",
+                                "[energy] 자원을 소비해 소비한 개수만큼 피해를 방지합니다.", shield.Def);
+                        if (paid <= 0) break;
+                        prevented = Math.Min(amount, prevented + paid);
                     }
                 }
                 if (prevented > 0)
@@ -699,9 +714,16 @@ namespace MarvelChampionsPC.Engine
         /// <summary>지정 자원 1개 소비(Wave91Cards.W91SpendResource 패턴).</summary>
         public bool W96SpendResource(string type, string title, string message, CardDef preview)
         {
+            return W96SpendResourceValue(type, title, message, preview) > 0;
+        }
+
+        /// <summary>지정 자원을 소비하고 실제로 낸 자원 개수를 돌려준다(아이콘 2개 카드 = 2).
+        /// 구간52 E6 — 에너지 방패의 X 소비 계산용. 취소·실패면 0.</summary>
+        public int W96SpendResourceValue(string type, string title, string message, CardDef preview)
+        {
             var opts = BuildPaymentOptions(null)
                 .Where(o => o.Type == type || o.Type == "wild").ToList();
-            if (opts.Count == 0) return false;
+            if (opts.Count == 0) return 0;
             var req = new PaymentRequest
             {
                 Title = title,
@@ -713,9 +735,10 @@ namespace MarvelChampionsPC.Engine
             };
             req.Options.AddRange(opts);
             PaymentResult pay = Ui.Pay(req);
-            if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) return false;
+            if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) return 0;
+            int paid = pay.Used.Where(o => o.Type == type || o.Type == "wild").Sum(o => o.Value);
             ApplyPayment(pay, 1);
-            return true;
+            return paid;
         }
 
         // ────────────────────────────────────────── 몰룬·아틀라스 수치
@@ -876,6 +899,12 @@ namespace MarvelChampionsPC.Engine
             if (Form != Form.AlterEgo)
             {
                 Say("신디 문 능력은 일상 형태에서만 사용할 수 있습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return true;
+            }
+            if (Identity != null && IsTextBlanked(Identity))
+            {
+                Say("신디 문: 아이덴티티 본문이 무효입니다.");
                 Ui.Sound(SoundKind.Deny);
                 return true;
             }

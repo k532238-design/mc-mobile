@@ -310,7 +310,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int room = Math.Max(0, target.MaxHp - target.Damage);
             // 웨이브5 검수 — 연마된 기술(28017)·커져라! 같은 이벤트 피해 보정까지 포함한
             // 실제 공격 피해로 초과분을 센다(전에는 4 고정이라 보정분이 빠졌다).
-            int amount = 4 + Math.Max(0, rt.EventDamageBonus);
+            int amount = 4 + Math.Max(0, rt.EventDamageBonus) + Math.Max(0, rt.AttackEnergyBonusPending);   // 구간53 — 공격 에너지 총 +1 포함(실제 가산은 DealDamage가 한 번만)
             int stageBefore = g.VillainStage;
             bool wasMinion = target.Def.Kind == CardType.Minion;
             rt.Say($"무관용: {target.Name}에게 피해 {amount}점");

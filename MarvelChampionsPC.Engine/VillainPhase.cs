@@ -198,7 +198,8 @@ namespace MarvelChampionsPC.Engine
                     else if (V192CannotReadyBlocksNaturalReady()) Say($"{p.Label}: 이번 턴에는 아이덴티티를 준비할 수 없습니다.");
                     // 구간23 E1 — 플레이어 페이즈 끝 자연 준비에도 미스터 피어(24027)
                     // 추가 비용이 붙는다(FFG 재정 2025-04-08: 안 내고 준비하지 않을 수 있다).
-                    else if (!TiedUpInPlay && !MtsCannotReady(Identity))
+                    // 구간54 E7 — 사슬에 묶이다(55035) 잠금(CannotReadyLocked)도 자연 준비를 막는다.
+                    else if (!TiedUpInPlay && !Identity.CannotReadyLocked && !MtsCannotReady(Identity))
                     {
                         Identity.CannotReady = false;   // 만료 턴 종료의 자연 준비는 허용(확인 필요 46)
                         if (!Identity.Exhausted || ReadyExtraCost(Identity, $"{Identity.Name} 준비"))
@@ -209,7 +210,8 @@ namespace MarvelChampionsPC.Engine
                     else
                     {
                         // 구간21 근사 A5 — 실제 차단 카드 이름을 찍는다(얼어붙음·속박·꽁꽁 묶인).
-                        string cause = Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "21158" && !IsTextBlanked(a)) ? "얼어붙음"
+                        string cause = Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "55035" && !IsTextBlanked(a)) ? "사슬에 묶이다"
+                            : Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "21158" && !IsTextBlanked(a)) ? "얼어붙음"
                             : Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "21083" && !IsTextBlanked(a)) ? "속박" : "꽁꽁 묶인";
                         Say(PlayerCount > 1
                             ? $"{p.Label}: {cause} — 아이덴티티는 준비되지 않습니다."
@@ -1478,7 +1480,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>부스트 카드를 뽑아 공개하고 아이콘 합을 돌려준다.</summary>
         /// <remarks>총 결과(=기본값+부스트 합)를 함께 보여 주기 위해 전부 뽑은 뒤 한 장씩 공개한다.</remarks>
-        public int DrawBoostCards(int count, string label, BoostKind kind = BoostKind.Attack, int baseValue = 0, Card activatingEnemy = null)        {
+        public int DrawBoostCards(int count, string label, BoostKind kind = BoostKind.Attack, int baseValue = 0, Card activatingEnemy = null, bool activation = true)        {   // 구간51 E5 — 목숨을 건 승부는 활성화일 때만
             BoostActivatingEnemy = activatingEnemy;   // 웨이브2 재검사 — ★부스트 "this enemy" 판정용
             // v3.15.21 (결정 9) — 중첩 활성화면 바깥 부스트 상태를 스택에 쌓아 둔다.
             // 중첩이 아닌데 앞선 부스트가 정리되지 않고 남았으면, 목록만 비우지 않고
@@ -1528,7 +1530,7 @@ namespace MarvelChampionsPC.Engine
                     BoostCards.Add(_preDealtBoostCards[0]);
                     _preDealtBoostCards.RemoveAt(0);
                 }
-            W95DrawExtraBoostCards(count, kind, activatingEnemy);   // Wave 9 — 클로·조이스틱·목숨을 건 승부
+            W95DrawExtraBoostCards(count, kind, activatingEnemy, activation);   // Wave 9 — 클로·조이스틱·목숨을 건 승부
             // v3.15.12 — 뒷면 부스트 카드는 위에서 이미 더했다(뽑은 장수만큼 조우 덱에서 꺼냈다).
             BoostMathBase = baseValue;
             // Wave 9 — 하늘 높이(53005): 부스트 카드가 주어진 직후, 아이콘 계산 전에 교환 제시.
@@ -2818,6 +2820,9 @@ namespace MarvelChampionsPC.Engine
                 GmwAfterVillainActivated(); // 웨이브3 재검사 — 드랭 (III)은 암약 활성화 뒤에도 충전(전에는 공격만)
                 MtsAfterVillainSchemed(Villain);   // v3.0 헬라의 왕관
                 W113AfterEnemySchemes(Villain);   // Wave 11 구간 C — 마스터 키·얼음처럼 차가운(부스트 카드 정리 전)
+                // 구간54 E1 — ResolveBoostEffects가 부스트 목록을 비우므로 개구쟁이 로키
+                // 강제 반응용으로 해결 전 목록을 찍어 둔다.
+                var w99RascalBoosts = BoostCards.ToList();
                 ResolveBoostEffects(false);
                 W112AfterVillainSchemes();   // Wave 11 — 일렉트로 충전 카운터·손상된 척추 피해 제거/뒤집기
                 V192AfterEnemyActivation(Villain);
@@ -2826,7 +2831,7 @@ namespace MarvelChampionsPC.Engine
                 W103AfterLeaderSchemes(w10PlacedThreat);   // Wave 10 — 다크포스(56196)
                 W114AfterVillainSchemes(w10PlacedThreat);  // Wave 11 구간 D — 함정 수사(61024) 일상 반응
                 W104AfterLeaderSchemes();   // Wave 10 — 집중된 분노(57008) 버리기
-                W99RascalBoostCheck();   // Wave 9 — 개구쟁이 로키
+                W99RascalBoostCheck(w99RascalBoosts);   // 구간54 E1~E3 — 개구쟁이 로키
                 W72AfterVillainSchemed();   // 웨이브7 검수 B — 노출된 저거너트 강제 반응
                 W83AfterVillainSchemeHook(Villain);   // 웨이브8 검수 — 프렐레이트 갑옷·사이버패스·기사 카운터
                 W6SabretoothAfterActivation(Villain);   // v3.10 세이버투스 — 활성화 뒤 회복
@@ -2994,10 +2999,13 @@ namespace MarvelChampionsPC.Engine
             bool dealt = Identity != null && Identity.Damage > before;
             int w66AttackDamage = W66SnapshotDamageDealt(w66VillainAttackSnapshot);   // 부스트 ★ 해결 전
             V311UndefendedThisAttack = LastDefender == null;
+            // 구간54 E1 — ResolveBoostEffects가 부스트 목록을 비우므로 개구쟁이 로키
+            // 강제 반응용으로 해결 전 목록을 찍어 둔다.
+            var w99RascalAttackBoosts = BoostCards.ToList();
             ResolveBoostEffects(dealt);
             W112AfterVillainAttack();   // Wave 11 — 판돈 올리기 정리·에너지 개틀링건 재공격·해머헤드 기절
             W111AfterEnemyAttack(Villain);   // Wave 11 — 청각 보정 해제(간접 경로 포함)
-            W99RascalBoostCheck();   // Wave 9 — 개구쟁이 로키
+            W99RascalBoostCheck(w99RascalAttackBoosts);   // 구간54 E1~E3 — 개구쟁이 로키
             W72AfterVillainAttack();   // 웨이브7 검수 C — 던져진 물체(40157)
             if (!GameEnded) MtsResolveGauntlet();   // 웨이브4 재검사 C — 부스트 해결 뒤
             // 동력 건틀릿(04074)은 공격 피해 기준 — 기관총(04064) 간접 피해만 받았으면 발동하지 않는다.
@@ -3358,6 +3366,7 @@ namespace MarvelChampionsPC.Engine
                 _defenseLabelDefenders.Add(who);
             }
             _defenseLabelAttackDepth++;
+            int attackFrameDepth = _defenseLabelAttackDepth;
             int standFrame = BeginStandTogetherAttack();   // 구간22 재검수 E7 — 한 공격 한 번 기회
             // 모킹버드(04004) 피해 방지 프레임 — 이 공격의 피해만 막고, 중첩 공격은
             // 자기 프레임을 위에 쌓아 바깥 공격의 방지를 이어받지 않는다.
@@ -3374,6 +3383,7 @@ namespace MarvelChampionsPC.Engine
                     ? (null, mockingbirdSnap.Claimable, MockingbirdOfferedThisAttack)
                     : (mockingbirdSnap.Pending, mockingbirdSnap.Claimable, MockingbirdOfferedThisAttack));
                 EndStandTogetherAttack(standFrame);
+                W101ResolveArmoredDefenseTough(attackFrameDepth);   // 구간55 E7 — 중장갑 방어 강인함은 공격 뒤
                 _defenseLabelAttackDepth--;
                 _defenseLabelDefenders = prevDefenseLabelDefenders;
                 _afterHeroDefendedPlayers = prevAfterHeroDefendedPlayers;
@@ -3501,6 +3511,9 @@ namespace MarvelChampionsPC.Engine
                 LastAttackTargetedYou = true;   // 구간11 판단2 — 간접도 당신을 공격한 것
                 AssignIndirectAttackDamage(amount, source, attacker);   // 구간22 재검수 E7
                 RecordAttackDamagedCharacters(attackDamageSnapshot);
+                // 구간55 A7 — 더 후드·직소 강제 반응은 공격 경로(활성화·카드 효과
+                // 직접 AttackPlayer·간접)를 가리지 않고 공격이 끝난 자리에서 낸다.
+                if (!GameEnded) W101AfterMinionAttack(attacker, LastAttackDamagedCharacter);
                 W113AfterEnemyAttack(attacker);   // Wave 11 구간 C — 간접 공격 뒤 강제 반응
                 if (!GameEnded && (attacker == Villain || Minions.Contains(attacker)))
                     W113AfterUndefendedAttack(attacker);   // Wave 11 중앙 검수 — 간접 공격도 방어되지 않은 공격
@@ -3653,6 +3666,11 @@ namespace MarvelChampionsPC.Engine
             W111AfterEnemyAttack(src);                 // Wave 11 — 청각 보정 해제
             W112AfterEnemyAttack(src, targetedAlly);   // Wave 11 — 레이디 불스아이 추가 부스트·치명적인 사이·추격 동료 제거
             W113AfterEnemyAttack(src);   // Wave 11 구간 C — 맨불·드랭·미스테리오·킹핀 지팡이·대리석·보데가
+            // 구간55 A7 — 더 후드(56024)·직소(56028) 강제 반응도 MinionAttack을
+            // 거치지 않는 카드 효과 공격(AttackPlayer 직접) 뒤에 낸다. 활성화
+            // 경로는 이 자리를 지나므로 MinionAttackCore의 옛 호출은 제거했다
+            // (기절·거미줄로 취소된 공격에서는 여기 닿지 않아 발동하지 않는다).
+            if (!GameEnded) W101AfterMinionAttack(src, LastAttackDamagedCharacter);
             // Wave 11 중앙 검수 — 코튼마우스(62029)는 MinionAttack을 거치지 않는 카드 효과
             //   공격(AttackPlayer 직접) 뒤에도 강제 반응한다(단계당 1회·추가 공격 재귀 가드 기존).
             if (!GameEnded && Minions.Contains(src)) W115AfterMinionAttack(src);
@@ -4489,6 +4507,7 @@ namespace MarvelChampionsPC.Engine
                     TdDirectAssaultAllyDefeated(src, col);
                     if (stunOnDamage && actualCol > 0) AddStatus(col, Status.Stunned, "기절");
                     AfterVillainDamagedCharacter(col, actualCol, src);
+                    W95AfterAllyDefended();   // 구간51 P5 — 동료 방어 뒤 의무 카운터
                     Ui.Refresh();
                     return;
                 }
@@ -4604,6 +4623,7 @@ namespace MarvelChampionsPC.Engine
                     if (!GameEnded) W84AfterDefended(src, actualSw, sw);
                     SmAfterAllyDefended(sw, src);
                     if (!GameEnded) W73AfterAllyDefended(sw);
+                    W95AfterAllyDefended();   // 구간51 P5 — 동료 방어 뒤 의무 카운터
                     Ui.Refresh();
                     return;
                 }
@@ -4622,7 +4642,7 @@ namespace MarvelChampionsPC.Engine
                     Say($"{Josa.Iga(ally.Name)} 방어합니다.");
                     // 웨이브5 검수 A — 스파이더 UK(27012) 난입: 방어할 때 공격한 적에게
                     //   [[웹 워리어]] 수만큼 피해. 공격자가 격파되면 공격은 여기서 끝난다.
-                    if (SmSpiderUkInterrupt(ally, src)) { DiscardPendingAttackBoost(src); Ui.Refresh(); return; }
+                    if (SmSpiderUkInterrupt(ally, src)) { DiscardPendingAttackBoost(src); W95AfterAllyDefended(); Ui.Refresh(); return; }   // 구간51 P5 — 공격이 일찍 끝나도 방어한 것이다
                     // 구간13 — 스칼렛 위치(14002) 동료 기본 방어(DEF) 난입: 조우 덱 맨 위를
                     // 버리고 부스트 아이콘만큼 이번 방어에 +한다(공격·저지와 같은 반응).
                     if (ally.Def.Code == "14002")
@@ -4698,14 +4718,14 @@ namespace MarvelChampionsPC.Engine
                                 () => $"피해 {aiBox[0]}점을 받으려 합니다. 공중 개입으로 방지할까요?");
                             amount = aiBox[0];
                             Ui.Refresh();
-                            if (amount <= 0) { ConsumeIndirectConversion(source, src); if (!GameEnded) W73AfterAllyDefended(ally); if (!GameEnded) W95AfterAllyBasicPower(ally); Ui.Refresh(); return; }
+                            if (amount <= 0) { ConsumeIndirectConversion(source, src); if (!GameEnded) W73AfterAllyDefended(ally); W95AfterAllyDefended(); Ui.Refresh(); return; }
                         }
                     }
                     amount = OfferStandTogetherInterrupt(amount, src);   // 구간22 E7 — 동료가 방어해 피해를 받을 때도 함께 맞선다
                     amount = W115IronFistPrevent(ally, amount);   // Wave 11 구간 E — 아이언 피스트(62012) 방어 난입
                     amount = W116MoonKnightDefend(ally, src, amount);   // Wave 11 구간 F — 문 나이트(63039) 방어 난입
-                    if (amount <= 0) { ConsumeIndirectConversion(source, src); if (!GameEnded) W73AfterAllyDefended(ally); if (!GameEnded) W95AfterAllyBasicPower(ally); Ui.Refresh(); return; }   // 정리3 항목13
-                    if (amount <= 0) { ConsumeIndirectConversion(source, src); if (!GameEnded) W73AfterAllyDefended(ally); if (!GameEnded) W95AfterAllyBasicPower(ally); Ui.Refresh(); return; }   // 정리3 항목13
+                    if (amount <= 0) { ConsumeIndirectConversion(source, src); if (!GameEnded) W73AfterAllyDefended(ally); W95AfterAllyDefended(); Ui.Refresh(); return; }   // 정리3 항목13
+                    if (amount <= 0) { ConsumeIndirectConversion(source, src); if (!GameEnded) W73AfterAllyDefended(ally); W95AfterAllyDefended(); Ui.Refresh(); return; }   // 정리3 항목13
                     excess = Math.Max(0, amount - hpLeft);
                     // v2.8 — 재집결(19032): 공격으로 격파되려는 동료를 손으로 되돌린다.
                     if (amount >= hpLeft && !ally.Tough && Wave3OfferRegroup(ally)) { ConsumeIndirectConversion(source, src); Ui.Refresh(); return; }   // 구간18 P4 · 정리3 항목13
@@ -4756,7 +4776,8 @@ namespace MarvelChampionsPC.Engine
                     if (!GameEnded) W84AfterDefended(src, actualAlly, ally);   // 나이트크롤러 검수 — 어스토니싱 엑스맨(48020)
                     SmAfterAllyDefended(ally, src);   // v3.3 스파이더 UK
                     if (!GameEnded) W73AfterAllyDefended(ally);   // v3.16.2 — 워패스
-                    if (!GameEnded) W95AfterAllyBasicPower(ally);   // Wave 9 — 티찰라·도라 밀라제 반응
+                    W95AfterAllyDefended();   // 구간51 P5 — 동료 방어 뒤 의무 카운터
+                    // 구간51 E1 — 동료 방어는 기본 능력 사용이 아니다(DEF 없음, FFG 재정)라 티찰라·도라 반응 없음
                     W64OfferHangarBay(ally);          // v3.13 격납고 — 방어하고 살아남은 동료 준비
                     Ui.Refresh();
                     return;
@@ -5467,6 +5488,8 @@ namespace MarvelChampionsPC.Engine
                 || W66EnemyAttacksOverkill   // 39066 와일드 와일드 모조 — 각 적의 공격 압살
                 || (IsSandmanScenario && Villain.Def.Code == "27063");
             // 웨이브5 재검사 — 아이언 스파이더(31034) 압살 · 워브링어(28023)는 본문이 무효면 압살도 없다.
+            if (enemy.Attachments.Any(a => a.Def != null && a.Def.Code == "27147" &&
+                W97IsFixerRedirected(a) && !IsTextBlanked(a))) return true;   // 구간52 P7 팔 대포
             return ((enemy.Def.Code == "27128" || enemy.Def.Code == "31034" || enemy.Def.Code == "16121") && !IsTextBlanked(enemy)) || (enemy.Def.Code == "21085" && !IsTextBlanked(enemy)) || (enemy.Def.Code == "21145" && !IsTextBlanked(enemy)) || HoodAttackHasOverkill(enemy) || (enemy.Def.Code == "28023" && !IsTextBlanked(enemy)) || W5FGrantOverkillPiercing(enemy) || W6HasUnstoppable(enemy) || W63HasGeneTherapy(enemy) || W66EnemyAttacksOverkill;   // v3.1 불도저 · 기술 건틀릿 / v3.4 워브링어 · 카른 / v3.9 멈출 수 없는 힘 / v3.12 유전자 치료
         }
 
@@ -5558,7 +5581,6 @@ namespace MarvelChampionsPC.Engine
             atk += W96MinionAtkBonus(minion);   // Wave 9 — 몰룬(52029) 끼워 넣은 카드마다 +1
             atk += W99MinionAtkBonus(minion);   // Wave 9 — 업소빙 맨
             atk += W98MinionAtkBonus(minion);   // Wave 9 — 하이드라 암살조(54029) [[하이드라]] +1
-            atk += W99GrendellAttackBonus(minion);   // Wave 9 — 그렌델 강제 난입
                 atk += W114MinionAtkBonus(minion);       // Wave 11 구간 D — 퍼플 맨(61031) ★공격
             atk += W116MinionStatBonus(minion);          // Wave 11 구간 F — 핸드에 맞는 주먹·핸드 검객 공격 +1
             atk += W97TechPacAtkBonus(minion);   // Wave 9 — 테크 팩(53040) 다른 [[테크]] 장착마다 +1
@@ -5615,6 +5637,9 @@ namespace MarvelChampionsPC.Engine
                 if (TryWebTrap(minion)) return;
                 // v3.9 — 위상 상태와 혼란(32036): 공격하려 하면 이 카드를 버리고 혼란시킨다.
                 if (W6PhasedAndConfusedCancels(minion)) { Ui.Refresh(); return; }
+                // 구간54 E8 — 그렌델(55038) "공격할 때" 강제 난입은 공격이 실제로
+                // 개시된 뒤에만(기절·일상 형태 암약·공격 취소에서는 덱을 버리지 않는다).
+                atk += W99GrendellAttackBonus(minion);
                 atk += W101MinionAtkBonus(minion);   // Wave 10 — 슈퍼 스크럴(56055) 강제 난입(덱 맨 위 버리기)
                 // 39057 파이로 4.0 — 공격이 실제로 개시된 뒤의 강제 난입(기절·취소 시 발동하지 않는다).
                 W66BeforeMinionAttack(minion);
@@ -5651,18 +5676,21 @@ namespace MarvelChampionsPC.Engine
                 // 웨이브5 구간 C — 뒷면 부스트는 악당 여부·부스트 건너뛰기와 무관하게 활성화 때 공개한다.
                 // 솔루스(30037)는 악당 새 부스트 1장 + 뒷면 1장 = 총 2장, 악당이 아니면 뒷면만(새로 뽑지 않음).
                 bool w5fFacedownAttack = W5FHasFacedownBoost(minion);
+                // 구간51 E4·E5 — 비악당이라도 클로(공격 시)·목숨을 건 승부(활성화 시)면 부스트를 받는다.
+                bool w95ExtraAttack = !w84VillainousAttack &&
+                    W95ExtraBoostCount(minion, BoostKind.Attack, activation) > 0;
                 // 구간5B — 악당/뒷면 부스트도 방어자 선언 뒤에 공개한다.
                 if (w84VillainousAttack)
                 {
-                    Card m = minion; int baseAtk = atk;
-                    DeferAttackBoost(minion, V311MinionBoostCount(minion), () => V311DrawMinionBoost(m, true, baseAtk));
+                    Card m = minion; int baseAtk = atk; bool act = activation;
+                    DeferAttackBoost(minion, V311MinionBoostCount(minion), () => V311DrawMinionBoost(m, true, baseAtk, act));
                 }
-                else if (w5fFacedownAttack)
+                else if (w5fFacedownAttack || w95ExtraAttack)
                 {
-                    Card m = minion; int baseAtk = atk;
-                    DeferAttackBoost(minion, 0, () => DrawBoostCards(0, m.Name + " 활성화(뒷면 부스트)", BoostKind.Attack, baseAtk, m));
+                    Card m = minion; int baseAtk = atk; bool act = activation;
+                    DeferAttackBoost(minion, 0, () => DrawBoostCards(0, m.Name + " 활성화(추가 부스트)", BoostKind.Attack, baseAtk, m, act));
                 }
-                w84VillainousAttack = w84VillainousAttack || w5fFacedownAttack;   // 아래 ResolveBoostEffects 게이트 공용
+                w84VillainousAttack = w84VillainousAttack || w5fFacedownAttack || w95ExtraAttack;   // 아래 ResolveBoostEffects 게이트 공용
                 // 구간11 재검수 A — 간접 공격으로 바뀌어도 아마데우스 조(59008)·친절한 행인(64013)
                 // 강제 난입이 먼저 대상을 바꾼다. 돌려지면 간접 배정이 아니라 그 동료를 공격한다
                 // (어보미네이션 10026 강제 반응도 "당신을 공격"이 아니라 발동하지 않는다).
@@ -5781,6 +5809,7 @@ namespace MarvelChampionsPC.Engine
                 SmMinionActivationProceeded = true;
                 LastMinionAttackMade = true;
                 SmSinisterAssaultAfterAttack(minion, LastAttackDamagedCharacter);   // 웨이브5 재검사 D 27160·27161·27162
+                SmAfterVillainAttackedPlayer(dealt, minion.Name, minion);   // 구간52 P7 픽서 리다이렉트 장착
                 W66AfterMinionAttack(minion, dealt, activation, true);   // v3.15 모조매니아 하수인 강제 반응
                 V311AfterMinionAttackDamage(minion, dealt);   // v3.11 해적 졸개 · 가모라
                 W6AfterMinionAttackedResponse(minion, dealt);   // v3.10 형제단·아콜라이츠 반응
@@ -5800,7 +5829,7 @@ namespace MarvelChampionsPC.Engine
                 MtsAfterMinionAttack(minion, dealt);   // v3.0 슈퍼자이언트 · 라우페이
                 W83AfterMinionAttack(minion, dealt);   // v3.16.10 — 다크 라이더스·스카라브·장갑 유니바이크
                 W98AfterMinionAttack(minion);   // Wave 9 — 크로스본즈·블리자드 강제 반응
-                W101AfterMinionAttack(minion, LastAttackDamagedCharacter);   // Wave 10 — 더 후드·직소 강제 반응
+                // 구간55 A7 — 더 후드·직소 강제 반응은 AttackPlayer 안에서 낸다(중복 방지).
                 W115AfterMinionAttack(minion);   // Wave 11 구간 E — 코튼마우스(62029) 추가 공격
                 // 구간48 E2 — 직접 경로는 부스트가 방어 해결 중 공개돼 atk(부스트 전)에 없으므로
                 // 공개된 부스트 아이콘 합을 더한 총 공격력을 넘긴다(엑소더스 49028).
@@ -5896,10 +5925,13 @@ namespace MarvelChampionsPC.Engine
             if (W84SkipMinionBoost == minion) W84SkipMinionBoost = null;   // 권력과 퇴폐 재활성화 — 부스트 없음
             // 웨이브5 구간 C — 암약도 공격과 같이 뒷면 부스트를 공개·합산한다(솔루스 총 2장).
             bool w5fFacedownScheme = W5FHasFacedownBoost(minion);
-            if (villainousScheme) schValue += V311DrawMinionBoost(minion, false, schValue);
-            else if (w5fFacedownScheme)
-                schValue += DrawBoostCards(0, minion.Name + " 활성화(뒷면 부스트)", BoostKind.Scheme, schValue, minion);
-            villainousScheme = villainousScheme || w5fFacedownScheme;   // 아래 ★ 사전 해결·ResolveBoostEffects 게이트 공용
+            // 구간51 E5 — 비악당 하수인 암약 활성화도 목숨을 건 승부로 부스트 1장(클로는 공격 전용이라 제외).
+            bool w95ExtraScheme = !villainousScheme &&
+                W95ExtraBoostCount(minion, BoostKind.Scheme, activation) > 0;
+            if (villainousScheme) schValue += V311DrawMinionBoost(minion, false, schValue, activation);
+            else if (w5fFacedownScheme || w95ExtraScheme)
+                schValue += DrawBoostCards(0, minion.Name + " 활성화(추가 부스트)", BoostKind.Scheme, schValue, minion, activation);
+            villainousScheme = villainousScheme || w5fFacedownScheme || w95ExtraScheme;   // 아래 ★ 사전 해결·ResolveBoostEffects 게이트 공용
             if (minion.Def.Code == "32080" && Villain != null && !IsTextBlanked(minion)) schValue = VillainScheme;   // v3.10 미스티크 (본문 무효면 인쇄값)
             // v3.15.15 — RRG Scheme 2단계: ★능력은 위협을 놓기 전에 해결한다(위와 같은 이유).
             if (villainousScheme) ResolveBoostEffectsPreDamage();
@@ -6136,6 +6168,7 @@ namespace MarvelChampionsPC.Engine
                     AvengersAssembleUsed = false;
                     EventDamageBonus = 0;
                     EventThreatBonus = 0;
+                    AttackEnergyBonusPending = 0;
                     Wave1BEndOfRound();
                     GmwNextCardDiscount = 0;
                     ClearDeftFocusDiscounts();   // 정리2 묶음2 C12

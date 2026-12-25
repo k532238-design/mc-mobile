@@ -188,7 +188,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say("사이보그 기술(부스트): 이 카드를 자신에게 뒷면 조우 카드로 줍니다.");
             boost.Zone = Zone.SetAside;   // 부스트 정리에서 버려지지 않게
             boost.FaceDown = true;
-            if (!rt.Active.FacedownEncounters.Contains(boost)) rt.Active.FacedownEncounters.Add(boost);
+            if (!rt.Active.FacedownEncounters.Contains(boost)) rt.Game.W97DealFacedownEncounter(rt.Active, boost);
         }
     }
 

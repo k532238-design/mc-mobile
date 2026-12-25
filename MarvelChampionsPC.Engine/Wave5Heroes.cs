@@ -1183,11 +1183,24 @@ namespace MarvelChampionsPC.Engine
                     ToEncounterDiscard(c);
                     Say("운동 에너지 갑옷: 이 카드를 버립니다.");
                     return true;
-                case "27150":   // 네오카본 비늘 — 빌런에게 강인함 + 뒷면 부스트 1
-                    if (Villain != null)
+                case "27150":   // 네오카본 비늘 — 빌런(픽서 리다이렉트면 픽서)에게 강인함 + 뒷면 부스트 1
                     {
-                        AddStatus(Villain, Status.Tough, "강인함");
-                        SmPlaceBoostOnVillain("네오카본 비늘");
+                        Card refTarget = W97VillainRefTarget(c);   // 구간52 P7
+                        if (refTarget != null)
+                        {
+                            AddStatus(refTarget, Status.Tough, "강인함");
+                            if (refTarget == Villain) SmPlaceBoostOnVillain("네오카본 비늘");
+                            else
+                            {
+                                Card bc = TopEncounter();
+                                if (bc != null)
+                                {
+                                    bc.Zone = Zone.SetAside; bc.FaceDown = true;
+                                    refTarget.FacedownBoosts.Add(bc);
+                                    Say("네오카본 비늘: " + refTarget.Name + "에게 뒷면 부스트 카드 1장");
+                                }
+                            }
+                        }
                     }
                     c.Host?.Attachments.Remove(c);
                     c.Host = null;
@@ -1197,7 +1210,10 @@ namespace MarvelChampionsPC.Engine
                 case "27151":   // 스파이크 건틀릿 — 빌런이 공격, 피해를 받지 않았으면 버린다.
                     {
                         int before = Identity != null ? Identity.Damage : 0;
-                        VillainAttacks("스파이크 건틀릿");
+                        Card refTarget = W97VillainRefTarget(c);   // 구간52 P7
+                        if (refTarget != null && refTarget != Villain && Minions.Contains(refTarget))
+                            MinionAttack(refTarget);
+                        else VillainAttacks("스파이크 건틀릿");
                         bool hurt = Identity != null && Identity.Damage > before;
                         if (!GameEnded && !hurt)
                         {
@@ -1312,11 +1328,15 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>빌런이 당신을 상대로 활성화한 뒤 — 폭탄 3종 · 고급 글라이더 · 이제 화났어!.</summary>
-        public void SmAfterVillainAttackedPlayer(bool dealt, string vname)
+        public void SmAfterVillainAttackedPlayer(bool dealt, string vname, Card attacker = null)
         {
-            if (GameEnded || Villain == null) return;   // 모듈러(goblin_gear·osborn_tech)는 다른 시나리오에서도 작동
+            // 구간52 P7 — 픽서에게 리다이렉트된 장착은 픽서 공격 뒤에 같은 문구로 해결된다.
+            Card host = attacker ?? Villain;
+            if (GameEnded || host == null) return;   // 모듈러(goblin_gear·osborn_tech)는 다른 시나리오에서도 작동
+            if (host != Villain && !host.Attachments.Any(a => W97IsFixerRedirected(a))) return;
             // 27148 이온 부츠 — 빌런이 공격해 아이덴티티에 피해를 준 뒤 메인 음모에 위협 2.
-            if (dealt && Villain.Attachments.Any(a => a.Def.Code == "27148" && !IsTextBlanked(a)))
+            if (dealt && host.Attachments.Any(a => a.Def.Code == "27148" && !IsTextBlanked(a) &&
+                (host == Villain || W97IsFixerRedirected(a))))
             {
                 Say("이온 부츠: 빌런이 공격해 피해를 주어 메인 음모에 위협 2를 놓습니다.");
                 PlaceThreat(SmMainForThreat, 2, "이온 부츠");
@@ -1324,7 +1344,7 @@ namespace MarvelChampionsPC.Engine
             }
             // 이제 화났어! — 베놈이 공격에서 피해를 받았을 때는 SmAfterAttackDamage 가 처리한다.
             // 폭탄 3종 — 빌런이 공격한 뒤 카운터 1개 제거.
-            foreach (Card bomb in Villain.Attachments.Where(a => (a.Def.Code == "27137" || a.Def.Code == "27138" || a.Def.Code == "27139") && !IsTextBlanked(a)).ToList())
+            foreach (Card bomb in host.Attachments.Where(a => (a.Def.Code == "27137" || a.Def.Code == "27138" || a.Def.Code == "27139") && !IsTextBlanked(a) && (host == Villain || W97IsFixerRedirected(a))).ToList())
             {
                 if (bomb.Counters <= 0) continue;
                 // 강제 반응 — 카운터 제거는 선택이 아니다.
@@ -1366,7 +1386,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 if (bomb.Counters <= 0)
                 {
-                    Villain.Attachments.Remove(bomb);
+                    host.Attachments.Remove(bomb);
                     bomb.Host = null;
                     ToEncounterDiscard(bomb);
                     Say($"{bomb.Name}: 카운터가 모두 사라져 버립니다.");
@@ -1374,7 +1394,8 @@ namespace MarvelChampionsPC.Engine
                 Ui.Refresh();
             }
             // 고급 글라이더 — 빌런이 당신을 상대로 한 번 더 활성화(플레이어당 라운드당 1회).
-            Card glider = Villain.Attachments.FirstOrDefault(a => a.Def.Code == "27136" && !IsTextBlanked(a));
+            Card glider = host.Attachments.FirstOrDefault(a => a.Def.Code == "27136" && !IsTextBlanked(a) &&
+                (host == Villain || W97IsFixerRedirected(a)));
             // v3.15.18 — Limit once per 공용 게이트로 이관(RRG p.26-27). "(Limit once per round per player.)" —
             //   빌런 장착 공유 카드라 활성화 대상 플레이어별로 센다(PerPlayer). SmGliderExtraUsedThisRound 쓰기는 호환용으로만 남긴다.
             //   차감은 추가 활성화 전에 해, 그 활성화 뒤 재귀 호출이 같은 플레이어에게 또 붙지 않게 한다.
@@ -1384,7 +1405,7 @@ namespace MarvelChampionsPC.Engine
                 LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("27136", "forced-response"), glider, Active);
                 Active.SmGliderExtraUsedThisRound = true;
                 Say("고급 글라이더: 장착된 빌런이 당신을 상대로 한 번 더 활성화합니다.");
-                VillainActivation();
+                if (host == Villain) VillainActivation(); else MinionActivation(host);   // 구간52 P7
             }
         }
 

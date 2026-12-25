@@ -720,7 +720,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         {
                             g.EncounterDiscard.Remove(d);
                             d.Zone = Zone.SetAside;
-                            rt.Active.FacedownEncounters.Add(d);
+                            g.W97DealFacedownEncounter(rt.Active, d);
                             g.Say($"{n}: {Josa.QEul(d.Name)} 뒷면 조우 카드로 받습니다.");
                         }
                         // 웨이브7 검수 C — 본문에 섞는다는 말이 없다.

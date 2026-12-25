@@ -754,7 +754,7 @@ namespace MarvelChampionsPC.Engine
                             W63CharacterInPlay(null, "08019"));
                 case "51025":
                     // 팬서의 심장 — 블랙 팬서/티찰라 01040a/동료 51002·23012 · 블랙 팬서/슈리 51001a/동료 01041.
-                    // 양쪽 히어로 형태 제한은 W95PlayBlock이 추가로 건다.
+                    // 구간51 P1 — 일상 형태 아이덴티티도 제목/부제 일치로 센다(W95PlayBlock도 이 표를 쓴다).
                     return (W63CharacterInPlay("01040a", "51002") || W63CharacterInPlay(null, "23012")) &&
                            W63CharacterInPlay("51001a", "01041");
                 case "52024":

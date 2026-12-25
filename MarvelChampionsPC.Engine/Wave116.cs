@@ -515,7 +515,7 @@ namespace MarvelChampionsPC.Engine
             card.FaceDown = true;
             card.Host = null;
             card.Zone = Zone.SetAside;   // 부스트 정리에서 버려지지 않게
-            if (!p.FacedownEncounters.Contains(card)) p.FacedownEncounters.Add(card);
+            if (!p.FacedownEncounters.Contains(card)) W97DealFacedownEncounter(p, card);
             Say($"{source}: {Josa.Eul(card.Name)} {p.Label}에게 뒷면 조우 카드로 줍니다. (뒷면 조우 {p.FacedownEncounters.Count}장)");
             Ui.Refresh();
         }

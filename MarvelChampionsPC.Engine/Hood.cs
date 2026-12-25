@@ -170,8 +170,7 @@ namespace MarvelChampionsPC.Engine
                     EncounterDeck.Remove(c);   // 버리기 뒤 재섞기로 덱에 돌아갔을 수 있다
                     c.Zone = Zone.SetAside;
                     c.FaceDown = true;
-                    p.FacedownEncounters.Add(c);
-                    given++;
+                    if (W97DealFacedownEncounter(p, c)) given++;   // 구간52 A2
                     Say($"  {c.Name} — 더 후드 세트가 아니므로 뒷면 조우 카드로 받습니다.");
                 }
                 Ui.Refresh();
@@ -592,11 +591,12 @@ namespace MarvelChampionsPC.Engine
         /// <summary>뒷면 조우 카드 1장을 지금 플레이어에게 준다.</summary>
         public void HoodDealFacedown(string reason)
         {
+            if (W97OfferReconPrevent(Active)) return;   // 구간52 A2
             Card c = TopEncounter();
             if (c == null) { NoticeNoEncounterDeck(); return; }
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
-            Active.FacedownEncounters.Add(c);
+            Active.FacedownEncounters.Add(c);   // 위에서 정찰 확인済(구간52 A2)
             Say($"{Active.Label}: 뒷면 조우 카드 1장 ({reason})");
         }
 

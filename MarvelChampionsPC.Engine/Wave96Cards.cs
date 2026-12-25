@@ -28,12 +28,13 @@ namespace MarvelChampionsPC.Engine
             }
             Card chosen = targets.Count == 1 ? targets[0] : PickCharacter("비단처럼 매끄럽게 — 적이나 음모 선택", targets);
             if (chosen == null) return;
-            int guard = EncounterDeck.Count + EncounterDiscard.Count + 1;
+            // 구간51 E10 — 조우 덱 버리기는 덱이 비면 멈춘다(RRG v1.8 Encounter Deck).
+            // 재섞기(+가속 토큰)한 새 덱에서 계속 버리지 않는다.
             Card found = null;
-            while (guard-- > 0)
+            while (EncounterDeck.Count > 0)
             {
-                Card top = TopEncounter();
-                if (top == null) break;
+                Card top = EncounterDeck[0];
+                EncounterDeck.RemoveAt(0);
                 if (W96SameSet(top, chosen)) { found = top; break; }
                 Say($"비단처럼 매끄럽게: {Josa.QEul(top.Name)} 버립니다.");
                 ToEncounterDiscard(top);
@@ -50,7 +51,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>52003 실크 날아차기 — 피해 7, 같은 세트 끼워 넣은 카드를 버리면 +2·압살.</summary>
         public void W96SwingingSilkKick()
         {
-            Card target = PickEnemy("실크 날아차기", true, true, true);
+            Card target = PickEnemy("실크 날아차기", true, true, false);   // 구간51 E3 — (attack)이라 경호 적용
             if (target == null) return;
             int amount = 7;
             bool overkill = false;
@@ -74,31 +75,30 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             Say($"실크 날아차기: {target.Name}에게 피해 {amount}점" + (overkill ? " (압살)" : ""));
-            DealDamage(target, amount, overkill, "실크 날아차기");
+            StrikeAndRetaliate(Identity, target, amount, "실크 날아차기", true, overkill);   // 구간51 E3 — 보복·공격 기록 경유
         }
 
-        /// <summary>52004 벽 타기 — 음모 위협 2 제거, 같은 세트 끼워 넣은 카드를 버리면 정한 음모 위협 3 제거.</summary>
+        /// <summary>52004 벽 타기 — 음모 위협 2 제거, 같은 세트 끼워 넣은 카드를 버리면 정한 음모 위협 3 제거.
+        /// 구간51 E9 — (thwart) 능력이라 두 선택 모두 순찰·위기·차단 필터를 거친 후보에서 고른다.</summary>
         public void W96Wallcrawl()
         {
-            var schemes = new List<Card>();
-            if (MainScheme != null) schemes.Add(MainScheme);
-            schemes.AddRange(VisibleSideSchemes()); // 구간11 재검수 B: 3B 중복 제외
+            var schemes = ThreatRemovalCandidates(true);
             if (schemes.Count == 0)
             {
                 Say("벽 타기: 위협을 제거할 음모가 없습니다.");
                 return;
             }
-            Card first = schemes.Count == 1 ? schemes[0] : PickSchemeList("벽 타기 — 위협 2 제거", schemes);
+            Card first = schemes.Count == 1 ? schemes[0]
+                : PickSchemeList("벽 타기 — 위협 2 제거", schemes, mandatory: true);
             if (first == null) return;
             Say($"벽 타기: '{first.Name}'에서 위협 2를 제거합니다.");
-            RemoveThreat(first, 2, "벽 타기");
+            RemoveThreat(first, 2, "벽 타기", ThreatRemovalSource.HeroThwart);
             if (GameEnded) return;
 
-            var schemes2 = new List<Card>();
-            if (MainScheme != null) schemes2.Add(MainScheme);
-            schemes2.AddRange(VisibleSideSchemes()); // 구간11 재검수 B: 3B 중복 제외
+            var schemes2 = ThreatRemovalCandidates(true);
+            if (schemes2.Count == 0) return;
             Card chosen = schemes2.Count == 1 ? schemes2[0]
-                : PickSchemeList("벽 타기 — 끼워 넣은 카드와 맞출 음모 선택", schemes2);
+                : PickSchemeList("벽 타기 — 끼워 넣은 카드와 맞출 음모 선택", schemes2, mandatory: true);
             if (chosen == null) return;
             var cands = W96TuckedOf(Active).Where(c => W96SameSet(c, chosen)).ToList();
             if (cands.Count == 0)
@@ -118,7 +118,7 @@ namespace MarvelChampionsPC.Engine
             if (idx < 0 || idx >= cands.Count) return;
             W96DiscardTucked(Active, cands[idx], true);
             Say($"벽 타기: '{chosen.Name}'에서 위협 3을 제거합니다.");
-            RemoveThreat(chosen, 3, "벽 타기");
+            RemoveThreat(chosen, 3, "벽 타기", ThreatRemovalSource.HeroThwart);
         }
 
         /// <summary>52034 재빠른 한마디 — 조종하는 [[웹 워리어]]에게 피해 1 → 최대 적 2명에게 혼란 총 2장.</summary>
@@ -365,7 +365,10 @@ namespace MarvelChampionsPC.Engine
             card.Exhausted = true;
             if (!W96SpendResource("mental", "닥터 싱클레어",
                     "[mental] 자원 1개를 소비해 일상 형태를 회복 수치만큼 치료합니다.", card.Def))
+            {
+                card.Exhausted = false;   // 구간52 A6 — 지불 취소 시 소진 롤백
                 return;
+            }
             int rec = Active.AlterDef != null ? Active.AlterDef.Rec : 0;
             Say($"닥터 싱클레어: 일상 형태 피해 {rec} 치료");
             if (rec > 0) Heal(Identity, rec);
@@ -415,7 +418,7 @@ namespace MarvelChampionsPC.Engine
             var prompt = new ChoicePrompt
             {
                 Title = "기절 총",
-                Message = $"기절 총를 소진하고 충전 카운터를 제거합니다. (충전 {card.Counters}개)",
+                Message = $"기절 총을 소진하고 충전 카운터를 제거합니다. (충전 {card.Counters}개)",
                 PreviewCode = "52020",
                 CancelLabel = "취소"
             };

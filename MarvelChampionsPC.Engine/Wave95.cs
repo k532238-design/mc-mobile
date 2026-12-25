@@ -16,7 +16,7 @@ namespace MarvelChampionsPC.Engine
     ///     히어로 기본 저지 말미(W91AfterHeroBasicThwart 옆): if (!GameEnded) W95AfterHeroBasicPower();
     ///     동료 공격/저지 뒤(W91AfterAllyBasicPower 옆 2곳): if (!GameEnded) W95AfterAllyBasicPower(ally); 공격 쪽은 W95AfterAllyAttack(ally)도
     ///  4. VillainPhase.cs 히어로 기본 방어(mode=="hero") 말미: if (!GameEnded) W95AfterHeroBasicPower();
-    ///     동료 방어 뒤(W73AfterAllyDefended 옆 2곳): if (!GameEnded) W95AfterAllyBasicPower(ally);
+    ///     동료 방어 뒤에는 부르지 않는다(구간51 E1 — 동료 방어는 기본 능력 사용이 아님, DEF 없음).
     ///  5. PlayerActions.cs ComputeCost:                c += W95CostIncrease(def); c -= W95CostReduction(def);
     ///     Players.cs MaxHandSize:                     v += G.W95HandBonus();
     ///     Players.cs HeroThw/HeroAtk · PlayerActions.cs AllyThwBonus/AllyAtkBonus: 오코예 단계 보정
@@ -97,35 +97,40 @@ namespace MarvelChampionsPC.Engine
             if (controller == null) return new List<Card>();
             return controller.Play
                 .Where(c => c != null && c.Def != null && c.Def.Kind == CardType.Upgrade &&
-                            HasTrait(c, "Black Panther"))
+                            HasTrait(c, "Black Panther") && !IsTextBlanked(c))   // 구간51 A1 — 본문 무효면 특별 없음
                 .ToList();
         }
 
         /// <summary>
-        /// 선택 반응: [[블랙 팬서]] 업그레이드 1장의 특별 능력을 해결할지 묻는다.
-        /// sourceName 은 반응 출처(블랙 팬서/티찰라/발톱 강타 등).
+        /// [[블랙 팬서]] 업그레이드 1장의 특별 능력을 해결한다.
+        /// sourceName 은 출처(블랙 팬서/티찰라/발톱 강타 등).
+        /// 구간51 P2 — 반응(51001a·51002)은 선택이라 묻고, 이벤트 본문(51003·51004)의
+        /// "Resolve ..."는 may가 없어 필수다(mandatory면 묻지 않고 반드시 해결한다).
         /// </summary>
-        public void W95OfferResolveOneSpecial(PlayerState controller, string sourceName, string previewCode)
+        public void W95OfferResolveOneSpecial(PlayerState controller, string sourceName, string previewCode,
+                                              bool mandatory = false)
         {
             if (GameEnded || controller == null || controller.Defeated) return;
             var ups = W95BlackPantherUpgrades(controller);
             if (ups.Count == 0) return;
             using (As(controller))
             {
-                if (!W95Ask(sourceName,
+                if (!mandatory && !W95Ask(sourceName,
                         "[[블랙 팬서]] 업그레이드 1장의 \"특별\" 능력을 해결할까요?",
                         previewCode, "특별 능력을 해결한다"))
                     return;
                 Card pick = ups.Count == 1 ? ups[0]
-                    : PickCharacter(sourceName + " — 특별 능력을 해결할 업그레이드", ups);
+                    : PickCharacter(sourceName + " — 특별 능력을 해결할 업그레이드", ups, mandatory);
                 if (pick == null) return;
                 // 단일 해결은 연속 처리의 마지막 단계로 본다(기존 업그레이드 강화 적용 — 확인 필요).
                 W95ResolveSpecial(controller, pick, true);
             }
         }
 
-        /// <summary>조종하는 [[블랙 팬서]] 업그레이드의 특별 능력을 원하는 순서로 해결한다(maxCount &lt; 0 이면 전부).</summary>
-        public void W95ResolveSpecialSequence(PlayerState controller, int maxCount, string sourceName)
+        /// <summary>조종하는 [[블랙 팬서]] 업그레이드의 특별 능력을 원하는 순서로 해결한다(maxCount &lt; 0 이면 전부).
+        /// 구간51 P2 — mandatory(51005 "each")면 중간에 멈출 수 없고, "up to 4"(51025)면 멈출 수 있다.</summary>
+        public void W95ResolveSpecialSequence(PlayerState controller, int maxCount, string sourceName,
+                                              bool mandatory = false)
         {
             if (GameEnded || controller == null) return;
             using (As(controller))
@@ -149,11 +154,16 @@ namespace MarvelChampionsPC.Engine
                             Title = sourceName,
                             Message = "다음으로 해결할 업그레이드를 고르세요. (" + (step + 1) + "번째)",
                             PreviewCode = "51005",
-                            CancelLabel = step > 0 ? "여기서 멈춘다" : "취소"
+                            Cancelable = !mandatory,
+                            CancelLabel = mandatory ? null : (step > 0 ? "여기서 멈춘다" : "취소")
                         };
                         foreach (Card u in remaining) p.Add(u.Name, u);
                         int i = Choose(p);
-                        if (i < 0 || i >= p.Options.Count) break;
+                        if (i < 0 || i >= p.Options.Count)
+                        {
+                            if (!mandatory) break;
+                            i = 0;   // 필수 해결 — UI 누수로 취소가 와도 남은 것을 마저 해결한다
+                        }
                         up = (Card)p.Options[i].Tag;
                     }
                     remaining.Remove(up);
@@ -169,7 +179,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>업그레이드 하나의 특별 능력. 기존 티찰라 업그레이드는 기존 경로에 위임한다.</summary>
         public void W95ResolveSpecial(PlayerState controller, Card upgrade, bool final)
         {
-            if (upgrade == null || GameEnded || controller == null) return;
+            if (upgrade == null || GameEnded || controller == null || IsTextBlanked(upgrade)) return;   // 구간51 A1
             using (As(controller))
             {
                 switch (upgrade.Def.Code)
@@ -191,7 +201,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>슈리 팩 [[블랙 팬서]] 업그레이드(51010~51013)의 특별 능력. Active = 조종자 기준.</summary>
         public void W95ResolveNewSpecial(Card upgrade)
         {
-            if (upgrade == null || GameEnded) return;
+            if (upgrade == null || GameEnded || IsTextBlanked(upgrade)) return;   // 구간51 A1
             // 특별(공격)은 기절, 특별(저지)는 혼란이면 상태 제거로 대체되고 버리기 추가 효과도 없다.
             bool isAttack = upgrade.Def.Code == "51011" || upgrade.Def.Code == "51013";
             bool isThwart = upgrade.Def.Code == "51010";
@@ -213,7 +223,8 @@ namespace MarvelChampionsPC.Engine
             {
                 case "51010": // 키모요 구슬 — 위협 1 제거, 버리면 적 혼란
                 {
-                    Card sch = PickSchemeForThreatRemoval(1);
+                    // 구간51 E8 — 특별(thwart)이라 순찰·위기·차단 필터를 후보 단계부터 적용한다.
+                    Card sch = PickSchemeForThreatRemoval(1, true);
                     if (sch != null) RemoveThreat(sch, 1, "키모요 구슬", ThreatRemovalSource.HeroThwart);
                     if (!GameEnded && Play.Contains(upgrade) &&
                         W95Ask("키모요 구슬", "키모요 구슬을 버리고 적 하나를 혼란 상태로 만들까요?",
@@ -350,7 +361,7 @@ namespace MarvelChampionsPC.Engine
                 W95OfferResolveOneSpecial(Active, "블랙 팬서", "51001a");
         }
 
-        /// <summary>동료 기본 공격·저지·방어 뒤 — 티찰라·도라 밀라제 반응, 화이트 울프 강제 반응.</summary>
+        /// <summary>동료 기본 공격·저지 뒤 — 티찰라·도라 밀라제 반응. 동료 방어는 기본 능력이 아니다(구간51 E1).</summary>
         public void W95AfterAllyBasicPower(Card ally)
         {
             if (GameEnded || ally == null || ally.Def == null) return;
@@ -374,13 +385,15 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════ 도라 밀라제 특별 능력
 
-        /// <summary>다른 [[도라 밀라제]] 동료의 특별 능력을 해결할지 묻는다.</summary>
+        /// <summary>다른 [[도라 밀라제]] 동료의 특별 능력을 해결할지 묻는다.
+        /// 구간51 P3 — "another [[Dora Milaje]] ally"에 you control이 없어 다른 플레이어의
+        /// 도라 동료도 후보고, 선택은 반응을 해결하는 플레이어(controller)가 한다.</summary>
         public void W95OfferDoraSpecial(PlayerState controller, Card source)
         {
-            if (GameEnded || controller == null) return;
-            var others = controller.Play
+            if (GameEnded || controller == null || source == null || IsTextBlanked(source)) return;   // 구간51 A1
+            var others = AllPlay
                 .Where(c => c != null && c != source && c.Def != null &&
-                            c.Def.Kind == CardType.Ally && HasTrait(c, "Dora Milaje"))
+                            c.Def.Kind == CardType.Ally && HasTrait(c, "Dora Milaje") && !IsTextBlanked(c))
                 .ToList();
             if (others.Count == 0) return;
             using (As(controller))
@@ -398,7 +411,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>도라 밀라제 동료 하나의 특별 능력. Active = 조종자 기준.</summary>
         public void W95ResolveDoraSpecial(PlayerState controller, Card ally)
         {
-            if (ally == null || ally.Def == null || GameEnded) return;
+            if (ally == null || ally.Def == null || GameEnded || IsTextBlanked(ally)) return;   // 구간51 A1
             using (As(controller))
             {
                 switch (ally.Def.Code)
@@ -496,6 +509,15 @@ namespace MarvelChampionsPC.Engine
                 " · 플레이하는 각 카드 비용 +1)");
             Ui.Refresh();
             return true;
+        }
+
+        /// <summary>구간51 P5 — 동료가 방어해도 방어한 플레이어는 그 동료의 조종자다
+        /// (RRG DEFEND: "If a player defends ... by defending with a character they control").
+        /// 동료 방어는 기본 능력 사용이 아니므로(E1) 슈리 반응은 없고 의무 카운터만 줄어든다.
+        /// Active가 방어하는 플레이어인 지점에서 부른다(교차 방어도 Active가 바뀐 뒤다).</summary>
+        public void W95AfterAllyDefended()
+        {
+            if (!GameEnded) W95ObligationAfterAct(Active);
         }
 
         /// <summary>저지·공격·방어한 뒤 의심 카운터 1개 제거(강제 반응). 0이 되면 승리 영역으로.</summary>
@@ -728,7 +750,7 @@ namespace MarvelChampionsPC.Engine
                         ResetCard(random);
                         random.Zone = Zone.SetAside;
                         random.FaceDown = true;
-                        target.FacedownEncounters.Add(random);
+                        W97DealFacedownEncounter(target, random);
                         Say("더 래프트: 하수인이 " + tucked.Count + "명이라 무작위 하수인 1명을 " +
                             target.Label + "에게 뒷면 조우 카드로 줍니다.");
                     }
@@ -743,20 +765,29 @@ namespace MarvelChampionsPC.Engine
         /// 클로(51032 공격 시 +1) · 조이스틱(51039 선택) · 목숨을 건 승부(51041 각 적 +1)의
         /// 추가 부스트 카드를 이번 활성화 부스트에 더한다. DrawBoostCards 초기 뽑기 뒤에 부른다.
         /// </summary>
-        public void W95DrawExtraBoostCards(int count, BoostKind kind, Card activatingEnemy)
+        /// <summary>구간51 E4·E5 — 비악당 하수인이라도 추가 부스트를 받아야 하는 장수
+        /// (클로 공격 1장 + 목숨을 건 승부 복사본마다 1장). 목숨을 건 승부는 활성화일 때만.</summary>
+        public int W95ExtraBoostCount(Card enemy, BoostKind kind, bool activation = true)
         {
-            if (GameEnded || count <= 0) return;
+            if (enemy == null || enemy.Def == null) return 0;
+            int extra = 0;
+            if (activation)
+                extra += SideSchemes.Count(s => W95Code(s, "51041") && !IsTextBlanked(s));
+            if (W95Code(enemy, "51032") && kind == BoostKind.Attack && !IsTextBlanked(enemy))
+                extra += 1;
+            return extra;
+        }
+
+        public void W95DrawExtraBoostCards(int count, BoostKind kind, Card activatingEnemy, bool activation = true)
+        {
+            // 구간51 E4·E5 — 초기 부스트 0장(비악당 하수인·뒷면 부스트·부스트 건너뜀)이라도
+            // 강제 난입 추가분은 받아야 하므로 count<=0에서 멈추지 않는다.
+            if (GameEnded) return;
             Card enemy = activatingEnemy ?? Villain;
             if (enemy == null || enemy.Def == null) return;
-            int extra = 0;
-            // 목숨을 건 승부 — 적이 활성화할 때 부스트 1장 추가(복사본마다).
-            extra += SideSchemes.Count(s => W95Code(s, "51041") && !IsTextBlanked(s));
-            // 클로 — 공격할 때만.
+            int extra = W95ExtraBoostCount(enemy, kind, activation);
             if (W95Code(enemy, "51032") && kind == BoostKind.Attack && !IsTextBlanked(enemy))
-            {
                 Say("클로: 공격해 이번 활성화에 부스트 카드 1장을 받습니다. (강제 난입)");
-                extra += 1;
-            }
             // 조이스틱 — 활성화할 때 선택.
             if (W95Code(enemy, "51039") && !IsTextBlanked(enemy))
             {
@@ -837,8 +868,7 @@ namespace MarvelChampionsPC.Engine
                         continue;
                     DiscardFromPlay(sting, "함정 수사");
                     Say("함정 수사: " + Josa.Eul(minion.Name) + " 버립니다.");
-                    W71DiscardMinionFromPlay(minion);
-                    W95AfterMinionLeavesPlay(minion);
+                    W71DiscardMinionFromPlay(minion);   // 구간51 A2 — 래프트 반응은 공용 버리기 경로에서
                     AfterPreparationTriggered(sting, owner);   // 구간10 근사1
                 }
             }
@@ -851,7 +881,7 @@ namespace MarvelChampionsPC.Engine
             foreach (PlayerState owner in LivingPlayersFromFirst())
             {
                 if (GameEnded || !Minions.Contains(minion)) break;
-                if (minion.EngagedWith == owner) continue;
+                // 구간51 E6 — 교전하려는 바로 그 플레이어 본인도 쓸 수 있다(1P 주 용도).
                 Card spotter = owner.Play.FirstOrDefault(c =>
                     W95Code(c, "51038") && c.Counters > 0 && !IsTextBlanked(c));
                 if (spotter == null) continue;

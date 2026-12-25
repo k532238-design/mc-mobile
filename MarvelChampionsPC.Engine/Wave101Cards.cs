@@ -72,7 +72,9 @@ namespace MarvelChampionsPC.Engine
                     {
                         Say("일격 필살: " + Josa.Eul(m.Name) + " 격파합니다. (격파될 때 능력 무시)");
                         Ui.Animate(AnimKind.HeroStrike, m.Uid, "격파");
-                        DefeatMinion(m);
+                        // 구간55 E4 — "Ignore any When Defeated abilities on that minion":
+                        // 공용 격파 경로에 무시 플래그를 세워 하수인 본인의 격파될 때만 막는다.
+                        DefeatMinionIgnoringWhenDefeated(m);
                     }
                     break;
                 }
@@ -338,19 +340,28 @@ namespace MarvelChampionsPC.Engine
                     }
                     break;
                 case "56019": // 옐로재킷 — 덱 맨 위 5장에서 업그레이드 탐색
+                    // 구간55 A2 — 원문에 섞기 문구가 없어 덱 순서를 보존한다.
                     if (W101Ask("옐로재킷", "덱 맨 위 5장에서 업그레이드 1장을 찾아 손에 넣을까요?",
                             "56019", "찾는다"))
                         W101SearchTopToHand(owner, 5,
-                            c => c.Def.Kind == CardType.Upgrade, "옐로재킷", "56019");
+                            c => c.Def.Kind == CardType.Upgrade, "옐로재킷", "56019",
+                            shuffleAfter: false);
                     break;
                 case "56030": // 위칸 — 아이덴티티 전용 이벤트 탐색
-                    if (W101Ask("위칸", "덱과 버린 더미에서 아이덴티티 전용 이벤트 1장을 찾아 손에 넣을까요?",
-                            "56030", "찾는다"))
+                    // 구간55 E3: "After you play Wiccan from your hand"라 손패 플레이만
+                    // 발동한다(놓기·버린 더미 플레이 제외, 56011과 통일).
+                    // 질문·탐색은 조종자 맥락에서 한다.
+                    if (!AllyEnteringFromHand) break;
+                    using (As(owner))
                     {
-                        string set = owner != null && owner.HeroDef != null ? owner.HeroDef.Set : "";
-                        W101SearchToHand(owner, c => c.Def.Kind == CardType.Event &&
-                            !string.IsNullOrEmpty(set) && c.Def.Set == set,
-                            "위칸", "56030", true);
+                        if (W101Ask("위칸", "덱과 버린 더미에서 아이덴티티 전용 이벤트 1장을 찾아 손에 넣을까요?",
+                                "56030", "찾는다"))
+                        {
+                            string set = owner != null && owner.HeroDef != null ? owner.HeroDef.Set : "";
+                            W101SearchToHand(owner, c => c.Def.Kind == CardType.Event &&
+                                !string.IsNullOrEmpty(set) && c.Def.Set == set,
+                                "위칸", "56030", true);
+                        }
                     }
                     break;
                 case "56042": // 브라더 부두 (09012 재판과 동일) — 덱 맨 위 5장에서 이벤트 탐색
@@ -360,8 +371,10 @@ namespace MarvelChampionsPC.Engine
                     {
                         if (W101Ask("브라더 부두", "덱 맨 위 5장에서 이벤트 카드 1장을 찾아 손에 넣을까요?",
                                 "56042", "찾는다"))
+                            // 구간55 A2 — 원문 "Shuffle your deck."대로 탐색 뒤 섞는다.
                             W101SearchTopToHand(owner, 5,
-                                c => c.Def.Kind == CardType.Event, "브라더 부두", "56042");
+                                c => c.Def.Kind == CardType.Event, "브라더 부두", "56042",
+                                shuffleAfter: true);
                     }
                     break;
             }
@@ -562,11 +575,14 @@ namespace MarvelChampionsPC.Engine
                 }
                 if (skrull == null)
                 {
-                    Say("판타스틱 파워: 슈퍼 스크럴을 찾지 못해 빌런에게 장착합니다.");
-                    if (Villain == null) return false;
-                    attachment.Zone = Zone.Play;
-                    attachment.Host = Villain;
-                    Villain.Attachments.Add(attachment);
+                    // 구간55 P4 — 원문은 슈퍼 스크럴을 찾아 장착할 뿐이다.
+                    // 찾지 못하면(게임에서 제거된 뒤 등) 아무 일도 일어나지 않고
+                    // 이 카드는 조우 버린 더미로 간다. 빌런 장착 폴백은 없다.
+                    // true를 돌려줘야 AttachEncounter의 기본 빌런 장착으로
+                    // 넘어가지 않는다.
+                    Say("판타스틱 파워: 슈퍼 스크럴을 찾지 못해 아무 일도 일어나지 않습니다.");
+                    attachment.Host = null;
+                    ToEncounterDiscard(attachment);
                     Ui.Refresh();
                     return true;
                 }

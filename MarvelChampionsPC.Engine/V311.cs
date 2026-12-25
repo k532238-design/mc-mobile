@@ -187,6 +187,7 @@ namespace MarvelChampionsPC.Engine
         public bool V311GiveFacedownEncounter(PlayerState p, string reason)
         {
             if (p == null || p.Defeated) return false;   // v3.11 — 승리 지시(게임 종료 뒤)에서도 쓴다
+            if (W97OfferReconPrevent(p)) return true;   // 구간52 A2
             Card c = TopEncounter();
             if (c == null) { Say($"{reason}: 조우 덱이 비어 뒷면 조우 카드를 받지 못합니다."); return false; }
             c.Zone = Zone.SetAside;

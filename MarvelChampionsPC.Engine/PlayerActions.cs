@@ -35,7 +35,7 @@ namespace MarvelChampionsPC.Engine
             public int IdentityDamage;
             public bool ScientistUsed, HeroAbilityUsed, FuturistUsed, ObjectUsed, AerialTemp, AerialRoundTemp;
             public int LeadFromTheFront;
-            public int HelicarrierBonus, EventDamageBonus, EventThreatBonus;
+            public int HelicarrierBonus, EventDamageBonus, EventThreatBonus, AttackEnergyBonusPending;
             public string BonusSource;
             // v2.8 — 스타로드·가모라·드랙스·베놈 1회 플래그와 뒷면 조우 카드
             public List<Card> Facedown;
@@ -68,6 +68,12 @@ namespace MarvelChampionsPC.Engine
             public List<Card> CollectionSnap, VictorySnap, SetAsideSnap;
             public Dictionary<Card, List<Card>> ObligationTuckedSnap;
             public Dictionary<PlayerState, List<Card>> SenseDecksSnap, LaborDecksSnap, GiftDecksSnap, NinjaDecksSnap;
+            // 구간51 A4 — 슈리·실크 팩 상태(오코예 보정·표적 관측수 차단·라운드당 1회 플래그).
+            public Dictionary<Card, int> OkoyeBonusSnap;
+            public HashSet<Card> CannotActivateSnap;
+            public int InventorRoundSnap;
+            public Dictionary<PlayerState, int> CindyActionRoundSnap, AerialRoundSnap;
+            public HashSet<PlayerState> ReflexPendingSnap;
             public readonly List<PlayerSnap> PlayerSnaps = new List<PlayerSnap>();
             public List<CardSnap> Cards = new List<CardSnap>();
             public int Threat, Round, MainStageIndex, VillainStage, MainAccel, Kang2BAccel, VillainExtraBoostCards;
@@ -94,7 +100,13 @@ namespace MarvelChampionsPC.Engine
                 SenseDecksSnap = _w111SenseDecks.ToDictionary(kv => kv.Key, kv => new List<Card>(kv.Value)),
                 LaborDecksSnap = _w106LaborDecks.ToDictionary(kv => kv.Key, kv => new List<Card>(kv.Value)),
                 GiftDecksSnap = _w106GiftDecks.ToDictionary(kv => kv.Key, kv => new List<Card>(kv.Value)),
-                NinjaDecksSnap = _w116NinjaDecks.ToDictionary(kv => kv.Key, kv => new List<Card>(kv.Value))
+                NinjaDecksSnap = _w116NinjaDecks.ToDictionary(kv => kv.Key, kv => new List<Card>(kv.Value)),
+                OkoyeBonusSnap = new Dictionary<Card, int>(W95OkoyeBonus),
+                CannotActivateSnap = new HashSet<Card>(W95CannotActivateSet),
+                InventorRoundSnap = W95InventorRound,
+                CindyActionRoundSnap = new Dictionary<PlayerState, int>(W96CindyActionRound),
+                AerialRoundSnap = new Dictionary<PlayerState, int>(W96AerialRound),
+                ReflexPendingSnap = new HashSet<PlayerState>(W96ReflexPending)
             };
             foreach (PlayerState p in Players)
             {
@@ -109,6 +121,7 @@ namespace MarvelChampionsPC.Engine
                     AerialTemp = p.AerialTemp, AerialRoundTemp = p.AerialRoundTemp, LeadFromTheFront = p.LeadFromTheFront,
                     HelicarrierBonus = p.HelicarrierBonus,
                     EventDamageBonus = p.EventDamageBonus, EventThreatBonus = p.EventThreatBonus,
+                    AttackEnergyBonusPending = p.AttackEnergyBonusPending,
                     BonusSource = p._bonusSource,
                     Facedown = new List<Card>(p.FacedownEncounters),
                     StarLordDiscountUsed = p.StarLordDiscountUsed, VenomBondUsed = p.VenomBondUsed,
@@ -187,6 +200,7 @@ namespace MarvelChampionsPC.Engine
                 p.NextAllyDiscount = s.NextAllyDiscount;
                 p.HelicarrierBonus = s.HelicarrierBonus;
                 p.EventDamageBonus = s.EventDamageBonus; p.EventThreatBonus = s.EventThreatBonus;
+                p.AttackEnergyBonusPending = s.AttackEnergyBonusPending;
                 p._bonusSource = s.BonusSource;
                 // 봇 검수 — 보관 목록 복원(에코 60048 취소 시 끼워진 목록 잔재 제거).
                 if (s.EchoTucked != null) { var l = W111EchoTucked(p); l.Clear(); l.AddRange(s.EchoTucked); }
@@ -210,6 +224,13 @@ namespace MarvelChampionsPC.Engine
             RestoreDictSnap(_w106LaborDecks, t.LaborDecksSnap);
             RestoreDictSnap(_w106GiftDecks, t.GiftDecksSnap);
             RestoreDictSnap(_w116NinjaDecks, t.NinjaDecksSnap);
+            // 구간51 A4 — 취소 롤백 시 슈리·실크 팩 상태도 함께 되돌린다.
+            if (t.OkoyeBonusSnap != null) { W95OkoyeBonus.Clear(); foreach (var kv in t.OkoyeBonusSnap) W95OkoyeBonus[kv.Key] = kv.Value; }
+            if (t.CannotActivateSnap != null) { W95CannotActivateSet.Clear(); W95CannotActivateSet.UnionWith(t.CannotActivateSnap); }
+            W95InventorRound = t.InventorRoundSnap;
+            if (t.CindyActionRoundSnap != null) { W96CindyActionRound.Clear(); foreach (var kv in t.CindyActionRoundSnap) W96CindyActionRound[kv.Key] = kv.Value; }
+            if (t.AerialRoundSnap != null) { W96AerialRound.Clear(); foreach (var kv in t.AerialRoundSnap) W96AerialRound[kv.Key] = kv.Value; }
+            if (t.ReflexPendingSnap != null) { W96ReflexPending.Clear(); W96ReflexPending.UnionWith(t.ReflexPendingSnap); }
             foreach (CardSnap s in t.Cards)
             {
                 Card c = s.Card;
@@ -1782,6 +1803,9 @@ namespace MarvelChampionsPC.Engine
                 return false;
             }
             if (W114TryHellcatFreePlay(card)) return true;   // Wave 11 구간 D — 헬캣(61025) 무료 놓기(디펜더 아이덴티티)
+            // 구간55 A6 — 사냥당함(56007) 추가 비용은 자원 비용보다 먼저 낸다.
+            // 하수인을 고르지 않으면 카드가 손에 남고 비용도 나가지 않는다.
+            if (!W101PayHuntedAdditionalCost(card)) return false;
 
             // v1.8.2 — 카드 사용 순서. v3.14.4 — 장착형 카드는 '대상 먼저 → 비용 계산/지불' 순서로 바꿨다.
             //  (제한 초과 버리기와 비용 계산은 대상 선택 **뒤**에 한다 — 아래.)
@@ -2290,6 +2314,15 @@ namespace MarvelChampionsPC.Engine
                     // Wave 9 — 밤비노(54018)·보조 무기(54020)는 [[S.H.I.E.L.D.]] 캐릭터에게만 장착한다.
                     if (def.Code == "54018" || def.Code == "54020")
                         chars = chars.Where(c => HasTrait(c, "S.H.I.E.L.D.")).ToList();
+                    // 구간53 A4 — 캐릭터당 최대 1장(NullOnDuplicate)인 카드는 이미
+                    // 같은 카드가 장착된 캐릭터를 후보에서 뺀다. 고르면 플레이가
+                    // 취소되던 보조 무기(54020)가 대표 사례이고, 밤비노(54018)는
+                    // 원문에 캐릭터당 제한이 없고 고유라 중복 플레이 자체가 막히지만
+                    // 호스트 후보에서도 같은 기준으로 제외한다. 부국장(54033)처럼
+                    // 겹쳐 붙일 수 있는 카드는 그대로 후보에 남는다.
+                    if (rule.NullOnDuplicate || def.Code == "54018")
+                        chars = chars.Where(c => !c.Attachments.Any(a => a.Def != null &&
+                            a.Def.Code == def.Code)).ToList();
                     host = chars.Count == 0 ? null : PickCharacter(rule.Title, chars);
                     if (host == null && def.Code != "30029" && def.Code != "54018" && def.Code != "54020") host = Identity;
                     break;
@@ -3048,6 +3081,9 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             // v3.12.1 — 기절 상태에서 공격 이벤트를 내면 기절만 제거하고 나머지는 해결하지 않는다(공식 FAQ).
+            // 구간53 A7 확인 — PlayBlockReason이 비어 있는 것은 시도 자체를 허용하기
+            // 위해서다. 비용은 지불하고 효과는 기절 제거로 대체되는 이 처리가
+            // RRG Stun/Labeled Ability와 일치하므로 윈터 솔저 공격 이벤트도 같다.
             // 구간10 판단2(사용자 결정 2026-12-24) — 국면 전환(09016)처럼 화살표 앞에 치료가 있어도
             //   그 치료는 비용이 아니라 효과의 일부라, 기절로 대체되면 치료도 하지 않는다.
             //   앞으로 모든 공격 이벤트는 기절에 취소되는 것으로 통일한다(아래 예외만 유지).
@@ -3932,7 +3968,8 @@ namespace MarvelChampionsPC.Engine
             if (W63CannotAttack) { Say("잃어버린 바이저: 사이클롭스는 공격할 수 없습니다."); Ui.Sound(SoundKind.Deny); return; }
             if (W6IdentityActionBlocked("공격")) return;
             // 웨이브4 재검사 D — 유혹(21179·25032) 장착 중에는 보드 직접 공격도 막는다.
-            if (Identity.Attachments.Any(a => a.Def != null && (a.Def.Code == "21179" || a.Def.Code == "25032") && !IsTextBlanked(a)))
+            // 구간54 E5 — 유혹(55015)도 같은 문구라 대상 클릭 경로에서 함께 막는다.
+            if (Identity.Attachments.Any(a => a.Def != null && (a.Def.Code == "21179" || a.Def.Code == "25032" || a.Def.Code == "55015") && !IsTextBlanked(a)))
             {
                 Say("유혹: 기본 공격을 할 수 없습니다.");
                 Ui.Sound(SoundKind.Deny);
@@ -4393,7 +4430,9 @@ namespace MarvelChampionsPC.Engine
                 Ui.Refresh();
                 return;
             }
-            int thwValue = HeroThw + W99OfferMountingResistance();   // Wave 9 — 거세지는 저항
+            // 구간54 E9 — 거세지는 저항 +4는 아래 기본 수치 재대입(돌격 등)에도 남아야 한다.
+            int w99MountingBonus = W99OfferMountingResistance();
+            int thwValue = HeroThw + w99MountingBonus;   // Wave 9 — 거세지는 저항
             // v3.16.3 — 돌격(Assault): 돌격이 있는 음모에는 THW 대신 ATK 로 기본 저지한다.
             if (W74SchemeHasAssault(scheme) || W72SchemeHasAssault(scheme) || W106SchemeHasAssault(scheme))   // Wave 10 — 파토스를 구현하라(59003) 돌격
             {
@@ -4404,7 +4443,7 @@ namespace MarvelChampionsPC.Engine
             W73PsiEnergyControl();
             // 구간14 판단 — 계획이 있어(16030) "(using your THW)" 판정용: ATK로 대신 저지했는가.
             bool basicThwartUsedAtk = W74SchemeHasAssault(scheme) || W72SchemeHasAssault(scheme) || W106SchemeHasAssault(scheme);
-            thwValue = basicThwartUsedAtk ? HeroAtk : HeroThw;   // Wave 10 — 파토스 돌격
+            thwValue = (basicThwartUsedAtk ? HeroAtk : HeroThw) + w99MountingBonus;   // Wave 10 — 파토스 돌격 · 구간54 E9
             thwValue += W84ThwartBonus(scheme);   // 47016 제너레이션 X([[엑스맨]] 기본 저지 +1) — 재계산 뒤에 더한다
             thwValue += W96OfferOutwit(scheme);   // Wave 9 — 한 수 위(52010)
             thwValue += W111BasicPowerBonus(Identity, false);   // Wave 11 — 스틱 난입(+1 소진 / -1 준비)
@@ -6292,6 +6331,7 @@ namespace MarvelChampionsPC.Engine
             W92AfterPlayerAttack(w92Prep);   // v3.16.14 — 준비 공격 뒤 효과·건틀릿 반응(보복 뒤)
             W93AfterPlayerAttack(queueAttacker, queueTarget, queueDealt);   // v3.16.14 — 검·블래스터·썬더볼트 교전·행인들
             W106AfterPlayerAttack(queueAttacker, queueTarget, queueDealt);  // Wave 10 — 레르나 히드라(59037) 선택
+            W102AfterAnyAttack(queueAttacker, queueTarget);   // 구간56 A4 — 에너지 채널 강제 반응(모든 공격)
             // Wave 11 구간 D — 족치기(61035): 공격해 하수인을 정확히 격파(초과 0)한 뒤 반응
             if (!GameEnded && queueTarget != null && queueTarget.Def != null &&
                 queueTarget.Def.Kind == CardType.Minion && !Minions.Contains(queueTarget) &&

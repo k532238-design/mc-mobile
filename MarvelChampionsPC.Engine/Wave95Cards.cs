@@ -123,20 +123,20 @@ namespace MarvelChampionsPC.Engine
                     {
                         Ui.Animate(AnimKind.HeroStrike, t.Uid, "4");
                         Ui.Pause(220);
-                        DealDamage(t, 4, false, "발톱 강타", true);
+                        StrikeAndRetaliate(Identity, t, 4, "발톱 강타", true);   // 구간51 E2 — (attack) 라벨이라 보복·공격 기록 경유
                     }
-                    if (!GameEnded) W95OfferResolveOneSpecial(Active, "발톱 강타", "51003");
+                    if (!GameEnded) W95OfferResolveOneSpecial(Active, "발톱 강타", "51003", mandatory: true);   // 구간51 P2
                     break;
                 }
                 case "51004": // 은밀한 사냥 — 위협 3 제거, 이어서 특별 1장
                 {
                     Card sch = PickSchemeForThreatRemoval(3);
                     if (sch != null) RemoveThreat(sch, 3, "은밀한 사냥", ThreatRemovalSource.HeroThwart);
-                    if (!GameEnded) W95OfferResolveOneSpecial(Active, "은밀한 사냥", "51004");
+                    if (!GameEnded) W95OfferResolveOneSpecial(Active, "은밀한 사냥", "51004", mandatory: true);   // 구간51 P2
                     break;
                 }
                 case "51005": // 와칸다 포에버! — 전부 원하는 순서로
-                    W95ResolveSpecialSequence(Active, -1, "와칸다 포에버!");
+                    W95ResolveSpecialSequence(Active, -1, "와칸다 포에버!", mandatory: true);   // 구간51 P2 — each
                     break;
                 case "51015": // 잠입 — 숫자 선택, 조우 덱에서 버리고 그만큼 위협 제거, 하수인 1명 교전 배치
                 {
@@ -212,24 +212,22 @@ namespace MarvelChampionsPC.Engine
                         }
                     }
                     Shuffle(Deck);
-                    if (!GameEnded) W95ResolveSpecialSequence(Active, 4, "팬서의 심장");
+                    if (!GameEnded) W95ResolveSpecialSequence(Active, 4, "팬서의 심장");   // up to 4 — 중간 종료 가능(P2)
                     break;
                 }
             }
             Ui.Refresh();
         }
 
-        /// <summary>팬서의 심장 팀업 조건 — 두 블랙 팬서가 모두 플레이 영역에 있어야 한다.</summary>
+        /// <summary>팬서의 심장 팀업 조건 — 구간51 P1: RRG TEAM-UP대로 제목/부제가 맞는
+        /// 우호 캐릭터(아이덴티티 일상 형태·동료 포함)가 둘 다 플레이에 있으면 된다.
+        /// 티찰라 쪽은 아이덴티티 01040a·동료 51002(티찰라)·23012(블랙 팬서/티찰라),
+        /// 슈리 쪽은 아이덴티티 51001a·동료 01041(슈리) — 공용 표(W63)와 같은 판정을 쓴다.
+        /// 히어로 행동이라 내는 플레이어의 히어로 형태는 핸들러가 따로 검사한다.</summary>
         public string W95PlayBlock(Card card)
         {
             if (!W95Code(card, "51025")) return null;
-            bool tchalla = Players.Any(p => !p.Defeated && p.HeroDef != null &&
-                p.HeroDef.Code == "01040a" && p.Form == Form.Hero);
-            bool shuri = Players.Any(p => !p.Defeated && W95IsShuri(p) && p.Form == Form.Hero);
-            // 동료 티찰라(51002)·기존 블랙 팬서 동료가 있어도 팀업 조건을 충족한 것으로 본다.
-            if (!tchalla) tchalla = AllPlay.Any(c => c.Def != null &&
-                c.Def.Code == "51002");
-            if (!tchalla || !shuri)
+            if (!W63TeamUpCharactersInPlay("51025"))
                 return "팬서의 심장: 팀업(블랙 팬서/티찰라와 블랙 팬서/슈리) — 두 캐릭터가 모두 플레이 영역에 있어야 합니다.";
             return null;
         }
@@ -314,8 +312,10 @@ namespace MarvelChampionsPC.Engine
                     case "51030": // 도라 밀라제 — 소진 → 동료 특별 해결 + 그 동료 피해 1 치료
                     {
                         if (card.Exhausted) { Say("도라 밀라제는 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return; }
-                        var allies = Play.Where(c => c != null && c.Def != null &&
-                            c.Def.Kind == CardType.Ally && HasTrait(c, "Dora Milaje")).ToList();
+                        if (IsTextBlanked(card)) { Say("도라 밀라제: 본문이 무효화되어 사용할 수 없습니다."); Ui.Sound(SoundKind.Deny); return; }   // 구간51 A1
+                        // 구간51 P3 — "1 [[Dora Milaje]] ally"에 you control이 없어 전 플레이어 후보.
+                        var allies = AllPlay.Where(c => c != null && c.Def != null &&
+                            c.Def.Kind == CardType.Ally && HasTrait(c, "Dora Milaje") && !IsTextBlanked(c)).ToList();   // 구간51 A1
                         if (allies.Count == 0) { Say("도라 밀라제: [[도라 밀라제]] 동료가 없습니다."); return; }
                         Card pick = allies.Count == 1 ? allies[0]
                             : PickCharacter("도라 밀라제 — 특별 능력을 해결할 동료", allies);
@@ -323,7 +323,7 @@ namespace MarvelChampionsPC.Engine
                         card.Exhausted = true;
                         Say("도라 밀라제: " + pick.Name + "의 특별 능력을 해결합니다.");
                         W95ResolveDoraSpecial(controller, pick);
-                        if (!GameEnded && Play.Contains(pick) && pick.Damage > 0)
+                        if (!GameEnded && AllPlay.Contains(pick) && pick.Damage > 0)
                         {
                             Heal(pick, 1);
                             Say("도라 밀라제: " + pick.Name + "의 피해 1점을 치료합니다.");
@@ -445,37 +445,45 @@ namespace MarvelChampionsPC.Engine
                         Say("위장 잠입: " + Josa.Eul(chosen.Name) + " 승리 영역에 넣습니다.");
                     }
                 }
-                // 나머지는 원하는 순서로 위/아래에 놓는다 — 한 장씩 고른다.
+                // 나머지는 원하는 순서로 위 및/또는 아래에 놓는다.
+                // 구간51 P4 — 맨 위 순서를 먼저 고르고(먼저 고른 카드가 맨 위),
+                // 남은 카드는 맨 아래 순서도 직접 고른다(먼저 고른 카드가 맨 아래,
+                // 전 세계 물류 50049와 같은 방식). 1장만 남아도 위/아래를 고를 수 있다.
                 var toTop = new List<Card>();
-                var toBottom = new List<Card>();
                 while (top.Count > 0)
                 {
-                    if (top.Count == 1 && toTop.Count == 0 && toBottom.Count == 0)
-                    {
-                        toTop.Add(top[0]);
-                        top.Clear();
-                        break;
-                    }
                     var p = new ChoicePrompt
                     {
                         Title = "위장 잠입",
-                        Message = "조우 덱 맨 위에 놓을 카드를 고르세요. (취소하면 남은 카드를 전부 맨 아래에 놓습니다)",
+                        Message = "조우 덱 맨 위에 놓을 카드를 순서대로 고르세요. (먼저 고른 카드가 맨 위입니다)",
                         PreviewCode = "51016",
-                        CancelLabel = "남은 카드는 전부 맨 아래로"
+                        CancelLabel = "맨 위는 여기까지 — 나머지는 맨 아래로"
                     };
                     foreach (Card c in top) p.Add(c.Name + " → 맨 위", c);
                     int pick = Choose(p);
-                    if (pick < 0 || pick >= p.Options.Count)
-                    {
-                        toBottom.AddRange(top);
-                        top.Clear();
-                        break;
-                    }
+                    if (pick < 0 || pick >= p.Options.Count) break;
                     Card chosen = (Card)p.Options[pick].Tag;
                     top.Remove(chosen);
                     toTop.Add(chosen);
                 }
-                foreach (Card c in toBottom)
+                var toBottom = new List<Card>();
+                while (top.Count > 1)
+                {
+                    var p = new ChoicePrompt
+                    {
+                        Title = "위장 잠입 — 맨 아래 순서",
+                        Message = "조우 덱 맨 아래에 놓을 카드를 순서대로 고르세요. (먼저 고른 카드가 맨 아래입니다)",
+                        PreviewCode = "51016",
+                        Cancelable = false
+                    };
+                    foreach (Card c in top) p.Add(c.Name + " → 다음으로 아래에", c);
+                    int pick = Choose(p);
+                    Card chosen = pick >= 0 && pick < p.Options.Count ? (Card)p.Options[pick].Tag : top[0];
+                    top.Remove(chosen);
+                    toBottom.Add(chosen);
+                }
+                toBottom.AddRange(top);
+                foreach (Card c in Enumerable.Reverse(toBottom))
                 {
                     c.Zone = Zone.EncounterDeck;
                     EncounterDeck.Add(c);
@@ -545,8 +553,7 @@ namespace MarvelChampionsPC.Engine
             Card music = Minions.FirstOrDefault(m => W95Code(m, "51034"));
             if (music == null) return;
             Say("조종당한 M.U.S.I.C.: 격파되어 M.U.S.I.C.을 플레이 영역에서 버립니다.");
-            W71DiscardMinionFromPlay(music);
-            W95AfterMinionLeavesPlay(music);
+            W71DiscardMinionFromPlay(music);   // 구간51 A2 — 래프트 반응은 공용 버리기 경로에서
         }
 
         /// <summary>하수인 등장 — M.U.S.I.C.(51034) 공개 시 조종당한 M.U.S.I.C. 배치.</summary>
@@ -630,8 +637,12 @@ namespace MarvelChampionsPC.Engine
                     }
                     else
                     {
+                        // 구간51 A3 — 이미 플레이 영역에 있어 새로 교전하는 순간에도
+                        // 표적 관측수(51038) 난입을 제시한다(이미 당신과 교전 중이면 변화 없음).
+                        bool newlyEngaging = joystick.EngagedWith != Active;
                         joystick.EngagedWith = Active;
                         Say("극한의 위험: 조이스틱이 당신과 교전합니다.");
+                        if (newlyEngaging) W95OfferTargetSpotter(joystick);
                     }
                     if (joystick != null && Minions.Contains(joystick) && !GameEnded)
                     {

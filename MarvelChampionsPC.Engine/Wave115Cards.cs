@@ -528,7 +528,7 @@ namespace MarvelChampionsPC.Engine
                     Say("코튼마우스: 이 카드를 루크 케이지 플레이어에게 뒷면 조우 카드로 줍니다. (부스트)");
                     boost.Zone = Zone.SetAside;
                     boost.EngagedWith = luke;
-                    luke.FacedownEncounters.Add(boost);
+                    W97DealFacedownEncounter(luke, boost);
                     break;
                 }
                 case "62030": // 독기 어린 속삭임 — 혼란

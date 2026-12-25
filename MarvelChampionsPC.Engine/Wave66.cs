@@ -367,6 +367,7 @@ namespace MarvelChampionsPC.Engine
         public void W66GiveFacedownEncounter(PlayerState p, string reason)
         {
             if (p == null || p.Defeated) return;
+            if (W97OfferReconPrevent(p)) return;   // 구간52 A2
             Card c = TopEncounter();
             if (c == null) { NoticeNoEncounterDeck(); return; }
             c.Zone = Zone.SetAside;

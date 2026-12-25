@@ -1310,7 +1310,7 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "악당. 승리 1.\n[star]\n<b>강제 난입</b>: 조이스틱이 당신을 상대로 활성화할 때, 하나를 선택합니다:\n• 이번 활성화에 그에게 부스트 카드를 1장 추가로 주고 카드 1장을 뽑습니다.\n• 그에게 강인함 상태 카드를 줍니다.",
+   "text": "악당. 승리 1.\n[star]\n<b>강제 난입</b>: 조이스틱이 당신을 상대로 활성화할 때, 하나를 선택합니다:\n• 이번 활성화에 그녀에게 부스트 카드를 1장 추가로 주고 카드 1장을 뽑습니다.\n• 그녀에게 강인함 상태 카드를 줍니다.",
    "textEn": "Villainous. Victory 1.\n[star] <b>Forced Interrupt</b>: When Joystick activates against you, choose:\n• Give her 1 additional boost card for this activation and draw 1 card.\n• Give her a tough status card.",
    "traits": "Elite. Thunderbolt.",
    "res": [],

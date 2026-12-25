@@ -64,7 +64,9 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             int n = 2 * PlayerCount;
-            for (int i = 0; i < n; i++) W99DiscardTopEncounterIsTreachery(focus.Name);
+            // 덱 버리기 — 버리는 도중 조우 덱이 비면 재셔플 뒤 더 버리지 않는다
+            // (TopEncounter 경유는 재셔플 후 계속 버렸다).
+            DiscardTopEncounterCards(n, focus.Name);
             foreach (PlayerState p in LivingPlayersFromFirst())
             {
                 using (As(p)) DiscardTopCards(5, focus.Name);
@@ -101,7 +103,9 @@ namespace MarvelChampionsPC.Engine
                 if (code == "55035" && !IsTextBlanked(attachment))
                 {
                     Identity.Exhausted = true;
-                    Identity.CannotReady = true;
+                    // 구간54 E7 — 장착 동안의 준비 금지는 Locked 쪽이다. CannotReady는
+                    // 플레이어 단계 끝 자연 준비가 만료 처리로 지워 버린다.
+                    Identity.CannotReadyLocked = true;
                     Say("사슬에 묶이다: 아이덴티티를 소진합니다. 장착된 동안 준비할 수 없습니다.");
                 }
                 Ui.Refresh();
@@ -145,8 +149,10 @@ namespace MarvelChampionsPC.Engine
         public void W99DiscardAttachment(Card c, string source)
         {
             if (c == null) return;
-            if (W99Code(c, "55035") && c.Host != null) c.Host.CannotReady = false;
+            Card chainHost = W99Code(c, "55035") ? c.Host : null;
             if (c.Host != null) c.Host.Attachments.Remove(c);
+            // 구간54 E7 — 사슬이 빠지면 잠금을 다시 계산한다(다른 사슬·꽁꽁 묶인 유지).
+            if (chainHost != null) SyncTiedUpLocks();
             c.Host = null;
             ResetCard(c);
             ToEncounterDiscard(c);
@@ -213,12 +219,27 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>조종하는 카드 1장 버리기 — 버렸으면 true.</summary>
+        /// <summary>
+        /// 조종하는 카드 1장 버리기 — 버렸으면 true.
+        /// 구간53 A3 — "Discard a card you control"은 아이덴티티 자체를 뺀
+        /// 조종하는 카드 전부다. 플레이 영역의 동료·업그레이드·서포트뿐 아니라
+        /// 아이덴티티·동료에 장착된 카드(유혹의 부름 55012 등 [[매혹]] 장착물과
+        /// 장착 업그레이드)도 후보에 넣는다. 영속 카드는 버릴 수 없어 제외한다
+        /// (무아경 자체도 영속이라 후보가 되지 않는다).
+        /// </summary>
         public bool W99DiscardControlled(string source)
         {
-            var candidates = Play.Where(c => c.Def != null &&
-                (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support) &&
+            var candidates = Play.Where(c => c.Def != null && c != Identity &&
+                (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Upgrade ||
+                 c.Def.Kind == CardType.Support || c.Def.Kind == CardType.Attachment) &&
                 !c.Def.Permanent).ToList();
+            var hosts = new List<Card>();
+            if (Identity != null) hosts.Add(Identity);
+            hosts.AddRange(Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
+            foreach (Card host in hosts)
+                foreach (Card a in host.Attachments)
+                    if (a.Def != null && !a.Def.Permanent && !candidates.Contains(a))
+                        candidates.Add(a);
             if (candidates.Count == 0) return false;
             Card pick = candidates.Count == 1 ? candidates[0]
                 : PickCharacter(source + " — 버릴 카드", candidates, true) ?? candidates[0];
@@ -246,13 +267,23 @@ namespace MarvelChampionsPC.Engine
         /// <summary>강제 행동 수행(Active = 그 플레이어). 비용은 이 카드 소진.</summary>
         public void W99ForcedAction(Card c)
         {
-            if (c == null || c.Exhausted || GameEnded) return;
+            if (c == null || c.Exhausted || GameEnded || IsTextBlanked(c)) return;
             c.Exhausted = true;
             switch (c.Def.Code)
             {
                 case "55007b": // 시기의 무아경
-                    Say("시기의 무아경 강제 행동: 인챈트리스에게 뒷면 부스트 카드 1장을 주고 아이덴티티를 준비합니다.");
-                    if (Villain != null) Villain.FacedownBoosts.Add(TakeBoostCard());
+                    // 구간53 P4 — 뒷면 부스트 배분은 재섞기 규칙을 탄다. 조우 덱이
+                    // 비어 있으면 TopEncounter가 버린 더미를 재섞어(가속 토큰 포함)
+                    // 계속 배분하고, 덱·버린 더미가 모두 비면 부스트 없이 넘어간다.
+                    // 없는 카드를 만들어 넣지 않는다(종전 유령 55026 생성 제거).
+                    Card boost = Villain != null ? TakeBoostCard() : null;
+                    if (boost != null)
+                    {
+                        Villain.FacedownBoosts.Add(boost);
+                        Say("시기의 무아경 강제 행동: 인챈트리스에게 뒷면 부스트 카드 1장을 주고 아이덴티티를 준비합니다.");
+                    }
+                    else
+                        Say("시기의 무아경 강제 행동: 조우 덱과 버린 더미가 모두 비어 뒷면 부스트 카드를 줄 수 없습니다. 아이덴티티를 준비합니다.");
                     TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
                     break;
                 case "55008b": // 탐욕의 무아경
@@ -261,10 +292,15 @@ namespace MarvelChampionsPC.Engine
                 case "55009b": // 오만의 무아경
                     Say("오만의 무아경 강제 행동: 메인 음모에 위협 1개를 놓고 부가 음모에서 위협 2개를 제거합니다.");
                     PlaceThreat(MainScheme, 1, "오만의 무아경");
-                    if (SideSchemes.Any(s => s.Threat > 0))
+                    // 구간54 E4 — 원문은 "부가 음모에서 위협 2개 제거"라 메인 음모는
+                    // 후보가 아니다. 제거 차단 음모는 공용 후보 판정으로 제외한다.
+                    var prideSchemes = ThreatRemovalCandidates(false)
+                        .Where(s => SideSchemes.Contains(s)).ToList();
+                    if (prideSchemes.Count > 0)
                     {
-                        Card scheme = PickSchemeForThreatRemoval(2);
-                        if (scheme != null) RemoveThreat(scheme, 2, "오만의 무아경");
+                        Card scheme = prideSchemes.Count == 1 ? prideSchemes[0]
+                            : PickCharacter("오만의 무아경 — 위협 2개를 제거할 부가 음모", prideSchemes, true) ?? prideSchemes[0];
+                        RemoveThreat(scheme, 2, "오만의 무아경");
                     }
                     break;
                 case "55010b": // 나태의 무아경
@@ -303,9 +339,10 @@ namespace MarvelChampionsPC.Engine
 
         private Card TakeBoostCard()
         {
+            // TopEncounter가 빈 덱 재섞기+가속을 처리한다. 덱·버린 더미가 모두
+            // 비면 null — 유령 카드를 만들지 않는다(구간53 P4).
             Card top = TopEncounter();
-            if (top == null) return NewCard("55026");
-            EncounterDeck.Remove(top);
+            if (top == null) return null;
             top.FaceDown = true;
             top.Zone = Zone.SetAside;
             return top;
@@ -322,37 +359,43 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             Say($"탐욕의 무아경: {Josa.QEul(drawn.Name)} 뽑았습니다. 비용을 내고 플레이해야 합니다.");
+            // 구간53 P4 — 강제 행동이라 낼 수 있으면 거절할 수 없다. 예/아니오를
+            // 묻지 않고 바로 플레이를 개시한다. 낼 수 없을 때(차단·비용 부족)만
+            // 피해 1점이고, 결제 취소 등으로 플레이를 마치지 못한 경우도 피해
+            // 1점이되 로그를 실제 사유대로 나눠 적는다.
             string block = PlayBlockReason(drawn);
-            if (block == null && CanAfford(ComputeCost(drawn.Def), drawn) &&
-                W99Ask("탐욕의 무아경", $"{Josa.QEul(drawn.Name)} 비용을 내고 플레이하겠습니까? 플레이하지 않으면 피해 1점을 받습니다.",
-                    drawn.Def.Code, "플레이한다"))
+            if (block == null && CanAfford(ComputeCost(drawn.Def), drawn))
             {
                 PlayCard(drawn);
-                // 2026-12-24 — 강제 행동이라 플레이를 취소해 카드도 남고 피해도 피할 수 없다.
-                // 취소·실패로 카드가 손에 남았으면 "플레이할 수 없으면"으로 보고 피해 1점.
                 if (!GameEnded && Hand.Contains(drawn))
                 {
-                    Say("탐욕의 무아경: 카드를 플레이하지 않아 피해 1점을 받습니다.");
+                    Say("탐욕의 무아경: 플레이를 마치지 못해 피해 1점을 받습니다.");
                     DealDamage(Identity, 1, false, "탐욕의 무아경");
                 }
             }
             else
             {
-                Say("탐욕의 무아경: 카드를 플레이할 수 없어 피해 1점을 받습니다.");
+                Say(block != null
+                    ? $"탐욕의 무아경: 카드를 플레이할 수 없어 피해 1점을 받습니다. ({block})"
+                    : "탐욕의 무아경: 비용을 낼 수 없어 카드를 플레이할 수 없으므로 피해 1점을 받습니다.");
                 DealDamage(Identity, 1, false, "탐욕의 무아경");
             }
         }
 
-        /// <summary>유혹의 부름 — 손에서 카드 1장을 비용 1 줄여 플레이(선택).</summary>
+        /// <summary>유혹의 부름 — 손에서 카드 1장을 비용 1 줄여 플레이.
+        /// 구간54 P1 — 강제 행동의 필수 지시라, 할인 뒤 비용을 낼 수 있는 카드가
+        /// 있으면 거절할 수 없다(탐욕의 무아경 구간53 P4와 같은 원칙).
+        /// 낼 수 있는 카드가 없을 때만 아무 일 없이 넘어간다.</summary>
         private void W99PlayFromHandDiscount1(string source)
         {
-            var playable = Hand.Where(c => PlayBlockReason(c) == null).ToList();
+            var playable = Hand.Where(c => PlayBlockReason(c) == null &&
+                CanAfford(Math.Max(0, ComputeCost(c.Def) - 1), c)).ToList();
             if (playable.Count == 0)
             {
                 Say($"{source}: 손에서 플레이할 수 있는 카드가 없습니다.");
                 return;
             }
-            Card pick = PickCharacter(source + " — 비용 1을 줄여 플레이할 카드 (취소 가능)", playable);
+            Card pick = PickCharacter(source + " — 비용 1을 줄여 플레이할 카드", playable, true);
             if (pick == null) return;
             // 할인 1은 임시 보정으로 적용한다(헬리카리어 보정 재사용).
             int prev = HelicarrierBonus;
@@ -446,6 +489,12 @@ namespace MarvelChampionsPC.Engine
             if (code == "55052" || code == "55053" || code == "55054")
             {
                 Say($"{Josa.Eun(c.Name)} 해당 타이밍(공격/피해/저지)에 난입으로 제시됩니다. (시너지 카운터 {c.Counters}개)");
+                return true;
+            }
+            if (code == "55034a" || code == "55034b")
+            {
+                // 구간54 A3 — 집중은 클릭 행동이 없는 영속 장착물이다. 무동작 대신 안내한다.
+                Say($"{c.Name}: [[로키의 화신]] 빌런에게 붙어 있는 영속 장착물이라 클릭으로 쓸 행동이 없습니다.");
                 return true;
             }
             if (code == "55036")
@@ -671,12 +720,19 @@ namespace MarvelChampionsPC.Engine
                 if (W99Ask("휠윈드", "난입: 플레이에 있는 각 음모에서 위협 1개를 제거하고, 제거한 위협 1개마다 공격력 +1을 얻겠습니까?",
                         "55065", "제거한다"))
                 {
+                    // 구간54 E11 — 위기 등으로 제거가 막히면 "제거한 위협"으로 세지 않는다.
                     int removed = 0;
-                    if (Threat > 0) { RemoveThreat(MainScheme, 1, "휠윈드"); removed++; }
-                    foreach (Card scheme in VisibleSideSchemes().Where(s => s.Threat > 0)) // 구간11 재검수 B: 각 음모(3B 중복 제외)
+                    if (Threat > 0)
                     {
+                        int before = Threat;
+                        RemoveThreat(MainScheme, 1, "휠윈드");
+                        removed += Math.Max(0, Math.Min(1, before - Threat));
+                    }
+                    foreach (Card scheme in VisibleSideSchemes().Where(s => s.Threat > 0).ToList()) // 구간11 재검수 B: 각 음모(3B 중복 제외)
+                    {
+                        int before = scheme.Threat;
                         RemoveThreat(scheme, 1, "휠윈드");
-                        removed++;
+                        removed += Math.Max(0, Math.Min(1, before - scheme.Threat));
                     }
                     bonus += removed;
                     Say($"휠윈드: 위협 {removed}개를 제거해 공격력 +{removed}을 얻습니다.");
@@ -733,11 +789,14 @@ namespace MarvelChampionsPC.Engine
                     // DiscardEncounterUntil(지금 덱 한 바퀴만 뒤지고, 덱이 비면 효과
                     // 종료 후 재셔플+가속 토큰 1개)로 교체한다.
                     {
+                        // 구간54 A7 — 원문은 "[[매료된]] 하수인이 버려질 때까지"라 찾은
+                        // 하수인도 버려진 것으로 친다(버림 반응 경유). 덱이 비면 그 자리에서
+                        // 멈추고 재섞기+가속 뒤 새 덱에서 이어 찾지 않는다(확정 판정).
                         Card found = DiscardEncounterUntil(
                             c => c.Def.Kind == CardType.Minion && HasTrait(c, "Enthralled"),
-                            "끌림의 법칙");
-                        if (found != null) W99RevealFound(found, "끌림의 법칙");
-                        else Say("끌림의 법칙: 조우 덱에서 [[매료된]] 하수인을 찾지 못했습니다.");
+                            "끌림의 법칙", matchDiscarded: true, out bool diverted);
+                        if (found != null && !diverted) W99RevealFound(found, "끌림의 법칙");
+                        else if (!diverted) Say("끌림의 법칙: 조우 덱에서 [[매료된]] 하수인을 찾지 못했습니다.");
                     }
                     break;
                 case "55045": // 정지의 기운: 맨 위 2장(전문가 3장) 버리고 배반이면 아이덴티티 소진
@@ -817,6 +876,21 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
+        /// <summary>구간54 A2 — 탐색은 탐색자가 고른다. 덱+버린 더미 후보를 모두 보여 주고
+        /// 고른 카드를 꺼낸다(후보 1장이면 묻지 않음, 강제 탐색이라 취소 없음).</summary>
+        private Card W99SearchEncounterChoice(Func<Card, bool> pred, string title, bool discardOnly = false)
+        {
+            var cands = new List<Card>();
+            if (!discardOnly)
+                cands.AddRange(EncounterDeck.Where(c => c != null && c.Def != null && pred(c)));
+            cands.AddRange(EncounterDiscard.Where(c => c != null && c.Def != null && pred(c)));
+            if (cands.Count == 0) return null;
+            Card pick = cands.Count == 1 ? cands[0] : PickSearchCandidate(title, cands);
+            EncounterDeck.Remove(pick);
+            EncounterDiscard.Remove(pick);
+            return pick;
+        }
+
         public void W99Treachery(Card treachery)
         {
             if (treachery == null || treachery.Def == null) return;
@@ -827,14 +901,16 @@ namespace MarvelChampionsPC.Engine
                         "하수인 1명을 찾아 공개한다",
                         () =>
                         {
-                            Card m = W99FindEncounter(c => c.Def.Kind == CardType.Minion);
+                            Card m = W99SearchEncounterChoice(c => c.Def.Kind == CardType.Minion,
+                                "\"내 명을 따르라\" — 찾아 공개할 하수인");
                             if (m != null) W99RevealFound(m, "\"내 명을 따르라\"");
                             Shuffle(EncounterDeck);
                         },
                         "부가 음모 1장을 찾아 공개한다",
                         () =>
                         {
-                            Card s = W99FindEncounter(c => c.Def.Kind == CardType.SideScheme);
+                            Card s = W99SearchEncounterChoice(c => c.Def.Kind == CardType.SideScheme,
+                                "\"내 명을 따르라\" — 찾아 공개할 부가 음모");
                             if (s != null) W99RevealFound(s, "\"내 명을 따르라\"");
                             Shuffle(EncounterDeck);
                         });
@@ -873,10 +949,10 @@ namespace MarvelChampionsPC.Engine
                         Say("어둠의 마법: 전문가 모드라 선동 1로 메인 음모에 위협 1개를 놓습니다.");
                         PlaceThreat(MainScheme, 1, "어둠의 마법 (선동)");
                     }
-                    Card minion = EncounterDiscard.FirstOrDefault(c => c.Def != null && c.Def.Kind == CardType.Minion);
+                    Card minion = W99SearchEncounterChoice(c => c.Def.Kind == CardType.Minion,
+                        "어둠의 마법 — 버린 더미에서 찾아 공개할 하수인", discardOnly: true);
                     if (minion != null)
                     {
-                        EncounterDiscard.Remove(minion);
                         W99RevealFound(minion, "어둠의 마법");
                     }
                     else

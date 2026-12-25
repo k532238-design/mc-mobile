@@ -52,6 +52,19 @@ namespace MarvelChampionsPC.Engine
             return Players.FirstOrDefault(p => p != null && !p.Defeated && W97IsFalcon(p));
         }
 
+        /// <summary>
+        /// 구간52 A1 — 팔콘(53001a) 정적 능력: 플레이어 단계 동안 조우 덱 맨 위를
+        /// 앞면으로 공개한다. 히어로 형태이고 본문이 무효가 아닐 때만.
+        /// PC 배지·모바일 스냅샷이 이 판정으로 맨 위 카드를 보여 준다.
+        /// </summary>
+        public bool W97EncounterTopFaceUp()
+        {
+            if (Phase != Phase.Player || EncounterDeck.Count == 0) return false;
+            PlayerState falcon = W97FalconPlayer();
+            return falcon != null && falcon.Form == Form.Hero &&
+                   falcon.Identity != null && !IsTextBlanked(falcon.Identity);
+        }
+
         /// <summary>부스트 영역 아이콘 인쇄값 — 인쇄 [boost] + ★ 1개(표시·미리보기용).
         /// 구간14 재검수 A — ★ 판정은 HasStarBoostIcon 통일, 실제 세기는
         /// CountBoostAreaIcons로 보정까지 적용한다.</summary>
@@ -76,26 +89,40 @@ namespace MarvelChampionsPC.Engine
             }
             Say(source + ": 조우 덱 맨 위 '" + Josa.QEul(top.Name) + " 버립니다. (부스트 아이콘 " +
                 W97BoostIcons(top) + "개)");
-            Card scheme = SideSchemes.FirstOrDefault(s => s.Def != null && s.Def.Code == "53031" &&
-                                                           !IsTextBlanked(s));
-            if (scheme != null && top.Def.Kind == CardType.Minion &&
-                TraitsContain(top.Def.Traits, "Serpent Society"))
-            {
-                PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
-                if (first != null && !first.Defeated && !W97OfferReconPrevent(first))
-                {
-                    top.Zone = Zone.SetAside;
-                    first.FacedownEncounters.Add(top);
-                    Say("서펜트 솔루션스: 버려진 " + Josa.Eul(top.Name) + " 선 플레이어(" + first.Label +
-                        ")에게 뒷면 조우 카드로 줍니다.");
-                    Ui.Refresh();
-                    return top;
-                }
-                Say("서펜트 솔루션스: 공중 정찰로 뒷면 조우 카드를 받지 않아 " + Josa.Eun(top.Name) + " 버린 더미로 갑니다.");
-            }
+            if (W97SerpentSolutionsDivert(top)) { Ui.Refresh(); return top; }
             ToEncounterDiscard(top);
             Ui.Refresh();
             return top;
+        }
+
+        /// <summary>
+        /// 구간53 A2 — 서펜트 솔루션스(53031) 강제 반응 공용 훅. 조우 덱 맨 위에서
+        /// 버려진 카드가 [[서펜트 소사이어티]] 하수인이면 선 플레이어에게 뒷면
+        /// 조우 카드로 주고 true를 돌려준다(버린 더미에 남지 않는다). 버리기
+        /// 경로는 전부 이 훅을 거쳐야 한다 — DiscardEncounterUntil의 버리는
+        /// 카드와, "버려질 때까지" 효과에서 버려진 것으로 치는 찾는 카드 포함.
+        /// 공중 정찰로 받지 않으면 false(호출부가 버린 더미로 보낸다).
+        /// </summary>
+        public bool W97SerpentSolutionsDivert(Card top)
+        {
+            if (top == null || top.Def == null) return false;
+            Card scheme = SideSchemes.FirstOrDefault(s => s.Def != null && s.Def.Code == "53031" &&
+                                                           !IsTextBlanked(s));
+            if (scheme == null || top.Def.Kind != CardType.Minion ||
+                !TraitsContain(top.Def.Traits, "Serpent Society"))
+                return false;
+            PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
+            if (first != null && !first.Defeated && !W97OfferReconPrevent(first))
+            {
+                top.Zone = Zone.SetAside;
+                top.FaceDown = true;
+                first.FacedownEncounters.Add(top);
+                Say("서펜트 솔루션스: 버려진 " + Josa.Eul(top.Name) + " 선 플레이어(" + first.Label +
+                    ")에게 뒷면 조우 카드로 줍니다.");
+                return true;
+            }
+            Say("서펜트 솔루션스: 공중 정찰로 뒷면 조우 카드를 받지 않아 " + Josa.Eun(top.Name) + " 버린 더미로 갑니다.");
+            return false;
         }
 
         // ══════════════════════════════════════════════ 팔콘 히어로 능력
@@ -205,7 +232,8 @@ namespace MarvelChampionsPC.Engine
                     Title = "발톱 와이어 (" + (i + 1) + "/" + icons + ")",
                     Message = "하나를 정하세요.",
                     PreviewCode = "53012",
-                    CancelLabel = "넘어간다"
+                    // 구간52 P1 — "for each icon … choose 1" 필수 선택이라 취소 없음.
+                    CancelLabel = null
                 };
                 if (chars.Count > 0) q.Add("캐릭터 하나를 준비시킨다", "ready");
                 if (enemies.Count > 0) q.Add("적 하나를 기절시킨다", "stun");
@@ -214,14 +242,14 @@ namespace MarvelChampionsPC.Engine
                 if ((string)q.Options[pick].Tag == "ready")
                 {
                     Card t = chars.Count == 1 ? chars[0]
-                        : PickCharacter("발톱 와이어 — 준비시킬 캐릭터", chars);
+                        : PickCharacter("발톱 와이어 — 준비시킬 캐릭터", chars, true);
                     if (t != null && TryReady(t, "발톱 와이어", owner))
                         Say("발톱 와이어: " + Josa.Eul(t.Name) + " 준비시킵니다.");
                 }
                 else
                 {
                     Card t = enemies.Count == 1 ? enemies[0]
-                        : PickCharacter("발톱 와이어 — 기절시킬 적", enemies);
+                        : PickCharacter("발톱 와이어 — 기절시킬 적", enemies, true);
                     if (t != null)
                     {
                         AddStatus(t, Status.Stunned, "기절");
@@ -350,9 +378,9 @@ namespace MarvelChampionsPC.Engine
             if (opts == null || GameEnded) return;
             if (playing != null && playing.Def != null && HasTrait(playing, "Aerial"))
             {
-                Card flock = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "53006" &&
-                                                      c.Counters > 0 && !IsTextBlanked(c));
-                if (flock != null)
+                // 구간52 P6 — "Limit once per card": 사본마다 1회씩이라 사본 수만큼 선택지를 낸다.
+                foreach (Card flock in Play.Where(c => c.Def != null && c.Def.Code == "53006" &&
+                                                      c.Counters > 0 && !IsTextBlanked(c)).ToList())
                     opts.Add(new ResourceOption
                     {
                         Id = "w97flock:" + flock.Uid,
@@ -547,11 +575,14 @@ namespace MarvelChampionsPC.Engine
             // 작전 통제실(53037) — 방어 중인 아군 캐릭터의 피해 1점 방지 + 위협 1 제거.
             if (LastDefendingCharacter != null && target == LastDefendingCharacter && amount > 0)
             {
+                // 구간52 A4 — 작전 통제실 사본마다 각각 난입할 수 있다(첫 사본 뒤 break 금지).
                 foreach (PlayerState pl in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
                 {
-                    Card ops = pl.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "53037" &&
-                                                           c.Counters > 0 && !IsTextBlanked(c));
-                    if (ops == null) continue;
+                  foreach (Card ops in pl.Play.Where(c => c.Def != null && c.Def.Code == "53037" &&
+                                                           c.Counters > 0 && !IsTextBlanked(c)).ToList())
+                  {
+                    if (amount <= 0 || GameEnded) break;
+                    if (!pl.Play.Contains(ops) || ops.Counters <= 0 || IsTextBlanked(ops)) continue;
                     using (As(pl))
                     {
                         var p = new ChoicePrompt
@@ -578,7 +609,7 @@ namespace MarvelChampionsPC.Engine
                             if (amount <= 0) { Ui.Refresh(); return 0; }
                         }
                     }
-                    break;
+                  }
                 }
             }
             return amount;
@@ -594,6 +625,9 @@ namespace MarvelChampionsPC.Engine
                 c.Attachments.Any(a => a.Def != null && a.Def.Code == "53024" &&
                                        !IsTextBlanked(a))).ToList())
             {
+                // 구간52 E7 — 윙맨 호스트마다 각각 난입할 수 있다(첫 방지 뒤 break 금지).
+                if (amount <= 0 || GameEnded) break;
+                if (host.Exhausted || !AllPlay.Contains(host)) continue;
                 PlayerState owner = ControllerOf(host) ?? Active;
                 using (As(owner))
                 {
@@ -614,7 +648,6 @@ namespace MarvelChampionsPC.Engine
                         amount = Math.Max(0, amount - 1);
                         Say("윙맨: " + Josa.Eul(host.Name) + " 소진해 " + ally.Name +
                             "의 결과 피해 1점을 방지합니다. (남은 피해 " + amount + ")");
-                        break;
                     }
                 }
             }
@@ -818,7 +851,7 @@ namespace MarvelChampionsPC.Engine
                         }
                     }
                 }
-                int draw = CountBoostAreaIcons(boost);   // 구간14 재검수 A
+                int draw = W97BoostIcons(boost);   // 구간52 P3 — "printed icon"이라 보정 없이 인쇄값만
                 if (draw > 0)
                 {
                     Say("하늘 높이: 현재 부스트 카드의 아이콘 " + draw + "개만큼 카드 " + draw +
@@ -917,6 +950,29 @@ namespace MarvelChampionsPC.Engine
             return false;
         }
 
+        /// <summary>
+        /// 구간52 A2 — 특정 카드를 뒷면 조우 카드로 주는 공용 경로.
+        /// 공중 정찰(53009) 난입을 먼저 거치고, 막으면 그 카드는 조우 버린 더미로 간다.
+        /// 덱 맨 위에서 주는 경로는 카드를 꺼내기 전에 W97OfferReconPrevent를
+        /// 불러 덱에 남기는 기존 관례(Wave3GiveFacedownEncounter)를 따른다.
+        /// 실제로 줬으면 true.
+        /// </summary>
+        public bool W97DealFacedownEncounter(PlayerState target, Card card)
+        {
+            if (target == null || card == null) return false;
+            if (target.FacedownEncounters.Contains(card)) return true;
+            if (W97OfferReconPrevent(target))
+            {
+                card.Host = null;
+                card.FaceDown = false;
+                ToEncounterDiscard(card);
+                Ui.Refresh();
+                return false;
+            }
+            target.FacedownEncounters.Add(card);
+            return true;
+        }
+
         // ══════════════════════════════════════════════ 네메시스 · 테크노
 
         /// <summary>바이퍼(53030) 강제 반응 — 활성화한 뒤 조우 덱 맨 위 5장 버리기.</summary>
@@ -933,6 +989,38 @@ namespace MarvelChampionsPC.Engine
         /// 픽서(53038) 강제 난입 — 시나리오 고유 카드가 아닌 [[테크]] 장착 카드가 빌런에게
         /// 장착되려 하면 대신 픽서에게 장착한다. "빌런" 문구는 픽서를 가리키는 것으로 본다.
         /// </summary>
+        // 구간52 P7 — 픽서에게 리다이렉트된 장착 카드. 그 카드의 "the villain"
+        // 문구는 픽서를 가리키므로, 빌런 전용으로 적힌 효과 판정이 이 표시를 본다.
+        public readonly HashSet<Card> W97FixerRedirected = new HashSet<Card>();
+
+        public bool W97IsFixerRedirected(Card attachment)
+        {
+            return attachment != null && W97FixerRedirected.Contains(attachment) &&
+                   attachment.Host != null && attachment.Host.Def != null &&
+                   attachment.Host.Def.Code == "53038";
+        }
+
+        /// <summary>장착 카드 본문의 "the villain"이 가리키는 적(리다이렉트면 픽서).</summary>
+        public Card W97VillainRefTarget(Card attachment)
+        {
+            return W97IsFixerRedirected(attachment) ? attachment.Host : Villain;
+        }
+
+        /// <summary>
+        /// 구간52 P7 — 장착 핸들러가 빌런에게 붙이는 [[테크]] 장착도 픽서 강제
+        /// 난입을 거치게 한다(AttachToVillain만 거치던 우회 차단). 본문이
+        /// 빌런 장착을 말하는 카드만 대상이다.
+        /// </summary>
+        public bool W97TryRedirectTechAttach(Card c)
+        {
+            if (c == null || c.Def == null || c.Def.Kind != CardType.Attachment) return false;
+            string t = c.Def.TextEn ?? "";
+            if (t.IndexOf("attach to the villain", StringComparison.OrdinalIgnoreCase) < 0 &&
+                t.IndexOf("attach this card to the villain", StringComparison.OrdinalIgnoreCase) < 0)
+                return false;
+            return W97RedirectTechToFixer(c);
+        }
+
         public bool W97RedirectTechToFixer(Card c)
         {
             if (c == null || c.Def == null || c.Def.Kind != CardType.Attachment) return false;
@@ -944,8 +1032,11 @@ namespace MarvelChampionsPC.Engine
                 c.Def.Set == Scenario.Set) return false;
             InitEntryCounters(c);
             c.Zone = Zone.Play;
+            c.FaceDown = false;
             c.Host = fixer;
-            fixer.Attachments.Add(c);
+            if (!fixer.Attachments.Contains(c)) fixer.Attachments.Add(c);
+            W97FixerRedirected.Add(c);   // 구간52 P7 — "the villain" 문구 치환 표시
+            if (c.Def.Code == "32096") fixer.MaxHp += 8;   // 적응형 장갑: 픽서 최대 체력 +8
             Say("픽서: " + Josa.Eun(c.Name) + " 빌런 대신 픽서에게 장착됩니다.");
             Ui.Animate(AnimKind.Attach, fixer.Uid, c.Def.Code);
             Ui.Refresh();

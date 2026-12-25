@@ -75,8 +75,10 @@ namespace MarvelChampionsPC.Engine
     ///       하수인: bool w101Imitation = !minion.Stunned &amp;&amp; W101ImitationSchemesInstead(minion, minion.EngagedWith);
     ///     하수인 공격력 보정: atk += W101MinionAtkBonus(minion);  // 슈퍼 스크럴 56055 강제 난입
     ///       (공격 선언 시점에 1회만 불러야 한다 — 덱 맨 위를 버리는 부수효과가 있다)
-    ///     하수인 공격 뒤(2곳, W98AfterMinionAttack 옆): W101AfterMinionAttack(minion, damagedCharacter);
+    ///     하수인 공격 뒤: W101AfterMinionAttack(minion, damagedCharacter);
     ///       // 더 후드 56024 · 직소 56028 강제 반응 (damagedCharacter 없으면 null)
+    ///       // 구간55 A7 — 직접·간접 AttackPlayer 안 + MinionAttackCore 간접 경로.
+    ///       // 패트리어트 56041 교전 반응은 EngagementHook이 맡는다.
     /// 11. Game.cs DealDamage 초입(강인함 처리 전):
     ///       if (W101CannotTakeDamage(target)) { Say(...); return 0; }
     ///       // 범죄 지하세계(56025): [[범죄자]] 하수인은 피해를 입을 수 없다
@@ -95,15 +97,21 @@ namespace MarvelChampionsPC.Engine
     ///     선택형 모듈러(modules)에는 병합하지 말 것.
     ///
     /// ── 근사/확인 필요 ──
-    ///  · 중장갑 방어(56038)·양날의 검(56050)은 방어 선언 전 난입 창이 아니라 공격 피해
-    ///    방지 창(OfferAttackInterrupts)에서 제시한다. 방어자로 선언하지 않아도 쓸 수 있는
-    ///    점은 원문("적이 공격할 때")과 같지만, 동료가 방어하는 경우에도 제시되는지는
-    ///    텍스트만으로 갈린다(방어 특성은 보통 본인이 공격받을 때). 여기서는 본인이
-    ///    공격 대상일 때만 제시한다.
-    ///  · 사냥당함(56007) 추가 비용은 플레이 뒤(W101AfterCardPlayed)에 해결한다.
-    ///    하수인이 없으면 PlayBlock 으로 막으므로 비용만 내고 사라지는 경우는 없다.
-    ///  · 일격 필살(56016)의 "격파될 때 능력 무시"는 DefeatMinion 공용 경로를 타므로
-    ///    하수인 본인의 격파될 때 핸들러까지는 막지 못한다(장착물 반응은 그대로).
+    ///  · 중장갑 방어(56038)·양날의 검(56050) — 구간55 P1 확정: 공격 피해 방지 창
+    ///    (OfferAttackInterrupts, 방어 선언 전)에서 제시하는 것은 전 방어 라벨 카드의
+    ///    엔진 관례이고 RRG p.15와도 맞는다(방어 라벨 뒤에도 Declare Defender 단계에서
+    ///    방어자 선언 가능, DEF 감소 없음). 원문이 "적이 공격할 때"(attacks you 아님)라
+    ///    동료가 직접 대상인 공격에서도 제시한다(공중 민첩성 42004 선례). 방어 라벨을
+    ///    쓰면 방어자가 없던 공격에서는 아이덴티티가 방어한 것으로 기록되고
+    ///    (MarkDefenseLabelDefended), 뒤에 동료가 방어자로 선언되면 그 동료가 방어자다
+    ///    (RRG: 이미 방어자가 있으면 아이덴티티는 방어자가 아니다).
+    ///  · 사냥당함(56007) 추가 비용은 구간55 A6에서 비용 시점으로 옮겼다
+    ///    (W101PayHuntedAdditionalCost — 자원 비용 전에 하수인 탐색·교전 배치,
+    ///    장착·기절은 플레이 뒤). 하수인이 없으면 PlayBlock 으로 막고,
+    ///    하수인을 고르지 않으면 플레이가 취소돼 카드가 손에 남는다.
+    ///  · 일격 필살(56016)의 "격파될 때 능력 무시"는 구간55 E4에서 공용 격파 경로의
+    ///    무시 플래그(DefeatMinionIgnoringWhenDefeated)로 구현했다 — 하수인 본인의
+    ///    "격파될 때" 능력만 무시하고 장착물·다른 카드의 격파 반응은 그대로다.
     /// </summary>
     public sealed partial class Game
     {
@@ -236,9 +244,13 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        /// <summary>덱 맨 위 N장에서 조건에 맞는 카드 1장을 찾아 손에 넣는다.</summary>
+        /// <summary>덱 맨 위 N장에서 조건에 맞는 카드 1장을 찾아 손에 넣는다.
+        /// 구간55 A2 — 섞기는 카드 원문에 있을 때만 한다: 브라더 부두(56042)는
+        /// "Shuffle your deck."이 있어 탐색 뒤 덱 전체를 섞고, 옐로재킷(56019)은
+        /// 섞기 문구가 없어 찾지 않은 카드를 본 순서 그대로 덱 맨 위에 되돌린다.
+        /// 덱이 N장보다 적으면 재섞지 않고 있는 만큼만 본다(확정 결정).</summary>
         public Card W101SearchTopToHand(PlayerState owner, int count, Func<Card, bool> filter,
-            string source, string previewCode)
+            string source, string previewCode, bool shuffleAfter = false)
         {
             if (owner == null) return null;
             using (As(owner))
@@ -275,11 +287,17 @@ namespace MarvelChampionsPC.Engine
                         if (chosen != null && chosen.Def != null && filter(chosen)) pick = chosen;
                     }
                 }
-                foreach (Card c in top)
+                var rest = top.Where(c => c != pick).ToList();
+                foreach (Card c in rest) c.Zone = Zone.Deck;
+                if (shuffleAfter)
                 {
-                    if (c == pick) continue;
-                    c.Zone = Zone.Deck;
-                    Deck.Add(c);
+                    // 원문에 섞기가 있는 카드 — 찾지 않은 카드를 덱에 넣고 전체를 섞는다.
+                    Deck.AddRange(rest);
+                }
+                else
+                {
+                    // 섞기 문구가 없는 카드 — 본 카드들을 원래 순서 그대로 맨 위에 되돌린다.
+                    Deck.InsertRange(0, rest);
                 }
                 if (pick != null)
                 {
@@ -290,7 +308,7 @@ namespace MarvelChampionsPC.Engine
                     Say(source + ": " + Josa.Eul(pick.Name) + " 찾아 손에 넣습니다.");
                 }
                 else Say(source + ": 덱 맨 위 " + top.Count + "장에서 카드를 찾지 않았습니다.");
-                Shuffle(Deck);
+                if (shuffleAfter) Shuffle(Deck);
                 Ui.Refresh();
                 return pick;
             }
@@ -298,10 +316,13 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════ 티그라 아이덴티티
 
-        /// <summary>사냥당함이 장착된 하수인은 경호를 잃는다(티그라가 플레이에 있을 때).</summary>
+        /// <summary>사냥당함이 장착된 하수인은 경호를 잃는다 — 티그라 히어로 면(56001a)의
+        /// 정적 능력이라 일상 형태(그리어 넬슨)에서는 꺼지고, 본문이 무효여도 꺼진다(구간55 E1).</summary>
         public bool W101LosesGuard(Card minion)
         {
-            if (minion == null || W101TigraPlayer() == null) return false;
+            PlayerState tigra = W101TigraPlayer();
+            if (minion == null || tigra == null || tigra.Form != Form.Hero) return false;
+            if (tigra.Identity != null && IsTextBlanked(tigra.Identity)) return false;
             return minion.Attachments.Any(a => W101Code(a, "56007") && !IsTextBlanked(a));
         }
 
@@ -326,8 +347,6 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        private int _w101UndercoverRound = -1;
-        private int _w101ShapeChangerRound = -1;
 
         /// <summary>티그라/헐클링 히어로 면 직접 행동은 없다(반응·강제 반응만).</summary>
         public bool W101HeroSpecial()
@@ -366,22 +385,25 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Deny);
                 return true;
             }
-            int usedRound = tigra ? _w101UndercoverRound : _w101ShapeChangerRound;
-            if (usedRound == Round)
+            // 구간55 E11 — 라운드당 1회는 공용 한도 추적기로 강제한다
+            // (모바일 PowerUsedOf·PC 버튼 Used 표시가 같은 기록을 본다).
+            var rule = Cards.LimitRegistry.ForAbility(
+                tigra ? "56001b" : "56029b",
+                tigra ? "undercover-work" : "shape-changer");
+            if (!LimitUsage.CanUse(rule, Identity, Active))
             {
                 Say(Josa.Eun(title) + " 라운드당 1회만 사용할 수 있습니다.");
                 Ui.Sound(SoundKind.Deny);
                 return true;
             }
+            LimitUsage.TryConsume(rule, Identity, Active);
             if (tigra)
             {
-                _w101UndercoverRound = Round;
                 W101SearchToHand(Active, c => W101Code(c, "56007"),
                     "잠복 근무", "56001b", false);
             }
             else
             {
-                _w101ShapeChangerRound = Round;
                 W101SearchToHand(Active, c => HasTrait(c, "Shapeshift"),
                     "형태 변환자", "56029b", false);
             }
@@ -418,6 +440,20 @@ namespace MarvelChampionsPC.Engine
                         m.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade));
                     return target ? null
                         : "일격 필살: 업그레이드가 장착된 [[정예]]가 아닌 하수인이 없습니다.";
+                case "56032": case "56033": case "56034": case "56035":
+                    // 구간55 P3 — 테디 알트먼(56029b) "[[형태 변환]] 업그레이드를
+                    // 플레이 영역에 1장 넘게 가질 수 없다" 하드 강제. 단 히어로
+                    // 형태에서는 새 형태를 내는 것이 교체 경로다: 들어온 뒤 강제
+                    // 반응(선택한 형태)이 다른 형태를 버리고 헐클링을 준비시키므로
+                    // 막으면 안 된다. 강제 반응이 꺼진 일상 형태에서만 두 번째
+                    // 형태 플레이를 막는다. 아이덴티티 본문이 무효면 제한도 꺼진다.
+                    if (Active != null && W101IsHulkling(Active) &&
+                        Active.Form == Form.AlterEgo &&
+                        !(Active.Identity != null && IsTextBlanked(Active.Identity)) &&
+                        Active.Play.Any(c => c != card && c.Def != null &&
+                            c.Def.Kind == CardType.Upgrade && HasTrait(c, "Shapeshift")))
+                        return "형태 변환 업그레이드는 플레이 영역에 1장 넘게 가질 수 없습니다.";
+                    return null;
                 case "56015": // "덤벼!" — 단계당 최대 1장
                     return _w101BringItPhaseStamp == W71PhaseStamp
                         ? "\"덤벼!\"은 단계당 최대 1장만 플레이할 수 있습니다." : null;
@@ -705,6 +741,38 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════ 카드 플레이 뒤
 
+        // 구간55 A6 — 사냥당함(56007) 추가 비용으로 불러온 하수인 예약.
+        // 비용 시점에 탐색·교전 배치를 마치고, 플레이 뒤 장착·기절에 쓴다.
+        private Card _w101HuntedPendingCard;
+        private Card _w101HuntedPendingMinion;
+
+        /// <summary>
+        /// 사냥당함(56007) 추가 비용을 비용 시점에 낸다(구간55 A6).
+        /// "As an additional cost to play this upgrade, search … and put it
+        /// into play engaged with you." — 자원 비용을 내기 전에 하수인을
+        /// 찾아 교전 상태로 놓고, 장착·기절은 카드가 들어온 뒤에 한다.
+        /// 하수인을 고르지 않으면(취소) 플레이 자체가 성립하지 않으므로
+        /// false를 돌려 카드가 손에 남게 한다. 사냥당함이 아니면 true.
+        /// 결제 취소로 플레이가 롤백되면 하수인도 스냅샷으로 되돌아가고,
+        /// 예약은 다음 플레이에서 덮어쓰거나 Minions 확인으로 걸러진다.
+        /// </summary>
+        public bool W101PayHuntedAdditionalCost(Card card)
+        {
+            if (card == null || card.Def == null || card.Def.Code != "56007") return true;
+            _w101HuntedPendingCard = null;
+            _w101HuntedPendingMinion = null;
+            Card minion = W101SearchEncounterMinion(Active, "사냥당함", false);
+            if (minion == null)
+            {
+                Say("사냥당함: 추가 비용으로 불러올 하수인을 고르지 않아 플레이를 취소합니다.");
+                Ui.Sound(SoundKind.Deny);
+                return false;
+            }
+            _w101HuntedPendingCard = card;
+            _w101HuntedPendingMinion = minion;
+            return true;
+        }
+
         /// <summary>사냥당함 장착 · 형태 변환 강제 반응 · 이벤트 뒤 형태 반응.</summary>
         public void W101AfterCardPlayed(Card card, PaymentResult pay, PlayerState controller)
         {
@@ -714,8 +782,17 @@ namespace MarvelChampionsPC.Engine
 
             if (card.Def.Code == "56007")
             {
-                // 추가 비용: 조우 덱·버린 더미에서 하수인을 불러 장착하고 기절시킨다.
-                Card minion = W101SearchEncounterMinion(owner, "사냥당함", false);
+                // 구간55 A6 — 추가 비용(하수인 탐색·교전 배치)은 비용 시점에
+                // 이미 냈고(W101PayHuntedAdditionalCost), 여기서는 장착·기절만
+                // 한다. 비용 시점을 거치지 않은 경로(직접 호출 등)에서는
+                // 종전처럼 여기서 탐색한다.
+                Card minion = _w101HuntedPendingCard == card &&
+                              _w101HuntedPendingMinion != null &&
+                              Minions.Contains(_w101HuntedPendingMinion)
+                    ? _w101HuntedPendingMinion
+                    : W101SearchEncounterMinion(owner, "사냥당함", false);
+                _w101HuntedPendingCard = null;
+                _w101HuntedPendingMinion = null;
                 if (minion != null)
                 {
                     if (owner != null) owner.Play.Remove(card);
@@ -752,7 +829,9 @@ namespace MarvelChampionsPC.Engine
                 Say("선택한 형태: " + Josa.Eul(other.Name) + " 버립니다.");
                 using (As(owner)) DiscardFromPlay(other, "선택한 형태");
             }
-            if (owner.Identity != null && owner.Identity.Exhausted)
+            // 구간55 P3 — 준비는 히어로 면 강제 반응(선택한 형태)이라 일상
+            // 형태에서는 일어나지 않는다(다른 형태 버림은 1장 제한 강제).
+            if (owner.Form == Form.Hero && owner.Identity != null && owner.Identity.Exhausted)
             {
                 TryReady(owner.Identity, "선택한 형태", owner);
                 Say("선택한 형태: 헐클링을 준비시킵니다.");
@@ -762,10 +841,25 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
+        /// <summary>
+        /// 구간55 E6 — 난입으로 플레이한 이벤트(거침없는 일격 56017·중장갑 방어 56038·
+        /// "하루 종일 할 수도 있어" 56047·양날의 검 56050 등 MtsPayAndDiscard 경로)도
+        /// "After you play an event" 반응(56032~56035)을 제시한다. 일반 플레이 경로는
+        /// W101AfterCardPlayed가 맡으므로 여기서는 난입 결제 경로만 연결한다.
+        /// </summary>
+        public void W101AfterInterruptEventPlayed(Card card)
+        {
+            if (card == null || card.Def == null || GameEnded) return;
+            if (card.Def.Kind != CardType.Event) return;
+            PlayerState owner = Active;
+            if (owner == null || owner.Form != Form.Hero) return;
+            W101OfferShapeResponse(owner, card);
+        }
+
         /// <summary>형태 업그레이드 히어로 반응 — 이벤트를 플레이한 뒤 소진해 효과.</summary>
         public void W101OfferShapeResponse(PlayerState owner, Card playedEvent)
         {
-            if (owner == null || GameEnded) return;
+            if (owner == null || GameEnded || owner.Form != Form.Hero) return;
             Card shape = owner.Play.FirstOrDefault(c => c.Def != null &&
                 HasTrait(c, "Shapeshift") && !c.Exhausted && !IsTextBlanked(c) &&
                 (c.Def.Code == "56032" || c.Def.Code == "56033" ||
@@ -811,21 +905,34 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════ 하수인 등장·격파
 
-        /// <summary>항공 엄호(56012) 반응 · 패트리어트(56041) 강인함.</summary>
+        /// <summary>
+        /// 패트리어트(56041) 반응 제시 — 구간55 A4·A7. "After you engage a
+        /// minion"은 선택 반응이라 질문을 거치고, 등장 때만이 아니라 이미
+        /// 플레이 중인 하수인의 교전 상대가 효과로 바뀌는 경로도 잡도록
+        /// 공용 교전 훅(EngagementHook)이 이 메서드를 부른다.
+        /// </summary>
+        public void W101OfferPatriotTough(PlayerState controller)
+        {
+            if (controller == null || controller.Defeated || GameEnded) return;
+            Card patriot = controller.Play.FirstOrDefault(c => W101Code(c, "56041") && !IsTextBlanked(c));
+            if (patriot == null || patriot.Tough) return;
+            using (As(controller))
+            {
+                if (!W101Ask("패트리어트",
+                        "하수인과 교전했습니다. 패트리어트에게 강인함 상태 카드를 줄까요?",
+                        "56041", "강인함 상태 카드를 준다"))
+                    return;
+                AddStatus(patriot, Status.Tough, "강인함");
+                Say("패트리어트: 하수인과 교전해 강인함 상태 카드를 받습니다.");
+                Ui.Refresh();
+            }
+        }
+
+        /// <summary>항공 엄호(56012) 반응 — 하수인이 플레이 영역에 들어온 뒤.
+        /// 패트리어트(56041)는 교전 훅이 맡으므로 여기서 다루지 않는다(구간55 A7).</summary>
         public void W101OnMinionEngaged(Card minion)
         {
             if (minion == null || GameEnded) return;
-            PlayerState engaged = minion.EngagedWith;
-            // 패트리어트 — 조종자가 하수인과 교전한 뒤 강인함
-            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
-            {
-                Card patriot = p.Play.FirstOrDefault(c => W101Code(c, "56041") && !IsTextBlanked(c));
-                if (patriot == null) continue;
-                if (engaged != null && engaged != p) continue;
-                if (engaged == null && PlayerCount > 1) continue;
-                AddStatus(patriot, Status.Tough, "강인함");
-                Say("패트리어트: 하수인과 교전해 강인함 상태 카드를 받습니다.");
-            }
             // 항공 엄호 — 하수인이 들어온 뒤 소진+연료 제거 → 장착 가능한 [[전술]] 업그레이드 탐색
             foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
             {
@@ -849,14 +956,35 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>그 [[전술]] 업그레이드를 해당 하수인에게 장착할 수 있는가(근사 판정).</summary>
+        /// <summary>
+        /// 그 [[전술]] 업그레이드를 해당 하수인에게 장착할 수 있는가(구간55 A3).
+        /// 본문 문자열이 아니라 실제 장착 경로로 판정한다: 장착 대상 표
+        /// (CardLookupTables.HostPicks)의 대상 종류가 적/하수인인 카드와,
+        /// 표 밖에서 핸들러가 장착을 맡는 십자포화(58030, [[정예]] 아닌 하수인)·
+        /// 합동 작전(58032, 플레이 영역의 조우 카드)만 하수인에게 붙을 수 있다.
+        /// 하수인당 최대 1장인 카드는 이미 같은 카드가 붙어 있으면 제외하고,
+        /// 카드 장착 자체가 막힌 하수인(오딘 등)도 제외한다.
+        /// </summary>
         public bool W101TacticAttachable(Card upgrade, Card minion)
         {
             if (upgrade == null || upgrade.Def == null || minion == null) return false;
-            string text = upgrade.Def.TextEn ?? "";
-            // "Attach to a minion" 계열만 하수인 장착 가능으로 본다.
-            return text.IndexOf("Attach to a minion", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   text.IndexOf("Attach to an enemy", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (minion.Def == null || minion.Def.Kind != CardType.Minion) return false;
+            if (MtsCannotHaveCardsAttached(minion)) return false;
+            string code = upgrade.Def.Code;
+            // 하수인당 최대 1장 — 이미 같은 카드가 붙은 하수인에게는 붙일 수 없다.
+            bool alreadyAttached = minion.Attachments.Any(a => a.Def != null && a.Def.Code == code);
+            if (code == "58030")   // 십자포화 — [[정예]]가 아닌 하수인에게 장착, 하수인당 최대 1장
+                return !HasTrait(minion, "Elite") && !alreadyAttached;
+            if (code == "58032")   // 합동 작전 — 플레이 영역의 조우 카드에 장착, 카드당 최대 1장
+                return !alreadyAttached;
+            var rule = Cards.CardLookup.HostPick(code);
+            if (rule == null) return false;
+            if (rule.Kind != Cards.CardLookup.HostPickKind.Minion &&
+                rule.Kind != Cards.CardLookup.HostPickKind.Enemy &&
+                rule.Kind != Cards.CardLookup.HostPickKind.EnemyIgnoreGuard)
+                return false;
+            if (rule.NullOnDuplicate && alreadyAttached) return false;
+            return true;
         }
 
         /// <summary>사냥당함(56007) 준비 난입 · 제압 사격(56014) 치료 난입 — 장착물 정리 전.</summary>
@@ -949,6 +1077,30 @@ namespace MarvelChampionsPC.Engine
             return list;
         }
 
+        // 구간55 E7 — 중장갑 방어(56038) "After this attack, give Hulkling a tough
+        // status card." 강인함을 공격 중에 주면 이 공격 피해를 흡수하므로, 공격
+        // 프레임 깊이를 기록해 그 공격이 끝날 때(AttackPlayer finally) 부여한다.
+        // 중첩 공격은 깊이가 달라 바깥 공격 몫을 먼저 가져가지 않는다.
+        private readonly List<(PlayerState Owner, int Depth)> _w101PendingArmoredTough =
+            new List<(PlayerState Owner, int Depth)>();
+
+        /// <summary>구간55 E7 — 해당 공격 프레임에서 예약된 중장갑 방어 강인함을 부여한다.</summary>
+        public void W101ResolveArmoredDefenseTough(int depth)
+        {
+            var due = _w101PendingArmoredTough.Where(e => e.Depth == depth).ToList();
+            if (due.Count == 0) return;
+            _w101PendingArmoredTough.RemoveAll(e => e.Depth == depth);
+            if (GameEnded) return;
+            foreach (var entry in due)
+            {
+                PlayerState owner = entry.Owner;
+                if (owner == null || owner.Defeated || owner.Identity == null) continue;
+                AddStatus(owner.Identity, Status.Tough, "강인함");
+                Say("중장갑 방어: 공격이 끝난 뒤 헐클링에게 강인함 상태 카드를 줍니다.");
+            }
+            Ui.Refresh();
+        }
+
         /// <summary>중장갑 방어(56038) · 양날의 검(56050) — 적이 공격할 때의 히어로 난입(방어).</summary>
         public List<ReactionOffer> W101DefenseInterruptOffers(int[] box, Card attacker)
         {
@@ -977,9 +1129,10 @@ namespace MarvelChampionsPC.Engine
                     Say("중장갑 방어: " + attacker.Name + "에게 방어만큼 피해 " + dmg + "점");
                     if (Enemies.Contains(attacker))
                         DealDamage(attacker, dmg, false, "중장갑 방어", true);
-                    // "이 공격 뒤" 강인함 — 피해 방지 창 시점이라 근사로 즉시 부여한다.
-                    AddStatus(Identity, Status.Tough, "강인함");
-                    Say("중장갑 방어: 헐클링에게 강인함 상태 카드를 줍니다.");
+                    // 구간55 E7 — "이 공격 뒤" 강인함은 공격이 끝난 뒤 부여한다
+                    // (즉시 주면 이 공격의 피해를 그 강인함이 흡수한다).
+                    _w101PendingArmoredTough.Add((Active, _defenseLabelAttackDepth));
+                    Say("중장갑 방어: 이 공격이 끝난 뒤 헐클링에게 강인함 상태 카드를 줍니다.");
                     Ui.Refresh();
                     return true;
                 }

@@ -1,5 +1,6 @@
 {
  "_dataFixes": [
+  "2026-12-25 구간55 묶음4 번역·데이터: 56069 한글 본문 강제 난입->강제 반응(영문 Forced Response), 56064a 이야기 문단을 text에서 flavor로 이동해 text/textEn 모두 빈 값으로 대칭화(실물·CDB는 규칙 문단 없이 이야기만), 56063b flavor 인용문 한글 번역. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
   "2026-12-25 구간49 B묶음 번역·데이터: 50069·50070 textEn Attack->Attach to Black Widow(실물), 50126 textEn의 실물에 없는 Villainous. 삭제(조건부 악당은 유지), 50063·50092·50099·50102·50113·50117·50118·50122 boostText 접두([star] 부스트:) 제거·본문 부스트 문단 분리(CARD_RULES 2-6, textEn Boost 줄은 유지). 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
   "2026-12-25 구간48 번역·데이터: 49027 textEn에 Give to the Erik Lehnsherr player.·\"Magnetic Pull\" 복원, 49030·49031·49039·49040·49042 boostText 분리(본문 부스트 문단 제거), 49040 순찰 리마인더 한/영 표준 표기, 50025~50027 한글 본문의 실물에 없는 자원 생성 문장 삭제. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
   "2026-12-25 구간46 번역: 46003 눈 클론 한글 본문에 결과 피해(비용) 보충어 복원. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
@@ -81,7 +82,9 @@
   "구간32: 32153 textEn magnet 복원(실물), 32172b 한글 하인->하수인, 32159 textEn engaged with them, 32187·32191 textEn Hero Response",
   "구간35: 38001a·38001b·38007 접촉 Find Touched 에라타 한/영, 38026 격파한 플레이어 에라타 한/영",
   "구간40: 40170~40173 textEn identify->identity, 41008 Training Regiment->Regimen, 41001a 한글 [star] 사이 에너지 제어 복원 (41029 boostText 접두는 다른 카드와 같은 형식이라 유지)",
-  "구간41: 42032 maxOne 제거(캐릭터당 최대 1장이라 플레이어당 제한 아님), 42027 traits Weapon. 추가(실물 특성줄)"
+  "구간41: 42032 maxOne 제거(캐릭터당 최대 1장이라 플레이어당 제한 아님), 42027 traits Weapon. 추가(실물 특성줄)",
+  "구간51: 51039 조이스틱 한글 본문 그에게->그녀에게 (영문 give her)",
+  "구간56: captain_america_leader fixedModules 4개(뉴 어벤져스·시크릿 어벤져스·네이머·아틀란티스인) 추가, 56097a·56123a·56124a 이야기 문단 text->flavor 한글 이동, 56142a 등 저항군 2A flavor 한글 번역"
  ],
  "cards": {
   "01001a": {
@@ -56252,7 +56255,8 @@
    "res": [],
    "flavor": "",
    "deckLimit": 3,
-   "boostText": "이번 활성화가 공격이라면 관통을 얻습니다."
+   "boostText": "이번 활성화가 공격이라면 관통을 얻습니다.",
+   "boostTextEn": "[star] <b>Boost</b>: If this activation is an attack, it gains piercing."
   },
   "27082": {
    "code": "27082",
@@ -114425,7 +114429,7 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "악당. 승리 1.\n[star]\n<b>강제 난입</b>: 조이스틱이 당신을 상대로 활성화할 때, 하나를 선택합니다:\n• 이번 활성화에 그에게 부스트 카드를 1장 추가로 주고 카드 1장을 뽑습니다.\n• 그에게 강인함 상태 카드를 줍니다.",
+   "text": "악당. 승리 1.\n[star]\n<b>강제 난입</b>: 조이스틱이 당신을 상대로 활성화할 때, 하나를 선택합니다:\n• 이번 활성화에 그녀에게 부스트 카드를 1장 추가로 주고 카드 1장을 뽑습니다.\n• 그녀에게 강인함 상태 카드를 줍니다.",
    "textEn": "Villainous. Victory 1.\n[star] <b>Forced Interrupt</b>: When Joystick activates against you, choose:\n• Give her 1 additional boost card for this activation and draw 1 card.\n• Give her a tough status card.",
    "traits": "Elite. Thunderbolt.",
    "res": [],
@@ -115201,7 +115205,7 @@
    "hazard": 0,
    "accel": 0,
    "qty": 3,
-   "text": "제한. 사용(충전 카운터 2).\n<b>히어로 행동</b>: 기절 총를 소진하고 이 카드에서 충전 카운터 1개나 2개를 제거 → 제거한 개수에 따라:\n• 충전 카운터 1개라면, 하수인 하나를 기절 상태로 만듭니다.\n• 충전 카운터 2개라면, 빌런을 기절 상태로 만듭니다.",
+   "text": "제한. 사용(충전 카운터 2).\n<b>히어로 행동</b>: 기절 총을 소진하고 이 카드에서 충전 카운터 1개나 2개를 제거 → 제거한 개수에 따라:\n• 충전 카운터 1개라면, 하수인 하나를 기절 상태로 만듭니다.\n• 충전 카운터 2개라면, 빌런을 기절 상태로 만듭니다.",
    "textEn": "Restricted. Uses (2 charge counters).\n<b>Hero Action</b>: Exhaust Stun Gun and remove 1 or 2 charge counters from it → if you removed:\n• 1 charge counter, stun a minion.\n• 2 charge counters, stun the villain.",
    "traits": "Tech. Weapon.",
    "res": [
@@ -115768,7 +115772,8 @@
    "res": [],
    "flavor": "",
    "deckLimit": 3,
-   "boostText": "[star]\n<b>부스트</b>: 활성화한 적에게 강인함 상태 카드를 줍니다."
+   "boostText": "[star]\n<b>부스트</b>: 활성화한 적에게 강인함 상태 카드를 줍니다.",
+   "boostTextEn": "[star]\n<b>Boost</b>: Give the activating enemy a tough status card."
   },
   "52038": {
    "code": "52038",
@@ -115799,7 +115804,8 @@
    "res": [],
    "flavor": "",
    "deckLimit": 3,
-   "boostText": "[star]\n<b>부스트</b>: 아틀라스가 플레이 영역에 있다면 그에게 성장 카운터 1개를 놓습니다."
+   "boostText": "[star]\n<b>부스트</b>: 아틀라스가 플레이 영역에 있다면 그에게 성장 카운터 1개를 놓습니다.",
+   "boostTextEn": "[star]\n<b>Boost</b>: If Atlas is in play, place 1 growth counter on him."
   },
   "53001a": {
    "code": "53001a",
@@ -116869,6 +116875,7 @@
    "flavor": "",
    "deckLimit": 3,
    "boostText": "활성화한 적에게 부스트 카드 1장을 추가로 줍니다.",
+   "boostTextEn": "[star] <b>Boost</b>: Give the activating enemy an additional boost card.",
    "quickstrike": true
   },
   "53033": {
@@ -117189,7 +117196,8 @@
    "res": [],
    "flavor": "",
    "deckLimit": 3,
-   "boostText": "이번 활성화가 공격이라면 관통을 얻습니다."
+   "boostText": "이번 활성화가 공격이라면 관통을 얻습니다.",
+   "boostTextEn": "[star] <b>Boost</b>: If this activation is an attack, it gains piercing."
   },
   "54001a": {
    "code": "54001a",
@@ -119018,7 +119026,8 @@
    "res": [],
    "flavor": "",
    "deckLimit": 1,
-   "boostText": "이 카드를 공개합니다."
+   "boostText": "이 카드를 공개합니다.",
+   "boostTextEn": "[star] <b>Boost</b>: Reveal this card."
   },
   "55013": {
    "code": "55013",
@@ -119049,7 +119058,8 @@
    "res": [],
    "flavor": "",
    "deckLimit": 1,
-   "boostText": "이 카드를 공개합니다."
+   "boostText": "이 카드를 공개합니다.",
+   "boostTextEn": "[star] <b>Boost</b>: Reveal this card."
   },
   "55014": {
    "code": "55014",
@@ -119080,7 +119090,8 @@
    "res": [],
    "flavor": "",
    "deckLimit": 1,
-   "boostText": "이 카드를 공개합니다."
+   "boostText": "이 카드를 공개합니다.",
+   "boostTextEn": "[star] <b>Boost</b>: Reveal this card."
   },
   "55015": {
    "code": "55015",
@@ -119173,7 +119184,8 @@
    "flavor": "",
    "deckLimit": 1,
    "quickstrike": true,
-   "boostText": "당신의 플레이 영역에 있는 [[마법 부여]] 카드에 매력 카운터 1개를 놓습니다거나 당신의 아이덴티티를 혼란시키는 것 중 하나를 선택합니다."
+   "boostText": "당신의 플레이 영역에 있는 [[마법 부여]] 카드에 매력 카운터 1개를 놓습니다거나 당신의 아이덴티티를 혼란시키는 것 중 하나를 선택합니다.",
+   "boostTextEn": "[star] <b>Boost</b>: Choose to either place 1 charm counter on the [[Enchantment]] card in your play area or confuse your identity."
   },
   "55018": {
    "code": "55018",
@@ -119205,7 +119217,8 @@
    "flavor": "",
    "deckLimit": 1,
    "guard": true,
-   "boostText": "당신의 플레이 영역에 있는 [[마법 부여]] 카드에 매력 카운터 1개를 놓습니다거나 당신의 아이덴티티를 소진하는 것 중 하나를 선택합니다."
+   "boostText": "당신의 플레이 영역에 있는 [[마법 부여]] 카드에 매력 카운터 1개를 놓습니다거나 당신의 아이덴티티를 소진하는 것 중 하나를 선택합니다.",
+   "boostTextEn": "[star] <b>Boost</b>: Choose to either place 1 charm counter on the [[Enchantment]] card in your play area or exhaust your identity."
   },
   "55019": {
    "code": "55019",
@@ -119299,7 +119312,8 @@
    "flavor": "",
    "deckLimit": 1,
    "baseThreatFixed": true,
-   "boostText": "당신의 플레이 영역에 있는 [[마법 부여]] 카드에 매력 카운터 1개를 놓습니다."
+   "boostText": "당신의 플레이 영역에 있는 [[마법 부여]] 카드에 매력 카운터 1개를 놓습니다.",
+   "boostTextEn": "[star] <b>Boost</b>: Place 1 charm counter on the [[Enchantment]] card in your play area."
   },
   "55022": {
    "code": "55022",
@@ -119452,7 +119466,8 @@
    "res": [],
    "flavor": "",
    "deckLimit": 1,
-   "boostText": "당신의 플레이 영역에 있는 [[마법 부여]] 카드에 매력 카운터 1개를 놓습니다."
+   "boostText": "당신의 플레이 영역에 있는 [[마법 부여]] 카드에 매력 카운터 1개를 놓습니다.",
+   "boostTextEn": "[star] <b>Boost</b>: Place 1 charm counter on the [[Enchantment]] card in your play area."
   },
   "55027a": {
    "code": "55027a",
@@ -120357,7 +120372,8 @@
    "flavor": "",
    "deckLimit": 1,
    "baseThreatFixed": true,
-   "boostText": "당신이 조종하는 캐릭터 1명마다 간접 피해 1점을 받습니다."
+   "boostText": "당신이 조종하는 캐릭터 1명마다 간접 피해 1점을 받습니다.",
+   "boostTextEn": "[star] <b>Boost</b>: Take 1 indirect damage for each character you control."
   },
   "55048": {
    "code": "55048",
@@ -120419,7 +120435,8 @@
    "res": [],
    "flavor": "",
    "deckLimit": 1,
-   "boostText": "당신이 조종하는 캐릭터 1명마다 메인 음모에 위협 1개를 놓습니다."
+   "boostText": "당신이 조종하는 캐릭터 1명마다 메인 음모에 위협 1개를 놓습니다.",
+   "boostTextEn": "[star] <b>Boost</b>: Place 1 threat on the main scheme for each character you control."
   },
   "55050": {
    "code": "55050",
@@ -120450,7 +120467,8 @@
    "res": [],
    "flavor": "",
    "deckLimit": 1,
-   "boostText": "당신이 조종하는 캐릭터 1명마다 간접 피해 1점을 받습니다."
+   "boostText": "당신이 조종하는 캐릭터 1명마다 간접 피해 1점을 받습니다.",
+   "boostTextEn": "[star] <b>Boost</b>: Take 1 indirect damage for each character you control."
   },
   "55051": {
    "code": "55051",
@@ -120771,7 +120789,8 @@
    "flavor": "",
    "deckLimit": 1,
    "baseThreatFixed": true,
-   "boostText": "이 활성화가 공격이라면 압살을 얻습니다."
+   "boostText": "이 활성화가 공격이라면 압살을 얻습니다.",
+   "boostTextEn": "[star] <b>Boost</b>: If this activation is an attack, it gains overkill."
   },
   "55061": {
    "code": "55061",
@@ -123124,7 +123143,7 @@
    "textEn": "If there is more than 1 player on your team, this stage gains hinder 2[per_hero].\n<b>Forced Interrupt</b>: When a player reveals a treachery, place 1 threat here. (Limit once per phase per player.)",
    "traits": "",
    "res": [],
-   "flavor": "\"Society will no longer tolerate superheroes who operate outside the law.\" —She-Hulk",
+   "flavor": "\"사회는 더 이상 법 밖에 있는 슈퍼히어로들을 용납하지 않을 것이다.\" —쉬헐크",
    "deckLimit": 1
   },
   "56064a": {
@@ -123150,11 +123169,11 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
+   "text": "",
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Iron Man and his Avengers are ordered to apprehend any superpowered individuals who refuse to register with S.H.I.E.L.D. That includes former teammates such as Captain America and Spider-Woman.",
+   "flavor": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
    "deckLimit": 1
   },
   "56064b": {
@@ -123333,7 +123352,7 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "아이언맨에게 장착합니다.\n<b>강제 난입</b>: 아이언맨이 피해를 받으려 할 때, 그 피해를 대신 여기에 놓습니다. 그런 다음 여기에 피해가 5점 이상 있으면 이 카드를 버립니다.",
+   "text": "아이언맨에게 장착합니다.\n<b>강제 반응</b>: 아이언맨이 피해를 받으려 할 때, 그 피해를 대신 여기에 놓습니다. 그런 다음 여기에 피해가 5점 이상 있으면 이 카드를 버립니다.",
    "textEn": "Attach to Iron Man.\n<b>Forced Response</b>: When Iron Man would take any amount of damage, place it here instead. Then, if there is at least 5 damage here, discard this card.\n<hr />\n[star] <b>Boost</b>: Reveal this card.",
    "traits": "Armor. Tech.",
    "res": [],
@@ -124227,11 +124246,11 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
+   "text": "",
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Iron Man and his Avengers are ordered to apprehend any superpowered individuals who refuse to register with S.H.I.E.L.D. That includes former teammates such as Captain America and Spider-Woman.",
+   "flavor": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
    "deckLimit": 1
   },
   "56097b": {
@@ -125109,11 +125128,11 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
+   "text": "",
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Iron Man and his Avengers are ordered to apprehend any superpowered individuals who refuse to register with S.H.I.E.L.D. That includes former teammates such as Captain America and Spider-Woman.",
+   "flavor": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
    "deckLimit": 1
   },
   "56123b": {
@@ -125169,11 +125188,11 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
+   "text": "",
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Iron Man and his Avengers are ordered to apprehend any superpowered individuals who refuse to register with S.H.I.E.L.D. That includes former teammates such as Captain America and Spider-Woman.",
+   "flavor": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
    "deckLimit": 1
   },
   "56124b": {
@@ -125827,7 +125846,7 @@
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Captain America and his Avengers are forced to go underground or face arrest for refusing to register with S.H.I.E.L.D. When Iron Man and Captain Marvel start rounding up their superpowered friends, the resistance decides to fight back.",
+   "flavor": "캡틴 아메리카와 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부해 지하로 숨어들거나 체포당할 처지에 놓였습니다. 아이언맨과 캡틴 마블이 초능력을 가진 옛 동료들을 잡아들이기 시작하자, 저항군은 맞서 싸우기로 합니다.",
    "deckLimit": 1
   },
   "56142b": {
@@ -126850,7 +126869,7 @@
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Captain America and his Avengers are forced to go underground or face arrest for refusing to register with S.H.I.E.L.D. When Iron Man and Captain Marvel start rounding up their superpowered friends, the resistance decides to fight back.",
+   "flavor": "캡틴 아메리카와 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부해 지하로 숨어들거나 체포당할 처지에 놓였습니다. 아이언맨과 캡틴 마블이 초능력을 가진 옛 동료들을 잡아들이기 시작하자, 저항군은 맞서 싸우기로 합니다.",
    "deckLimit": 1
   },
   "56173b": {
@@ -127806,7 +127825,7 @@
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Captain America and his Avengers are forced to go underground or face arrest for refusing to register with S.H.I.E.L.D. When Iron Man and Captain Marvel start rounding up their superpowered friends, the resistance decides to fight back.",
+   "flavor": "캡틴 아메리카와 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부해 지하로 숨어들거나 체포당할 처지에 놓였습니다. 아이언맨과 캡틴 마블이 초능력을 가진 옛 동료들을 잡아들이기 시작하자, 저항군은 맞서 싸우기로 합니다.",
    "deckLimit": 1
   },
   "56201b": {
@@ -127866,7 +127885,7 @@
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Captain America and his Avengers are forced to go underground or face arrest for refusing to register with S.H.I.E.L.D. When Iron Man and Captain Marvel start rounding up their superpowered friends, the resistance decides to fight back.",
+   "flavor": "캡틴 아메리카와 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부해 지하로 숨어들거나 체포당할 처지에 놓였습니다. 아이언맨과 캡틴 마블이 초능력을 가진 옛 동료들을 잡아들이기 시작하자, 저항군은 맞서 싸우기로 합니다.",
    "deckLimit": 1
   },
   "56202b": {
@@ -128525,7 +128544,7 @@
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Iron Man and his Avengers are ordered to apprehend any superpowered individuals who refuse to register with S.H.I.E.L.D. That includes former teammates such as Captain America and Spider-Woman.",
+   "flavor": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
    "deckLimit": 1
   },
   "57006b": {
@@ -129832,7 +129851,7 @@
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Captain America and his Avengers are forced to go underground or face arrest for refusing to register with S.H.I.E.L.D. When Iron Man and Captain Marvel start rounding up their superpowered friends, the resistance decides to fight back.",
+   "flavor": "캡틴 아메리카와 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부해 지하로 숨어들거나 체포당할 처지에 놓였습니다. 아이언맨과 캡틴 마블이 초능력을 가진 옛 동료들을 잡아들이기 시작하자, 저항군은 맞서 싸우기로 합니다.",
    "deckLimit": 1
   },
   "57045b": {
@@ -163301,6 +163320,12 @@
      "esc": 1,
      "lose": true
     }
+   ],
+   "fixedModules": [
+    "new_avengers",
+    "secret_avengers",
+    "namor_modular",
+    "atlanteans"
    ],
    "entries": [
     {

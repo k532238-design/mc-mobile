@@ -1514,7 +1514,7 @@ namespace MarvelChampionsPC.Engine
                 EncounterDiscard.Remove(minion);
                 ResetCard(minion);
                 minion.Zone = Zone.SetAside;
-                defeater.FacedownEncounters.Add(minion);
+                W97DealFacedownEncounter(defeater, minion);
             }
             else Wave3GiveFacedownEncounter(defeater, "드레드풀");
             Say($"드레드풀: 그를 격파한 {defeater.Label}에게 이 카드를 뒷면 조우 카드로 줍니다.");

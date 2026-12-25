@@ -77,6 +77,7 @@ namespace MarvelChampionsPC.Engine.Cards
         public bool AerialTemp { get { return G.AerialTemp; } set { G.AerialTemp = value; } }
         public bool AerialRoundTemp { get { return G.AerialRoundTemp; } set { G.AerialRoundTemp = value; } }
         public int EventDamageBonus { get { return G.EventDamageBonus; } }
+        public int AttackEnergyBonusPending { get { return G.AttackEnergyBonusPending; } }
         public int EventThreatBonus { get { return G.EventThreatBonus; } }
         public bool AvengersAssembleUsed { get { return G.AvengersAssembleUsed; } }
         public int AvengerAllyDiscount { get { return G.AvengerAllyDiscount; } set { G.AvengerAllyDiscount = value; } }

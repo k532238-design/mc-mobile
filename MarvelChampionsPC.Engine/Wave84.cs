@@ -862,7 +862,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(c);
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
-            target.FacedownEncounters.Add(c);
+            W97DealFacedownEncounter(target, c);
             Say($"{source}: {target.Label}에게 뒷면 조우 카드 1장을 줍니다. (앞 뒷면 조우 {target.FacedownEncounters.Count}장)");
             Ui.Refresh();
         }

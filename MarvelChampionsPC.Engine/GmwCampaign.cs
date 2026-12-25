@@ -481,7 +481,7 @@ namespace MarvelChampionsPC.Engine
                             // v3.11 — 조우 덱 맨 위가 아니라 **그 카드 자체**를 뒷면 조우 카드로 준다.
                             acc.Zone = Zone.SetAside;
                             acc.FaceDown = true;
-                            holder.FacedownEncounters.Add(acc);
+                            W97DealFacedownEncounter(holder, acc);
                             Say($"{holder.Label}에게 '너는 고발당했다!'를 뒷면 조우 카드로 줍니다. (앞 뒷면 조우 {holder.FacedownEncounters.Count}장)");
                         }
                     }

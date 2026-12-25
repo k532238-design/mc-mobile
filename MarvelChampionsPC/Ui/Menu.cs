@@ -922,6 +922,9 @@ namespace MarvelChampionsPC.Ui
             rand.Margin = new Thickness(0);
             modHead.Children.Add(rand);
             var modInner = new StackPanel();
+            // 시빌 워 리더 — 메인 음모 1단계/2단계 선택을 모듈러보다 위에 둔다(사전 구성=추천).
+            UIElement cwMainPicker = CivilWarMainSchemePicker(current);
+            if (cwMainPicker != null) modInner.Children.Add(cwMainPicker);
             modInner.Children.Add(modHead);
 
             if (current != null && current.HasFixedModules)
@@ -1485,6 +1488,8 @@ namespace MarvelChampionsPC.Ui
                 {
                     _setup.ScenarioKey = sc.Key;
                     _setup.ModuleKey = sc.Recommend;
+                    _setup.MainSchemeStage1 = "";
+                    _setup.MainSchemeStage2 = "";
                     // 다른 시나리오로 옮기면 익스트림 버튼이 사라지고 선택은 스탠다드로 이동한다.
                     if (sc.Key != "wrecking_crew" && _setup.Difficulty == Difficulty.Extreme)
                         _setup.Difficulty = Difficulty.Normal;
@@ -2413,6 +2418,109 @@ namespace MarvelChampionsPC.Ui
                 ShowGameSetup();
             };
             return b;
+        }
+
+        /// <summary>
+        /// 시빌 워 메인 음모 선택 — 같은 진영 1단계 4종·2단계 4종에서 각각 하나를 고른다.
+        /// 리더별 사전 구성 항목에는 '추천' 배지가 붙고 기본 선택도 그쪽이다.
+        /// 시빌 워 리더가 아니면 null(다른 시나리오 화면은 그대로).
+        /// </summary>
+        private UIElement CivilWarMainSchemePicker(ScenarioInfo scen)
+        {
+            if (scen == null || !CivilWarMainSchemes.IsLeaderScenario(scen.Key)) return null;
+            string rec1 = scen.Main.Count > 0 ? scen.Main[0].Code : "";
+            string rec2 = scen.Main.Count > 1 ? scen.Main[1].Code : "";
+            string[] stage1 = CivilWarMainSchemes.Stage1Options(scen.Key);
+            string[] stage2 = CivilWarMainSchemes.Stage2Options(scen.Key);
+            if (Array.IndexOf(stage1, _setup.MainSchemeStage1 ?? "") < 0) _setup.MainSchemeStage1 = rec1;
+            if (Array.IndexOf(stage2, _setup.MainSchemeStage2 ?? "") < 0) _setup.MainSchemeStage2 = rec2;
+
+            var root = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+            root.Children.Add(MainSchemeStagePicker("메인 음모 1단계", stage1, rec1, true));
+            root.Children.Add(MainSchemeStagePicker("메인 음모 2단계", stage2, rec2, false));
+            return root;
+        }
+
+        private UIElement MainSchemeStagePicker(string title, string[] codes, string recCode, bool firstStage)
+        {
+            var root = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            var head = Theme.Txt(title, 15, Theme.Blue, true);
+            head.Margin = new Thickness(2, 0, 2, 8);
+            root.Children.Add(head);
+            var wrap = new System.Windows.Controls.Primitives.UniformGrid
+            {
+                Columns = 2,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            foreach (string code in codes)
+            {
+                CardDef def = CardDatabase.All.ContainsKey(code) ? CardDatabase.Get(code) : null;
+                bool sel = (firstStage ? _setup.MainSchemeStage1 : _setup.MainSchemeStage2) == code;
+                bool recommended = code == recCode;
+                var sp = new StackPanel { Width = ModuleCardW };
+                var box = new Grid
+                {
+                    Width = ModuleCardW,
+                    Height = ModuleCardH,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    ClipToBounds = true,
+                    Background = Brushes.Transparent
+                };
+                if (def != null)
+                {
+                    var cv = new CardView(new Card(def), ModuleCardW, false, true, CardCrop.Full)
+                    {
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        OverlayZoom = true
+                    };
+                    string hoverCode = code;
+                    cv.Hovered += v =>
+                    {
+                        CardHover.CurrentForm = null;
+                        if (CardHover.Host != null) CardHover.Host.Show(new Card(CardDatabase.Get(hoverCode)), cv);
+                    };
+                    cv.Unhovered += v => { if (CardHover.Host != null) CardHover.Host.Hide(); };
+                    box.Children.Add(cv);
+                }
+                sp.Children.Add(box);
+                var name = Theme.Txt(def != null ? def.Ko : code, 12.5, sel ? Theme.Gold : Theme.Text, true);
+                name.HorizontalAlignment = HorizontalAlignment.Center;
+                name.TextAlignment = TextAlignment.Center;
+                name.TextWrapping = TextWrapping.Wrap;
+                name.Margin = new Thickness(0, 6, 0, 0);
+                sp.Children.Add(name);
+                if (recommended)
+                {
+                    var star = Theme.Pill("추천", Theme.Gold, 11);
+                    star.HorizontalAlignment = HorizontalAlignment.Center;
+                    star.Margin = new Thickness(0, 4, 0, 0);
+                    sp.Children.Add(star);
+                }
+                string pick = code;
+                var b = new Border
+                {
+                    Background = sel ? Theme.Alpha(Theme.Gold, 0.16) : Theme.Alpha(Theme.PanelBg2, 0.85),
+                    BorderBrush = sel ? Theme.Gold : Theme.Line,
+                    BorderThickness = new Thickness(sel ? 2.5 : 1),
+                    CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(6),
+                    Margin = new Thickness(3),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Cursor = Cursors.Hand,
+                    Child = sp
+                };
+                b.MouseLeftButtonUp += (s2, e) =>
+                {
+                    if (firstStage) _setup.MainSchemeStage1 = pick;
+                    else _setup.MainSchemeStage2 = pick;
+                    Audio.Play(SoundKind.Click);
+                    ShowGameSetup();
+                };
+                wrap.Children.Add(b);
+            }
+            root.Children.Add(wrap);
+            return root;
         }
 
         private void StartFromDeckSetup()

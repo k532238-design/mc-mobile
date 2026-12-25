@@ -365,7 +365,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(sauron);
             sauron.FaceDown = true;   // 구간46 E10 — 뒷면 조우 카드 관례
             sauron.Zone = Zone.EncounterDeck;
-            pl.FacedownEncounters.Add(sauron);
+            W97DealFacedownEncounter(pl, sauron);
             Say($"사우론은 살아 있다!: {Josa.Iga(pl.Label)} 사우론을 뒷면 조우 카드로 받습니다.");
             Ui.Refresh();
         }

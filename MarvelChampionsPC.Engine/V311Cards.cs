@@ -101,9 +101,9 @@ namespace MarvelChampionsPC.Engine
             return count;
         }
 
-        public int V311DrawMinionBoost(Card minion, bool attack, int baseValue)
+        public int V311DrawMinionBoost(Card minion, bool attack, int baseValue, bool activation = true)
         {
-            return DrawBoostCards(V311MinionBoostCount(minion), minion.Name + " 활성화(악당)", attack ? BoostKind.Attack : BoostKind.Scheme, baseValue, minion);
+            return DrawBoostCards(V311MinionBoostCount(minion), minion.Name + " 활성화(악당)", attack ? BoostKind.Attack : BoostKind.Scheme, baseValue, minion, activation);
         }
 
         // ══════════════════════════════════════════════════════════════════

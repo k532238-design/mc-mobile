@@ -553,7 +553,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["invocationCount"] = p != null && p.InvocationDeck != null ? p.InvocationDeck.Count : 0;
             o["encounterCount"] = g.EncounterDeck != null ? g.EncounterDeck.Count : 0;
             // 구간28 근사5 — 구역 스캔(29008): 이번 라운드 조우 덱 맨 위를 모바일에서도 볼 수 있게.
-            bool sectorScan = g.Players != null && g.Players.Any(pl => pl != null && pl.SectorScanThisRound);
+            // 구간52 A1 — 팔콘(53001a) 앞면 공개도 같은 맨 위 카드 표시를 쓴다.
+            bool sectorScan = (g.Players != null && g.Players.Any(pl => pl != null && pl.SectorScanThisRound))
+                              || g.W97EncounterTopFaceUp();
             o["sectorScanTop"] = sectorScan && g.EncounterDeck != null && g.EncounterDeck.Count > 0
                 ? CardList(new List<Card> { g.EncounterDeck[0] }, g, "sector") : new JsonArray();
             o["encounterDiscard"] = g.EncounterDiscard != null ? g.EncounterDiscard.Count : 0;
@@ -1109,6 +1111,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             if (d.Code == "45030a") { name = "덱 맨 위 플레이"; return true; }
             if (d.Code == "48001b") { name = "밤프! 찾기"; return true; }   // 구간47 E1 — 본문에 능력 이름이 없어 빈 버튼이 되던 것
             if (d.Code == "50001b") { name = "탐색"; return true; }   // 구간48 E10 — 마리아 힐 일상 행동은 본문에 능력 이름이 없다
+            if (d.Code == "52001b") { name = "끼워 넣은 카드 버리기"; return true; }   // 구간51 E11 — 신디 문 행동도 이름이 없다
             string text = d.Text ?? "";
             int tag = -1;
             foreach (string t in new[] { "<b>행동</b>", "<b>히어로 행동</b>", "<b>일상 행동</b>" })
@@ -1175,6 +1178,25 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     if (g.W91ReassignmentRound.TryGetValue(p, out rr) && rr == g.Round) return true;
                     break;
                 case "50034b": if (g.W91InStealth(p)) return true; break;
+                // 구간51 E11 — 신디 문 행동(라운드당 1회) 사용 표시.
+                case "52001b":
+                    int cindyRound;
+                    if (g.W96CindyActionRound.TryGetValue(p, out cindyRound) && cindyRound == g.Round) return true;
+                    break;
+                // 구간53 E1 — 버키 반스 사이버네틱 강화: 팔이 이미 플레이 영역에
+                // 있거나 덱·버린 더미에 없으면 사용 완료 표시(PC 버튼 Used와 동일).
+                case "54001b":
+                    if (g.W98BuckyActionUnavailable(p)) return true;
+                    break;
+                // 구간55 E11 — 그리어 넬슨 잠복 근무(56001b) · 테디 알트먼
+                // 형태 변환자(56029b, 라운드당 1회) 사용 표시. 공용 한도
+                // 추적기(LimitRegistry 등록분)를 직접 본다(아래 공용 조회와 동일).
+                case "56001b":
+                    if (!g.LimitUsage.CanUse(MarvelChampionsPC.Engine.Cards.LimitRegistry.ForAbility("56001b", "undercover-work"), p.Identity, p)) return true;
+                    break;
+                case "56029b":
+                    if (!g.LimitUsage.CanUse(MarvelChampionsPC.Engine.Cards.LimitRegistry.ForAbility("56029b", "shape-changer"), p.Identity, p)) return true;
+                    break;
             }
             // 주의: 공용 플래그 HeroAbilityUsed 는 일상/히어로 영능이 공유하므로 쓰지 않는다.
             // (사령관을 쓰고 전환하면 재충전까지 꺼져 버린다 — 둘은 별개 능력이라 각각

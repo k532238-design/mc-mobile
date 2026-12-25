@@ -2257,7 +2257,7 @@
   $("#encounterChip").addEventListener("click", function () {
     // 구간28 근사5 — 구역 스캔(29008) 중이면 조우 덱 맨 위 카드를 보여 준다.
     var top = ST.sectorScanTop || [];
-    if (top.length) { openPileList("구역 스캔 — 조우 덱 맨 위", top); return; }
+    if (top.length) { openPileList("조우 덱 맨 위 (앞면 공개)", top); return; }
     openList("조우 덱", "남은 조우 카드 " + num(ST.encounterCount) + "장 · 버린 조우 " + num(ST.encounterDiscard || 0) + "장", []);
   });
   // 승리 영역도 버린 더미처럼 손패 모양 카드 나열로 보여 준다(2026-12-18).

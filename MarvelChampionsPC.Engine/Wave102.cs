@@ -48,7 +48,7 @@ namespace MarvelChampionsPC.Engine
     ///     보복 계산(RetaliateOf):                          v += W102RetaliateBonus(c);
     ///     // 아크 원자로(56068) 보복 1은 데이터 retaliate로도 넣었으니 중복 합산 주의 —
     ///     // 이 훅은 지구 최강의 히어로들(56077) 키워드 공유분만 돌려준다.
-    ///  5. Encounter.cs 배반 공개 해결 시작:                W102OnTreacheryRevealed(Active);
+    ///  5. Encounter.cs 배반 공개 해결 시작:                W102OnTreacheryRevealed(revealer ?? Active);  // 구간55 A10 공개 대상 기준
     ///     // 지원 차단(56063b) 강제 난입 — 플레이어마다 단계당 1회 위협 1
     ///     Encounter.cs ResolveObligation(W99 옆):          if (W102ResolveObligation(c)) { Ui.Refresh(); return; }
     ///     // 미등록 초인(56106·56114) 플레이 영역에 남음 · 이젠 사적인 일이야(56128b)
@@ -92,8 +92,9 @@ namespace MarvelChampionsPC.Engine
     ///  9. 재판 별칭: 없음. 56065~56072·56098~56104 등은 플레이어 카드 재판이 아니라
     ///     조우 카드로 재설계된 카드라 원본 핸들러를 공유하지 않고 이 구간 핸들러가 맡는다.
     /// 10. 메인 음모 변형(56121b 국토 안보·56122b 대중의 분노·56123b 이니셔티브·
-    ///     56124b 돌이킬 수 없다): 카드 효과는 구현돼 있으나 시나리오 기본 구성은
-    ///     프리콘 1B/2B다. 변형 선택 UI가 생기면 mainScheme/mainSchemeA 교체로 연결한다.
+    ///     56124b 돌이킬 수 없다): 카드 효과 구현 완료. 게임 시작 때 같은 진영
+    ///     1단계/2단계에서 고를 수 있고(사전 구성=추천), 선택 적용은
+    ///     Game.ApplyCivilWarMainSchemeChoice 가 맡는다(2026-12-25).
     /// </summary>
     public sealed partial class Game
     {
@@ -193,7 +194,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(c);
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
-            p.FacedownEncounters.Add(c);
+            W97DealFacedownEncounter(p, c);
             Say($"{source}: {Josa.QEul(c.Name)} {p.Label}에게 뒷면 조우 카드로 줍니다.");
             Ui.Refresh();
         }
@@ -311,7 +312,11 @@ namespace MarvelChampionsPC.Engine
                 else
                 {
                     if (skipBoost) Wave2SkipBoostForAttack = true;
-                    VillainAttacks(source);
+                    // 구간56 E4 — 에너지 채널 반격 압살은 아이덴티티 대상에서도 적용된다.
+                    bool prev = W102EnergyChannelAttack;
+                    W102EnergyChannelAttack = overkill;
+                    try { VillainAttacks(source); }
+                    finally { W102EnergyChannelAttack = prev; }
                 }
             }
         }
@@ -398,6 +403,9 @@ namespace MarvelChampionsPC.Engine
                          (W102Code(Villain, "56092") || W102Code(Villain, "56094")))
                     W102AttachEnergyChannel("캡틴 마블 (셋업)");
             }
+            // 구간56 E2 — 메인 음모 1B 공개될 때(RRG Appendix II 12b)는 셋업에서 해결한다.
+            if (MainScheme != null && W102Code(MainScheme, "56096b"))
+                W102MainSchemeRevealed(MainScheme);
             Ui.Refresh();
         }
 

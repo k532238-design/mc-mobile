@@ -214,6 +214,7 @@ namespace MarvelChampionsPC.Engine
         public void SmGiveFacedownEncounter(PlayerState p, string reason)
         {
             if (p == null || p.Defeated) return;
+            if (W97OfferReconPrevent(p)) return;   // 구간52 A2
             Card c = TopEncounter();
             if (c == null) { NoticeNoEncounterDeck(); return; }
             c.Zone = Zone.SetAside;
@@ -1043,7 +1044,7 @@ namespace MarvelChampionsPC.Engine
             if (owner == null || !SmMazeApplies(c)) return false;
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
-            owner.FacedownEncounters.Add(c);
+            W97DealFacedownEncounter(owner, c);   // 구간52 A2
             Say($"거울의 미로: 덱의 조우 카드를 뒷면 조우 카드로 받습니다. (뒷면 조우 {owner.FacedownEncounters.Count}장) · 카드 1장 드로우");
             if (drawReplacement) using (As(owner)) DrawToHand(1);
             Ui.Refresh();
@@ -1652,7 +1653,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             boost.Zone = Zone.SetAside;
                             boost.FaceDown = true;
-                            Active.FacedownEncounters.Add(boost);
+                            W97DealFacedownEncounter(Active, boost);   // 구간52 A2
                             Say($"공포 조장자 (부스트): 이 카드를 뒷면 조우 카드로 받습니다. (뒷면 조우 {Active.FacedownEncounters.Count}장)");
                             Ui.Refresh();
                         }

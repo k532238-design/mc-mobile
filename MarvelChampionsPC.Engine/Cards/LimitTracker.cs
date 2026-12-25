@@ -350,6 +350,18 @@ namespace MarvelChampionsPC.Engine.Cards
             Add(Ab("48001b", "search", LimitPeriod.Round, "커트 바그너 — 밤프! 찾기(라운드당 1회)"));
             Add(Ab("48012", "action", LimitPeriod.Round, "로그 — 행동(라운드당 1회)"));
             Add(Ab("49001a", "pull", LimitPeriod.Round, "매그니토 — 자기 끌어당기기(라운드당 1회)"));
+
+            // ── 구간52 E1 — Wave 9 팔콘(샘 윌슨) — 직접 호출(PerInstance) ──
+            // W97AlterEgoSpecial 이 ForAbility("53001b","birds-of-a-feather") 로 조회하는데
+            // 등록이 없어 null → CanUse/TryConsume 이 무조건 통과해 라운드당 1회가 강제되지 않았다.
+            // 모바일 PowerUsedOf 의 공용 한도 조회도 이 등록으로 사용 표시가 켜진다(구간52 E2).
+            Add(Ab("53001b", "birds-of-a-feather", LimitPeriod.Round, "샘 윌슨 — 같은 깃털의 새들(라운드당 1회)"));
+
+            // ── 구간55 E11 — Wave 10 티그라·헐클링 일상 행동(라운드당 1회) ──
+            // 전에는 Wave101 자체 라운드 카운터로만 제한해 모바일 PowerUsedOf
+            // 공용 한도 조회가 사용 완료를 몰랐다. 공용 추적기로 이관한다.
+            Add(Ab("56001b", "undercover-work", LimitPeriod.Round, "그리어 넬슨 — 잠복 근무(라운드당 1회)"));
+            Add(Ab("56029b", "shape-changer", LimitPeriod.Round, "테디 알트먼 — 형태 변환자(라운드당 1회)"));
         }
 
         /// <summary>이벤트 규칙 팩토리(Trigger=Event, PerTitle).</summary>

@@ -532,7 +532,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say($"센티넬 마크 VI(부스트): {owner.Label}에게 이 카드를 뒷면 조우 카드로 줍니다.");
             boost.Zone = Zone.SetAside;   // 웨이브6 검수 B — 부스트 정리에서 버려지지 않게
             boost.FaceDown = true;
-            owner.FacedownEncounters.Add(boost);
+            g.W97DealFacedownEncounter(owner, boost);
         }
     }
 
@@ -1645,7 +1645,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say("바스티온(부스트): 이 카드를 뒷면 조우 카드로 줍니다.");
             boost.Zone = Zone.SetAside;   // 웨이브6 검수 C — Hand면 부스트 정리에서 버려진다
             boost.FaceDown = true;
-            rt.Active.FacedownEncounters.Add(boost);
+            rt.Game.W97DealFacedownEncounter(rt.Active, boost);
         }
     }
 

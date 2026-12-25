@@ -532,6 +532,7 @@ namespace MarvelChampionsPC.Engine
             GmwInfiniteVillainHp = false; GmwLibraryFlipped = false;
             RemovedFromGame.Clear();
             MainStages.Clear(); MainStages.AddRange(Scenario.Main);
+            ApplyCivilWarMainSchemeChoice();   // 시빌 워 메인 음모 선택(없으면 사전 구성)
             MainStageIndex = 0;
             _kangStages.Clear(); KangRegionIndex = -1;
             if (Scenario.Setup == "kang") SetupKangStages();

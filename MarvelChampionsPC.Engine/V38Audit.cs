@@ -60,6 +60,7 @@ namespace MarvelChampionsPC.Engine
             DiscardFromHand(card);
             if (pay != null) W6OnEventPayment(card, pay);   // 정리2 묶음2 C13 — 방어 에너지(32018·38017) 등 결제 반응
             OfferMorphogenetics(card);   // 구간8 — 난입 이벤트 플레이 뒤 형태 유전
+            W101AfterInterruptEventPlayed(card);   // 구간55 E6 — 난입 이벤트 뒤 형태 반응(56032~56035)
             return true;
         }
 

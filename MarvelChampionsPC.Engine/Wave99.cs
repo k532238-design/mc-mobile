@@ -217,7 +217,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(c);
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
-            p.FacedownEncounters.Add(c);
+            W97DealFacedownEncounter(p, c);
             Say($"{source}: {Josa.QEul(c.Name)} {p.Label}에게 뒷면 조우 카드로 줍니다.");
             Ui.Refresh();
         }
@@ -322,6 +322,9 @@ namespace MarvelChampionsPC.Engine
             focus.Zone = Zone.Play;
             focus.Host = Villain;
             if (!Villain.Attachments.Contains(focus)) Villain.Attachments.Add(focus);
+            // 구간54 E6 — 전문가 셋업 장착 직후에도 +2[per_hero] 체력이 반영돼야 한다
+            // (표준 뒤집기 경로만 MaxHp를 다시 잡고 있었다).
+            Villain.MaxHp = W99AvatarMaxHp();
             Say($"{Josa.QIga(focus.Name)} [[로키의 화신]] 빌런에게 장착됩니다.");
             if (revealed) W99FocusRevealed(focus);
             Ui.Refresh();
@@ -717,7 +720,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (W99Code(enemy, "55057") && !IsTextBlanked(enemy)) return true;
             // 트릭스터 탱고(55060) ★부스트: 이번 공격은 압살을 얻는다(부스트 카드로 직접 판정).
-            if (enemy == Villain && BoostCards.Any(b => W99Code(b, "55060"))) return true;
+            // 구간54 E12 — 부스트 능력이 취소됐으면 압살도 없다(다른 ★부스트 압살과 동일).
+            if (enemy == Villain && BoostCards.Any(b => W99Code(b, "55060") && !BoostAbilityCanceled(b))) return true;
             return false;
         }
 
@@ -753,6 +757,70 @@ namespace MarvelChampionsPC.Engine
             return 4;
         }
 
+        /// <summary>구간54 A1 — 어둠의 홀(55036)이 아바타에게 붙어 있으면 배반은 취소할 수 없다.</summary>
+        public bool W99TreacheriesCannotBeCanceled() =>
+            Villain != null && Villain.Attachments.Any(a => W99Code(a, "55036") && !IsTextBlanked(a));
+
+        // 구간54 A5 — 시너지 환경 난입은 기본 공격/저지·동료 공격/저지뿐 아니라
+        // [[공격]]/[[저지]] 이벤트와 (attack)/(thwart) 라벨 능력에도 붙는다.
+        // 기본·동료 경로는 PlayerActions/W99Ally*Bonus에서 이미 제시하므로, 여기서는
+        // 라벨이 있는 이벤트·능력 해결 중의 첫 피해/위협 제거에만 한 번 제시한다.
+        private readonly HashSet<Card> _w99SynergyAttackDone = new HashSet<Card>();
+        private readonly HashSet<Card> _w99SynergyThwartDone = new HashSet<Card>();
+        private readonly HashSet<int> _w99SynergyAttackScopes = new HashSet<int>();
+        private readonly HashSet<int> _w99SynergyThwartScopes = new HashSet<int>();
+
+        /// <summary>공격 이벤트/능력의 첫 적 피해에 위압적인 힘(+4)을 제시한다.</summary>
+        public int W99SynergyAttackEventBonus(Card target, int amount, string source)
+        {
+            if (target == null || amount <= 0 || GameEnded || InEncounterEffect) return 0;
+            if (!Enemies.Contains(target)) return 0;
+            if (source != null && source.Contains("압살")) return 0;
+            bool labeled = (ResolvingEventCard != null &&
+                            DefHasAbilityLabel(ResolvingEventCard.Def, "Attack")) ||
+                           CurrentAbilityIsAttack;
+            if (!labeled) return 0;
+            Card env = W99SynergyEnv("55052");
+            if (env == null || env.Counters <= 0 || IsTextBlanked(env)) return 0;
+            if (ResolvingEventCard != null)
+            {
+                if (_w99SynergyAttackDone.Contains(ResolvingEventCard)) return 0;
+                _w99SynergyAttackDone.Add(ResolvingEventCard);
+            }
+            else
+            {
+                int scope = CurrentEffectScopeId;
+                if (scope <= 0 || _w99SynergyAttackScopes.Contains(scope)) return 0;
+                _w99SynergyAttackScopes.Add(scope);
+            }
+            return W99OfferDomineeringForce();
+        }
+
+        /// <summary>저지 이벤트/능력의 첫 위협 제거에 거세지는 저항(+4)을 제시한다.</summary>
+        public int W99SynergyThwartEventBonus(Card scheme, int amount)
+        {
+            if (scheme == null || amount <= 0 || GameEnded || InEncounterEffect) return 0;
+            if (SchemeThreatOf(scheme) <= 0) return 0;
+            bool labeled = (ResolvingEventCard != null &&
+                            DefHasAbilityLabel(ResolvingEventCard.Def, "Thwart")) ||
+                           CurrentAbilityIsThwart;
+            if (!labeled) return 0;
+            Card env = W99SynergyEnv("55054");
+            if (env == null || env.Counters <= 0 || IsTextBlanked(env)) return 0;
+            if (ResolvingEventCard != null)
+            {
+                if (_w99SynergyThwartDone.Contains(ResolvingEventCard)) return 0;
+                _w99SynergyThwartDone.Add(ResolvingEventCard);
+            }
+            else
+            {
+                int scope = CurrentEffectScopeId;
+                if (scope <= 0 || _w99SynergyThwartScopes.Contains(scope)) return 0;
+                _w99SynergyThwartScopes.Add(scope);
+            }
+            return W99OfferMountingResistance();
+        }
+
         /// <summary>아이덴티티 피해 난입 — 위장 후퇴(피해 4점 방지). 방지량을 돌려준다.</summary>
         public int W99OfferFeignedRetreat(Card target, int amount)
         {
@@ -768,30 +836,57 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
             return prevented;
         }
-        /// <summary>개구쟁이 로키(55037a) 강제 반응: 로키 활성화의 부스트 카드 중 배반이 있으면
-        /// 뒷면 조우 카드를 받거나 [wild] 자원 1개를 소비한다(활성 플레이어).</summary>
-        public void W99RascalBoostCheck()
+        /// <summary>개구쟁이 로키(55029a) 강제 반응 — 구간54 E1~E3.
+        /// 원문: 활성화 중 부스트 카드를 해결한 뒤 그 카드가 배반이면, 그 카드를
+        /// 자신에게 뒷면 조우 카드로 주거나 아무 종류의 자원 1개를 소비한다.
+        /// ResolveBoostEffects가 부스트 카드를 버리고 목록을 비우므로, 호출처가
+        /// 해결 전에 찍어 둔 목록(resolvedBoosts)을 넘겨야 한다. 배반 부스트가
+        /// 여러 장이면 장마다 강제 반응이 한 번씩이다.</summary>
+        public void W99RascalBoostCheck(List<Card> resolvedBoosts = null)
         {
             if (!IsW99GodOfLiesScenario || GameEnded || Villain == null || Villain.Def == null) return;
             if (Villain.Def.Code != "55029a" || IsTextBlanked(Villain)) return;
-            if (!BoostCards.Any(b => b != null && b.Def != null && b.Def.Kind == CardType.Treachery)) return;
-            var q = new ChoicePrompt
+            var treacheries = (resolvedBoosts ?? BoostCards)
+                .Where(b => b != null && b.Def != null && b.Def.Kind == CardType.Treachery)
+                .Distinct().ToList();
+            foreach (Card treachery in treacheries)
             {
-                Title = "개구쟁이 로키",
-                Message = "부스트 카드에 배반이 있습니다. 뒷면 조우 카드를 받거나 [wild] 자원 1개를 소비하세요.",
-                PreviewCode = "55029a", PlayerIndex = Active.Index,
-                Cancelable = false, CancelLabel = null,   // 2026-12-24 — 둘 중 하나를 반드시 고른다
-            };
-            bool canPayWild = BuildPaymentOptions(null).Any(o => o.Type == "wild" && o.Value >= 1);
-            q.Add("뒷면 조우 카드 받기");
-            q.Add("[wild] 자원 1개 소비", null, canPayWild ? null : "소비할 [wild] 자원이 없습니다", canPayWild);
-            int pick = Choose(q);
-            if (pick == 1 && canPayWild && W93SpendMix("w", "개구쟁이 로키", "55029a", true)) { Say("개구쟁이 로키: [wild] 자원 1개를 소비했습니다."); Ui.Refresh(); return; }
-            Card top = TopEncounter();
-            if (top != null)
-            {
-                EncounterDeck.Remove(top);
-                W99GiveFacedown(top, Active, "개구쟁이 로키");
+                if (GameEnded || Villain == null || Villain.Def.Code != "55029a" || IsTextBlanked(Villain)) return;
+                var q = new ChoicePrompt
+                {
+                    Title = "개구쟁이 로키",
+                    Message = $"부스트 카드 '{treachery.Name}'은(는) 배반입니다. 그 카드를 뒷면 조우 카드로 받거나 아무 종류의 자원 1개를 소비하세요.",
+                    PreviewCode = "55029a", PlayerIndex = Active.Index,
+                    Cancelable = false, CancelLabel = null,   // 강제 반응 — 둘 중 하나를 반드시 고른다
+                };
+                bool canPay = BuildPaymentOptions(null).Count > 0;
+                q.Add("그 카드를 뒷면 조우 카드로 받기");
+                q.Add("아무 종류의 자원 1개 소비", null, canPay ? null : "소비할 자원이 없습니다", canPay);
+                int pick = Choose(q);
+                if (pick == 1 && canPay)
+                {
+                    // 이미 소비 분기를 골랐으므로 결제 취소로 강제 반응을 피할 수 없다.
+                    var req = new PaymentRequest
+                    {
+                        Title = "개구쟁이 로키",
+                        Message = "아무 종류의 자원 1개를 소비합니다.",
+                        Card = Villain.Def,
+                        Cost = 1,
+                        CancelLabel = null,
+                    };
+                    req.Options.AddRange(BuildPaymentOptions(null));
+                    PaymentResult pay = Ui.Pay(req);
+                    if (pay != null && !pay.Cancelled && pay.Total >= 1)
+                    {
+                        ApplyPayment(pay, 1);
+                        Say("개구쟁이 로키: 자원 1개를 소비했습니다.");
+                        Ui.Refresh();
+                        continue;
+                    }
+                    // 취소 불가 결제인데 취소가 돌아오면(UI 누수) 다른 강제 분기로 떨어진다.
+                }
+                RemoveCardFromAllZones(treachery);
+                W99GiveFacedown(treachery, Active, "개구쟁이 로키");
             }
             Ui.Refresh();
         }

@@ -167,7 +167,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(c);
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
-            p.FacedownEncounters.Add(c);
+            W97DealFacedownEncounter(p, c);
             Say($"{source}: {Josa.QEul(c.Name)} {p.Label}에게 뒷면 조우 카드로 나눠줍니다.");
             Ui.Refresh();
         }

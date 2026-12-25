@@ -297,7 +297,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (hound == null) { g.Say("하운드를 풀어라: 하운드를 찾지 못했습니다."); g.Ui.Refresh(); return; }
             hound.Zone = Zone.SetAside;
             hound.FaceDown = true;
-            who.FacedownEncounters.Add(hound);
+            g.W97DealFacedownEncounter(who, hound);
             g.Say($"하운드를 풀어라: 하운드 1장을 {who.Label}에게 뒷면 조우 카드로 줍니다.");
             g.Ui.Refresh();
         }
@@ -764,7 +764,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say($"북미 방파제 (부스트): 이 카드를 {g.Active.Label}에게 뒷면 조우 카드로 줍니다.");
             boost.Zone = Zone.SetAside;
             boost.FaceDown = true;
-            g.Active.FacedownEncounters.Add(boost);
+            g.W97DealFacedownEncounter(g.Active, boost);
         }
     }
 }

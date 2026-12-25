@@ -99,6 +99,8 @@ namespace MarvelChampionsPC.Engine
         public string TextEn { get; set; } = "";
         /// <summary>★ 부스트로 공개될 때만 적용되는 효과문(데이터에서 &lt;hr /&gt; 뒤 문단을 분리).</summary>
         public string BoostText { get; set; } = "";
+        /// <summary>★ 부스트 영문 원문(cards.json boostTextEn, 구간52 T3).</summary>
+        public string BoostTextEn { get; set; } = "";
         /// <summary>플레이버 텍스트(한국어).</summary>
         public string Flavor { get; set; } = "";
         public string Traits { get; set; } = "";
@@ -609,6 +611,15 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public List<string> MultiModules { get; set; } = new List<string>();
 
+        /// <summary>
+        /// 시빌 워 메인 음모 선택 — 1단계 메인 음모 카드 코드(예: "56121b").
+        /// 비어 있으면 리더별 사전 구성(추천)을 그대로 쓴다. 같은 진영 1단계 목록에 없는
+        /// 코드가 들어오면 선택 전체를 무시하고 사전 구성으로 시작한다.
+        /// </summary>
+        public string MainSchemeStage1 { get; set; } = "";
+        /// <summary>시빌 워 메인 음모 선택 — 2단계 메인 음모 카드 코드. 규칙은 1단계와 같다.</summary>
+        public string MainSchemeStage2 { get; set; } = "";
+
         // ── v2.0 Phase 2 — 듀오(2핸드 솔로) 셋업
         /// <summary>
         /// 플레이어 수(1 또는 2). 기본값 1 — 기존 1인 생성자·호출부는 이 값을 건드리지 않으므로
@@ -653,6 +664,58 @@ namespace MarvelChampionsPC.Engine
         {
             ScenarioKey = scenario; Difficulty = difficulty; ModuleKey = module;
             HeroKey = hero; HeroKey2 = hero2; PlayerCount = 2;
+        }
+    }
+
+    /// <summary>
+    /// 시빌 워 메인 음모 선택 카탈로그 — 원본 룰은 같은 진영의 1단계 4종 중 1개,
+    /// 2단계 4종 중 1개를 골라 메인 음모 덱을 만든다. 리더별 사전 구성(추천)은
+    /// 각 시나리오의 Main[0]/Main[1] 이며, UI는 그 항목에 '추천'을 표시한다.
+    /// 전부 1단계 위협 7·위험 증가 1, 2단계 위협 9·위험 증가 1·패배 단계다.
+    /// </summary>
+    public static class CivilWarMainSchemes
+    {
+        private static readonly string[] ProRegStage1 = { "56063b", "56096b", "56121b", "56122b" };
+        private static readonly string[] ProRegStage2 = { "56064b", "56097b", "56123b", "56124b" };
+        private static readonly string[] ResistanceStage1 = { "56141b", "56172b", "56199b", "56200b" };
+        private static readonly string[] ResistanceStage2 = { "56142b", "56173b", "56201b", "56202b" };
+
+        /// <summary>메인 음모를 고를 수 있는 시빌 워 리더 시나리오인가.</summary>
+        public static bool IsLeaderScenario(string scenarioKey)
+        {
+            return scenarioKey == "iron_man_leader" || scenarioKey == "captain_marvel_leader"
+                || scenarioKey == "captain_america_leader" || scenarioKey == "spider_woman_leader";
+        }
+
+        private static bool IsProReg(string scenarioKey)
+        {
+            return scenarioKey == "iron_man_leader" || scenarioKey == "captain_marvel_leader";
+        }
+
+        /// <summary>이 리더 진영의 1단계 메인 음모 코드 목록(리더가 아니면 빈 배열).</summary>
+        public static string[] Stage1Options(string scenarioKey)
+        {
+            if (!IsLeaderScenario(scenarioKey)) return new string[0];
+            return IsProReg(scenarioKey) ? ProRegStage1 : ResistanceStage1;
+        }
+
+        /// <summary>이 리더 진영의 2단계 메인 음모 코드 목록(리더가 아니면 빈 배열).</summary>
+        public static string[] Stage2Options(string scenarioKey)
+        {
+            if (!IsLeaderScenario(scenarioKey)) return new string[0];
+            return IsProReg(scenarioKey) ? ProRegStage2 : ResistanceStage2;
+        }
+
+        /// <summary>
+        /// 선택이 유효한가 — 빈 코드는 "사전 구성 유지"라 유효하고, 비어 있지 않은 코드는
+        /// 같은 진영·같은 단계 목록에 있어야 한다. 하나라도 틀리면 선택 전체가 무효다.
+        /// </summary>
+        public static bool IsValidChoice(string scenarioKey, string stage1, string stage2)
+        {
+            if (!IsLeaderScenario(scenarioKey)) return false;
+            if (!string.IsNullOrEmpty(stage1) && Array.IndexOf(Stage1Options(scenarioKey), stage1) < 0) return false;
+            if (!string.IsNullOrEmpty(stage2) && Array.IndexOf(Stage2Options(scenarioKey), stage2) < 0) return false;
+            return true;
         }
     }
 
@@ -1106,6 +1169,7 @@ namespace MarvelChampionsPC.Engine
                 Text = Str(e, "text"),
                 TextEn = Str(e, "textEn"),
                 BoostText = Str(e, "boostText"),
+                BoostTextEn = Str(e, "boostTextEn"),
                 Flavor = Str(e, "flavor"),
                 Traits = Str(e, "traits"),
                 Cost = Int(e, "cost", -1),

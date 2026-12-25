@@ -477,6 +477,16 @@ namespace MarvelChampionsPC.Engine
             Say($"{Josa.Eul(ally.Name)} 구출했습니다! {chosen.Label}의 조종 아래 플레이에 들어옵니다.");
             Ui.Animate(AnimKind.Banner, null, ally.Name + " 구출!");
             Ui.Sound(SoundKind.Win);
+            // 구간53 A6 — 구출 동료도 플레이 영역에 들어오는 것이라 등장 반응
+            // (인쇄 강인함·미끄러운 지면·공용 훅)을 탄다. 동료 한도에는 세지
+            // 않는다고 카드에 적혀 있어 한도 강제는 하지 않는다.
+            using (As(chosen))
+            {
+                bool prevByPlay = AllyEnteringByPlay;
+                AllyEnteringByPlay = false;
+                try { OnAllyEnter(ally); }
+                finally { AllyEnteringByPlay = prevByPlay; }
+            }
             W93NextHoldingCell();
             Ui.Refresh();
         }

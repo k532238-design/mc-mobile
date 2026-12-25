@@ -123,8 +123,11 @@ namespace MarvelChampionsPC.EngineTests
             g.Identity.Attachments.Add(ice);
             Check(g.W98EncasedBlocksAttack(g.Identity, g.Villain),
                 "얼음에 갇히다: 다른 적 공격 차단");
-            Check(g.W98PlayBlock(g.NewCard("54005")) != null,
-                "얼음에 갇히다: [[공격]] 이벤트 플레이 차단");
+            // 구간53 A1 — 원문이 기본 공격으로 한정하지 않아 공격 이벤트로도
+            // 얼음을 하수인처럼 대상으로 삼을 수 있다. 플레이 차단은 풀고
+            // 대상 선택을 얼음으로 한정한다(구간53 묶음2 테스트에서 검증).
+            Check(g.W98PlayBlock(g.NewCard("54005")) == null,
+                "얼음에 갇히다: [[공격]] 이벤트 플레이 허용(대상은 얼음 한정)");
             int idDamage = g.Identity.Damage;
             g.Identity.Exhausted = false;
             g.W98AttackEncasedInIce(ice);   // 히어로 공격력 2

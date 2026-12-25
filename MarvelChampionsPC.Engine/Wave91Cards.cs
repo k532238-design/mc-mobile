@@ -621,7 +621,13 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        /// <summary>50054 닉 퓨리 시니어 — 등장 강제 반응(선택지 3개 중 하나).</summary>
+        /// <summary>
+        /// 50054 닉 퓨리 시니어 — 등장 강제 반응(선택지 3개 중 하나).
+        /// 구간53 같은 패턴 — 54021과 같은 원문이라 같은 처리로 통일한다.
+        /// 수행할 수 없는 선택지(제거할 위협 없음·[[S.H.I.E.L.D.]] 캐릭터 없음)는
+        /// 목록에서 빼고, 유효하지 않은 응답이나 그 사이 불가능해진 효과를
+        /// 카드 뽑기로 자동 대체하지 않는다. 강제 반응이라 취소 불가다.
+        /// </summary>
         public void W91NickFurySrEnter(Card ally)
         {
             if (ally == null || IsTextBlanked(ally) || GameEnded) return;
@@ -635,32 +641,35 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "50054",
                     Cancelable = false
                 };
-                p.Add("음모에서 위협 3 제거", "threat", "강제 반응");
+                if (ThreatRemovalCandidates(false).Count > 0)
+                    p.Add("음모에서 위협 3 제거", "threat", "강제 반응");
                 p.Add("카드 2장 뽑기", "draw", "강제 반응");
-                p.Add("[[S.H.I.E.L.D.]] 캐릭터에게 강인함", "tough", "강제 반응");
-                int i = Choose(p);
-                string mode = i >= 0 && i < p.Options.Count ? (string)p.Options[i].Tag : "draw";
+                if (W98ShieldCharacters().Count > 0)
+                    p.Add("[[S.H.I.E.L.D.]] 캐릭터에게 강인함", "tough", "강제 반응");
+                string mode = null;
+                for (int attempt = 0; attempt < 100 && mode == null; attempt++)
+                {
+                    int i = Choose(p);
+                    if (i >= 0 && i < p.Options.Count) mode = (string)p.Options[i].Tag;
+                }
+                if (mode == null) { Ui.Refresh(); return; }
                 if (mode == "threat")
                 {
-                    Card scheme = PickSchemeForThreatRemoval(3, null, true);   // 2026-12-24 — 강제 반응이라 취소 불가
+                    Card scheme = PickSchemeForThreatRemoval(3, null, true);   // 강제 반응이라 취소 불가
                     if (scheme != null) RemoveThreat(scheme, 3, "닉 퓨리 시니어");
-                    else DrawToHand(2);
                 }
                 else if (mode == "tough")
                 {
-                    var chars = new List<Card>();
-                    foreach (PlayerState pl in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
-                    {
-                        if (pl.Identity != null && HasTrait(pl.Identity, "S.H.I.E.L.D.")) chars.Add(pl.Identity);
-                        chars.AddRange(pl.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally &&
-                                                          HasTrait(c, "S.H.I.E.L.D.")));
-                    }
-                    if (chars.Count == 0) DrawToHand(2);
-                    else
+                    var chars = W98ShieldCharacters();
+                    if (chars.Count > 0)
                     {
                         Card t = chars.Count == 1 ? chars[0]
-                            : PickCharacter("닉 퓨리 시니어 — 강인함을 줄 캐릭터", chars, true);   // 강제 반응이라 취소 불가(2026-12-24)
-                        if (t != null) { AddStatus(t, Status.Tough, "강인함"); Say($"닉 퓨리 시니어: {t.Name}에게 강인함 상태 카드를 줍니다."); }
+                            : PickCharacter("닉 퓨리 시니어 — 강인함을 줄 캐릭터", chars, true);
+                        if (t != null)
+                        {
+                            AddStatus(t, Status.Tough, "강인함");
+                            Say($"닉 퓨리 시니어: {t.Name}에게 강인함 상태 카드를 줍니다.");
+                        }
                     }
                 }
                 else DrawToHand(2);

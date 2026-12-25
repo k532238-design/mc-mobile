@@ -324,6 +324,34 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     }
                     so["fixed"] = fixedMods;
 
+                    // 시빌 워 리더 — 메인 음모 1단계/2단계 선택 목록(사전 구성 항목에 rec 표시).
+                    if (CivilWarMainSchemes.IsLeaderScenario(sc.Key))
+                    {
+                        JsonArray CwStage(string[] codes, string recCode)
+                        {
+                            JsonArray arr = new JsonArray();
+                            foreach (string code in codes)
+                            {
+                                CardDef cd = null;
+                                try { cd = CardDatabase.Get(code); } catch { }
+                                arr.Add(new JsonObject
+                                {
+                                    ["code"] = code,
+                                    ["ko"] = cd != null ? cd.Ko : code,
+                                    ["rec"] = code == recCode
+                                });
+                            }
+                            return arr;
+                        }
+                        so["cwMain"] = new JsonObject
+                        {
+                            ["stage1"] = CwStage(CivilWarMainSchemes.Stage1Options(sc.Key),
+                                sc.Main.Count > 0 ? sc.Main[0].Code : ""),
+                            ["stage2"] = CwStage(CivilWarMainSchemes.Stage2Options(sc.Key),
+                                sc.Main.Count > 1 ? sc.Main[1].Code : "")
+                        };
+                    }
+
                     // v3 — 다중 모듈러 선택에 쓸 모듈러 키 목록(더 후드 9종 · 장르/썬더볼트 6종).
                     if (sc.Pack == "hood")
                     {

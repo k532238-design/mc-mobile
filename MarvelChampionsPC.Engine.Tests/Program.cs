@@ -234,6 +234,97 @@ namespace MarvelChampionsPC.EngineTests
                 Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
                 return _fail == 0 ? 0 : 1;
             }
+            if (args.Length > 0 && args[0] == "--section51keep")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection51Keep20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section52keep")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection52Keep20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section53a")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection53A20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section53b")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection53B20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section54a")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection54A20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section54b")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection54B20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section54c")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection54C20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section55a")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection55A20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section55b")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection55B20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section55c")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection55C20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section55d")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection55D20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section56")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection56_20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--cwmain")
+            {
+                var onlyUi = new StubUi();
+                CivilWarMainSchemePick20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
             if (args.Length > 0 && args[0] == "--botsim") return BotSim.Run(args);
             if (args.Length > 0 && args[0] == "--botsim-one") return BotSim.RunOne(args);
 
@@ -4619,7 +4710,20 @@ namespace MarvelChampionsPC.EngineTests
             CoreAuditSection49A20261225(ui); // 전수조사 구간49 A E1·E2·P1·A4(2026-12-25)
             CoreAuditSection49B20261225(ui); // 전수조사 구간49 B E3~E5·P2~P4·A1~A3·T·D(2026-12-25)
             CoreAuditSection50_20261225(ui); // 전수조사 구간50(2026-12-25)
+            CoreAuditSection51Keep20261225(ui); // 전수조사 구간51 묶음1 E1~E6(2026-12-25)
+            CoreAuditSection52Keep20261225(ui); // 전수조사 구간52 묶음1 E1~E3(2026-12-25)
+            CoreAuditSection53A20261225(ui); // 전수조사 구간53 묶음1 E1·P1·P2·P3·P5·A4·A5·A7(2026-12-25)
+            CoreAuditSection53B20261225(ui); // 전수조사 구간53 묶음2 P4·P6·A1·A2·A3·A6+같은패턴3종(2026-12-25)
+            CoreAuditSection54C20261225(ui); // 전수조사 구간54 묶음C 근사 A1~A7·번역 T1~T5(2026-12-25)
+            CoreAuditSection54B20261225(ui); // 전수조사 구간54 묶음2 E7~E12·P1~P3(2026-12-25)
+            CoreAuditSection54A20261225(ui); // 전수조사 구간54 묶음A E1~E6(2026-12-25)
+            CoreAuditSection55A20261225(ui); // 전수조사 구간55 묶음1 E1~E4(2026-12-25)
+            CoreAuditSection55B20261225(ui); // 전수조사 구간55 묶음2 E5~E8+A1(2026-12-25)
+            CoreAuditSection55C20261225(ui); // 전수조사 구간55 묶음3 E9~E11+P1~P4(2026-12-25)
+            CoreAuditSection55D20261225(ui); // 전수조사 구간55 묶음4 A2~A10+T1~T5(2026-12-25)
             DecisionsSix20261225(ui); // 결정 6건 적용(2026-12-25)
+            CoreAuditSection56_20261225(ui); // 전수조사 구간56(2026-12-25)
+            CivilWarMainSchemePick20261225(ui); // 시빌 워 메인 음모 선택(2026-12-25)
 
             // ────────────────────────────── 결과
             Console.WriteLine();

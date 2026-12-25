@@ -28,7 +28,7 @@ namespace MarvelChampionsPC.Engine
     ///     동료 기본 공격:                          atk = W98OfferBasicAttackInterrupts(ally, atk, ref rocketOverkill, ref allyPiercing, ref w98AllyRanged);
     ///     RestrictedCardsInPlay:                    밤비노(54018) 아이덴티티 장착 시 제한으로 셈
     ///  6. PlayerActions.cs OnAllyEnter 첫머리:      W98OnAllyEntered(ally);   // 미끄러운 지면(54036)
-    ///     Encounter.cs PutMinion 교전 뒤:           W98OnMinionEngaged(c);    // 공격 자세(54017)
+    ///     EngagementHook.cs 교전 훅:                W98OfferAggressiveStance(owner); // 공격 자세(54017)
     ///     Encounter.cs ResolveObligation:           if (W98ResolveObligation(c)) { Ui.Refresh(); return; }
     ///  7. VillainPhase.cs MinionAttack 공격력 보정: atk += W98MinionAtkBonus(minion);
     ///     하수인 공격 뒤(2곳):                     W98AfterMinionAttack(minion);
@@ -62,19 +62,41 @@ namespace MarvelChampionsPC.Engine
             return Players.FirstOrDefault(p => p != null && !p.Defeated && W98IsWinterSoldier(p));
         }
 
-        /// <summary>그 이름(영문)의 캐릭터가 플레이 영역에 있으면 그 카드(아이덴티티·동료 모두).</summary>
-        public Card W98CharacterByName(string en)
+        /// <summary>
+        /// 구간53 P3 — 그 이름(영문)과 일치하는 캐릭터 전부(아이덴티티·동료).
+        /// RRG Identity: 히어로/일상 타이틀로 참조하면 그 타이틀의 면만 가리키고
+        /// 반대 면은 가리키지 않는다(스티브 로저스·버키 반스는 대상 아님).
+        /// 동료는 타이틀 또는 부제(subtitle)가 일치하면 그 캐릭터다(RRG Team-Up).
+        /// 동명 아이덴티티와 동료가 함께 있으면 둘 다 돌려준다.
+        /// </summary>
+        public List<Card> W98CharactersByName(string en)
         {
+            var chars = new List<Card>();
             foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
             {
                 if (p.Identity != null && p.Identity.Def != null &&
                     string.Equals(p.Identity.Def.En, en, StringComparison.OrdinalIgnoreCase))
-                    return p.Identity;
-                Card ally = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Kind == CardType.Ally &&
-                    string.Equals(c.Def.En, en, StringComparison.OrdinalIgnoreCase));
-                if (ally != null) return ally;
+                    chars.Add(p.Identity);
+                chars.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally &&
+                    (string.Equals(c.Def.En, en, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(c.Def.Subname, en, StringComparison.OrdinalIgnoreCase))));
             }
-            return null;
+            return chars;
+        }
+
+        /// <summary>
+        /// 구간53 E1/A5 — 버키 반스(54001b) 사이버네틱 강화를 지금 쓸 수 없는가.
+        /// PC 능력 버튼·모바일 사용 표시 공용 판정. 팔이 이미 플레이 영역에 있으면
+        /// 행동 자체가 막히는 현행(A5)을 그대로 표시하고, 덱·버린 더미에 팔이
+        /// 없거나 아이덴티티 본문이 무효여도 쓸 수 없다.
+        /// </summary>
+        public bool W98BuckyActionUnavailable(PlayerState p)
+        {
+            if (p == null || p.Identity == null) return true;
+            if (IsTextBlanked(p.Identity)) return true;
+            if (p.Play.Any(c => c.Def != null && c.Def.Code == "54002")) return true;
+            return !p.Deck.Any(c => c.Def != null && c.Def.Code == "54002") &&
+                   !p.Discard.Any(c => c.Def != null && c.Def.Code == "54002");
         }
 
         /// <summary>전 플레이어의 [[S.H.I.E.L.D.]] 캐릭터(아이덴티티·동료).</summary>
@@ -121,13 +143,17 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// 팔 보너스 +1 — 적에게 주는 첫 피해 인스턴스에만 붙는다.
-        /// (다중 대상·다중 타격 이벤트는 첫 인스턴스만 +1 — 확인 필요 항목.)
+        /// 구간53 P1 — 팔 보너스 +1은 이벤트 총 1점이라 첫 피해 인스턴스에만 붙는다.
+        /// 원문 "That event deals 1 additional damage."는 커져라!(05010)의
+        /// "increase the amount of damage that event deals by 2"(RRG Attack
+        /// (Player Ability Type): 피해 인스턴스마다 증가)와 문구가 다르다.
+        /// 추가 피해 총량이 1점이므로 다중 대상·후속 타격에는 붙지 않는다.
         /// </summary>
         public int W98ArmDamageBonus(Card target, int amount, string source)
         {
             if (!W98ArmBonusPending || amount <= 0 || target == null) return 0;
-            if (!Enemies.Contains(target)) return 0;
+            // 구간53 A1 — 얼음에 갇히다도 하수인처럼 공격하므로 팔 +1이 붙는다.
+            if (!Enemies.Contains(target) && !W98IsEncasedIce(target)) return 0;
             if (source != null && source.Contains("압살")) return 0;
             W98ArmBonusPending = false;
             Say($"사이버네틱 팔: 이 이벤트의 피해 +1 (피해 {amount + 1})");
@@ -329,7 +355,10 @@ namespace MarvelChampionsPC.Engine
                 Available = () =>
                 {
                     if (GameEnded || Form != Form.Hero || attacker == null) return false;
-                    if (Identity != null && Identity.Stunned) return false;   // 공격 능력
+                    // 구간53 P2 — (attack/defense) 겸용이라 기절해도 피격 방어로서
+                    // 제시한다. 다만 RRG Labeled Ability: 표기 중 하나라도 취소하는
+                    // 상태가 있으면 비용을 낸 뒤 능력 전체가 취소되고 그 상태가
+                    // 제거된다(반격 18004·공격 이벤트 기절 처리와 동일). Use 참조.
                     if (!Enemies.Contains(attacker)) return false;
                     if (W98EncasedCard(Identity) != null) return false;      // 얼음에 갇히다
                     Card ab = HandLikeCards().FirstOrDefault(c => c.Def.Code == "54004");
@@ -345,6 +374,18 @@ namespace MarvelChampionsPC.Engine
                     {
                         W98ArmBonusPending = false;
                         return false;
+                    }
+                    // 구간53 P2 — 기절 중 시도하면 비용은 지불하되 능력 전체가
+                    // 취소되고 기절 상태 카드가 전부 제거된다(RRG Labeled Ability).
+                    // 공격한 것으로도, 방어한 것으로도 치지 않는다.
+                    if (Identity != null && Identity.Stunned)
+                    {
+                        Identity.Status &= ~Status.Stunned;
+                        W98ArmBonusPending = false;
+                        Say("팔 방어: 기절 상태라 효과가 취소되고 기절만 제거됩니다.");
+                        Ui.Animate(AnimKind.Status, Identity.Uid, "기절!");
+                        Ui.Refresh();
+                        return true;
                     }
                     bool armUsed = W98ArmBonusPending;
                     if (attacker != null && Enemies.Contains(attacker))
@@ -476,14 +517,66 @@ namespace MarvelChampionsPC.Engine
             return true;
         }
 
-        /// <summary>아이덴티티가 얼음에 갇힌 동안 [[공격]] 이벤트 플레이 차단.</summary>
+        /// <summary>
+        /// 구간53 A1 — [[공격]] 이벤트 플레이 자체는 막지 않는다. 원문 "Any player
+        /// can attack this card as if it were a minion"은 기본 공격으로 한정하지
+        /// 않으므로 공격 이벤트로도 이 카드를 하수인처럼 대상으로 삼을 수 있다.
+        /// 대신 대상 선택(PickEnemyCandidates)에서 갇힌 플레이어의 공격 대상을
+        /// 이 카드로 한정하고, 대상 없이 적 전체에 주는 공격 피해는
+        /// DealDamageCore에서 막는다. 종전 전면 차단은 원문보다 좁았다.
+        /// </summary>
         public string W98PlayBlock(Card card)
         {
-            if (card == null || card.Def == null) return null;
-            if (card.Def.Kind == CardType.Event && HasTrait(card, "Attack") &&
-                W98EncasedCard(Identity) != null)
-                return $"{card.Def.Ko}: 얼음에 갇히다 때문에 얼음에 갇히다가 아닌 적을 공격할 수 없습니다. (얼음에 갇히다를 클릭해 기본 공격하세요)";
             return null;
+        }
+
+        /// <summary>이 카드가 공격 대상으로 삼을 수 있는 얼음에 갇히다인가.</summary>
+        public bool W98IsEncasedIce(Card c)
+        {
+            return c != null && c.Def != null && c.Def.Code == "54035" &&
+                   c.Host != null && !IsTextBlanked(c);
+        }
+
+        /// <summary>플레이 영역에서 공격 대상으로 삼을 수 있는 얼음에 갇히다 전부.</summary>
+        public List<Card> W98EncasedIceCards()
+        {
+            var list = new List<Card>();
+            foreach (PlayerState p in PlayersInPlayerOrder())
+            {
+                if (p == null || p.Defeated || p.Identity == null) continue;
+                Card ice = W98EncasedCard(p.Identity);
+                if (ice != null) list.Add(ice);
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// 얼음에 갇히다에 피해 누적 — 3점 이상이면 3을 넘는 만큼 장착 캐릭터에게
+        /// 옮기고 버린다. 클릭 기본 공격과 공격 이벤트 피해가 공유한다(구간53 A1).
+        /// 돌려주는 값은 얼음에 누적된 피해량.
+        /// </summary>
+        public int W98DealDamageToIce(Card ice, int amount, string source)
+        {
+            if (ice == null || amount <= 0) return 0;
+            ice.Damage += amount;
+            Say($"얼음에 갇히다: 피해 {ice.Damage}점 누적");
+            if (ice.Damage >= 3)
+            {
+                int excess = ice.Damage - 3;
+                Card host = ice.Host;
+                ice.Host = null;
+                if (host != null) host.Attachments.Remove(ice);
+                ResetCard(ice);
+                ToEncounterDiscard(ice);
+                Say("얼음에 갇히다: 피해 3점 이상이라 이 카드를 버립니다.");
+                if (excess > 0 && host != null && !GameEnded)
+                {
+                    Say($"얼음에 갇히다: 3점을 넘는 피해 {excess}점이 {host.Name}에게 옮겨집니다.");
+                    DealDamage(host, excess, false, "얼음에 갇히다");
+                }
+            }
+            Ui.Refresh();
+            return amount;
         }
 
         public bool W98IsActivatable(Card c)
@@ -503,19 +596,7 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════ 교전·등장 반응
 
-        /// <summary>54017 공격 자세 — 하수인과 교전한 뒤 버리기 → 덱에서 [[공격]] 이벤트 탐색.</summary>
-        public void W98OnMinionEngaged(Card minion)
-        {
-            if (minion == null || GameEnded) return;
-            PlayerState engaged = minion.EngagedWith ?? Active;
-            if (engaged == null || engaged.Defeated) return;
-            if (!engaged.Play.Any(c => c.Def != null && c.Def.Code == "54017" && !IsTextBlanked(c)))
-                return;
-            if (!TryDeferRevealResponse("공격 자세", "하수인과 교전한 뒤",
-                    () => { W98OfferAggressiveStance(engaged); return true; }))
-                W98OfferAggressiveStance(engaged);
-        }
-
+        /// <summary>54017 공격 자세 제시 — 교전 훅(EngagementHook)이 격발을 모아 부른다(구간53 P6).</summary>
         public void W98OfferAggressiveStance(PlayerState owner)
         {
             if (owner == null || GameEnded) return;

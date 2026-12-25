@@ -107,6 +107,13 @@ namespace MarvelChampionsPC.Engine
         /// <summary>이번에 플레이한 이벤트가 주는 피해/위협 보정(커져라!·작아져라!).</summary>
         public int EventDamageBonus;
         public int EventThreatBonus;
+        /// <summary>
+        /// 구간53 같은 패턴 — 공격 에너지(32047·35020) 대기 보너스. 원문 "that
+        /// event deals 1 additional damage"는 사이버네틱 팔(54002)과 같은 문구라
+        /// 이벤트 총 +1(첫 피해 인스턴스에만)이다. 커져라!처럼 인스턴스마다
+        /// 붙는 EventDamageBonus와 섞지 않으려고 따로 둔다.
+        /// </summary>
+        public int AttackEnergyBonusPending;
         public string _bonusSource = "";
         /// <summary>구간28 번역 — 피해·위협 보정을 준 카드 이름(로그 표기용).</summary>
         public string _bonusDamageName = "";
@@ -1432,6 +1439,7 @@ namespace MarvelChampionsPC.Engine
         public int AvengerAllyDiscount { get { return _avengerAllyDiscount; } set { _avengerAllyDiscount = value; } }
         public bool AvengersAssembleUsed { get { return Active.AvengersAssembleUsed; } set { Active.AvengersAssembleUsed = value; } }
         public int EventDamageBonus { get { return Active.EventDamageBonus; } set { Active.EventDamageBonus = value; } }
+        public int AttackEnergyBonusPending { get { return Active.AttackEnergyBonusPending; } set { Active.AttackEnergyBonusPending = value; } }
         public int EventThreatBonus { get { return Active.EventThreatBonus; } set { Active.EventThreatBonus = value; } }
         private string _bonusSource { get { return Active._bonusSource; } set { Active._bonusSource = value; } }
 

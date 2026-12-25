@@ -286,6 +286,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 : diffReq == "extreme" && setup.ScenarioKey == "wrecking_crew" ? Difficulty.Extreme
                 : Difficulty.Normal;
             setup.ModuleKey = Str(req, "module");
+            // 시빌 워 메인 음모 선택(1단계/2단계 코드) — 잘못된 코드는 엔진이 무시한다.
+            setup.MainSchemeStage1 = Str(req, "mainScheme1") ?? "";
+            setup.MainSchemeStage2 = Str(req, "mainScheme2") ?? "";
 
             // v3 — 다중 모듈러(더 후드 7/9종 · 모조매니아 장르 모듈러 등). 화면이 여러 개를 보내면 그대로 셋업에 넣는다.
             List<string> modules = StrArray(req, "modules");

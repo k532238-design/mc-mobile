@@ -450,7 +450,7 @@ namespace MarvelChampionsPC.Engine
                 EncounterDiscard.Remove(found);
                 found.Zone = Zone.SetAside;
                 found.FaceDown = true;
-                p.FacedownEncounters.Add(found);
+                W97DealFacedownEncounter(p, found);
                 Say($"{p.Label}: '{set}' 세트의 {Josa.QEul(found.Name)} 뒷면 조우 카드로 받습니다.");
             }
             Shuffle(EncounterDeck);

@@ -697,8 +697,9 @@ namespace MarvelChampionsPC.Engine
             Wave2OnAspectCardPlayed(card);   // v3.13.9 — 스파이더우먼 '초인적 민첩'(난입/반응 성향 카드 포함)
             // 전수 재검사 — 난입/반응 이벤트도 09030 주문 무효화(효과 취소)와
             //   09027 신체적 피로(추가 비용 소모·의무 버림)를 탄다. 취소면 false.
-            if (Wave1BEventPlayedSideEffects(card)) return false;
+            if (Wave1BEventPlayedSideEffects(card)) { AttackEnergyBonusPending = 0; return false; }   // 구간53 — 취소된 이벤트의 공격 에너지 +1 소멸
             OfferMorphogenetics(card);   // 구간8 — 난입 [[공격]]/[[저지]]/[[방어]] 이벤트도 형태 유전
+            W101AfterInterruptEventPlayed(card);   // 구간55 E6 — 난입 이벤트 뒤 형태 반응(56032~56035)
             return true;
         }
 

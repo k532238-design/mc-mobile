@@ -304,15 +304,19 @@ namespace MarvelChampionsPC.Engine
                 NoticeNoEncounterDeck();
                 return;
             }
+            // 구간55 A10 — 공개 대상 플레이어를 명시적으로 넘긴다. 취소 창 등에서
+            // Active가 바뀌어도 지원 차단(56063b) 같은 "공개한 플레이어" 기준
+            // 강제 난입이 대상 플레이어 기준으로 판정된다.
+            PlayerState revealer = target ?? Active;
             if (target != null && target != Active)
             {
-                using (As(target)) RevealDrawnEncounterCard(c, label);
+                using (As(target)) RevealDrawnEncounterCard(c, label, revealer);
                 return;
             }
-            RevealDrawnEncounterCard(c, label);
+            RevealDrawnEncounterCard(c, label, revealer);
         }
 
-        private void RevealDrawnEncounterCard(Card c, string label)
+        private void RevealDrawnEncounterCard(Card c, string label, PlayerState revealer = null)
         {
             // 공개 사유(수렁/쇄도)는 여기서 꺼내 둔다. 사진 기억으로 카드가 바뀌면
             // 대신 공개되는 카드가 같은 사유를 이어받는다.
@@ -360,7 +364,7 @@ namespace MarvelChampionsPC.Engine
             // 효과가 취소돼도 공개 자체는 일어났으므로 발동한다. 정상 해결 경로는
             // 아래에서 직접 부르고, 취소로 일찍 return하는 경로는 finally가 맡는다.
             bool wardFired = false;
-            PlayerState revealer = Active;
+            if (revealer == null) revealer = Active;
             try
             {
                 // 웨이브5 재검사 D — 27190 베놈(동료): 당신이 조우 카드를 공개한 뒤의 선택 반응.
@@ -373,7 +377,9 @@ namespace MarvelChampionsPC.Engine
 
                 // 시니스터 식스 전문가: 선동/쇄도 카드는 취소할 수 없다(27108~27110·27112).
                 // 39071 롱샷 · 39017 궁지에 몰리다! — "이 효과는 취소할 수 없습니다".
-                if (SmExpertCannotCancel(c) || (c.Def != null && (c.Def.Code == "39071" || c.Def.Code == "39017")))
+                // 구간54 A1 — 어둠의 홀(55036): 배반 카드는 취소할 수 없다(모든 취소 창 차단).
+                if (SmExpertCannotCancel(c) || (c.Def != null && (c.Def.Code == "39071" || c.Def.Code == "39017")) ||
+                    (c.Def != null && c.Def.Kind == CardType.Treachery && W99TreacheriesCannotBeCanceled()))
                 {
                     Say($"{c.Name}: 이 효과는 취소할 수 없습니다.");
                 }
@@ -385,9 +391,9 @@ namespace MarvelChampionsPC.Engine
                 // v2.1 3단계-① — 카드 본문은 새 카드 등록 시스템(Interrupt 트리거)이 맡는다.
                 if (c.Def.Kind == CardType.Treachery && Cards.CardSystem.TryTreacheryCancel(this, c)) { Ui.Refresh(); return; }
                 // v3.16.9 — 스텝퍼드 쿠쿠스(45049): 배반 공개를 취소하고 버린 뒤 그 플레이어가 다시 공개.
-                if (W82OfferCuckoosCancel(c)) { ResolveEncounter(c); Ui.Refresh(); return; }
+                if (W82OfferCuckoosCancel(c)) { ResolveEncounter(c, revealer); Ui.Refresh(); return; }
                 // v3.16.14 — S.H.I.E.L.D. 요원들(50015): 조우 공개 취소하고 다시 공개.
-                if (W91OfferAgentsCancel(c, Active)) { ResolveEncounter(c); Ui.Refresh(); return; }
+                if (W91OfferAgentsCancel(c, Active)) { ResolveEncounter(c, revealer); Ui.Refresh(); return; }
                 // v3.16.14 — 첩보 분석(50045): 배반 공개 취소(슈트 위협 1 제거).
                 if (c.Def.Kind == CardType.Treachery && W91OfferIntelligenceAnalysisCancel(c, Active))
                 { ToEncounterDiscard(c); Ui.Refresh(); return; }
@@ -436,7 +442,7 @@ namespace MarvelChampionsPC.Engine
                 }
 
                 // 크리 지휘함(16108) — 배반의 '공개될 때'를 밀라노+자원으로 취소할 수 있다.
-                if (!SmExpertCannotCancel(c) && c.Def.Kind == CardType.Treachery && GmwTryKreeShipCancel(c)) { Ui.Refresh(); return; }
+                if (!SmExpertCannotCancel(c) && !W99TreacheriesCannotBeCanceled() && c.Def.Kind == CardType.Treachery && GmwTryKreeShipCancel(c)) { Ui.Refresh(); return; }
                 // v3.16.14 — 바트록의 여단(50101) 히어로 난입: 자원 3개로 하수인 무효·버림.
                 if (W92BrigadeInterrupt(c)) { Ui.Refresh(); return; }
                 // v3.5 — 위험(Peril): 이 카드를 해결하는 동안 다른 플레이어는 도울 수 없다.
@@ -449,7 +455,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 try
                 {
-                    ResolveEncounter(c);
+                    ResolveEncounter(c, revealer);
                 }
                 finally
                 {
@@ -534,6 +540,22 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public Card DiscardEncounterUntil(Func<Card, bool> match, string source)
         {
+            return DiscardEncounterUntil(match, source, false, out _);
+        }
+
+        /// <summary>
+        /// 구간53 A2 — <paramref name="matchDiscarded"/>가 true면 맞는 카드도
+        /// "버려진" 것으로 친다(싸움을 벼르다 54016: "until you discard a
+        /// minion"). 버리는 카드 전부가 서펜트 솔루션스(53031) 강제 반응 훅을
+        /// 거치고, 맞는 카드가 그 반응으로 선 플레이어에게 뒷면 조우 카드로
+        /// 가면 <paramref name="matchDiverted"/>가 true가 되고 null을 돌려준다
+        /// (플레이 영역에 놓을 수 없다). 덱이 비면 그 자리에서 멈추고 재섞기+
+        /// 가속은 그 뒤에 한다 — 재섞은 덱에서 계속 찾지 않는다(확정 판정).
+        /// </summary>
+        public Card DiscardEncounterUntil(Func<Card, bool> match, string source,
+                                          bool matchDiscarded, out bool matchDiverted)
+        {
+            matchDiverted = false;
             if (EncounterDeck.Count == 0)
             {
                 ResetEncounterDeckIfEmpty();
@@ -544,9 +566,18 @@ namespace MarvelChampionsPC.Engine
             {
                 Card top = EncounterDeck[0];
                 EncounterDeck.RemoveAt(0);
-                if (top.Def != null && match(top)) { found = top; break; }
+                if (top.Def != null && match(top))
+                {
+                    if (matchDiscarded)
+                    {
+                        Say($"{source}: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
+                        if (W97SerpentSolutionsDivert(top)) { matchDiverted = true; break; }
+                    }
+                    found = top;
+                    break;
+                }
                 Say($"{source}: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
-                ToEncounterDiscard(top);
+                if (!W97SerpentSolutionsDivert(top)) ToEncounterDiscard(top);
             }
             if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
             return found;
@@ -574,7 +605,8 @@ namespace MarvelChampionsPC.Engine
                 EncounterDeck.RemoveAt(0);
                 if (!string.IsNullOrEmpty(source))
                     Say($"{source}: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
-                ToEncounterDiscard(top);
+                // 구간53 A2 — 버리는 카드마다 서펜트 솔루션스 강제 반응을 거친다.
+                if (!W97SerpentSolutionsDivert(top)) ToEncounterDiscard(top);
                 discarded.Add(top);
             }
             if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
@@ -587,11 +619,17 @@ namespace MarvelChampionsPC.Engine
         // ResolveEncounterCore 뒤의 캉 핸들러가 다시 해결하지 않는다(11022 이중 실행 방지).
         private readonly HashSet<Card> _duoEachSideSchemeHandled = new HashSet<Card>();
 
-        public void ResolveEncounter(Card c)
+        /// <summary>
+        /// 조우 카드를 해결한다. <paramref name="revealer"/>는 이 카드를 공개한
+        /// 플레이어(구간55 A10) — 지원 차단(56063b)처럼 공개한 플레이어를
+        /// 기준으로 하는 강제 난입이 Active가 아니라 이 값을 본다.
+        /// 직접 해결 경로(공개가 아닌 효과)는 null이라 Active 기준이다.
+        /// </summary>
+        public void ResolveEncounter(Card c, PlayerState revealer = null)
         {
             // v3.8.4 — 조우 카드를 해결하는 동안은 '조우 측 효과' 범위다.
             // (위기 아이콘이 있어도 조우 카드가 메인 음모 위협을 제거하는 능력은 정상 동작한다 — 원작 RRG)
-            using (AsEncounterEffect()) using (EffectScope(c)) ResolveEncounterCore(c);
+            using (AsEncounterEffect()) using (EffectScope(c)) ResolveEncounterCore(c, revealer);
         }
 
         /// <summary>
@@ -605,9 +643,9 @@ namespace MarvelChampionsPC.Engine
         /// 게임에서 제거된 카드(Zone.Removed)와 부스트 정리(DiscardBoostCards)가
         /// 목적지를 맡은 카드는 그대로 둔다.
         /// </summary>
-        private void ResolveEncounterCore(Card c)
+        private void ResolveEncounterCore(Card c, PlayerState revealer = null)
         {
-            ResolveEncounterCoreInner(c);
+            ResolveEncounterCoreInner(c, revealer);
             EnsureResolvedEncounterCardRouted(c);
         }
 
@@ -762,7 +800,7 @@ namespace MarvelChampionsPC.Engine
             return false;
         }
 
-        private void ResolveEncounterCoreInner(Card c)
+        private void ResolveEncounterCoreInner(Card c, PlayerState revealer = null)
         {
             // v2.9 — 미스터 나이프(17026): 교전 중인 플레이어가 이번 빌런 페이즈에 처음 공개하는 배반은 쇄도를 얻는다.
             bool knifeSurge = MisterKnifeGrantsSurge(c);
@@ -840,8 +878,10 @@ namespace MarvelChampionsPC.Engine
                 case CardType.Treachery:
                     if (!pirouetteSuppressed)
                     {
-                        W102OnTreacheryRevealed(Active);   // Wave 10 — 지원 차단(56063b) 강제 난입
-                        W103OnTreacheryRevealed(Active);   // Wave 10 — 멋진 기교 기술 카운터·공개반란(56172b)
+                        // 구간55 A10 — 공개한 플레이어 기준(대상 플레이어). 직접
+                        // 해결 경로는 revealer가 없어 Active로 폴백한다.
+                        W102OnTreacheryRevealed(revealer ?? Active);   // Wave 10 — 지원 차단(56063b) 강제 난입
+                        W103OnTreacheryRevealed(revealer ?? Active);   // Wave 10 — 멋진 기교 기술 카운터·공개반란(56172b)
                     }
                     if (pirouetteSuppressed) ToEncounterDiscard(c);
                     // v2.0 Phase 3 — 2인 전용 "각 플레이어" 배반은 캉 등 다른 처리기보다 먼저 맡는다.
@@ -1276,6 +1316,15 @@ namespace MarvelChampionsPC.Engine
                 VillainScheming(source);
                 return;
             }
+            // 구간55 E5 — 모방 형태(56035): 카드 효과 빌런 공격도 대신 암약한다.
+            //   동료가 직접 대상인 공격은 "당신을 공격"이 아니므로 대체하지 않는다.
+            //   본문 무효 검사는 W101ImitationSchemesInstead 안에서 한다.
+            if (targetedAlly == null && !Villain.Stunned && W101ImitationSchemesInstead(Villain, Active))
+            {
+                if (skipBoost) SkipBoostForScheme = true;   // 묶음3 B13 — 부스트 금지는 대체된 암약에도 이어진다
+                VillainScheming(source);
+                return;
+            }
             W94ZemoActivationInterrupt();   // v3.16.14 — 가면 벗음 제모 ★ 강제 난입(부스트 계산 앞)
             // Wave 11 구간 C — 킹핀 1면은 공격 대신 암약한다(카드 효과 공격도).
             if (W113KingpinSide1(Villain) && !IsTextBlanked(Villain))
@@ -1336,7 +1385,9 @@ namespace MarvelChampionsPC.Engine
             //  빌런 공격에서도 제시한다. (전에는 빌런 페이즈 활성화에서만 제시됐다.)
             // v3.16.1 — 약탈자 빌런 7명의 강제 난입(공격 +2 또는 대체 효과).
             int w72MarauderAtk = W72MarauderAttackInterrupt(Villain, source);
-            int totalAtk = Math.Max(0, (VillainAtk + ultronDroneBonus + SmTakeAttackBonus() + v192KangAtk + atkBonus + w72MarauderAtk) + W111EnemyAtkDelta(Villain) + w113Atk);   // 구간5B — 부스트 아이콘은 공개 시점에 더한다
+            // 구간54 E10 — 비참한 로키(55032a) 활성화 강제 난입은 카드 효과 공격에도 적용한다
+            // (기절·암약 대체 검사를 지난 뒤라 활성화가 실제로 개시된 경우에만 덱을 버린다).
+            int totalAtk = Math.Max(0, (VillainAtk + ultronDroneBonus + SmTakeAttackBonus() + v192KangAtk + atkBonus + w72MarauderAtk + W99WretchActivationBonus(Villain)) + W111EnemyAtkDelta(Villain) + w113Atk);   // 구간5B — 부스트 아이콘은 공개 시점에 더한다
             LastVillainAttackMade = true;
             // 웨이브3 GMW 재검사 — 광신(16110)의 압살도 카드 효과 공격에 붙는다(관통은 AttackHasPiercing이 본다).
             bool fanaticismOverkill = Villain.Attachments.Any(a => a.Def.Code == "16110" && a.Counters > 0 && !IsTextBlanked(a));
@@ -1637,7 +1688,8 @@ namespace MarvelChampionsPC.Engine
             W92OnMinionEntered(c);        // v3.16.14 — 바트록의 여단(50101) 각 하수인 강인함
             if (!_revealRepeat && Minions.Contains(c)) W91OnMinionEntered(c, isRevealed);   // v3.16.14 — 프리즘 가루(50052)
             if (!_revealRepeat) W93OnMinionEngaged(c, c.EngagedWith);   // v3.16.14 — 바트록·짜릿한 사랑 교전 난입
-            if (!_revealRepeat) W98OnMinionEngaged(c);   // Wave 9 — 공격 자세(54017) 교전 반응
+            // 구간53 P6 — 공격 자세(54017)는 EngagedWith 세터 교전 훅(EngagementHook)이
+            // 등장·직접 대입 경로 모두에서 제시한다. 여기서 또 부르면 두 번 뜬다.
             if (!_revealRepeat && Minions.Contains(c)) W101OnMinionEngaged(c);   // Wave 10 — 항공 엄호(56012)·패트리어트(56041)
             if (!_revealRepeat && Minions.Contains(c)) W111OnMinionEngaged(c);   // Wave 11 — 교전 지정 뒤(확장 자리)
             // 가모라(22028) 동료 버리기는 강제 난입이라 진입 전(고유 차단 앞)에서 처리했다.
@@ -2060,6 +2112,8 @@ namespace MarvelChampionsPC.Engine
             // v2.4 — 장착 대상 선택은 등록 핸들러가 맡는다(옛 switch 자리·팩 구분 없이).
             //   붙이지 못했으면(false) 기본 경로(빌런 장착)로 넘어간다.
             //   예전 `AttachWave1` 이 이 자리보다 앞에서 같은 디스패치를 불렀다 — 두 번 실행되지 않게 한 곳으로 모았다.
+            // 구간52 P7 — 픽서 강제 난입은 장착 핸들러보다 먼저다.
+            if (W97TryRedirectTechAttach(c)) { GmwAfterAttachmentEnter(c); W113AfterAttachmentOrUpgradeEntersPlay(c); return; }
             if (Cards.CardSystem.TryAttach(this, c, null, isRevealed)) { GmwAfterAttachmentEnter(c); W113AfterAttachmentOrUpgradeEntersPlay(c); return; }
             AttachToVillain(c);
             // v2.7 — 갤럭시 [[기법]] 장착: 라운드 첫 장착은 쇄도.

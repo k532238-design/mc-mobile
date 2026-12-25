@@ -1696,6 +1696,51 @@ namespace MarvelChampionsPC.Ui
                 // 구간48 E10 — 마리아 힐 일상 탐색(50001b, 소진) · 닉 퓨리 잠입(50034b).
                 case "50001b": list.Add(new AbilityButton { Label = "탐색", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky, Used = _game.Identity != null && _game.Identity.Exhausted }); break;
                 case "50034b": list.Add(new AbilityButton { Label = "잠입", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky, Used = _game.W91InStealth(_game.Active) }); break;
+                // 구간51 E11 — 슈리 발명가(51001b, 소진·라운드당 1회) · 신디 문 행동(52001b, 라운드당 1회).
+                case "51001b": list.Add(new AbilityButton { Label = "발명가", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky, Used = (_game.Identity != null && _game.Identity.Exhausted) || _game.W95InventorRound == _game.Round }); break;
+                case "52001b": list.Add(new AbilityButton { Label = "끼워 넣은 카드 버리기", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky, Used = _game.W96CindyActionRound.TryGetValue(_game.Active, out int cindyRound) && cindyRound == _game.Round }); break;
+                // 구간52 E2 — 샘 윌슨 같은 깃털의 새들(53001b, 라운드당 1회). 버튼이 없어 PC에서 쓸 수 없었다.
+                case "53001b":
+                    list.Add(new AbilityButton
+                    {
+                        Label = "같은 깃털의 새들",
+                        Action = () => Do(() => _game.AlterEgoSpecial()),
+                        Accent = Theme.Sky,
+                        Used = !_game.LimitUsage.CanUse(MarvelChampionsPC.Engine.Cards.LimitRegistry.ForAbility("53001b", "birds-of-a-feather"), _game.Identity, _game.Active)
+                    });
+                    break;
+                // 구간53 E1 — 버키 반스 사이버네틱 강화(54001b, 아무 자원 1 소비).
+                // 버튼이 없어 PC에서 쓸 수 없었다. 팔이 이미 플레이 영역에 있거나
+                // 덱·버린 더미에 없으면 사용 완료로 어둡게 표시한다(A5 현행 차단과 동일).
+                case "54001b":
+                    list.Add(new AbilityButton
+                    {
+                        Label = "사이버네틱 강화",
+                        Action = () => Do(() => _game.AlterEgoSpecial()),
+                        Accent = Theme.Sky,
+                        Used = _game.W98BuckyActionUnavailable(_game.Active)
+                    });
+                    break;
+                // 구간55 E10 — 그리어 넬슨 잠복 근무(56001b) · 테디 알트먼
+                // 형태 변환자(56029b, 라운드당 1회). 버튼이 없어 PC에서 쓸 수 없었다.
+                case "56001b":
+                    list.Add(new AbilityButton
+                    {
+                        Label = "잠복 근무",
+                        Action = () => Do(() => _game.AlterEgoSpecial()),
+                        Accent = Theme.Sky,
+                        Used = !_game.LimitUsage.CanUse(MarvelChampionsPC.Engine.Cards.LimitRegistry.ForAbility("56001b", "undercover-work"), _game.Identity, _game.Active)
+                    });
+                    break;
+                case "56029b":
+                    list.Add(new AbilityButton
+                    {
+                        Label = "형태 변환자",
+                        Action = () => Do(() => _game.AlterEgoSpecial()),
+                        Accent = Theme.Sky,
+                        Used = !_game.LimitUsage.CanUse(MarvelChampionsPC.Engine.Cards.LimitRegistry.ForAbility("56029b", "shape-changer"), _game.Identity, _game.Active)
+                    });
+                    break;
             }
             return list;
         }
@@ -1779,7 +1824,8 @@ namespace MarvelChampionsPC.Ui
 
             // v3.8 피드백 — 조우 덱은 뒷면 더미 그림 대신 **장수만 작은 알약**으로 왼쪽 위에 표시한다.
             //  (플레이매트 카드들을 가리지 않게, 칸 폭을 차지하지 않고 그 위에 겹쳐 놓는다.)
-            string sectorTop = _game.Players.Any(p => p.SectorScanThisRound) && _game.EncounterDeck.Count > 0
+            // 구간52 A1 — 팔콘 앞면 공개도 구역 스캔과 같은 배지로 맨 위를 보여 준다.
+            string sectorTop = (_game.Players.Any(p => p.SectorScanThisRound) || _game.W97EncounterTopFaceUp()) && _game.EncounterDeck.Count > 0
                 ? _game.EncounterDeck[0].Name : null;
             var deckBadges = new StackPanel
             {

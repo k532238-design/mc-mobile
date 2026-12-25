@@ -103,7 +103,9 @@ namespace MarvelChampionsPC.EngineTests
                 PutPlay(g, "01067");   // 마리아 힐(S.H.I.E.L.D. 동료 후보)
                 PutPlay(g, "01084");   // 닉 퓨리(S.H.I.E.L.D. 동료 후보 2명째)
                 Card nick = g.NewCard(code); nick.Zone = Zone.Play; nick.MaxHp = nick.Def.Hp; g.Play.Add(nick);
-                Reset(p => p.PreviewCode == code ? 2 : -1);
+                // 구간53 P5 — 54021은 불가 선택지가 빠져 순서가 바뀌므로 태그로 고른다.
+                Reset(p => p.PreviewCode == code
+                    ? p.Options.FindIndex(o => (string)o.Tag == "tough") : -1);
                 if (code == "50054") g.W91NickFurySrEnter(nick); else g.W98NickFurySrEnter(nick);
                 PromptNoCancel(code + " 닉 퓨리 시니어 강인함 대상",
                     p => p.Title.Contains("닉 퓨리 시니어"));
@@ -111,7 +113,8 @@ namespace MarvelChampionsPC.EngineTests
                     code + " 닉 퓨리 시니어: 취소 누수에도 강인함 적용");
 
                 g.Threat = 5;
-                Reset(p => p.PreviewCode == code ? 0 : -1);
+                Reset(p => p.PreviewCode == code
+                    ? p.Options.FindIndex(o => (string)o.Tag == "threat") : -1);
                 if (code == "50054") g.W91NickFurySrEnter(nick); else g.W98NickFurySrEnter(nick);
                 PromptNoCancel(code + " 닉 퓨리 시니어 위협 음모", p => p.Title == "음모 선택");
                 Check(g.Threat == 2, code + " 닉 퓨리 시니어: 취소 누수에도 위협 3 제거",

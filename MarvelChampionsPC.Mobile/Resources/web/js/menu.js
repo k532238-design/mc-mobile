@@ -45,6 +45,7 @@
     pickTurn: 0,         // 듀오 — 다음 클릭이 정할 플레이어(0=1P, 1=2P). 클릭마다 번갈아 바뀐다.
     mode: 1,             // 1 = SOLO, 2 = DUO
     scenario: "", difficulty: "normal", module: "",
+    mainScheme1: "", mainScheme2: "",   // 시빌 워 메인 음모 선택(빈 값 = 사전 구성 추천)
     deckPick: [null, null],   // null = 아직 안 고름(가장 왼쪽 덱이 초기 선택), "" = 추천 기본 덱을 직접 고름
     mods: [],            // 다중 모듈러 선택(더 후드 7/9 · 모조매니아 등)
     modMode: "single",   // single / hood / pick
@@ -406,8 +407,10 @@
       '<div class="scroll">' + scenarioList() + '</div>' +
       '</div>' +
       '<div class="col-panel" style="width:calc(var(--u)*206)">' +
-      '<div class="head">모듈러' + (sc && sc.campaign ? '<button class="barbtn gold" style="margin-left:auto" data-act="campaign">캠페인</button>' : '') + '</div>' +
-      '<div class="scroll">' + moduleList(sc) + '</div>' +
+      '<div class="head">' + (sc && sc.cwMain ? '메인 음모 · 모듈러' : '모듈러') + (sc && sc.campaign ? '<button class="barbtn gold" style="margin-left:auto" data-act="campaign">캠페인</button>' : '') + '</div>' +
+      '<div class="scroll">' + mainSchemeList(sc) +
+      (sc && sc.cwMain ? '<div class="modhead" style="margin-top:calc(var(--u)*8)"><span class="mu-gold">모듈러</span></div>' : '') +
+      moduleList(sc) + '</div>' +
       '</div>';
 
     var foot = '<div class="foot">' +
@@ -625,6 +628,38 @@
         '<b>' + esc(m.ko) + '</b><span>' + (m._tier === 0 ? "추천" : m._tier === 1 ? "시나리오 전용" : "") + '</span></button>';
     });
     return head + '<div class="modgrid">' + out + '</div>';
+  }
+
+  // ── 시빌 워 메인 음모 선택 — 같은 진영 1단계/2단계 각 4종, 사전 구성에 '추천' ──
+  function ensureMainScheme(sc) {
+    if (!sc || !sc.cwMain) { M.mainScheme1 = ""; M.mainScheme2 = ""; return; }
+    function fix(list, cur) {
+      var rec = "";
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].code === cur) return cur;
+        if (list[i].rec) rec = list[i].code;
+      }
+      return rec;
+    }
+    M.mainScheme1 = fix(sc.cwMain.stage1 || [], M.mainScheme1);
+    M.mainScheme2 = fix(sc.cwMain.stage2 || [], M.mainScheme2);
+  }
+  function mainSchemeList(sc) {
+    if (!sc || !sc.cwMain) return "";
+    ensureMainScheme(sc);
+    function stage(title, list, cur, act) {
+      var out = '<div class="modhead" style="margin-top:calc(var(--u)*8)"><span class="mu-gold">' + title + '</span></div><div class="modgrid">';
+      list.forEach(function (m) {
+        var sel = m.code === cur ? " on" : "";
+        var star = m.rec ? '<span class="star">★</span>' : "";
+        out += '<button class="mod' + sel + '" data-act="' + act + '" data-key="' + esc(m.code) + '">' + star +
+          '<span class="face">' + cimg(m.code, "ct") + '</span>' +
+          '<b>' + esc(m.ko) + '</b><span>' + (m.rec ? "추천" : "") + '</span></button>';
+      });
+      return out + '</div>';
+    }
+    return stage("메인 음모 1단계", sc.cwMain.stage1 || [], M.mainScheme1, "mainscheme1") +
+      stage("메인 음모 2단계", sc.cwMain.stage2 || [], M.mainScheme2, "mainscheme2");
   }
 
   function multiModulePanel(sc) {
@@ -1624,10 +1659,11 @@
     var cur = scenOf(M.scenario);
     if (!cur || !cur.open) {
       var pick = defaultScenarioFor(M.hero) || list[0];
-      if (pick) { M.scenario = pick.key; M.module = pick.recommend || ""; }
+      if (pick) { M.scenario = pick.key; M.module = pick.recommend || ""; M.mainScheme1 = ""; M.mainScheme2 = ""; }
     } else if (!M.module) {
       M.module = cur.recommend || "";
     }
+    ensureMainScheme(scenOf(M.scenario));
     ensureMods(scenOf(M.scenario));
     applyLockedDifficulty(scenOf(M.scenario));
     var p = M.data.progress;
@@ -1699,6 +1735,8 @@
     applyLockedDifficulty(s);
     M.module = s.recommend || "";
     M.mods = [];
+    M.mainScheme1 = ""; M.mainScheme2 = "";
+    ensureMainScheme(s);
     ensureMods(s);
     render();
   }
@@ -1739,6 +1777,7 @@
       decks: [deckPickOf(0), deckPickOf(1)]
     };
     if (M.modMode !== "single" && M.mods.length) req.modules = M.mods.slice();
+    if (sc && sc.cwMain) { req.mainScheme1 = M.mainScheme1; req.mainScheme2 = M.mainScheme2; }
     if (M.mode === 2) req.hero2 = M.hero2;
     // 새 판 셋업 선택창이 먼저 떠도 직전 판 영웅·손패가 뒤에 남지 않게 보드를 비운다.
     if (window.MCResetBoardForNewGame) window.MCResetBoardForNewGame();
@@ -1836,6 +1875,8 @@
       }
       case "scenario": pickScenario(el.getAttribute("data-key")); break;
       case "module": M.module = el.getAttribute("data-key"); render(); break;
+      case "mainscheme1": M.mainScheme1 = el.getAttribute("data-key"); render(); break;
+      case "mainscheme2": M.mainScheme2 = el.getAttribute("data-key"); render(); break;
       case "modtoggle": toggleMod(el.getAttribute("data-key")); break;
       case "randommods": randomModule(); break;
       case "random": randomModule(); break;

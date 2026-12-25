@@ -189,6 +189,8 @@ namespace MarvelChampionsPC.Engine
             Minions.Remove(minion);
             // 구간41 E11 — 공용 조우 버림 경로를 타 사이버 개조(43031) 섞기·승리·수집품을 적용한다.
             ToEncounterDiscard(minion);
+            // 구간51 A2 — 격파가 아닌 버리기로 플레이를 떠나도 더 래프트(51018) 반응 제시.
+            if (!GameEnded) W95AfterMinionLeavesPlay(minion);
             Ui.Refresh();
         }
 

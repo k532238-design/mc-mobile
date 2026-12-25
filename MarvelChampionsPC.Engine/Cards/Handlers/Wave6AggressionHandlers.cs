@@ -235,7 +235,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (g.GameEnded) break;
             }
             // 공격 에너지(32047)의 +1은 나눠 주는 총량에 한 번만 더한다(대상마다 더하지 않는다).
+            // 구간53 — 공격 에너지는 전용 대기값에서 한 번만 총량에 넣고 비운다.
             if (g.EventDamageBonus > 0) { total += g.EventDamageBonus; g.EventDamageBonus = 0; }
+            if (g.AttackEnergyBonusPending > 0) { total += g.AttackEnergyBonusPending; g.AttackEnergyBonusPending = 0; }
             if (total <= 0)
             {
                 rt.Say("팀 스트라이크: 소진한 캐릭터가 없어 피해를 주지 않습니다.");

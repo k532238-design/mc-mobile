@@ -675,7 +675,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(target);
             target.Zone = Zone.SetAside;
             target.EngagedWith = attacking;
-            attacking.FacedownEncounters.Add(target);
+            W97DealFacedownEncounter(attacking, target);
             Say("사이드와인더: 버려진 카드에 부스트 능력이 있어 공격한 플레이어에게 뒷면 조우 카드로 줍니다.");
             Ui.Refresh();
         }

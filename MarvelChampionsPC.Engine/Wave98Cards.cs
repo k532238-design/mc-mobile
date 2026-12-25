@@ -173,7 +173,11 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        /// <summary>54021 닉 퓨리 시니어 — 등장 강제 반응(선택지 3개). 라운드 종료 버리기는 W98EndOfRound.</summary>
+        /// <summary>
+        /// 54021 닉 퓨리 시니어 — 등장 강제 반응(선택지 3개). 라운드 종료 버리기는 W98EndOfRound.
+        /// 구간53 P5 — 지금 수행할 수 없는 선택지(제거할 위협이 없음·[[S.H.I.E.L.D.]]
+        /// 캐릭터가 없음)는 목록에서 빼고, 불가 선택을 뽑기 2장으로 자동 대체하지 않는다.
+        /// </summary>
         public void W98NickFurySrEnter(Card ally)
         {
             if (ally == null || IsTextBlanked(ally) || GameEnded) return;
@@ -187,22 +191,29 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "54021",
                     Cancelable = false
                 };
-                p.Add("음모에서 위협 3 제거", "threat", "강제 반응");
+                if (ThreatRemovalCandidates(false).Count > 0)
+                    p.Add("음모에서 위협 3 제거", "threat", "강제 반응");
                 p.Add("카드 2장 뽑기", "draw", "강제 반응");
-                p.Add("[[S.H.I.E.L.D.]] 캐릭터에게 강인함", "tough", "강제 반응");
-                int i = Choose(p);
-                string mode = i >= 0 && i < p.Options.Count ? (string)p.Options[i].Tag : "draw";
+                if (W98ShieldCharacters().Count > 0)
+                    p.Add("[[S.H.I.E.L.D.]] 캐릭터에게 강인함", "tough", "강제 반응");
+                // 강제 반응이라 취소가 없다 — 유효하지 않은 응답이 돌아오면
+                // 다른 효과로 대체하지 않고 다시 묻는다(UI 누수 방지 상한 포함).
+                string mode = null;
+                for (int attempt = 0; attempt < 100 && mode == null; attempt++)
+                {
+                    int i = Choose(p);
+                    if (i >= 0 && i < p.Options.Count) mode = (string)p.Options[i].Tag;
+                }
+                if (mode == null) { Ui.Refresh(); return; }
                 if (mode == "threat")
                 {
                     Card scheme = PickSchemeForThreatRemoval(3, null, true);   // 2026-12-24 — 강제 반응이라 취소 불가
                     if (scheme != null) RemoveThreat(scheme, 3, "닉 퓨리 시니어");
-                    else DrawToHand(2);
                 }
                 else if (mode == "tough")
                 {
                     var chars = W98ShieldCharacters();
-                    if (chars.Count == 0) DrawToHand(2);
-                    else
+                    if (chars.Count > 0)
                     {
                         Card t = chars.Count == 1 ? chars[0]
                             : PickCharacter("닉 퓨리 시니어 — 강인함을 줄 캐릭터", chars, true);   // 강제 반응이라 취소 불가(2026-12-24)
@@ -333,13 +344,19 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void W98SpoilingForAFight()
         {
-            // 전수 검사 — 가드 200까지 재셔플해 다시 뒤지던 것을 공용
-            // DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
+            // 구간53 A2 — 하수인이 "버려질 때까지"라 맞는 하수인도 버려진 것으로
+            // 치고 서펜트 솔루션스(53031) 강제 반응을 거친다. 그 반응으로 선
+            // 플레이어에게 뒷면 조우 카드로 가면 플레이 영역에 놓을 수 없고
+            // 히어로 준비도 하지 않는다. 덱이 비면 멈추고 재섞기+가속은 뒤에
+            // 하며, 재섞은 덱에서 계속 찾지 않는다(공용 DiscardEncounterUntil).
             Card found = DiscardEncounterUntil(
-                c => c.Def.Kind == CardType.Minion, "싸움을 벼르다");
+                c => c.Def.Kind == CardType.Minion, "싸움을 벼르다",
+                matchDiscarded: true, out bool diverted);
             if (found == null)
             {
-                Say("싸움을 벼르다: 조우 덱에서 하수인을 찾지 못했습니다.");
+                Say(diverted
+                    ? "싸움을 벼르다: 버려진 하수인이 서펜트 솔루션스로 선 플레이어에게 가 플레이 영역에 놓을 수 없습니다."
+                    : "싸움을 벼르다: 조우 덱에서 하수인을 찾지 못했습니다.");
                 Ui.Refresh();
                 return;
             }
@@ -360,12 +377,15 @@ namespace MarvelChampionsPC.Engine
                 StrikeAndRetaliate(Identity, target, 6, "슈퍼 솔저스", true);
             }
             if (GameEnded) return;
+            // 구간53 P3 — 이름 일치 캐릭터 전부에게 각각 강인함(동명 동료+아이덴티티
+            // 둘 다). 일상 면(스티브 로저스·버키 반스)은 타이틀이 달라 제외된다.
             foreach (string name in new[] { "Captain America", "Winter Soldier" })
             {
-                Card c = W98CharacterByName(name);
-                if (c == null) continue;
-                AddStatus(c, Status.Tough, "강인함");
-                Say($"슈퍼 솔저스: {c.Name}에게 강인함 상태 카드를 줍니다.");
+                foreach (Card c in W98CharactersByName(name))
+                {
+                    AddStatus(c, Status.Tough, "강인함");
+                    Say($"슈퍼 솔저스: {c.Name}에게 강인함 상태 카드를 줍니다.");
+                }
             }
             Ui.Refresh();
         }
@@ -663,12 +683,22 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 54035 얼음에 갇히다를 하수인인 것처럼 기본 공격한다(아무 플레이어든 가능).
-        /// 피해 3 이상이면 3을 넘는 만큼 장착 캐릭터에게 옮기고 버린다.
-        /// 공격 이벤트로 이 카드를 대상으로 삼는 것은 미지원(근사).
+        /// 구간53 A1 — 종전에는 인쇄 공격력만 써서 기본 공격 난입(윈터 라이플
+        /// 54011·밤비노 54018·S.H.I.E.L.D. 보조 무기 54020)과 ATK 보정
+        /// (AttackBoost·정적 보정)이 빠졌다. 일반 기본 공격과 같은 순서로
+        /// 공격자를 소진한 뒤 난입을 제시하고, 피해 누적·초과 이동은 공격
+        /// 이벤트와 공유하는 W98DealDamageToIce로 처리한다. 관통·원거리·압살은
+        /// 얼음 자체에는 실질이 없어 공격력 증가만 반영된다.
         /// </summary>
         public void W98AttackEncasedInIce(Card ice)
         {
             if (ice == null || ice.Host == null) return;
+            if (IsTextBlanked(ice))
+            {
+                Say("얼음에 갇히다: 본문이 무효라 하수인처럼 공격할 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return;
+            }
             var attackers = new List<Card>();
             if (Form == Form.Hero && Identity != null && !Identity.Exhausted) attackers.Add(Identity);
             attackers.AddRange(Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally &&
@@ -692,27 +722,16 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
 
-            int atk = attacker == Identity ? HeroAtk : AllyAtk(attacker);
+            // 정적 ATK 보정은 HeroAtk/AllyAtk에 이미 포함돼 있다. 히어로는
+            // AttackBoost(다음 공격 +X)까지 더하고 일반 기본 공격처럼 소모한다.
+            int atk = attacker == Identity ? HeroAtk + AttackBoost : AllyAtk(attacker);
             attacker.Exhausted = true;
+            bool overkill = false, piercing = false, ranged = false;
+            atk = W98OfferBasicAttackInterrupts(attacker, atk, ref overkill, ref piercing, ref ranged);
+            if (attacker == Identity) ClearAttackBoost();
             Say($"{Josa.Iga(attacker.Name)} 얼음에 갇히다를 기본 공격합니다. (공격력 {atk})");
             Ui.Animate(AnimKind.HeroStrike, ice.Uid, atk.ToString());
-            ice.Damage += atk;
-            Say($"얼음에 갇히다: 피해 {ice.Damage}점 누적");
-            if (ice.Damage >= 3)
-            {
-                int excess = ice.Damage - 3;
-                Card host = ice.Host;
-                ice.Host = null;
-                if (host != null) host.Attachments.Remove(ice);
-                ResetCard(ice);
-                ToEncounterDiscard(ice);
-                Say("얼음에 갇히다: 피해 3점 이상이라 이 카드를 버립니다.");
-                if (excess > 0 && host != null && !GameEnded)
-                {
-                    Say($"얼음에 갇히다: 3점을 넘는 피해 {excess}점이 {host.Name}에게 옮겨집니다.");
-                    DealDamage(host, excess, false, "얼음에 갇히다");
-                }
-            }
+            if (atk > 0) W98DealDamageToIce(ice, atk, "기본 공격");
             // 동료 기본 공격 결과 피해
             if (attacker.Def != null && attacker.Def.Kind == CardType.Ally &&
                 Play.Contains(attacker) && !GameEnded)

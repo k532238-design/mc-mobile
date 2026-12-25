@@ -185,6 +185,7 @@ namespace MarvelChampionsPC.Engine
         {
             EventDamageBonus = 0;
             EventThreatBonus = 0;
+            AttackEnergyBonusPending = 0;   // 구간53 — 이전 이벤트 잔여가 새지 않게
             Active._bonusDamageName = "";
             Active._bonusThreatName = "";
             // v3.15.19 — 커져라!(05010)·작아져라!(05011)는 모두 '<b>Hero Interrupt</b>'라
@@ -279,6 +280,7 @@ namespace MarvelChampionsPC.Engine
                 Say("이벤트 해결 종료 — 피해·위협 보정이 끝납니다.");
             EventDamageBonus = 0;
             EventThreatBonus = 0;
+            AttackEnergyBonusPending = 0;   // 구간53 — 피해 없이 끝난 이벤트의 +1은 소멸
             Active._bonusDamageName = "";
             Active._bonusThreatName = "";
             _bonusSource = "";
@@ -454,13 +456,17 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>구간4 — 꽁꽁 묶인이 붙은 플레이어의 아이덴티티 준비 잠금을 현재 플레이 영역과 맞춘다.
-        /// 직접 대입(Identity.Exhausted = false) 준비 경로까지 전부 막기 위한 동기화다.</summary>
+        /// 직접 대입(Identity.Exhausted = false) 준비 경로까지 전부 막기 위한 동기화다.
+        /// 구간54 E7 — 사슬에 묶이다(55035)도 같은 잠금을 쓰므로 함께 계산한다
+        /// (한쪽 동기화가 다른 쪽 잠금을 지우지 않게).</summary>
         public void SyncTiedUpLocks()
         {
             foreach (PlayerState p in Players)
             {
                 if (p.Identity == null) continue;
-                p.Identity.CannotReadyLocked = p.Play.Any(c => c.Def != null && c.Def.Code == "02048" && !IsTextBlanked(c));
+                p.Identity.CannotReadyLocked =
+                    p.Play.Any(c => c.Def != null && c.Def.Code == "02048" && !IsTextBlanked(c)) ||
+                    p.Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "55035" && !IsTextBlanked(a));
             }
         }
 

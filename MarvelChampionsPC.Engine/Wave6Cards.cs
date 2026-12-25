@@ -149,7 +149,9 @@ namespace MarvelChampionsPC.Engine
                 Available = () =>
                 {
                     if (GameEnded || Form != Form.Hero || attacker == null) return false;
-                    if (Identity != null && Identity.Stunned) return false;   // 공격 능력이라 기절이면 쓸 수 없다
+                    // 구간53 같은 패턴 — (attack/defense)라 기절 중에도 제시한다.
+                    // 비용을 낸 뒤 기절 때문에 능력 전체가 취소되고 기절만 제거된다
+                    // (팔 방어 54004·강력한 펀치 48017과 같은 처리).
                     if (!Enemies.Contains(attacker)) return false;
                     Card pp = HandLikeCards().FirstOrDefault(c => c.Def.Code == "32014");
                     return pp != null && CanAfford(ComputeCost(pp.Def));
@@ -160,10 +162,19 @@ namespace MarvelChampionsPC.Engine
                     if (pp == null) return false;
                     int cost = ComputeCost(pp.Def);
                     if (!PayThenDiscard(pp, "강력한 펀치", cost)) return false;
+                    if (Identity != null && Identity.Stunned)
+                    {
+                        Identity.Status &= ~Status.Stunned;
+                        AttackEnergyBonusPending = 0;
+                        EventDamageBonus = 0;
+                        Say("강력한 펀치: 기절 상태라 능력이 취소되고 기절만 제거됩니다.");
+                        return true;
+                    }
                     if (attacker != null && Enemies.Contains(attacker))
                     {
-                        int dmg = 4 + Math.Max(0, EventDamageBonus); EventDamageBonus = 0;   // 공격 에너지(32047)
-                        Say($"강력한 펀치: {attacker.Name}에게 피해 {dmg}점");
+                        // 구간53 — 공격 에너지 +1은 DealDamage가 첫 피해에 붙인다.
+                        int dmg = 4 + Math.Max(0, EventDamageBonus); EventDamageBonus = 0;
+                        Say($"강력한 펀치: {attacker.Name}에게 피해 {dmg + AttackEnergyBonusPending}점");
                         Ui.Animate(AnimKind.HeroStrike, attacker.Uid, dmg.ToString());
                         // 구간30 E4 — (attack) 라벨이라 보복이 발동하고, 섀도우캣이면
                         // 공격한 것으로 쳐 질량 형태 전환 반응이 열린다(FAQ Powerful Punch).
@@ -255,7 +266,8 @@ namespace MarvelChampionsPC.Engine
                 Available = () =>
                 {
                     if (GameEnded || Form != Form.Hero || attacker == null) return false;
-                    if (Identity != null && Identity.Stunned) return false;   // 공격 능력
+                    // 구간53 같은 패턴 — (attack/defense)라 기절 중에도 제시하고,
+                    // 비용 지불 뒤 능력 전체 취소+기절 제거로 처리한다.
                     if (!Enemies.Contains(attacker)) return false;
                     Card ss = Hand.FirstOrDefault(c => W6IsTeamUp(c.Def.Code));
                     // 웨이브6 검수 A — 팀업은 콜로서스와 섀도우캣이 모두 플레이에 있어야 한다.
@@ -267,13 +279,21 @@ namespace MarvelChampionsPC.Engine
                     if (ss == null) return false;
                     int cost = ComputeCost(ss.Def);
                     if (!PayThenDiscard(ss, "그림자와 강철", cost)) return false;
+                    if (Identity != null && Identity.Stunned)
+                    {
+                        Identity.Status &= ~Status.Stunned;
+                        AttackEnergyBonusPending = 0;
+                        EventDamageBonus = 0;
+                        Say("그림자와 강철: 기절 상태라 능력이 취소되고 기절만 제거됩니다. 피해 방지와 피해는 일어나지 않습니다.");
+                        return true;
+                    }
                     box[0] = 0;
                     Say("그림자와 강철: 이 공격의 피해를 모두 방지합니다.");
                     Ui.Animate(AnimKind.Banner, null, "그림자와 강철!");
                     if (attacker != null && Enemies.Contains(attacker))
                     {
-                        int dmg = 4 + Math.Max(0, EventDamageBonus); EventDamageBonus = 0;   // 공격 에너지(32047)
-                        Say($"그림자와 강철: {attacker.Name}에게 피해 {dmg}점");
+                        int dmg = 4 + Math.Max(0, EventDamageBonus); EventDamageBonus = 0;
+                        Say($"그림자와 강철: {attacker.Name}에게 피해 {dmg + AttackEnergyBonusPending}점");
                         // 구간30 E4 — (attack) 라벨이라 보복·질량 형태 전환이 적용된다.
                         StrikeAndRetaliate(Identity, attacker, dmg, "그림자와 강철", true);
                         if (!GameEnded) W6AfterAttackResolved();
@@ -552,13 +572,32 @@ namespace MarvelChampionsPC.Engine
                     }
                 }
                 // 웨이브6 검수 — 공격 에너지는 히어로 난입이라 히어로 형태에서만 발동한다.
+                // 구간53 같은 패턴 — 32047·35020 원문 "that event deals 1 additional
+                // damage"는 사이버네틱 팔(54002)과 같은 문구라 이벤트 총 +1이다.
+                // 인스턴스마다 붙는 EventDamageBonus(커져라!)에 섞지 않고 전용
+                // 대기값에 쌓아 첫 피해 인스턴스에만 붙인다. 두 장이면 총 +2.
                 else if (fromHand && (o.Card.Def.Code == "32047" || o.Card.Def.Code == "35020") && attack && Form == Form.Hero)
                 {
-                    EventDamageBonus += 1;
-                    Active._bonusDamageName = string.IsNullOrEmpty(Active._bonusDamageName) ? "공격 에너지" : Active._bonusDamageName + "·공격 에너지";   // 구간34 — 로그 출처 표기
-                    Say("공격 에너지: 이 [[공격]] 이벤트의 피해 +1");
+                    AttackEnergyBonusPending += 1;
+                    Say("공격 에너지: 이 [[공격]] 이벤트는 피해 1점을 추가로 입힙니다.");
                 }
             }
+        }
+
+        /// <summary>
+        /// 구간53 같은 패턴 — 공격 에너지 대기 보너스를 첫 피해 인스턴스에 붙인다.
+        /// 적 또는 얼음에 갇히다(하수인처럼 공격)를 대상으로 한 피해에만 붙고,
+        /// 압살 초과 피해에는 붙지 않는다. 붙인 만큼 대기값을 비운다.
+        /// </summary>
+        public int AttackEnergyDamageBonus(Card target, int amount, string source)
+        {
+            if (AttackEnergyBonusPending <= 0 || amount <= 0 || target == null) return 0;
+            if (!Enemies.Contains(target) && !W98IsEncasedIce(target)) return 0;
+            if (source != null && source.Contains("압살")) return 0;
+            int bonus = AttackEnergyBonusPending;
+            AttackEnergyBonusPending = 0;
+            Say($"공격 에너지: 이 이벤트의 피해 +{bonus} (피해 {amount + bonus})");
+            return bonus;
         }
 
         /// <summary>구간30 P2 — 화이트 퀸과 교전 중인 플레이어에게 혼란 상태 카드를

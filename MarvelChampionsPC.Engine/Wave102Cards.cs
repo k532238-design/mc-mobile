@@ -45,24 +45,29 @@ namespace MarvelChampionsPC.Engine
                     W102SearchDealFacedown(c => c.Def.Kind == CardType.Minion, "S.H.I.E.L.D. 신병들");
                     break;
                 case "56123b": // 이니셔티브 — 부가 음모 1[per_hero]장 찾아 각 플레이어에게 뒷면으로
-                    W102SearchDealFacedown(c => c.Def.Kind == CardType.SideScheme, "이니셔티브");
+                    W102SearchDealFacedown(c => c.Def.Kind == CardType.SideScheme, "이니셔티브", includeDiscard: true);
                     break;
             }
             Ui.Refresh();
         }
 
-        /// <summary>조우 덱에서 조건 카드 1[per_hero]장을 찾아 각 플레이어에게 뒷면 조우 카드로 나눠준다.</summary>
-        private void W102SearchDealFacedown(Func<Card, bool> pred, string source)
+        /// <summary>조우 덱에서 조건 카드 1[per_hero]장을 찾아 각 플레이어에게 뒷면 조우 카드로 나눠준다.
+        /// 구간56 E3 — 이니셔티브(56123b)는 원문이 조우 덱과 버린 카드 더미를 모두 찾는다.</summary>
+        private void W102SearchDealFacedown(Func<Card, bool> pred, string source, bool includeDiscard = false)
         {
             foreach (PlayerState p in LivingPlayersFromFirst())
             {
-                Card found = EncounterDeck.FirstOrDefault(c => c != null && c.Def != null && pred(c));
+                Card found = EncounterDeck.FirstOrDefault(c => c != null && c.Def != null && pred(c))
+                    ?? (includeDiscard
+                        ? EncounterDiscard.FirstOrDefault(c => c != null && c.Def != null && pred(c))
+                        : null);
                 if (found == null)
                 {
                     Say($"{source}: 조우 덱에서 나눠줄 카드를 찾지 못했습니다.");
                     break;
                 }
                 EncounterDeck.Remove(found);
+                EncounterDiscard.Remove(found);
                 W102GiveFacedown(found, p, source);
             }
             Shuffle(EncounterDeck);
@@ -196,12 +201,19 @@ namespace MarvelChampionsPC.Engine
         /// 히어로/동료 기본 공격 뒤 — 에너지 채널 강제 반응과
         /// 아이언맨·캡틴 마블 장착물 히어로 반응(자원 내고 버리기).
         /// </summary>
+        /// <summary>구간56 A4 — 에너지 채널 강제 반응은 기본 공격만이 아니라
+        /// 리더/히어로/동료의 모든 공격 뒤에 발동한다(공용 공격 경로에서 호출).</summary>
+        public void W102AfterAnyAttack(Card attacker, Card target)
+        {
+            if (GameEnded || attacker == null || target == null || target != Villain) return;
+            if (W102IsCaptainMarvelLeader(Villain) && W102EnergyChannel != null)
+                W102PlaceEnergyCounters(1, "에너지 채널", attacker);
+        }
+
         public void W102AfterBasicAttack(Card attacker, Card target)
         {
             if (GameEnded || attacker == null || target == null || target != Villain) return;
-            // 에너지 채널: 리더/히어로/동료가 캡틴 마블을 공격한 뒤 카운터 1개.
-            if (W102IsCaptainMarvelLeader(Villain) && W102EnergyChannel != null)
-                W102PlaceEnergyCounters(1, "에너지 채널", attacker);
+            // 에너지 채널은 W102AfterAnyAttack(공용 공격 경로)에서 처리한다 — 중복 방지.
             if (GameEnded) return;
             // 히어로 반응은 기본 공격을 한 히어로 본인만.
             PlayerState p = Players.FirstOrDefault(x => x.Identity == attacker);
@@ -211,6 +223,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card att in Villain.Attachments.ToList())
                 {
                     if (GameEnded) return;
+                    if (IsTextBlanked(att)) continue;   // 본문 무효면 히어로 반응 없음
                     string mix = null;
                     string label = null;
                     switch (att.Def.Code)
@@ -220,6 +233,15 @@ namespace MarvelChampionsPC.Engine
                         case "56099": mix = "same3"; label = "같은 종류의 자원 3개"; break;
                         default: continue;
                     }
+                    // 구간55 A8 — 낼 자원이 없으면 반응 자체를 제시하지 않는다
+                    // (질문 뒤 지불 실패로 아무 일 없는 창을 띄우지 않는다).
+                    var payOpts = BuildPaymentOptions(null);
+                    bool canPay = mix == "same3"
+                        ? PaymentRules.Satisfied("eee", payOpts) ||
+                          PaymentRules.Satisfied("mmm", payOpts) ||
+                          PaymentRules.Satisfied("ppp", payOpts)
+                        : PaymentRules.Satisfied(mix, payOpts);
+                    if (!canPay) continue;
                     if (!W102Ask(att.Name,
                             $"히어로 반응: 기본 공격 뒤 {label}을 소비해 이 카드를 버리겠습니까?",
                             att.Def.Code, "자원을 내고 버린다")) continue;
@@ -565,7 +587,12 @@ namespace MarvelChampionsPC.Engine
                             W102PiercingNextVillainAttack = true;
                             Say("초음속 펀치: 아이언맨에게 [[테크]] 장착물이 있어 이 공격은 관통을 얻습니다.");
                         }
-                        VillainAttacks("초음속 펀치");
+                        // 구간55 E9 — 관통 플래그는 이 공격 한 번만이다. 기절·거미줄·
+                        // 스파이더센스 등으로 공격이 취소돼 AttackPlayer 말미
+                        // (W102AfterEnemyAttack)에 닿지 않아도 여기서 해제해
+                        // 다음 아이언맨 공격으로 새지 않게 한다.
+                        try { VillainAttacks("초음속 펀치"); }
+                        finally { W102PiercingNextVillainAttack = false; }
                     }
                     break;
                 case "56076": case "56081": // 마이티 어벤져스 — 각 하수인 공개될 때 재해결
@@ -577,10 +604,22 @@ namespace MarvelChampionsPC.Engine
                     foreach (Card m in Minions.ToList())
                     {
                         if (GameEnded) break;
-                        if (IsTextBlanked(m) || !whenRevealed.Contains(m.Def.Code)) continue;
+                        if (IsTextBlanked(m)) continue;
                         PlayerState engaged = m.EngagedWith ?? Active;
-                        using (As(engaged)) W102MinionRevealed(m);
-                        resolved++;
+                        if (whenRevealed.Contains(m.Def.Code))
+                        {
+                            using (As(engaged)) W102MinionRevealed(m);
+                            resolved++;
+                        }
+                        // 구간56 A1 — 다른 모듈러 하수인도 원문에 공개될 때 능력이 있으면
+                        // 공용 하수인 진입 디스패처로 재해결한다(목록 밖이라 쇄도하던 근사 해소).
+                        else if ((m.Def.TextEn ?? "").Contains("When Revealed"))
+                        {
+                            bool handled;
+                            using (As(engaged))
+                                handled = Cards.CardSystem.TryMinionEnter(this, m);
+                            if (handled) resolved++;
+                        }
                     }
                     if (resolved == 0)
                     {

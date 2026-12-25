@@ -41,18 +41,17 @@ namespace MarvelChampionsPC.Engine
             if (W103Code(scheme, "56141b"))
             {
                 // 적 팀이 조우 덱에서 하수인 1[per_hero]명을 찾아 각 플레이어에게 뒷면으로 나눠준다.
-                // 근사: 적 팀의 선택을 플레이어가 대신 고른다.
+                // 구간56 A3 — 적 팀 선택은 정밀 타격 결정과 같은 적응으로, 새 선택
+                // 로직 없이 덱 위쪽부터 처음 만나는 하수인을 나눠준다(플레이어 선택 아님).
                 foreach (PlayerState p in LivingPlayersFromFirst())
                 {
-                    var minions = EncounterDeck
-                        .Where(c => c.Def != null && c.Def.Kind == CardType.Minion).ToList();
-                    if (minions.Count == 0)
+                    Card pick = EncounterDeck
+                        .FirstOrDefault(c => c.Def != null && c.Def.Kind == CardType.Minion);
+                    if (pick == null)
                     {
                         Say("지지 세력 규합: 조우 덱에 하수인이 없습니다.");
                         break;
                     }
-                    Card pick = minions.Count == 1 ? minions[0]
-                        : PickCharacter($"지지 세력 규합 — {p.Label}에게 나눠줄 하수인", minions, true) ?? minions[0];
                     EncounterDeck.Remove(pick);
                     W103GiveFacedown(pick, p, "지지 세력 규합");
                 }

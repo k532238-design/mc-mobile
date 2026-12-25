@@ -321,6 +321,9 @@ namespace MarvelChampionsPC.Engine.Cards
         {
             Ensure();
             if (game == null || minion == null || minion.Def == null) return false;
+            // 구간55 E4 — 일격 필살(56016)의 격파될 때 무시: 하수인 코드로 디스패치되는
+            // 본인 격파될 때 핸들러는 전부 건너뛴다(다른 카드 반응은 이 경로가 아니다).
+            if (game.IsWhenDefeatedIgnored(minion)) return false;
             return Dispatch(game, minion, new CardEventContext { Card = minion, Trigger = CardTrigger.MinionDefeat }, CardTrigger.MinionDefeat, pack);
         }
 

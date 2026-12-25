@@ -890,7 +890,14 @@ namespace MarvelChampionsPC.Engine
             return pick;
         }
 
-        /// <summary>동료를 어떤 플레이어의 조종으로 플레이에 놓는다(동료 수 제한 제외는 카드 본문대로).</summary>
+        /// <summary>
+        /// 동료를 어떤 플레이어의 조종으로 플레이에 놓는다(동료 수 제한 제외는 카드 본문대로).
+        /// 구간53 A6 — 종전에는 놓기만 해서 동료 등장 반응(인쇄 강인함·미끄러운
+        /// 지면·카드별 진입 능력·유토피아 등 공용 훅)이 전부 빠졌다. 동료 한도를
+        /// 먼저 적용하고(한도에 세지 않는 동료는 판정에서 제외된다), 남아 있으면
+        /// 전체 OnAllyEnter를 탄다. 플레이가 아니라 효과로 놓는 것이라
+        /// AllyEnteringByPlay=false다.
+        /// </summary>
         public void W6PutAllyUnder(Card ally, PlayerState p)
         {
             if (ally == null || p == null) return;
@@ -900,6 +907,17 @@ namespace MarvelChampionsPC.Engine
             ally.MaxHp = ally.Def.Hp;
             if (!p.Play.Contains(ally)) p.Play.Add(ally);
             Say($"{p.Label}: {Josa.QEul(ally.Name)} 플레이에 놓습니다.");
+            using (As(p))
+            {
+                EnforceAllyLimitAfterPlay(ally);
+                if (p.Play.Contains(ally) && !GameEnded)
+                {
+                    bool prevByPlay = AllyEnteringByPlay;
+                    AllyEnteringByPlay = false;
+                    try { OnAllyEnter(ally); }
+                    finally { AllyEnteringByPlay = prevByPlay; }
+                }
+            }
             Ui.Refresh();
         }
 
@@ -910,6 +928,7 @@ namespace MarvelChampionsPC.Engine
         public void W6DealFacedownEncounter(PlayerState p, string reason)
         {
             if (p == null || p.Defeated || GameEnded) return;
+            if (W97OfferReconPrevent(p)) return;   // 구간52 A2
             Card c = TopEncounter();
             if (c == null) { NoticeNoEncounterDeck(); return; }
             c.Zone = Zone.SetAside;

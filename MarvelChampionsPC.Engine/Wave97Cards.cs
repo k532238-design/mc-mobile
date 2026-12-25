@@ -17,7 +17,9 @@ namespace MarvelChampionsPC.Engine
         {
             Card target = PickEnemy("랩터 — 피해 4점을 줄 적");
             if (target == null) return;
-            DealDamage(target, 4, false, "랩터", true);
+            // 구간52 E4 — (attack) 라벨이라 공용 공격 경로를 타 보복·공격 이벤트 대상 기록(A5)이 적용된다.
+            //   추가 피해는 같은 공격의 일부라 보복을 다시 발동시키지 않게 DealDamage 로 잇는다.
+            StrikeAndRetaliate(Identity, target, 4, "랩터", true);
             if (GameEnded || !Enemies.Contains(target)) return;
             var p = new ChoicePrompt
             {
@@ -86,7 +88,8 @@ namespace MarvelChampionsPC.Engine
                     Title = "다양성의 힘 (" + (i + 1) + "/" + n + ")",
                     Message = "하나를 정하세요.",
                     PreviewCode = "53019",
-                    CancelLabel = "넘어간다"
+                    // 구간52 P2 — "for each different [[Trait]] … choose" 필수 선택이라 취소 없음.
+                    CancelLabel = null
                 };
                 if (canThreat) p.Add("음모 하나에서 위협 1 제거", "threat");
                 if (canDamage) p.Add("적 하나에게 피해 1점", "damage");
@@ -94,13 +97,13 @@ namespace MarvelChampionsPC.Engine
                 if (pick < 0 || pick >= p.Options.Count) continue;
                 if ((string)p.Options[pick].Tag == "threat")
                 {
-                    Card scheme = PickSchemeForThreatRemoval(1);
+                    Card scheme = PickSchemeForThreatRemoval(1, null, true);   // 구간52 P2 필수
                     if (scheme != null) RemoveThreat(scheme, 1, "다양성의 힘",
                                                      ThreatRemovalSource.Direct);
                 }
                 else
                 {
-                    Card enemy = PickEnemy("다양성의 힘 — 피해 1점을 줄 적", true, true, true);
+                    Card enemy = PickEnemy("다양성의 힘 — 피해 1점을 줄 적", true, true, true, null, true);   // 구간52 P2 필수
                     if (enemy != null) DealDamage(enemy, 1, false, "다양성의 힘");
                 }
             }

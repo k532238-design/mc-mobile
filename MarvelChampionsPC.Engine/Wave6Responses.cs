@@ -76,7 +76,7 @@ namespace MarvelChampionsPC.Engine
             // 구간31 P2 — 32096은 빌런에게 붙었을 때만 최대 체력 +8이 적용됐으므로,
             //   하수인에게 붙어 있던 경우 버릴 때 최대 체력을 깎지 않는다.
             int bonus = attachment.Def.Code == "32077" ? 5
-                : attachment.Def.Code == "32096" && host == Villain ? 8
+                : attachment.Def.Code == "32096" && (host == Villain || W97IsFixerRedirected(attachment)) ? 8
                 : attachment.Def.Code == "32115" ? 2
                 : attachment.Def.Code == "32170" ? 4 : 0;   // 구간32 E5 — 나노 센티넬 기술 +4 되돌리기
             if (bonus <= 0) return;
@@ -95,7 +95,7 @@ namespace MarvelChampionsPC.Engine
             if (c == null || c.Def == null) return 0;
             int n = 0;
             // 구간31 P2 — 32095는 "빌런은 보복 1"이라 빌런에게 붙었을 때만(하수인에 붙으면 꺼짐, 결정 사안).
-            if (c == Villain && c.Attachments.Any(a => a.Def != null && a.Def.Code == "32095" && !IsTextBlanked(a))) n += 1;
+            if ((c == Villain || c.Attachments.Any(a => W97IsFixerRedirected(a))) && c.Attachments.Any(a => a.Def != null && a.Def.Code == "32095" && !IsTextBlanked(a))) n += 1;   // 구간52 P7
             if (c.Attachments.Any(a => a.Def != null && a.Def.Code == "32115" && !IsTextBlanked(a))) n += 1;
             return n;
         }
@@ -103,16 +103,20 @@ namespace MarvelChampionsPC.Engine
         /// <summary>웨이브6 검수 B — 관통 부여(32067 아다만티움 발톱 · 32094 건틀릿 빔).</summary>
         public bool W6AttackPiercing(Card attacker)
         {
-            if (attacker == null || attacker != Villain) return false;
-            return Villain.Attachments.Any(a => a.Def != null &&
-                (a.Def.Code == "32067" || a.Def.Code == "32094") && !IsTextBlanked(a));
+            if (attacker == null) return false;
+            // 구간52 P7 — 32094가 픽서에게 붙으면 픽서 공격이 관통을 얻는다.
+            return attacker.Attachments.Any(a => a.Def != null &&
+                ((a.Def.Code == "32067" && attacker == Villain) ||
+                 (a.Def.Code == "32094" && (attacker == Villain || W97IsFixerRedirected(a)))) &&
+                !IsTextBlanked(a));
         }
 
         /// <summary>웨이브6 검수 B — 원거리 부여(32094 건틀릿 빔).</summary>
         public bool W6AttackRanged(Card attacker)
         {
-            if (attacker == null || attacker != Villain) return false;
-            return Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "32094" && !IsTextBlanked(a));
+            if (attacker == null) return false;
+            return attacker.Attachments.Any(a => a.Def != null && a.Def.Code == "32094" &&
+                (attacker == Villain || W97IsFixerRedirected(a)) && !IsTextBlanked(a));   // 구간52 P7
         }
 
         /// <summary>웨이브6 검수 B — 제거 대상 지정(32107): 센티넬과 교전 중 히어로→일상 전환 불가.</summary>
@@ -274,6 +278,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (boost == null || Villain == null) return;
             if (Villain.Attachments.Contains(boost)) return;
+            if (W97TryRedirectTechAttach(boost)) return;   // 구간52 P7
             boost.Zone = Zone.Play;
             boost.FaceDown = false;
             boost.Host = Villain;

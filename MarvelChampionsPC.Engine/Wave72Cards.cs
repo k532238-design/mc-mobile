@@ -1428,10 +1428,19 @@ namespace MarvelChampionsPC.Engine
                     ally.Damage = 0;
                     if (!p.Play.Contains(ally)) p.Play.Add(ally);
                     Say($"팀 결성 완료: {Josa.Iga(p.Label)} {Josa.QEul(ally.Name)} 플레이에 놓습니다.");
-                    Cards.CardSystem.TryAllyEnter(this, ally);
+                    // 구간53 A6 — 카드별 진입 핸들러만 부르면 공용 등장 반응
+                    // (미끄러운 지면·유토피아 등)이 빠진다. 동료 한도를 먼저
+                    // 적용하고 전체 OnAllyEnter를 탄다. OnAllyEnter가
+                    // W72AfterCardEntersPlay(40171·40184)까지 부르므로 따로
+                    // 부르지 않는다(이중 발동 방지).
                     EnforceAllyLimitAfterPlay(ally);
-                    // 구간40 A1 — 들어온 플레이어 카드로 40171·40184가 격발한다.
-                    if (p.Play.Contains(ally)) W72AfterCardEntersPlay(ally, p);
+                    if (p.Play.Contains(ally) && !GameEnded)
+                    {
+                        bool prevByPlay = AllyEnteringByPlay;
+                        AllyEnteringByPlay = false;
+                        try { OnAllyEnter(ally); }
+                        finally { AllyEnteringByPlay = prevByPlay; }
+                    }
                 }
             }
             Ui.Refresh();

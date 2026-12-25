@@ -88,8 +88,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             string hero = rt.Game.HeroDef != null ? rt.Game.HeroDef.Code : "";
             string alter = rt.Game.AlterDef != null ? rt.Game.AlterDef.Code : "";
+            // 구간52 E3 — 버키는 윈터 솔저 54001a/54001b 다. 08001a 는 블랙 위도우라 허용하면 안 된다.
             bool ok = hero == "53001a" || alter == "53001b" ||
-                      alter == "54001b" || hero == "08001a";
+                      hero == "54001a" || alter == "54001b";
             return ok ? null
                 : "캡틴 아메리카는 버키 반스나 샘 윌슨 플레이어일 때만 플레이할 수 있습니다.";
         }

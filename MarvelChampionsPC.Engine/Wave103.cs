@@ -64,8 +64,8 @@ namespace MarvelChampionsPC.Engine
     ///     플레이어 카드 재판이 아니라 조우 카드로 재설계된 카드라 원본 핸들러를
     ///     공유하지 않고 이 구간 핸들러가 따로 맡는다.
     /// 14. 메인 음모 변형(56199b 단결 촉구·56200b 잠적·56201b 게릴라전·56202b 탈옥 작전):
-    ///     카드 효과는 구현돼 있으나 시나리오 기본 구성은 리더 전용 1B/2B다.
-    ///     변형 선택 UI가 생기면 mainScheme/mainSchemeA를 교체하는 것으로 연결한다.
+    ///     카드 효과 구현 완료. 게임 시작 때 같은 진영 1단계/2단계에서 고를 수 있고
+    ///     (사전 구성=추천), 선택 적용은 Game.ApplyCivilWarMainSchemeChoice 가 맡는다(2026-12-25).
     /// </summary>
     public sealed partial class Game
     {
@@ -168,7 +168,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(c);
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
-            p.FacedownEncounters.Add(c);
+            W97DealFacedownEncounter(p, c);
             Say($"{source}: {Josa.QEul(c.Name)} {p.Label}에게 뒷면 조우 카드로 나눠줍니다.");
             Ui.Refresh();
         }
@@ -407,6 +407,9 @@ namespace MarvelChampionsPC.Engine
                 PlaceThreat(MainScheme, hinder, "방해", allowInterrupt: false);
                 Say($"셋업: 메인 음모가 방해 2[per_hero]를 얻어 위협 {hinder}개를 놓고 시작합니다. (위협 {Threat})");
             }
+            // 구간56 E2 — 메인 음모 1B 공개될 때(RRG Appendix II 12b)는 셋업에서 해결한다.
+            if (MainScheme != null && W103Code(MainScheme, "56141b"))
+                W103MainSchemeRevealed(MainScheme);
             Ui.Refresh();
         }
 

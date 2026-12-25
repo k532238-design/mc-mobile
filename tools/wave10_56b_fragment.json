@@ -181,7 +181,7 @@
    "textEn": "If there is more than 1 player on your team, this stage gains hinder 2[per_hero].\n<b>Forced Interrupt</b>: When a player reveals a treachery, place 1 threat here. (Limit once per phase per player.)",
    "traits": "",
    "res": [],
-   "flavor": "\"Society will no longer tolerate superheroes who operate outside the law.\" —She-Hulk",
+   "flavor": "\"사회는 더 이상 법 밖에 있는 슈퍼히어로들을 용납하지 않을 것이다.\" —쉬헐크",
    "deckLimit": 1
   },
   "56064a": {
@@ -207,11 +207,11 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
+   "text": "",
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Iron Man and his Avengers are ordered to apprehend any superpowered individuals who refuse to register with S.H.I.E.L.D. That includes former teammates such as Captain America and Spider-Woman.",
+   "flavor": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
    "deckLimit": 1
   },
   "56064b": {
@@ -390,7 +390,7 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "아이언맨에게 장착합니다.\n<b>강제 난입</b>: 아이언맨이 피해를 받으려 할 때, 그 피해를 대신 여기에 놓습니다. 그런 다음 여기에 피해가 5점 이상 있으면 이 카드를 버립니다.",
+   "text": "아이언맨에게 장착합니다.\n<b>강제 반응</b>: 아이언맨이 피해를 받으려 할 때, 그 피해를 대신 여기에 놓습니다. 그런 다음 여기에 피해가 5점 이상 있으면 이 카드를 버립니다.",
    "textEn": "Attach to Iron Man.\n<b>Forced Response</b>: When Iron Man would take any amount of damage, place it here instead. Then, if there is at least 5 damage here, discard this card.\n<hr />\n[star] <b>Boost</b>: Reveal this card.",
    "traits": "Armor. Tech.",
    "res": [],
@@ -1284,11 +1284,11 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
+   "text": "",
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Iron Man and his Avengers are ordered to apprehend any superpowered individuals who refuse to register with S.H.I.E.L.D. That includes former teammates such as Captain America and Spider-Woman.",
+   "flavor": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
    "deckLimit": 1
   },
   "56097b": {
@@ -2166,11 +2166,11 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
+   "text": "",
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Iron Man and his Avengers are ordered to apprehend any superpowered individuals who refuse to register with S.H.I.E.L.D. That includes former teammates such as Captain America and Spider-Woman.",
+   "flavor": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
    "deckLimit": 1
   },
   "56123b": {
@@ -2226,11 +2226,11 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
+   "text": "",
    "textEn": "",
    "traits": "",
    "res": [],
-   "flavor": "Iron Man and his Avengers are ordered to apprehend any superpowered individuals who refuse to register with S.H.I.E.L.D. That includes former teammates such as Captain America and Spider-Woman.",
+   "flavor": "아이언맨과 그의 어벤져스는 S.H.I.E.L.D.에 등록하기를 거부하는 초능력자들을 체포하라는 명령을 받았습니다. 여기에는 캡틴 아메리카와 스파이더우먼 같은 옛 동료들도 포함됩니다.",
    "deckLimit": 1
   },
   "56124b": {
