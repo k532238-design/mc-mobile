@@ -151,7 +151,7 @@
   function uiSrc(name) { return "ui/" + name + ".png"; }
   function pimg(code, cls) {
     if (!code) return "";
-    return '<img class="' + (cls || "pt") + '" alt="" data-port="' + esc(code) + '" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" onload="MCPortrait.crop(this,this.dataset.port)">';
+    return '<img class="' + (cls || "pt") + '" alt="" data-port="' + esc(code) + '" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" onload="MCPortrait.crop(this,this.dataset.port)">';
   }
   function cimg(code, cls) {
     if (!code) return "";

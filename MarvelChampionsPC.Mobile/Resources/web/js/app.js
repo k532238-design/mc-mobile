@@ -972,7 +972,7 @@
       return '<div class="mv-unit' + (v.active ? " active" : "") + '">' +
         '<span class="mv-portwrap">' +
           '<button class="mv-port' + (v.exhausted ? " exhausted" : "") + (v.activatable ? " actionable" : "") + '" data-uid="' + esc(v.uid) + '" aria-label="빌런 ' + esc(v.name) + '">' +
-            (v.code ? '<img alt="" data-port="' + esc(v.portraitCode || v.code) + '" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" onload="MCPortrait.crop(this,this.dataset.port)">' : "") +
+            (v.code ? '<img alt="" data-port="' + esc(v.portraitCode || v.code) + '" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" onload="MCPortrait.crop(this,this.dataset.port)">' : "") +
             boosts +
             (v.underCode ? '<span class="mv-under" aria-label="아래 B 빌런">B</span>' : "") +
             (tokenRow(v) ? '<span class="port-toks">' + tokenRow(v) + "</span>" : "") +
