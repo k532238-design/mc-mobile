@@ -442,7 +442,7 @@ namespace MarvelChampionsPC.EngineTests
             int hpBefore = elec.MaxHp;
             g.W5FElectroEngage(elec, "교전");
             Check(elec.Attachments.Any(a => a.Def.Code == "01088"), "일렉트로 — [energy] 카드를 장착");
-            Check(elec.MaxHp == hpBefore + 1, "일렉트로 — 장착 1장당 체력 +1", elec.MaxHp + "/" + hpBefore);
+            Check(elec.MaxHp == hpBefore + 2, "일렉트로 — 장착 [energy] 아이콘 1개당 체력 +1 (구간29 P4)", elec.MaxHp + "/" + hpBefore);
 
             Section("v3.5 — 폭탄: 피해 분배를 플레이어가 선택 (23)");
             g = NewSetup(ui, "sinister_six", Difficulty.Normal, "bomb_scare", "spider-man");

@@ -246,7 +246,11 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>무관용 작전이 영속인가 — 메인 음모 1B(32087b)가 플레이에 있으면 영속.</summary>
         public bool W6OztPermanent =>
-            W6OperationZeroTolerance != null && MainScheme != null && MainScheme.Def.Code == "32087b";
+            W6OperationZeroTolerance != null && MainScheme != null && MainScheme.Def.Code == "32087b" && !IsTextBlanked(MainScheme);
+
+        /// <summary>구간31 P3 — 인쇄 영속 + 무관용 작전의 동적 영속(32087b)을 한 판정으로.</summary>
+        public bool W6IsPermanentCard(Card c) =>
+            c != null && c.Def != null && (c.Def.Permanent || (c == W6OperationZeroTolerance && W6OztPermanent));
 
         /// <summary>무관용 작전 아래에 카드가 X장 쌓였으면 패배. X = 플레이어 수 + 3.</summary>
         public void W6CheckOperationZeroTolerance()
@@ -401,7 +405,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>메인 음모가 센티넬에게 경호를 준다(1B·2B).</summary>
         public bool W6SentinelGuardAura =>
-            IsMasterMoldScenario && MainScheme != null &&
+            IsMasterMoldScenario && MainScheme != null && !IsTextBlanked(MainScheme) &&
             (MainScheme.Def.Code == "32112b" || MainScheme.Def.Code == "32113b");
 
         // ─────────────────────────────────────────── 4. 맨션 어택
@@ -513,6 +517,8 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             W6MansionAdvanceMain(code);
+            // 구간31 A1 — 아트리움(32126b) 침착 오라가 사라지면 대기 상태 카드 1장을 즉시 상태로 전환한다.
+            if (code == "32126b") MtsSyncSteadyAfterLoss();
         }
 
         /// <summary>2B 인쇄 능력(침착·보복 1·동료/하수인 강인함·공격 +1)을 지금 적용한다.</summary>
@@ -520,7 +526,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (MainScheme == null) return;
             string code = MainScheme.Def.Code;
-            if (code == "32128b")
+            if (code == "32128b" && !IsTextBlanked(MainScheme))
             {
                 // 웨이브6 검수 C — 각 동료(모든 플레이어)에게 강인함을 준다.
                 foreach (Card a in AllPlay.Where(c => c.Def.Kind == CardType.Ally).ToList())
@@ -603,9 +609,9 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>맨션 어택 2B의 "각 캐릭터" 보정.</summary>
-        public bool W6MansionSteadyAura => IsMansionScenario && MainScheme != null && MainScheme.Def.Code == "32126b";
-        public bool W6MansionRetaliateAura => IsMansionScenario && MainScheme != null && MainScheme.Def.Code == "32127b";
-        public bool W6MansionAtkAura => IsMansionScenario && MainScheme != null && MainScheme.Def.Code == "32129b";
+        public bool W6MansionSteadyAura => IsMansionScenario && MainScheme != null && MainScheme.Def.Code == "32126b" && !IsTextBlanked(MainScheme);
+        public bool W6MansionRetaliateAura => IsMansionScenario && MainScheme != null && MainScheme.Def.Code == "32127b" && !IsTextBlanked(MainScheme);
+        public bool W6MansionAtkAura => IsMansionScenario && MainScheme != null && MainScheme.Def.Code == "32129b" && !IsTextBlanked(MainScheme);
         public int W6MansionAtkBonus(Card c) => W6MansionAtkAura && c != null ? 1 : 0;
 
         // ─────────────────────────────────────────── 5. 매그니토
@@ -633,9 +639,11 @@ namespace MarvelChampionsPC.Engine
         public int W6MagnetoDamageCap()
         {
             if (!IsMagnetoScenario) return int.MaxValue;
-            if (W6FindSide("32145a") != null) return 18 * PlayerCount;
-            if (W6FindSide("32144b") != null) return 12 * PlayerCount;
-            if (W6FindSide("32144a") != null) return 6 * PlayerCount;
+            // 구간32 A2 — 상한 부가 음모 본문이 무효면 상한도 없다.
+            Card capSide;
+            if ((capSide = W6FindSide("32145a")) != null && !IsTextBlanked(capSide)) return 18 * PlayerCount;
+            if ((capSide = W6FindSide("32144b")) != null && !IsTextBlanked(capSide)) return 12 * PlayerCount;
+            if ((capSide = W6FindSide("32144a")) != null && !IsTextBlanked(capSide)) return 6 * PlayerCount;
             return int.MaxValue;
         }
 
@@ -693,7 +701,13 @@ namespace MarvelChampionsPC.Engine
                 finally { EndRevealScope(); }
                 if (GameEnded) return;
             }
-            else Say("자석 폭주: [[자성]] 카드를 찾지 못했습니다.");
+            else
+            {
+                Say("자석 폭주: [[자성]] 카드를 찾지 못했습니다.");
+                // 구간32 A1 — 버리는 도중 조우 덱이 비면 그 자리에서 끝나고
+                //   버린 더미 재섞기+가속 토큰을 처리한다(RRG ENCOUNTER DECK).
+                if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
+            }
             scheme.Counters = Math.Max(0, scheme.Counters - 3);
             Say($"자석 카운터 3개를 제거합니다. (남은 {scheme.Counters})");
             Ui.Refresh();
@@ -761,7 +775,7 @@ namespace MarvelChampionsPC.Engine
         public bool W6MagneticBubbleAbsorb(Card target, ref int amount)
         {
             if (target == null || Villain == null || target != Villain || amount <= 0) return false;
-            Card bubble = Villain.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "32149");
+            Card bubble = Villain.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "32149" && !IsTextBlanked(a));   // 구간32 A2
             if (bubble == null) return false;
             bubble.Counters += amount;
             Say($"자기 방울: 피해 {amount}점을 대신 이곳에 놓습니다. (총 {bubble.Counters})");
@@ -799,11 +813,14 @@ namespace MarvelChampionsPC.Engine
         /// <summary>센티넬 빌런 공개 효과가 이미 처리된 빌런 Uid(전문가 2인 셋업 중복 방지).</summary>
         public string W6SentinelRevealDoneUid { get; set; } = null;
 
+        /// <summary>매그니토 공개 효과가 이미 처리된 빌런 Uid(전문가 2인 셋업 중복 방지, 구간32 E1).</summary>
+        public string W6MagnetoRevealDoneUid { get; set; } = null;
+
         /// <summary>선 플레이어가 조종하는 켈리·쥬빌리의 조종권을 새 선 플레이어에게 넘긴다.</summary>
         public void W6MoveFirstPlayerAllies()
         {
             PlayerState fp = W6FirstPlayer;
-            foreach (string code in new[] { "32066", "32088b" })
+            foreach (string code in new[] { "32066", "32088b", "32171b", "32172b" })   // 구간32 E4 — 메트로 경찰국·매그니토 동료도 선 플레이어 조종
             {
                 Card c = AllPlay.FirstOrDefault(x => x.Def != null && x.Def.Code == code);
                 if (c == null || c.Owner == fp) continue;
@@ -862,7 +879,8 @@ namespace MarvelChampionsPC.Engine
         public Card W6TakeCaptive()
         {
             // 웨이브6 검수 B — 따로 놓인 포로만 대상이다. 이미 플레이 중인 포로 동료를 다시 빼앗지 않는다.
-            var list = SetAside.Where(c => c.Def != null && W6CaptiveCodes.Contains(c.Def.Code)).ToList();
+            // 구간31 E3 — 무관용 작전 아래 뒷면으로 놓인 포로는 "따로 놓인 포로"가 아니다.
+            var list = SetAside.Where(c => c.Def != null && !c.FaceDown && W6CaptiveCodes.Contains(c.Def.Code)).ToList();
             if (list.Count == 0) return null;
             Card pick = list[Rng.Next(list.Count)];
             SetAside.Remove(pick);
@@ -947,7 +965,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (code == "32113b")   // 마스터 몰드의 계획 (2B)
             {
-                Say("마스터 몰드의 계획 (2B): 조우 버린 더미를 조우 덱에 섞고, 각 플레이어가 센티넬이 나올 때까지 버립니다.");
+                Say("마스터 몰드의 계획 (2A): 조우 버린 더미를 조우 덱에 섞고, 각 플레이어가 센티넬이 나올 때까지 버립니다.");   // 구간31 A6
                 foreach (Card c in EncounterDiscard.ToList())
                 {
                     EncounterDiscard.Remove(c);
@@ -969,7 +987,7 @@ namespace MarvelChampionsPC.Engine
         public void W6AfterMinionEntered(Card minion)
         {
             if (GameEnded || minion == null) return;
-            if (IsMansionScenario && MainScheme != null && MainScheme.Def.Code == "32128b" && !minion.Tough)
+            if (IsMansionScenario && MainScheme != null && MainScheme.Def.Code == "32128b" && !IsTextBlanked(MainScheme) && !minion.Tough)
                 AddStatus(minion, Status.Tough, "강인함");
             if (!string.IsNullOrEmpty(minion.Def.TeamworkTrait)) W6TeamworkAfterEnter(minion);
         }

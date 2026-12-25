@@ -246,8 +246,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public bool AddResourceOption(CardRuntime rt, Card card, Card playing, List<ResourceOption> opts)
         {
             if (card.Exhausted || rt.Form != Form.Hero || rt.Game.IsTextBlanked(card)) return false;   // 히어로 자원
-            Card host = card.Host;
-            if (host != null && host.Damage >= host.MaxHp - 1 && host == rt.Identity) return false;
+            // 구간29 A4 — 장착 캐릭터가 피해로 쓰러질 수 있어도 선택은 플레이어 몫이다.
             opts.Add(new ResourceOption
             {
                 Id = "clarity:" + card.Uid,
@@ -409,7 +408,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 웨이브5 재검사 — 침착 적은 기절 2장이 필요해 두 번째도 놓을 수 있다.
                 var avail = g.Enemies.Where(e => !e.Stunned || e.Def.Steady).ToList();
                 if (avail.Count == 0) break;
-                Card t = avail.Count == 1 ? avail[0] : rt.PickEnemy($"트윕 트윕! — 기절 ({i + 1}/2)", true, true, true);
+                Card t = avail.Count == 1 ? avail[0] : rt.PickCharacter($"트윕 트윕! — 기절 ({i + 1}/2)", avail);   // 구간29 E7 — 후보 목록에서 직접
                 if (t == null) break;
                 rt.AddStatus(t, Status.Stunned, "기절");
                 rt.Say($"트윕 트윕!: {t.Name}을(를) 기절시킵니다.");
@@ -435,7 +434,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         private void ResolveEnter(CardRuntime rt, Card ally)
         {
             Game g = rt.Game;
-            var ups = rt.Play.Where(c => c.Def.Kind == CardType.Upgrade && c.Exhausted).ToList();
+            var ups = g.HoodControlledCards(CardType.Upgrade).Where(c => c.Exhausted).ToList();   // 구간29 A3 — 장착 업그레이드 포함
             if (ups.Count == 0) { rt.Say("스파이더맨: 준비시킬 업그레이드가 없습니다."); return; }
             var p = new ChoicePrompt { Title = "스파이더맨 — 준비시킬 업그레이드", PreviewCode = "31022", CancelLabel = "넘어간다" };
             foreach (Card c in ups) p.Add(c.Name, c);

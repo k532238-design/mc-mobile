@@ -69,11 +69,12 @@ namespace MarvelChampionsPC.Engine
                     p.Add("소진하고 위협 제거", coat, "히어로 반응");
                     if (Choose(p) == 0)
                     {
-                        Card sch = PickSchemeForThreatRemoval(types, true);
+                        Card sch = PickSchemeForThreatRemoval(types);
                         if (sch != null)
                         {
                             coat.Exhausted = true;
-                            RemoveThreat(sch, types, "주빌리의 코트", ThreatRemovalSource.HeroThwart);
+                            // 결정8-2 — (thwart) 표기 없는 위협 제거는 비저지다.
+                            RemoveThreat(sch, types, "주빌리의 코트", ThreatRemovalSource.Direct);
                         }
                     }
                 }
@@ -231,12 +232,13 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Deny);
                 return;
             }
-            Card sch = PickSchemeForThreatRemoval(2, true);
+            Card sch = PickSchemeForThreatRemoval(2);
             if (sch == null) return;
             up.Exhausted = true;
             Identity.Exhausted = true;
             Say($"변장: '{sch.Name}'에서 위협 2 제거");
-            RemoveThreat(sch, 2, "변장", ThreatRemovalSource.HeroThwart);
+            // 결정8-2 — (thwart) 표기 없는 위협 제거는 비저지다.
+            RemoveThreat(sch, 2, "변장", ThreatRemovalSource.Direct);
             Ui.Refresh();
         }
 
@@ -307,7 +309,7 @@ namespace MarvelChampionsPC.Engine
                     StrikeAndRetaliate(ch, target, atk, "휴대전화", false);
                     if (!isIdentity && Play.Contains(ch) && !GameEnded)
                     {
-                        ConsequentialDamage(ch, Math.Max(0, ch.Def.AtkConseq - W84AllyConseqReduction(ch, target)), "공격");
+                        ConsequentialDamage(ch, Math.Max(0, ch.Def.AtkConseq - W84AllyConseqReduction(ch, target) - W66AllyConseqReduction(ch, target)), "공격");   // 구간37 A8 — 모조 파일(호러) -1도 적용
                         W84AfterHuskUse(ch);
                     }
                 }

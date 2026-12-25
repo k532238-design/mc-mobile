@@ -293,8 +293,8 @@ namespace MarvelChampionsPC.Engine
                 Ui.Refresh();
 
                 // 시니스터 식스 전문가: 선동/쇄도 카드는 취소할 수 없다(27108~27110·27112).
-                // 39071 롱샷 — "이 효과는 취소할 수 없습니다".
-                if (SmExpertCannotCancel(c) || (c.Def != null && c.Def.Code == "39071"))
+                // 39071 롱샷 · 39017 궁지에 몰리다! — "이 효과는 취소할 수 없습니다".
+                if (SmExpertCannotCancel(c) || (c.Def != null && (c.Def.Code == "39071" || c.Def.Code == "39017")))
                 {
                     Say($"{c.Name}: 이 효과는 취소할 수 없습니다.");
                 }
@@ -751,8 +751,7 @@ namespace MarvelChampionsPC.Engine
                 case CardType.Attachment:
                     // 장착 지시 자체가 "공개될 때"라 취소되면 붙지 않고 버려진다.
                     if (pirouetteSuppressed) { Say($"피루엣 앤 펀치: '{c.Name}'은(는) 장착되지 않고 버려집니다."); ToEncounterDiscard(c); }
-                    // 웨이브7 검수 C — 고지(40154)는 실물 배반인데 데이터 종류가 장착이다(데이터 오류).
-                    else if (c.Def.Code == "40154") ResolveTreachery(c);
+                    // 구간39 T2 — 고지(40154)는 실물 배반이라 데이터 종류를 Treachery로 고쳤다.
                     else AttachEncounter(c);
                     break;
                 case CardType.Treachery:
@@ -894,7 +893,7 @@ namespace MarvelChampionsPC.Engine
                 Surge(c.Name + " (전문가)");
             // 웨이브5 재검사 C — 27140 무한 공급: [[테크]] 장착물 각각은 쇄도를 얻는다.
             if (!pirouetteSuppressed && c.Def.Kind == CardType.Attachment && HasTrait(c, "Tech") &&
-                SideSchemes.Any(x => x.Def.Code == "27140") && !GameEnded && c.Zone != Zone.SetAside)
+                SideSchemes.Any(x => x.Def.Code == "27140" && !IsTextBlanked(x)) && !GameEnded && c.Zone != Zone.SetAside)
                 Surge(c.Name + " — 무한 공급");
             // v2.9 — 미스터 나이프가 준 쇄도(카드 자체의 쇄도와 별개로 한 번 더).
             if (!pirouetteSuppressed && knifeSurge && !GameEnded && c.Zone != Zone.SetAside)
@@ -1249,7 +1248,7 @@ namespace MarvelChampionsPC.Engine
             //  빌런 공격에서도 제시한다. (전에는 빌런 페이즈 활성화에서만 제시됐다.)
             // v3.16.1 — 약탈자 빌런 7명의 강제 난입(공격 +2 또는 대체 효과).
             int w72MarauderAtk = W72MarauderAttackInterrupt(Villain, source);
-            int totalAtk = Math.Max(0, ApplyPreemptiveStrike(VillainAtk + ultronDroneBonus + SmTakeAttackBonus() + v192KangAtk + atkBonus + w72MarauderAtk) + W111EnemyAtkDelta(Villain) + w113Atk);   // 구간5B — 부스트 아이콘은 공개 시점에 더한다
+            int totalAtk = Math.Max(0, (VillainAtk + ultronDroneBonus + SmTakeAttackBonus() + v192KangAtk + atkBonus + w72MarauderAtk) + W111EnemyAtkDelta(Villain) + w113Atk);   // 구간5B — 부스트 아이콘은 공개 시점에 더한다
             LastVillainAttackMade = true;
             // 웨이브3 GMW 재검사 — 광신(16110)의 압살도 카드 효과 공격에 붙는다(관통은 AttackHasPiercing이 본다).
             bool fanaticismOverkill = Villain.Attachments.Any(a => a.Def.Code == "16110" && a.Counters > 0 && !IsTextBlanked(a));
@@ -1364,7 +1363,7 @@ namespace MarvelChampionsPC.Engine
             if (!GameEnded && attackingVillain != null) HoodAfterVillainActivated(attackingVillain);
             HoodAfterEnemyActivated(Villain, dealt, true);   // 재검사 — 그림 형제 계열 장착(24019~24022)
             if (!GameEnded) W114AfterVillainActivates(Active);   // Wave 11 중앙 검수 — "이제 열받았어!"(61012) 카드 효과 공격 활성화 뒤에도
-            if (!GameEnded) W65OfferBishop();   // 웨이브6 검수 — 비숍(37011)
+            if (!GameEnded && LastAttackTargetedYou) W65OfferBishop();   // 구간35 P4 — 실제로 당신을 공격한 경우만
             if (!GameEnded) W66AfterVillainAttack(dealt, Identity != null ? Identity.Damage - dmgBefore : 0);   // 마고그 평점
             if (!GameEnded) W66SpiralAfterActivation();   // 스파이럴 [[궁지]] 면 순간이동 카운터
             // 전수조사 구간12 — 카드 효과 공격도 활성화다(크기 증가·동상 회수).
@@ -1766,6 +1765,13 @@ namespace MarvelChampionsPC.Engine
             // v2.7 — 갤럭시의 수배자들 부가 음모 '공개될 때'.
             if (!duoEach) Cards.CardSystem.TrySideSchemeEnter(this, c, "gmw", isRevealed);
             if (!duoEach) Cards.CardSystem.TrySideSchemeEnter(this, c, "mojo", isRevealed);   // v3.15 모조매니아
+            // 구간28 확정2 — 팩 핸들러가 등록만 되고 호출이 없어 피드백 루프(29036) 등이
+            //   등장해도 아무 일도 없었다. 같은 패턴의 누락 팩을 전부 연결한다.
+            if (!duoEach) Cards.CardSystem.TrySideSchemeEnter(this, c, "nova", isRevealed);
+            if (!duoEach) Cards.CardSystem.TrySideSchemeEnter(this, c, "zzzax", isRevealed);
+            if (!duoEach) Cards.CardSystem.TrySideSchemeEnter(this, c, "inheritors", isRevealed);
+            if (!duoEach) Cards.CardSystem.TrySideSchemeEnter(this, c, "spdr", isRevealed);
+            if (!duoEach) Cards.CardSystem.TrySideSchemeEnter(this, c, "ironspider_sinister", isRevealed);
 
             if (!duoEach) OnWave1SideSchemeEnter(c, isRevealed);
             W83AfterSideSchemeEntered(c, isRevealed);   // 웨이브8 검수 — 다크 라이더스 강인함·배경 환경 교체

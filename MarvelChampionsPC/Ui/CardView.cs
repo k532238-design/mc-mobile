@@ -731,7 +731,7 @@ namespace MarvelChampionsPC.Ui
             bool w91SuitThreat = Card.Def != null && (Card.Def.Code == "50035a" || Card.Def.Code == "50035b") &&
                                  Card.Threat > 0 && Card.Zone == Zone.Play;
             int tokenCount = (Card.Stunned ? 1 : 0) + (Card.Confused ? 1 : 0) + (Card.Tough ? 1 : 0) +
-                (Card.Counters > 0 && Card.Zone == Zone.Play ? 1 : 0) +
+                ((Card.Counters > 0 || Card.BombCounters > 0) && Card.Zone == Zone.Play ? 1 : 0) +
                 (w91AllPurpose > 0 && Card.Zone == Zone.Play ? 1 : 0) +
                 (w91SuitThreat ? 1 : 0);
             if (tokenCount > 1)
@@ -773,11 +773,12 @@ namespace MarvelChampionsPC.Ui
 
             // 카운터 — 플레이 영역에 있는 카드에만, 토큰 1개 + 개수 숫자(v1.8.5 의 '개수 표시' 유지).
             // v3.7 (0-6) — 마우스를 올렸을 때 '웹 카운터 1개 남음' 같은 설명 툴팁은 띄우지 않는다.
-            if (Card.Counters > 0 && Card.Zone == Zone.Play)
+            if ((Card.Counters > 0 || Card.BombCounters > 0) && Card.Zone == Zone.Play)
             {
                 // v3.15.2 — 좁은 카드(빌런 장착 선반)에서는 CounterScale 만큼 카운터만 줄인다.
                 double counterSize = s * CounterScale;
-                SafeToken(() => _tokens.Children.Add(Token("counter", counterSize, "", "", Card.Counters)));
+                SafeToken(() => _tokens.Children.Add(Token("counter", counterSize,
+                    Card.BombCounters > 0 ? "폭탄 카운터 " + Card.BombCounters : "", "", Card.Counters + Card.BombCounters)));
             }
             // v3.16.14 — 다목적 카운터는 인쇄 카운터와 구분해 따로 보여 준다.
             if (w91AllPurpose > 0 && Card.Zone == Zone.Play)

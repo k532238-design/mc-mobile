@@ -318,7 +318,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 구간5B — (저지) 능력: 순찰이면 메인 음모 제외, 위협 제거 차단 음모도 후보 제외.
             var schemes = new List<Card>();
             bool patrolBlocks = g.PatrolBlocksMainAgainstActive() &&
-                !g.SmIgnorePatrol && !g.W6IgnoresPatrol && !g.Wave4IgnoresPatrol && !g.W73IgnorePatrolThisThwart;
+                !g.W6IgnoresPatrol && !g.Wave4IgnoresPatrol && !g.W73IgnorePatrolThisThwart;
             if (g.Threat > 0 && !g.CrisisInPlay && !patrolBlocks &&
                 !g.ThreatRemovalBlockedForCandidate(g.MainScheme, ThreatRemovalSource.HeroThwart)) schemes.Add(g.MainScheme);
             schemes.AddRange(g.VisibleSideSchemes().Where(s => s.Threat > 0 && // 구간11 재검수 B: 3B 중복 제외
@@ -745,7 +745,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 구간1 재검수 — 순찰·위기 무시·캉 시간대·자매의 경쟁·복수 메인 음모까지
                 // PickSchemeForThreatRemoval 후보 필터와 같게 맞춘다.
                 bool patrolBlocks = g.PatrolBlocksMainAgainstActive() &&
-                    !g.SmIgnorePatrol && !g.W6IgnoresPatrol && !g.Wave4IgnoresPatrol && !g.W73IgnorePatrolThisThwart;
+                    !g.W6IgnoresPatrol && !g.Wave4IgnoresPatrol && !g.W73IgnorePatrolThisThwart;
                 bool crisisOk = !g.CrisisInPlay || g.MtsIgnoreCrisis || g.Wave4IgnoresCrisis ||
                     g.W6IgnoresCrisis || g.W73IgnoreCrisisThisThwart;
                 if (first != g.MainScheme && g.Threat > 0 && crisisOk && !patrolBlocks &&

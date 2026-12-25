@@ -411,7 +411,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card s = rt.PickSchemeForThreatRemoval(1, treacheries > 1 ? $"{n + 1}/{treacheries}" : null);
                 if (s == null) break;
                 rt.Say($"팔콘: 배반 {treacheries}장 → '{s.Name}'에서 위협 1을 제거합니다.");
-                rt.RemoveThreat(s, 1, "팔콘", true);
+                rt.RemoveThreat(s, 1, "팔콘", false);   // 결정8-2 — (thwart) 표기 없는 위협 제거는 비저지
             }
         }
     }
@@ -507,7 +507,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 s = rt.PickSchemeForThreatRemoval(n);
                 if (s == null) return;
             }
-            rt.RemoveThreat(s, n, "세상을 구하라", true);
+            rt.RemoveThreat(s, n, "세상을 구하라", false);   // 결정8-2 — (thwart) 표기 없는 위협 제거는 비저지
         }
     }
 
@@ -960,7 +960,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.Exhausted = true;
             rt.Say($"문제 해결사: 두 캐릭터를 소진 → 음모 각각에서 위협 {thw} 제거");
             bool patrolBlocksMain = rt.Game.PatrolBlocksMainAgainstActive() &&
-                !rt.Game.SmIgnorePatrol && !rt.Game.W6IgnoresPatrol && !rt.Game.Wave4IgnoresPatrol;
+                !rt.Game.W6IgnoresPatrol && !rt.Game.Wave4IgnoresPatrol;
             var schemes = new List<Card>();
             if (rt.MainScheme != null) schemes.Add(rt.MainScheme);
             schemes.AddRange(rt.SideSchemes.ToList());

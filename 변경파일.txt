@@ -1,1 +1,12 @@
-v3.17.4 + AppDelegate base.OnActivated/WillEnterForeground 크래시 수정 + 예외 방어 보완
+마딱 v3.17.11 app.js (카드 전부 받기 진행률 수신 1줄 유지본)
+
+수정 파일:
+- MarvelChampionsPC.Mobile/Resources/web/js/app.js
+
+내용:
+- v3.17.11 원본의 캉(11008) 가속 토큰 표시 3줄 그대로 유지
+- MCBridge.onMessage switch(m.t) 에 `case "imageCacheProgress":` 1줄 다시 추가
+
+적용 방법:
+- MarvelChampionsPC.sln 이 있는 폴더에 그대로 덮어 풀기
+- 로컬 Release 빌드 전에는 `node tools/pack_mobile_web.mjs` 실행 필요

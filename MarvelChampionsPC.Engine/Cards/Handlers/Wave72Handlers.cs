@@ -67,11 +67,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     g.EncounterDiscard.Remove(steam);
                     if (!villain.Attachments.Contains(steam))
                     {
-                        steam.Zone = Zone.Play;
-                        steam.Host = villain;
-                        villain.Attachments.Add(steam);
-                        g.Say("저거너트 (III): '기세'을 찾아 장착합니다.");
-                        g.W72AddMomentum(1, "기세");
+                        // 구간39 E2 — 장착+모멘텀 1개는 기세 공개 효과(W72Attach)가 맡는다.
+                        g.Say("저거너트 (III): '기세'을 찾아 공개합니다.");
+                        g.W72Attach(steam);
                     }
                 }
                 g.Shuffle(g.EncounterDeck);
@@ -89,6 +87,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnVillainRevealed(CardRuntime rt, Card villain, List<string> extras)
         {
             Game g = rt.Game;
+            // 구간39 E8·E9 — 인원수·각 플레이어를 스스로 처리하므로 빌런당 1회만.
+            if (!g.W72RangeRevealOnce(villain)) return;
             if (villain.Def.Code == "40137" || villain.Def.Code == "40138")
             {
                 int per = villain.Def.Code == "40137"
@@ -306,7 +306,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         bool TraitHit(Card c) => c != null && c.Def != null &&
                             (g.HasTrait(c, "Mutant") || g.HasTrait(c, "X-Factor") ||
                              g.HasTrait(c, "X-Force") || g.HasTrait(c, "X-Men"));
-                        int count = g.AllPlay.Count(TraitHit)
+                        // 구간38 E5 — "캐릭터"만 센다(서포트·업그레이드 제외). 아이덴티티·적은 아래에서 따로 센다.
+                        int count = g.AllPlay.Count(c => c.Def != null && c.Def.Kind == CardType.Ally && TraitHit(c))
                             + g.Players.Count(pl => TraitHit(pl.Identity))
                             + g.Enemies.Count(TraitHit);
                         if (count > 0) { g.PlaceThreat(scheme, count, n, false); g.Say($"{n}: 특성 캐릭터 {count}명 → 위협 +{count}"); }
@@ -374,24 +375,18 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             switch (scheme.Def.Code)
             {
-                case "40093":   // 의원의 후원 — 장착 카드가 나올 때까지 버려 공개
+                case "40093":   // 의원의 후원 — 선 플레이어가 장착 카드가 나올 때까지 버려 공개
                     {
-                        for (int i = 0; i < 30 && g.EncounterDeck.Count > 0; i++)
+                        // 구간38 E4/A5 — 격파자가 아니라 선 플레이어 기준, 상한 30·불필요한 셔플 제거.
+                        // 덱 버리기는 비면 멈추는 공용 헬퍼를 쓴다(재섞기·가속은 그 뒤).
+                        Card found = g.DiscardEncounterUntil(
+                            c => c.Def != null && c.Def.Kind == CardType.Attachment, "의원의 후원");
+                        if (found != null)
                         {
-                            Card c = g.TopEncounter();
-                            if (c == null) break;
-                            g.EncounterDeck.Remove(c);
-                            g.EncounterDiscard.Add(c);
-                            c.Zone = Zone.EncounterDiscard;
-                            if (c.Def.Kind == CardType.Attachment)
-                            {
-                                g.EncounterDiscard.Remove(c);
-                                g.Say($"의원의 후원: '{c.Name}'을(를) 공개합니다.");
-                                g.ResolveEncounter(c);
-                                break;
-                            }
+                            g.Say($"의원의 후원: '{found.Name}'을(를) 공개합니다.");
+                            var first = g.Players[Math.Max(0, Math.Min(g.Players.Count - 1, g.FirstPlayerIndex))];
+                            using (g.As(first)) g.ResolveEncounter(found);
                         }
-                        g.Shuffle(g.EncounterDeck);
                         break;
                     }
                 case "40108":   // 기습 매복
@@ -407,7 +402,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         break;
                     }
                 case "40175":   // 대뇌 소거 격파 — 격파한 플레이어가 1장 골라 소유자 손으로
-                    g.W72ReturnAnyOwnCard("대뇌 소거");
+                    g.W72ReturnAnyOwnCard("대뇌 소거", g.LastSchemeDefeatCredit ?? g.Active);   // 구간40 A6
                     break;
             }
         }
@@ -451,7 +446,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 case "40080":   // 숨어!
                     {
-                        Card m = g.AllPlay.FirstOrDefault(x => x.Def != null && x.Def.Code == "40079");
+                        // 구간38 A2 — 강인함을 줄 몰록을 고른다.
+                        var ms = g.AllPlay.Where(x => x.Def != null && x.Def.Code == "40079").ToList();
+                        Card m = g.W72PickMorlock(ms, "숨어! — 강인함을 줄 몰록");
                         if (m != null) g.W72Tough(m, n);
                         break;
                     }
@@ -573,8 +570,16 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 case "40128":   // 짓밟고 지나가기
                     if (rt.Form == Form.AlterEgo) { g.W72Indirect(2, n); break; }
                     {
-                        Card ally = g.AllPlay.Where(x => x.Def != null && x.Def.Kind == CardType.Ally)
-                                             .OrderBy(x => x.MaxHp - x.Damage).FirstOrDefault();
+                        // 구간39 A3 — 남은 체력이 가장 적은 동료, 동률이면 고른다.
+                        var allies = g.AllPlay.Where(x => x.Def != null && x.Def.Kind == CardType.Ally).ToList();
+                        Card ally = null;
+                        if (allies.Count > 0)
+                        {
+                            int fewest = allies.Min(x => x.MaxHp - x.Damage);
+                            var tied = allies.Where(x => x.MaxHp - x.Damage == fewest).ToList();
+                            ally = tied.Count == 1 ? tied[0]
+                                : g.PickCharacter("짓밟고 지나가기 — 남은 체력이 가장 적은 동료", tied, true) ?? tied[0];
+                        }
                         if (ally != null && g.Villain != null)
                         {
                             // 웨이브7 검수 B — 부스트 없는 직접 피해가 아니라 실제 공격이어야 한다.
@@ -584,6 +589,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         break;
                     }
                 case "40129":   // 사이토락의 화신
+                    g.ApplyIncite(c);   // 구간39 E7 — 전문가 선동 1(W72InciteBonus)
                     if (g.Villain != null && g.Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40122b"))
                     {
                         g.W72FlipHelmet(false);
@@ -851,7 +857,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 case "40080":   // 숨어! ★ — 몰록 강인함 (추가 부스트는 ExtraBoostCount에서)
                     {
-                        Card m = g.AllPlay.FirstOrDefault(x => x.Def != null && x.Def.Code == "40079");
+                        var ms = g.AllPlay.Where(x => x.Def != null && x.Def.Code == "40079").ToList();
+                        Card m = g.W72PickMorlock(ms, "숨어! — 강인함을 줄 몰록");
                         if (m != null) g.W72Tough(m, boost.Name);
                         break;
                     }
@@ -859,7 +866,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     break;
                 case "40088":   // 다시 일어서다 ★ — 몰록 피해 1 또는 자원 1 소비
                     {
-                        Card m = rt.Play.FirstOrDefault(x => x.Def != null && x.Def.Code == "40079");
+                        // 구간38 A2 — 피해를 줄 몰록을 고른다.
+                        var ms = rt.Play.Where(x => x.Def != null && x.Def.Code == "40079").ToList();
+                        Card m = g.W72PickMorlock(ms, "다시 일어서다 — 피해를 줄 몰록");
                         if (m != null)
                         {
                             var ask = new ChoicePrompt { Title = boost.Name, Message = "고르세요.", Cancelable = false };
@@ -893,7 +902,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     break;
                 case "40128":   // 짓밟고 지나가기 ★ — 내 동료 1명에게 피해 1
                     {
-                        Card ally = rt.Play.FirstOrDefault(x => x.Def != null && x.Def.Kind == CardType.Ally);
+                        // 구간39 A3 — 내 동료 1명을 고른다.
+                        var allies = rt.Play.Where(x => x.Def != null && x.Def.Kind == CardType.Ally).ToList();
+                        Card ally = allies.Count == 0 ? null
+                            : allies.Count == 1 ? allies[0]
+                            : g.PickCharacter("짓밟고 지나가기 ★부스트 — 피해 1점을 줄 내 동료", allies, true) ?? allies[0];
                         if (ally != null) g.DealDamage(ally, 1, false, boost.Name);
                         break;
                     }

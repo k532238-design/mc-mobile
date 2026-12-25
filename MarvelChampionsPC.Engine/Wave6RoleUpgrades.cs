@@ -15,6 +15,37 @@ namespace MarvelChampionsPC.Engine
 
         private bool _w6SwaggerUsed;
 
+        /// <summary>구간32 P1 — 일격 필살을 공격 이벤트에 쓴 동안 그 공격이 압살을 얻는다.</summary>
+        public bool W6CoupEventOverkill { get; set; }
+
+        /// <summary>
+        /// 구간32 P1 — "When you attack"는 기본 공격만이 아니라 (attack) 라벨
+        /// 능력·이벤트도 포함한다(RRG Attack (Player Ability Type)). 공격 이벤트를
+        /// 플레이할 때 일격 필살을 제안하고, 피해 +3은 이벤트 피해 보정으로,
+        /// 압살은 W6CoupEventOverkill로 적용한다.
+        /// </summary>
+        public void W6OfferCoupDeGraceForAttackEvent(Card eventCard)
+        {
+            if (GameEnded || Form != Form.Hero || eventCard == null || eventCard.Def == null) return;
+            if (!HasTrait(eventCard, "Attack")) return;
+            Card card = Play.FirstOrDefault(c => c.Def != null && (c.Def.Code == "32176" || c.Def.Code == "32181"));
+            if (card == null) return;
+            var p = new ChoicePrompt
+            {
+                Title = card.Name,
+                Message = $"'{eventCard.Name}' 공격에 피해 3점을 추가하고 압살을 얻을까요? (이 카드는 게임과 캠페인 풀에서 제거됩니다)",
+                PreviewCode = card.Def.Code, CancelLabel = "넘어간다"
+            };
+            p.Add("사용한다 — 피해 +3 · 압살");
+            if (Choose(p) != 0) return;
+            EventDamageBonus += 3;
+            if (string.IsNullOrEmpty(Active._bonusDamageName)) Active._bonusDamageName = "일격 필살";
+            W6CoupEventOverkill = true;
+            Say("일격 필살: 이 공격은 피해 3점을 추가로 주고 압살을 얻습니다.");
+            Play.Remove(card);
+            card.Zone = Zone.Removed;
+        }
+
         /// <summary>기본 공격 난입 — 일격 필살(32176·32181): +3 피해 · 압살.</summary>
         public void W6OfferCoupDeGrace(ref int atkValue, ref bool overkill)
         {

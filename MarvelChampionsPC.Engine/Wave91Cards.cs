@@ -95,8 +95,9 @@ namespace MarvelChampionsPC.Engine
                 if (idx < 0 || idx >= p.Options.Count) continue;
                 if ((string)p.Options[idx].Tag == "threat")
                 {
-                    Card scheme = PickSchemeForThreatRemoval(1, true);
-                    if (scheme != null) RemoveThreat(scheme, 1, "전 요원 긴급 수배령", ThreatRemovalSource.HeroThwart);
+                    Card scheme = PickSchemeForThreatRemoval(1);
+                    // 결정8-2 — (thwart) 표기 없는 위협 제거는 비저지다.
+                    if (scheme != null) RemoveThreat(scheme, 1, "전 요원 긴급 수배령", ThreatRemovalSource.Direct);
                 }
                 else
                 {
@@ -773,6 +774,13 @@ namespace MarvelChampionsPC.Engine
         }
 
         public readonly Dictionary<PlayerState, int> W91AerialUntilRound = new Dictionary<PlayerState, int>();
+
+        /// <summary>구간33 E7 — 퓨리의 비행차로 이번 라운드 [[비행]]을 얻은 플레이어인가.</summary>
+        public bool W91AerialActive(PlayerState p)
+        {
+            int r;
+            return p != null && W91AerialUntilRound.TryGetValue(p, out r) && r == Round;
+        }
 
         /// <summary>50041 제221 안전가옥 — 일상 행동: 치료 2 / 슈트 위협 1 선택.</summary>
         public void W91SafeHouse(Card card)

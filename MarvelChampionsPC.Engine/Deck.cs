@@ -612,7 +612,7 @@ namespace MarvelChampionsPC.Engine
                 { "32050", new[] { "colossus", "shadowcat" } },
                 { "33023", new[] { "cyclops", "phoenix" } },
                 { "34023", new[] { "cyclops", "phoenix" } },
-                { "34035", new[] { "phoenix" } },   // 피닉스와 스톰 — 아이덴티티는 피닉스뿐이다.
+                { "34035", new[] { "phoenix", "storm" } },   // 구간33 E3 — 팀업은 이름 있는 캐릭터 중 한 명이 아이덴티티면 된다(RRG TEAM-UP).
                 { "35023", new[] { "colossus", "wolverine" } },   // v3.13 패스트볼 스페셜
                 { "37019", new[] { "gambit", "rogue" } },   // v3.14 미녀와 도둑
                 { "38020", new[] { "gambit", "rogue" } },   // v3.14 미녀와 도둑(로그 팩 재판)

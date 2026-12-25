@@ -108,6 +108,9 @@ namespace MarvelChampionsPC.Engine
         public int EventDamageBonus;
         public int EventThreatBonus;
         public string _bonusSource = "";
+        /// <summary>구간28 번역 — 피해·위협 보정을 준 카드 이름(로그 표기용).</summary>
+        public string _bonusDamageName = "";
+        public string _bonusThreatName = "";
 
         /// <summary>페이즈당 1회 제한(토르의 '덤벼라' · 스티븐의 '타고난 재능').</summary>
         public bool Wave1BPhaseUsed;
@@ -401,7 +404,9 @@ namespace MarvelChampionsPC.Engine
                         || G.W64StormAerial()   // v3.13 스톰의 망토
                         || G.W65TouchedAerial()   // v3.14 접촉(동료) — 로그
                         || Play.Any(c => c.Def.Code == "46006" && !G.IsTextBlanked(c))   // Wave 8 — 아이스 슬라이드 비행
-                        || (Play.Any(c => c.Def.Code == "49005" && !G.IsTextBlanked(c)) && HeroIs("49001a") && Form == Form.Hero);   // v3.16.11 — 매그니토의 망토: 매그니토는 [[비행]]
+                        || (Play.Any(c => c.Def.Code == "49005" && !G.IsTextBlanked(c)) && HeroIs("49001a") && Form == Form.Hero)   // v3.16.11 — 매그니토의 망토: 매그니토는 [[비행]]
+                        || Play.Any(c => c.Def.Code == "56032" && !G.IsTextBlanked(c))   // 구간33 E7 — 날개 형태 비행도 Aerial 판정에 포함
+                        || G.W91AerialActive(this);   // 구간33 E7 — 퓨리의 비행차(50040) 라운드 끝까지 비행
                 }
             }
         }
@@ -662,7 +667,7 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>동료 수 — v3.15.10: 12014 스팅어 · v3.15.12: 21180b 코스모 · 21139b 오딘은 "동료 한도에 포함되지 않는다".</summary>
-        public int AllyCount { get { return Play.Count(c => c.Def.Kind == CardType.Ally && c.Def.Code != "12014" && c.Def.Code != "21180b" && c.Def.Code != "21139a" && c.Def.Code != "21139b" && c.Def.Code != "32172b" && c.Def.Code != "32066" && c.Def.Code != "32088b" && c.Def.Code != "40079" && c.Def.Code != "50091" && c.Def.Code != "40130" && c.Def.Code != "39071" && c.Def.Code != "55063" && c.Def.Code != "55064" && c.Def.Code != "55065" && c.Def.Code != "55066" && !G.W93IsRescuedAlly(c) && !G.W84LinkedAllyFree(this, c)); } }   // v3.16.11 — 신병 모집 연결 동료는 뮤턴트·엑스맨에게 한도 제외   // 웨이브6 검수 D — 매그니토(32172b)는 동료 수 제한에 포함되지 않는다 · 39071 롱샷도 포함되지 않는다
+        public int AllyCount { get { return Play.Count(c => G.CountsTowardAllyLimit(this, c)); } }
 
         /// <summary>3면 변신 영웅인가.</summary>
         public bool IsThreeForm { get { return GiantHeroDef != null && TinyHeroDef != null; } }
@@ -698,6 +703,25 @@ namespace MarvelChampionsPC.Engine
 
     public sealed partial class Game
     {
+        /// <summary>구간37 A5 — 동료 한도에 세는 동료인가(AllyCount·한도 초과 버리기
+        /// 후보가 같은 기준을 쓴다). 한도 제외 동료(스팅어·코스모·오딘·매그니토·
+        /// 켈리·몰록·구출된 포로·호프·롱샷·연결 동료·구출 동료 등)는 세지 않는다.</summary>
+        public bool CountsTowardAllyLimit(PlayerState owner, Card c)
+        {
+            if (c == null || c.Def == null || c.Def.Kind != CardType.Ally || c.Def.Permanent) return false;
+            switch (c.Def.Code)
+            {
+                case "12014": case "21180b": case "21139a": case "21139b":
+                case "32172b": case "32066": case "32088b": case "40079":
+                case "50091": case "40130": case "39071":
+                case "55063": case "55064": case "55065": case "55066":
+                    return false;
+            }
+            if (W93IsRescuedAlly(c)) return false;
+            if (owner != null && W84LinkedAllyFree(owner, c)) return false;
+            return true;
+        }
+
         // ══════════════════════════════════════════════ 플레이어 목록 · Active 컨텍스트 (v2.0)
 
         /// <summary>이 게임의 모든 플레이어. Phase 1 에서는 항상 1명이다.</summary>
@@ -1020,8 +1044,13 @@ namespace MarvelChampionsPC.Engine
         /// 플레이어 카드·동료·히어로 능력은 모두 소유 플레이어를 Active 로 맞춰 해결되므로
         /// (2인 교차 반응은 As(owner) 범위) 이 판정으로 격파자를 가릴 수 있다.
         /// </summary>
+        /// <summary>구간32 P3 — 대의를 위한 열정(32164)처럼 조우 효과가 '격파될 때'
+        /// 능력을 직접 해결시킬 때, 그 능력의 "격파한 플레이어"로 볼 플레이어.</summary>
+        public PlayerState DefeatCreditOverride { get; set; }
+
         public PlayerState CurrentDefeatCredit()
         {
+            if (DefeatCreditOverride != null) return DefeatCreditOverride;
             if (InEncounterEffect || Players.Count == 0) return null;
             return Active;
         }

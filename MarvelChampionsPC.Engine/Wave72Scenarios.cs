@@ -56,6 +56,21 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════════════ 셋업
 
+        // 구간39 E8·E9 — 전문가 시작 빌런의 '공개될 때'는 메인 음모 1B 공개·시나리오
+        // 셋업 뒤에 1회만 해결한다(RRG Appendix II 12b→12c). Game.RunScenarioSetup이
+        // 플레이어마다 부르던 것을 여기서 미뤄 둔다.
+        private bool _w72ExpertRevealPending;
+        public void W72DeferExpertVillainReveal() { _w72ExpertRevealPending = true; }
+
+        /// <summary>구간39 E8 — 시작 위협 배치(V36PlaceMainSchemeStartThreat)가 위협을
+        /// 덮어쓰므로, 미뤄 둔 전문가 빌런 공개는 그 뒤에 해결한다.</summary>
+        public void W72ResolveExpertVillainReveal()
+        {
+            if (!_w72ExpertRevealPending) return;
+            _w72ExpertRevealPending = false;
+            if (!GameEnded && Villain != null) OnVillainRevealed(Villain);
+        }
+
         private void RunW72ScenarioSetup()
         {
             if (!IsW72Box) return;
@@ -269,6 +284,8 @@ namespace MarvelChampionsPC.Engine
             string title = CardDatabase.Get(next).En;
             foreach (Card m in Minions.Where(x => x.Def != null && string.Equals(x.Def.En, title, StringComparison.OrdinalIgnoreCase)).ToList())
             {
+                // 구간38 E15 — 하수인의 장착물도 함께 버려 고아 장착물이 남지 않게 한다.
+                DiscardAttachmentsOf(m, "패주");
                 Minions.Remove(m);
                 m.Zone = Zone.EncounterDiscard;
                 EncounterDiscard.Add(m);
@@ -304,7 +321,8 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>'패주' 아래 빌런 1명당 보복 1(익스퍼트 환경).</summary>
-        public int W72RoutedRetaliate => IsMorlockSiege && W72Find("40081b") != null ? W72VillainsUnderRouted : 0;
+        public int W72RoutedRetaliate => IsMorlockSiege && W72Find("40081b") is Card routedEnv && !IsTextBlanked(routedEnv)
+            ? W72VillainsUnderRouted : 0;   // 구간38 A6
 
         /// <summary>2B — 몰록 동료가 없으면 패배.</summary>
         public void W72CheckMorlocks()
@@ -333,10 +351,14 @@ namespace MarvelChampionsPC.Engine
             VillainStage = 0;
             // 같은 이름의 하수인과 다른 빌런은 게임에서 제거한다.
             string title = v.Def.En;
-            foreach (Card m in Minions.Where(x => x.Def != null && string.Equals(x.Def.En, title, StringComparison.OrdinalIgnoreCase)).ToList())
+            // 구간38 E6 — 셋업 시점 하수인은 조우 덱에 있으므로 덱·버린 더미·따로 빼둔 영역까지 찾는다.
+            foreach (Card m in Minions.Concat(EncounterDeck).Concat(EncounterDiscard).Concat(SetAside)
+                         .Where(x => x.Def != null && x.Def.Kind == CardType.Minion &&
+                                     string.Equals(x.Def.En, title, StringComparison.OrdinalIgnoreCase)).ToList())
             {
-                Minions.Remove(m);
+                Minions.Remove(m); EncounterDeck.Remove(m); EncounterDiscard.Remove(m); SetAside.Remove(m);
                 m.Zone = Zone.Removed;
+                RemovedFromGame.Add(m);
                 Say($"'{m.Name}' 하수인을 게임에서 제거합니다.");
             }
             foreach (string other in W72MarauderVillainsA.Concat(W72MarauderVillainsB))
@@ -356,7 +378,7 @@ namespace MarvelChampionsPC.Engine
             foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
-                Card found = W72SearchMarauderMinion();
+                Card found = W72SearchMarauderMinion(p, false);   // 구간38 A4 — 1B는 조우 덱만 탐색, 플레이어가 고른다
                 if (found == null) continue;
                 using (As(p))
                 {
@@ -400,7 +422,7 @@ namespace MarvelChampionsPC.Engine
             foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated || GameEnded) continue;
-                Card found = W72SearchMarauderMinion();
+                Card found = W72SearchMarauderMinion(p, true);   // 구간38 A4 — 2A는 덱·버린 더미 탐색, 플레이어가 고른다
                 if (found == null) continue;
                 using (As(p))
                 {
@@ -409,6 +431,7 @@ namespace MarvelChampionsPC.Engine
                     Say($"{p.Label}: 약탈자 하수인 '{found.Name}'이(가) 교전 상태로 등장합니다.");
                 }
             }
+            Shuffle(EncounterDeck);   // 구간38 E7 — 2A "(Shuffle.)" 이행
             // 웨이브7 검수 B — 전에는 빌런의 장착물을 돌아 빌런 본인이 강인함을 받지 못했다.
             foreach (Card e in Enemies.ToList())
                 if (e != null && HasTrait(e, "Marauder") && !e.Tough && e.Damage < e.MaxHp)
@@ -428,14 +451,26 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>조우 덱/버린 더미에서 [[약탈자]] 하수인 1명을 찾는다.</summary>
-        public Card W72SearchMarauderMinion()
+        /// <summary>조우 덱(/버린 더미)에서 [[약탈자]] 하수인 1명을 찾는다.
+        /// 구간38 A4 — 탐색은 플레이어가 후보 중에서 고른다(1명이면 자동).</summary>
+        public Card W72SearchMarauderMinion(PlayerState chooser = null, bool includeDiscard = true)
         {
-            Card found = EncounterDeck.FirstOrDefault(c => c.Def != null && c.Def.Kind == CardType.Minion && HasTrait(c, "Marauder"));
-            if (found != null) { EncounterDeck.Remove(found); return found; }
-            found = EncounterDiscard.FirstOrDefault(c => c.Def != null && c.Def.Kind == CardType.Minion && HasTrait(c, "Marauder"));
-            if (found != null) { EncounterDiscard.Remove(found); return found; }
-            return null;
+            var cands = EncounterDeck
+                .Where(c => c.Def != null && c.Def.Kind == CardType.Minion && HasTrait(c, "Marauder")).ToList();
+            if (includeDiscard)
+                cands.AddRange(EncounterDiscard.Where(c => c.Def != null && c.Def.Kind == CardType.Minion && HasTrait(c, "Marauder")));
+            if (cands.Count == 0) return null;
+            Card found;
+            if (cands.Count == 1) found = cands[0];
+            else if (chooser != null)
+            {
+                using (As(chooser)) found = PickSearchCandidate("약탈자 하수인 탐색", cands);
+            }
+            else found = PickSearchCandidate("약탈자 하수인 탐색", cands);
+            if (found == null) return null;
+            EncounterDeck.Remove(found);
+            EncounterDiscard.Remove(found);
+            return found;
         }
 
         // ─────────────────────────────────────────── 3. 저거너트
@@ -547,13 +582,13 @@ namespace MarvelChampionsPC.Engine
             if (c == null || c.Def == null) return 0;
             // 웨이브7 검수 C — 40159 텔레파시 보복 1 (데이터 retaliate 없음).
             if (c.Attachments.Any(a => a.Def != null && a.Def.Code == "40159" && !IsTextBlanked(a))) return 1;
-            if (!IsW72Box) return 0;
-            int v = 0;
-            if (IsJuggernautScenario && c == Villain && Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40123"))
+            // 구간38 E11 — 중화기(40090)는 모듈러라 박스 밖 시나리오에서도 보복 2가 적용된다.
+            int heavy = c.Attachments.Any(a => a.Def != null && a.Def.Code == "40090" && !IsTextBlanked(a)) ? 2 : 0;
+            if (!IsW72Box) return heavy;
+            int v = heavy;
+            if (IsJuggernautScenario && c == Villain && Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40123" && !IsTextBlanked(a)))   // 구간39 A5
                 v += Villain.Counters;
             if (IsMorlockSiege && c == Villain) v += W72RoutedRetaliate;
-            // 웨이브7 검수 B — 중화기(40090) 장착된 적 보복 2
-            if (c.Attachments.Any(a => a.Def != null && a.Def.Code == "40090" && !IsTextBlanked(a))) v += 2;
             return v;
         }
 
@@ -610,11 +645,11 @@ namespace MarvelChampionsPC.Engine
             if (c == null || c.Def == null) return false;
             // 한계까지 몰린(40083): '패주' 아래 빌런이 정확히 1명일 때만 침착
             if (c == Villain && W72VillainsUnderRouted == 1 &&
-                Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40083")) return true;
+                Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40083" && !IsTextBlanked(a))) return true;   // 구간38 A6
             if (c == Villain && Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40155" && !IsTextBlanked(a))) return true;   // 웨이브7 검수 C 괴력 침착
-            if (Minions.Contains(c) && HasTrait(c, "Marauder") && MainScheme != null &&
-                (MainScheme.Def.Code == "40103b" || MainScheme.Def.Code == "40104b")) return true;
-            if (c == Villain && MainScheme != null && MainScheme.Def.Code == "40104b" &&
+            if (Minions.Contains(c) && HasTrait(c, "Marauder") && MainScheme != null && !IsTextBlanked(MainScheme) &&
+                (MainScheme.Def.Code == "40103b" || MainScheme.Def.Code == "40104b")) return true;   // 구간38 A6
+            if (c == Villain && MainScheme != null && MainScheme.Def.Code == "40104b" && !IsTextBlanked(MainScheme) &&
                 Villain.Def.Code.Length == 6 && Villain.Def.Code[5] == 'b') return true;
             return false;
         }
@@ -625,45 +660,45 @@ namespace MarvelChampionsPC.Engine
             if (c == null || c.Def == null || c != Villain) return false;
             // 한계까지 몰린(40083): 정확히 2명일 때만 완강
             if (W72VillainsUnderRouted == 2 &&
-                Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40083")) return true;
+                Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40083" && !IsTextBlanked(a))) return true;   // 구간38 A6
             if (MainScheme != null && MainScheme.Def.Code == "40167b" &&
                 (Villain.Def.Code == "40163" || Villain.Def.Code == "40164" || Villain.Def.Code == "40165"))
                 return true;   // 웨이브7 검수 C 운명에 맡겨라 — 스트라이프 완강
-            return Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40122a");
+            return Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40122a" && !IsTextBlanked(a));   // 구간39 A5
         }
 
         /// <summary>경호 부여: 도주 중 2B(40104b)의 [[약탈자]] 하수인.</summary>
         public bool W72HasGuard(Card c)
         {
             return c != null && Minions.Contains(c) && HasTrait(c, "Marauder") &&
-                   MainScheme != null && MainScheme.Def.Code == "40104b";
+                   MainScheme != null && MainScheme.Def.Code == "40104b" && !IsTextBlanked(MainScheme);   // 구간38 A6
         }
 
         /// <summary>뮤턴트 사냥꾼(40101)이 있으면 [[약탈자]] 하수인은 신속을 얻는다.</summary>
         public bool W72MarauderQuickstrike(Card c)
         {
             return c != null && HasTrait(c, "Marauder") &&
-                   SideSchemes.Any(x => x.Def != null && x.Def.Code == "40101");
+                   SideSchemes.Any(x => x.Def != null && x.Def.Code == "40101" && !IsTextBlanked(x));   // 구간38 A6
         }
 
         /// <summary>사이토락의 화신(40129) — 전문가 모드 선동 1(데이터에 incite가 없다).</summary>
         public int W72InciteBonus(Card c)
         {
-            if (c == null || c.Def == null || c.Def.Code != "40129") return 0;
+            if (c == null || c.Def == null || c.Def.Code != "40129" || IsTextBlanked(c)) return 0;   // 구간39 A5
             return Setup.Difficulty == Difficulty.Expert ? 1 : 0;
         }
 
         /// <summary>순수한 힘(40109) 조건부 아이콘 — 블록버스터가 있으면 위기, 키메라가 있으면 증폭.</summary>
         public bool W72PurePowerCrisis()
         {
-            if (!SideSchemes.Any(x => x.Def != null && x.Def.Code == "40109")) return false;
+            if (!SideSchemes.Any(x => x.Def != null && x.Def.Code == "40109" && !IsTextBlanked(x))) return false;   // 구간39 A5
             return Enemies.Any(e => e != null && e.Def != null &&
                 (e.Def.Code.StartsWith("40071") || e.Def.Code == "40095"));
         }
 
         public int W72PurePowerAmplify()
         {
-            if (!SideSchemes.Any(x => x.Def != null && x.Def.Code == "40109")) return 0;
+            if (!SideSchemes.Any(x => x.Def != null && x.Def.Code == "40109" && !IsTextBlanked(x))) return 0;   // 구간39 A5
             return Enemies.Any(e => e != null && e.Def != null &&
                 (e.Def.Code.StartsWith("40072") || e.Def.Code == "40096")) ? 1 : 0;
         }
@@ -671,9 +706,10 @@ namespace MarvelChampionsPC.Engine
         /// <summary>데이터에 빠진 위기/증폭 아이콘 보정(40086 증폭 · 40087 위기 · 40093 증폭).</summary>
         public bool W72SchemeCrisisDataFix(Card scheme)
         {
-            // 웨이브7 검수 C — 40146·40168a·40168b 위기 아이콘이 데이터에 없다(카드 이미지 확인).
+            // 웨이브7 검수 C — 40168a·40168b 위기 아이콘이 데이터에 없다(카드 이미지 확인).
+            // 구간39 T3 — 40146은 cards.json crisis:1로 옮겨 코드 보정에서 뺐다.
             return scheme != null && scheme.Def != null &&
-                   (scheme.Def.Code == "40087" || scheme.Def.Code == "40146" ||
+                   (scheme.Def.Code == "40087" ||
                     scheme.Def.Code == "40168a" || scheme.Def.Code == "40168b");
         }
 
@@ -689,7 +725,7 @@ namespace MarvelChampionsPC.Engine
         public void W72AfterVillainSchemed()
         {
             if (GameEnded || !IsJuggernautScenario || Villain == null) return;
-            if (!Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40122b")) return;
+            if (!Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40122b" && !IsTextBlanked(a))) return;   // 구간39 A5
             Say("노출된 저거너트: 암약한 뒤 모멘텀 카운터 1개를 놓고 뒤집습니다.");
             W72AddMomentum(1, "노출된 저거너트");
             W72FlipHelmet(false);
@@ -700,7 +736,7 @@ namespace MarvelChampionsPC.Engine
         public void W72AfterHeroDefended(Card attacker)
         {
             if (GameEnded || attacker == null) return;
-            Card weapon = attacker.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "40107");
+            Card weapon = attacker.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "40107" && !IsTextBlanked(a));   // 구간39 A5
             if (weapon != null && LastAttackDamagedCharacter != Identity)
             {
                 var ask = new ChoicePrompt { Title = "애용 무기", Message = "피해를 받지 않고 방어했습니다. '애용 무기'를 버릴까요?", Cancelable = true };
@@ -714,7 +750,7 @@ namespace MarvelChampionsPC.Engine
                     Say("애용 무기를 버립니다.");
                 }
             }
-            Card momentum = SideSchemes.FirstOrDefault(x => x.Def != null && x.Def.Code == "40124");
+            Card momentum = SideSchemes.FirstOrDefault(x => x.Def != null && x.Def.Code == "40124" && !IsTextBlanked(x));   // 구간39 A5
             if (momentum != null && attacker == Villain && IsJuggernautScenario)
             {
                 var ask = new ChoicePrompt { Title = "기세 축적", Message = "저거너트의 공격을 방어했습니다. '기세 축적'에서 위협 1개를 제거할까요?", Cancelable = true };
@@ -947,8 +983,20 @@ namespace MarvelChampionsPC.Engine
         public Card W72InterceptAllyForAttack()
         {
             if (IsMorlockSiege)
-                return AllPlay.FirstOrDefault(c => c.Def != null && c.Def.Code == "40079" && c.Owner == Active);
+            {
+                // 구간38 A1 — 몰록이 여럿이면 조종자가 대신 맞을 몰록을 고른다.
+                var morlocks = AllPlay.Where(c => c.Def != null && c.Def.Code == "40079" && c.Owner == Active && !IsTextBlanked(c)).ToList();
+                return W72PickMorlock(morlocks, "몰록 — 대신 공격받을 몰록");
+            }
             return null;
+        }
+
+        /// <summary>구간38 A1/A2 — 몰록 후보 중 하나를 고른다(1명이면 자동).</summary>
+        public Card W72PickMorlock(List<Card> cands, string title)
+        {
+            if (cands == null || cands.Count == 0) return null;
+            if (cands.Count == 1) return cands[0];
+            return PickCharacter(title, cands, true) ?? cands[0];
         }
 
         // ══════════════════════════════════════════════════════ 공격 가로채기용
@@ -959,19 +1007,31 @@ namespace MarvelChampionsPC.Engine
         public bool W72VillainMustSchemeInstead()
         {
             if (GameEnded || Villain == null) return false;
+            // 구간38 P1 — 기절한 빌런은 공격하려 하지 않으므로 암약으로 대체하지 않는다.
+            // 기절 제거가 먼저다(스파이럴 도주·은신 슈트 등 다른 암약 대체와 통일).
+            if (Villain.Stunned) return false;
             // 웨이브7 검수 C — 40146 순간이동으로 사라짐: 시니스터가 공격하려 할 때 대신 암약.
-            if (SideSchemes.Any(x => x.Def != null && x.Def.Code == "40146")) return true;
+            if (SideSchemes.Any(x => x.Def != null && x.Def.Code == "40146" && !IsTextBlanked(x))) return true;
             if (!IsOnTheRun) return false;
             bool captor = Villain.Attachments.Any(a => a.Def != null &&
-                (a.Def.Code == "40105a" || a.Def.Code == "40105b"));
+                (a.Def.Code == "40105a" || a.Def.Code == "40105b") && !IsTextBlanked(a));
             if (!captor) return false;
             return Minions.Any(m => m.Def != null && m.EngagedWith == Active && HasTrait(m, "Marauder"));
         }
 
         /// <summary>미스터 시니스터 (I~III) — 상태 카드가 놓인 뒤 메인 음모에 위협.</summary>
+        private readonly HashSet<Card> _w72RangeRevealed = new HashSet<Card>();
+        /// <summary>구간39 E8·E9 — 40137·40138·40164 공개 효과는 빌런당 1회만
+        /// (핸들러가 인원수·각 플레이어를 스스로 처리한다).</summary>
+        public bool W72RangeRevealOnce(Card villain)
+        {
+            return villain != null && _w72RangeRevealed.Add(villain);
+        }
+
         public void W72AfterStatusOnVillain(Card target, Status st)
         {
             if (GameEnded || !IsSinisterScenario || target == null || Villain == null) return;
+            if (IsTextBlanked(Villain)) return;   // 구간39 A5
             if (target != Villain) return;
             if (st != Status.Stunned && st != Status.Confused && st != Status.Tough) return;
             int threat = 1;
@@ -985,14 +1045,16 @@ namespace MarvelChampionsPC.Engine
         public bool W72AttackPiercing(Card attacker)
         {
             if (attacker == null || attacker.Def == null) return false;
-            if (attacker.Attachments.Any(a => a.Def != null && a.Def.Code == "40107")) return true;
+            if (attacker.Attachments.Any(a => a.Def != null && a.Def.Code == "40107" && !IsTextBlanked(a))) return true;   // 구간39 A5
             // 웨이브7 검수 B — 램로드 본문 관통이 빠져 있었고, ★부스트 플래그는 지워지지 않아
             // 이후 모든 공격이 관통이 됐다. 부스트 카드 존재로 판정한다.
             if (attacker.Def.Code == "40114" && !IsTextBlanked(attacker)) return true;
-            if (attacker == Villain && BoostCards.Any(b => b != null && b.Def != null && b.Def.Code == "40114")) return true;
+            // 구간39 E10 — 취소된 ★부스트는 관통을 주지 않는다.
+            if (attacker == Villain && LastBoostKind == BoostKind.Attack &&
+                BoostCards.Any(b => b != null && b.Def != null && b.Def.Code == "40114" && !BoostAbilityCanceled(b))) return true;
             // 웨이브7 검수 C — 40154 고지 ★부스트: 빌런이 공격 중이면 관통.
             if (attacker == Villain && LastBoostKind == BoostKind.Attack &&
-                BoostCards.Any(b => b != null && b.Def != null && b.Def.Code == "40154")) return true;
+                BoostCards.Any(b => b != null && b.Def != null && b.Def.Code == "40154" && !BoostAbilityCanceled(b))) return true;   // 구간39 E10
             if (W72KeywordAttacker == attacker && W72AttackPiercingFlag) return true;
             return false;
         }

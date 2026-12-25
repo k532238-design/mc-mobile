@@ -78,7 +78,12 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public bool MtsCannotHaveCardsAttached(Card c)
         {
-            if (c == null || c.Def == null || c.Def.Code != "21139a" || IsTextBlanked(c)) return false;
+            if (c == null || c.Def == null || IsTextBlanked(c)) return false;
+            // 구간30 E3 — 로버트 켈리(32066)는 플레이어 카드를 장착할 수 없다
+            // (의원 찾기/보호의 업그레이드 장착 금지 포함). 이 판정은 플레이어 카드
+            // 장착 후보 경로에서만 쓰인다.
+            if (c.Def.Code == "32066") return true;
+            if (c.Def.Code != "21139a") return false;
             return MainScheme == null || !MainScheme.Attachments.Contains(c);
         }
 
@@ -121,7 +126,8 @@ namespace MarvelChampionsPC.Engine
             foreach (PlayerState p in Players) { if (p.Identity != null) chars.Add(p.Identity); chars.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally)); }
             foreach (Card c in chars.Distinct())
             {
-                if (c == null || MtsIsSteady(c)) continue;
+                // 구간31 A1 — 후드 계열뿐 아니라 인쇄 침착·맨션 아트리움 등 다른 침착 출처가 남아 있으면 전환하지 않는다.
+                if (c == null || MtsIsSteady(c) || W6IsSteady(c)) continue;
                 if (c.StunCards >= 1 && !c.Stunned) { c.Status |= Status.Stunned; Say($"{c.Name}: 침착을 잃어 기절 카드 1장으로 기절 상태가 됩니다."); }
                 if (c.ConfuseCards >= 1 && !c.Confused) { c.Status |= Status.Confused; Say($"{c.Name}: 침착을 잃어 혼란 카드 1장으로 혼란 상태가 됩니다."); }
             }
@@ -132,8 +138,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (st == Status.Stunned)
             {
-                // 구간15 P10 — 이미 기절이어도 상태 카드는 한 장 더 놓인다.
-                if (target.Stunned) { target.StunCards = Math.Max(3, target.StunCards + 1); Say($"{target.Name}: 기절 상태 카드가 한 장 더 놓입니다. (총 {target.StunCards}장)"); Ui.Refresh(); return true; }
+                // 결정8-3(2026-12-24) — 침착 예외는 2장까지다. 이미 기절이면 더 놓이지 않는다.
+                if (target.Stunned) { Say($"{target.Name}: 이미 기절 상태 카드가 있어 더 놓이지 않습니다. (침착 최대 2장)"); Ui.Refresh(); return true; }
                 if (target.StunCards >= 1)
                 {
                     target.StunCards = 2;
@@ -150,7 +156,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (st == Status.Confused)
             {
-                if (target.Confused) { target.ConfuseCards = Math.Max(3, target.ConfuseCards + 1); Say($"{target.Name}: 혼란 상태 카드가 한 장 더 놓입니다. (총 {target.ConfuseCards}장)"); Ui.Refresh(); return true; }
+                if (target.Confused) { Say($"{target.Name}: 이미 혼란 상태 카드가 있어 더 놓이지 않습니다. (침착 최대 2장)"); Ui.Refresh(); return true; }
                 if (target.ConfuseCards >= 1)
                 {
                     target.ConfuseCards = 2;

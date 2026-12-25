@@ -58,7 +58,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.StrikeAndRetaliate(rt.Identity, first, 3, card.Name, false);
             if (rt.GameEnded) return;
             // 웨이브6 검수 — 두 번째 피해는 같은 적에게도 줄 수 있다(업그레이드 장착 조건만).
-            var armed = rt.Enemies.Where(e => e != null &&
+            // 구간33 P2 — 능력 전체가 (attack)이라 두 번째 문장 대상도 경호·미스티크·
+            //   캉에 대한 두려움 등 공격 대상 제한을 받는다(문장마다 해결, RRG FAQ).
+            var attackable = rt.Game.PickEnemyCandidates(true, true, false);
+            var armed = rt.Enemies.Where(e => e != null && attackable.Contains(e) &&
                 e.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade)).ToList();
             if (armed.Count == 0) return;
             Card second = armed.Count == 1 ? armed[0] : rt.PickCharacter(card.Name + " — 업그레이드가 장착된 적", armed);
@@ -76,10 +79,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
+            // 구간33 E8 — 두 문장은 별개 해결이다. 제거할 위협이 없어도
+            //   버린 더미의 [[전술]] 카드 회수는 계속한다.
             Card s = rt.PickSchemeForThreatRemoval(3);
-            if (s == null) return;
-            rt.Say($"{card.Name}: '{s.Name}'에서 위협 3 제거");
-            rt.RemoveThreat(s, 3, card.Name, true);
+            if (s != null)
+            {
+                rt.Say($"{card.Name}: '{s.Name}'에서 위협 3 제거");
+                rt.RemoveThreat(s, 3, card.Name, true);
+            }
             // 웨이브6 검수 — [[전술]] "카드"라 업그레이드가 아닌 전술 카드도 대상이다.
             var pool = rt.Discard.Where(c => c.Def != null && rt.HasTrait(c, "Tactic")).ToList();
             if (pool.Count == 0) return;
@@ -361,6 +368,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             Game g = rt.Game;
+            if (g.IsTextBlanked(card)) { rt.Say("화이트 핫 룸: 본문이 무효라 발동할 수 없습니다."); rt.Sound(SoundKind.Deny); return; }
             if (g.Form != Form.AlterEgo)
             {
                 rt.Say("화이트 핫 룸: 일상 형태에서만 발동할 수 있습니다.");
@@ -613,6 +621,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 used += g.AllyThw(pick);
             }
             rt.Say($"{card.Name}: 합계 저지 {used}만큼 위협을 제거합니다.");
+            // 구간33 P1 — "from among schemes"는 한 번의 제거량을 나눈 것이라
+            //   이벤트 위협 보정(정의에 대한 열정 등)은 전체에 1회만 붙는다.
+            //   첫 덩어리 제거 뒤 보정을 잠시 거둬 나눈 덩어리마다 붙지 않게 한다.
+            int savedBonus = g.EventThreatBonus;
+            bool bonusApplied = false;
             int left = used;
             int guard = 0;
             while (left > 0 && guard++ < 8)
@@ -635,9 +648,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 }
                 if (at <= 0) break;
                 rt.RemoveThreat(s, at, card.Name, true);
+                if (!bonusApplied) { bonusApplied = true; g.EventThreatBonus = 0; }
                 left -= at;
                 if (rt.GameEnded) break;
             }
+            g.EventThreatBonus = savedBonus;
             rt.Refresh();
         }
     }
@@ -653,7 +668,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say($"{card.Name}: 빌런이 암약합니다.");
             g.VillainScheming(card.Name);
             if (rt.GameEnded) return;
-            if (rt.EnemiesContain(g.Villain))
+            // 구간33 E2 — (attack)이라 경호 하수인·캉에 대한 두려움(11049)·미스티크가
+            //   빌런 공격을 막는다(재판 15014와 동일, 암약 해결 뒤 상태로 판정).
+            if (g.Villain != null && g.GuardMinionInPlay)
+                rt.Say($"{card.Name}: 경호 하수인이 있어 빌런을 공격할 수 없습니다.");
+            else if (g.Villain != null && g.AllPlay.Any(c => c.Def != null && c.Def.Code == "11049"))
+                rt.Say($"{card.Name}: 캉에 대한 두려움 때문에 빌런을 공격할 수 없습니다.");
+            else if (g.Villain != null && g.W6MystiqueBlocksVillain)
+                rt.Say($"{card.Name}: 미스티크 때문에 빌런을 공격할 수 없습니다.");
+            else if (rt.EnemiesContain(g.Villain))
             {
                 rt.Say($"{card.Name}: {g.Villain.Name}에게 피해 4점");
                 rt.Animate(AnimKind.HeroStrike, g.Villain.Uid, "4");
@@ -670,6 +693,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             Game g = rt.Game;
+            if (g.IsTextBlanked(card)) { rt.Say("세레브로: 본문이 무효라 발동할 수 없습니다."); rt.Sound(SoundKind.Deny); return; }
             if (g.Form != Form.AlterEgo)
             {
                 rt.Say("세레브로: 일상 형태에서만 발동할 수 있습니다.");
@@ -822,11 +846,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (!pl.Defeated && pl.HeroDef != null &&
                     (pl.HeroDef.Code == "34001a" || pl.HeroDef.Code == "36001a") && pl.Identity != null)
                 { rt.TryReady(pl.Identity, card.Name); rt.Heal(pl.Identity, 2); }
-            Card storm = rt.Game.AllPlay.FirstOrDefault(c => c.Def != null && c.Def.Code == "34021");
-            if (storm != null)
+            // 구간33 E3 — 피닉스 동료(33002·49014)와 스톰 동료(34021)도 준비·치료한다.
+            foreach (Card ally in rt.Game.AllPlay.Where(c => c.Def != null &&
+                         (c.Def.Code == "33002" || c.Def.Code == "49014" || c.Def.Code == "34021")).ToList())
             {
-                rt.TryReady(storm, card.Name);
-                rt.Heal(storm, 2);
+                rt.TryReady(ally, card.Name);
+                rt.Heal(ally, 2);
             }
             rt.Say($"{card.Name}: 피닉스와 스톰을 준비시키고 각각 피해 2점을 치료합니다.");
             rt.Refresh();

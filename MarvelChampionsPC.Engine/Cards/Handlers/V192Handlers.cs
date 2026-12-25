@@ -329,7 +329,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             // 구간13 — (저지) 능력이라 순찰 하수인과 교전 중이면 메인 음모를 저지할 수 없다.
             // (RemoveThreat의 순찰 차단과 같은 판정을 여기서 먼저 적용해 두 번 막지 않는다.)
-            if (g.PatrolBlocksMainAgainstActive() && !g.SmIgnorePatrol && !g.W6IgnoresPatrol &&
+            if (g.PatrolBlocksMainAgainstActive() && !g.W6IgnoresPatrol &&
                 !g.Wave4IgnoresPatrol && !g.W73IgnorePatrolThisThwart)
             {
                 g.Say("순찰 하수인과 교전 중이라 방해 공작으로 메인 음모를 저지할 수 없습니다.");

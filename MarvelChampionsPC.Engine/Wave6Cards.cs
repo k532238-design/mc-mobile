@@ -165,7 +165,10 @@ namespace MarvelChampionsPC.Engine
                         int dmg = 4 + Math.Max(0, EventDamageBonus); EventDamageBonus = 0;   // 공격 에너지(32047)
                         Say($"강력한 펀치: {attacker.Name}에게 피해 {dmg}점");
                         Ui.Animate(AnimKind.HeroStrike, attacker.Uid, dmg.ToString());
-                        DealDamage(attacker, dmg, false, "강력한 펀치", true);
+                        // 구간30 E4 — (attack) 라벨이라 보복이 발동하고, 섀도우캣이면
+                        // 공격한 것으로 쳐 질량 형태 전환 반응이 열린다(FAQ Powerful Punch).
+                        StrikeAndRetaliate(Identity, attacker, dmg, "강력한 펀치", true);
+                        if (!GameEnded) W6AfterAttackResolved();
                     }
                     return true;
                 }
@@ -271,7 +274,9 @@ namespace MarvelChampionsPC.Engine
                     {
                         int dmg = 4 + Math.Max(0, EventDamageBonus); EventDamageBonus = 0;   // 공격 에너지(32047)
                         Say($"그림자와 강철: {attacker.Name}에게 피해 {dmg}점");
-                        DealDamage(attacker, dmg, false, "그림자와 강철", true);
+                        // 구간30 E4 — (attack) 라벨이라 보복·질량 형태 전환이 적용된다.
+                        StrikeAndRetaliate(Identity, attacker, dmg, "그림자와 강철", true);
+                        if (!GameEnded) W6AfterAttackResolved();
                     }
                     return true;
                 }
@@ -383,11 +388,11 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>이번 활성화의 부스트 카드가 압살을 주는가 — 저거너트(32026) ★부스트.</summary>
         public bool W6BoostGrantsOverkill() =>
-            BoostCards.Any(b => b != null && b.Def != null && b.Def.Code == "32026");
+            BoostCards.Any(b => b != null && b.Def != null && b.Def.Code == "32026" && !IsTextBlanked(b));
 
         /// <summary>이번 활성화의 부스트 카드가 관통을 주는가 — 저거너트(32026) ★부스트.</summary>
         public bool W6BoostGrantsPiercing() =>
-            BoostCards.Any(b => b != null && b.Def != null && b.Def.Code == "32026");
+            BoostCards.Any(b => b != null && b.Def != null && b.Def.Code == "32026" && !IsTextBlanked(b));
 
         /// <summary>공격이 끝나면 멈출 수 없는 힘을 버린다.</summary>
         public void W6AfterEnemyAttack(Card attacker)
@@ -461,6 +466,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             Identity.Exhausted = true;
                             c.Zone = Zone.Removed;
+                            if (!RemovedFromGame.Contains(c)) RemovedFromGame.Add(c);   // 구간30 A1
                             Say("향수병: 게임에서 제거합니다.");
                         }
                         else
@@ -537,8 +543,26 @@ namespace MarvelChampionsPC.Engine
                 else if ((o.Card.Def.Code == "32047" || o.Card.Def.Code == "35020") && attack && Form == Form.Hero)
                 {
                     EventDamageBonus += 1;
+                    Active._bonusDamageName = string.IsNullOrEmpty(Active._bonusDamageName) ? "공격 에너지" : Active._bonusDamageName + "·공격 에너지";   // 구간34 — 로그 출처 표기
                     Say("공격 에너지: 이 [[공격]] 이벤트의 피해 +1");
                 }
+            }
+        }
+
+        /// <summary>구간30 P2 — 화이트 퀸과 교전 중인 플레이어에게 혼란 상태 카드를
+        /// 더 놓을 수 없을 때까지 놓는다(침착이면 2장). 확고면 AddStatus가 막는다.</summary>
+        public void W6WhiteQueenEnsureConfused(PlayerState player)
+        {
+            if (GameEnded || player == null || player.Identity == null) return;
+            bool queenEngaged = Minions.Any(m => m.Def != null && m.Def.Code == "32056" && !IsTextBlanked(m) &&
+                                                 (m.EngagedWith ?? Active) == player);
+            if (!queenEngaged) return;
+            int guard = 0;
+            while (!player.Identity.Confused && guard++ < 2)
+            {
+                int before = player.Identity.ConfuseCards;
+                using (As(player)) AddStatus(player.Identity, Status.Confused, "혼란");
+                if (player.Identity.ConfuseCards <= before && !player.Identity.Confused) break;
             }
         }
 
@@ -562,18 +586,9 @@ namespace MarvelChampionsPC.Engine
                     Say("울버린: 턴이 시작되어 피해 1점을 치료합니다.");
                 }
             }
-            // 화이트 퀸(32056) — 교전하는 동안 당신은 혼란 상태(상태 카드가 아니라 상시 효과).
-            bool queenEngaged = Minions.Any(m => m.Def != null && m.Def.Code == "32056" && !IsTextBlanked(m) &&
-                                                 (m.EngagedWith ?? Active) == Active);
-            if (queenEngaged && !Identity.ConfusedByWhiteQueen)
-            {
-                Identity.ConfusedByWhiteQueen = true;
-                Say("화이트 퀸: 교전하는 동안 혼란 상태가 됩니다.");
-            }
-            else if (!queenEngaged && Identity.ConfusedByWhiteQueen)
-            {
-                Identity.ConfusedByWhiteQueen = false;
-            }
+            // 구간30 P2 — 화이트 퀸(32056) FAQ: 교전 중에는 혼란 상태 카드를
+            // 더 놓을 수 없을 때까지 계속 놓고, 떠나도 놓인 카드는 남는다.
+            W6WhiteQueenEnsureConfused(Active);
         }
 
         /// <summary>동료 울버린의 공격은 관통을 얻는다.</summary>
@@ -640,11 +655,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"게이트키퍼: 하수인이 격파되어 메인 음모에서 위협 {4 * gatekeepers}를 제거합니다.");
                 RemoveThreat(MainScheme, 4 * gatekeepers, "게이트키퍼", ThreatRemovalSource.Direct);
             }
-            if (minion.Def.Code == "32056")
-            {
-                PlayerState engaged = minion.EngagedWith ?? Active;
-                if (engaged != null && engaged.Identity != null) engaged.Identity.ConfusedByWhiteQueen = false;
-            }
+            // 구간30 P2 — 화이트 퀸이 떠나도 이미 놓인 혼란 상태 카드는 남는다(FAQ).
         }
     }
 }

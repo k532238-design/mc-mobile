@@ -170,6 +170,17 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Deny);
                 return true;
             }
+            // 구간35 P3 — (저지) 행동이라 혼란이면 혼란 카드를 버리고 저지하지 못한다.
+            if (Identity != null && Identity.Confused)
+            {
+                Identity.Status &= ~Status.Confused;
+                Identity.Exhausted = true;
+                Say("혼란 상태라 뛰어난 도둑으로 저지하지 못하고 혼란을 제거합니다.");
+                W6WhiteQueenEnsureConfused(Active);
+                Ui.Animate(AnimKind.Status, Identity.Uid, "혼란!");
+                Ui.Refresh();
+                return true;
+            }
             if (Identity == null || Identity.Exhausted)
             {
                 Say("레미 르보가 이미 소진되어 있습니다.");
@@ -539,7 +550,7 @@ namespace MarvelChampionsPC.Engine
                     AddStatus(enemy, Status.Confused, "혼란");
                 }
             }
-            if (W65IsStalwart(Identity)) DrawToHand(1);
+            if (IsStalwartAny(Identity)) DrawToHand(1);
             Ui.Refresh();
         }
 
@@ -563,7 +574,7 @@ namespace MarvelChampionsPC.Engine
                     Say("서던 크로스: 보복 — 그 적을 기절 상태로 만듭니다.");
                     AddStatus(target, Status.Stunned, "기절");
                 }
-                if (W65IsStalwart(Identity)) DrawToHand(1);
+                if (IsStalwartAny(Identity)) DrawToHand(1);
             }
             Ui.Refresh();
         }
@@ -631,9 +642,21 @@ namespace MarvelChampionsPC.Engine
         {
             if (bishop == null || bishop.Def == null || bishop.Def.Code != "37011" || IsTextBlanked(bishop)) return 0;
             if (bishop.Counters <= 0) return 0;
-            int bonus = Math.Min(6, bishop.Counters * 2);
-            Say($"비숍: 에너지 카운터 {bishop.Counters}개 제거 → 이번 공격 +{bonus}");
-            bishop.Counters = 0;
+            // 구간35 E8 — ★난입은 선택이다. 상한 +6이라 카운터는 최대 3개만 제거한다.
+            var pBishop = new ChoicePrompt
+            {
+                Title = "비숍",
+                Message = $"에너지 카운터를 제거해 이번 공격 +{Math.Min(6, bishop.Counters * 2)}을 얻을까요? (카운터 {bishop.Counters}개)",
+                PreviewCode = "37011",
+                Mode = ChoiceMode.Interrupt,
+                CancelLabel = "넘어간다"
+            };
+            pBishop.Add($"사용한다 — 공격 +{Math.Min(6, bishop.Counters * 2)}");
+            if (Choose(pBishop) != 0) return 0;
+            int remove = Math.Min(3, bishop.Counters);
+            int bonus = remove * 2;
+            Say($"비숍: 에너지 카운터 {remove}개 제거 → 이번 공격 +{bonus}");
+            bishop.Counters -= remove;
             Ui.Refresh();
             return bonus;
         }
@@ -689,7 +712,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>37013 요원 스킬 — 기본 저지 난입: 요원 카운터 1개 → 위협 +1.</summary>
         public void W65OfferOperativeSkill(ref int amount)
         {
-            if (GameEnded || Form != Form.Hero) return;
+            if (GameEnded) return;   // 구간35 P8 — 원문에 히어로 제한 없음
             Card op = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "37013" && c.Counters > 0 && !IsTextBlanked(c));
             if (op == null) return;
             var p = new ChoicePrompt
@@ -781,7 +804,7 @@ namespace MarvelChampionsPC.Engine
             if (Choose(pKarma) != 0) return;
             Card minion = pool.Count == 1 ? pool[0] : PickCharacter("카르마 — 조종할 하수인", pool);
             if (minion == null) return;
-            Card ally = W63ConvertMinionToAlly(minion);
+            Card ally = W63ConvertMinionToAlly(minion, "카르마");
             if (ally == null) return;
             ally.Def.AtkConseq = 2;
             ally.Def.ThwConseq = 2;
@@ -799,10 +822,9 @@ namespace MarvelChampionsPC.Engine
         {
             if (gene == null || gene.Exhausted || opts == null) return false;
             if (IsTextBlanked(gene)) return false;
-            if (Identity == null || !HasTrait(Identity, "Mutant")) return false;
-            opts.Add(new ResourceOption { Id = "w65gene:" + gene.Uid, Label = "X-유전자 ([wild] 1)", Type = "wild", Value = 1, Source = "w65gene", Card = gene });
-            gene.Exhausted = true;
-            Say("X-유전자: [wild] 자원 1개를 생성합니다.");
+            // 구간35 E1·E2 — 옵션 제시만 한다. 소진은 ApplyPayment에서, 뮤턴트 검사는
+            //  플레이 조건(RequiredPlayTrait)이라 자원 능력에는 걸지 않는다(히어로 면 사용 가능).
+            opts.Add(new ResourceOption { Id = "w65gene:" + gene.Uid, Label = "X-유전자 ([wild] 1 · 소진)", Type = "wild", Value = 1, Source = "w65gene", Card = gene });
             return true;
         }
 
@@ -962,6 +984,8 @@ namespace MarvelChampionsPC.Engine
                     int cost = ComputeCost(c.Def);
                     if (!PayThenDiscard(c, "방탄 미녀", cost)) return false;
                     box[0] = 0;
+                    // 구간35 E4 — 부스트 공개 뒤 아이콘이 다시 더해지지 않게 공격 전체 방지.
+                    PreventCurrentAttackDamage(attacker);
                     AddStatus(Identity, Status.Tough, "강인함");
                     Say("방탄 미녀: 이 공격의 피해를 모두 방지하고 강인함 상태가 됩니다.");
                     Ui.Animate(AnimKind.Banner, null, "방탄 미녀!");
@@ -984,8 +1008,8 @@ namespace MarvelChampionsPC.Engine
                 Card found = W65FindEncounter(c => HasTrait(c, "Assassin"), shuffle: true);   // v3.15.18 — 37029 탐색(RRG p.39)
                 if (found == null)
                 {
+                    // 구간35 P1 — 원문에 쇄도가 없어 아무 효과 없이 끝난다.
                     Say("암살 시도: [[암살자]] 하수인을 찾지 못했습니다.");
-                    Surge("암살 시도");
                     return;
                 }
                 // v3.15.18 — 공개 유사 경로(F, RRG v1.8 p.38 REVEAL): 카드 본문이 "공개"라
@@ -1045,7 +1069,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>37034 사이오닉 방패 — 하수인에게 장착, 없으면 쇄도.</summary>
         public void W65AttachPsionicShield(Card shield)
         {
-            var pool = Minions.Where(m => !m.Attachments.Any(a => a.Def != null && a.Def.Code == "37034")).ToList();
+            var pool = Minions.ToList();   // 구간35 P6 — 겹쳐 장착 가능(원문에 중첩 금지 없음)
             if (pool.Count == 0)
             {
                 Say("사이오닉 방패: 장착할 하수인이 없어 쇄도를 얻습니다.");
@@ -1350,8 +1374,9 @@ namespace MarvelChampionsPC.Engine
                 var pool = new List<Card>();
                 foreach (PlayerState pl in Players)
                 {
-                    if (pl.Identity != null && HasTrait(pl.Identity, "X-Men")) pool.Add(pl.Identity);
-                    pool.AddRange(pl.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && HasTrait(c, "X-Men")));
+                    // 구간35 P9 — 이미 준비된 캐릭터는 후보에서 제외.
+                    if (pl.Identity != null && pl.Identity.Exhausted && HasTrait(pl.Identity, "X-Men")) pool.Add(pl.Identity);
+                    pool.AddRange(pl.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Exhausted && HasTrait(c, "X-Men")));
                 }
                 Card c = pool.Count == 0 ? null : pool.Count == 1 ? pool[0] : PickCharacter("프로페서 X — 준비시킬 캐릭터", pool);
                 if (c != null) { TryReady(c, "프로페서 X"); Say($"프로페서 X: {c.Name}을(를) 준비시킵니다."); }
@@ -1513,7 +1538,7 @@ namespace MarvelChampionsPC.Engine
             {
                 if (o.Source != "hand" || o.Card == null || o.Card.Def == null) continue;
                 string code = o.Card.Def.Code;
-                if ((code == "37016" || code == "34020") && thwart)
+                if ((code == "37016" || code == "34020") && thwart && !IsTextBlanked(o.Card))   // 구간33 본문 무효
                 {
                     EventThreatBonus += 1;
                     Say("정의에 대한 열정: 이 [[저지]] 이벤트의 위협 제거 +1");
@@ -1525,7 +1550,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 웨이브6 검수 — 요원 스킬(37013)은 기본 저지뿐 아니라 [[저지]] 이벤트로 저지할 때도 쓴다.
-            if (thwart && Form == Form.Hero)
+            if (thwart)   // 구간35 P8 — 히어로 제한 없음
             {
                 Card op = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "37013" && c.Counters > 0 && !IsTextBlanked(c));
                 if (op != null)

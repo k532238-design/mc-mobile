@@ -206,7 +206,8 @@ namespace MarvelChampionsPC.Ui
         private sealed class PaySession
         {
             public PaymentRequest Req;
-            public readonly HashSet<string> Selected = new HashSet<string>();
+            // 선택 순서 보존 — 마지막으로 고른 카드가 버린 더미 맨 위에 온다(2026-12-24).
+            public readonly List<string> Selected = new List<string>();
             public PaymentResult Result;
             public int Need;
             public bool Physical;
@@ -5414,8 +5415,11 @@ namespace MarvelChampionsPC.Ui
         {
             var list = new List<ResourceOption>();
             if (_pay == null) return list;
-            foreach (ResourceOption o in _pay.Req.Options)
-                if (_pay.Selected.Contains(o.Id)) list.Add(o);
+            foreach (string id in _pay.Selected)
+            {
+                ResourceOption o = _pay.Req.Options.FirstOrDefault(x => x.Id == id);
+                if (o != null) list.Add(o);
+            }
             return list;
         }
 
@@ -5520,8 +5524,7 @@ namespace MarvelChampionsPC.Ui
             {
                 if (!MixSatisfied()) return;
                 var mixRes = new PaymentResult();
-                foreach (ResourceOption o in _pay.Req.Options)
-                    if (_pay.Selected.Contains(o.Id)) mixRes.Used.Add(o);
+                mixRes.Used.AddRange(SelectedOptions());
                 _pay.Result = mixRes;
                 Audio.Play(SoundKind.Click);
                 Release();
@@ -5530,8 +5533,7 @@ namespace MarvelChampionsPC.Ui
             int have = _pay.Physical ? PaymentPhysical() : PaymentTotal();
             if (have < EffectiveNeed()) return;
             var res = new PaymentResult();
-            foreach (ResourceOption o in _pay.Req.Options)
-                if (_pay.Selected.Contains(o.Id)) res.Used.Add(o);
+            res.Used.AddRange(SelectedOptions());
             _pay.Result = res;
             Audio.Play(SoundKind.Click);
             Release();

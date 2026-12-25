@@ -2186,6 +2186,14 @@ namespace MarvelChampionsPC.Engine
             if (minion == null) return 0;
             // v3.13 — 인쇄 공격력이 X(-1)인 하수인(타이타니아 01162)은 남은 체력이 공격력이다.
             if (minion.Def.Code == "01162") return Math.Max(0, minion.MaxHp - minion.Damage);
+            // 구간31 A4 — 미스티크(32080) 표시·판정 공격력도 빌런과 같게(장착 보정은 아래 일반 경로와 동일하게 더함).
+            if (minion.Def.Code == "32080" && Villain != null && !IsTextBlanked(minion))
+            {
+                int copy = VillainAtk;
+                foreach (Card a in minion.Attachments)
+                    if (a != null && a.Def != null && a.Def.Kind == CardType.Attachment && !IsTextBlanked(a)) copy += a.Def.Atk;
+                return Math.Max(0, copy);
+            }
             int atk = (minion.Def.Atk < 0 ? 0 : minion.Def.Atk) + Wave1BMinionAtkBonus(minion) + V192MinionAtkBonus(minion);
             // 웨이브8 검수 A — 하수인 장착물의 인쇄 +N 공격도 더한다(빌런 공격·하수인 암약과 같은 규칙).
             //   예: 유전자 실험(45066) +1 ATK, 아합의 에너지 창(45099) +2 ATK. 본문 무효면 해제.
@@ -2199,6 +2207,8 @@ namespace MarvelChampionsPC.Engine
             atk += W72MinionAtkBonus(minion, false);   // 웨이브7 검수 C — 시니스터 병사 표시값
             atk -= W81EnemyStatPenalty(minion);   // Wave 8 — 동상(46002)
             atk += W116MinionStatBonus(minion);   // Wave 11 구간 F — 핸드에 맞는 주먹·핸드 검객 공격 +1
+            atk += W6MansionAtkBonus(minion);   // 구간31 A3 — 안뜰(32129b) 표시·판정에도 반영
+            atk += W64WeatherAtkMod(minion);    // 구간34 E6 — 뇌우/눈보라 각 캐릭터 보정은 MinionAtk 값에도 반영
             return Math.Max(0, atk);
         }
 

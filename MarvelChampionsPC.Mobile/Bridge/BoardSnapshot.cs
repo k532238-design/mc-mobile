@@ -56,7 +56,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["damage"] = c.Damage;
             o["threat"] = c.Threat;
             o["threatMax"] = d != null ? d.BaseThreat : 0;   // 부가 음모 위협 게이지 분모(시작 위협)
-            o["counters"] = c.Counters;
+            o["counters"] = c.Counters + c.BombCounters;   // 구간31 A5 — 폭탄 카운터도 표시 합산
             o["counterName"] = d != null ? (d.CounterName ?? "") : "";
             o["exhausted"] = c.Exhausted;
             o["ready"] = !c.Exhausted;
@@ -261,6 +261,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
         {
             if (c == null) return "";
             if (c.FaceDown) return "뒷면";
+            if (c.BombCounters > 0) return "폭탄 카운터 " + c.BombCounters;   // 구간31 A5
             if (c.Counters > 0 && d != null && !string.IsNullOrEmpty(d.CounterName)) return d.CounterName + " " + c.Counters;
             if (c.Counters > 0) return "카운터 " + c.Counters;
             if (c.Exhausted) return "소진됨";
@@ -323,6 +324,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     if (c.Counters > 0) s.Add((string.IsNullOrEmpty(d.CounterName) ? "카운터" : d.CounterName) + " " + c.Counters + (d.DefaultCounters > 0 ? " / " + d.DefaultCounters : ""));
                     break;
             }
+            if (c.BombCounters > 0) s.Add("폭탄 카운터 " + c.BombCounters);   // 구간31 A5
             if (c.Tough) s.Add("강인함");
             if (c.Stunned) s.Add("기절");
             if (c.Confused) s.Add("혼란");
@@ -341,6 +343,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
             if (c.Def.Kind == CardType.Ally && g != null)
             {
                 try { return Math.Max(0, g.AllyAtk(c)); } catch { }
+            }
+            // 구간31 A3·A4 — 하수인도 엔진 MinionAtk(안뜰·미스티크 등)로 표시한다.
+            if (c.Def.Kind == CardType.Minion && g != null)
+            {
+                try { return Math.Max(0, g.MinionAtk(c) + c.TempAtk); } catch { }
             }
             return Math.Max(0, c.Def.Atk + c.TempAtk);
         }
@@ -503,6 +510,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["specialCards"] = CardList(spList, g, "special");
             o["invocationCount"] = p != null && p.InvocationDeck != null ? p.InvocationDeck.Count : 0;
             o["encounterCount"] = g.EncounterDeck != null ? g.EncounterDeck.Count : 0;
+            // 구간28 근사5 — 구역 스캔(29008): 이번 라운드 조우 덱 맨 위를 모바일에서도 볼 수 있게.
+            bool sectorScan = g.Players != null && g.Players.Any(pl => pl != null && pl.SectorScanThisRound);
+            o["sectorScanTop"] = sectorScan && g.EncounterDeck != null && g.EncounterDeck.Count > 0
+                ? CardList(new List<Card> { g.EncounterDeck[0] }, g, "sector") : new JsonArray();
             o["encounterDiscard"] = g.EncounterDiscard != null ? g.EncounterDiscard.Count : 0;
             o["victory"] = CardList(g.VictoryDisplay, g, "victory");
             o["victoryCount"] = g.VictoryDisplay != null ? g.VictoryDisplay.Count : 0;

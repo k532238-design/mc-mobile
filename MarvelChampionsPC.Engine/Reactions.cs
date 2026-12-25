@@ -450,6 +450,7 @@ namespace MarvelChampionsPC.Engine
             foreach (ReactionOffer o in offers)
             {
                 if (o == null) continue;
+                if (W6WrappedBlocksOffer(o)) continue;   // 결정8-8 — 금속 라벨 난입/반응 제시 금지
                 o.Kind = kindOf != null ? kindOf(o) : kind;
                 queue.EnqueueOffer(o, trigger);
             }
@@ -904,6 +905,7 @@ namespace MarvelChampionsPC.Engine
             var queue = new TriggerQueue();
             foreach (ReactionOffer o in offers)
             {
+                if (W6WrappedBlocksOffer(o)) continue;   // 결정8-8 — 금속 라벨 난입 제시 금지
                 o.Kind = TriggerKind.Interrupt;
                 if (o.Code == "31019") o.IsForced = true;
                 queue.EnqueueOffer(o, "피해를 받으려 할 때");
@@ -947,6 +949,7 @@ namespace MarvelChampionsPC.Engine
             var queue = new TriggerQueue();
             foreach (ReactionOffer o in offers)
             {
+                if (W6WrappedBlocksOffer(o)) continue;   // 결정8-8 — 금속 라벨 난입 제시 금지
                 o.Kind = TriggerKind.Interrupt;
                 if (o.Code == "31019") o.IsForced = true;
                 // 구간11: (defense) 라벨 난입 사용 기록(사이드 스텝 등)

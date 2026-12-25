@@ -557,10 +557,31 @@ namespace MarvelChampionsPC.Engine
             if (pay == null || pay.Cancelled) return;
             ApplyPayment(pay, need);
             card.Exhausted = true;
+            // 구간40 E6 — (저지)/(공격) 행동이라 혼란·기절이면 상태만 제거하고 효과 없음.
+            if (card.Def.Code == "41024" && Identity.Confused)
+            {
+                Identity.Status &= ~Status.Confused;
+                Say("혼란 상태라 텔레파시의 효과가 없습니다. (혼란 제거)");
+                Ui.Animate(AnimKind.Status, Identity.Uid, "혼란!");
+                Ui.Refresh();
+                return;
+            }
+            if (card.Def.Code == "41033" && Identity.Stunned)
+            {
+                Identity.Status &= ~Status.Stunned;
+                Say("기절 상태라 염동력의 효과가 없습니다. (기절 제거)");
+                Ui.Animate(AnimKind.Status, Identity.Uid, "기절!");
+                Ui.Refresh();
+                return;
+            }
             if (card.Def.Code == "41024")
             {
                 Card sch = PickSchemeForThreatRemoval(2);
-                if (sch != null) RemoveThreat(sch, 2, "텔레파시", ThreatRemovalSource.HeroThwart);
+                if (sch != null)
+                {
+                    RemoveThreat(sch, 2, "텔레파시", ThreatRemovalSource.HeroThwart);
+                    if (!GameEnded) W73AfterHeroThwart(sch);   // 구간40 E7
+                }
             }
             else
             {
@@ -569,6 +590,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Say("염동력: 피해 3");
                     StrikeAndRetaliate(Identity, target, 3, "염동력", true);
+                    if (!GameEnded) W73OfferAfterHeroAttack();   // 구간40 E7
                 }
             }
             Ui.Refresh();
@@ -594,7 +616,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || treachery == null || treachery.Def == null) return;
             if (treachery.Def.Kind != CardType.Treachery) return;
-            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
+            // 구간40 P3 — "you resolve"는 배반을 해결한 플레이어(Active)의 피트만.
+            foreach (PlayerState p in new[] { Active }.Where(x => x != null && !x.Defeated))
             {
                 using (As(p))
                 {
@@ -885,9 +908,10 @@ namespace MarvelChampionsPC.Engine
             p.Add("육체");
             p.Add("정신");
             p.Add("에너지");
+            p.Add("만능");   // 구간40 P2 — wild도 자원 종류다
             int i = Choose(p);
             if (i < 0 || i >= p.Options.Count) i = 0;
-            string named = i == 1 ? "mental" : i == 2 ? "energy" : "physical";
+            string named = i == 1 ? "mental" : i == 2 ? "energy" : i == 3 ? "wild" : "physical";
             Card top = Deck.Count > 0 ? Deck[0] : null;
             if (top == null) { RefillPlayerDeckIfEmpty(); top = Deck.Count > 0 ? Deck[0] : null; }
             if (top == null)
@@ -897,14 +921,17 @@ namespace MarvelChampionsPC.Engine
             }
             top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기
             if (top == null) return false;
-            // 웨이브7 감사 B — 인쇄된 [wild] 자원은 말한 종류([physical]/[mental]/[energy])의 자원이 아니다.
-            // 만능 자원은 지불할 때만 다른 종류로 지정할 수 있다(RRG Wild Resource).
+            // 인쇄된 [wild] 자원은 말한 종류가 wild일 때만 일치한다.
             bool has = top.Def != null && top.Def.Res.Any(r => r == named);
             Say($"사이오닉 환영: '{top.Name}'을(를) 버립니다. ({ResName(named)} 자원 {(has ? "있음" : "없음")})");
             if (has) return false;
+            // 구간40 A3 — "a friendly character"는 전 플레이어 아이덴티티·동료다.
             var chars = new List<Card>();
-            chars.Add(Identity);
-            chars.AddRange(Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
+            foreach (PlayerState fp in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
+            {
+                if (fp.Identity != null && fp.Form == Form.Hero) chars.Add(fp.Identity);
+                chars.AddRange(fp.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
+            }
             if (chars.Count == 0) { Say("사이오닉 환영: 공격 대상을 바꿀 아군 캐릭터가 없습니다."); return false; }
             Card newTarget = chars.Count == 1 ? chars[0] : PickCharacter("사이오닉 환영 — 공격 대상이 될 아군", chars);
             if (newTarget == null) return false;
@@ -916,17 +943,7 @@ namespace MarvelChampionsPC.Engine
             return true;
         }
 
-        /// <summary>41026 키메라 — 활성화 시 [mental] 아이콘 수만큼 공격·암약 +X.</summary>
-        public void W73ChimeraActivation(Card minion)
-        {
-            if (minion == null || minion.Def == null || IsTextBlanked(minion)) return;
-            int x = W73MentalIconCount;
-            if (x <= 0) return;
-            VillainTempAtkBonus += x;
-            VillainTempSchBonus += x;
-            Say($"키메라: 이번 활성화 동안 공격 +{x}, 암약 +{x}. (조종하는 카드의 [mental] 아이콘 {x})");
-            Ui.Refresh();
-        }
+        // 구간40 A4 — 키메라 보정은 아래 W73MinionAtkBonus/SchBonus가 활성화 계산에서 적용한다(죽은 코드 제거).
 
         /// <summary>42027 하푼의 작살 — 하푼이 당신을 공격한 뒤 간접 피해 2(강제 반응, 사본마다).</summary>
         public void W73AfterHarpoonAttackedYou(Card attacker)

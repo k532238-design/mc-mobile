@@ -34,15 +34,17 @@ namespace MarvelChampionsPC.Engine
         public bool W66CurrentAttackPiercing;
 
         /// <summary>이번 피해의 출처 카드가 인쇄 자원을 가졌는가.
-        /// 이벤트 카드는 그 카드, 동료의 기본 공격은 동료 카드의 인쇄 자원을 본다.
-        /// (업그레이드·서포트 능력 피해는 출처 카드 추적이 없어 근사로 남는다.)</summary>
+        /// 이벤트 카드는 그 카드, 기본 공격은 공격자 카드, 그 외 능력 피해는
+        /// 효과 출처 범위(CurrentEffectSourceCard — 업그레이드·서포트 행동,
+        /// 아이덴티티 능력, 반응 offer가 범위를 연다)의 카드를 본다.
+        /// 구간37 A1 — 종전에는 이벤트·동료 기본 공격만 봐서 업그레이드·서포트·
+        /// 아이덴티티 능력 피해가 "자원 없음"으로 처리됐다. 범위를 열지 않는
+        /// 직접 DealDamage 경로는 여전히 출처를 알 수 없어 근사로 남는다.</summary>
         private bool W66SourceHasResource(string type)
         {
             Card src = ResolvingEventCard;
-            if (src == null && GmwCurrentStrikeAttacker != null &&
-                GmwCurrentStrikeAttacker.Def != null &&
-                GmwCurrentStrikeAttacker.Def.Kind == CardType.Ally)
-                src = GmwCurrentStrikeAttacker;
+            if (src == null) src = GmwCurrentStrikeAttacker;
+            if (src == null) src = CurrentEffectSourceCard;
             if (src == null || src.Def == null) return false;
             return src.Def.Res.Contains(type);
         }
@@ -70,8 +72,8 @@ namespace MarvelChampionsPC.Engine
                     return true;
                 }
                 // 39031 잠입 모조 — 피해 대신 같은 양의 위협을 이 음모에서 제거한다.
-                // 위협이 피해보다 적으면 있는 만큼만 제거하고 남은 피해는 모조가 받는다
-                // (같은 양을 제거할 수 없으면 대체가 그만큼만 성립한다는 해석 — 확인 필요).
+                // 위협이 피해보다 적으면 있는 만큼만 제거하고 남은 피해는 모조가 받는다.
+                // 구간36 P1 — 가능한 만큼 해결하는 RRG 원칙대로 부분 대체로 확정(공식 재정 없음).
                 Card mole = SideSchemes.FirstOrDefault(s => s.Def != null && s.Def.Code == "39031" && !IsTextBlanked(s));
                 if (mole != null && mole.Threat > 0)
                 {
@@ -154,22 +156,20 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>위협 제거를 막는 카드.</summary>
-        public bool W66BlocksThreatRemoval(Card scheme)
+        public bool W66BlocksThreatRemoval(Card scheme, bool silent = false)
         {
             if (!IsMojoMania || scheme == null || scheme.Def == null) return false;
             // 스파이럴 [[도주]] 면 — 메인 음모의 위협은 제거할 수 없다.
             if (IsSpiralScenario && W66SpiralEscaped && !IsTextBlanked(Villain) && scheme == MainScheme)
             {
-                Say("스파이럴이 [[도주]] 면인 동안 메인 음모의 위협은 제거할 수 없습니다.");
-                Ui.Sound(SoundKind.Bad);
+                if (!silent) { Say("스파이럴이 [[도주]] 면인 동안 메인 음모의 위협은 제거할 수 없습니다."); Ui.Sound(SoundKind.Bad); }
                 return true;
             }
             // 39037 범죄 현장 수사 — 다른 음모의 위협은 제거할 수 없다.
             Card csi = SideSchemes.FirstOrDefault(s => s.Def != null && s.Def.Code == "39037" && !IsTextBlanked(s));
             if (csi != null && !ReferenceEquals(csi, scheme))
             {
-                Say("범죄 현장 수사: 다른 음모의 위협은 제거할 수 없습니다.");
-                Ui.Sound(SoundKind.Bad);
+                if (!silent) { Say("범죄 현장 수사: 다른 음모의 위협은 제거할 수 없습니다."); Ui.Sound(SoundKind.Bad); }
                 return true;
             }
             return false;
@@ -215,7 +215,8 @@ namespace MarvelChampionsPC.Engine
             if (!IsMagogScenario || scheme == null || IsTextBlanked(scheme)) return;
             if (W66Champion != null && W66Champion.Def.Code == "39003b")
             {
-                scheme.Threat += 1 * PlayerCount;
+                // 구간36 A6 — 음모에 놓는 위협은 PlaceThreat 경로(위협 배치 난입 창).
+                PlaceThreat(scheme, 1 * PlayerCount, "관중 열기 고조");
                 Say($"관중 열기 고조: '챔피언'이 환호하는 관중 면이라 위협 1[per_hero] 추가 → {scheme.Threat}");
             }
         }
@@ -609,7 +610,7 @@ namespace MarvelChampionsPC.Engine
             int max = chars.Count == 0 ? 0 : chars.Max(x => x.Threat);
             var ties = chars.Where(x => x.Threat == max).ToList();
             Card top = ties.Count == 1 ? ties[0]
-                : ties.Count > 1 && max > 0 ? PickCharacter("커튼 콜 — 위협을 옮길 캐릭터", ties) : ties.FirstOrDefault();
+                : ties.Count > 1 && max > 0 ? PickCharacter("커튼 콜 — 위협을 옮길 캐릭터", ties, true) : ties.FirstOrDefault();
             if (top != null && top.Threat > 0)
             {
                 int n = top.Threat;
@@ -629,9 +630,19 @@ namespace MarvelChampionsPC.Engine
         {
             var opts = BuildPaymentOptions(null);
             // 서로 다른 자원 2개 — 만능은 어느 종류로도 셀 수 있다.
-            int distinct = opts.Where(o => o.Type != "wild").Select(o => o.Type).Distinct().Count()
-                           + opts.Count(o => o.Type == "wild");
-            bool canPay = distinct >= 2 && opts.Sum(o => o.Value) >= 2;
+            // 구간36 P4 — 같은 카드의 서로 다른 자원 옵션(다중 자원 카드 한 장)은 두 번 낼 수 없으므로,
+            // 서로 다른 출처의 옵션 쌍이 실제로 존재할 때만 활성화한다.
+            bool canPay = false;
+            for (int i = 0; i < opts.Count && !canPay; i++)
+                for (int j = 0; j < opts.Count; j++)
+                {
+                    if (i == j) continue;
+                    ResourceOption a = opts[i], b = opts[j];
+                    if (a.Value <= 0 || b.Value <= 0 || a.Type == "none" || b.Type == "none") continue;
+                    if (a.Card != null && ReferenceEquals(a.Card, b.Card)) continue;
+                    if (a.Type == b.Type && a.Type != "wild") continue;
+                    canPay = true; break;
+                }
             var p = new ChoicePrompt
             {
                 Title = "감독의 지시",
@@ -667,16 +678,23 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = null   // 2026-12-24 — 소비 분기를 골랐으면 결제 취소로 암약 분기에 떨어지지 않는다
             };
             req.Options.AddRange(opts);
-            PaymentResult pay = Ui.Pay(req);
-            // 지불한 자원이 실제로 서로 다른 종류인지 검증한다(만능은 다른 종류로 셈).
+            // 구간36 P4 — 같은 종류로 잘못 골랐으면 암약으로 떨어뜨리지 않고 다시 고르게 한다.
+            // (선택지 활성화 판정이 서로 다른 2개를 낼 수 있음을 보장한다.)
+            PaymentResult pay = null;
             bool different = false;
-            if (pay != null && !pay.Cancelled && pay.Total >= 2)
+            for (int attempt = 0; attempt < 20 && !different; attempt++)
             {
+                pay = Ui.Pay(req);
+                if (pay == null || pay.Cancelled) break;
+                // 같은 카드를 두 옵션으로 중복 지불한 경우도 무효다.
+                var usedCards = pay.Used.Where(o => o.Card != null).Select(o => o.Card).ToList();
+                if (usedCards.Count != usedCards.Distinct().Count()) { Say("감독의 지시: 같은 카드를 두 번 낼 수 없습니다. 다시 고르세요."); continue; }
                 var kinds = new List<string>();
                 foreach (ResourceOption o in pay.Used)
                     for (int i = 0; i < o.Value; i++) kinds.Add(o.Type);
-                different = kinds.Where(t => t != "wild").Distinct().Count()
+                different = pay.Total >= 2 && kinds.Where(t => t != "wild").Distinct().Count()
                             + kinds.Count(t => t == "wild") >= 2;
+                if (!different) Say("감독의 지시: 서로 다른 자원 2개를 골라야 합니다. 다시 고르세요.");
             }
             if (!different)
             {
@@ -820,15 +838,17 @@ namespace MarvelChampionsPC.Engine
                 PreviewCode = "39040",
                 Cancelable = false, CancelLabel = null   // 2026-12-24 — 둘 중 하나를 반드시 고른다
             };
-            bool hasScheme = VisibleSideSchemes().Count > 0; // 구간11 재검수 B: 3B 제외
+            // 구간36 E2 — RRG MOVE: 음모에서 옮긴 위협은 그 음모에서 제거된 것으로 본다.
+            // 39037 범죄 현장 수사가 도는 동안 다른 음모는 후보에서 제외한다(39037 자신은 허용).
+            bool hasScheme = VisibleSideSchemes().Any(s => !W66BlocksThreatRemoval(s, true)); // 구간11 재검수 B: 3B 제외
             p.Add("부가 음모 하나의 위협을 메인 음모로 옮긴다", "move",
                 hasScheme ? null : "플레이 영역에 부가 음모가 없습니다", hasScheme);
             p.Add("부가 음모가 나올 때까지 조우 덱을 버리고 공개한다", "dig");
             int pick = Choose(p);
             if (pick == 0)
             {
-                var schemes = VisibleSideSchemes();
-                if (schemes.Count == 0) { Say("모조는 기본이지: 부가 음모가 없습니다."); return; }
+                var schemes = VisibleSideSchemes().Where(s => !W66BlocksThreatRemoval(s, true)).ToList();
+                if (schemes.Count == 0) { Say("모조는 기본이지: 위협을 옮길 수 있는 부가 음모가 없습니다."); return; }
                 Card s = schemes.Count == 1 ? schemes[0] : PickCharacter("위협을 옮길 부가 음모", schemes, true);
                 if (s == null) return;
                 int n = s.Threat;
@@ -839,6 +859,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             // 덱이 비면 그 자리에서 끝난다(버린 더미를 섞어 이어서 버리지 않는다).
+            // 구간36 A3 — 끝난 뒤 재섞기+가속 토큰은 공용 관례대로 처리한다.
             while (EncounterDeck.Count > 0 && !GameEnded)
             {
                 Card top = TopEncounter();
@@ -855,6 +876,7 @@ namespace MarvelChampionsPC.Engine
                     return;
                 }
             }
+            ResetEncounterDeckIfEmpty();
             Ui.Refresh();
         }
 
@@ -907,7 +929,9 @@ namespace MarvelChampionsPC.Engine
                 ally.Owner = who;
                 Play.Add(ally);
                 Say($"트롤: 버린 더미에서 '{ally.Name}'을(를) 플레이에 놓습니다.");
-                OnAllyEnter(ally);
+                // 구간37 E5 — 동료 한도는 진입 능력 해결 전에 정리한다(RRG ALLY LIMIT).
+                EnforceAllyLimitAfterPlay(ally);
+                if (Play.Contains(ally)) OnAllyEnter(ally);
                 Ui.Refresh();
             }
         }
@@ -930,7 +954,7 @@ namespace MarvelChampionsPC.Engine
                     var p2 = new ChoicePrompt
                     {
                         Title = "심부름 퀘스트",
-                        Message = "덱에서 카드 1장을 찾아 자원 비용을 무시하고 플레이합니다.",
+                        Message = "덱에서 카드 1장을 찾아 무료로 플레이합니다.",
                         PreviewCode = "39045",
                         CancelLabel = "그만둔다"
                     };
@@ -942,8 +966,8 @@ namespace MarvelChampionsPC.Engine
                     found.Zone = Zone.Hand;
                     Hand.Add(found);
                     Shuffle(Deck);
-                    Say($"심부름 퀘스트: 덱에서 '{found.Name}'을(를) 찾아 자원 비용을 무시하고 플레이합니다.");
-                    PlayCardFree(found);
+                    Say($"심부름 퀘스트: 덱에서 '{found.Name}'을(를) 찾아 무료로 플레이합니다.");
+                    PlayCardFree(found, fromHand: false);   // 구간37 E7 — 덱에서 플레이, 손에서 플레이 아님
                 }
             }
             Ui.Refresh();
@@ -1151,15 +1175,23 @@ namespace MarvelChampionsPC.Engine
             Card ally = allies.Count == 1 ? allies[0]
                 : PickCharacter("늑대인간 무리 아래에 뒷면으로 놓을 동료", allies, true);
             if (ally == null) return;
-            foreach (Card a in ally.Attachments.ToList()) DiscardFromPlay(a);
-            W66MoveCharacterThreat(ally);   // 39025b — 격파돼 플레이를 떠나면 위협을 메인 음모로
-            Play.Remove(ally);
-            ResetCard(ally);
-            ally.Zone = Zone.SetAside;
-            ally.FaceDown = true;
-            ally.Host = minion;
-            minion.Attachments.Add(ally);
-            Say($"늑대인간 무리: '{ally.Name}'을(를) 격파해 이 하수인 아래에 뒷면으로 놓습니다.");
+            // 구간37 E6 — 카드 능력으로 격파돼도 격파다. 일반 격파 경로를 타서
+            // "격파될 때" 반응·이탈 훅이 발동하게 하고, 목적지만 아래 뒷면으로 바꾼다.
+            // 격파가 대체·구제돼 버린 더미로 가지 않았으면 아래에 놓지 않는다.
+            DefeatAlly(ally);
+            bool inDiscard = EncounterDiscard.Contains(ally) ||
+                Players.Any(p => p != null && p.Discard.Contains(ally));
+            if (inDiscard)
+            {
+                EncounterDiscard.Remove(ally);
+                foreach (PlayerState p in Players) if (p != null) p.Discard.Remove(ally);
+                ResetCard(ally);
+                ally.Zone = Zone.SetAside;
+                ally.FaceDown = true;
+                ally.Host = minion;
+                minion.Attachments.Add(ally);
+                Say($"늑대인간 무리: '{ally.Name}'을(를) 이 하수인 아래에 뒷면으로 놓습니다.");
+            }
             Ui.Refresh();
         }
 
@@ -1310,7 +1342,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>39059 아이스-테로이드 M — 라운드 끝에 선 플레이어가 하수인을 찾아 교전.</summary>
         public void W66IceTeroidEndOfRound()
         {
-            if (!IsMojoMania || !SideSchemes.Any(s => s.Def != null && s.Def.Code == "39059")) return;
+            if (!IsMojoMania || !SideSchemes.Any(s => s.Def != null && s.Def.Code == "39059" && !IsTextBlanked(s))) return;   // 구간37 A4 — 본문 무효면 라운드 끝 소환도 없다
             PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
             using (As(first))
             {
@@ -1370,11 +1402,8 @@ namespace MarvelChampionsPC.Engine
                 int guard = 0;
                 while (AllyCount > AllyLimit && guard++ < 8)
                 {
-                    var allies = Play.Where(x => x.Def != null && !x.Def.Permanent && x.Def.Kind == CardType.Ally &&
-                        x.Def.Code != "39071" && x.Def.Code != "12014" && x.Def.Code != "21180b" &&
-                        x.Def.Code != "21139a" && x.Def.Code != "21139b" && x.Def.Code != "32172b" &&
-                        x.Def.Code != "32066" && x.Def.Code != "32088b" && x.Def.Code != "40079" &&
-                        x.Def.Code != "40130").ToList();
+                    // 구간37 A5 — 한도에 세는 동료만 버릴 후보(AllyCount와 같은 기준).
+                    var allies = Play.Where(x => CountsTowardAllyLimit(Active, x)).ToList();
                     if (allies.Count == 0) break;
                     Card drop = PickCharacter("별난 커플 — 동료 한도를 넘어 버릴 동료", allies, true) ?? allies[0];
                     Say($"별난 커플: 동료 한도({AllyLimit})를 넘어 '{drop.Name}'을(를) 버립니다.");
@@ -1403,7 +1432,19 @@ namespace MarvelChampionsPC.Engine
         {
             if (c == null || c.Def == null) return;
             string code = c.Def.Code;
-            if (code == "39030") { W66PaparazziAction(c); return; }
+            // 구간36 E4 — RRG Ability: 의무 능력은 그 의무를 가진 플레이어만 발동할 수 있다.
+            // 39030은 Action이라 일상 형태 제한은 없지만 소유자 검사는 같다.
+            if (code == "39030")
+            {
+                if (!Play.Contains(c))
+                {
+                    Say($"{c.Name}: 이 의무를 가진 플레이어만 행동을 쓸 수 있습니다.");
+                    Ui.Sound(SoundKind.Deny);
+                    return;
+                }
+                W66PaparazziAction(c);
+                return;
+            }
             // 시트콤 의무의 일상 행동은 그 의무를 가진 플레이어만 쓸 수 있다.
             if (!Play.Contains(c))
             {

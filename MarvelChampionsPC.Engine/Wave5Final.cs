@@ -106,7 +106,8 @@ namespace MarvelChampionsPC.Engine
             CardDef na = CardDatabase.Get(nextAlter);
             if (na != null) AlterDef = na;
             TryReady(Identity, "레벨 업!");   // 웨이브5 재검사 — 준비 금지를 우회하지 않는다
-            if (next == "29002a") AddStatus(Identity, Status.Tough, "강인함");
+            // 구간28 덤 — 강인함은 버전 2→3 레벨 업(29002a 본문)이다. 전에는 1→2에서 줬다.
+            if (next == "29003a") AddStatus(Identity, Status.Tough, "강인함");
             Say($"레벨 업! 아이언하트 → [[버전 {(next == "29002a" ? 2 : 3)}]] (진척 카운터 {Identity.Counters})");
             Ui.Animate(AnimKind.Banner, null, "레벨 업!");
             Ui.Sound(SoundKind.Transform);
@@ -239,9 +240,16 @@ namespace MarvelChampionsPC.Engine
             return false;
         }
 
-        /// <summary>히어로 고유 행동 — 아이언하트 (버전 3) 최고 효율.</summary>
+        /// <summary>히어로 고유 행동 — 아이언하트 레벨 업(버전 1·2) · 최고 효율(버전 3).</summary>
         public bool W5FHeroSpecial()
         {
+            // 구간28 확정9 — 모바일 영능 버튼이 이 경로를 타는데 버전 1·2 분기가 없어
+            //   모바일에서 레벨 업할 수 없었다.
+            if (IsIronheart && HeroDef.Code != "29003a")
+            {
+                IronheartLevelUp();
+                return true;
+            }
             if (IsIronheart && HeroDef.Code == "29003a")
             {
                 IronheartMaximumEfficiency();
@@ -427,7 +435,12 @@ namespace MarvelChampionsPC.Engine
         /// <summary>기본 회복 뒤 — 스파이더햄 카툰 파워.</summary>
         public void W5FAfterBasicRecover()
         {
-            if (GameEnded || !IsSpiderHam) return;
+            if (GameEnded || !IsSpiderHam || Form != Form.AlterEgo) return;
+            if (IsTextBlanked(Identity)) return;
+            // 구간29 P3 — 선택 반응이라 사용 여부를 묻는다.
+            var p = new ChoicePrompt { Title = "피터 포커", Message = "기본 회복을 했습니다. 카툰 파워 반응으로 카툰 카운터 1개를 놓을까요?", PreviewCode = "30001b", Mode = ChoiceMode.Interrupt, CancelLabel = "넘어간다" };
+            p.Add("카툰 카운터 1개를 놓는다");
+            if (Choose(p) != 0) return;
             W5FAddToon(1, "카툰 파워");
         }
 
@@ -437,21 +450,36 @@ namespace MarvelChampionsPC.Engine
             // 웨이브5 재검사 — 스파이더 넌센스는 히어로 면 능력이라 일상 형태 피해에는 안 붙는다.
             if (GameEnded || amount <= 0 || !IsSpiderHam || Form != Form.Hero) return;
             if (HeroTriggersBlocked) return;   // v3.5 27153
+            if (IsTextBlanked(Identity)) return;
+            // 구간29 P3 — 선택 반응이라 사용 여부를 묻는다.
+            var p = new ChoicePrompt { Title = "스파이더햄", Message = "피해를 받았습니다. 스파이더 넌센스 반응으로 카툰 카운터 1개를 놓을까요?", PreviewCode = "30001a", Mode = ChoiceMode.Interrupt, CancelLabel = "넘어간다" };
+            p.Add("카툰 카운터 1개를 놓는다");
+            if (Choose(p) != 0) return;
             W5FAddToon(1, "스파이더 넌센스");
         }
 
-        /// <summary>노바가 적을 격파하거나 음모의 마지막 위협을 제거했을 때 — 노바 포스 해방.</summary>
-        public void W5FOnVictoryTrigger(bool byNova = true)
+        /// <summary>
+        /// 노바가 적을 격파하거나 음모의 마지막 위협을 제거했을 때 — 노바 포스 해방(28006).
+        /// 구간28 판단3 — "Nova defeats / Nova removes"라 격파·제거 주체가 노바 플레이어일
+        /// 때만 발동한다. credit 이 null 이면 격파 주체가 없는 것이라 발동하지 않는다.
+        /// </summary>
+        public void W5FOnVictoryTrigger(PlayerState credit = null)
         {
-            if (!byNova) return;
-            if (GameEnded || !IsNova || !Active.NovaForceThisRound) return;
-            if (Form != Form.Hero) return;
-            Say("노바 포스 해방: 노바를 준비시키고 카드 1장을 뽑습니다.");
-            // 웨이브5 재검사(28006) — 준비는 TryReady로 보내 준비 금지·추가 비용을 우회하지
-            //   않는다. 준비되지 않아도 카드 1장은 뽑는다(효과 문장은 한 문장이다).
-            if (Identity.Exhausted) TryReady(Identity, "노바 포스 해방");
-            DrawToHand(1);
-            Ui.Refresh();
+            if (GameEnded) return;
+            PlayerState nova = Players.FirstOrDefault(p => p != null && !p.Defeated && p.NovaForceThisRound
+                && p.HeroDef != null && p.HeroDef.Code == "28001a");
+            if (nova == null) return;
+            if (credit != nova) return;
+            using (As(nova))
+            {
+                if (Form != Form.Hero) return;
+                Say("노바 포스 해방: 노바를 준비시키고 카드 1장을 뽑습니다.");
+                // 웨이브5 재검사(28006) — 준비는 TryReady로 보내 준비 금지·추가 비용을 우회하지
+                //   않는다. 준비되지 않아도 카드 1장은 뽑는다(효과 문장은 한 문장이다).
+                if (Identity.Exhausted) TryReady(Identity, "노바 포스 해방");
+                DrawToHand(1);
+                Ui.Refresh();
+            }
         }
 
         // ══════════════════════════════════════════════════════ 1회 제한 표시
@@ -549,7 +577,7 @@ namespace MarvelChampionsPC.Engine
             // 웨이브5 재검사 — 비비안(29024) 등으로 본문이 무효면 +3도 꺼진다.
             if (SideSchemes.Any(s => s.Def.Code == "28028" && !IsTextBlanked(s)) && enemy.Tough) v += 3;
             // 즈작스(29037): 교전 중인 플레이어가 조종하는 카드의 [energy] 자원 총수.
-            if (enemy.Def.Code == "29037")
+            if (enemy.Def.Code == "29037" && !IsTextBlanked(enemy))
             {
                 PlayerState owner = enemy.EngagedWith ?? Active;
                 v += W5FEnergyResourceCount(owner);
@@ -559,7 +587,7 @@ namespace MarvelChampionsPC.Engine
             if (enemy.Def.Kind == CardType.Minion && HasTrait(enemy, "Inheritor") &&
                 Minions.Any(m => m.Def.Code == "30036" && !IsTextBlanked(m))) v += 1;
             // 루시아 폰 바르다스(29030): 강인함 상태 카드를 가진 동안 공격 +1.
-            if (enemy.Def.Code == "29030" && enemy.Tough) v += 1;
+            if (enemy.Def.Code == "29030" && enemy.Tough && !IsTextBlanked(enemy)) v += 1;
             // 워브링어(28023): 손패의 인쇄 [wild] 자원 카드 1장당 공격 +1. 본문이 무효면 없다.
             if (enemy.Def.Code == "28023" && !IsTextBlanked(enemy)) v += W5FHandWildCount();
             return v;
@@ -568,7 +596,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>적 암약 보정 — 루시아(강인함 동안 +1).</summary>
         public int W5FEnemySchemeBonus(Card enemy)
         {
-            if (enemy != null && enemy.Def != null && enemy.Def.Code == "29030" && enemy.Tough) return 1;
+            if (enemy != null && enemy.Def != null && enemy.Def.Code == "29030" && enemy.Tough && !IsTextBlanked(enemy)) return 1;
             return 0;
         }
 
@@ -585,8 +613,8 @@ namespace MarvelChampionsPC.Engine
             v += 3 * enemy.Attachments.Count(a => a.Def != null && a.Def.Code == "24040");   // 24040은 2장이라 중복 장착 시 각각 +3
             // 게이트키퍼(32044): 장착된 하수인 체력 +2(여러 장이면 각각, 본문 무효면 없음 — 웨이브6 검수 A).
             v += 2 * enemy.Attachments.Count(a => a.Def != null && a.Def.Code == "32044" && !IsTextBlanked(a));
-            if (enemy.Def.Code == "29037") v += W5FEnergyResourceCount(enemy.EngagedWith ?? Active);
-            if (enemy.Def.Code == "31032") v += enemy.Attachments.Count(a => a.Def != null && a.Def.Res.Contains("energy"));
+            if (enemy.Def.Code == "29037" && !IsTextBlanked(enemy)) v += W5FEnergyResourceCount(enemy.EngagedWith ?? Active);
+            if (enemy.Def.Code == "31032" && !IsTextBlanked(enemy)) v += enemy.Attachments.Sum(a => a.Def != null ? a.Def.Res.Count(r => r == "energy") : 0);   // 구간29 P4 — 인쇄 아이콘 단위
             // 웨이브5 재검사 C — 27122 심비오트 괴수: 심비오트 환경이 있는 동안 체력 +3(동적).
             if (enemy.Def.Code == "27122" && !IsTextBlanked(enemy) && SmSymbioteEnvironments().Count > 0) v += 3;
             // 웨이브5 재검사 D — 27172 오랜 원한: 장착된 동안 체력 +1(떠나면 재계산으로 사라진다).
@@ -670,6 +698,9 @@ namespace MarvelChampionsPC.Engine
             return Cards.CardSystem.TryBoost(this, boost, attackDealtDamage, "nova");
         }
 
+        /// <summary>구간29 E5 — 스팟(31036)이 초과 피해로 격파됐는가(격파 처리 전 기록).</summary>
+        public bool W5FSpotExcessDefeat;
+
         /// <summary>웹 워리어 캐릭터를 조종하는 플레이어(없으면 null).</summary>
         public PlayerState W5FWebWarriorOwner()
         {
@@ -678,9 +709,10 @@ namespace MarvelChampionsPC.Engine
                 if (p.Defeated) continue;
                 using (As(p))
                 {
-                    if (HasTrait(Identity, "Web-Warrior")) return p;
+                    // 구간29 E9 — "[[Web-Warrior]] character"라 서포트 등 비캐릭터 카드는 세지 않는다.
+                    // 일상 형태 아이덴티티도 캐릭터가 아니다.
+                    if (p.Form == Form.Hero && HasTrait(Identity, "Web-Warrior")) return p;
                     if (Play.Any(c => c.Def.Kind == CardType.Ally && HasTrait(c, "Web-Warrior"))) return p;
-                    if (Play.Any(c => c.Def.Kind != CardType.Ally && HasTrait(c, "Web-Warrior"))) return p;
                 }
             }
             return null;
@@ -695,7 +727,7 @@ namespace MarvelChampionsPC.Engine
             if (p == null || p.Defeated) return false;
             using (As(p))
             {
-                if (HasTrait(Identity, "Web-Warrior")) return true;
+                if (p.Form == Form.Hero && HasTrait(Identity, "Web-Warrior")) return true;
                 return Play.Any(c => c.Def.Kind == CardType.Ally && HasTrait(c, "Web-Warrior"));
             }
         }
@@ -887,7 +919,7 @@ namespace MarvelChampionsPC.Engine
                 });
             }
             // 카툰 카운터 — 각각 [wild] 자원처럼.
-            if (IsSpiderHam && Identity != null && Identity.Counters > 0)
+            if (IsSpiderHam && Form == Form.Hero && Identity != null && Identity.Counters > 0 && !IsTextBlanked(Identity))   // 구간29 P2 — 히어로 면 능력
             {
                 int n = Identity.Counters;   // 웨이브5 재검사 — 카운터 전부를 자원으로 쓸 수 있다(4개 상한 제거)
                 for (int i = 0; i < n; i++)
@@ -1453,7 +1485,7 @@ namespace MarvelChampionsPC.Engine
         public void W5FAfterVillainPhase()
         {
             if (GameEnded) return;
-            foreach (Card m in Minions.Where(x => x.Def.Code == "29030").ToList())
+            foreach (Card m in Minions.Where(x => x.Def.Code == "29030" && !IsTextBlanked(x)).ToList())
             {
                 AddStatus(m, Status.Tough, "루시아 폰 바르다스");
                 Say("루시아 폰 바르다스: 빌런 페이즈가 끝나 강인함 상태 카드를 얻습니다.");
@@ -1493,7 +1525,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>무력 통치(29029) — 루시아가 플레이 영역에 있으면 수렁 아이콘.</summary>
         public int W5FExtraHazard()
         {
-            if (!SideSchemes.Any(s => s.Def.Code == "29029")) return 0;
+            if (!SideSchemes.Any(s => s.Def.Code == "29029" && !IsTextBlanked(s))) return 0;
             return Minions.Any(m => m.Def.Code == "29030") ? 1 : 0;
         }
 
@@ -1505,7 +1537,7 @@ namespace MarvelChampionsPC.Engine
         public int W5FExtraAccel()
         {
             int v = 0;
-            if (SideSchemes.Any(s => s.Def.Code == "29029") && !Minions.Any(m => m.Def.Code == "29030")) v += 1;
+            if (SideSchemes.Any(s => s.Def.Code == "29029" && !IsTextBlanked(s)) && !Minions.Any(m => m.Def.Code == "29030")) v += 1;
             if (Minions.Any(m => m.Def != null && m.Def.Code == "30031" && !IsTextBlanked(m)))
                 v += Minions.Count(m => m.Def != null && HasTrait(m, "Inheritor"));
             return v;
@@ -1527,7 +1559,7 @@ namespace MarvelChampionsPC.Engine
                 case "29013":   // 추진 제트
                 case "29020":   // 연구 개발 시설
                 case "29026":   // 헬리캐리어
-                case "29038":   // 누전
+                case "29038":   // 통제 불능
                 case "29039":   // 공중 정전기
                 case "31037":   // 범죄 급증
                 case "30008":   // 데일리 비글
@@ -1542,7 +1574,18 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>적의 최대 체력을 다시 계산한다(사이보그 기술 · 즈작스 · 일렉트로).</summary>
+        private bool _refreshingEnemyHp;
         public void W5FRefreshEnemyHp()
+        {
+            // 구간28 확정8 — 조종 카드 구성이 바뀔 때마다(RecalcIdentity 경유) 다시 계산한다.
+            //   격파 훅이 다시 여기로 들어오는 재진입은 막는다.
+            if (_refreshingEnemyHp || GameEnded) return;
+            _refreshingEnemyHp = true;
+            try { W5FRefreshEnemyHpCore(); }
+            finally { _refreshingEnemyHp = false; }
+        }
+
+        private void W5FRefreshEnemyHpCore()
         {
             var lethal = new List<Card>();
             foreach (Card m in Minions)
@@ -1709,6 +1752,7 @@ namespace MarvelChampionsPC.Engine
             int bonus = Math.Max(0, ev.Def.Cost);
             if (bonus <= 0) return;
             EventDamageBonus += bonus;
+            Active._bonusDamageName = string.IsNullOrEmpty(Active._bonusDamageName) ? "연마된 기술" : Active._bonusDamageName + "·연마된 기술";
             Say($"연마된 기술: 이 이벤트의 피해 +{bonus}");
         }
 
@@ -1844,15 +1888,22 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || card == null || card.Def == null) return;
             spender = spender ?? Active;
             beneficiary = beneficiary ?? Active;
-            if (card.Def.Code == "29009" && IsIronheart && spender == beneficiary)
+            // 구간28 판단1 — "After you spend this card": 소비한 사람이 아이언하트 플레이어면
+            //   대납으로 다른 플레이어 비용을 냈어도 발동한다(인양 16033 구간14 선례와 같은 기준).
+            bool spenderIsIronheart = spender != null && spender.HeroDef != null &&
+                (spender.HeroDef.Code == "29001a" || spender.HeroDef.Code == "29002a" || spender.HeroDef.Code == "29003a");
+            if (card.Def.Code == "29009" && spenderIsIronheart)
             {
-                // 웨이브5 재검사 — 선택 반응이라 사용 여부를 묻는다.
-                var p = new ChoicePrompt { Title = "천재적 착상", Message = "진척 카운터 1개를 놓고 카드 1장을 뽑을까요?", PreviewCode = "29009", CancelLabel = "넘어간다" };
-                p.Add("사용한다");
-                if (Choose(p) != 0) return;
-                W5FAddProgress(1, "천재적 착상");
-                DrawToHand(1);
-                Say("천재적 착상: 카드 1장을 뽑습니다.");
+                using (As(spender))
+                {
+                    // 웨이브5 재검사 — 선택 반응이라 사용 여부를 묻는다.
+                    var p = new ChoicePrompt { Title = "천재적 착상", Message = "진척 카운터 1개를 놓고 카드 1장을 뽑을까요?", PreviewCode = "29009", CancelLabel = "넘어간다" };
+                    p.Add("사용한다");
+                    if (Choose(p) != 0) return;
+                    W5FAddProgress(1, "천재적 착상");
+                    DrawToHand(1);
+                    Say("천재적 착상: 카드 1장을 뽑습니다.");
+                }
             }
             else if (card.Def.Code == "28019")
             {
@@ -1959,6 +2010,7 @@ namespace MarvelChampionsPC.Engine
         {
             foreach (var t in _w5PhaseTemp) { t.Card.TempAtk -= t.Atk; t.Card.TempThw -= t.Thw; t.Card.TempDef -= t.Def; }
             _w5PhaseTemp.Clear();
+            W63ClearPsychicKickerPending();   // 구간33 E6 — 추가타 보정 만료와 함께 소비 대기 해제
         }
 
         // ════════════════════════════════════════ 동봉 모듈러 4종 — 카드 밖 규칙
@@ -1969,12 +2021,12 @@ namespace MarvelChampionsPC.Engine
         public bool W5FGrantStalwart(Card c) => c != null && c.Def != null && HasTrait(c, "Inheritor") && Minions.Any(m => m.Def.Code == "30033" && !IsTextBlanked(m));
         public bool W5FGrantVillainous(Card c) => c != null && c.Def != null && HasTrait(c, "Inheritor") && Minions.Any(m => m.Def.Code == "30037" && !IsTextBlanked(m));
         public bool W5FGrantOverkillPiercing(Card c) => c != null && c.Def != null && HasTrait(c, "Inheritor") && Minions.Any(m => m.Def.Code == "30035" && !IsTextBlanked(m));
-        public bool W5FCriminalSurge(Card c) => c != null && c.Def != null && HasTrait(c, "Criminal") && AllPlay.Any(x => x.Def.Code == "31037");
+        public bool W5FCriminalSurge(Card c) => c != null && c.Def != null && HasTrait(c, "Criminal") && AllPlay.Any(x => x.Def.Code == "31037" && !IsTextBlanked(x));   // 구간29 A5
 
         /// <summary>31030 대규모 절도 — [[범죄자]] 하수인이 있으면 이 음모의 위협을 제거할 수 없다.</summary>
         public bool W5FBlocksThreatRemoval(Card scheme)
         {
-            return scheme != null && scheme.Def != null && scheme.Def.Code == "31030" && W5FCountMinionsWithTrait("Criminal") > 0;
+            return scheme != null && scheme.Def != null && scheme.Def.Code == "31030" && !IsTextBlanked(scheme) && W5FCountMinionsWithTrait("Criminal") > 0;   // 구간29 A5
         }
 
         /// <summary>동봉 모듈러 환경·부가 음모의 빌런 페이즈 시작 처리.</summary>
@@ -1982,19 +2034,11 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded) return;
             // 30030 거미 토템 사냥 — 조우 덱 위 3장을 버려 [[인헤리터]] 하수인을 교전시킨다.
-            if (SideSchemes.Any(s => s.Def.Code == "30030"))
+            if (SideSchemes.Any(s => s.Def.Code == "30030" && !IsTextBlanked(s)))   // 구간29 A5
             {
-                var found = new List<Card>();
-                for (int i = 0; i < 3; i++)
-                {
-                    // 웨이브5 재검사 — 덱이 비면 재섞기+가속(TopEncounter) 뒤 계속 버린다.
-                    Card top = TopEncounter();
-                    if (top == null) break;
-                    EncounterDeck.Remove(top);
-                    ToEncounterDiscard(top);
-                    Say($"거미 토템 사냥: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다.");
-                    if (top.Def.Kind == CardType.Minion && HasTrait(top, "Inheritor")) found.Add(top);
-                }
+                // 구간29 — 조우 덱 버리기는 덱이 비면 멈춘다(공용 헬퍼).
+                var found = DiscardTopEncounterCards(3, "거미 토템 사냥")
+                    .Where(top => top.Def.Kind == CardType.Minion && HasTrait(top, "Inheritor")).ToList();
                 foreach (Card m in found)
                 {
                     if (GameEnded) break;
@@ -2011,7 +2055,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 29039 공중 정전기 — 손·조종 카드에 [energy]가 있는 플레이어 각각에게 간접 피해 2.
-            Card stat = AllPlay.FirstOrDefault(c => c.Def.Code == "29039");
+            Card stat = AllPlay.FirstOrDefault(c => c.Def.Code == "29039" && !IsTextBlanked(c));
             if (stat != null)
             {
                 foreach (PlayerState p in PlayersInPlayerOrder())
@@ -2152,12 +2196,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded) return;
             Say("샌드맨: 공격으로 피해를 받은 뒤 조우 덱 맨 위 7장을 버립니다.");
-            for (int i = 0; i < 7; i++)
-            {
-                Card top = TopEncounter();
-                if (top == null) break;
-                ToEncounterDiscard(top);
-            }
+            // 구간29 — 조우 덱 버리기는 덱이 비면 멈춘다.
+            DiscardTopEncounterCards(7, "샌드맨");
         }
     }
 }

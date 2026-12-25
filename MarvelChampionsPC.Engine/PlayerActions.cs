@@ -600,6 +600,9 @@ namespace MarvelChampionsPC.Engine
         public string PlayBlockReason(Card card)
         {
             if (card == null) return "카드가 없습니다.";
+            // 결정8-8 — 금속에 휘감기다: 공격·저지·방어·회복 라벨 이벤트는 비용 지불 전에 막는다.
+            if (card.Def != null && card.Def.Kind == CardType.Event && W6WrappedBlocksLabel(card.Def))
+                return "금속에 휘감기다: 공격·저지·방어·회복 라벨 이벤트를 플레이할 수 없습니다.";
             // v2.1 — 새 카드 등록 시스템이 선언한 플레이 제한(있으면).
             string systemBlock = Cards.CardSystem.PlayBlock(this, card);
             if (systemBlock != null) return systemBlock;
@@ -808,8 +811,22 @@ namespace MarvelChampionsPC.Engine
                 case "Psionic":
                     return HasTrait(Identity, "Psionic")
                         ? null : $"{def.Ko}: 아이덴티티가 [[사이오닉]] 특성을 가졌을 때만 플레이할 수 있습니다.";
-                default:   // Mystic
+                case "Champion":
+                    return HasTrait(Identity, "Champion") ? null : $"{def.Ko}: 아이덴티티가 [[챔피언]] 특성을 가졌을 때만 플레이할 수 있습니다.";
+                case "Genius":
+                    return HasTrait(Identity, "Genius") ? null : $"{def.Ko}: 아이덴티티가 [[천재]] 특성을 가졌을 때만 플레이할 수 있습니다.";
+                case "ChampionOrGenius":
+                    return HasTrait(Identity, "Champion") || HasTrait(Identity, "Genius")
+                        ? null : $"{def.Ko}: 아이덴티티가 [[챔피언]] 또는 [[천재]] 특성을 가졌을 때만 플레이할 수 있습니다.";
+                case "WebWarrior":
+                    // 원문은 "Play only if you control a [[Web-Warrior]] card" — 아이덴티티·플레이 영역 모두 센다.
+                    return HasTrait(Identity, "Web-Warrior") || Play.Any(c => HasTrait(c, "Web-Warrior"))
+                        ? null : $"{def.Ko}: 조종 중인 [[웹 워리어]] 카드가 있을 때만 플레이할 수 있습니다.";
+                case "Mystic":
                     return HasTrait(Identity, "Mystic") ? null : $"{def.Ko}: 아이덴티티가 [[신비]] 특성을 가졌을 때만 플레이할 수 있습니다.";
+                default:
+                    // 구간28 확정1 — 모르는 요구값을 [[신비]]로 오인해 막지 않는다(표에 새 값이 들어오면 case를 추가할 것).
+                    return null;
             }
         }
 
@@ -1246,6 +1263,9 @@ namespace MarvelChampionsPC.Engine
         {
             if (c == null || c.Def == null) return "카드가 없습니다.";
             if (!CanActivate(c)) return null;
+            // 결정8-8 — 금속에 휘감기다: 필드의 공격·저지·방어·회복 라벨 능력도 막는다.
+            if (W6WrappedBlocksLabel(c.Def))
+                return "금속에 휘감기다: 공격·저지·방어·회복 라벨 능력을 발동할 수 없습니다.";
             // GMW 첫 번째 플레이어 행동은 밀라노 소진이 비용이다 — 밀라노가 없거나
             // 이미 소진됐으면 눌러도 아무 일이 없으므로 이유를 먼저 알려 준다(2026-12-18).
             if (GmwIsFirstPlayerActionCard(c))
@@ -1313,6 +1333,10 @@ namespace MarvelChampionsPC.Engine
                 cost.IndexOf("제거", StringComparison.Ordinal) >= 0 && CounterCostIsSelf(c, cost))
                 return $"{c.Name}에 제거할 카운터가 없습니다.";
 
+            // 구간38 E10 — 티타늄 외골격(40091)은 상태 카드 제거가 대체 비용이라 자원 부족으로 막지 않는다.
+            if (c.Def.Code == "40091" && c.Host != null &&
+                (c.Host.StunCards > 0 || c.Host.ConfuseCards > 0 || c.Host.Stunned || c.Host.Confused))
+                return null;
             string shortBy = ResourceShortfall(cost, c);
             if (shortBy != null) return $"{c.Def.Ko}: {shortBy} 부족해 발동할 수 없습니다.";
             return null;
@@ -1471,6 +1495,29 @@ namespace MarvelChampionsPC.Engine
                 }
             }
 
+            // 구간28 확정4 — 통제 불능(29038): 손 카드의 인쇄 자원을 전부 [energy]로 취급한다.
+            //   수치 세기(W5FHandEnergyCount)만 반영되고 실제 결제 선택지는 원래 종류였다.
+            //   2배·배수 계산은 그대로 두고 종류만 바꾼다. 인쇄 자원이 없는 카드(단결 21018)는 제외.
+            if (Identity != null && Identity.Attachments.Any(a => a.Def.Code == "29038" && !IsTextBlanked(a)))
+            {
+                var merged = new List<ResourceOption>();
+                foreach (ResourceOption o in opts)
+                {
+                    if (o.Source != "hand" || o.Card == null || o.Card.Def.Res.Count == 0 || o.Type == "none")
+                    { merged.Add(o); continue; }
+                    ResourceOption same = merged.FirstOrDefault(x => x.Source == "hand" && x.Card == o.Card && x.Type == "energy");
+                    if (same != null) { same.Value += o.Value; same.Label = same.Card.Name + " (" + CardText.IconsKo("energy", same.Value) + ")"; }
+                    else
+                    {
+                        o.Type = "energy";
+                        o.Id = "hand:" + o.Card.Uid + ":energy";
+                        o.Label = o.Card.Name + " (" + CardText.IconsKo("energy", o.Value) + ")";
+                        merged.Add(o);
+                    }
+                }
+                opts.Clear(); opts.AddRange(merged);
+            }
+
             foreach (Card c in Play)
             {
                 // v1.9.3 — 기술 절도(12026): [[기술]] 카드의 본문이 무효면 자원 생성도 없다.
@@ -1530,6 +1577,24 @@ namespace MarvelChampionsPC.Engine
             AddWave2ResourceOptions(opts, playing);
             // v2.8 — 팩 미지정 자원 핸들러(스타로드·가모라·베놈 자원 카드).
             foreach (Card c in Play) Cards.CardSystem.TryResourceOption(this, c, playing, opts, Cards.CardSystem.CoreOnly);
+            // 구간28 확정10 — ironheart·spdr 팩 자원 핸들러(브론 29004·독창성 29027·목적의
+            //   명확성 31029)가 등록만 되고 호출이 없어 선택지가 뜨지 않았다. 장착물도 훑는다.
+            foreach (Card c in Play)
+            {
+                Cards.CardSystem.TryResourceOption(this, c, playing, opts, "ironheart");
+                Cards.CardSystem.TryResourceOption(this, c, playing, opts, "spdr");
+                foreach (Card a in c.Attachments)
+                {
+                    Cards.CardSystem.TryResourceOption(this, a, playing, opts, "ironheart");
+                    Cards.CardSystem.TryResourceOption(this, a, playing, opts, "spdr");
+                }
+            }
+            if (Identity != null)
+                foreach (Card a in Identity.Attachments)
+                {
+                    Cards.CardSystem.TryResourceOption(this, a, playing, opts, "ironheart");
+                    Cards.CardSystem.TryResourceOption(this, a, playing, opts, "spdr");
+                }
             // 웨이브6 검수 A — 엑스젯(32020)은 [[엑스맨]] 아이덴티티 플레이어를 위해 자원을 생성하므로
             // 다른 플레이어가 조종해도 지금 지불하는 플레이어가 [[엑스맨]]이면 쓸 수 있다.
             if (PlayerCount > 1)
@@ -2078,7 +2143,7 @@ namespace MarvelChampionsPC.Engine
             if (!Play.Contains(played)) return;   // 등장 효과로 곧바로 떠났으면 교체할 것이 없다
             if (AllyCount <= AllyLimit) return;
             // 웨이브6 검수 D — 매그니토(32172b)는 한도에 포함되지 않으므로 버릴 후보도 아니다.
-            var allies = Play.Where(c => c.Def.Kind == CardType.Ally && !c.Def.Permanent && c.Def.Code != "32172b" && c.Def.Code != "55063" && c.Def.Code != "55064" && c.Def.Code != "55065" && c.Def.Code != "55066").ToList(); // 웨이브9 검수 — 연결 동료는 한도 제외라 버릴 후보도 아님
+            var allies = Play.Where(c => CountsTowardAllyLimit(Active, c)).ToList();   // 구간37 A5 — 한도에 세는 동료만 후보
             if (allies.Count == 0) return;
             Card drop = null;
             var prompt = new ChoicePrompt
@@ -2206,6 +2271,10 @@ namespace MarvelChampionsPC.Engine
                     if (def.Code == "30029")
                         chars = chars.Where(c => c.Def != null &&
                             ((c.Def.En ?? "").Contains("Spider") || (c.Def.Ko ?? "").Contains("스파이더"))).ToList();
+                    // 구간29 A4 — "character"라 일상 형태 아이덴티티는 장착 후보가 아니다.
+                    if (def.Code == "30029" || def.Code == "31029")
+                        chars = chars.Where(c => c.Def.Kind == CardType.Ally ||
+                            Players.Any(p => p.Identity == c && p.Form == Form.Hero)).ToList();
                     // Wave 9 — 에너지 방패(52018)는 "캐릭터 하나"라 적에게도 장착할 수 있다.
                     if (def.Code == "52018") chars.AddRange(Enemies);
                     // Wave 9 — 밤비노(54018)·보조 무기(54020)는 [[S.H.I.E.L.D.]] 캐릭터에게만 장착한다.
@@ -2260,7 +2329,9 @@ namespace MarvelChampionsPC.Engine
             // 후보 필터가 없는 장착 종류(강화 슈트·사이드킥 등)까지 여기서 막는다.
             if (host != null && MtsCannotHaveCardsAttached(host))
             {
-                Say("오딘에게는 카드를 장착할 수 없습니다.");
+                Say(host.Def != null && host.Def.Code == "32066"
+                    ? "로버트 켈리에게는 플레이어 카드를 장착할 수 없습니다."
+                    : "오딘에게는 카드를 장착할 수 없습니다.");
                 Ui.Sound(SoundKind.Deny);
                 return null;
             }
@@ -2524,6 +2595,7 @@ namespace MarvelChampionsPC.Engine
                     // 웨이브7 검수(40007) — 그레이몰킨 자원: 소진 비용을 실제로 낸다.
                     if (o.Card != null) o.Card.Exhausted = true;
                     Say("그레이몰킨: 소진 → [energy] 자원 1 생성");
+                    W71SuperpowerFeedback();   // 구간38 E2 — 케이블 전용 카드 자원 능력
                 }
                 else if (o.Source == "w74grim" || o.Source == "w74self" || o.Source == "w81belt")
                 {
@@ -2571,7 +2643,7 @@ namespace MarvelChampionsPC.Engine
                     if (o.Card != null) o.Card.Exhausted = true;
                     Say($"{o.Card?.Name ?? "자원 카드"}: 자원 생성 (소진)");
                 }
-                else if (o.Source == "w6solid" || o.Source == "w6titanium" || o.Source == "w6xjet")
+                else if (o.Source == "w6solid" || o.Source == "w6titanium" || o.Source == "w6xjet" || o.Source == "w64crown" || o.Source == "w65gene")
                 {
                     // v3.15.4 — 32031a 고체 상태: 소진 → [[공격]]·[[방어]] 이벤트를 위해 [physical] 1.
                     // 웨이브6 검수 A — 티타늄 근육(32005)·엑스젯(32020)도 소진 비용이라 함께 소진시킨다
@@ -2734,7 +2806,7 @@ namespace MarvelChampionsPC.Engine
             LimitUsage.TryConsume(rule, card, Active);
         }
 
-        private void ExecuteCard(Card card, PaymentResult pay, Card hostTarget)
+        private void ExecuteCard(Card card, PaymentResult pay, Card hostTarget, bool fromHand = true)   // 구간37 E7 — 덱에서 찾아 플레이하면 손에서 플레이가 아니다
         {
             Hand.Remove(card);
             // 2026-12-15 의무 감사 — 주문 시전(57063)은 비용을 내고 플레이한 뒤 강제 난입으로
@@ -2752,6 +2824,7 @@ namespace MarvelChampionsPC.Engine
                     W73AfterEventPlayed(card, null);
                 }
                 else SmAfterCardPlayed(card);
+                if (!GameEnded) W71AfterPsionicCardPlayed(card);   // 구간37 E4 — 취소돼도 플레이한 카드다
                 OfferMorphogenetics(card);
                 PlayingPayment = null;
                 Ui.Refresh();
@@ -2786,6 +2859,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         W83PlayAllyToMission(card);
                         PlayingPayment = null;
+                        if (!GameEnded) W71AfterPsionicCardPlayed(card);   // 구간37 E4
                         return;
                     }
                 }
@@ -2805,9 +2879,14 @@ namespace MarvelChampionsPC.Engine
                     bool prevByPlay = AllyEnteringByPlay;
                     bool prevFromHand = AllyEnteringFromHand;
                     AllyEnteringByPlay = true;
-                    AllyEnteringFromHand = true;   // 웨이브2 재검사 — ExecuteCard 는 손패 플레이 경로다
+                    // 구간37 E7 — 덱에서 찾아 플레이(심부름 퀘스트)는 "손에서 플레이"가
+                    // 아니다. PlayingPayment를 손 플레이 증거로 보는 핸들러(카르마 등)도
+                    // 같은 기준이라, 손이 아니면 등장 동안 비워 둔다.
+                    AllyEnteringFromHand = fromHand;
+                    PaymentResult prevPay = PlayingPayment;
+                    if (!fromHand) PlayingPayment = null;
                     try { OnAllyEnter(card); }
-                    finally { AllyEnteringByPlay = prevByPlay; AllyEnteringFromHand = prevFromHand; }
+                    finally { AllyEnteringByPlay = prevByPlay; AllyEnteringFromHand = prevFromHand; PlayingPayment = prevPay; }
                 }
                 // 구간12 판단15 — 동료 한도로 등장 전에 버려졌으면 초과 지불 캡처도 버린다
                 // (같은 카드가 나중에 비용 없이 플레이될 때 옛 캡처가 새지 않게).
@@ -2824,7 +2903,7 @@ namespace MarvelChampionsPC.Engine
                     W5FAddPhaseTemp(card, 1, 1);   // 구간5B — 페이즈 끝까지
                     Say($"효율적인 리더십: {card.Name}이(가) 페이즈가 끝날 때까지 저지 +1과 공격 +1을 얻습니다.");
                 }
-                W63AfterXMenAllyEnter(card);   // v3.12 유토피아 · 데인저 룸
+                // 구간33 E4 — 유토피아·데인저 룸은 OnAllyEnter 공용 훅에서 처리한다(중복 호출 제거).
                 Wave3AfterAllyPlayed(card);   // v2.8 노웨어(17022)
                 SmAfterCardPlayed(card);      // 웨이브5 검수 A — 스카이 디스트로이어(27055)
                 PlayingPayment = null;
@@ -2855,6 +2934,7 @@ namespace MarvelChampionsPC.Engine
                     InitEntryCounters(card);
                     Say($"{def.Ko}을(를) 메인 음모({MainScheme.Name})에 장착");
                     PlayingPayment = null;
+                    if (!GameEnded) W71AfterPsionicCardPlayed(card);   // 구간37 E4 — 장착 플레이도 플레이한 카드다
                     return;
                 }
                 // v3.8 — 부가 음모 등에 '장착'하는 업그레이드(26034 우연한 만남).
@@ -2865,6 +2945,7 @@ namespace MarvelChampionsPC.Engine
                     Say($"{def.Ko} 장착");
                     RecalcIdentity();
                     PlayingPayment = null;
+                    if (!GameEnded) W71AfterPsionicCardPlayed(card);   // 구간37 E4
                     return;
                 }
                 if (hostTarget != null)
@@ -2880,6 +2961,7 @@ namespace MarvelChampionsPC.Engine
                     if (!GameEnded && hostTarget.Def != null && hostTarget.Def.Kind == CardType.Ally)
                         V38AfterUpgradeOnAlly(card, hostTarget);
                     PlayingPayment = null;
+                    if (!GameEnded) W71AfterPsionicCardPlayed(card);   // 구간37 E4
                     return;
                 }
                 card.Zone = Zone.Play;
@@ -2900,6 +2982,7 @@ namespace MarvelChampionsPC.Engine
                 // v3.16 — 플레이어 부가 음모: 메인 음모 옆에 놓고 시작 위협만큼 위협을 놓는다.
                 W71PlayPlayerSideScheme(card);
                 PlayingPayment = null;
+                if (!GameEnded) W71AfterPsionicCardPlayed(card);   // 구간37 E4
                 return;
             }
 
@@ -2927,6 +3010,7 @@ namespace MarvelChampionsPC.Engine
                 Wave3AfterEventPlayed(card);   // 웨이브3 재검사 — 취소돼도 플레이한 이벤트다(가모라)
                 W5FAfterEventPlayed(card, false);   // 웨이브5 재검사 — 미즈 마블(28002)·유연한 움직임(28016)도 같은 이유로 격발
                 W73AfterEventPlayed(card, null);   // v3.16.2 — 엔젤 생명/죽음의 천사
+                if (!GameEnded) W71AfterPsionicCardPlayed(card);   // 구간37 E4 — 취소·대체돼도 플레이한 이벤트다(RRG EVENT)
                 OfferMorphogenetics(card);
                 PlayingPayment = null;
                 Ui.Refresh();
@@ -2940,6 +3024,7 @@ namespace MarvelChampionsPC.Engine
                 Wave3AfterEventPlayed(card);
                 W5FAfterEventPlayed(card, false);
                 W73AfterEventPlayed(card, null);
+                if (!GameEnded) W71AfterPsionicCardPlayed(card);   // 구간37 E4 — 취소·대체돼도 플레이한 이벤트다(RRG EVENT)
                 OfferMorphogenetics(card);
                 PlayingPayment = null;
                 Ui.Refresh();
@@ -2968,6 +3053,7 @@ namespace MarvelChampionsPC.Engine
                 Wave3AfterEventPlayed(card);   // 웨이브3 재검사 — 기절로 대체돼도 플레이한 이벤트다
                 W5FAfterEventPlayed(card, false);   // 웨이브5 재검사 — 미즈 마블(28002)·유연한 움직임(28016)도 같은 이유로 격발
                 W73AfterEventPlayed(card, null);   // v3.16.2 — 엔젤 생명/죽음의 천사
+                if (!GameEnded) W71AfterPsionicCardPlayed(card);   // 구간37 E4 — 취소·대체돼도 플레이한 이벤트다(RRG EVENT)
                 OfferMorphogenetics(card);
                 Ui.Animate(AnimKind.Status, Identity.Uid, "기절!");
                 Ui.Refresh();
@@ -2994,6 +3080,7 @@ namespace MarvelChampionsPC.Engine
                 Wave3AfterEventPlayed(card);   // 웨이브3 재검사 — 혼란으로 대체돼도 플레이한 이벤트다
                 W5FAfterEventPlayed(card, false);   // 웨이브5 재검사 — 미즈 마블(28002)·유연한 움직임(28016)도 같은 이유로 격발
                 W73AfterEventPlayed(card, null);   // v3.16.2 — 엔젤 생명/죽음의 천사
+                if (!GameEnded) W71AfterPsionicCardPlayed(card);   // 구간37 E4 — 취소·대체돼도 플레이한 이벤트다(RRG EVENT)
                 OfferMorphogenetics(card);
                 Ui.Animate(AnimKind.Status, Identity.Uid, "혼란!");
                 Ui.Refresh();
@@ -3010,6 +3097,7 @@ namespace MarvelChampionsPC.Engine
                 Wave3AfterEventPlayed(card);
                 W5FAfterEventPlayed(card, false);
                 W73AfterEventPlayed(card, null);
+                if (!GameEnded) W71AfterPsionicCardPlayed(card);   // 구간37 E4 — 취소·대체돼도 플레이한 이벤트다(RRG EVENT)
                 OfferMorphogenetics(card);
                 PlayingPayment = null; Ui.Refresh(); return;
             }
@@ -3018,6 +3106,13 @@ namespace MarvelChampionsPC.Engine
             W6OnEventPayment(card, pay);   // v3.9 — 방어 에너지 · 공격 에너지
             W65AfterEventPayment(card, pay);   // v3.14 — 분자 가속 · 정의에 대한 열정 · 방어 에너지(재판)
             W5FOfferHonedTechnique(card, pay);   // v3.4 연마된 기술
+            // 구간30 E7 — 위상 상태 섀도우캣이 공격/저지 이벤트로 경호·순찰·위기를
+            // 무시했는지 판정하려고 해결 전 상태를 잡아 둔다.
+            bool w6EventPhased = W6IgnoresGuard;
+            var w6GuardBefore = w6EventPhased ? W6GuardMinions() : new List<Card>();
+            var w6PatrolBefore = w6EventPhased ? W6PatrolMinions() : new List<Card>();
+            bool w6CrisisBefore = w6EventPhased && CrisisInPlay;
+            int w6MainThreatBefore = MainScheme != null ? SchemeThreatOf(MainScheme) : 0;
             // 커져라!·작아져라!의 보정은 이 이벤트가 다 해결될 때까지 유지된다(다중 대상 포함).
             try
             {
@@ -3053,6 +3148,18 @@ namespace MarvelChampionsPC.Engine
             W73AfterEventPlayed(card, pay);   // v3.16.2 — 엔젤 생명/죽음의 천사 · 42008 조류 해부학
             // v3.8 — 물처럼 흐르듯(26016): [[방어]] 카드를 플레이한 뒤 공격한 적에게 피해 1.
             if (!GameEnded) V38AfterDefenseCardPlayed(card);
+            // 구간30 E7 — 이벤트로 무시한 뒤에도 정밀 제어/무형의 간섭 반응이 열린다.
+            if (!GameEnded && w6EventPhased && card.Def != null && HasTrait(card, "Attack") &&
+                w6GuardBefore.Count > 0 &&
+                LastAttackEventTargets.Any(t => t != null && !w6GuardBefore.Contains(t)))
+                W6OfferAcuteControl(w6GuardBefore.FirstOrDefault(m => Minions.Contains(m)));
+            if (!GameEnded && w6EventPhased && card.Def != null && HasTrait(card, "Thwart") &&
+                MainScheme != null && SchemeThreatOf(MainScheme) < w6MainThreatBefore)
+            {
+                if (w6CrisisBefore) W6OfferIntangibleInterference(MainScheme);
+                if (!GameEnded && w6PatrolBefore.Count > 0)
+                    W6OfferAcuteControl(w6PatrolBefore.FirstOrDefault(m => Minions.Contains(m)));
+            }
             // v3.9 — 섀도우캣: 공격 이벤트(공격 특성)를 사용하고 나면 질량 형태를 뒤집는다.
             if (!GameEnded && card.Def != null && HasTrait(card, "Attack"))
             {
@@ -3070,6 +3177,8 @@ namespace MarvelChampionsPC.Engine
             // 공격/저지 이벤트로 공격·저지한 뒤에도 의심 카운터가 줄어든다.
             if (!GameEnded && card.Def != null && (HasTrait(card, "Attack") || HasTrait(card, "Thwart")))
                 W95ObligationAfterAct(Active);
+            // 구간32 P1 — "After you thwart"는 (thwart) 라벨 이벤트도 포함한다.
+            if (!GameEnded && card.Def != null && HasTrait(card, "Thwart")) W6OfferSurpriseAfterThwart();
             // v3.14.3 — 09027 신체적 피로: '다음 이벤트'를 플레이했으니 이제 의무 카드를 버린다.
             if (!GameEnded) Wave1BAfterEventObligation();
             OfferMorphogenetics(card);
@@ -3189,9 +3298,11 @@ namespace MarvelChampionsPC.Engine
             };
             foreach (Card c in candidates)
             {
-                string label = c == Identity
-                    ? $"{IdentityName} (HP {c.MaxHp - c.Damage}/{c.MaxHp})"
-                    : $"{c.Name} (HP {c.MaxHp - c.Damage}/{c.MaxHp})";
+                // 구간32 A5 — 손패 카드 등 체력이 없는 후보에 "HP 0/0"을 붙이지 않는다.
+                string label = c.MaxHp > 0
+                    ? (c == Identity ? $"{IdentityName} (HP {c.MaxHp - c.Damage}/{c.MaxHp})"
+                                     : $"{c.Name} (HP {c.MaxHp - c.Damage}/{c.MaxHp})")
+                    : c.Name;
                 p.Add(label, c);
             }
             int i = Choose(p);
@@ -3219,9 +3330,11 @@ namespace MarvelChampionsPC.Engine
             };
             foreach (Card c in candidates)
             {
-                string label = c == Identity
-                    ? $"{IdentityName} (HP {c.MaxHp - c.Damage}/{c.MaxHp})"
-                    : $"{c.Name} (HP {c.MaxHp - c.Damage}/{c.MaxHp})";
+                // 구간32 A5 — 손패 카드 등 체력이 없는 후보에 "HP 0/0"을 붙이지 않는다.
+                string label = c.MaxHp > 0
+                    ? (c == Identity ? $"{IdentityName} (HP {c.MaxHp - c.Damage}/{c.MaxHp})"
+                                     : $"{c.Name} (HP {c.MaxHp - c.Damage}/{c.MaxHp})")
+                    : c.Name;
                 p.Add(label, c);
             }
             int i = Choose(p);
@@ -3260,7 +3373,7 @@ namespace MarvelChampionsPC.Engine
             if (ally != null && ally.Def != null && ally.Def.ToughOnEntry) ally.Status |= Status.Tough;
             if (IsMojoMania) W66SciFiAllyEnter(ally);   // v3.15 모조 러너(SF — 동료도 강인함)
             // 웨이브6 검수 C — 농구장(32128b): 각 동료는 강인함을 얻는다(등장 시 강인함 상태 카드).
-            if (ally != null && IsMansionScenario && MainScheme != null && MainScheme.Def.Code == "32128b" && !ally.Tough)
+            if (ally != null && IsMansionScenario && MainScheme != null && MainScheme.Def.Code == "32128b" && !IsTextBlanked(MainScheme) && !ally.Tough)
                 AddStatus(ally, Status.Tough, "강인함");
             W98OnAllyEntered(ally);   // Wave 9 — 미끄러운 지면(54036) 강제 반응
             // 2026-12-18 — 진입한 동료 자신의 능력은 그 동료가 출처다. 메이크 더 콜 등
@@ -3271,7 +3384,7 @@ namespace MarvelChampionsPC.Engine
             // v2.1 — 새 카드 등록 시스템이 먼저 처리한다(등록된 동료만).
             // 구간22 재검수 E8 — 노웨어는 조종자(Active)가 아니라 플레이한 플레이어가 뽑는다.
             PlayerState playedBy = AllyEnteringPlayedBy ?? Active;
-            if (handled) { Wave4BOnAllyPlayedFor(playedBy, ally); W96OnAllyEntered(ally); W102OnAllyEntered(ally); W104OnAllyEntered(ally); W111OnAllyEntered(ally); return; }   // Wave 11 — 클록/대거 상호 작용 안내
+            if (handled) { Wave4BOnAllyPlayedFor(playedBy, ally); W96OnAllyEntered(ally); W102OnAllyEntered(ally); W104OnAllyEntered(ally); W111OnAllyEntered(ally); W63AfterXMenAllyEnter(ally); if (!AllyEnteringByPlay) W72AfterCardEntersPlay(ally, ControllerOf(ally) ?? Active); return; }   // 구간33 E4 — 유토피아·데인저 룸 공용 훅
             Wave4BOnAllyPlayedFor(playedBy, ally);   // v3.15.12 노웨어(22021) — 가디언 동료를 플레이한 뒤
             W96OnAllyEntered(ally);   // Wave 9 — 스파이더우먼(52033)
             W102OnAllyEntered(ally);  // Wave 10 — 돌이킬 수 없다(56124b) 소진 상태로 등장
@@ -3282,6 +3395,8 @@ namespace MarvelChampionsPC.Engine
                 OnWave1BAllyEnter(ally);
                 OnWave2AllyEnter(ally);
             }
+            W63AfterXMenAllyEnter(ally);   // 구간33 E4 — 손패 플레이·효과로 놓기 모두 유토피아·데인저 룸 반응
+            if (!AllyEnteringByPlay) W72AfterCardEntersPlay(ally, ControllerOf(ally) ?? Active);   // 구간40 A1
             // v2.4 — 코어 동료 등장 효과(01084 닉 퓨리)는 카드 핸들러(AllyEnter)로 옮겼다.
         }
 
@@ -3303,7 +3418,7 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public bool IsAnyPlayerRemovableAttachment(Card c)
         {
-            return c != null && c.Def != null && (c.Def.Code == "16123" || c.Def.Code == "16125")
+            return c != null && c.Def != null && (c.Def.Code == "16123" || c.Def.Code == "16125" || c.Def.Code == "40092")   // 구간38 E14 — 억제 목걸이도 "아무 플레이어나"
                 && IsRemovableAttachment(c);
         }
 
@@ -3366,9 +3481,15 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             // 웨이브7 검수 B — 중화기(40090): 같은 종류 자원 2개(전에는 에너지 2개로 고정).
-            // 히어로 반응 시점(장착된 적 공격 뒤)은 공용 창이 없어 행동으로 근사한다.
+            // 구간38 A3 — 히어로 반응이라 장착된 적을 공격한 직후 창에서만 버릴 수 있다.
             if (c.Def.Code == "40090")
             {
+                if (!W72HeavyArmamentResponseOpen)
+                {
+                    Say("중화기: 장착된 적을 공격한 뒤에만 버릴 수 있습니다.");
+                    Ui.Sound(SoundKind.Deny);
+                    return;
+                }
                 if (Form != Form.Hero) { Say("중화기를 버리려면 히어로 형태여야 합니다."); Ui.Sound(SoundKind.Deny); return; }
                 if (!W72SpendSameResources(2, out string kind90, "중화기")) { Ui.Sound(SoundKind.Deny); return; }
                 if (c.Host != null) c.Host.Attachments.Remove(c);
@@ -3384,7 +3505,9 @@ namespace MarvelChampionsPC.Engine
             if (c.Def.Code == "40091")
             {
                 if (Form != Form.Hero) { Say("티타늄 외골격을 버리려면 히어로 형태여야 합니다."); Ui.Sound(SoundKind.Deny); return; }
-                bool hasStatus91 = c.Host != null && (c.Host.Stunned || c.Host.Confused);
+                // 구간38 P2 — 침착으로 상태 카드 1장만 있는 경우도 제거 대상이다.
+                bool hasStatus91 = c.Host != null && (c.Host.StunCards > 0 || c.Host.ConfuseCards > 0 ||
+                                                      c.Host.Stunned || c.Host.Confused);
                 var ask91 = new ChoicePrompt { Title = "티타늄 외골격", Message = "고르세요.", Cancelable = true };
                 ask91.Add("아무 자원 3개를 내고 버린다");
                 if (hasStatus91) ask91.Add("장착된 적의 혼란/기절 상태를 제거하고 버린다");
@@ -3392,8 +3515,28 @@ namespace MarvelChampionsPC.Engine
                 if (idx91 < 0) return;
                 if (idx91 == 1 && hasStatus91)
                 {
-                    if (c.Host.Stunned) c.Host.Status &= ~Status.Stunned;
-                    else c.Host.Status &= ~Status.Confused;
+                    // 구간38 P2 — "상태 카드 1장"만 제거한다. 침착 2장이면 1장이 남아 기절/혼란이 풀린다.
+                    bool removeStun = c.Host.StunCards > 0 || c.Host.Stunned;
+                    if (removeStun && (c.Host.ConfuseCards > 0 || c.Host.Confused))
+                    {
+                        var askKind = new ChoicePrompt { Title = "티타늄 외골격", Message = "제거할 상태 카드를 고르세요.", Cancelable = false };
+                        askKind.Add("기절 상태 카드 1장");
+                        askKind.Add("혼란 상태 카드 1장");
+                        removeStun = Choose(askKind) == 0;
+                    }
+                    // Status setter가 플래그를 내릴 때 장수도 0으로 정리하므로 남은 장수를 뒤에 되돌린다.
+                    if (removeStun)
+                    {
+                        int remain = Math.Max(0, c.Host.StunCards - 1);
+                        c.Host.Status &= ~Status.Stunned;   // 침착: 1장만 남으면 기절 아님
+                        c.Host.StunCards = remain;
+                    }
+                    else
+                    {
+                        int remain = Math.Max(0, c.Host.ConfuseCards - 1);
+                        c.Host.Status &= ~Status.Confused;
+                        c.Host.ConfuseCards = remain;
+                    }
                 }
                 else
                 {
@@ -3880,7 +4023,7 @@ namespace MarvelChampionsPC.Engine
             // v3.12 — 혼선(33033): 장착된 하수인에게 기본 공격할 때는 공격력 대신 저지를 쓴다.
             bool w63Befuddled = target != null && target.Def != null && target.Def.Kind == CardType.Minion &&
                 target.Attachments.Any(a => a.Def != null && a.Def.Code == "33033" && !IsTextBlanked(a));
-            if (w63Befuddled) Say($"혼선: {target.Name}에게 기본 공격 — 공격력 대신 저지({HeroThw})를 사용합니다.");
+            if (w63Befuddled) Say($"어리둥절하게 만들기: {target.Name}에게 기본 공격 — 공격력 대신 저지({HeroThw})를 사용합니다.");
             // v3.16.2 — 사일록 Psi-Energy Control: 기본 공격 전에 [[사이 에너지]] 1장을 뒤집는다(공격력 계산 전).
             W73PsiEnergyControl();
             int atkValue = (w63Befuddled ? HeroThw : HeroAtk) + AttackBoost + W99OfferDomineeringForce();   // Wave 9 — 위압적인 힘
@@ -4097,7 +4240,7 @@ namespace MarvelChampionsPC.Engine
                 HeroThwartTarget(null);
                 return;
             }
-            Card sch = PickSchemeForThreatRemoval(HeroThw, true);
+            Card sch = PickSchemeForThreatRemoval(HeroThw, true, null, false, true);   // 구간27 E3 — 영웅 기본 저지만 27186 무시 적용
             if (sch == null) return;
             HeroThwartTarget(sch);
         }
@@ -4124,7 +4267,7 @@ namespace MarvelChampionsPC.Engine
             }
             // v3.15.11 — 순찰: 팩 구분 없이 인쇄 키워드를 본다(전에는 GMW·SM 함수에서만 판정해
             //  베놈 네메시스 등 다른 시나리오의 순찰 하수인이 조용히 무효였다).
-            if (ReferenceEquals(scheme, MainScheme) && PatrolBlocksMainAgainstActive() && !SmIgnorePatrol && !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart)
+            if (ReferenceEquals(scheme, MainScheme) && PatrolBlocksMainAgainstActive() && !SmIgnorePatrol && !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart && !W73IgnoresGuardPatrol)
             {
                 Say("순찰: 교전 중인 하수인이 있어 메인 음모를 저지할 수 없습니다.");
                 Ui.Sound(SoundKind.Deny);
@@ -4170,6 +4313,7 @@ namespace MarvelChampionsPC.Engine
                 Identity.Status &= ~Status.Confused;
                 Identity.Exhausted = true;
                 Say("혼란 상태라 저지하지 못하고 혼란을 제거합니다.");
+                W6WhiteQueenEnsureConfused(Active);   // 구간30 P2 — 교전 중이면 다시 놓는다
                 // v1.8.6 — 영웅이 혼란으로 저지하지 못할 때도 화면 가운데에 크게 알린다.
                 Ui.Animate(AnimKind.Status, Identity.Uid, "혼란!");
                 Ui.Refresh();
@@ -4604,6 +4748,8 @@ namespace MarvelChampionsPC.Engine
             if (W111HeroSpecial()) return;            // Wave 11 — 데어데블 감각 덱 맨 위 플레이
             if (W115HeroSpecial()) return;            // Wave 11 구간 E — 루크 케이지 강제 반응 안내
             if (W117HeroSpecial()) return;            // Wave 11 구간 G — 무술의 달인 기 카운터 안내
+            if (W65ChargeDeCard()) return;            // 구간35 E7 — 갬빗 카드 충전(모바일 경로)
+            if (W65SkinContact()) return;             // 구간35 E7 — 로그 피부 접촉(모바일 경로)
             if (W64WeatherControlAbility()) return;   // v3.13 — 스톰 날씨 제어
             if (W71HeroSpecial()) return;             // v3.16 — 도미노의 교환
             if (W63HeroSpecial()) return;    // v3.12 — 사이클롭스 옵틱 블래스트
@@ -4720,11 +4866,14 @@ namespace MarvelChampionsPC.Engine
             if (W114AlterEgoSpecial()) return;  // Wave 11 구간 D — 잠행 모드(61001b)
             if (W115AlterEgoSpecial()) return;  // Wave 11 구간 E — 버스타인 프로세스 찾기
             if (W117AlterEgoSpecial()) return;  // Wave 11 구간 G — 대니 랜드 명상([[테크닉]] 탐색)
+            if (W65ThiefExtraordinaire()) return;   // 구간35 E7 — 레미 르보 뛰어난 도둑(모바일 경로)
             if (W63AlterEgoSpecial()) return;   // v3.12 스콧 서머스 끊임없는 훈련
             if (W74AlterEgoSpecial()) return;   // v3.16.3 로라 키니(슁크!) · 웨이드 윌슨(네 번째 벽)
             if (W73AlterEgoSpecial()) return;   // v3.16.2 사일록(사이오닉 현현) · 엔젤(재생)
             if (W71AlterEgoSpecial()) return;   // v3.16 니나 서먼의 교환
             if (W5FAlterEgoSpecial()) return;   // v3.4 노바 · 아이언하트 · SP//dr
+            // 구간30 E6 — 키티 프라이드 위상 제어(모바일 alterAbility 경로 포함).
+            if (IsShadowcat && Form == Form.AlterEgo) { W6PhaseControl(); return; }
             // v2.7 — 그루트 '급성장' · 로켓 '만지작거리기'.
             if (HeroDef != null && HeroDef.Code == "16001a") { GmwGrootGrowthSpurt(); return; }
             if (HeroDef != null && HeroDef.Code == "16029a") { GmwRocketTinker(); return; }
@@ -4796,6 +4945,7 @@ namespace MarvelChampionsPC.Engine
             v += W83AllyStatBonus(ally, true);   // 웨이브8 검수 — 필사의 수단(45176)
             v += W95StatBonus(ally);             // Wave 9 — 오코예 단계 보정
             v += W115AllyAtkBonus(ally);         // Wave 11 구간 E — 미스티 나이트·헐크 분노·의로운 목적
+            v += W64WeatherAtkMod(ally);         // 구간34 E6 — 뇌우/눈보라 각 캐릭터 보정은 AllyAtk 값에도 반영
             return v;
         }
 
@@ -4867,14 +5017,24 @@ namespace MarvelChampionsPC.Engine
             // 웨이브6 검수 A — 섀도우캣 동료(32002)는 자기 공격에서 경호를 무시한다.
             bool waspAlly = (ally.Def.Code == "29034" || ally.Def.Code == "32002") && !IsTextBlanked(ally);
             bool bombshellAlly = ally.Def.Code == "29033" && !IsTextBlanked(ally);
+            // 구간40 E3 — 손아귀가 있으면 호프(40130)는 스트라이프만 공격할 수 있다.
+            bool hopeOnlyStryfe = ally.Def.Code == "40130" &&
+                SideSchemes.Any(x => x.Def != null && x.Def.Code == "40168a" && !IsTextBlanked(x));
             if (target == null)
             {
                 // 구간11 재검수 C — 폭탄 대표 대상도 같은 시간대에서 고른다.
-                target = bombshellAlly ? (Villain ?? Minions.FirstOrDefault(m => KangCardInActiveZone(m))) : PickEnemy("공격 대상", true, true, waspAlly);
+                target = bombshellAlly ? (Villain ?? Minions.FirstOrDefault(m => KangCardInActiveZone(m)))
+                    : PickEnemy("공격 대상", true, !hopeOnlyStryfe, waspAlly);
                 if (target == null) return;
             }
             else if (!Enemies.Contains(target))
             {
+                return;
+            }
+            if (hopeOnlyStryfe && target != Villain)
+            {
+                Say("스트라이프의 손아귀: 호프 서머스는 스트라이프만 공격할 수 있습니다.");
+                Ui.Sound(SoundKind.Deny);
                 return;
             }
             // 구간11 재검수 C — 미리 고른 대상이 다른 시간대 하수인이면 막는다.
@@ -4911,7 +5071,8 @@ namespace MarvelChampionsPC.Engine
             }
             // v1.8.5 — 경호 하수인이 있으면 동료도 빌런을 직접 공격할 수 없다.
             // 전수조사 구간9 — 렉킹 크루 비활성 빌런도 경호가 막는다(공식 재정).
-            if ((target == Villain || IsCrewVillain(target)) && GuardMinionInPlay && !waspAlly && !bombshellAlly)
+            if ((target == Villain || IsCrewVillain(target)) && !waspAlly && !bombshellAlly &&
+                (GuardMinionInPlay || (W73IgnoresGuardPatrol && Minions.Any(m => (m.EngagedWith == null || m.EngagedWith == Active) && MinionHasGuard(m)))))   // 구간40 E5 — 사일록 본인만 무시, 동료는 경호에 막힌다
             {
                 Say("경호 하수인과 교전 중이라 빌런을 공격할 수 없습니다. 하수인을 먼저 처리해야 합니다.");
                 Ui.Sound(SoundKind.Deny);
@@ -4969,7 +5130,6 @@ namespace MarvelChampionsPC.Engine
             atk += W105OfferUnifiedStrike(ally, true);        // Wave 10 — 합동 공격(58020) 히어로 소진 합산
             atk += W111BasicPowerBonus(ally, true);           // Wave 11 — 스틱 난입(+1 소진 / -1 준비)
             atk += W116AllyBasicPowerBonus(ally, "공격");     // Wave 11 구간 F — 블랙 캣 악당 부스트·문드래곤 +X
-            atk += W64WeatherAtkMod(ally);                    // v3.13 뇌우 +1 · 눈보라 -1
             atk += W64BasicAttackBonus(ally, target);         // v3.13 주빌리 표적 +2
             atk += W64OfferLeadershipSkill(ally, true);       // v3.13 리더십 스킬
             int w64ExtraConseq = 0;
@@ -5017,6 +5177,7 @@ namespace MarvelChampionsPC.Engine
                         ally.Exhausted = true;
                         Say($"아이언 피스트: 별도 피해로 적이 격파되어 공격을 진행하지 않습니다.");
                         Wave2AfterAllyAction(ally, "attack", null);
+                        W63ConsumePsychicKicker(ally);   // 구간33 E6 — 기본 공격 개시로 소비
                         Ui.Refresh();
                         return;
                     }
@@ -5041,6 +5202,7 @@ namespace MarvelChampionsPC.Engine
                 if (Choose(dp) == 0)
                 {
                     W63DustSweep(ally);
+                    W63ConsumePsychicKicker(ally);   // 구간33 E6 — 기본 공격 1회 소비
                     Ui.Refresh();
                     return;
                 }
@@ -5051,7 +5213,7 @@ namespace MarvelChampionsPC.Engine
                 target.Attachments.Any(a => a.Def != null && a.Def.Code == "33033" && !IsTextBlanked(a)))
             {
                 atk = AllyThw(ally);
-                Say($"혼선: {ally.Name}은(는) 공격력 대신 저지({atk})를 사용합니다.");
+                Say($"어리둥절하게 만들기: {ally.Name}은(는) 공격력 대신 저지({atk})를 사용합니다.");
             }
             Say($"{ally.Name} 공격 (공격력 {atk})");
             Ui.Animate(AnimKind.Strike, target.Uid, atk.ToString(), ally.Uid);
@@ -5068,7 +5230,7 @@ namespace MarvelChampionsPC.Engine
             atk = MtsMarvelBoyBoost(ally, target, atk, ref mtsRanged);
             // v3.15.17 — 호건·울버린식 관통 부여는 StrikeAndRetaliate 에 넘긴다
             //   (미리 벗기면 0피해 공격에서도 강인함이 날아간다 — RRG Piercing p.32).
-            bool allyPiercing = (ally.Def.Code == "21192" && !IsTextBlanked(ally)) || ally.Def.Code == "32092" || W6AllyAttackPiercing(ally)
+            bool allyPiercing = (ally.Def.Code == "21192" && !IsTextBlanked(ally)) || (ally.Def.Code == "32092" && !IsTextBlanked(ally)) || W6AllyAttackPiercing(ally)
                 || (ally.Def.Code == "44015" && !IsTextBlanked(ally)) || W99AllyPiercing(ally)   // Wave 9 — 타이타니아   // 웨이브7 검수(44) — 키드풀 자기 공격 관통   // 웨이브6 검수 B — 울프스베인 관통
                 || W105AllyPiercing(ally);   // Wave 10 — 소드맨(58022) 관통
             bool w98AllyRanged = mtsRanged;   // Wave 9 — 밤비노·보조 무기 난입
@@ -5277,6 +5439,7 @@ namespace MarvelChampionsPC.Engine
             Wave3AfterAllyAction(ally, "attack", target);   // v2.8 아담 워록·베타 레이 빌·마터·코스모·가모라
             // v1.9.3 — 최후의 저항으로 공격했다면 그 동료를 버린다.
             V193AfterLastStand(ally);
+            W63ConsumePsychicKicker(ally);   // 구간33 E6 — 다음 기본 공격 1회만 +2/+2
             Ui.Refresh();
         }
 
@@ -5345,15 +5508,15 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             if (scheme != null && ReferenceEquals(scheme, MainScheme) && PatrolBlocksMainAgainstActive() &&
-                !allyIgnoresPatrol &&   // 구간5B — 와스프(29034·32002)는 순찰도 무시
-                !SmIgnorePatrol && !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart)
+                !allyIgnoresPatrol &&   // 구간5B — 와스프(29034·32002)는 순찰도 무시 (구간27 E3: 27186b는 영웅 기본 저지만)
+                !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart)
             {
                 Say("순찰: 교전 중인 하수인이 있어 메인 음모를 저지할 수 없습니다.");
                 Ui.Sound(SoundKind.Deny);
                 return;
             }
             // 웨이브7 검수 C — 스트라이프의 손아귀: 호프는 이 음모에만 저지할 수 있다.
-            if (ally.Def.Code == "40130" && SideSchemes.Any(x => x.Def != null && x.Def.Code == "40168a") &&
+            if (ally.Def.Code == "40130" && SideSchemes.Any(x => x.Def != null && x.Def.Code == "40168a" && !IsTextBlanked(x)) &&
                 (scheme == null || scheme.Def.Code != "40168a"))
             {
                 scheme = SideSchemes.FirstOrDefault(x => x.Def != null && x.Def.Code == "40168a");
@@ -5495,7 +5658,7 @@ namespace MarvelChampionsPC.Engine
                             {
                                 if (ReferenceEquals(scheme, MainScheme)) Threat -= moved;
                                 else scheme.Threat -= moved;
-                                PlaceThreat(dest, moved, ally.Name, false);
+                                PlaceThreat(dest, moved, ally.Name);   // 결정8-4 — 위협 이동도 배치 난입 대상
                                 Say($"스톰: '{scheme.Name}'에서 위협 {moved}을(를) '{dest.Name}'(으)로 옮깁니다.");
                             }
                         }
@@ -5532,7 +5695,7 @@ namespace MarvelChampionsPC.Engine
             }
             SmAfterAllyAction(ally, "thwart", scheme);   // v3.3 에이전트 13 · 스파이더맨(27049)
             W96AfterAllyBasicPower(ally);   // Wave 9 — 스파이더맨 2099(52032)
-            W5FAfterAllyAction(ally, "thwart", scheme, Math.Min(thw, threatBeforeThw));   // v3.4 팔콘 · 레이디 스파이더 · 스파이더햄
+            W5FAfterAllyAction(ally, "thwart", scheme, Math.Min(thw, Math.Max(0, w91ThreatBefore - SchemeThreatOf(scheme))));   // 구간29 E3 — 실제로 제거한 양만
             // 저지 완료 시점에 반응 효과를 먼저 처리한다 — 결과 피해로 쓰러져도 반응은 발동한다(데어데블).
             if (ally.Def.Code == "01058" && Play.Contains(ally) && !IsTextBlanked(ally) && !GameEnded)
             {
@@ -5584,6 +5747,7 @@ namespace MarvelChampionsPC.Engine
             if (!GameEnded) W73AfterAllyThwart(ally, scheme);   // v3.16.2 — 엘릭서
             if (!GameEnded) W73AfterAllyBasicPower(ally);      // v3.16.2 — 도미노
             Wave3AfterAllyAction(ally, "thwart", scheme);   // v2.8 아담 워록·코스모·가모라(동료)
+            W63ConsumePsychicKicker(ally);   // 구간33 E6 — 다음 기본 저지 1회만 +2/+2
             Ui.Refresh();
         }
 
@@ -5695,6 +5859,14 @@ namespace MarvelChampionsPC.Engine
                 Ui.Refresh();
                 return 0;
             }
+            // 구간40 E3 — 효과로 시키는 호프 공격도 손아귀 제한을 받는다.
+            if (attacker != null && attacker.Def != null && attacker.Def.Code == "40130" && target != Villain &&
+                SideSchemes.Any(x => x.Def != null && x.Def.Code == "40168a" && !IsTextBlanked(x)))
+            {
+                Say("스트라이프의 손아귀: 호프 서머스는 스트라이프만 공격할 수 있습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return 0;
+            }
             int stageBefore = VillainStage;
             // 웨이브7 검수(43) — 찔린 상처(43012): X-23·허니 배저의 모든 공격(기본·이벤트·능력)을 기록한다.
             if (target != null && ((attacker != null && attacker == Identity && IsX23Hero) ||
@@ -5703,6 +5875,8 @@ namespace MarvelChampionsPC.Engine
             // 웨이브7 검수(43) — 발톱의 달인 압살은 허니 배저가 있는 동안 X-23의 모든 공격에 붙는다.
             if (attacker != null && attacker == Identity && IsX23Hero && W74BasicAttackOverkill && W74HoneyBadger != null)
                 overkill = true;
+            // 구간35 E5 — 접촉(하수인) 압살은 기본 공격뿐 아니라 로그의 모든 공격에 붙는다.
+            if (attacker != null && attacker == Identity && W65TouchedOverkill()) overkill = true;
             Wave4LastAttacker = attacker;   // v3.1 — 죽음의 빛 격파 판정
             Wave4LastAttackTarget = target;
             HoodSpeedDemonCounter(target, attacker);   // v3.1 반격하는 하수인(24046)
@@ -5742,6 +5916,16 @@ namespace MarvelChampionsPC.Engine
             //   사진 반사·시간 방패·종탑 가로채기처럼 DealDamage 에 닿지 않는 경로는 강인함을 건드리지 않는다.
             W117NoteAttack(attacker, target);   // Wave 11 구간 G — 이번 단계 히어로/무술가에게 공격받은 적 기록
             int w116HpBefore = target != null ? Math.Max(0, target.MaxHp - target.Damage) : 0;   // Wave 11 구간 F — 정확 격파 판정용 공격 전 남은 체력
+            // 구간40 A3 — 강제 난입(사이오닉 환영)을 선택 보정보다 먼저 해결해 보정 낭비를 막는다.
+            if (attacker == Identity && !GameEnded && target != null)
+            {
+                Card w73Target0 = target;
+                int w73Amount0 = amount;
+                if (W73PsionicIllusionRedirect(ref w73Target0, ref w73Amount0)) { Ui.Refresh(); return 0; }
+                amount = w73Amount0;
+            }
+            // 구간40 E4 — 기본 공격뿐 아니라 (공격) 이벤트·능력도 "공격했다"로 센다(40173).
+            if (attacker != null && attacker == Identity) W72NoteHeroBasic(true);
             // v3.13 전사의 기술 — 공격 난입: 카운터 1개 → 피해 +1.
             if (attacker == Identity && !GameEnded) amount = W64OfferWarriorSkill(amount);
             if (attacker != null && attacker == Identity && !GameEnded)
@@ -5755,16 +5939,16 @@ namespace MarvelChampionsPC.Engine
                    ResolvingEventCard.Def.TextEn.Contains("gain ranged")))))
                 amount = W71OfferSharpshooter(amount);
             // v3.16.2 — 41019 집중된 힘(키워드 공격 +2) · 41017 나비처럼 날아(혼란한 적 +1).
-            if (attacker == Identity && !GameEnded) amount = W73OfferDirectedForce(amount, overkill, piercingOverride, rangedOverride, target);
-            if (!GameEnded) amount += W73FloatLikeButterflyBonus(attacker, target);
-            // v3.16.2 — 41028 사이오닉 환영: 공격 대상이 다른 아군으로 바뀔 수 있다.
-            if (attacker == Identity && !GameEnded && target != null)
+            if (attacker == Identity && !GameEnded)
             {
-                Card w73Target = target;
-                int w73Amount = amount;
-                if (W73PsionicIllusionRedirect(ref w73Target, ref w73Amount)) { Ui.Refresh(); return 0; }
-                amount = w73Amount;
+                // 구간40 A5 — 다른 카드가 부여한 키워드·이벤트 문구 키워드도 집중된 힘 판정에 넣는다.
+                string evText = ResolvingEventCard != null && ResolvingEventCard.Def != null ? ResolvingEventCard.Def.TextEn ?? "" : "";
+                bool kwOverkill = overkill || evText.Contains("gains overkill") || evText.Contains("gain overkill");
+                bool kwPiercing = piercingOverride || AttackHasPiercing(Identity) || evText.Contains("gains piercing") || evText.Contains("gain piercing");
+                bool kwRanged = rangedOverride || AttackHasRanged(Identity) || evText.Contains("gains ranged") || evText.Contains("gain ranged");
+                amount = W73OfferDirectedForce(amount, kwOverkill, kwPiercing, kwRanged, target);
             }
+            if (!GameEnded) amount += W73FloatLikeButterflyBonus(attacker, target);
             // v3.16.11 — 사이클롭스(49015): 이번 단계 그 적이 각 공격으로 받는 피해 +1.
             int w84CyclopsBonus = W84EnemyDamageBonus(target);
             if (w84CyclopsBonus > 0 && amount > 0)

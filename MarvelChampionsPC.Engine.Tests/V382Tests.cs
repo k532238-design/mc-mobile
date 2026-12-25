@@ -110,8 +110,8 @@ namespace MarvelChampionsPC.EngineTests
             int accel = CardDatabase.All.Values.Count(d => d.Accel > 0);
             int amplify = CardDatabase.All.Values.Count(d => d.Amplify > 0);
             Check(hazard == 93, "수렁 아이콘 카드 93장(Wave 11까지, 39064·50180 데이터 수정 포함)", "실제 " + hazard);
-            Check(crisis == 63, "위기 아이콘 카드 63장(Wave 11까지)", "실제 " + crisis);
-            Check(accel == 116, "가속 아이콘 카드 116장(Wave 11까지)", "실제 " + accel);
+            Check(crisis == 64, "위기 아이콘 카드 64장(Wave 11까지, 구간39 40146 추가)", "실제 " + crisis);
+            Check(accel == 117, "가속 아이콘 카드 117장(Wave 11까지, 구간36 39008 데이터 수정 포함)", "실제 " + accel);
             Check(amplify == 59, "증폭 아이콘 카드 59장(Wave 11까지, 39041·50061·56077·56104·56111 데이터 수정 포함)", "실제 " + amplify);
 
             // ══════════════════════════════════════════ 3. 증폭 엔진 연동

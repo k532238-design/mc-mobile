@@ -77,7 +77,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>27153 유도된 공황 — 히어로 기본 본문의 유발 능력을 해결할 수 없다.</summary>
         public bool SmBlocksHeroTriggeredAbilities =>
-            Identity != null && Identity.Attachments.Any(a => a.Def.Code == "27153");
+            Identity != null && Identity.Attachments.Any(a => a.Def.Code == "27153" && !IsTextBlanked(a));
 
         /// <summary>원하는 종류의 자원 N개를 소비한다(성공하면 true).
         /// <paramref name="mandatory"/>면 결제 취소 자체가 없다(2026-12-24 — 이미
@@ -720,7 +720,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card a in Villain.Attachments)
                 if (a.Def.Code == "27103") v += CrewVillains.Count > 0 ? CrewVillains.Count : 1;
             // 27145 팀워크가 꿈을 이뤄 — 적 각각 공격 +1.
-            if (SmFindInPlay("27145") != null) v += 1;
+            if (SmFindInPlayActive("27145") != null) v += 1;
             return v;
         }
 
@@ -728,7 +728,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (Villain == null) return 0;
             int v = 0;
-            if (SmFindInPlay("27145") != null) v += 1;
+            if (SmFindInPlayActive("27145") != null) v += 1;
             return v;
         }
 
@@ -736,8 +736,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (m == null || m.Def == null) return 0;
             int v = 0;
-            if (SmFindInPlay("27145") != null) v += 1;
-            if (m != null && m.Def.Code == "27154")
+            if (SmFindInPlayActive("27145") != null) v += 1;
+            if (m != null && m.Def.Code == "27154" && !IsTextBlanked(m))
                 v += (m.EngagedWith ?? Active).Hand.Count(c => DeckRules.IsHeroSpecific(c.Def));
             return v;
         }
@@ -746,8 +746,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (m == null || m.Def == null) return 0;
             int v = 0;
-            if (SmFindInPlay("27145") != null) v += 1;
-            if (m != null && m.Def.Code == "27154")
+            if (SmFindInPlayActive("27145") != null) v += 1;
+            if (m != null && m.Def.Code == "27154" && !IsTextBlanked(m))
                 v += (m.EngagedWith ?? Active).Hand.Count(c => DeckRules.IsHeroSpecific(c.Def));
             return v;
         }
@@ -755,7 +755,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>27143 합동 작전 — 적 각각 가속 아이콘 1(적 수만큼).</summary>
         public int SmExtraAccel()
         {
-            int v = SmFindInPlay("27143") != null ? Enemies.Count(e => e != null) : 0;
+            int v = SmFindInPlayActive("27143") != null ? Enemies.Count(e => e != null) : 0;
             // 웨이브5 검수 A — 27057 먹잇감 추적 위 가속 카운터도 가속 합계에 더한다
             //   (인쇄 가속 아이콘은 AccelIconsInPlay가 따로 센다).
             v += SideSchemes.Where(x => x.Def.Code == "27057").Sum(x => Math.Max(0, x.Counters));
@@ -765,7 +765,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>27144 그림자 속에 숨어 — 적 각각 수렁 아이콘 1(적 수만큼).</summary>
         public int SmExtraHazard()
         {
-            return SmFindInPlay("27144") != null ? Enemies.Count(e => e != null) : 0;
+            return SmFindInPlayActive("27144") != null ? Enemies.Count(e => e != null) : 0;
         }
 
         // ══════════════════════════════════════════════════════ S.H.I.E.L.D. 기술 (캠페인)
@@ -1302,7 +1302,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || Villain == null) return;   // 모듈러(goblin_gear·osborn_tech)는 다른 시나리오에서도 작동
             // 27148 이온 부츠 — 빌런이 공격해 아이덴티티에 피해를 준 뒤 메인 음모에 위협 2.
-            if (dealt && Villain.Attachments.Any(a => a.Def.Code == "27148"))
+            if (dealt && Villain.Attachments.Any(a => a.Def.Code == "27148" && !IsTextBlanked(a)))
             {
                 Say("이온 부츠: 빌런이 공격해 피해를 주어 메인 음모에 위협 2를 놓습니다.");
                 PlaceThreat(SmMainForThreat, 2, "이온 부츠");
@@ -1310,7 +1310,7 @@ namespace MarvelChampionsPC.Engine
             }
             // 이제 화났어! — 베놈이 공격에서 피해를 받았을 때는 SmAfterAttackDamage 가 처리한다.
             // 폭탄 3종 — 빌런이 공격한 뒤 카운터 1개 제거.
-            foreach (Card bomb in Villain.Attachments.Where(a => a.Def.Code == "27137" || a.Def.Code == "27138" || a.Def.Code == "27139").ToList())
+            foreach (Card bomb in Villain.Attachments.Where(a => (a.Def.Code == "27137" || a.Def.Code == "27138" || a.Def.Code == "27139") && !IsTextBlanked(a)).ToList())
             {
                 if (bomb.Counters <= 0) continue;
                 // 강제 반응 — 카운터 제거는 선택이 아니다.
@@ -1324,7 +1324,8 @@ namespace MarvelChampionsPC.Engine
                         {
                             foreach (var kind in new[] { CardType.Upgrade, CardType.Support })
                             {
-                                var pool = Play.Where(c => c.Def.Kind == kind && !c.Exhausted).ToList();
+                                // 구간27 A2 — 장착된 업그레이드·서포트도 "you control" 후보.
+                                var pool = HoodControlledCards(kind).Where(c => !c.Exhausted).ToList();
                                 if (pool.Count == 0) continue;
                                 Card pick = pool.Count == 1 ? pool[0] : PickCharacter(bomb.Name + " — 소진", pool, true);
                                 if (pick != null) { pick.Exhausted = true; Say($"{bomb.Name}: {pick.Name}을(를) 소진합니다."); }
@@ -1339,8 +1340,11 @@ namespace MarvelChampionsPC.Engine
                         {
                             var events = Hand.Where(c => c.Def.Kind == CardType.Event).ToList();
                             if (events.Count == 0) break;
-                            Card low = events[0];
-                            foreach (Card c in events) if (c.Def.Cost < low.Def.Cost) low = c;
+                            // 구간27 A1 — 최저 비용 동률이면 플레이어가 고른다(강제 선택).
+                            int minCost = events.Min(c => c.Def.Cost);
+                            var lowest = events.Where(c => c.Def.Cost == minCost).ToList();
+                            Card low = lowest.Count == 1 ? lowest[0] : PickCharacter(bomb.Name + " — 버릴 이벤트", lowest, true);
+                            if (low == null) low = lowest[0];
                             Say($"연막 폭탄: '{low.Name}'을(를) 버립니다.");
                             DiscardFromHand(low, "연막 폭탄");
                         }
@@ -1356,7 +1360,7 @@ namespace MarvelChampionsPC.Engine
                 Ui.Refresh();
             }
             // 고급 글라이더 — 빌런이 당신을 상대로 한 번 더 활성화(플레이어당 라운드당 1회).
-            Card glider = Villain.Attachments.FirstOrDefault(a => a.Def.Code == "27136");
+            Card glider = Villain.Attachments.FirstOrDefault(a => a.Def.Code == "27136" && !IsTextBlanked(a));
             // v3.15.18 — Limit once per 공용 게이트로 이관(RRG p.26-27). "(Limit once per round per player.)" —
             //   빌런 장착 공유 카드라 활성화 대상 플레이어별로 센다(PerPlayer). SmGliderExtraUsedThisRound 쓰기는 호환용으로만 남긴다.
             //   차감은 추가 활성화 전에 해, 그 활성화 뒤 재귀 호출이 같은 플레이어에게 또 붙지 않게 한다.
@@ -1374,7 +1378,7 @@ namespace MarvelChampionsPC.Engine
         public void SmAfterVillainActivatedScheme(string vname)
         {
             if (GameEnded || Villain == null) return;
-            Card glider = Villain.Attachments.FirstOrDefault(a => a.Def.Code == "27136");
+            Card glider = Villain.Attachments.FirstOrDefault(a => a.Def.Code == "27136" && !IsTextBlanked(a));
             if (glider != null && Active != null &&
                 LimitUsage.CanUse(Cards.LimitRegistry.ForAbility("27136", "forced-response"), glider, Active))
             {

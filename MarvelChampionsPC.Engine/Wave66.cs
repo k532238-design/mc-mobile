@@ -145,10 +145,11 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>모듈러 한 세트의 카드를 조우 덱에 섞는다.</summary>
-        private void W66AddModuleCards(string key, bool includeShowEnvironment)
+        private List<Card> W66AddModuleCards(string key, bool includeShowEnvironment)
         {
+            var added = new List<Card>();
             ModuleInfo mod = CardDatabase.Module(key);
-            if (mod == null) return;
+            if (mod == null) return added;
             string env = W66ShowEnvironmentFor(key);
             foreach (string code in mod.Cards)
             {
@@ -156,7 +157,9 @@ namespace MarvelChampionsPC.Engine
                 Card c = NewCard(code);
                 c.Zone = Zone.EncounterDeck;
                 EncounterDeck.Add(c);
+                added.Add(c);
             }
+            return added;
         }
 
         /// <summary>환경 카드를 플레이 영역에 놓는다(다른 환경을 버리지 않는다).</summary>
@@ -392,13 +395,15 @@ namespace MarvelChampionsPC.Engine
             {
                 Say($"메이저 도모: 모조가 준 피해 {damage}점만큼 조우 덱에서 카드를 버립니다.");
                 // DiscardTopCards는 플레이어 덱용이므로 쓰지 않는다 — 조우 덱 맨 위를 버린다.
-                for (int i = 0; i < damage && !GameEnded; i++)
+                // 구간36 — 덱 버리기는 비면 멈추고, 그 뒤 재섞기+가속.
+                for (int i = 0; i < damage && !GameEnded && EncounterDeck.Count > 0; i++)
                 {
                     Card top = TopEncounter();
                     if (top == null) break;
                     ToEncounterDiscard(top);
                     Say($"메이저 도모: 조우 덱 맨 위 {top.Name}을(를) 버립니다.");
                 }
+                ResetEncounterDeckIfEmpty();
             }
             Ui.Refresh();
         }
@@ -551,6 +556,17 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
+        private string _w66VillainInciteUid;
+        /// <summary>구간36 E3 — RRG FAQ(Dial M for Mojo): 빌런도 조우 카드라 39035의 선동 1을 얻고,
+        /// 뒤집힘·단계 전환으로 새 면이 공개되면 그 선동이 해결된다. 같은 빌런 카드에 한 번만.</summary>
+        public void W66ApplyVillainIncite()
+        {
+            if (Villain == null || Villain.Def == null || GameEnded) return;
+            if (_w66VillainInciteUid == Villain.Uid) return;
+            _w66VillainInciteUid = Villain.Uid;
+            ApplyIncite(Villain);
+        }
+
         /// <summary>스파이럴을 다른 면으로 뒤집는다 — 피해·카운터·장착은 그대로.</summary>
         public void W66SpiralFlip(bool toCornered)
         {
@@ -583,6 +599,7 @@ namespace MarvelChampionsPC.Engine
             }
             Villain = nextCard;
             Say($"스파이럴이 {(toCornered ? "[[궁지]]" : "[[도주]]")} 면으로 뒤집힙니다. (피해 {nextCard.Damage}/{nextCard.MaxHp})");
+            W66ApplyVillainIncite();   // 구간36 E3 — 새 면 공개 = 선동 해결
             Ui.Animate(AnimKind.Banner, null, toCornered ? "궁지!" : "도주!");
             Ui.Sound(SoundKind.Bad);
             if (toCornered && next == "39014b")
@@ -649,7 +666,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (c == null) return;
             W66RemoveFromAllPlay(c);
-            if (IsSpiralScenario && MainScheme != null && MainScheme.Def != null && MainScheme.Def.Code == "39015b")
+            if (IsSpiralScenario && MainScheme != null && MainScheme.Def != null && MainScheme.Def.Code == "39015b" && !IsTextBlanked(MainScheme))
             {
                 c.Zone = Zone.SetAside;
                 c.FaceDown = true;
@@ -690,7 +707,7 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>따로 놓은 모듈러 1종을 골라 [[쇼]] 환경을 공개하고 나머지를 조우 덱에 섞는다.</summary>
-        private bool W66MojoRevealSetAside(string why)
+        private bool W66MojoRevealSetAside(string why, bool restOnTop = false)
         {
             if (W66SetAsideModules.Count == 0)
             {
@@ -708,8 +725,17 @@ namespace MarvelChampionsPC.Engine
                 Card env = NewCard(envCode);
                 W66RevealShowEnvironment(env, why + " — " + (mod != null ? mod.Ko : key));
             }
-            W66AddModuleCards(key, false);
-            Shuffle(EncounterDeck);
+            List<Card> rest = W66AddModuleCards(key, false);
+            if (restOnTop)
+            {
+                // 구간36 A2 — "그 세트의 나머지를 섞어 조우 덱 맨 위에": 세트 카드만 섞고
+                // 나머지 덱 순서는 건드리지 않는다. 기존 덱에 있던 같은 세트 카드도 끌어오지 않는다.
+                foreach (Card c in rest) EncounterDeck.Remove(c);
+                Shuffle(rest);
+                EncounterDeck.InsertRange(0, rest);
+                W66LastModuleTopCount = rest.Count;
+            }
+            else Shuffle(EncounterDeck);
             Say($"{why}: '{ (mod != null ? mod.Ko : key) }' 세트를 무대에 올렸습니다. (남은 따로 놓기 {W66SetAsideModules.Count}종)");
             return true;
         }
@@ -720,9 +746,8 @@ namespace MarvelChampionsPC.Engine
             if (!IsMojoScenario || W66Wheel == null || !W66InPlay(W66Wheel)) return;
             if (W66Wheel.Def.Code != "39026b") return;
             Say("'장르의 수레바퀴' (멈춤): 따로 놓은 세트 1종을 무작위로 무대에 올립니다.");
-            if (!W66MojoRevealSetAside("수레바퀴") ) return;
-            // 그 세트의 나머지는 조우 덱 맨 위에 놓는다 — 이미 섞였으므로, 맨 위로 다시 모아 둔다.
-            int top = W66MoveLastModuleToTop();
+            if (!W66MojoRevealSetAside("수레바퀴", true)) return;
+            int top = W66LastModuleTopCount;
             if (top > 0) Say($"그 세트의 카드 {top}장을 조우 덱 맨 위에 놓습니다.");
             // 선 플레이어에게 뒷면 조우 카드 2장.
             PlayerState first = Players.Count > Math.Max(0, FirstPlayerIndex)
@@ -735,20 +760,8 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>방금 조우 덱에 넣은 모듈러 카드를 덱 맨 위로 올린다(수레바퀴 멈춤).</summary>
-        private int W66MoveLastModuleToTop()
-        {
-            if (W66LastSetAsideKey == null) return 0;
-            ModuleInfo mod = CardDatabase.Module(W66LastSetAsideKey);
-            if (mod == null) return 0;
-            string env = W66ShowEnvironmentFor(W66LastSetAsideKey);
-            var codes = new HashSet<string>(mod.Cards.Where(c => c != env));
-            var top = EncounterDeck.Where(c => c.Def != null && codes.Contains(c.Def.Code)).ToList();
-            if (top.Count == 0) return 0;
-            foreach (Card c in top) EncounterDeck.Remove(c);
-            EncounterDeck.InsertRange(0, top);
-            return top.Count;
-        }
+        /// <summary>수레바퀴 멈춤 때 맨 위에 놓은 세트 카드 수.</summary>
+        public int W66LastModuleTopCount { get; private set; }
 
         /// <summary>마지막으로 무대에 올린 세트 키(수레바퀴용).</summary>
         public string W66LastSetAsideKey { get; private set; }
@@ -783,7 +796,8 @@ namespace MarvelChampionsPC.Engine
             }
             if (Form == Form.AlterEgo) return;   // '강제 반응 (히어로)'
             int placed = 0;
-            for (int i = 0; i < n; i++)
+            // 구간36 — 덱 버리기는 비면 멈추고, 그 뒤 재섞기+가속(수레바퀴 뒤집힘 포함).
+            for (int i = 0; i < n && EncounterDeck.Count > 0; i++)
             {
                 Card top = TopEncounter();
                 if (top == null) break;
@@ -791,6 +805,7 @@ namespace MarvelChampionsPC.Engine
                 if (top.Def != null && top.Def.Set != "mojo") placed++;
                 Say($"모조: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다. (모조 세트 아님 → 위협 +{(top.Def != null && top.Def.Set != "mojo" ? 1 : 0)})");
             }
+            ResetEncounterDeckIfEmpty();
             if (placed > 0 && Identity != null)
             {
                 Identity.Threat += placed;
@@ -804,14 +819,14 @@ namespace MarvelChampionsPC.Engine
         /// 위협을 메인 음모로 옮기는 공용 경로 — 옮긴 직후 임계치 판정을 반드시 거친다.
         /// 직접 Threat += 로 옮기던 커튼 콜·모조는 기본이지·모조 1B가 임계치를 넘어도
         /// 패배/진행이 일어나지 않던 것을 막는다(봇 검수 2026-12-15: 40/25·21/19).
-        /// 이동은 배치가 아니므로 위협 방지 난입 창은 열지 않는다.
+        /// 결정8-4(2026-12-24) — 위협 이동은 목적지에 위협이 놓이는 것으로 취급해
+        /// 큰 책임 등 위협 배치 난입 창을 연다(PlaceThreat 경유).
         /// </summary>
         public void W66MoveThreatToMainScheme(int n, string logLine)
         {
             if (n <= 0) return;
-            Threat += n;
             Say(logLine);
-            CheckMainSchemeThreshold();
+            PlaceThreat(MainScheme, n, "위협 이동");
             Ui.Refresh();
         }
 
@@ -819,7 +834,7 @@ namespace MarvelChampionsPC.Engine
         public void W66MoveCharacterThreat(Card character)
         {
             if (!IsMojoScenario || character == null || GameEnded) return;
-            if (MainScheme == null || MainScheme.Def == null || MainScheme.Def.Code != "39025b") return;
+            if (MainScheme == null || MainScheme.Def == null || MainScheme.Def.Code != "39025b" || IsTextBlanked(MainScheme)) return;
             if (character.Def == null || !character.Def.IsCharacter) return;
             if (character.Threat <= 0) return;
             int n = character.Threat;

@@ -291,7 +291,7 @@ namespace MarvelChampionsPC.Engine
             if ((attacker.Def.Code == "11032" || attacker.Def.Code == "11043") && !IsTextBlanked(attacker)) return true;   // 구간21 근사 A2
             // 웨이브5 재검사 C — 라이노(27128)·팔 대포(27147) 공격은 관통을 얻는다.
             if (attacker.Def.Code == "27128" && !IsTextBlanked(attacker)) return true;
-            if (attacker.Attachments.Any(a => a.Def != null && a.Def.Code == "27147")) return true;
+            if (attacker.Attachments.Any(a => a.Def != null && a.Def.Code == "27147" && !IsTextBlanked(a))) return true;
             if (V311AttachmentPiercing(attacker)) return true;   // v3.11 태스크마스터의 검(04102)
             // 웨이브2 재검사(퀵실버) — 레드 룸 훈련(타이니)·무력(14029) 관통은 기본 공격에만
             // 붙으므로 여기서 판정하면 공격 이벤트까지 관통이 됐다. 기본 공격 경로

@@ -33,10 +33,10 @@ namespace MarvelChampionsPC.Engine
             Play.FirstOrDefault(c => c.Def != null && IsPhoenixForceCard(c.Def.Code) && !c.FaceDown);
 
         /// <summary>지금 [[억제]] 상태인가 — 피닉스 포스가 억제 면이다.</summary>
-        public bool W63Restrained => IsPhoenix && W63ForceFront != null && W63ForceFront.Def.Code == "34002a";
+        public bool W63Restrained => IsPhoenix && W63ForceFront != null && W63ForceFront.Def.Code == "34002a" && !IsTextBlanked(W63ForceFront);   // 구간33 본문 무효
 
         /// <summary>지금 [[해방]] 상태인가 — 피닉스 포스가 해방 면이다.</summary>
-        public bool W63Unleashed => IsPhoenix && W63ForceFront != null && W63ForceFront.Def.Code == "34002b";
+        public bool W63Unleashed => IsPhoenix && W63ForceFront != null && W63ForceFront.Def.Code == "34002b" && !IsTextBlanked(W63ForceFront);   // 구간33 본문 무효
 
         /// <summary>이 카드가 텍스트가 비워진 [[지배됨]] 동료인가(정신 지배).</summary>
         public static bool W63IsControlledAlly(Card c) => c != null && c.OriginalDef != null;
@@ -84,7 +84,7 @@ namespace MarvelChampionsPC.Engine
             f.Counters += n;
             Say($"피닉스 포스: 파워 카운터 +{n} (총 {f.Counters})");
             // 34002b 강제 반응 — 카운터가 놓인 뒤 4개 이상이면 억제 면으로 뒤집는다.
-            if (f.Def.Code == "34002b" && f.Counters >= 4) W63FlipForce(false, "파워 카운터 4개 이상");
+            if (f.Def.Code == "34002b" && f.Counters >= 4 && !IsTextBlanked(f)) W63FlipForce(false, "파워 카운터 4개 이상");   // 강제 반응 본문 무효
             Ui.Refresh();
         }
 
@@ -102,7 +102,7 @@ namespace MarvelChampionsPC.Engine
             f.Counters -= real;
             Say($"피닉스 포스: 파워 카운터 -{real} (남은 {f.Counters})");
             // 34002a 강제 반응 — 마지막 파워 카운터가 제거되면 해방 면으로 뒤집는다.
-            if (f.Def.Code == "34002a" && f.Counters <= 0) W63FlipForce(true, "마지막 파워 카운터 제거");
+            if (f.Def.Code == "34002a" && f.Counters <= 0 && !IsTextBlanked(f)) W63FlipForce(true, "마지막 파워 카운터 제거");   // 강제 반응 본문 무효
             Ui.Refresh();
             return real;
         }
@@ -222,6 +222,7 @@ namespace MarvelChampionsPC.Engine
         public void W63AddResourceOptions(List<ResourceOption> opts)
         {
             if (opts == null || !IsPhoenix || Form != Form.Hero) return;
+            if (Identity != null && IsTextBlanked(Identity)) return;   // 구간33 — 사이오닉 유대 본문 무효
             Card f = W63ForceFront;
             if (f == null || f.Counters <= 0) return;
             // v3.15.17 — Limit once per 공용 게이트로 이관(RRG p.26-27). W63PsionicBondUsedThisPhase 쓰기는 호환용으로만 남긴다.
@@ -251,6 +252,12 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsCyclops) return false;
             if (!RequirePlayerPhase()) return true;
+            if (Identity != null && IsTextBlanked(Identity))
+            {
+                Say("옵틱 블래스트: 본문이 무효라 사용할 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return true;
+            }
             if (Form != Form.Hero)
             {
                 Say("옵틱 블래스트는 히어로 형태에서만 사용할 수 있습니다.");
@@ -380,6 +387,12 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsCyclops) return false;
             if (!RequirePlayerPhase()) return true;
+            if (Identity != null && IsTextBlanked(Identity))
+            {
+                Say("끊임없는 훈련: 본문이 무효라 사용할 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return true;
+            }
             if (Form != Form.AlterEgo)
             {
                 Say("끊임없는 훈련은 일상 형태에서만 사용할 수 있습니다.");
@@ -431,7 +444,7 @@ namespace MarvelChampionsPC.Engine
 
         public bool W63CannotAttack =>
             // 웨이브6 검수 — 의무는 아이덴티티에 장착되지 않고 플레이 영역에 놓인다.
-            IsCyclops && Play.Any(c => c.Def != null && c.Def.Code == "33027");
+            IsCyclops && Play.Any(c => c.Def != null && c.Def.Code == "33027" && !IsTextBlanked(c));   // 구간33 본문 무효
 
         // ══════════════════════════════════════════════════════ 라운드 종료 · 턴 순서
 
@@ -531,20 +544,47 @@ namespace MarvelChampionsPC.Engine
             // 데인저 룸 — 일상 반응. 일상 형태가 [[뮤턴트]]인 플레이어가 발동한다.
             Card room = AllPlay.FirstOrDefault(c => c.Def != null && c.Def.Code == "33021" && !c.Exhausted && !IsTextBlanked(c));
             if (room == null) return;
+            if (!AllPlay.Contains(ally)) return;   // 등장 반응 중 떠난 동료에게는 장착할 수 없다
             // 웨이브6 검수 — 일상 형태가 [[뮤턴트]]인 어느 플레이어든 발동할 수 있다.
             //   탐색은 발동한 플레이어의 덱·버린 더미에서 한다.
-            PlayerState trigger = Players.FirstOrDefault(pl => pl != null && !pl.Defeated &&
-                pl.Form == Form.AlterEgo && pl.AlterDef != null && HasTrait(pl.AlterDef, "Mutant"));
-            if (trigger == null) return;
-            var candidates = new List<Card>();
-            candidates.AddRange(trigger.Deck.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Training")));
-            candidates.AddRange(trigger.Discard.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Training")));
-            candidates = candidates.Where(c => !ally.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade && HasTrait(a, "Training"))).ToList();
-            if (candidates.Count == 0) return;
+            // 구간33 P4 — 조건을 만족하는 플레이어가 여럿이면 누가 발동할지 고르게 한다.
+            var eligible = PlayersInPlayerOrder().Where(pl => pl != null && !pl.Defeated &&
+                pl.Form == Form.AlterEgo && pl.AlterDef != null && HasTrait(pl.AlterDef, "Mutant")).ToList();
+            if (eligible.Count == 0) return;
+            // 구간33 A5 — 이미 [[훈련]]이 붙은 동료에게는 장착할 수 없음을 알린다(Max 1 TRAINING).
+            if (ally.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade && HasTrait(a, "Training")))
+            {
+                Say($"데인저 룸: {ally.Name}에게는 이미 [[훈련]] 업그레이드가 장착되어 있어 장착할 수 없습니다.");
+                return;
+            }
+            Func<PlayerState, List<Card>> trainingOf = pl =>
+                pl.Deck.Concat(pl.Discard).Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Training")).ToList();
+            var canTrigger = eligible.Where(pl => trainingOf(pl).Count > 0).ToList();
+            if (canTrigger.Count == 0)
+            {
+                Say("데인저 룸: 발동할 수 있는 플레이어의 덱·버린 더미에 [[훈련]] 업그레이드가 없습니다.");
+                return;
+            }
+            PlayerState trigger = canTrigger[0];
+            if (canTrigger.Count > 1)
+            {
+                var pw = new ChoicePrompt
+                {
+                    Title = room.Name,
+                    Message = "데인저 룸을 발동할 플레이어를 고르세요. (그 플레이어의 덱·버린 더미에서 [[훈련]] 업그레이드를 탐색합니다)",
+                    PreviewCode = "33021",
+                    CancelLabel = "넘어간다"
+                };
+                foreach (PlayerState pl in canTrigger) pw.Add($"{pl.Label} {pl.AlterDef.Ko}이(가) 발동한다", pl);
+                int wi = Choose(pw);
+                if (wi < 0 || wi >= pw.Options.Count) return;
+                trigger = pw.Options[wi].Tag as PlayerState ?? trigger;
+            }
+            var candidates = trainingOf(trigger);
             var pr = new ChoicePrompt
             {
                 Title = room.Name,
-                Message = "[[엑스맨]] 동료가 등장했습니다. 데인저 룸을 소진해 [[훈련]] 업그레이드를 그 동료에게 장착할까요?",
+                Message = $"[[엑스맨]] 동료가 등장했습니다. {trigger.Label}이(가) 데인저 룸을 소진해 [[훈련]] 업그레이드를 그 동료에게 장착할까요?",
                 PreviewCode = "33021",
                 CancelLabel = "넘어간다"
             };
@@ -680,7 +720,8 @@ namespace MarvelChampionsPC.Engine
                            (W63CharacterInPlay("34001a", "33002") || W63CharacterInPlay(null, "49014"));
                 case "34035":
                     // 소울 시스터즈 — 피닉스 34001a · 스톰 36001a/동료 34021.
-                    return W63CharacterInPlay("34001a", null) && W63CharacterInPlay("36001a", "34021");
+                    return (W63CharacterInPlay("34001a", "33002") || W63CharacterInPlay(null, "49014")) &&
+                           W63CharacterInPlay("36001a", "34021");   // 구간33 E3 — 피닉스 동료도 팀업 캐릭터
                 case "35023":
                     // v3.13 패스트볼 스페셜 — 콜로서스와 울버린(아이덴티티 또는 동료).
                     return (W63CharacterInPlay("32001a", "32048") || W63CharacterInPlay(null, "35021") ||
@@ -877,7 +918,10 @@ namespace MarvelChampionsPC.Engine
             RemovedFromGame.Add(rise);
             if (Identity != null)
             {
-                Identity.Damage = 0;
+                // 구간33 A1 — 최대 체력이 아니라 인쇄 체력까지만 회복한다
+                //   (명예 엑스맨 등으로 최대 체력이 늘어난 경우 차이만큼 피해가 남는다).
+                int printedHp = HeroDef != null ? HeroDef.Hp : Identity.MaxHp;
+                Identity.Damage = Math.Max(0, Identity.MaxHp - printedHp);
                 TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
             }
             // 피닉스 포스의 파워 카운터를 모두 제거한다(0이 되면 해방으로 뒤집힌다 — 카드 지시대로).
@@ -899,7 +943,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>유전자 치료(33030)가 장착된 적인가 — 공격이 압살·관통을 얻는다.</summary>
         public bool W63HasGeneTherapy(Card enemy) =>
-            enemy != null && enemy.Attachments.Any(a => a.Def != null && a.Def.Code == "33030");
+            enemy != null && enemy.Attachments.Any(a => a.Def != null && a.Def.Code == "33030" && !IsTextBlanked(a));   // 구간33 본문 무효
 
         /// <summary>유전자 치료 — 공격이 끝나면 버린다.</summary>
         public void W63AfterEnemyAttackGeneTherapy(Card enemy)
@@ -943,6 +987,7 @@ namespace MarvelChampionsPC.Engine
         public void W63AfterBasicRecover()
         {
             if (GameEnded || !IsPhoenix) return;
+            if (Identity != null && IsTextBlanked(Identity)) return;   // 구간33 — 진 그레이 반응 본문 무효
             if (W63ForceFront == null) return;
             // 웨이브6 재검사(34) — 선택 반응이다.
             var pr2 = new ChoicePrompt
@@ -964,7 +1009,7 @@ namespace MarvelChampionsPC.Engine
         /// 정신 지배 — 하수인을 텍스트가 비어 있는 [[지배됨]] 동료로 만든다.
         /// 저지는 인쇄된 암약 수치, 공격·저지 뒤 결과 피해 1.
         /// </summary>
-        public Card W63ConvertMinionToAlly(Card minion)
+        public Card W63ConvertMinionToAlly(Card minion, string sourceName = "정신 지배")   // 구간35 — 카르마 로그 출처 구분
         {
             if (minion == null || minion.Def == null) return null;
             CardDef orig = minion.Def;
@@ -1002,11 +1047,36 @@ namespace MarvelChampionsPC.Engine
             minion.Owner = Active;
             Play.Add(minion);
             if (!minion.GrantedTraits.Contains("Controlled")) minion.GrantedTraits.Add("Controlled");
-            Say($"정신 지배: {orig.Ko}의 조종권을 얻습니다. (텍스트 없는 [[지배됨]] 동료 · 저지 {orig.Sch})");
+            Say($"{sourceName}: {orig.Ko}의 조종권을 얻습니다. (텍스트 없는 [[지배됨]] 동료 · 저지 {orig.Sch})");
             EnforceAllyLimitAfterPlay(minion);   // 웨이브6 재검사(34) — 지배한 동료도 동료 한도를 센다
             RefreshGrantedTraits();
             Ui.Refresh();
             return minion;
+        }
+
+        /// <summary>구간33 A2 — 정신 지배(34009) 자체가 플레이를 떠나면 호스트는 하수인으로 돌아간다.
+        /// 호스트가 함께 떠나는 경로(DiscardAttachmentsOf)는 호스트 연결이 먼저 끊겨 여기 걸리지 않는다.</summary>
+        public void W63BeforeDiscardFromPlay(Card c)
+        {
+            if (c == null || c.Def == null || c.Def.Code != "34009") return;
+            Card host = c.Host;
+            if (host == null || host.OriginalDef == null) return;
+            PlayerState controller = host.Owner;
+            foreach (PlayerState p in PlayersInPlayerOrder()) p.Play.Remove(host);
+            host.Attachments.Remove(c);
+            c.Host = null;
+            CardDef orig = host.OriginalDef;
+            host.Def = orig;
+            host.OriginalDef = null;
+            host.GrantedTraits.Remove("Controlled");
+            host.MaxHp = orig.Hp;
+            host.Zone = Zone.Play;
+            host.Owner = null;
+            host.EngagedWith = controller != null && !controller.Defeated ? controller : Active;
+            if (!Minions.Contains(host)) Minions.Add(host);
+            Say($"정신 지배가 플레이를 떠나 {host.Name}은(는) 하수인으로 돌아갑니다.");
+            RefreshGrantedTraits();
+            Ui.Refresh();
         }
 
         /// <summary>지배된 동료가 격파·버려졌을 때 조우 버린 더미로 보낸다.

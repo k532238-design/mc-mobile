@@ -75,7 +75,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Animate(AnimKind.HeroStrike, target.Uid, "5");
             rt.StrikeAndRetaliate(rt.Identity, target, 5, card.Name, true);
             if (g.GameEnded) return;
-            if (target != null && rt.EnemiesContain(target) && rt.Identity.Tough)
+            if (target != null && rt.EnemyAsSameCharacter(target) != null && rt.Identity.Tough)
             {
                 var p = new ChoicePrompt
                 {
@@ -92,6 +92,19 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 }
             }
             rt.Refresh();
+        }
+    }
+
+    /// <summary>32009 방탄 수호자 — 비용인 강인함 상태 카드가 없으면 낼 수 없다(구간30 E5).</summary>
+    [CardHandler("32009", Trigger = CardTrigger.PlayBlock)]
+    public sealed class BulletproofProtectorBlockHandler : IPlayBlockHandler
+    {
+        public string BlockReason(CardRuntime rt, Card card)
+        {
+            Game g = rt.Game;
+            if (g.Identity == null || !g.Identity.Tough)
+                return "방탄 수호자: 버릴 강인함 상태 카드가 있어야 합니다.";
+            return null;
         }
     }
 
@@ -139,7 +152,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
-            rt.Say("저거너트 (부스트): 공격이라면 압살과 관통을 얻습니다. (공격 전 적용)");
+            rt.Say("저거너트 (부스트): 이번 활성화가 공격이라면 압살과 관통을 얻습니다.");
         }
     }
 

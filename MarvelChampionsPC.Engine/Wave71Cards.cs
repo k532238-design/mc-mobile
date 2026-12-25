@@ -41,6 +41,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             Ui.Refresh();
+            W71SuperpowerFeedback();   // 구간38 E2 — 케이블 전용 카드 능력
         }
 
         /// <summary>40003 정신 스캔 — 위협 3 + 승리 영역의 부가 음모 수.</summary>
@@ -52,6 +53,7 @@ namespace MarvelChampionsPC.Engine
             Say($"정신 스캔: 위협 {amount} 제거 (승리 영역 부가 음모 {W71VictorySideSchemeCount})");
             RemoveThreat(scheme, amount, "정신 스캔", ThreatRemovalSource.HeroThwart);
             Ui.Refresh();
+            W71SuperpowerFeedback();   // 구간38 E2
         }
 
         /// <summary>40004 예지 — 조우 덱 맨 위 X장을 보고 1장을 버릴 수 있다.</summary>
@@ -110,6 +112,7 @@ namespace MarvelChampionsPC.Engine
             ordered.AddRange(peek);
             for (int i = ordered.Count - 1; i >= 0; i--) EncounterDeck.Insert(0, ordered[i]);
             Ui.Refresh();
+            W71SuperpowerFeedback();   // 구간38 E2
         }
 
         /// <summary>40005 염동 폭발 — 피해 6 + 승리 영역의 부가 음모 수.</summary>
@@ -122,6 +125,7 @@ namespace MarvelChampionsPC.Engine
             Ui.Animate(AnimKind.HeroStrike, target.Uid, "!" + amount);
             StrikeAndRetaliate(Identity, target, amount, "염동 폭발", true);
             Ui.Refresh();
+            W71SuperpowerFeedback();   // 구간38 E2
         }
 
         /// <summary>40040 제대로 된 운동 — 피해 4 + 버린 카드 자원 아이콘.</summary>
@@ -178,10 +182,13 @@ namespace MarvelChampionsPC.Engine
                 }
                 if (pick == "energy")
                 {
+                    // 구간37 P2 — "a character"는 적 캐릭터(빌런·하수인)도 포함한다.
                     var chars = new List<Card>();
                     foreach (PlayerState p in PlayersInPlayerOrder())
                         if (!p.Defeated && p.Identity != null) chars.Add(p.Identity);
                     chars.AddRange(AllPlay.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
+                    if (Villain != null) chars.Add(Villain);
+                    chars.AddRange(Minions);
                     if (chars.Count == 0) { Say("행운의 여신: 치료할 캐릭터가 없습니다."); continue; }
                     Card t = chars.Count == 1 ? chars[0] : PickCharacter("행운의 여신 — 치료", chars, true);
                     if (t != null) { Heal(t, 2); Say($"행운의 여신: {t.Name}의 피해 2점 치료"); }
@@ -256,7 +263,7 @@ namespace MarvelChampionsPC.Engine
                 var cands = new List<Card>();
                 // 웨이브7 검수(40026) — 저지라 순찰·위기·제거 제한 음모는 후보에서 뺀다.
                 bool patrol = PatrolBlocksMainAgainstActive() &&
-                    !SmIgnorePatrol && !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart;
+                    !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart;
                 if (MainScheme != null && Threat > 0 && !used.Contains(MainScheme) && !patrol &&
                     !CrisisInPlay && W71ThreatRemovalBlock(MainScheme) == null) cands.Add(MainScheme);
                 cands.AddRange(VisibleSideSchemes().Where(s => s.Threat > 0 && !used.Contains(s) &&
@@ -620,6 +627,7 @@ namespace MarvelChampionsPC.Engine
             }
             else if (sch != null) RemoveThreat(sch, HeroThw, "아스카니의 아들", ThreatRemovalSource.HeroThwart);
             Ui.Refresh();
+            W71SuperpowerFeedback();   // 구간38 E2
         }
 
         /// <summary>40012 염동 역장 / 40034 (네메시스) — 아군 피해 방지. 방지했으면 true.</summary>
@@ -676,6 +684,7 @@ namespace MarvelChampionsPC.Engine
                     Say($"염동 역장: 피해 {amount}점을 모두 방지합니다.");
                     Ui.Animate(AnimKind.Banner, null, "방지!");
                     amount = 0;
+                    W71SuperpowerFeedback();   // 구간38 E2 — 조종자(As(p)) 기준
                     return true;
                 }
             }
@@ -727,11 +736,13 @@ namespace MarvelChampionsPC.Engine
             if (moved > 0)
             {
                 Threat -= moved;
-                sv.Threat += moved;
                 Say($"시간 도약: 메인 음모에서 위협 {moved}을(를) '{sv.Name}'(으)로 옮깁니다.");
+                // 결정8-4 — 위협 이동은 목적지 배치로 취급해 난입 창을 연다.
+                PlaceThreat(sv, moved, "시간 도약");
             }
             if (sv.Def.Kind == CardType.PlayerSideScheme) W71EnforcePssLimit();
             Ui.Refresh();
+            using (As(owner)) W71SuperpowerFeedback();   // 구간38 E2
             // 웨이브7 검수(40013) — 옮긴 뒤에도 임계치 이상이면 메인 음모는 그대로 완료된다.
             return Threat < MainSchemeMax;
         }
@@ -774,7 +785,9 @@ namespace MarvelChampionsPC.Engine
             // 전에는 인쇄 아이콘만 빼서 ★ 보정이 그대로 남았다.
             int printedCut = Math.Max(0, canceled.Def.Boost - BoostIconsCanceledOf(canceled));
             int starCut = BoostStarIconsOf(canceled);
-            int cut = printedCut + starCut;
+            // 구간38 P3 — 취소한 카드 몫의 증폭 아이콘도 함께 취소한다.
+            int amplifyCut = AmplifyIconsInPlay();
+            int cut = printedCut + starCut + amplifyCut;
             icons = Math.Max(0, icons - cut);
             RecordBoostIconsCanceled(canceled, printedCut);
             // 웨이브7 검수(40047) — 그 카드의 ★ 능력도 취소한다(사전 해결·장부 양쪽).
@@ -789,7 +802,8 @@ namespace MarvelChampionsPC.Engine
             {
                 // 웨이브7 검수(40047) — 추가 부스트 카드는 BoostCards에 넣어 ★ 능력까지 해결되게 한다.
                 BoostCards.Add(extra);
-                int add = CountBoostIcons(Math.Max(0, extra.Def.Boost), new List<Card> { extra });   // 구간14 재검수 A
+                // 구간38 P3 — 더 받은 부스트 카드에도 증폭 아이콘이 적용된다.
+                int add = CountBoostIcons(Math.Max(0, extra.Def.Boost), new List<Card> { extra }) + AmplifyIconsInPlay();
                 icons += add;
                 Say($"운도 실력: 부스트 카드 '{extra.Name}'을(를) 더 받습니다. (아이콘 +{add})");
                 // 구간22 재검수 P1 — 더 받은 카드에도 레이스·목표 확보·아이콘 취소
@@ -798,7 +812,7 @@ namespace MarvelChampionsPC.Engine
                 int extraCanceled = OfferBoostRevealBatches(new List<Card> { extra }, kind, drawnExtra);
                 icons = Math.Max(0, icons - extraCanceled);
                 foreach (Card drawn in drawnExtra)
-                    icons += CountBoostIcons(Math.Max(0, drawn.Def.Boost), new List<Card> { drawn });
+                    icons += CountBoostIcons(Math.Max(0, drawn.Def.Boost), new List<Card> { drawn }) + AmplifyIconsInPlay();   // 구간38 P3
             }
             W71SuperpowerFeedback();   // 도미노 전용 카드 능력
             return icons;
@@ -876,6 +890,7 @@ namespace MarvelChampionsPC.Engine
             W71DiscardTopCounted("확률장", out icons);
             value += icons;
             Say($"확률장: 이번 {kind}에 +{icons}");
+            W71SuperpowerFeedback();   // 구간38 E1 — 도미노 전용 카드 능력
             return value;
         }
 
@@ -1203,19 +1218,66 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
+        /// <summary>구간37 E3 — 영문 "Attach to …" 문구가 이 동료에게 장착을 허용하는가.
+        /// 허용: ally / friendly character / character / card, [[특성]] ally·character
+        /// (특성 보유 시), 제목에 "Spider"가 있는 캐릭터. 그 외(음모·적·아이덴티티·
+        /// identity-specific ally 등)와 장착 문구 없는 업그레이드는 불가.</summary>
+        private bool W71AttachTextAllowsAlly(string text, Card ally)
+        {
+            int i = text.IndexOf("Attach to ", StringComparison.OrdinalIgnoreCase);
+            if (i < 0) return false;
+            string rest = text.Substring(i + "Attach to ".Length);
+            // 문장 끝까지만 본다. 단 [[S.H.I.E.L.D.]] 안의 마침표는 건너뛴다.
+            int end = rest.Length;
+            for (int k = 0; k < rest.Length; k++)
+            {
+                if (rest[k] == '[' && k + 1 < rest.Length && rest[k + 1] == '[')
+                {
+                    int close = rest.IndexOf("]]", k, StringComparison.Ordinal);
+                    if (close >= 0) { k = close + 1; continue; }
+                }
+                if (rest[k] == '.' || rest[k] == '\n') { end = k; break; }
+            }
+            string target = rest.Substring(0, end).Trim();
+            string low = target.ToLowerInvariant();
+            if (low == "an ally" || low == "a friendly character" ||
+                low == "a character" || low == "a card") return true;
+            if (low.StartsWith("a character with \"spider\""))
+                return ally.Def != null && (ally.Def.En ?? "").IndexOf("Spider", StringComparison.OrdinalIgnoreCase) >= 0;
+            // [[특성]] ally / [[특성]] character / [[특성]] or [[특성]] ally
+            if ((low.EndsWith(" ally") || low.EndsWith(" character")) && target.Contains("[["))
+            {
+                int pos = 0;
+                while (true)
+                {
+                    int a = target.IndexOf("[[", pos, StringComparison.Ordinal);
+                    if (a < 0) break;
+                    int b = target.IndexOf("]]", a, StringComparison.Ordinal);
+                    if (b < 0) break;
+                    string trait = target.Substring(a + 2, b - a - 2);
+                    if (HasTrait(ally, trait)) return true;
+                    pos = b + 2;
+                }
+                return false;
+            }
+            return false;
+        }
+
         /// <summary>웨이브7 검수(40025) — 이 업그레이드를 동료에게 장착할 수 있는가.</summary>
         private bool W71CanAttachToAlly(Card up, Card ally)
         {
             if (up == null || up.Def == null || ally == null) return false;
             string text = up.Def.TextEn ?? "";
-            // 음모·적·아이덴티티 전용 장착은 동료에게 붙일 수 없다.
-            if (text.Contains("Attach to a scheme") || text.Contains("Attach to an enemy") ||
-                text.Contains("Attach to the villain") || text.Contains("Attach to a minion")) return false;
+            // 구간37 E3 — "데스록에게 장착할 수 있는" 업그레이드만 후보.
+            // 장착 문구가 없거나 음모·적·아이덴티티 전용이면 붙일 수 없고,
+            // [[특성]] 제한은 데스록이 그 특성을 가졌을 때만 통과한다.
+            if (!W71AttachTextAllowsAlly(text, ally)) return false;
             if (up.Def.Set != null && up.Def.Set.EndsWith("_nemesis")) return false;
             // 고유 중복
             if (up.Def.Unique && AllPlay.Any(c => c.Def != null && c.Def.Code == up.Def.Code)) return false;
-            // 동료당 최대 1장
-            if (text.Contains("Max 1 per ally") &&
+            // 동료/캐릭터당 최대 1장
+            if ((text.Contains("Max 1 per ally") || text.Contains("Max 1 per character") ||
+                 text.Contains("Limit 1 per character")) &&
                 ally.Attachments.Any(a => a.Def != null && a.Def.Code == up.Def.Code)) return false;
             // 제한 카드 한도
             if (up.Def.Restricted)
@@ -1367,7 +1429,9 @@ namespace MarvelChampionsPC.Engine
         // 웨이브7 검수(40065) — 조종자 기준으로 판정한다(전에는 활성 플레이어 Play만 봐서
         // 도미노가 다른 플레이어면 케이블 능력까지 막거나, 반대로 안 막혔다).
         public bool W71IdentityTextBlankedFor(PlayerState p) =>
-            p != null && p.Play.Any(c => c.Def != null && c.Def.Code == "40065" && !IsTextBlanked(c));
+            p != null && (p.Play.Any(c => c.Def != null && c.Def.Code == "40065" && !IsTextBlanked(c))
+                // 구간38 E13 — 억제 목걸이(40092)도 아이덴티티 본문 무효라 도미노/케이블 고유 능력에 적용.
+                || (p.Identity != null && p.Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "40092" && !IsTextBlanked(a))));
         public bool W71IdentityTextBlanked => W71IdentityTextBlankedFor(Active);
 
         /// <summary>40065 일상 행동 — 아이덴티티 소진 → 버린다.</summary>
@@ -1425,15 +1489,31 @@ namespace MarvelChampionsPC.Engine
             return true;
         }
 
-        /// <summary>40033 과거로 되돌리기 — 반대쪽 피해 제한(근사). Cable 은 다른 플레이어와 교전한 하수인을, 다른 플레이어는 Cable 과 교전한 하수인을 때릴 수 없다.</summary>
+        /// <summary>40033 과거로 되돌리기 — 피해 제한. 케이블 플레이어는 자신과 교전하지
+        /// 않은 적(빌런 포함 — 빌런은 어느 플레이어와도 교전 상태가 아니다, RRG ENGAGE)에게
+        /// 피해를 줄 수 없고, 다른 플레이어는 케이블과 교전한 하수인을 때릴 수 없다.</summary>
         public bool W71BlocksDamage(Card target)
         {
             if (GameEnded || target == null || target.Def == null) return false;
-            if (!SideSchemes.Any(s => s.Def != null && s.Def.Code == "40033")) return false;
+            if (!SideSchemes.Any(s => s.Def != null && s.Def.Code == "40033" && !IsTextBlanked(s))) return false;
+            PlayerState actor = W71ActingPlayer();   // 구간37 A6 — 출처 카드 조종자 기준
+            if (actor == null) return false;         // 조우 효과 피해는 플레이어 제한 밖
+            bool cable = W71IsCablePlayer(actor);
+            if (target.Def.Kind == CardType.Villain)
+            {
+                if (!cable) return false;
+                Say("과거로 되돌리기: 케이블 플레이어는 자신과 교전하지 않은 적에게 피해를 줄 수 없습니다.");
+                return true;
+            }
             if (target.Def.Kind != CardType.Minion) return false;
-            bool cable = W71IsCablePlayer(Active);
             PlayerState engaged = target.EngagedWith;
-            if (engaged == null) return false;
+            if (engaged == null)
+            {
+                // 교전하지 않은 하수인도 케이블에게는 "자신과 교전하지 않은 적"이다.
+                if (!cable) return false;
+                Say("과거로 되돌리기: 케이블 플레이어는 자신과 교전하지 않은 적에게 피해를 줄 수 없습니다.");
+                return true;
+            }
             if (cable && !W71IsCablePlayer(engaged))
             {
                 Say("과거로 되돌리기: 케이블 플레이어는 자신과 교전하지 않은 적에게 피해를 줄 수 없습니다.");

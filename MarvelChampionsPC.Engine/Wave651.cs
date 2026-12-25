@@ -245,6 +245,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             int cost = ComputeCost(held.Def);
+            PaymentResult medPay = new PaymentResult();   // 구간35 P7 — 손에서 플레이 취급
             if (!CanAfford(cost, held))
             {
                 Say($"{held.Name}: 비용 {cost}를 지불할 자원이 부족합니다.");
@@ -272,6 +273,7 @@ namespace MarvelChampionsPC.Engine
                     return;
                 }
                 ApplyPayment(pay, cost);
+                medPay = pay;
             }
             lab.Attachments.Remove(held);
             held.Host = null;
@@ -286,7 +288,21 @@ namespace MarvelChampionsPC.Engine
             lab.Exhausted = true;
             Say($"{held.Name}: 의무실에서 플레이! (소진 상태로 등장)");
             Ui.Animate(AnimKind.Banner, null, held.Name + "!");
-            OnAllyEnter(held);
+            // 구간35 P7 — "손에서 낸 것처럼"이라 손 플레이 반응(카르마 등)이 발동한다.
+            var prevPay = Active.PlayingPayment;
+            bool prevFromHand = AllyEnteringFromHand;
+            bool prevByPlay = AllyEnteringByPlay;
+            var prevPlayedBy = AllyEnteringPlayedBy;
+            Active.PlayingPayment = medPay;
+            AllyEnteringFromHand = true;
+            AllyEnteringByPlay = true;
+            AllyEnteringPlayedBy = Active;
+            try { OnAllyEnter(held); }
+            finally
+            {
+                Active.PlayingPayment = prevPay; AllyEnteringFromHand = prevFromHand;
+                AllyEnteringByPlay = prevByPlay; AllyEnteringPlayedBy = prevPlayedBy;
+            }
             RefreshGrantedTraits();
             Ui.Refresh();
         }
@@ -331,7 +347,11 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || flipping == null) return;
             // 웨이브6 로그 검수 — 전환한 플레이어의 일상 면 특성으로 판정(Active 면 아님).
-            if (flipping.AlterDef == null || !TraitsContain(flipping.AlterDef.Traits ?? "", "Mutant")) return;
+            // 구간35 P5 — 다른 효과로 얻은 뮤턴트 특성(접촉 복사·부여 특성)도 인정한다.
+            bool mutantAlter = flipping.AlterDef != null && TraitsContain(flipping.AlterDef.Traits ?? "", "Mutant");
+            if (!mutantAlter && flipping.W65CopiedTraits.Any(t => string.Equals(t, "Mutant", StringComparison.OrdinalIgnoreCase))) mutantAlter = true;
+            if (!mutantAlter && flipping.Identity != null && flipping.Identity.GrantedTraits.Any(t => string.Equals(t, "Mutant", StringComparison.OrdinalIgnoreCase))) mutantAlter = true;
+            if (!mutantAlter) return;
             foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p == null || p.Defeated) continue;

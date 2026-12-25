@@ -427,8 +427,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             else if (code == "38031") rt.Game.W65Bonebreaker();
             // v3.15.8 — 38032·38033 의 사이버네틱 강화는 '공개될 때'다. 찾아서 놓기에는 발동하지 않는다.
             else if ((code == "38032" || code == "38033") && rt.IsRevealed) rt.Game.W65ReaverCybernetics(minion);
-            // 38032·38033 은 '공개될 때'가 먼저, 팀워크가 나중이다(2024-03-29 개정).
-            rt.Game.W65Teamwork(minion);
+            // 구간35 E6 — 팀워크는 공용 W6TeamworkAfterEnter(RRG: 등장한 하수인이 활성화)가
+            //  시나리오 무관하게 맡는다. 여기서 또 부르면 비-mut_gen에서 이중 활성화된다.
         }
     }
 

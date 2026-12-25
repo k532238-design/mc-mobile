@@ -376,6 +376,7 @@
   var promptPeekCard = null;   // 조우·반응 이미지 롱프레스 상세용 카드
   var promptImmediate = false; // 다중 난입 창: 토글+확인이 아니라 고른 선택지를 즉시 실행
   var payReq = null;
+  var paySelOrder = [];   // 선택 순서 보존 — 마지막으로 고른 카드가 버린 더미 맨 위
   var aim = null;            // "hero" | "ally" — 기본 공격/저지 대상 대기
   var aimAlly = null;        // aim==="ally"일 때 동료 uid
   var pendingAutoPick = null; // {uid, titles[]} — 동료 공격/저지·동료 방어 뒤 대상 프롬프트 자동 응답
@@ -855,7 +856,7 @@
     else { overDismissed = false; hideOver(); }
     if (prompt && m.pendingId !== prompt.id) { prompt = null; closeSheet("#promptSheet"); }
     if (heldPrompt && m.pendingId !== heldPrompt.id) heldPrompt = null;
-    if (payReq && m.pendingId !== payReq.id) { payReq = null; if (targeting) clearTargeting(); closePayUi(); }
+    if (payReq && m.pendingId !== payReq.id) { payReq = null; paySelOrder = []; if (targeting) clearTargeting(); closePayUi(); }
     if (targeting && m.pendingId !== targeting.id) clearTargeting();
     // 조준 유효성 검증 — 조준한 공격자가 이미 소진됐거나(행동 완료) 형태가
     // 바뀌었거나 플레이어 단계가 아니면 조준은 끝난 것이다. 어느 행동
@@ -971,7 +972,7 @@
       return '<div class="mv-unit' + (v.active ? " active" : "") + '">' +
         '<span class="mv-portwrap">' +
           '<button class="mv-port' + (v.exhausted ? " exhausted" : "") + (v.activatable ? " actionable" : "") + '" data-uid="' + esc(v.uid) + '" aria-label="빌런 ' + esc(v.name) + '">' +
-            (v.code ? '<img alt="" data-port="' + esc(v.portraitCode || v.code) + '" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" onload="MCPortrait.crop(this,this.dataset.port)" onerror="this.remove()">' : "") +
+            (v.code ? '<img alt="" data-port="' + esc(v.portraitCode || v.code) + '" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" onload="MCPortrait.crop(this,this.dataset.port)">' : "") +
             boosts +
             (v.underCode ? '<span class="mv-under" aria-label="아래 B 빌런">B</span>' : "") +
             (tokenRow(v) ? '<span class="port-toks">' + tokenRow(v) + "</span>" : "") +
@@ -2199,6 +2200,9 @@
   }
   $("#discardChip").addEventListener("click", openDiscardList);
   $("#encounterChip").addEventListener("click", function () {
+    // 구간28 근사5 — 구역 스캔(29008) 중이면 조우 덱 맨 위 카드를 보여 준다.
+    var top = ST.sectorScanTop || [];
+    if (top.length) { openPileList("구역 스캔 — 조우 덱 맨 위", top); return; }
     openList("조우 덱", "남은 조우 카드 " + num(ST.encounterCount) + "장 · 버린 조우 " + num(ST.encounterDiscard || 0) + "장", []);
   });
   // 승리 영역도 버린 더미처럼 손패 모양 카드 나열로 보여 준다(2026-12-18).
@@ -3259,6 +3263,7 @@
   // 지불 종료/취소 공통 정리 — payReq·targeting·지불 UI 잔류가 없게 한다.
   function finishPay(send) {
     payReq = null;
+    paySelOrder = [];
     if (targeting) clearTargeting();
     clearAimState();
     closePayUi();
@@ -3284,6 +3289,13 @@
     var sel = {};
     paySelected().forEach(function (i) { sel[i] = true; });
     var next = !group.some(function (o) { return sel[o.i]; });
+    if (next) {
+      group.forEach(function (o) { if (paySelOrder.indexOf(o.i) < 0) paySelOrder.push(o.i); });
+    } else {
+      paySelOrder = paySelOrder.filter(function (i) {
+        return !group.some(function (o) { return o.i === i; });
+      });
+    }
     group.forEach(function (o) {
       var b = document.querySelector('#payOpts .mcopt[data-i="' + o.i + '"]');
       if (b) b.setAttribute("aria-pressed", next ? "true" : "false");
@@ -3361,6 +3373,7 @@
       return;
     }
     payReq = r;
+    paySelOrder = [];
     clearTargeting();
     clearAimState();   // 결제가 시작되면 로컬 조준은 끝난다
     clearHint();
@@ -3501,9 +3514,9 @@
     return s === "hand" ? "손패" : s === "webshooter" ? "웹슈터" : s === "scientist" ? "과학자" : s === "help" ? "대납" : (s || "손패");
   }
   function paySelected() {
-    var list = [];
-    $$("#payOpts .mcopt[aria-pressed='true']").forEach(function (b) { list.push(parseInt(b.dataset.i, 10)); });
-    return list;
+    var pressed = {};
+    $$("#payOpts .mcopt[aria-pressed='true']").forEach(function (b) { pressed[parseInt(b.dataset.i, 10)] = true; });
+    return paySelOrder.filter(function (i) { return pressed[i]; });
   }
   function updatePayTotal() {
     if (!payReq) return;

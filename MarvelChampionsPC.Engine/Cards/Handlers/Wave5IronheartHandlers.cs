@@ -240,7 +240,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (scheme == null) return;
             card.Exhausted = true;
             rt.Say($"추진 제트: {scheme.Name}에서 위협 {n} 제거");
-            rt.RemoveThreat(scheme, n, "추진 제트", true);
+            // 구간28 판단2 — 원문에 (thwart) 표기가 없어 저지가 아니다. 순찰에 막히지 않고, 위기 아이콘은 그대로 막는다.
+            rt.RemoveThreat(scheme, n, "추진 제트", false);
             rt.Refresh();
         }
     }
@@ -325,6 +326,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             Game g = rt.Game;
+            if (g.IsTextBlanked(card)) { rt.Say("클라우드 9: 본문이 무효라 사용할 수 없습니다."); rt.Sound(SoundKind.Deny); return; }
             if (card.Exhausted) { rt.Say("클라우드 9: 이미 소진되었습니다."); rt.Sound(SoundKind.Deny); return; }
             PlayerState t = g.Active;
             if (g.PlayerCount > 1)
@@ -338,7 +340,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             card.Exhausted = true;
             using (g.As(t))
             {
-                if (g.HasTrait(g.Identity, "Aerial")) g.W5FAddPhaseTemp(g.Identity, 0, 1);
+                if (t.Form == Form.Hero && g.HasTrait(g.Identity, "Aerial")) g.W5FAddPhaseTemp(g.Identity, 0, 1);   // 구간28 근사3 — 일상 형태는 캐릭터가 아니다
                 foreach (Card a in g.Play.Where(c => c.Def.Kind == CardType.Ally && g.HasTrait(c, "Aerial"))) g.W5FAddPhaseTemp(a, 0, 1);
                 rt.Say($"클라우드 9: {t.Label}의 [[비행]] 캐릭터가 이번 페이즈 저지 +1");
             }
@@ -368,7 +370,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             foreach (PlayerState pl in g.PlayersInPlayerOrder())
             {
                 if (pl.Defeated) continue;
-                if (pl.Identity != null && g.HasTrait(pl.Identity, "Champion")) chars.Add(pl.Identity);
+                if (pl.Form == Form.Hero && pl.Identity != null && g.HasTrait(pl.Identity, "Champion")) chars.Add(pl.Identity);   // 구간28 근사3
                 chars.AddRange(pl.Play.Where(c => c.Def.Kind == CardType.Ally && g.HasTrait(c, "Champion")));
             }
             if (chars.Count == 0) return;
@@ -450,6 +452,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             Game g = rt.Game;
+            if (g.IsTextBlanked(card)) { rt.Say("연구 개발 시설: 본문이 무효라 사용할 수 없습니다."); rt.Sound(SoundKind.Deny); return; }
             if (card.Exhausted) { rt.Say("연구 개발 시설: 이미 소진되었습니다."); rt.Sound(SoundKind.Deny); return; }
             if (card.Counters <= 0) { rt.Say("연구 개발 시설: 연구 카운터가 없습니다."); rt.Sound(SoundKind.Bad); return; }
             // 웨이브5 재검사 — '아군 캐릭터'라 다른 플레이어 캐릭터도 고를 수 있다.
@@ -457,7 +460,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             foreach (PlayerState pl in g.PlayersInPlayerOrder())
             {
                 if (pl.Defeated) continue;
-                if (pl.Identity != null) chars.Add(pl.Identity);
+                if (pl.Form == Form.Hero && pl.Identity != null) chars.Add(pl.Identity);   // 구간28 근사3 — 일상 형태는 캐릭터가 아니다
                 chars.AddRange(pl.Play.Where(c => c.Def.Kind == CardType.Ally));
             }
             Card t = chars.Count == 1 ? chars[0] : rt.PickCharacter("연구 개발 시설 — 캐릭터", chars);

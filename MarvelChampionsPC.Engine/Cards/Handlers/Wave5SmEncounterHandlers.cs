@@ -745,10 +745,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 }
                 int sch = g.EnemySchemeValue(rhino) + g.SmMinionSchemeBonus(rhino) + 2;
                 rt.Say("은혜 요청: 라이노가 암약 +2를 받은 상태로 암약합니다.");
-                int icons = g.DrawBoostCards(1, "라이노 암약", BoostKind.Scheme, sch);
-                g.ResolveBoostEffectsPreDamage();
-                g.PlaceThreat(g.SmMainForThreat, sch + icons, "은혜 요청");
-                g.ResolveBoostEffects(false);
+                // 구간27 E1 — 라이노는 악당(Villainous)이 없어 부스트 카드를 받지 않는다(RRG Boost).
+                g.PlaceThreat(g.SmMainForThreat, sch, "은혜 요청");
                 g.OfferQuakeAfterMinionSchemes(rhino);   // 구간10 근사3 — 카드 효과 암약 뒤에도 퀘이크
                 return;
             }
@@ -791,7 +789,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             Card c = ready.Count == 1 ? ready[0] : rt.PickCharacter("지금 아니면 영원히 — 소진", ready, true);
             if (c == null) return;
-            if (!g.SmPayResource(1, "지금 아니면 영원히")) return;
+            if (!g.SmPayResource(1, "지금 아니면 영원히", true)) return;   // 구간27 P1 — 선택 확정 후 결제 취소로 회피 불가
             c.Exhausted = true;
             rt.Say($"지금 아니면 영원히: {c.Name} 소진");
         }
@@ -870,6 +868,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (found == null && !string.IsNullOrEmpty(obligation)) found = g.EncounterDiscard.FirstOrDefault(c => c.Def.Code == obligation);
             if (found == null && !string.IsNullOrEmpty(obligation)) found = g.SetAside.FirstOrDefault(c => c.Def.Code == obligation);
             if (found == null && !string.IsNullOrEmpty(obligation)) found = g.VictoryDisplay.FirstOrDefault(c => c.Def.Code == obligation);
+            // 구간27 A3 — 게임에서 제거된 영역(RemovedFromGame)도 원문대로 찾는다.
+            if (found == null && !string.IsNullOrEmpty(obligation)) found = g.RemovedFromGame.FirstOrDefault(c => c.Def.Code == obligation);
             if (found == null)
             {
                 rt.Say("남은 뒷정리: 의무를 찾지 못해 이 카드는 쇄도를 얻습니다.");
@@ -880,6 +880,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.SetAside.Contains(found)) g.SetAside.Remove(found);
             if (g.EncounterDiscard.Contains(found)) g.EncounterDiscard.Remove(found);
             if (g.VictoryDisplay.Contains(found)) g.VictoryDisplay.Remove(found);
+            if (g.RemovedFromGame.Contains(found)) g.RemovedFromGame.Remove(found);
             g.Shuffle(g.EncounterDeck);   // v3.15.18 — 27135 탐색(RRG p.39)
             rt.Say($"남은 뒷정리: 의무 '{found.Name}'을(를) 공개합니다.");
             bool wasHero = rt.Form == Form.Hero;

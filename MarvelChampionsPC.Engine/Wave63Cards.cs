@@ -176,6 +176,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (dust == null || !Play.Contains(dust)) return;
             int atk = AllyAtk(dust);
+            bool attackedMinion = false;
             Say($"더스트: 플레이 영역의 각 하수인을 공격합니다. (공격력 {atk})");
             foreach (Card m in Minions.ToList())
             {
@@ -184,12 +185,13 @@ namespace MarvelChampionsPC.Engine
                 if (!Play.Contains(dust)) break;
                 if (m == null || !Minions.Contains(m)) continue;
                 Ui.Animate(AnimKind.Strike, m.Uid, atk.ToString(), dust.Uid);
+                attackedMinion = true;
                 StrikeAndRetaliate(dust, m, atk, dust.Name, false);
             }
             if (!GameEnded && Play.Contains(dust))
             {
                 Say("더스트: 이 공격 뒤 결과 피해 1점을 더 받습니다.");
-                ConsequentialDamage(dust, dust.Def.AtkConseq + 1, "공격");
+                ConsequentialDamage(dust, Math.Max(0, dust.Def.AtkConseq + 1 - (attackedMinion && W66HorrorSetting ? 1 : 0)), "공격");   // 구간37 A8 — 하수인을 공격했으면 모조 파일 -1
             }
         }
 
@@ -344,12 +346,43 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════════════ 사이킥 추가타 (34034) 보조
 
-        /// <summary>사이킥 추가타 — 동료의 다음 기본 저지/공격 동안 +2/+2 (이번 페이즈).</summary>
+        // 구간33 E6 — 사이킥 추가타 보정이 아직 소비되지 않은 동료(사본 수만큼 쌓인다).
+        private readonly List<Card> _w63KickerPending = new List<Card>();
+
+        /// <summary>사이킥 추가타 — 동료의 다음 기본 저지/공격 1회 동안만 +2/+2 (이번 페이즈).</summary>
         public void W63PsychicKicker(Card ally)
         {
             if (ally == null) return;
-            W5FAddPhaseTemp(ally, 2, 2);   // 구간5B — 이번 페이즈
+            W5FAddPhaseTemp(ally, 2, 2);
+            _w63KickerPending.Add(ally);
             Say($"사이킥 추가타: {ally.Name}이(가) 다음 기본 저지 또는 공격에 저지 +2와 공격 +2를 얻습니다.");
+        }
+
+        /// <summary>구간33 E6 — 기본 저지/공격 1회를 마쳤으면 추가타 보정을 거둔다.
+        /// 기절·혼란으로 기본 행동을 못 한 경우와 대상 선택 취소는 소비가 아니다(호출처가 가른다).</summary>
+        public void W63ConsumePsychicKicker(Card ally)
+        {
+            if (ally == null) return;
+            int n = _w63KickerPending.RemoveAll(c => c == ally);
+            if (n <= 0) return;
+            ally.TempAtk -= 2 * n;
+            ally.TempThw -= 2 * n;
+            // 단계 보정 기록에서도 같은 양을 지워 단계 끝 이중 차감을 막는다.
+            for (int i = 0; i < n; i++)
+            {
+                int idx = _w5PhaseTemp.FindIndex(t => t.Card == ally && t.Atk == 2 && t.Thw == 2 && t.Def == 0);
+                if (idx >= 0) _w5PhaseTemp.RemoveAt(idx);
+            }
+        }
+
+        /// <summary>구간33 E6 — 단계가 끝나 보정이 만료되면 소비 대기도 함께 지운다
+        /// (W5FClearPhaseTemp가 Temp를 되돌리므로 여기서 또 빼지 않는다).</summary>
+        public void W63ClearPsychicKickerPending() => _w63KickerPending.Clear();
+
+        /// <summary>구간33 E6 — 동료가 플레이를 떠나 Temp가 지워지면 소비 대기도 지운다.</summary>
+        public void W63ForgetPsychicKicker(Card ally)
+        {
+            if (ally != null) _w63KickerPending.RemoveAll(c => c == ally);
         }
     }
 }

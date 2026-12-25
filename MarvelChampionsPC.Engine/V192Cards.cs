@@ -105,10 +105,10 @@ namespace MarvelChampionsPC.Engine
 
 
         /// <summary>비용 없이 손패의 카드를 플레이한다(혼돈 마법).</summary>
-        public void PlayCardFree(Card card)
+        public void PlayCardFree(Card card, bool fromHand = true)
         {
             if (card == null || !Hand.Contains(card)) return;
-            ExecuteCard(card, new PaymentResult(), null);
+            ExecuteCard(card, new PaymentResult(), null, fromHand);
         }
 
         /// <summary>지금 낼 수 있는 자원 수(대략).</summary>

@@ -625,7 +625,7 @@ namespace MarvelChampionsPC.Engine
         public bool PatrolBlocksMainThwart()
         {
             return PatrolBlocksMainAgainstActive() &&
-                !SmIgnorePatrol && !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart;
+                !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart;
         }
 
         /// <summary>
@@ -750,7 +750,7 @@ namespace MarvelChampionsPC.Engine
             // 고를 수 있었고, RemoveThreat에서 막혀 분할량이 그대로 낭비됐다.
             bool thwart = via == ThreatRemovalSource.HeroThwart || via == ThreatRemovalSource.AllyThwart;
             bool patrolBlocks = thwart && PatrolBlocksMainAgainstActive() &&
-                !SmIgnorePatrol && !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart;
+                !(SmIgnorePatrol && via == ThreatRemovalSource.HeroThwart && source == "기본 저지") && !W6IgnoresPatrol && !Wave4IgnoresPatrol && !W73IgnorePatrolThisThwart;
             Func<Card, bool> allowed = s =>
             {
                 if (s == null || SchemeThreatOf(s) <= 0) return false;
@@ -768,7 +768,7 @@ namespace MarvelChampionsPC.Engine
                 var schemes = new List<Card>();
                 // v3.8.4 — 위기는 플레이어 카드만 막는다. 조우 측 효과면 메인 음모도 고를 수 있다.
                 if ((!CrisisInPlay || InEncounterEffect || via == ThreatRemovalSource.Encounter ||
-                     SmIgnoreCrisis || W6IgnoresCrisis || Wave4IgnoresCrisis || W73IgnoreCrisisThisThwart) &&
+                     (SmIgnoreCrisis && via == ThreatRemovalSource.HeroThwart && source == "기본 저지") || W6IgnoresCrisis || Wave4IgnoresCrisis || W73IgnoreCrisisThisThwart) &&
                     allowed(MainScheme)) schemes.Add(MainScheme);
                 schemes.AddRange(VisibleSideSchemes().Where(s => allowed(s))); // 구간11 재검수 B: 3B 중복 제외
                 schemes.RemoveAll(s => chosen.Contains(s));

@@ -304,6 +304,7 @@ namespace MarvelChampionsPC.EngineTests
                     t.IndexOf("카드를 조종하고 있을 때만 플레이", StringComparison.Ordinal) < 0) continue;
                 // v3.2 — 검사용 영웅(미즈 마블)이 [[챔피언]] 특성을 가진 카드는 정상 통과한다.
                 if (t.IndexOf("[[챔피언]] 특성을 가졌을 때만", StringComparison.Ordinal) >= 0) continue;
+                if (t.IndexOf("[[챔피언]] 또는 [[천재]]", StringComparison.Ordinal) >= 0) continue;   // 구간28 — 미즈 마블도 챔피언이라 통과가 정상
                 g.Form = Form.Hero;
                 if (g.PlayBlockReason(g.NewCard(d.Code)) == null) traitBad.Add(d.Code + " " + d.Ko);
             }

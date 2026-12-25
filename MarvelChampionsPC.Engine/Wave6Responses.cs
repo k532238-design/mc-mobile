@@ -16,11 +16,35 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>미스티크(32080)가 플레이에 있으면 플레이어는 빌런을 공격할 수 없다.</summary>
         public bool W6MystiqueBlocksVillain =>
-            Minions.Any(m => m.Def != null && m.Def.Code == "32080" && !m.FaceDown);
+            Minions.Any(m => m.Def != null && m.Def.Code == "32080" && !m.FaceDown && !IsTextBlanked(m));
 
         /// <summary>금속에 휘감기다(32150) — 저지·공격·방어·회복 불가.</summary>
         public bool W6WrappedInMetal =>
-            Identity != null && Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "32150");
+            Identity != null && Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "32150" && !IsTextBlanked(a));   // 구간32 A2
+
+        /// <summary>
+        /// 결정8-8(2026-12-24) — 금속에 휘감기다는 기본 행동만이 아니라 공격·저지·방어·회복
+        /// 라벨 능력까지 전부 막는다. 라벨 판정은 인쇄 특성(Attack/Thwart/Defense)과
+        /// 본문 라벨((attack)/(thwart)/(defense)/(recover), 복합 표기 포함)으로 한다.
+        /// 회복 라벨·특성이 있는 카드는 데이터에 없어 치료 이벤트 전체는 막지 않는다.
+        /// </summary>
+        public bool W6WrappedBlocksLabel(CardDef def)
+        {
+            if (!W6WrappedInMetal || def == null) return false;
+            if (HasTrait(def, "Attack") || HasTrait(def, "Thwart") || HasTrait(def, "Defense")) return true;
+            string t = (def.TextEn ?? "").ToLowerInvariant();
+            return t.Contains("(attack") || t.Contains("/attack") ||
+                   t.Contains("(thwart") || t.Contains("/thwart") ||
+                   t.Contains("(defense") || t.Contains("/defense") ||
+                   t.Contains("(recover") || t.Contains("/recover");
+        }
+
+        public bool W6WrappedBlocksOffer(ReactionOffer o)
+        {
+            if (!W6WrappedInMetal || o == null || o.IsForced) return false;
+            CardDef def = o.Card != null ? o.Card.Def : (o.Code != null ? CardDatabase.Get(o.Code) : null);
+            return W6WrappedBlocksLabel(def);
+        }
 
         /// <summary>적응형 장갑(32096) — 빌런 최대 체력 +8. 단계 전환 승계 때도 쓴다.</summary>
         public int W6VillainHpBonus(Card v)
@@ -49,9 +73,12 @@ namespace MarvelChampionsPC.Engine
         public void W6OnHpAttachmentDiscarded(Card attachment, Card host)
         {
             if (attachment == null || attachment.Def == null || host == null) return;
+            // 구간31 P2 — 32096은 빌런에게 붙었을 때만 최대 체력 +8이 적용됐으므로,
+            //   하수인에게 붙어 있던 경우 버릴 때 최대 체력을 깎지 않는다.
             int bonus = attachment.Def.Code == "32077" ? 5
-                : attachment.Def.Code == "32096" ? 8
-                : attachment.Def.Code == "32115" ? 2 : 0;
+                : attachment.Def.Code == "32096" && host == Villain ? 8
+                : attachment.Def.Code == "32115" ? 2
+                : attachment.Def.Code == "32170" ? 4 : 0;   // 구간32 E5 — 나노 센티넬 기술 +4 되돌리기
             if (bonus <= 0) return;
             host.MaxHp = Math.Max(1, host.MaxHp - bonus);
             Say($"{attachment.Name}: {host.Name}의 최대 체력이 {host.MaxHp}로 줄어듭니다.");
@@ -60,13 +87,15 @@ namespace MarvelChampionsPC.Engine
             else if (Minions.Contains(host)) DefeatMinion(host);
         }
 
-        /// <summary>웨이브6 검수 B — 보복 1(32062 세이버투스 III · 32095 학습 AI · 32115 유닛 업그레이드).</summary>
+        /// <summary>웨이브6 검수 B — 보복 1(32095 학습 AI · 32115 유닛 업그레이드).
+        /// 구간30 E1 — 세이버투스 III(32062)의 인쇄 보복 1은 키워드 파싱값(Def.Retaliate)으로
+        /// 이미 합산되므로 여기서 또 더하면 2가 된다.</summary>
         public int W6RetaliateBonus(Card c)
         {
             if (c == null || c.Def == null) return 0;
             int n = 0;
-            if (c.Def.Code == "32062" && !IsTextBlanked(c)) n += 1;
-            if (c.Attachments.Any(a => a.Def != null && a.Def.Code == "32095" && !IsTextBlanked(a))) n += 1;
+            // 구간31 P2 — 32095는 "빌런은 보복 1"이라 빌런에게 붙었을 때만(하수인에 붙으면 꺼짐, 결정 사안).
+            if (c == Villain && c.Attachments.Any(a => a.Def != null && a.Def.Code == "32095" && !IsTextBlanked(a))) n += 1;
             if (c.Attachments.Any(a => a.Def != null && a.Def.Code == "32115" && !IsTextBlanked(a))) n += 1;
             return n;
         }
@@ -105,7 +134,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>웨이브6 검수 B — 캐논볼(32091): 공격해 하수인을 격파하면 결과 피해 -1.</summary>
         public int W6AllyConseqReduction(Card ally, Card target)
         {
-            if (ally == null || ally.Def == null || ally.Def.Code != "32091") return 0;
+            if (ally == null || ally.Def == null || ally.Def.Code != "32091" || IsTextBlanked(ally)) return 0;
             if (target == null || target.Def == null || target.Def.Kind != CardType.Minion) return 0;
             return Minions.Contains(target) ? 0 : 1;
         }
@@ -168,7 +197,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (m == null || m.Def == null) return false;
             if (!HasTrait(m, "Brotherhood of Mutants")) return false;
-            return SideSchemes.Any(s => s.Def != null && s.Def.Code == "32079");
+            return SideSchemes.Any(s => s.Def != null && s.Def.Code == "32079" && !IsTextBlanked(s));
         }
 
         /// <summary>섬광선·기습 광선(32116) — 장착된 하수인이 공격해 피해를 준 캐릭터를 기절.
@@ -275,7 +304,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>빌런(또는 맨션 어택 빌런)이 공격한 뒤의 강제 반응.</summary>
         public void W6AfterVillainAttackedResponse(Card villain, bool dealt)
         {
-            if (GameEnded || villain == null) return;
+            if (GameEnded || villain == null || IsTextBlanked(villain)) return;
             string code = villain.Def.Code;
             // 매그니토 — 공격한 뒤 메인 음모에 자석 카운터 1개.
             if (IsMagnetoScenario && (code == "32138" || code == "32139" || code == "32140"))
@@ -289,7 +318,8 @@ namespace MarvelChampionsPC.Engine
                 case "32121a":
                 case "32121b":   // 아발란체 — 동료 하나 소진
                 {
-                    var allies = Active.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted).ToList();
+                    // 구간31 E1 — 부가 음모에 붙어 있는 켈리(Host != null)는 조종 동료가 아니다.
+                    var allies = Active.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted && c.Host == null).ToList();
                     if (allies.Count == 1) { allies[0].Exhausted = true; Say($"아발란체: {allies[0].Name}을(를) 소진합니다."); }
                     else if (allies.Count > 1)
                     {
@@ -346,13 +376,14 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || minion == null) return;
             string code = minion.Def.Code;
             Card hurt = LastAttackDamagedCharacter;
-            switch (code)
+            // 구간31 — 본문이 무효면 하수인 자신의 강제 반응은 없지만, 장착물(32116·32103)은 별개로 발동한다.
+            switch (IsTextBlanked(minion) ? "" : code)
             {
                 case "32073":   // 아발란체 — 당신이 조종하는 캐릭터 하나를 소진(아이덴티티 포함)
                 {
                     var chars = new List<Card>();
                     if (Identity != null && !Identity.Exhausted) chars.Add(Identity);
-                    chars.AddRange(Active.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted));
+                    chars.AddRange(Active.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted && c.Host == null));   // 구간31 E1 — 붙어 있는 켈리 제외
                     if (chars.Count == 0) { Say("아발란체: 소진할 준비 상태 캐릭터가 없습니다."); break; }
                     Card pick = chars.Count == 1 ? chars[0] : PickCharacter("아발란체 — 소진할 캐릭터", chars, true);
                     if (pick != null) { pick.Exhausted = true; Say($"아발란체: {pick.Name}을(를) 소진합니다."); }
@@ -383,7 +414,7 @@ namespace MarvelChampionsPC.Engine
                     break;
                 }
                 case "32076":   // 토드 — 공격해 당신이 조종하는 캐릭터에게 피해를 준 뒤 손 무작위 1장 버림
-                    if (hurt != null && (hurt == Identity || Active.Play.Contains(hurt)) && Hand.Count > 0)
+                    if (hurt != null && (hurt == Identity || (Active.Play.Contains(hurt) && hurt.Host == null)) && Hand.Count > 0)
                     {
                         Card lost = Hand[Rng.Next(Hand.Count)];
                         DiscardFromHand(lost, "토드");
@@ -436,12 +467,12 @@ namespace MarvelChampionsPC.Engine
         public bool W6StatusBlocked(Card target, Status st)
         {
             if (target == null || Villain == null || target != Villain) return false;
-            if (st == Status.Confused && Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "32147"))
+            if (st == Status.Confused && Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "32147" && !IsTextBlanked(a)))   // 구간32 A2
             {
                 Say("매그니토의 투구: 매그니토는 혼란될 수 없습니다.");
                 return true;
             }
-            if (st == Status.Stunned && Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "32148"))
+            if (st == Status.Stunned && Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "32148" && !IsTextBlanked(a)))   // 구간32 A2
             {
                 Say("매그니토의 갑옷: 매그니토는 기절할 수 없습니다.");
                 return true;
@@ -485,7 +516,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>동료가 공격한 뒤의 반응 — 릭터(32089) · 붐붐(32090). 둘 다 선택 반응이다.</summary>
         public void W6AfterAllyAttackResponse(Card ally, Card target = null)
         {
-            if (GameEnded || ally == null || ally.Def == null) return;
+            if (GameEnded || ally == null || ally.Def == null || IsTextBlanked(ally)) return;
             if (ally.Def.Code == "32089")
             {
                 var p = new ChoicePrompt
@@ -515,29 +546,23 @@ namespace MarvelChampionsPC.Engine
                 };
                 p.Add("반응 사용 — 폭탄 카운터 1개");
                 if (Choose(p) != 0) return;
-                _w6BombCounters[target.Uid] = _w6BombCounters.TryGetValue(target.Uid, out int had) ? had + 1 : 1;
-                target.Counters += 1;
-                Say($"붐붐: {target.Name}에게 폭탄 카운터 1개 (총 {_w6BombCounters[target.Uid]}개). 플레이어 단계 끝에 카운터마다 피해 2점.");
+                // 구간31 A5 — 적의 일반 Counters와 섞지 않고 전용 필드에 쌓는다(표시는 스냅샷·토큰이 합산).
+                target.BombCounters += 1;
+                Say($"붐붐: {target.Name}에게 폭탄 카운터 1개 (총 {target.BombCounters}개). 플레이어 단계 끝에 카운터마다 피해 2점.");
                 Ui.Refresh();
             }
         }
 
-        // 붐붐 폭탄 카운터 장부(적 Uid → 개수). 적의 일반 Counters와 섞지 않는다.
-        private readonly Dictionary<string, int> _w6BombCounters = new Dictionary<string, int>();
-
         /// <summary>붐붐(32090) — 플레이어 단계 끝: 폭탄 카운터를 모두 제거하고 카운터마다 그 적에게 피해 2점.</summary>
         public void W6BoomBoomEndOfPlayerPhase()
         {
-            if (GameEnded || _w6BombCounters.Count == 0) return;
-            var entries = _w6BombCounters.ToList();
-            _w6BombCounters.Clear();
-            foreach (var kv in entries)
+            if (GameEnded) return;
+            foreach (Card e in Enemies.Where(x => x != null && x.BombCounters > 0).ToList())
             {
-                Card e = Enemies.FirstOrDefault(x => x != null && x.Uid == kv.Key);
-                if (e == null || kv.Value <= 0) continue;
-                e.Counters = Math.Max(0, e.Counters - kv.Value);
-                Say($"붐붐: {e.Name}의 폭탄 카운터 {kv.Value}개를 제거해 피해 {2 * kv.Value}점.");
-                DealDamage(e, 2 * kv.Value, false, "붐붐");
+                int n = e.BombCounters;
+                e.BombCounters = 0;
+                Say($"붐붐: {e.Name}의 폭탄 카운터 {n}개를 제거해 피해 {2 * n}점.");
+                DealDamage(e, 2 * n, false, "붐붐");
                 if (GameEnded) return;
             }
         }
@@ -566,16 +591,50 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
+        // 구간31 A2 — 손에 들어온 뒤 강제 반응을 이미 해결한 카드(Uid). 손을 떠나면 지운다.
+        private readonly HashSet<string> _w6ShapeshifterHandSeen = new HashSet<string>();
+        private bool _w6ShapeshifterFlushing;
+
+        /// <summary>구간31 A2 — 탐색·되돌리기 등 드로우 아닌 경로로 손에 들어온 32082·32083도
+        /// 다음 선택 창 직전(Choose)·드로우 시점에 강제 반응을 해결한다.</summary>
+        public void W6FlushShapeshifterHandTriggers()
+        {
+            if (_w6ShapeshifterFlushing || GameEnded || Players == null || Players.Count == 0) return;
+            // 손을 떠난 카드는 기록을 지워 다시 들어오면 또 발동하게 한다.
+            var inHands = new HashSet<string>(Players.SelectMany(p => p.Hand).Select(c => c.Uid));
+            _w6ShapeshifterHandSeen.RemoveWhere(uid => !inHands.Contains(uid));
+            _w6ShapeshifterFlushing = true;
+            try
+            {
+                foreach (PlayerState owner in Players.ToList())
+                {
+                    foreach (Card card in owner.Hand.ToList())
+                    {
+                        if (GameEnded) return;
+                        if (card.Def == null || (card.Def.Code != "32082" && card.Def.Code != "32083")) continue;
+                        if (!_w6ShapeshifterHandSeen.Add(card.Uid)) continue;
+                        using (As(owner)) W6ShapeshifterEnteredHand(card);
+                    }
+                }
+            }
+            finally { _w6ShapeshifterFlushing = false; }
+        }
+
+        public void W6ForgetShapeshifterHand(Card card)
+        {
+            if (card != null) _w6ShapeshifterHandSeen.Remove(card.Uid);
+        }
+
         /// <summary>
         /// 잠입(32082) · 변신자의 기습(32083) — 이 카드가 손에 들어온 뒤의 강제 반응.
-        /// DrawCard가 부른다(덱에서 뽑는 경로). 탐색 등으로 손에 넣는 경로는 아직 못 잡는다.
         /// </summary>
         public void W6ShapeshifterEnteredHand(Card card)
         {
             if (GameEnded || card == null || card.Def == null) return;
             if (card.Def.Code == "32082")
             {
-                var pool = Active.Play.Where(c => c.Def != null && !c.Def.Permanent &&
+                // 구간31 E1 — 부가 음모에 붙어 있는 켈리(Host != null)는 조종 동료가 아니라 버릴 수 없다.
+                var pool = Active.Play.Where(c => c.Def != null && !c.Def.Permanent && c.Host == null &&
                     (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
                 if (pool.Count == 0) { Say("잠입: 버릴 동료나 서포트가 없습니다."); return; }
                 Card pick = pool.Count == 1 ? pool[0] : PickCharacter("잠입 — 버릴 동료나 서포트", pool, true);

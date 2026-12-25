@@ -64,8 +64,9 @@ namespace MarvelChampionsPC.Engine
             }
             CardDef nd;
             if (!CardDatabase.All.TryGetValue(other, out nd)) return;
+            string oldName = c.Name;   // 구간40 E10 — 교체 전 이름
             c.Def = nd;
-            Say($"{c.Name} → {(other == "41002b" ? "사이-카타나" : "사이-나이프")}" + (string.IsNullOrEmpty(reason) ? "" : $" ({reason})"));
+            Say($"{oldName} → {c.Name}" + (string.IsNullOrEmpty(reason) ? "" : $" ({reason})"));
             RecalcIdentity();
             Ui.Sound(SoundKind.Transform);
             Ui.Refresh();
@@ -481,7 +482,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card ally in Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList())
                     weapons.AddRange(ally.Attachments.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && TraitsContain(c.Def.Traits, "Weapon") && c.Exhausted));
                 weapons = weapons.Distinct().ToList();
-                if (weapons.Count == 0) return;
+                if (weapons.Count == 0) continue;   // 구간40 E7 — 다음 사본까지 막지 않는다
                 var p = new ChoicePrompt
                 {
                     Title = "무기 훈련",
@@ -552,6 +553,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 41032 사이 도리깨 강타 — 방어한 뒤 그 적에게 피해 3 + 기절(히어로 반응, 손패에서 지불).
+            // 구간40 E11 — 기절 상태면 비용을 내고 버린 뒤 기절만 제거하고 효과는 없다.
             // 웨이브7 검수 — 사일록 전용이 아니라 [[사이오닉]] 히어로면 누구나, 사본마다 제시한다.
             if (Form == Form.Hero && Identity != null && HasTrait(Identity, "Psionic") &&
                 attacker != null && Enemies.Contains(attacker))
@@ -571,6 +573,14 @@ namespace MarvelChampionsPC.Engine
                     p32.Add($"사용한다 — 피해 3 + 기절");
                     if (Choose(p32) == 0 && MtsPayAndDiscard(ev, "사이 도리깨 강타"))
                     {
+                        if (Identity.Stunned)
+                        {
+                            Identity.Status &= ~Status.Stunned;
+                            Say("기절 상태라 사이 도리깨 강타의 효과가 없습니다. (기절 제거)");
+                            Ui.Animate(AnimKind.Status, Identity.Uid, "기절!");
+                            Ui.Refresh();
+                            continue;
+                        }
                         Say($"사이 도리깨 강타: {attacker.Name}에게 피해 3점");
                         // 웨이브7 검수 — (attack) 반응이라 보복을 받는다.
                         StrikeAndRetaliate(Identity, attacker, 3, "사이 도리깨 강타", true);

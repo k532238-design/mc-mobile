@@ -210,9 +210,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say($"{card.Name}: {t.Name}에게 피해 6점");
             rt.Animate(AnimKind.HeroStrike, t.Uid, "6");
             rt.StrikeAndRetaliate(rt.Identity, t, 6, card.Name, true);
+            // 단계가 넘어갔으면 장착물은 같은 캐릭터인 새 단계로 승계됐다 — 그쪽을 본다.
+            t = rt.EnemyAsSameCharacter(t);
             bool hasValidAttachment = t != null && t.Attachments.Any(a => a.Def != null &&
                 ((a.Def.TextEn ?? "").Contains("Hero Action") || (a.Def.TextEn ?? "").Contains("Hero Response")));
-            if (!g.GameEnded && phased && t != null && rt.EnemiesContain(t) && hasValidAttachment)
+            if (!g.GameEnded && phased && t != null && hasValidAttachment)
             {
                 var p = new ChoicePrompt
                 {
@@ -256,8 +258,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             PlayerState engaged = minion.EngagedWith ?? rt.Active;
             if (engaged == null || engaged.Identity == null || g.IsTextBlanked(minion)) return;
             rt.Say("화이트 퀸: 교전하는 동안 당신은 혼란 상태입니다.");
-            // 웨이브6 검수 A — 상태 카드가 아니라 상시 효과로 표시한다(저지로 소모되지 않고, 떠나면 풀린다).
-            engaged.Identity.ConfusedByWhiteQueen = true;
+            // 구간30 P2 — FAQ대로 실제 혼란 상태 카드를 놓는다(떠나도 남음).
+            g.W6WhiteQueenEnsureConfused(engaged);
         }
     }
 
@@ -321,7 +323,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             var mental = g.BuildPaymentOptions(null).Where(o => o.Type == "mental" || o.Type == "wild").ToList();
-            if (mental.Count < 2)
+            if (mental.Sum(o => o.Value) < 2)   // 구간30 E2 — 선택지 개수가 아니라 자원 총량(2아이콘 카드 1장 가능)
             {
                 rt.Say("텔레파시 구속: [mental] 자원 2개가 필요합니다.");
                 rt.Sound(SoundKind.Deny);

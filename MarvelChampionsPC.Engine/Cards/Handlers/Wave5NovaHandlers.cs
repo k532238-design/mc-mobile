@@ -97,6 +97,70 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
+    /// <summary>
+    /// "전쟁을 불러라!"(28022) — 공개될 때: 각 플레이어는 조종 카드 중 인쇄 [wild] 자원이
+    /// 있는 카드 1장을 버린다. 이렇게 버려진 카드 1장마다 이 음모에 위협 1.
+    /// 구간28 확정3 — 본문·핸들러가 통째로 없었다.
+    /// </summary>
+    [CardHandler("28022", Trigger = CardTrigger.SideSchemeEnter, Pack = "nova")]
+    public sealed class CallTheWarHandler : ISideSchemeEnterHandler
+    {
+        public void OnSideSchemeEnter(CardRuntime rt, Card scheme)
+        {
+            if (!rt.IsRevealed) return;   // When Revealed 전용
+            Game g = rt.Game;
+            if (g.IsTextBlanked(scheme)) return;
+            int discarded = 0;
+            foreach (PlayerState p in g.PlayersInPlayerOrder())
+            {
+                if (p.Defeated || g.GameEnded) continue;
+                using (g.As(p))
+                {
+                    // 조종 카드 = 플레이 영역 카드 + 아이덴티티·동료 등에 장착된 카드.
+                    var cand = new List<Card>();
+                    foreach (Card c in g.Play)
+                    {
+                        if (c.Def.Res.Contains("wild") && !c.Def.Permanent) cand.Add(c);
+                        foreach (Card a in c.Attachments)
+                            if (a.Def.Res.Contains("wild") && !a.Def.Permanent) cand.Add(a);
+                    }
+                    if (g.Identity != null)
+                        foreach (Card a in g.Identity.Attachments)
+                            if (a.Def.Res.Contains("wild") && !a.Def.Permanent) cand.Add(a);
+                    if (cand.Count == 0)
+                    {
+                        rt.Say($"\"전쟁을 불러라!\": {p.Label}은(는) 버릴 인쇄 [wild] 자원 카드가 없습니다.");
+                        continue;
+                    }
+                    Card pick = cand[0];
+                    if (cand.Count > 1)
+                    {
+                        var prompt = new ChoicePrompt
+                        {
+                            Title = "\"전쟁을 불러라!\"",
+                            Message = "조종 카드 중 인쇄 [wild] 자원이 있는 카드 1장을 버립니다.",
+                            PreviewCode = "28022",
+                            Cancelable = false
+                        };
+                        foreach (Card c in cand) prompt.Add(c.Name + "을(를) 버린다", c);
+                        int i = rt.Choose(prompt);
+                        if (i >= 0 && i < prompt.Options.Count) pick = (Card)prompt.Options[i].Tag;
+                    }
+                    rt.Say($"\"전쟁을 불러라!\": {p.Label}이(가) {pick.Name}을(를) 버립니다.");
+                    g.DiscardFromPlay(pick, "\"전쟁을 불러라!\"");
+                    // 핀포인트 등으로 버림이 대체되면 "discarded this way"에 세지 않는다.
+                    if (p.Discard.Contains(pick)) discarded++;
+                }
+            }
+            if (discarded > 0 && !g.GameEnded)
+            {
+                rt.Say($"\"전쟁을 불러라!\": 버려진 카드 {discarded}장만큼 이 음모에 위협 {discarded}");
+                g.PlaceThreat(scheme, discarded, "\"전쟁을 불러라!\"");
+            }
+            rt.Refresh();
+        }
+    }
+
     /// <summary>전쟁을 배달하다(28024) — 공개: [wild] 소비, 아니면 빌런과 워브링어가 각각 공격.</summary>
     [CardHandler("28024", Trigger = CardTrigger.Treachery, Pack = "nova")]
     public sealed class WarDeliveryHandler : ITreacheryHandler

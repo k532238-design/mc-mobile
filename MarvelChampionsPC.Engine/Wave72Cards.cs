@@ -196,12 +196,18 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>웨이브7 검수 C(40175·40179) — 업그레이드/서포트 1장을 골라 소유자 손으로.</summary>
-        public void W72ReturnAnyOwnCard(string source)
+        public void W72ReturnAnyOwnCard(string source, PlayerState who = null)
         {
-            PlayerState p = Active;
+            // 구간40 A6 — 격파 시에는 격파한 플레이어 기준(공개 시에는 공개한 플레이어=Active).
+            PlayerState p = who ?? Active;
             if (p == null) return;
             var pool = p.Play.Where(c => c.Def != null && !c.Def.Permanent &&
                 (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList(); // 영속 제외
+            // 장착된 업그레이드도 "조종하는 업그레이드"다.
+            if (p.Identity != null) pool.AddRange(p.Identity.Attachments.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Upgrade));
+            foreach (Card ally in p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList())
+                pool.AddRange(ally.Attachments.Where(c => c.Def != null && !c.Def.Permanent && c.Def.Kind == CardType.Upgrade));
+            pool = pool.Distinct().ToList();
             if (pool.Count == 0) { Say($"{source}: 되돌릴 카드가 없습니다."); return; }
             Card pick = pool.Count == 1 ? pool[0] : null;
             if (pool.Count > 1)
@@ -219,6 +225,7 @@ namespace MarvelChampionsPC.Engine
             if (pick == null) return;
             PlayerState owner = pick.Owner ?? Active;
             foreach (PlayerState pl in Players) pl.Play.Remove(pick);
+            if (pick.Host != null) { pick.Host.Attachments.Remove(pick); pick.Host = null; }
             ResetCard(pick);
             pick.Zone = Zone.Hand;
             if (owner != null && !owner.Hand.Contains(pick)) owner.Hand.Add(pick);
@@ -354,13 +361,19 @@ namespace MarvelChampionsPC.Engine
                         ask.Add(sideB ? "부스트 카드를 1장 더, 압살" : "부스트 카드를 1장 더");
                         if (Choose(ask) == 0) { W72Indirect(indirect, attacker.Name); Ui.Refresh(); return 0; }
                         if (sideB) W72AttackOverkill = true;
-                        // 이미 뽑은 부스트에 1장을 더해 그 아이콘만큼 공격력을 올리고,
-                        // ★부스트는 BoostCards에 넣어 이번 활성화 해결에 포함시킨다.
+                        // 구간38 E8 — 추가 부스트는 지연 공개 목록에 넣어 공개 창·취소·★를 타게 한다.
+                        // 아이콘은 공개 시점에 합산되므로 여기서 반환하지 않는다.
+                        if (GiveAdditionalPendingBoost(attacker))
+                        {
+                            Say("하푼: 부스트 카드를 1장 더 받습니다.");
+                            return 0;
+                        }
+                        // 지연 부스트가 없는 직접 호출 경로(테스트 등)에서는 종전대로 즉시 공개한다.
                         Card extra = TopEncounter();
                         if (extra != null)
                         {
                             BoostCards.Add(extra);
-                            int extraIcons = CountBoostIcons(Math.Max(0, extra.Def.Boost), new List<Card> { extra });   // 구간14 재검수 A
+                            int extraIcons = CountBoostIcons(Math.Max(0, extra.Def.Boost), new List<Card> { extra });
                             Say($"하푼: 부스트 카드 '{extra.Name}'을(를) 1장 더 공개합니다. (부스트 아이콘 +{extraIcons})");
                             return extraIcons;
                         }
@@ -490,23 +503,65 @@ namespace MarvelChampionsPC.Engine
                     host = Villain;
                     break;
                 case "40106":
-                    host = W72Enemies().OrderBy(c => c.MaxHp - c.Damage).FirstOrDefault();
-                    break;
+                    {
+                        // 구간39 A1 — 남은 체력이 가장 적은 적, 동률이면 고른다.
+                        var enemies = W72Enemies();
+                        if (enemies.Count > 0)
+                        {
+                            int fewest = enemies.Min(c => c.MaxHp - c.Damage);
+                            var tied = enemies.Where(c => c.MaxHp - c.Damage == fewest).ToList();
+                            host = tied.Count == 1 ? tied[0]
+                                : PickCharacter("잡동사니 속에 숨은 — 남은 체력이 가장 적은 적", tied, true) ?? tied[0];
+                        }
+                        break;
+                    }
                 case "40090":
-                    host = W72Enemies().OrderByDescending(c => c.Def.Atk).FirstOrDefault();
-                    break;
+                    {
+                        // 구간38 E12 — 인쇄값이 아니라 현재 공격력이 가장 높은 적. 동률이면 고른다.
+                        int AtkNow(Card e) => e == Villain ? VillainAtk : MinionAtk(e);
+                        var enemies = W72Enemies();
+                        if (enemies.Count > 0)
+                        {
+                            int best = enemies.Max(AtkNow);
+                            var tied = enemies.Where(e => AtkNow(e) == best).ToList();
+                            host = tied.Count == 1 ? tied[0]
+                                : PickCharacter("중화기 — 공격력이 가장 높은 적", tied, true) ?? tied[0];
+                        }
+                        break;
+                    }
                 case "40091":
                     host = W72Enemies().OrderBy(c => c.MaxHp - c.Damage).FirstOrDefault();
                     break;
                 case "40107":
                     {
                         // 웨이브7 검수 B — 그레이크로우/하푼 하수인(40097/40098)도 대상이다.
-                        host = W72Enemies().FirstOrDefault(c => c.Def.Code == "40073a" || c.Def.Code == "40073b" ||
+                        // 구간39 A2 — 둘 다 있으면 고르고, 없으면 [[약탈자]] 적 중 현재 공격력이
+                        // 가장 낮은 적(동률이면 고른다). 대상이 없으면 장착되지 않고 버려진다.
+                        var named = W72Enemies().Where(c => c.Def.Code == "40073a" || c.Def.Code == "40073b" ||
                                                                c.Def.Code == "40074a" || c.Def.Code == "40074b" ||
-                                                               c.Def.Code == "40097" || c.Def.Code == "40098");
+                                                               c.Def.Code == "40097" || c.Def.Code == "40098").ToList();
+                        if (named.Count > 0)
+                            host = named.Count == 1 ? named[0]
+                                : PickCharacter("애용 무기 — 장착할 적", named, true) ?? named[0];
                         if (host == null)
-                            host = W72Enemies().Where(c => HasTrait(c, "Marauder")).OrderBy(c => c.Def.Atk).FirstOrDefault();
-                        if (host == null) host = W72Enemies().OrderBy(c => c.Def.Atk).FirstOrDefault();
+                        {
+                            int AtkNow(Card e) => e == Villain ? VillainAtk : MinionAtk(e);
+                            var marauders = W72Enemies().Where(c => HasTrait(c, "Marauder")).ToList();
+                            if (marauders.Count > 0)
+                            {
+                                int lowest = marauders.Min(AtkNow);
+                                var tied = marauders.Where(c => AtkNow(c) == lowest).ToList();
+                                host = tied.Count == 1 ? tied[0]
+                                    : PickCharacter("애용 무기 — 공격력이 가장 낮은 [[약탈자]] 적", tied, true) ?? tied[0];
+                            }
+                        }
+                        if (host == null)
+                        {
+                            Say("애용 무기: 장착할 그레이크로우/하푼·[[약탈자]] 적이 없어 버려집니다.");
+                            att.Host = null;
+                            ToEncounterDiscard(att);
+                            return true;
+                        }
                         break;
                     }
                 case "40092":
@@ -529,6 +584,9 @@ namespace MarvelChampionsPC.Engine
             att.Host = host;
             host.Attachments.Add(att);
             Say($"{att.Name}이(가) {host.Name}에게 장착됩니다.");
+            // 구간39 E2 — 기세(40123) 공개될 때: 장착하고 모멘텀 카운터 1개.
+            // 40120 공개 경로는 이 장착을 거쳐 이중으로 놓지 않는다.
+            if (att.Def.Code == "40123" && host == Villain) W72AddMomentum(1, "기세");
             Ui.Animate(AnimKind.Attach, host.Uid, att.Def.Code);
             Ui.Refresh();
             return true;
@@ -588,8 +646,16 @@ namespace MarvelChampionsPC.Engine
                 enemy.Attachments.Remove(att);
                 att.Host = null;
                 ToEncounterDiscard(att);
-                if (enemy == Villain) VillainAttacks("잡동사니 속에 숨은");
-                else MinionAttack(enemy, false, false, 0, true);
+                // 구간39 A1 — 공격 대상은 방금 피해를 준 플레이어다. 출처 이름으로
+                // 그 플레이어(동료 조종자·아이덴티티)를 찾고, 못 찾으면 활성 플레이어.
+                PlayerState dealer = Players.FirstOrDefault(p => p != null &&
+                    ((p.Identity != null && p.Identity.Name == source) ||
+                     p.Play.Any(c => c.Def != null && c.Name == source))) ?? Active;
+                using (As(dealer))
+                {
+                    if (enemy == Villain) VillainAttacks("잡동사니 속에 숨은");
+                    else MinionAttack(enemy, false, false, 0, true);
+                }
             }
             return true;
         }
@@ -609,8 +675,12 @@ namespace MarvelChampionsPC.Engine
                                ResolvingEventCard.Def.Res.Contains("mental")) ||
                               (Active != null && Active.Identity != null && source == "기본 공격" &&
                                Active.Identity.Def != null && Active.Identity.Def.Res.Contains("mental")) ||
-                              AllPlay.Any(c => c.Def != null && c.Def.Kind == CardType.Ally &&
-                                               c.Name == source && c.Def.Res.Contains("mental"));
+                              // 구간39 A4 — 동료뿐 아니라 업그레이드·서포트 등 플레이 영역의
+                              // 정신 자원 카드가 준 피해도 +1이다(출처 이름으로 찾는다).
+                              AllPlay.Any(c => c.Def != null &&
+                                               c.Name == source && c.Def.Res.Contains("mental")) ||
+                              Players.Any(p => p != null && p.Identity != null && p.Identity.Name == source &&
+                                               p.Identity.Def != null && p.Identity.Def.Res.Contains("mental"));
                 if (mental)
                 {
                     amount += 1;
@@ -619,7 +689,9 @@ namespace MarvelChampionsPC.Engine
             }
             if (target.Attachments.Any(a => a.Def != null && a.Def.Code == "40091" && !IsTextBlanked(a)))
             {
-                bool isAttack = (ResolvingEventCard != null && HasTrait(ResolvingEventCard, "Attack")) ||
+                // 구간38 E9 — 업그레이드·행동 공격도 StrikeAndRetaliate 경유라 공격자 기록으로 인식한다.
+                bool isAttack = GmwCurrentStrikeAttacker != null ||
+                                (ResolvingEventCard != null && HasTrait(ResolvingEventCard, "Attack")) ||
                                 source == "기본 공격" ||
                                 AllPlay.Any(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Name == source);
                 if (isAttack && amount > 2)
@@ -664,27 +736,65 @@ namespace MarvelChampionsPC.Engine
             return source != null && AllPlay.Any(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Name == source);
         }
 
-        /// <summary>40132·40146 면역, 40144 변장, 40153·40156·40182 공격 피해 조정.
-        /// W72AdjustEnemyDamage 맨 앞에서 부른다. true면 피해가 이미 처리됐다.</summary>
-        public bool W72RangeDamageAdjust(Card target, ref int amount, string source)
+        /// <summary>구간39 P1 — "피해를 받을 수 없다"(40132·40146·40153)와 상수 감소(40156)는
+        /// 강인함보다 먼저 판정한다. 받을 수 없거나 0으로 줄면 강인함을 잃지 않는다
+        /// (RRG Tough: 방어력으로 0이 되면 강인함을 잃지 않는 것과 같은 이치).
+        /// DealDamage가 강인함 처리 앞에서 부른다. true면 피해가 이미 처리됐다.
+        /// 방지 불가 피해에도 면역은 적용되고, 감소만 건너뛴다.</summary>
+        public bool W72DamageImmuneOrReduce(Card target, ref int amount, string source, bool unpreventable)
         {
             if (target == null || target.Def == null || amount <= 0) return false;
             // 40132 블랙 톰 — 버드나무가 있으면 피해 불가.
-            if (target.Def.Code == "40132" && Minions.Any(m => m.Def != null && m.Def.Code == "40133"))
+            if (target.Def.Code == "40132" && !IsTextBlanked(target) &&
+                Minions.Any(m => m.Def != null && m.Def.Code == "40133"))
             {
                 Say("블랙 톰 캐시디: '기어드는 버드나무'가 있어 피해를 받지 않습니다.");
                 amount = 0;
                 return true;
             }
-            if (target == Villain)
+            if (target != Villain) return false;
+            // 40146 순간이동으로 사라짐 — 시니스터 피해 불가.
+            if (SideSchemes.Any(sch => sch.Def != null && sch.Def.Code == "40146" && !IsTextBlanked(sch)))
             {
-                // 40146 순간이동으로 사라짐 — 시니스터 피해 불가.
-                if (SideSchemes.Any(s => s.Def != null && s.Def.Code == "40146"))
+                Say("순간이동으로 사라짐: 미스터 시니스터는 피해를 받지 않습니다.");
+                amount = 0;
+                return true;
+            }
+            // 40153 손이 닿지 않는 — 비행 공격자/공격·원거리 공격만 피해 가능.
+            if (Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40153" && !IsTextBlanked(a)))
+            {
+                Card attacker = GmwCurrentStrikeAttacker;
+                bool aerial = (attacker != null && HasTrait(attacker, "Aerial")) ||
+                              (attacker != null && attacker == Identity && Active != null && Active.Aerial) ||
+                              (ResolvingEventCard != null && HasTrait(ResolvingEventCard, "Aerial"));
+                bool ranged = attacker != null && AttackHasRanged(attacker);
+                if (!aerial && !ranged)
                 {
-                    Say("순간이동으로 사라짐: 미스터 시니스터는 피해를 받지 않습니다.");
+                    Say("손이 닿지 않는: [[비행]] 공격자/공격이나 원거리 공격이 아니면 빌런은 피해를 받지 않습니다.");
                     amount = 0;
                     return true;
                 }
+            }
+            // 40156 난공불락 — 각 공격 피해 -1.
+            if (!unpreventable && W72IsAttackDamage(source) &&
+                Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40156" && !IsTextBlanked(a)))
+            {
+                amount = Math.Max(0, amount - 1);
+                Say($"난공불락: 공격 피해 -1 (피해 {amount})");
+                if (amount <= 0) return true;
+            }
+            return false;
+        }
+
+        /// <summary>40144 변장, 40182 공격 피해 조정.
+        /// W72AdjustEnemyDamage 맨 앞에서 부른다(강인함 뒤 — 구간39 P1: 강제 난입
+        /// "대신" 효과는 얼음 벽 결정과 같이 강인함이 먼저 막는다).
+        /// true면 피해가 이미 처리됐다.</summary>
+        public bool W72RangeDamageAdjust(Card target, ref int amount, string source)
+        {
+            if (target == null || target.Def == null || amount <= 0) return false;
+            if (target == Villain)
+            {
                 // 40144 시니스터의 변장 — 플레이어가 주는 피해만. 강인함이 먼저 막는 경로는 제외.
                 Card disguise = Villain.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "40144" && !IsTextBlanked(a));
                 if (disguise != null && !target.Tough && W72DamageFromPlayer(source))
@@ -719,29 +829,6 @@ namespace MarvelChampionsPC.Engine
                         Say("시니스터의 변장: 대신 받을 아군 캐릭터가 없습니다. (변장 버림)");
                     }
                 }
-                // 40153 손이 닿지 않는 — 비행 공격자/공격·원거리 공격만 피해 가능.
-                if (Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40153" && !IsTextBlanked(a)))
-                {
-                    Card attacker = GmwCurrentStrikeAttacker;
-                    bool aerial = (attacker != null && HasTrait(attacker, "Aerial")) ||
-                                  (attacker != null && attacker == Identity && Active != null && Active.Aerial) ||
-                                  (ResolvingEventCard != null && HasTrait(ResolvingEventCard, "Aerial"));
-                    bool ranged = attacker != null && AttackHasRanged(attacker);
-                    if (!aerial && !ranged)
-                    {
-                        Say("손이 닿지 않는: [[비행]] 공격자/공격이나 원거리 공격이 아니면 빌런은 피해를 받지 않습니다.");
-                        amount = 0;
-                        return true;
-                    }
-                }
-                // 40156 불침 — 각 공격 피해 -1.
-                if (W72IsAttackDamage(source) &&
-                    Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40156" && !IsTextBlanked(a)))
-                {
-                    amount = Math.Max(0, amount - 1);
-                    Say($"불침: 공격 피해 -1 (피해 {amount})");
-                    if (amount <= 0) return true;
-                }
             }
             // 40182 썸벨리나 — [[타이니]] 공격자가 아니면 각 공격 피해 -1.
             if (target.Def.Code == "40182" && W72IsAttackDamage(source))
@@ -764,6 +851,11 @@ namespace MarvelChampionsPC.Engine
             if (ResolvingEventCard != null) return true;
             if (source == "기본 공격") return true;
             if (source != null && AllPlay.Any(c => c.Def != null && c.Name == source)) return true;
+            // 구간39 A6 — 출처가 조우 카드(부가 음모·하수인·빌런 장착물) 이름이면 플레이어 피해가 아니다.
+            if (source != null && (SideSchemes.Any(c => c.Def != null && c.Name == source) ||
+                Minions.Any(c => c.Def != null && c.Name == source) ||
+                (Villain != null && Villain.Attachments.Any(c => c.Def != null && c.Name == source))))
+                return false;
             // 플레이어 페이즈의 피해는 대체로 플레이어 효과다(보복·결과 피해는 제외).
             return Phase == Phase.Player && source != "보복" && source != "결과 피해";
         }
@@ -800,14 +892,16 @@ namespace MarvelChampionsPC.Engine
             }
             foreach (Card host in hosts)
             {
-                Card att = host.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "40169" && !IsTextBlanked(a));
-                if (att == null) continue;
-                host.Attachments.Remove(att);
-                att.Host = null;
-                ToEncounterDiscard(att);
-                Say($"정신 전이: 스트라이프가 피해 {real}점을 받아 '{host.Name}'도 같은 피해를 받습니다. (전이 버림)");
-                DealDamage(host, real, false, "정신 전이");
-                if (GameEnded) return;
+                // 구간40 E9 — 사본마다 각각 발동한다(2P에서 호프에게 2장 붙을 수 있다).
+                foreach (Card att in host.Attachments.Where(a => a.Def != null && a.Def.Code == "40169" && !IsTextBlanked(a)).ToList())
+                {
+                    host.Attachments.Remove(att);
+                    att.Host = null;
+                    ToEncounterDiscard(att);
+                    Say($"정신 전이: 스트라이프가 피해 {real}점을 받아 '{host.Name}'도 같은 피해를 받습니다. (전이 버림)");
+                    DealDamage(host, real, false, "정신 전이");
+                    if (GameEnded) return;
+                }
             }
         }
 
@@ -914,11 +1008,39 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
+        /// <summary>구간39 E1 — 기세(40123) 히어로 반응: 저거너트가 당신을 공격한 뒤
+        /// 그 공격으로 준 피해 1점마다 자원 1개를 내고 이 카드를 버린다.
+        /// damageDealt는 방어·방지 뒤 실제로 준 피해(동료 방어분·압살 초과분 포함)다.</summary>
+        public void W72OfferHeadOfSteamResponse(int damageDealt)
+        {
+            if (GameEnded || Villain == null || !IsJuggernautScenario) return;
+            if (Active == null || Active.Form != Form.Hero) return;
+            Card steam = Villain.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "40123" && !IsTextBlanked(a));
+            if (steam == null) return;
+            int cost = Math.Max(0, damageDealt);
+            if (BuildPaymentOptions(null).Where(o => o.Value > 0).Sum(o => o.Value) < cost) return;
+            var ask = new ChoicePrompt
+            {
+                Title = "기세",
+                Message = $"저거너트가 공격해 피해 {cost}점을 줬습니다. 자원 {cost}개를 내고 '기세'를 버릴까요?",
+                PreviewCode = "40123",
+                CancelLabel = "넘어간다"
+            };
+            ask.Add($"자원 {cost}개를 내고 버린다");
+            if (Choose(ask) != 0) return;
+            if (!W72SpendAnyResources(cost, "기세")) return;
+            Villain.Attachments.Remove(steam);
+            steam.Host = null;
+            ToEncounterDiscard(steam);
+            Say("기세: 자원을 내고 이 카드를 버립니다.");
+            Ui.Refresh();
+        }
+
         /// <summary>40157 던져진 물체 — 빌런이 공격한 뒤 버린다.</summary>
         public void W72AfterVillainAttack()
         {
             if (Villain == null) return;
-            foreach (Card att in Villain.Attachments.Where(a => a.Def != null && a.Def.Code == "40157").ToList())
+            foreach (Card att in Villain.Attachments.Where(a => a.Def != null && a.Def.Code == "40157" && !IsTextBlanked(a)).ToList())
             {
                 Villain.Attachments.Remove(att);
                 att.Host = null;
@@ -927,9 +1049,38 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
+        /// <summary>구간38 A3 — 중화기(40090) 히어로 반응: 장착된 적을 공격한 뒤에만
+        /// 같은 종류 자원 2개를 내고 버릴 수 있다.</summary>
+        public bool W72HeavyArmamentResponseOpen;
+
+        public void W72OfferHeavyArmament(Card attacker, Card target)
+        {
+            if (GameEnded || attacker == null || target == null) return;
+            PlayerState p = Players.FirstOrDefault(q => q != null && q.Identity == attacker);
+            if (p == null || p.Form != Form.Hero) return;   // "당신이 공격한 뒤" — 히어로 본인 공격
+            Card heavy = target.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "40090" && !IsTextBlanked(a));
+            if (heavy == null) return;
+            using (As(p))
+            {
+                var ask = new ChoicePrompt
+                {
+                    Title = "중화기",
+                    Message = "장착된 적을 공격했습니다. 같은 종류의 자원 2개를 소비해 중화기를 버릴까요?",
+                    PreviewCode = "40090",
+                    CancelLabel = "넘어간다"
+                };
+                ask.Add("자원 2개를 내고 버린다");
+                if (Choose(ask) != 0) return;
+                W72HeavyArmamentResponseOpen = true;
+                try { ActivateAttachment(heavy); }
+                finally { W72HeavyArmamentResponseOpen = false; }
+            }
+        }
+
         /// <summary>40165 스트라이프 (III) — 당신이 공격한 뒤 가장 많은 종류 수만큼 피해.</summary>
         public void W72AfterPlayerAttack(Card attacker, Card target)
         {
+            W72OfferHeavyArmament(attacker, target);   // 구간38 A3
             if (GameEnded || target == null || target.Def == null || target.Def.Code != "40165") return;
             if (attacker == null) return;
             PlayerState p = ControllerOf(attacker) ?? Active;
@@ -978,14 +1129,20 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>카드 플레이 뒤(40170·40171·40172·40184).</summary>
-        public void W72AfterCardPlayed(Card card, PlayerState controller)
+        public void W72AfterCardPlayed(Card card, PlayerState controller) => W72AfterCardPlayedCore(card, controller, false);
+
+        /// <summary>구간40 A1 — 효과로 플레이에 놓인 카드도 "enters play" 트리거(40171·40184)를 받는다.
+        /// "play" 문면인 40170·40172는 제외한다.</summary>
+        public void W72AfterCardEntersPlay(Card card, PlayerState controller) => W72AfterCardPlayedCore(card, controller, true);
+
+        private void W72AfterCardPlayedCore(Card card, PlayerState controller, bool entersOnly)
         {
             if (GameEnded || card == null || card.Def == null || controller == null) return;
             using (As(controller))
             {
                 // 40171 정신의 덫 — 동료/업그레이드/서포트는 소진된 채 들어온다.
                 if ((card.Def.Kind == CardType.Ally || card.Def.Kind == CardType.Upgrade ||
-                     card.Def.Kind == CardType.Support) && controller.Play.Contains(card) &&
+                     card.Def.Kind == CardType.Support) && (controller.Play.Contains(card) || card.Host != null) &&
                     controller.Identity != null &&
                     controller.Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "40171" && !IsTextBlanked(a)) &&
                     !card.Exhausted)
@@ -994,15 +1151,15 @@ namespace MarvelChampionsPC.Engine
                     Say($"정신의 덫: '{card.Name}'이(가) 소진된 채 플레이에 들어옵니다.");
                 }
                 // 40184 극단적 조치 — 플레이어 카드가 들어오면 인쇄 비용만큼 간접 피해.
-                if (SideSchemes.Any(s => s.Def != null && s.Def.Code == "40184") &&
-                    controller.Play.Contains(card) && card.Def.Cost > 0)
+                if (SideSchemes.Any(s => s.Def != null && s.Def.Code == "40184" && !IsTextBlanked(s)) &&
+                    (controller.Play.Contains(card) || card.Host != null || SideSchemes.Contains(card)) && card.Def.Cost > 0)
                 {
                     Say($"극단적 조치: '{card.Name}'의 인쇄 비용 {card.Def.Cost}만큼 간접 피해를 받습니다.");
                     W72Indirect(card.Def.Cost, "극단적 조치");
                     if (GameEnded) return;
                 }
                 // 40170 정신 개조 — 이벤트/업그레이드 플레이 뒤 피해 1.
-                if ((card.Def.Kind == CardType.Event || card.Def.Kind == CardType.Upgrade) &&
+                if (!entersOnly && (card.Def.Kind == CardType.Event || card.Def.Kind == CardType.Upgrade) &&
                     controller.Identity != null &&
                     controller.Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "40170" && !IsTextBlanked(a)))
                 {
@@ -1011,7 +1168,7 @@ namespace MarvelChampionsPC.Engine
                     if (GameEnded) return;
                 }
                 // 40172 사이오닉 기억상실 — 동료/서포트 플레이 뒤 아이덴티티 소진으로 버릴 수 있다.
-                if ((card.Def.Kind == CardType.Ally || card.Def.Kind == CardType.Support) &&
+                if (!entersOnly && (card.Def.Kind == CardType.Ally || card.Def.Kind == CardType.Support) &&
                     controller.Identity != null && !controller.Identity.Exhausted)
                 {
                     Card att = controller.Identity.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "40172" && !IsTextBlanked(a));
@@ -1063,22 +1220,27 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        // 40173 사이킥 관성 — 이번 단계 히어로 기본 공격/저지 기록.
-        private int _w72HeroActStamp = -1;
-        private bool _w72HeroAttacked;
-        private bool _w72HeroThwarted;
+        // 40173 사이킥 관성 — 이번 단계 히어로 공격/저지 기록(플레이어별, 라벨 능력 포함).
+        private readonly Dictionary<PlayerState, int> _w72HeroActStamp = new Dictionary<PlayerState, int>();
+        private readonly Dictionary<PlayerState, int> _w72HeroActBits = new Dictionary<PlayerState, int>();
         public void W72NoteHeroBasic(bool attack)
         {
+            PlayerState p = Active;
+            if (p == null) return;
             int stamp = Round * 10 + (int)Phase;
-            if (_w72HeroActStamp != stamp) { _w72HeroActStamp = stamp; _w72HeroAttacked = false; _w72HeroThwarted = false; }
-            if (attack) _w72HeroAttacked = true; else _w72HeroThwarted = true;
+            if (!_w72HeroActStamp.TryGetValue(p, out int cur) || cur != stamp)
+            { _w72HeroActStamp[p] = stamp; _w72HeroActBits[p] = 0; }
+            _w72HeroActBits[p] |= attack ? 1 : 2;
         }
         public bool W72HeroAttackedAndThwarted
         {
             get
             {
+                PlayerState p = Active;
+                if (p == null) return false;
                 int stamp = Round * 10 + (int)Phase;
-                return _w72HeroActStamp == stamp && _w72HeroAttacked && _w72HeroThwarted;
+                return _w72HeroActStamp.TryGetValue(p, out int cur) && cur == stamp &&
+                       _w72HeroActBits.TryGetValue(p, out int bits) && bits == 3;
             }
         }
 
@@ -1255,9 +1417,8 @@ namespace MarvelChampionsPC.Engine
                     Say($"팀 결성 완료: {p.Label}이(가) '{ally.Name}'을(를) 플레이에 놓습니다.");
                     Cards.CardSystem.TryAllyEnter(this, ally);
                     EnforceAllyLimitAfterPlay(ally);
-                    // 들어온 플레이어 카드로 40184가 격발한다.
-                    if (SideSchemes.Any(s => s.Def != null && s.Def.Code == "40184") && ally.Def.Cost > 0 && p.Play.Contains(ally))
-                        W72Indirect(ally.Def.Cost, "극단적 조치");
+                    // 구간40 A1 — 들어온 플레이어 카드로 40171·40184가 격발한다.
+                    if (p.Play.Contains(ally)) W72AfterCardEntersPlay(ally, p);
                 }
             }
             Ui.Refresh();
@@ -1295,21 +1456,21 @@ namespace MarvelChampionsPC.Engine
         /// <summary>40189 뮤턴트 반란 돌격.</summary>
         public bool W72SchemeHasAssault(Card scheme)
         {
-            return scheme != null && scheme.Def != null && scheme.Def.Code == "40189";
+            return scheme != null && scheme.Def != null && scheme.Def.Code == "40189" && !IsTextBlanked(scheme);
         }
 
         /// <summary>40134 돈 벌기 — 버드나무 쇄도 부여(공개될 때만).</summary>
         public bool W72WillowSurge(Card m)
         {
             return m != null && m.Def != null && m.Def.Code == "40133" &&
-                   SideSchemes.Any(s => s.Def != null && s.Def.Code == "40134");
+                   SideSchemes.Any(s => s.Def != null && s.Def.Code == "40134" && !IsTextBlanked(s));   // 구간39 A5
         }
 
         /// <summary>40189 — 각 하수인은 강인함을 얻는다(들어올 때 강인함 상태).</summary>
         public void W72GrantMinionToughness(Card m)
         {
             if (m == null || m.Def == null || m.Tough) return;
-            if (!SideSchemes.Any(s => s.Def != null && s.Def.Code == "40189")) return;
+            if (!SideSchemes.Any(s => s.Def != null && s.Def.Code == "40189" && !IsTextBlanked(s))) return;
             AddStatus(m, Status.Tough, "강인함");
             Say($"뮤턴트 반란: '{m.Name}'이(가) 강인함을 얻습니다.");
         }

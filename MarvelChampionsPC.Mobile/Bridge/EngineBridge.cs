@@ -1147,9 +1147,22 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 Card hit = SearchZones(uid, p.Hand, p.Deck, p.Discard, p.Play);
                 if (hit != null) return hit;
                 if (p.Identity != null && p.Identity.Uid == uid) return p.Identity;
+                // 구간38 E14 — 아이덴티티·플레이 카드 장착물(억제 목걸이 등)도 찾는다.
+                if (p.Identity != null)
+                {
+                    Card ia = SearchZones(uid, p.Identity.Attachments);
+                    if (ia != null) return ia;
+                }
+                foreach (Card pc in p.Play)
+                {
+                    Card pa = SearchZones(uid, pc.Attachments);
+                    if (pa != null) return pa;
+                }
             }
             Card v = SearchZones(uid, g.Minions, g.SideSchemes, g.EncounterDeck, g.EncounterDiscard, g.SetAside, g.VictoryDisplay);
             if (v != null) return v;
+            foreach (Card m in g.Minions) { Card ma = SearchZones(uid, m.Attachments); if (ma != null) return ma; }
+            foreach (Card s in g.SideSchemes) { Card sa = SearchZones(uid, s.Attachments); if (sa != null) return sa; }
             if (g.Villain != null)
             {
                 if (g.Villain.Uid == uid) return g.Villain;

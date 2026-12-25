@@ -566,8 +566,10 @@ namespace MarvelChampionsPC.Engine
                 bool winged = p.Play.Any(c => W101Code(c, "56032") && !IsTextBlanked(c));
                 if (winged && !p.Identity.GrantedTraits.Contains("Aerial"))
                     p.Identity.GrantedTraits.Add("Aerial");
-                else if (!winged)
-                    p.Identity.GrantedTraits.Remove("Aerial");
+                // 구간33 E7 — 날개 형태가 없다고 Aerial을 지우지 않는다. 피닉스 슈트(34005)·
+                //   아이스 슬라이드(46006)·매그니토의 망토(49005)·자가 추진 활공(04039) 등
+                //   다른 출처의 비행까지 지워지던 공용 버그. 낡은 부여는 RefreshGrantedTraitsCore가
+                //   플레이어마다 GrantedTraits를 비우고 출처별로 다시 붙이며 정리한다.
             }
         }
 

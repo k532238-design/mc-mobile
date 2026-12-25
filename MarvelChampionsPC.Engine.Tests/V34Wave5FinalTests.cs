@@ -92,7 +92,7 @@ namespace MarvelChampionsPC.EngineTests
             g.Active.NovaForceThisRound = true;
             g.Identity.Exhausted = true;
             int hand = g.Hand.Count;
-            g.W5FOnVictoryTrigger();
+            g.W5FOnVictoryTrigger(g.Active);   // 구간28 판단3 — 격파 주체가 노바일 때만
             Check(!g.Identity.Exhausted, "노바 포스 해방 — 격파·마지막 위협에 준비");
             Check(g.Hand.Count >= hand, "노바 포스 해방 — 카드 1장");
             g.Active.NovaForceThisRound = false;
@@ -111,7 +111,7 @@ namespace MarvelChampionsPC.EngineTests
             bool up = g.IronheartLevelUp();
             Check(up && g.IronheartVersion == 2, "레벨 업! — 버전 2로 교체", g.IronheartVersion.ToString());
             Check(g.Identity.Counters == 0, "레벨 업! — 진척 카운터 6개 제거");
-            Check(!g.Identity.Exhausted && g.Identity.Tough, "레벨 업! — 준비 + 강인함");
+            Check(!g.Identity.Exhausted && !g.Identity.Tough, "레벨 업! — 준비 (강인함은 2→3, 구간28)");
             g.Identity.Counters = 6;
             g.IronheartLevelUp();
             Check(g.IronheartVersion == 3, "레벨 업! — 버전 3로 교체");

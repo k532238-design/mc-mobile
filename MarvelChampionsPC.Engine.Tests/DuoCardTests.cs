@@ -112,7 +112,7 @@ namespace MarvelChampionsPC.EngineTests
             Check(wave4.Count == 68, "Wave 4 다인 카드(다음 단계 전수 대상) = 68장", wave4.Count.ToString());
             var wave5 = MultiplayerAffectedCodes(includeWave3: true)
                 .Where(IsWave5Code).Except(need).ToList();
-            Check(wave5.Count == 29, "Wave 5 다인 카드(다음 단계 전수 대상) = 29장", wave5.Count.ToString());
+            Check(wave5.Count == 30, "Wave 5 다인 카드(다음 단계 전수 대상) = 30장(28022 본문 복원, 구간28)", wave5.Count.ToString());
             // v3.9 — 뮤턴트 제네시스(Wave 6) 다인 카드: 아무 플레이어의 조종(32019) · 플레이어당 1장(32051).
             var wave6 = MultiplayerAffectedCodes(includeWave3: true)
                 .Where(x => x.Length >= 2 && x[0] == '3' && x[1] >= '2' && x[1] <= '4').Except(need).ToList();

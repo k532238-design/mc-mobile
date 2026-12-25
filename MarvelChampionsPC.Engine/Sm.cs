@@ -27,10 +27,7 @@ namespace MarvelChampionsPC.Engine
             // v3.8 — 동료 카드도 인쇄 키워드를 읽는다(01076 루크 케이지·04020 워 머신·25013 토르의 '강인함').
             //  업그레이드·서포트의 '영속'은 데이터 플래그가 맡는다(형태 전환 카드의 동작을 건드리지 않게).
             bool ally = d.Kind == CardType.Ally;
-            // 모조 팩 검수 — 39031 잠입 모조 위기 아이콘 · 39036 사건 구성 가속 아이콘이
-            // cards.json에 없어 실물/MarvelCDB 기준으로 보정한다(의무는 아래 조기 반환에 걸린다).
-            if (d.Code == "39031") d.Crisis = true;
-            if (d.Code == "39036") d.Accel = Math.Max(d.Accel, 1);
+            // 구간36 — 39031 위기 · 39036 가속은 cards.json 데이터로 옮겼다(코드 보정 제거).
             // 웨이브6 검수 A — 39041 모조 게임 증폭 아이콘 1 · 39064 이별 에피소드 수렁 아이콘 1도
             // 인쇄돼 있으나 cards.json에 없다(39041 amplify 키 없음 · 39064 hazard 0). 실물 이미지 확인.
             // cards.json이 중앙에서 고쳐져도 Math.Max라 이중으로 세지 않는다.
@@ -157,6 +154,14 @@ namespace MarvelChampionsPC.Engine
         {
             foreach (Card c in CardsInPlay())
                 if (c != null && c.Def != null && c.Def.Code == code) return c;
+            return null;
+        }
+
+        /// <summary>구간27 A5 — 본문이 무효가 아닌 상태로 플레이 영역에 있는 카드.</summary>
+        public Card SmFindInPlayActive(string code)
+        {
+            foreach (Card c in CardsInPlay())
+                if (c != null && c.Def != null && c.Def.Code == code && !IsTextBlanked(c)) return c;
             return null;
         }
 

@@ -263,6 +263,8 @@ namespace MarvelChampionsPC.Engine
         public int Damage { get; set; }
         public int Threat { get; set; }
         public int Counters { get; set; }
+        /// <summary>구간31 A5 — 붐붐(32090) 폭탄 카운터 전용. 일반 Counters와 섞지 않는다.</summary>
+        public int BombCounters { get; set; }
 
         /// <summary>
         /// v3.0 (Wave 4 2/3) — [[침착]](Steady) 상태 카드 수.
@@ -437,9 +439,10 @@ namespace MarvelChampionsPC.Engine
         // 웨이브6 검수 A — 텔레파시 구속(32059)이 장착된 동안 기절 상태다(상태 카드와 별개 상시 효과).
         public bool Stunned => (Status & Status.Stunned) != 0 ||
             (Attachments != null && Attachments.Any(a => a.Def != null && a.Def.Code == "32059"));
-        // 웨이브6 검수 A — 화이트 퀸(32056)과 교전하는 동안 혼란 상태다(상시 효과 표시).
+        // 구간30 P2 — 화이트 퀸(32056)은 FAQ대로 실제 혼란 상태 카드를 계속 놓는다.
+        // 옛 상시 플래그는 호환용으로만 남기고 판정에는 쓰지 않는다.
         public bool ConfusedByWhiteQueen { get; set; }
-        public bool Confused => (Status & Status.Confused) != 0 || ConfusedByWhiteQueen;
+        public bool Confused => (Status & Status.Confused) != 0;
         public bool Tough => (Status & Status.Tough) != 0 || ToughCards > 0;
         /// <summary>침착 대기 상태 카드가 1장 있는가(아직 기절·혼란은 아니다).</summary>
         public bool PendingStun => StunCards > 0 && !Stunned;

@@ -277,8 +277,9 @@ namespace MarvelChampionsPC.EngineTests
             Card rapport = V312Hand(g, "33023");
             Check(g.PlayBlockReason(rapport) != null, "정신 교감 — 피닉스가 없으면 사용할 수 없다",
                 g.PlayBlockReason(rapport));
-            Check(!DeckRules.TeamUpHeroMatches("cyclops", "34035") && DeckRules.TeamUpHeroMatches("phoenix", "34035"),
-                "팀업 덱 규칙 — 소울 시스터즈는 피닉스만");
+            Check(!DeckRules.TeamUpHeroMatches("cyclops", "34035") && DeckRules.TeamUpHeroMatches("phoenix", "34035")
+                  && DeckRules.TeamUpHeroMatches("storm", "34035"),
+                "팀업 덱 규칙 — 소울 시스터즈는 피닉스·스톰 모두 편성 가능 (구간33 E3)");
             Check(DeckRules.IsAnyAspectXMenAlly(CardDatabase.Get("34014")) &&
                   DeckRules.AddBlockReason(DeckFor("cyclops-leadership"), "34014") == null,
                 "사이클롭스 — 성향에 관계없이 [[엑스맨]] 동료 편성");

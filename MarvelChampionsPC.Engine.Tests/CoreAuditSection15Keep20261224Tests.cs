@@ -167,12 +167,12 @@ namespace MarvelChampionsPC.EngineTests
                     "P7 빈 덱 — 재섞은 뒤 맨 위 카드를 수집품에", collBefore + "→" + g.Collection.Count);
             }
 
-            // P10 — 이미 기절이어도 기절 카드가 한 장 더 놓이고, 공격 시 전부 제거
+            // P10 — 결정8-3으로 폐기: 상태 카드는 종류마다 최대 1장, 공격 시 제거
             {
                 Game g = GmwGame(ui, "drang", "groot");
                 g.AddStatus(g.Identity, Status.Stunned, "기절");
                 g.AddStatus(g.Identity, Status.Stunned, "기절");
-                Check(g.Identity.Stunned && g.Identity.StunCards == 2, "P10 중복 기절 — 카드 2장",
+                Check(g.Identity.Stunned && g.Identity.StunCards == 1, "P10 중복 기절 — 결정8-3 최대 1장",
                     g.Identity.StunCards.ToString());
                 g.Form = Form.Hero;
                 ui.Chooser = p => p.Cancelable ? -1 : 0;
@@ -180,7 +180,7 @@ namespace MarvelChampionsPC.EngineTests
                 g.AddStatus(g.Villain, Status.Stunned, "기절");
                 g.AddStatus(g.Villain, Status.Stunned, "기절");
                 g.VillainActivation();
-                Check(!g.Villain.Stunned && g.Villain.StunCards == 0, "P10 기절 카드 전부 제거");
+                Check(!g.Villain.Stunned && g.Villain.StunCards == 0, "P10 기절 카드 제거");
             }
 
             // P6/P11 — 부스트로 뒤집힌 기법은 공개가 아니고, 쇄도 플래그는 빌런 페이즈 시작에 초기화

@@ -1,7 +1,19 @@
+# 마블 챔피언스 Android 앱 — APK 빌드 (GitHub Actions, 무료)
+#
+#  · ubuntu 러너에서 .NET 8 + android 워크로드 + Java 17 로 빌드한다(macOS 불필요).
+#  · 화면 자산(HTML/JS/CSS)은 javascript-obfuscator 로 난독화해 web.pak 으로 암호화해
+#    넣는다(평문 Resources/web 은 APK 에 들어가지 않는다). 카드 이미지도 넣지 않고
+#    기기 캐시에 받아 쓴다.
+#  · 서명: Secrets(ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+#    ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)가 전부 있으면 그 키로 서명한 릴리스 APK,
+#    없으면 디버그 키로 서명된 설치 가능 APK 를 아티팩트로 올린다.
+#    (디버그 서명 APK 는 설치는 되지만, 나중에 릴리스 서명본으로 덮어 설치하려면
+#     먼저 지워야 한다 — 서명이 다르면 Android 가 업데이트를 거부한다.)
+
 name: Android APK
 
 on:
-  workflow_dispatch:
+  workflow_dispatch:            # Actions 탭에서 수동 실행
   push:
     branches: [main, master]
     paths:
@@ -44,6 +56,8 @@ jobs:
       - name: Install Android workload
         run: dotnet workload install android --skip-sign-check
 
+      # 화면 자산 보호 팩 — 빌드 전에 만들어야 EmbeddedResource 로 들어간다.
+      # (Release 빌드는 web.pak 이 없으면 .csproj 타깃이 오류로 멈춘다)
       - name: Setup Node 20
         uses: actions/setup-node@v4
         with:
@@ -120,15 +134,18 @@ jobs:
           apk = sys.argv[1]
           z = zipfile.ZipFile(apk)
           names = z.namelist()
+          # 카드 이미지가 번들에 새어 들어가지 않았는지 확인(기기 캐시로 대체됨)
           cards = [n for n in names if "/web/cards/" in n or n.startswith("assets/web/cards/")]
           if cards:
               print("카드 이미지가 APK 에 들어갔습니다:", cards[:5]); sys.exit(1)
           print("카드 이미지 없음 확인 (기기 캐시 사용)")
+          # 평문 화면 자산이 들어가지 않았는지 확인
           plain = [n for n in names if n.endswith(("index.html", "app.js", "menu.js",
                    "bridge.js", "theme.css", "menu.css"))]
           if plain:
               print("평문 화면 자산이 APK 에 들어갔습니다:", plain[:5]); sys.exit(1)
           print("평문 화면 자산 없음 확인 (web.pak 으로만 포함)")
+          # web.pak 이 실제로 임베드됐는지 확인(없으면 실행 시 오류 화면이 뜬다)
           found = False
           for n in names:
               try:

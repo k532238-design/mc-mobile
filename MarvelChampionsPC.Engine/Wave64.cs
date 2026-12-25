@@ -510,8 +510,10 @@ namespace MarvelChampionsPC.Engine
             // 웨이브6 검수 — 주빌리를 다른 플레이어가 조종해도 울버린·주빌리의 기본 공격에 붙는다.
             if (attacker == null || target == null) return 0;
             if (string.IsNullOrEmpty(W64JubileeTargetUid) || target.Uid != W64JubileeTargetUid) return 0;
-            bool fromWolverine = attacker.Def != null && attacker.Def.Code == "35001a";
-            bool fromJubilee = attacker.Def != null && attacker.Def.Code == "35003";
+            // 구간34 E4 — 문면이 캐릭터 이름 기준이라 다른 인쇄(주빌리 히어로/동료, 울버린 동료)도 인정한다.
+            string atkEn = attacker.Def != null ? (attacker.Def.En ?? "") : "";
+            bool fromWolverine = atkEn == "Wolverine";
+            bool fromJubilee = atkEn == "Jubilee";
             return (fromWolverine || fromJubilee) ? 2 : 0;
         }
 
@@ -560,7 +562,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>광전사 난무(35008) — 피해 4, 격파하면 피해 2를 받고 반복.</summary>
         public void W64BerserkerBarrage()
         {
-            for (int n = 0; n < 8 && !GameEnded; n++)
+            for (int n = 0; n < 100 && !GameEnded; n++)   // 구간34 A2 — 반복은 격파할 때마다라 8회 상한 제거(안전 상한만)
             {
                 Card t = PickEnemy("광전사 난무" + (n > 0 ? " (반복 " + n + ")" : "") + " — 피해 4", true, true, false);
                 if (t == null) return;
@@ -874,7 +876,8 @@ namespace MarvelChampionsPC.Engine
                 if (p == null) continue;
                 using (As(p))
                 {
-                    if (p.HeroDef != null && (p.HeroDef.Code == "35001a" || p.HeroDef.Code == "32001a"))
+                    // 구간34 P7 — 일상 형태 아이덴티티는 ATK 수치가 없어 합산하지 않는다.
+                    if (p.HeroDef != null && (p.HeroDef.Code == "35001a" || p.HeroDef.Code == "32001a") && p.Form == Form.Hero)
                         sum += HeroAtk;
                     if (p.Play == null) continue;
                     foreach (Card a in p.Play)
@@ -1083,6 +1086,14 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
+        // 구간34 P5 — Response는 선택 반응이라 사용 여부를 묻는다.
+        private bool W64AskResponse(Card ally, string code, string message)
+        {
+            var p = new ChoicePrompt { Title = ally != null ? ally.Name : code, Message = message, PreviewCode = code, CancelLabel = "넘어간다" };
+            p.Add("반응 사용");
+            return Choose(p) == 0;
+        }
+
         /// <summary>미라지(36015) — 등장 뒤 암약이 미라지의 저지보다 낮은 적을 기절.</summary>
         public void W64Mirage(Card ally)
         {
@@ -1094,6 +1105,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"미라지: 암약 수치가 {thw}보다 낮은 적이 없습니다.");
                 return;
             }
+            if (!W64AskResponse(ally, "36015", "미라지가 플레이 영역에 들어왔습니다. 반응으로 적 하나를 기절시킬까요?")) return;
             Card t = pool.Count == 1 ? pool[0] : PickCharacter("미라지 — 기절시킬 적", pool);
             if (t == null) return;
             Say($"미라지: {t.Name}을(를) 기절 상태로 만듭니다. (암약 {EnemySchemeValue(t)} < 저지 {thw})");
@@ -1111,6 +1123,7 @@ namespace MarvelChampionsPC.Engine
                 Say("픽시: 버린 카드 더미에 [[엑스맨]] 동료가 없습니다.");
                 return;
             }
+            if (!W64AskResponse(ally, "36017", "픽시를 손에서 플레이했습니다. 반응으로 버린 더미의 [[엑스맨]] 동료를 손에 넣을까요?")) return;
             Card pick = pool.Count == 1 ? pool[0] : PickCharacter("픽시 — 손에 넣을 [[엑스맨]] 동료", pool);
             if (pick == null) return;
             Discard.Remove(pick);
@@ -1141,8 +1154,7 @@ namespace MarvelChampionsPC.Engine
             // 웨이브6 검수 — 동료 한도는 진입 능력보다 먼저 적용한다.
             EnforceAllyLimitAfterPlay(found);
             if (!Play.Contains(found)) { Ui.Refresh(); return; }
-            OnAllyEnter(found);
-            W63AfterXMenAllyEnter(found);
+            OnAllyEnter(found);   // 구간33 E4 — 유토피아·데인저 룸은 공용 훅에서 처리
             Active.W64ToMeAllyUid = found.Uid;
             W64ToMeAllyUids.Add(found.Uid);   // 웨이브6 검수 — 여러 장 사용해도 전부 돌아온다
             Ui.Refresh();
@@ -1184,6 +1196,7 @@ namespace MarvelChampionsPC.Engine
                 Shuffle(Deck);   // v3.15.18 — 36022 탐색(RRG p.39)
                 return;
             }
+            if (!W64AskResponse(ally, "36022", "포지가 플레이 영역에 들어왔습니다. 반응으로 [[엑스맨]]·[[엑스포스]] 서포트를 찾아 손에 넣을까요?")) { Shuffle(Deck); return; }
             Card pick = pool.Count == 1 ? pool[0] : PickCharacter("포지 — 손에 넣을 서포트", pool);
             if (pick == null) { Shuffle(Deck); return; }   // v3.15.18 — 36022 탐색(RRG p.39)
             Deck.Remove(pick);
@@ -1852,30 +1865,34 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || ally == null) return 0;
             int bonus = 0;
-            // 웨이브6 검수 — 사본마다 제시하고, 카운터가 떨어지면 버린다(Uses).
-            foreach (Card skill in Play.Where(c => c.Def != null && c.Def.Code == "36019" &&
-                                                  !IsTextBlanked(c) && c.Counters > 0).ToList())
+            // 구간34 P3 — 다른 플레이어가 조종하는 사본도 각자 제시한다(난입은 조종자가 선택).
+            foreach (PlayerState owner in Players.ToList())
             {
-                var p = new ChoicePrompt
+                if (owner == null || owner.Play == null) continue;
+                foreach (Card skill in owner.Play.Where(c => c.Def != null && c.Def.Code == "36019" &&
+                                                      !IsTextBlanked(c) && c.Counters > 0).ToList())
                 {
-                    Title = skill.Name,
-                    Message = $"리더십 카운터 1개를 제거해 {ally.Name}의 이번 {(attack ? "공격" : "저지")}에 +1을 줄까요? (남은 {skill.Counters})",
-                    PreviewCode = "36019",
-                    Mode = ChoiceMode.Interrupt,
-                    CancelLabel = "넘어간다"
-                };
-                p.Add("사용한다 — +1");
-                if (Choose(p) != 0) continue;
-                skill.Counters -= 1;
-                bonus += 1;
-                Say($"리더십 스킬: {ally.Name}의 이번 {(attack ? "공격" : "저지")} +1 (남은 {skill.Counters})");
-                if (skill.Counters <= 0 && Play.Contains(skill))
-                {
-                    Play.Remove(skill);
-                    ResetCard(skill);
-                    skill.Zone = Zone.Discard;
-                    Discard.Add(skill);
-                    Say("리더십 스킬: 카운터가 떨어져 버립니다.");
+                    var p = new ChoicePrompt
+                    {
+                        Title = skill.Name,
+                        Message = $"리더십 카운터 1개를 제거해 {ally.Name}의 이번 {(attack ? "공격" : "저지")}에 +1을 줄까요? (남은 {skill.Counters})",
+                        PreviewCode = "36019",
+                        Mode = ChoiceMode.Interrupt,
+                        CancelLabel = "넘어간다"
+                    };
+                    p.Add("사용한다 — +1");
+                    if (Choose(p) != 0) continue;
+                    skill.Counters -= 1;
+                    bonus += 1;
+                    Say($"리더십 스킬: {ally.Name}의 이번 {(attack ? "공격" : "저지")} +1 (남은 {skill.Counters})");
+                    if (skill.Counters <= 0 && owner.Play.Contains(skill))
+                    {
+                        owner.Play.Remove(skill);
+                        ResetCard(skill);
+                        skill.Zone = Zone.Discard;
+                        owner.Discard.Add(skill);
+                        Say("리더십 스킬: 카운터가 떨어져 버립니다.");
+                    }
                 }
             }
             return bonus;
@@ -1936,7 +1953,7 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || ally == null || ally.Def == null || ally.Def.Code != "35033") return;
             if (target == null || target.Def == null || target.Def.Kind != CardType.Minion) return;
             if (HasTrait(target, "Elite") || IsTextBlanked(ally)) return;
-            if (!Minions.Contains(target)) return;
+            // 구간34 E5 — 공격으로 이미 격파됐어도 반응(조우 덱 위 버리기)은 발동한다.
             // 웨이브6 검수 — 반응이라 선택이다.
             var lp = new ChoicePrompt
             {
@@ -1952,10 +1969,10 @@ namespace MarvelChampionsPC.Engine
             bool star = HasStarBoostIcon(top.Def);   // 구간14 재검수 A ★ 판정
             ToEncounterDiscard(top);
             Say($"롱샷: '{top.Name}'을(를) 버립니다. (★ 부스트 {(star ? "있음" : "없음")})");
-            if (star)
+            if (star && Minions.Contains(target))
             {
                 Say($"롱샷: ★ 부스트 — {target.Name}을(를) 격파합니다.");
-                DealDamage(target, Math.Max(1, target.MaxHp - target.Damage), false, "롱샷", true);
+                DefeatMinion(target);   // 구간34 A1 — 피해가 아니라 격파 자체
             }
         }
 
@@ -1998,30 +2015,31 @@ namespace MarvelChampionsPC.Engine
         public void W64OfferHangarBay(Card ally)
         {
             if (GameEnded || ally == null) return;
-            // 웨이브6 검수 — 격납고 조종자·방어 동료가 다른 플레이어여도 반응한다.
             if (!Players.Any(p => p != null && p.Play != null && p.Play.Contains(ally))) return;
-            Card bay = null;
-            foreach (PlayerState p in Players)
+            // 구간34 P4·A3 — 사본마다 제시하고, 소진 없이 방어했어도 반응 자체는 제시한다.
+            foreach (PlayerState owner in Players.ToList())
             {
-                if (p == null || p.Play == null) continue;
-                bay = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "36035" &&
-                                                !c.Exhausted && !IsTextBlanked(c));
-                if (bay != null) break;
+                if (owner == null || owner.Play == null) continue;
+                foreach (Card bay in owner.Play.Where(c => c.Def != null && c.Def.Code == "36035" &&
+                                                      !c.Exhausted && !IsTextBlanked(c)).ToList())
+                {
+                    if (GameEnded) return;
+                    var prompt = new ChoicePrompt
+                    {
+                        Title = bay.Name,
+                        Message = $"{ally.Name}이(가) 공격을 방어하고 살아남았습니다. 격납고를 소진해 그 동료를 준비시킬까요?",
+                        PreviewCode = "36035",
+                        CancelLabel = "넘어간다"
+                    };
+                    prompt.Add("소진하고 준비시킨다");
+                    if (Choose(prompt) != 0) continue;
+                    bay.Exhausted = true;
+                    TryReady(ally, "격납고");
+                    Say($"격납고: {ally.Name}을(를) 준비시킵니다.");
+                    Ui.Refresh();
+                    return;   // 준비가 해결됐으면 다른 사본은 더 제시하지 않는다
+                }
             }
-            if (bay == null || !ally.Exhausted) return;
-            var prompt = new ChoicePrompt
-            {
-                Title = bay.Name,
-                Message = $"{ally.Name}이(가) 공격을 방어하고 살아남았습니다. 격납고를 소진해 그 동료를 준비시킬까요?",
-                PreviewCode = "36035",
-                CancelLabel = "넘어간다"
-            };
-            prompt.Add("소진하고 준비시킨다");
-            if (Choose(prompt) != 0) return;
-            bay.Exhausted = true;
-            TryReady(ally, "격납고");
-            Say($"격납고: {ally.Name}을(를) 준비시킵니다.");
-            Ui.Refresh();
         }
     }
 }

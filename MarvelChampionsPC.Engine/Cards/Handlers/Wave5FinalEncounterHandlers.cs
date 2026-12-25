@@ -152,6 +152,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             Game g = rt.Game;
+            if (g.IsTextBlanked(scheme)) return;   // 구간28 근사1 — 본문 무효면 위협을 놓지 않는다
             foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
                 if (p.Defeated || g.GameEnded) continue;
@@ -178,6 +179,37 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
+    /// <summary>사이보그 기술(29031) ★부스트 — 이 카드를 자신에게 뒷면 조우 카드로 준다. (구간28 확정5)</summary>
+    [CardHandler("29031", Trigger = CardTrigger.Boost, Pack = "zzzax")]
+    public sealed class CyberneticEnhancementsBoostHandler : IBoostHandler
+    {
+        public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
+        {
+            rt.Say("사이보그 기술(부스트): 이 카드를 자신에게 뒷면 조우 카드로 줍니다.");
+            boost.Zone = Zone.SetAside;   // 부스트 정리에서 버려지지 않게
+            boost.FaceDown = true;
+            if (!rt.Active.FacedownEncounters.Contains(boost)) rt.Active.FacedownEncounters.Add(boost);
+        }
+    }
+
+    /// <summary>즈작스(29037) ★부스트 — 손에 [energy] 2개 이상이면 교전 상태로 놓는다. (구간28 확정5)</summary>
+    [CardHandler("29037", Trigger = CardTrigger.Boost, Pack = "zzzax")]
+    public sealed class ZzzaxBoostHandler : IBoostHandler
+    {
+        public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
+        {
+            Game g = rt.Game;
+            int n = g.W5FHandEnergyCount();
+            if (n < 2)
+            {
+                rt.Say($"즈작스(부스트): 손의 [energy] 자원이 {n}개라 플레이 영역에 놓지 않습니다.");
+                return;
+            }
+            rt.Say($"즈작스(부스트): 손의 [energy] 자원이 {n}개 — 즈작스를 교전 상태로 플레이 영역에 놓습니다.");
+            g.PutMinion(boost, false);
+        }
+    }
+
     /// <summary>통제 불능(29038) — 아이덴티티에 장착, 손패 기본 자원을 [energy]로, 히어로 행동으로 버린다.</summary>
     [CardHandler("29038", Trigger = CardTrigger.Attach, Pack = "zzzax")]
     public sealed class ShortCircuitHandler : IAttachHandler
@@ -187,7 +219,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = rt.Identity;
             rt.Identity.Attachments.Add(attachment);
-            rt.Say("누전: 당신의 아이덴티티에게 장착합니다. (손패의 기본 자원을 [energy]로 취급)");
+            rt.Say("통제 불능: 당신의 아이덴티티에게 장착합니다. (손패의 기본 자원을 [energy]로 취급)");
             rt.Refresh();
             return true;
         }
@@ -198,24 +230,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            Game g = rt.Game;
-            if (rt.Form != Form.Hero) { rt.Say("누전: 히어로 행동으로만 버릴 수 있습니다."); rt.Sound(SoundKind.Deny); return; }
-            var cand = rt.Play.Where(c => c.Def.Res.Contains("energy")).ToList();
-            var p = new ChoicePrompt { Title = "통제 불능", PreviewCode = "29038", CancelLabel = "간접 피해 2를 받는다" };
-            foreach (Card c in cand) p.Add(c.Name + "을(를) 버린다", c);
-            int i = rt.Choose(p);
-            if (i >= 0 && i < p.Options.Count && cand.Count > 0)
-            {
-                g.DiscardFromPlay((Card)p.Options[i].Tag, "누전");
-            }
-            else
-            {
-                rt.Say("누전: 간접 피해 2점을 받습니다.");
-                g.AssignDamage(2, "누전");
-                if (g.GameEnded) return;
-            }
-            g.DiscardFromPlay(card, "누전");
-            rt.Refresh();
+            ShortCircuitActivateHandlerCommon.Activate(rt, card, "통제 불능");
         }
     }
 
@@ -252,7 +267,18 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (rt.Form != Form.Hero) { rt.Say(name + ": 히어로 행동으로만 버릴 수 있습니다."); rt.Sound(SoundKind.Deny); return; }
-            var cand = rt.Play.Where(c => c.Def.Res.Contains("energy")).ToList();
+            // 구간28 판단4 — "a card you control"이라 장착물도 후보다. 손패 치환(통제 불능)은
+            //   손 카드만 바꾸므로 조종 카드 후보를 넓히지 않는다.
+            var cand = new List<Card>();
+            foreach (Card c in rt.Play)
+            {
+                if (c.Def.Res.Contains("energy") && !c.Def.Permanent) cand.Add(c);
+                foreach (Card a in c.Attachments)
+                    if (a.Def.Res.Contains("energy") && !a.Def.Permanent) cand.Add(a);
+            }
+            if (rt.Identity != null)
+                foreach (Card a in rt.Identity.Attachments)
+                    if (a.Def.Res.Contains("energy") && !a.Def.Permanent) cand.Add(a);
             var p = new ChoicePrompt { Title = name, PreviewCode = card.Def.Code, CancelLabel = "간접 피해 2를 받는다" };
             foreach (Card c in cand) p.Add(c.Name + "을(를) 버린다", c);
             int i = rt.Choose(p);
@@ -446,27 +472,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
+            // 구간29 E6 — 교전 장착은 Encounter.PutMinion의 W5FElectroEngage가 맡는다.
+            // 여기서 또 장착하면 등장 때 두 번 장착된다.
             rt.Say("일렉트로: 장착된 [energy] 자원 1개마다 체력 +1, 교전하거나 활성화한 뒤 손의 [energy] 카드 1장을 장착합니다.");
-            var energy = rt.Game.Hand.Where(c => c.Def.Res.Contains("energy")).ToList();
-            if (energy.Count > 0)
-            {
-                // 웨이브5 재검사 — 강제 반응이라 고를 수 있으면 반드시 장착한다.
-                var p = new ChoicePrompt { Title = "일렉트로", Message = "손에서 기본 [energy] 자원을 가진 카드 1장을 골라 장착합니다.", PreviewCode = "31032", Cancelable = false };
-                foreach (Card c in energy) p.Add(c.Name, c);
-                int i = rt.Choose(p);
-                if (i < 0 || i >= p.Options.Count) i = 0;
-                if (i >= 0 && i < p.Options.Count)
-                {
-                    Card pick = (Card)p.Options[i].Tag;
-                    rt.Game.Hand.Remove(pick);
-                    rt.Game.ResetCard(pick);
-                    pick.Zone = Zone.Play;
-                    pick.Host = minion;
-                    minion.Attachments.Add(pick);
-                    rt.Say($"일렉트로: '{pick.Name}'을(를) 장착합니다. (체력 +1)");
-                    rt.Game.W5FRefreshEnemyHp();
-                }
-            }
         }
     }
 
@@ -504,8 +512,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnMinionDefeated(CardRuntime rt, Card minion)
         {
             Game g = rt.Game;
-            // 격파 시점의 피해가 최대 체력을 넘지 않았다면(초과 피해 없음) 조우 덱으로.
-            if (minion.Damage <= minion.MaxHp)
+            // 구간29 E5 — 초과 여부는 격파 처리 전에 기록한 값으로 판정한다.
+            bool excess = g.W5FSpotExcessDefeat;
+            g.W5FSpotExcessDefeat = false;
+            if (!excess)
             {
                 g.EncounterDiscard.Remove(minion);
                 g.ResetCard(minion);
@@ -524,6 +534,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             Game g = rt.Game;
+            if (g.IsTextBlanked(card)) { rt.Say("범죄 급증: 본문이 무효라 행동을 사용할 수 없습니다."); rt.Sound(SoundKind.Deny); return; }
             if (rt.Form != Form.Hero) { rt.Say("범죄 급증: 히어로 행동으로만 버릴 수 있습니다."); rt.Sound(SoundKind.Deny); return; }
             if (g.W5FCountMinionsWithTrait("Criminal") > 0)
             {

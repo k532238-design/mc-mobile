@@ -25,8 +25,8 @@
     <RootNamespace>MarvelChampionsPC.Mobile</RootNamespace>
     <AssemblyName>MarvelChampionsPC.Mobile</AssemblyName>
     <ApplicationTitle>마블 챔피언스</ApplicationTitle>
-    <ApplicationVersion>31711</ApplicationVersion>
-    <ApplicationDisplayVersion>3.17.11</ApplicationDisplayVersion>
+    <ApplicationVersion>31712</ApplicationVersion>
+    <ApplicationDisplayVersion>3.17.12</ApplicationDisplayVersion>
     <!-- 앱 아이콘은 actool(에셋 카탈로그)을 쓰지 않는다. 2026-12-21 CI(macos-15/Xcode 16.1)에서
          Assets.xcassets actool 단계가 3 Errors로 빌드를 떨어뜨려, 아이콘 PNG를 번들에 직접 넣고
          Info.plist의 CFBundleIcons로 지정하는 방식으로 복구(크래시 원인은 AppDelegate base.OnActivated였음). -->

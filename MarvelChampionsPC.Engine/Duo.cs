@@ -693,6 +693,8 @@ namespace MarvelChampionsPC.Engine
             {
                 p.Defeated = true;
                 p.TurnDoneThisRound = true;
+                // 구간36 A1 — 모조 1B: 아이덴티티가 플레이를 떠나면 그 위협을 메인 음모로 옮긴다.
+                if (p.Identity != null) W66MoveCharacterThreat(p.Identity);
                 Say($"☠ {p.Label}({p.HeroName})이(가) 쓰러졌습니다. — {reason}");
                 Ui.Animate(AnimKind.BigBanner, null, p.Label + " 탈락!");
                 Ui.Sound(SoundKind.Lose);

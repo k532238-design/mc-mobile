@@ -185,6 +185,8 @@ namespace MarvelChampionsPC.Engine
         {
             EventDamageBonus = 0;
             EventThreatBonus = 0;
+            Active._bonusDamageName = "";
+            Active._bonusThreatName = "";
             // v3.15.19 — 커져라!(05010)·작아져라!(05011)는 모두 '<b>Hero Interrupt</b>'라
             //  일상 형태에서 [[공격]]/[[저지]] 이벤트를 플레이해도 발동하지 않는다.
             if (Form != Form.Hero) return;
@@ -208,11 +210,13 @@ namespace MarvelChampionsPC.Engine
                     {
                         emb.Exhausted = true;
                         EventDamageBonus = 2;
+                        Active._bonusDamageName = "커져라!";
                         Say("커져라!: 이번 이벤트의 피해 +2");
                         Ui.Animate(AnimKind.Banner, null, "커져라!");
                     }
                 }
             }
+            W6OfferCoupDeGraceForAttackEvent(eventCard);   // 구간32 P1
             if (TraitsContain(traits, "Thwart"))
             {
                 Card sh = FindOwned("05011");
@@ -231,6 +235,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         sh.Exhausted = true;
                         EventThreatBonus = 2;
+                        Active._bonusThreatName = "작아져라!";
                         Say("작아져라!: 이번 이벤트가 제거하는 위협 +2");
                         Ui.Animate(AnimKind.Banner, null, "작아져라!");
                     }
@@ -243,7 +248,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (EventDamageBonus > 0 && IsBonusSource(source))
             {
-                Say($"커져라!: 피해 +{EventDamageBonus}");
+                Say($"{(string.IsNullOrEmpty(Active._bonusDamageName) ? "이벤트 피해 보정" : Active._bonusDamageName)}: 피해 +{EventDamageBonus}");
                 return amount + EventDamageBonus;
             }
             return amount;
@@ -254,7 +259,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (EventThreatBonus > 0 && IsBonusSource(source))
             {
-                Say($"작아져라!: 위협 제거 +{EventThreatBonus}");
+                Say($"{(string.IsNullOrEmpty(Active._bonusThreatName) ? "이벤트 위협 보정" : Active._bonusThreatName)}: 위협 제거 +{EventThreatBonus}");
                 return amount + EventThreatBonus;
             }
             return amount;
@@ -274,7 +279,10 @@ namespace MarvelChampionsPC.Engine
                 Say("이벤트 해결 종료 — 피해·위협 보정이 끝납니다.");
             EventDamageBonus = 0;
             EventThreatBonus = 0;
+            Active._bonusDamageName = "";
+            Active._bonusThreatName = "";
             _bonusSource = "";
+            W6CoupEventOverkill = false;   // 구간32 P1
         }
 
         /// <summary>미즈 마블의 '형태 유전' — 이벤트를 손으로 되돌린다.</summary>
@@ -1053,6 +1061,11 @@ namespace MarvelChampionsPC.Engine
         /// <summary>노바의 반응 — 공격 직전에 에너지 자원을 소비해 피해 2.</summary>
         public ReactionOffer NovaInterruptOffer(Card attacker)
         {
+            // 2026-12-24 제보 — 소진 비용이 없어 사용 뒤에도 Available이 살아 있어
+            // RunReactions 반복 창이 같은 공격에 계속 다시 물었다(에너지가 있는 한 무한).
+            // RRG v1.8: 난입 능력은 격발 조건 1회당 한 번만 발동할 수 있으므로,
+            // 이 공격(offer 1건)에서는 한 번 쓴 뒤 제시를 닫는다.
+            bool used = false;
             return new ReactionOffer
             {
                 Name = "노바",
@@ -1061,11 +1074,13 @@ namespace MarvelChampionsPC.Engine
                 Code = "05012",
                 Title = "노바",
                 MessageOf = () => $"{attacker.Name}이(가) 공격하려 합니다. 에너지 자원을 소비해 피해 2점을 줄까요?",
-                Available = () => !GameEnded && attacker != null && Play.Any(c => c.Def.Code == "05012") &&
+                Available = () => !used && !GameEnded && attacker != null &&
+                    Play.Any(c => c.Def.Code == "05012" && !IsTextBlanked(c)) &&
                     BuildPaymentOptions(null).Any(o => o.Type == "energy" || o.Type == "wild"),
                 Use = () =>
                 {
-                    Card nova = Play.FirstOrDefault(c => c.Def.Code == "05012");
+                    if (used) return false;
+                    Card nova = Play.FirstOrDefault(c => c.Def.Code == "05012" && !IsTextBlanked(c));
                     if (nova == null) return false;
                     var energy = BuildPaymentOptions(null).Where(o => o.Type == "energy" || o.Type == "wild").ToList();
                     if (energy.Count == 0) return false;
@@ -1081,6 +1096,7 @@ namespace MarvelChampionsPC.Engine
                     req.Options.AddRange(energy);
                     PaymentResult pay = Ui.Pay(req);
                     if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) return false;
+                    used = true;
                     ApplyPayment(pay, 1);
                     Say("노바: 공격 직전에 반격합니다! 피해 2");
                     Ui.Animate(AnimKind.HeroStrike, attacker.Uid, "2");

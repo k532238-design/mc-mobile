@@ -1034,3 +1034,140 @@ MarvelCDB 원본 덤프라 그대로 둔다).
   이미 반영돼 있음을 재확인 (본문·로그에 "투과" 잔존 없음).
 
 재생성 시 유지할 것.
+
+## 2026-12-24 — 전수조사 구간 27 번역·데이터
+
+- 27158~27163 시니스터 어설트 하수인 6종: `unique: true` 추가
+  (실물 고유 아이콘 ✦, CDB is_unique 누락 보정).
+- 27153 textEn 리터럴 ` /n `·`→discard` 정리, 27166 강제 난입 콜론,
+  27174b·27182b~27189b 문장 사이 줄바꿈, 27181 쉼표 복원.
+- 27189b 손목 항법 장치(개량): 27189a와 같은 복귀 괄호 문구 복원
+  (text·textEn).
+
+재생성 시 유지할 것.
+
+## 2026-12-24 — 전수조사 구간 28 번역·데이터
+
+- 28022 "전쟁을 불러라!": 비어 있던 text·textEn 복원
+  (When Revealed: Each player discards 1 card they control with a
+  printed [wild] resource. For each card discarded this way, place
+  1 threat here).
+- 29001b 리리 윌리엄스: textEn `<i>Child Prodigy</i>` 앞 줄바꿈 복원.
+- 28023 워브링어: 한글 본문 빈 태그 `<i></i>` 제거. 네메시스
+  괄호는 CARD_RULES 삭제 규칙대로 넣지 않는다.
+
+재생성 시 유지할 것.
+
+## 2026-12-24 — 전수조사 구간 29 번역·데이터
+
+- 30036 몰룬: `boost` 2→3 (실물 부스트 아이콘 3개, 이미지 대조).
+- 31001b SP//dr 슈트(비활성): textEn `Return to Base` 앞 줄바꿈 복원.
+- 31002a 페니 파커·31002b SP//dr: `unique: true` 추가
+  (CDB is_unique, 다른 영웅 카드와 통일).
+- 30026 그린 고블러·31027 M.O.R.B.I.U.S.: 한글 text 끝 빈 태그
+  `<i></i>` 제거. 네메시스 괄호는 CARD_RULES 삭제 규칙대로 넣지 않는다.
+
+재생성 시 유지할 것.
+
+## 2026-12-24 — 전수조사 구간 30 번역·데이터
+
+- 32028 멈출 수 없는 힘: 한글 text의 리터럴 `\n`을 실제 줄바꿈으로 교정
+  (전 카드 중 유일, 화면에 `\n` 글자가 보일 수 있었음).
+- 31001b SP//dr 슈트(비활성): textEn에도 같은 리터럴 `\n`이 남아 있어 함께 교정.
+
+재생성 시 유지할 것.
+
+## 2026-12-24 — 전수조사 구간 31 번역·데이터
+
+- 32088a 쇼핑몰의 뮤턴트들: `boost` 0→1 (실물 부스트 아이콘 1개, 이미지 대조).
+- 32105 센티넬 마크 V: 한글 오타 `).)` 교정, 이탤릭 범위를 영문처럼 두 문장 전체로.
+- 32082 잠입: "다른 플레이어 카드와 마찬가지로" → "다른 카드와 마찬가지로" (like any other card).
+- 32073·32074·32075·32076 형제단 하수인: 한글 text에 `[star]` 줄 복원 (영문 [star] Forced Response).
+
+재생성 시 유지할 것.
+
+## 2026-12-24 — 전수조사 구간 32 번역·데이터
+
+- 32153 전자기 폭발: textEn "Place 1 counter" → "Place 1 magnet counter" (실물 카드 대조, MarvelCDB도 같은 누락).
+- 32172b 매그니토 동료: 한글 text "[[센티넬]] 하인" → "하수인" 오타 교정.
+- 32159 파비안 코르테스: textEn "engaged them" → "engaged with them".
+- 32187·32191 기습!: textEn "Hero Reponse" → "Hero Response".
+
+재생성 시 유지할 것.
+
+## 2026-12-24 — 전수조사 구간 34 번역·데이터
+
+- 36030 폐소공포증: RRG v1.8 에라타 반영 — textEn "You cannot change forms."
+  → "You cannot change to hero form.", 한글도 "히어로 형태로 전환할 수 없습니다".
+  (2026-12-15 실물 인쇄 기준 수정보다 에라타가 우선한다. 엔진 동작은 이미 동일.)
+- 36006 스톰의 왕관: 한글에 "기본" 복원 (printed resource, printed=기본 규칙).
+- 36013 돌풍: 한글 "그 빌런과 그 플레이어와 교전 중인" → "빌런과 그 플레이어와
+  교전 중인" (빌런은 그 플레이어의 수식이 아님).
+
+재생성 시 유지할 것.
+
+
+## 2026-12-24 — 결정8-2 저지 표기 복원
+
+- 47008a·47008b·47008c 빛의 섬광, 47015 세 걸음 앞서, 48009 정찰,
+  49008 전자기 폭발: textEn `Hero Action :` → `Hero Action (thwart):`.
+- 47021 다재다능, 48032 함포 외교: textEn `Hero Action :` →
+  `Hero Action (attack/thwart):`.
+- 한글 본문에는 이미 `(저지)`/`(공격/저지)`가 있고 특성도 Thwart라
+  영문 표기 누락 복원이다. 혼란 대체 판정이 textEn 표기를 본다.
+
+재생성 시 유지할 것.
+
+## 2026-12-25 — 전수조사 구간 35 에라타 문구
+
+- 38001a 로그·38001b 안나 마리·38007 에너지 전이: RRG v1.8 에라타
+  "Find Touched and attach it / find Touched and set it aside" 반영 (한/영).
+- 38026 미스티크의 계략: 에라타 "The defeating player searches … into
+  their deck" 반영 (한/영). 엔진 동작은 이미 에라타와 동일했다.
+
+재생성 시 유지할 것.
+
+## 2026-12-25 — 전수조사 구간 36 실물 대조
+
+- 39016 스파이럴 추적: textEn `Forced Interrupt` → `Forced Response`,
+  한글 `강제 난입` → `강제 반응` (실물·에라타는 화살표 추가뿐).
+- 39006 공격성의 물결 · 39027 메이저 도모: atk/sch 2/2 → 1/1
+  (인쇄 +1 ATK/+1 SCH 아이콘). Game.cs 특례 제거.
+- 39008 관중 열기 고조: accel 0 → 2 (인쇄 가속 아이콘 2개).
+  VillainPhase.cs 보정 제거.
+- 39031 잠입 모조: crisis 1 추가 (인쇄 위기 아이콘). Sm.cs 보정 제거.
+- 39036 사건 구성: accel 0 → 1 (인쇄 가속 아이콘 1개). Sm.cs 보정 제거.
+
+재생성 시 유지할 것.
+
+## 2026-12-25 — 전수조사 구간 37 번역 대조
+
+- 40022 언캐니 엑스포스: 한글 본문 `플레이어당 최대 1장` →
+  `플레이어당 [[팀]] 카드 최대 1장` (영문 Max 1 [[TEAM]] card per player).
+- 39045 심부름 퀘스트: textEn `play that card, ignoring its resource cost` →
+  실물 인쇄 문구 `play that card for free`, 한글도 `무료로 플레이`로 통일.
+- 40037a 도미노: 한글 `덱 맨 위에서 버려진 카드` → `당신의 덱 맨 위에서
+  버려진 카드` (영문 the deck = 자기 덱).
+
+재생성 시 유지할 것.
+
+## 2026-12-25 — 전수조사 구간 39 번역·데이터 대조
+
+- 40144 시니스터의 변장 · 40145 시니스터 병사: textEn의 `Minister Sinister`
+  오타 3곳을 실물 표기 `Mister Sinister`로 고쳤다 (한글 본문은 정상이었다).
+- 40154 고지: `type` Attachment → Treachery (실물은 배반 카드).
+  Encounter.cs의 40154 특수 라우팅을 제거했다.
+- 40146 순간이동으로 사라짐: `crisis: 1` 추가 (실물 위기 아이콘).
+  Wave72Scenarios.cs `W72SchemeCrisisDataFix`에서 40146을 뺐다
+  (40168a·40168b 코드 보정은 그대로 둔다).
+
+재생성 시 유지할 것.
+
+## 2026-12-25 — 전수조사 구간 40 번역·데이터 대조
+
+- 40170~40173: textEn `Attach to your identify.` → `identity` (실물 표기).
+- 41008: textEn `Training Regiment` → `Training Regimen` (카드명과 일치).
+- 41001a: 한글 본문 앞에 `[star] <i>사이 에너지 제어</i> —` 복원 (영문 능력명).
+- 41029: boostText 접두는 다른 ★부스트 카드와 같은 형식이라 유지(수정 없음).
+
+재생성 시 유지할 것.

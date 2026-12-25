@@ -31,7 +31,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             ask.Add("사용한다");
             if (rt.Choose(ask) != 0) return;
             g.W5FAddToon(1, "캡틴 아메리캣");
-            var ham = rt.Discard.Where(c => (c.Def.Set ?? "") == "spiderham").ToList();
+            var ham = rt.Discard.Where(c => c.Def.En == "Spider-Ham").ToList();   // 구간29 E2 — 제목이 Spider-Ham인 카드만
             if (ham.Count == 0) { rt.Say("캡틴 아메리캣: 버린 더미에 스파이더햄 카드가 없습니다."); return; }
             var p = new ChoicePrompt { Title = "캡틴 아메리캣", PreviewCode = "30002", CancelLabel = "넘어간다" };
             foreach (Card c in ham) p.Add(c.Name, c);
@@ -181,8 +181,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card gobbler = g.Minions.FirstOrDefault(m => m.Def.Code == "30026");
             if (gobbler == null)
             {
+                // 구간29 P1 — 없으면 탐색·등장으로 대체하고, 등장한 고블러는 공격하지 않는다.
                 gobbler = g.W5FPutMinionFromEncounter("30026", defeater, "사악한 함정");
-                if (gobbler == null) { rt.Say("사악한 함정: 그린 고블러를 찾지 못했습니다."); return; }
+                if (gobbler == null) rt.Say("사악한 함정: 그린 고블러를 찾지 못했습니다.");
+                rt.Refresh();
+                return;
             }
             rt.Say("사악한 함정: 그린 고블러가 이 음모를 격파한 플레이어를 공격합니다.");
             if (g.Minions.Contains(gobbler))

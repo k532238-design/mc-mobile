@@ -394,6 +394,7 @@ namespace MarvelChampionsPC.Engine
             if (c.Def.Kind == CardType.PlayerSideScheme)
             {
                 W71PlayPlayerSideScheme(c);
+                W72AfterCardEntersPlay(c, Active);   // 구간40 A1
                 return;
             }
             // 고유 카드가 이미 플레이에 있으면 새로 들어오는 쪽을 버린다.
@@ -484,6 +485,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             RecalcIdentity();
+            W72AfterCardEntersPlay(c, Active);   // 구간40 A1 — 놓인 업그레이드·서포트도 enters play
             Ui.Refresh();
         }
 
@@ -524,6 +526,7 @@ namespace MarvelChampionsPC.Engine
                         W71CableReadyUseStamp = W71PhaseStamp;
                         Say("케이블: 부가 음모를 격파해 준비됩니다.");
                         Ui.Animate(AnimKind.Banner, null, "준비!");
+                        W71SuperpowerFeedback();   // 구간38 E2 — 아이덴티티 능력
                     }
                 }
             }
@@ -549,7 +552,10 @@ namespace MarvelChampionsPC.Engine
                         // 차단·추가 비용 거부로 준비가 안 되면 그 반응 창은 지나간 것으로
                         // 보고(제한 횟수는 없음) 성공 로그를 남기지 않는다.
                         if (TryReady(gray, "그레이몰킨", owner))
+                        {
                             Say("그레이몰킨: 준비됩니다.");
+                            W71SuperpowerFeedback();   // 구간38 E2
+                        }
                     }
                 }
             }
@@ -632,6 +638,7 @@ namespace MarvelChampionsPC.Engine
                     Say($"강제 기억상실: '{scheme.Name}'과 강제 기억상실을 승리 영역에 넣습니다.");
                     Ui.Animate(AnimKind.Banner, null, "승리 영역!");
                     Ui.Refresh();
+                    W71SuperpowerFeedback();   // 구간38 E2 — 조종자(As(owner)) 기준
                     return;
                 }
             }
@@ -645,19 +652,35 @@ namespace MarvelChampionsPC.Engine
             return W71ThreatRemovalBlock(scheme, ThreatRemovalSource.Direct);
         }
 
+        /// <summary>구간37 A6 — 위협 제거·피해 제한의 행위 플레이어.
+        /// 효과 출처 범위가 열려 있으면 그 카드의 조종자 기준(다른 플레이어 턴에
+        /// 내 동료 반응이 내는 위협/피해 포함), 조우 효과면 플레이어 제한을 적용하지
+        /// 않는다. 범위가 없으면 활성 플레이어 기준(종전).</summary>
+        public PlayerState W71ActingPlayer()
+        {
+            if (InEncounterEffect) return null;
+            if (!string.IsNullOrEmpty(CurrentEffect.Code)) return CurrentEffectController;
+            return Active;
+        }
+
         public string W71ThreatRemovalBlock(Card scheme, ThreatRemovalSource via)
         {
             if (scheme == null || scheme.Def == null) return null;
+            if (via == ThreatRemovalSource.Encounter || InEncounterEffect) return null;
+            PlayerState actor = W71ActingPlayer();
+            if (actor == null) return null;
             // 테크노바이러스 정화 — 케이블이 아닌 캐릭터는 제거할 수 없다.
             // 웨이브7 검수(40006) — 케이블 플레이어의 동료 저지도 케이블 본인이 아니므로 막는다.
-            if (scheme.Def.Code == "40006" &&
-                (!W71IsCablePlayer(Active) || via == ThreatRemovalSource.AllyThwart))
+            if (scheme.Def.Code == "40006" && !IsTextBlanked(scheme) &&
+                (!W71IsCablePlayer(actor) || via == ThreatRemovalSource.AllyThwart))
                 return "테크노바이러스 정화: 케이블이 아닌 캐릭터는 이 음모에서 위협을 제거할 수 없습니다.";
             // 과거로 되돌리기(40033) — 양방향 제한.
-            bool bt = SideSchemes.Any(s => s.Def != null && s.Def.Code == "40033" && !ReferenceEquals(s, scheme));
+            // 구간37 E1 — 제거 대상이 40033 자신일 때도 제한이 걸려야 한다
+            // (종전 !ReferenceEquals 조건 때문에 도달 불가 분기였다).
+            bool bt = SideSchemes.Any(s => s.Def != null && s.Def.Code == "40033" && !IsTextBlanked(s));
             if (bt)
             {
-                bool cable = W71IsCablePlayer(Active);
+                bool cable = W71IsCablePlayer(actor);
                 if (cable && scheme.Def.Code != "40033")
                     return "과거로 되돌리기: 케이블 플레이어는 다른 음모에서 위협을 제거할 수 없습니다.";
                 if (!cable && scheme.Def.Code == "40033")
@@ -767,6 +790,9 @@ namespace MarvelChampionsPC.Engine
                 if (pick < 0 || pick >= options.Count) return;
                 if (!owner.Discard.Contains(c)) return;
                 options[pick].Resolve();
+                // 구간38 E1 — 잭팟!/페인티드 레이디 반응은 도미노 전용 카드 능력이라 초능력 반동 격발.
+                if (options[pick].Code == "40043" || options[pick].Code == "40045")
+                    W71SuperpowerFeedback();
                 Ui.Refresh();
             }
         }

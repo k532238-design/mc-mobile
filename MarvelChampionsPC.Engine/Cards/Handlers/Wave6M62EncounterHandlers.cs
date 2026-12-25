@@ -97,8 +97,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Card kelly = rt.Game.W6RobertKelly;
             if (kelly == null) return;
-            rt.Say("응급 상황: 로버트 켈리의 피해를 2 회복합니다.");
-            rt.Game.Heal(kelly, 2);
+            rt.Say("의료 응급 상황: 로버트 켈리의 피해를 2 회복합니다.");   // 구간31 A6
+            rt.Game.HealByEncounterEffect(kelly, 2);   // 구간30 E3 — 조우 효과라 치유 금지 예외
         }
     }
 
@@ -285,6 +285,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             if (g.Villain == null) return;
             g.Villain.Status = Status.None;
+            // 구간31 E2 — 침착 빌런의 1장짜리 대기 상태 카드는 플래그가 없어 Status 세터가 지우지 못한다.
+            g.Villain.StunCards = 0;
+            g.Villain.ConfuseCards = 0;
             g.Villain.ToughCards = 0;
             rt.Say("자가 수리: 빌런의 상태 카드를 모두 버리고 강인함 상태 카드를 줍니다. 피해 5 회복.");
             g.AddStatus(g.Villain, Status.Tough, "강인함");
@@ -588,6 +591,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
             Game g = rt.Game;
+            // 결정8-7 정정(2026-12-24) — 후보 기준은 [[Sentinel]] 특성 장착 카드뿐이다.
+            // "Attach to the villain" 문구로 따로 제외하지 않는다(센티넬 특성이 있으면 후보).
             Card att = g.EncounterDiscard.LastOrDefault(c => c.Def != null && c.Def.Kind == CardType.Attachment &&
                 g.HasTrait(c, "Sentinel"));
             if (att == null) { rt.Say("센티넬 마크 VIII: 버린 더미에 센티넬 장착 카드가 없습니다."); return; }
@@ -746,7 +751,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             var chars = new List<Card>();
             if (rt.Identity != null && !rt.Identity.Exhausted) chars.Add(rt.Identity);
-            chars.AddRange(rt.Active.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted));
+            chars.AddRange(rt.Active.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted && c.Host == null));   // 구간31 E1
             if (chars.Count == 0) { rt.Say("아발란체(부스트): 소진할 준비 상태 캐릭터가 없습니다."); return; }
             Card pick = chars.Count == 1 ? chars[0] : rt.PickCharacter("아발란체 (부스트) — 소진할 캐릭터", chars, true);
             if (pick == null) pick = chars[0];
@@ -980,17 +985,24 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         private void ResolveDefeat(CardRuntime rt, Card scheme)
         {
             Game g = rt.Game;
-            var allies = rt.Deck.Concat(rt.Discard).Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
-            if (allies.Count == 0) { rt.Say("학생들을 보호하라: 덱과 버린 더미에 동료가 없습니다."); g.Shuffle(rt.Deck); return; }   // v3.15.18 — 32136 탐색(RRG p.39)
-            Card pick = allies.Count == 1 ? allies[0] : rt.PickSearchCandidate(scheme.Name, allies);
-            if (pick == null) { g.Shuffle(rt.Deck); return; }   // v3.15.18 — 32136 탐색(RRG p.39)
-            rt.Deck.Remove(pick);
-            rt.Discard.Remove(pick);
-            g.ResetCard(pick);
-            pick.Zone = Zone.Hand;
-            rt.Hand.Add(pick);
-            g.Shuffle(rt.Deck);   // v3.15.18 — 32136 탐색(RRG p.39)
-            rt.Say($"학생들을 보호하라: '{pick.Name}'을(를) 손에 넣습니다.");
+            // 구간32 P3 — "격파한 플레이어"의 덱·버린 더미다. 조우 효과가 격파했으면
+            //   격파한 플레이어가 없어 아무 일도 일어나지 않는다.
+            PlayerState defeater = g.LastSchemeDefeatCredit;
+            if (defeater == null) { rt.Say("학생들을 보호하라: 격파한 플레이어가 없어 동료를 가져오지 않습니다."); return; }
+            using (g.As(defeater))
+            {
+                var allies = rt.Deck.Concat(rt.Discard).Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
+                if (allies.Count == 0) { rt.Say("학생들을 보호하라: 덱과 버린 더미에 동료가 없습니다."); g.Shuffle(rt.Deck); return; }
+                Card pick = allies.Count == 1 ? allies[0] : rt.PickSearchCandidate(scheme.Name, allies);
+                if (pick == null) { g.Shuffle(rt.Deck); return; }
+                rt.Deck.Remove(pick);
+                rt.Discard.Remove(pick);
+                g.ResetCard(pick);
+                pick.Zone = Zone.Hand;
+                rt.Hand.Add(pick);
+                g.Shuffle(rt.Deck);
+                rt.Say($"학생들을 보호하라: '{pick.Name}'을(를) 손에 넣습니다.");
+            }
         }
     }
 
@@ -1022,6 +1034,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnVillainRevealed(CardRuntime rt, Card villain, List<string> extras)
         {
             Game g = rt.Game;
+            // 구간32 E1 — 전문가 2인 셋업에서 플레이어마다 불려도 한 번만 해결한다
+            //   (안에서 각 플레이어에게 지급하므로 호출 횟수만큼 곱해졌다).
+            if (villain != null && g.W6MagnetoRevealDoneUid == villain.Uid) return;
+            if (villain != null) g.W6MagnetoRevealDoneUid = villain.Uid;
             // 웨이브6 검수 C — 뒷면 조우 카드 지급이다(즉시 공개 아님).
             foreach (PlayerState p in g.PlayersInPlayerOrder())
             {
@@ -1172,6 +1188,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Villain.FacedownBoosts.Add(mag);
                 rt.Say($"자성의 지배자: 버린 더미의 '{mag.Name}'을(를) 매그니토에게 뒷면 부스트 카드로 줍니다.");
             }
+            else rt.Say("자성의 지배자: 조우 버린 더미에 [[자성]] 카드가 없어 부스트 카드를 주지 않습니다.");   // 구간32 A4
             rt.Say("자성의 지배자: 매그니토가 당신에게 활성화합니다.");
             g.VillainActivation();   // 웨이브6 검수 C — 활성화(일상=암약/히어로=공격)
         }
@@ -1393,8 +1410,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
+            // 구간32 P3 — 격파한 플레이어에게 활성화한다. 조우 효과가 격파했으면
+            //   격파한 플레이어가 없어 활성화하지 않는다.
+            PlayerState defeater = rt.Game.LastSchemeDefeatCredit;
+            if (defeater == null) { rt.Say("포박!: 격파한 플레이어가 없어 매그니토가 활성화하지 않습니다."); return; }
             rt.Say("포박!: 매그니토가 이 음모를 격파한 플레이어에게 활성화합니다.");
-            rt.Game.VillainActivation();   // 웨이브6 검수 C — 활성화(일상=암약/히어로=공격)
+            using (rt.Game.As(defeater)) rt.Game.VillainActivation();
         }
     }
 
@@ -1405,8 +1426,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionDefeated(CardRuntime rt, Card minion)
         {
-            Card m = rt.Game.W6DiscardUntilTrait("Acolyte", rt.Active, minion.Name);
-            if (m != null) rt.Game.PutMinion(m, false);   // v3.15.8 — puts that minion into play
+            // 구간32 P3 — 격파한 플레이어와 교전 상태로 놓는다. 격파한 플레이어가
+            //   없으면(조우 효과 격파) 아무 일도 일어나지 않는다.
+            PlayerState defeater = rt.Game.DefeatCreditOverride ?? rt.Game.LastMinionDefeatCredit;   // 핸들러 디스패치가 조우 효과 범위라 기록값을 쓴다
+            if (defeater == null) { rt.Say("파비안 코르테스: 격파한 플레이어가 없어 아콜라이트를 놓지 않습니다."); return; }
+            Card m = rt.Game.W6DiscardUntilTrait("Acolyte", defeater, minion.Name);
+            if (m != null) using (rt.Game.As(defeater)) rt.Game.PutMinion(m, false);
         }
     }
 
@@ -1415,12 +1440,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionDefeated(CardRuntime rt, Card minion)
         {
-            if (rt.Identity != null && rt.Identity.Confused)
+            // 구간32 P3 — 격파한 플레이어를 혼란시킨다. 격파한 플레이어가 없으면 무효.
+            PlayerState defeater = rt.Game.DefeatCreditOverride ?? rt.Game.LastMinionDefeatCredit;   // 핸들러 디스패치가 조우 효과 범위라 기록값을 쓴다
+            if (defeater == null || defeater.Identity == null) { rt.Say("아멜리아 보그트: 격파한 플레이어가 없어 아무 일도 일어나지 않습니다."); return; }
+            if (defeater.Identity.Confused)
             {
                 rt.Say("아멜리아 보그트: 이미 혼란 상태라 메인 음모에 위협 2.");
                 rt.Game.PlaceThreat(rt.MainScheme, 2, minion.Name);
             }
-            else rt.AddStatus(rt.Identity, Status.Confused, "혼란");
+            else using (rt.Game.As(defeater)) rt.AddStatus(defeater.Identity, Status.Confused, "혼란");
         }
     }
 
@@ -1429,12 +1457,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionDefeated(CardRuntime rt, Card minion)
         {
-            if (rt.Identity != null && rt.Identity.Stunned)
+            // 구간32 P3 — 격파한 플레이어를 기절시킨다. 격파한 플레이어가 없으면 무효.
+            PlayerState defeater = rt.Game.DefeatCreditOverride ?? rt.Game.LastMinionDefeatCredit;   // 핸들러 디스패치가 조우 효과 범위라 기록값을 쓴다
+            if (defeater == null || defeater.Identity == null) { rt.Say("세냐카: 격파한 플레이어가 없어 아무 일도 일어나지 않습니다."); return; }
+            if (defeater.Identity.Stunned)
             {
                 rt.Say("세냐카: 이미 기절 상태라 피해 3점.");
-                rt.DealDamage(rt.Identity, 3, minion.Name);
+                using (rt.Game.As(defeater)) rt.DealDamage(defeater.Identity, 3, minion.Name);
             }
-            else rt.AddStatus(rt.Identity, Status.Stunned, "기절");
+            else using (rt.Game.As(defeater)) rt.AddStatus(defeater.Identity, Status.Stunned, "기절");
         }
     }
 
@@ -1492,11 +1523,21 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (m != null) g.RevealDealtEncounterCard(m, treachery.Name, rt.Active);
                 return;
             }
-            foreach (Card m in acolytes)
+            // 구간32 A3 — 해결 순서는 이 카드를 공개한 플레이어가 정한다.
+            // 구간32 P3 — 그 능력의 "격파한 플레이어"는 이 플레이어로 본다.
+            var remaining = new List<Card>(acolytes);
+            while (remaining.Count > 0)
             {
                 if (g.GameEnded) return;
+                Card m = remaining.Count == 1 ? remaining[0]
+                    : rt.PickCharacter("대의를 위한 열정 — 먼저 해결할 아콜라이트", remaining, true);
+                if (m == null) m = remaining[0];
+                remaining.Remove(m);
                 rt.Say($"대의를 위한 열정: '{m.Name}'의 격파될 때 능력을 해결합니다.");
-                CardSystem.TryMinionDefeat(g, m);
+                PlayerState prev = g.DefeatCreditOverride;
+                g.DefeatCreditOverride = rt.Active;
+                try { CardSystem.TryMinionDefeat(g, m); }
+                finally { g.DefeatCreditOverride = prev; }
             }
         }
     }
