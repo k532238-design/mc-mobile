@@ -120,7 +120,7 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════ 인쇄 체력 없음 (헬라 부상 면)
 
-        /// <summary>인쇄된 체력이 없어 피해를 받지 않고 격파되지도 않는 캐릭터인가.</summary>
+        /// <summary>인쇄된 체력이 없어 피해는 받지만 격파되지는 않는 캐릭터인가.</summary>
         public static bool HasNoHitPoints(Card c)
         {
             return c != null && c.NoHitPoints;
@@ -160,9 +160,9 @@ namespace MarvelChampionsPC.Engine
             attachment.Zone = Zone.Play;
             attachment.Host = ally;
             if (!ally.Attachments.Contains(attachment)) ally.Attachments.Add(attachment);
-            Say($"{reason}: {ally.Name}을(를) 본문이 없는 하수인으로 취급합니다." +
+            Say($"{reason}: {Josa.Eul(ally.Name)} 본문이 없는 하수인으로 취급합니다." +
                 (string.IsNullOrEmpty(grantedTrait) ? "" : $" ([[{TraitNameKo(grantedTrait)}]] 특성)") +
-                $"{controller?.Label}와(과) 교전 · 암약 {ally.Def.Thw}");
+                $"{Josa.Wa(controller?.Label)} 교전 · 암약 {ally.Def.Thw}");
             RefreshGrantedTraits();
             Ui.Refresh();
         }
@@ -197,6 +197,7 @@ namespace MarvelChampionsPC.Engine
             v += W113SchemeBonus(enemy);     // Wave 11 구간 C — 스틸트맨(60172) 죽마 카운터당 암약 +1
             v += W114MinionSchBonus(enemy);  // Wave 11 구간 D — 퍼플 맨(61031) ★암약
             v += W116MinionStatBonus(enemy); // Wave 11 중앙 검수 — 핸드에 맞는 주먹(63030)·핸드 검객(63032) 암약 +1
+            v += W73MinionSchBonus(enemy);   // 구간41 E13 — 키메라 암약 표시값(활성화 외부 가산 제거)
             return Math.Max(0, v);
         }
 
@@ -209,6 +210,61 @@ namespace MarvelChampionsPC.Engine
         public bool ReadyExtraCost(Card c, string reason)
         {
             return Wave4ReadyExtraCost(c, reason) && W94SupportReadyExtraCost(c);   // v3.16.14 — 이사 서포트 준비 자원 1
+        }
+
+        /// <summary>
+        /// 정리1A 준비 공용 — 이 카드를 지금 준비시키는 것이 유효한 대상인가(부작용 없는 조회).
+        /// TryReady의 준비 금지(카드 자체 플래그·폭풍·얼어붙음/속박·세상의 무게·공모의 망상·
+        /// 단독 인터뷰·의무 장착·입담 좋은 용병)와 추가 비용(미스터 피어·지원 기반 약화)을
+        /// 낼 수 있는지를 함께 본다. 이미 준비된 카드는 여기서 막지 않는다 — 준비하라(01069·17016)
+        /// 처럼 준비된 동료를 무효 준비 용도로 고르는 카드가 있기 때문이다. 소진 여부로
+        /// 후보를 거르는 것은 각 카드가 정한다(에이전트 13은 소진 서포트만).
+        /// 시간 속에 얼어붙다(11016)는 준비를 대체하는 효과라 유효 대상에서 빼지 않는다.
+        /// </summary>
+        public bool CanBeReadied(Card c, PlayerState payer = null)
+        {
+            if (c == null || c.Def == null) return false;
+            PlayerState owner = ControllerOf(c) ?? Active;
+            using (As(owner))
+            {
+                if (c.Exhausted && (c.CannotReady || c.CannotReadyLocked)) return false;
+                if (c == Identity && V192CannotReadyIdentity()) return false;
+                if (c == Identity && TiedUpInPlay) return false;
+                if (MtsBlocksPlayerReady(c, silent: true)) return false;
+                if (MtsCannotReady(c)) return false;
+                if (W5FCannotReady(c)) return false;
+                if (SmCannotReady(c)) return false;
+                if (W113SupportCannotReady(c)) return false;
+                if (W72CannotReady(c)) return false;
+            }
+            if (!ReadyOptionAllowed(c, payer ?? Active)) return false;
+            if (c.Def.Kind == CardType.Support && c.Exhausted && W94UndermineSupportInPlay)
+            {
+                using (As(payer ?? Active))
+                    if (!BuildPaymentOptions(null).Any(o => o.Value > 0)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 정리1A A4 — 준비하라(01069·17016) 공용 처리. 원문 "Ready an ally"라 전 플레이어
+        /// 동료가 후보이고, 이미 준비된 동료도 무효 준비 용도로 후보에 남는다. 소진 동료 중
+        /// 준비 금지·추가 비용을 낼 수 없는 동료는 유효 대상이 아니다. 후보가 1명이어도
+        /// 자동 선택하지 않고 항상 선택창을 띄우며, 해결 전 취소하면 플레이가 롤백된다
+        /// (PickCharacter의 AbortPlayIfCanceled).
+        /// </summary>
+        public void ResolveGetReady()
+        {
+            var allies = AllPlay.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.FaceDown &&
+                                            (!c.Exhausted || CanBeReadied(c))).ToList();
+            if (allies.Count == 0) { Say("준비하라: 준비시킬 동료가 없습니다."); return; }
+            Card target = PickCharacter("준비하라 — 준비시킬 동료", allies);
+            if (target == null) return;
+            if (TryReady(target, "준비하라"))
+            {
+                Say($"준비하라: {Josa.Iga(target.Name)} 준비됩니다.");
+                Ui.Animate(AnimKind.Banner, null, "준비!");
+            }
         }
 
         /// <summary>
@@ -227,29 +283,29 @@ namespace MarvelChampionsPC.Engine
                 // 표준 절차에서 막는다. 전에는 Exhausted 세터가 대입만 조용히 막아
                 // TryReady가 성공(true)으로 돌아가 호출자가 거짓 성공 로그를 남겼다.
                 if (c.Exhausted && (c.CannotReady || c.CannotReadyLocked))
-                { Say($"{c.Name}은(는) 준비될 수 없습니다."); return false; }
+                { Say($"{Josa.Eun(c.Name)} 준비될 수 없습니다."); return false; }
                 // v3.15.10 — 14024 속도에 대한 갈망: 다음 턴이 끝날 때까지 아이덴티티를 준비시킬 수 없다.
                 if (c == Identity && V192CannotReadyIdentity()) return false;
                 // 구간4 — 꽁꽁 묶인(02048): 카드 효과로도 준비될 수 없다.
-                if (c == Identity && TiedUpInPlay) { Say($"{c.Name}은(는) 꽁꽁 묶인 때문에 준비될 수 없습니다."); return false; }
+                if (c == Identity && TiedUpInPlay) { Say($"{Josa.Eun(c.Name)} 꽁꽁 묶인 때문에 준비될 수 없습니다."); return false; }
                 // v3.15.10 — 11016 시간 속에 얼어붙다: 준비하려 할 때 대신 카드를 버린다(카드 효과 준비에도 적용).
                 if (c == Identity && V192FrozenInTime()) return false;
                 // v3.15.12 — 21159 부자연스러운 폭풍: 플레이어 카드 효과로는 준비될 수 없다(자연 준비는 허용).
                 if (MtsBlocksPlayerReady(c)) return false;
                 // 웨이브4 재검사 D — 21158 얼어붙음: 장착된 아이덴티티는 어떤 효과로도
                 // 준비될 수 없다(전에는 자연 준비만 막고 카드 효과 준비는 통과했다).
-                if (MtsCannotReady(c)) { Say($"{c.Name}은(는) " + (c.Attachments.Any(a => a.Def != null && a.Def.Code == "21158" && !IsTextBlanked(a)) ? "얼어붙음" : "속박") + " 때문에 준비될 수 없습니다."); return false; }
+                if (MtsCannotReady(c)) { Say($"{Josa.Eun(c.Name)} " + (c.Attachments.Any(a => a.Def != null && a.Def.Code == "21158" && !IsTextBlanked(a)) ? "얼어붙음" : "속박") + " 때문에 준비될 수 없습니다."); return false; }
                 // 웨이브5 재검사(28021) — 세상의 무게가 있는 동안 슈퍼노바 헬멧은 준비될 수 없다.
-                if (W5FCannotReady(c)) { Say($"{c.Name}은(는) 준비될 수 없습니다. (세상의 무게)"); return false; }
+                if (W5FCannotReady(c)) { Say($"{Josa.Eun(c.Name)} 준비될 수 없습니다. (세상의 무게)"); return false; }
                 // 웨이브5 재검사 D — 27170 공모의 망상: 카드 효과로도 준비시킬 수 없다.
-                if (SmCannotReady(c)) { Say($"{c.Name}은(는) 공모의 망상 때문에 준비될 수 없습니다."); return false; }
+                if (SmCannotReady(c)) { Say($"{Josa.Eun(c.Name)} 공모의 망상 때문에 준비될 수 없습니다."); return false; }
                 // Wave 11 구간 C — 단독 인터뷰(60157): [[데일리 뷰글]] 서포트는 준비될 수 없다.
-                if (W113SupportCannotReady(c)) { Say($"{c.Name}은(는) 단독 인터뷰 때문에 준비될 수 없습니다."); return false; }
+                if (W113SupportCannotReady(c)) { Say($"{Josa.Eun(c.Name)} 단독 인터뷰 때문에 준비될 수 없습니다."); return false; }
                 // 2026-12-15 의무 감사 — 꾸며낸 드라마·불화의 씨앗은 효과 준비도 막는다.
-                if (W72CannotReady(c)) { Say($"{c.Name}은(는) 준비될 수 없습니다. (꾸며낸 드라마·불화의 씨앗)"); return false; }
+                if (W72CannotReady(c)) { Say($"{Josa.Eun(c.Name)} 준비될 수 없습니다. (꾸며낸 드라마·불화의 씨앗)"); return false; }
                 // 웨이브7 검수(44) — 44032 입담 좋은 용병: 그 플레이어의 동료는 준비될 수 없다.
                 if (c.Def != null && c.Def.Kind == CardType.Ally && Play.Any(x => x.Def != null && x.Def.Code == "44032"))
-                { Say($"{c.Name}은(는) 입담 좋은 용병 때문에 준비될 수 없습니다."); return false; }
+                { Say($"{Josa.Eun(c.Name)} 입담 좋은 용병 때문에 준비될 수 없습니다."); return false; }
             }
             using (As(payer ?? Active))
             {
@@ -328,7 +384,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "핀포인트",
-                Message = $"{leaving.Name}이(가) 버려지려 합니다. 핀포인트를 소진해 덱에 섞어 넣을까요?",
+                Message = $"{Josa.Iga(leaving.Name)} 버려지려 합니다. 핀포인트를 소진해 덱에 섞어 넣을까요?",
                 PreviewCode = "29035",
                 CancelLabel = "넘어간다"
             };
@@ -345,7 +401,7 @@ namespace MarvelChampionsPC.Engine
             leaving.Zone = Zone.Deck;
             owner.Deck.Add(leaving);
             Shuffle(owner.Deck);
-            Say($"핀포인트: {leaving.Name}을(를) 소유자의 덱에 섞어 넣습니다.");
+            Say($"핀포인트: {Josa.Eul(leaving.Name)} 소유자의 덱에 섞어 넣습니다.");
             Ui.Refresh();
             return true;
         }
@@ -465,7 +521,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "스파이더맨 누아르",
-                Message = $"{treachery.Name}을(를) 누아르에게 뒷면으로 장착할까요? (최대 3장)",
+                Message = $"{Josa.Eul(treachery.Name)} 누아르에게 뒷면으로 장착할까요? (최대 3장)",
                 PreviewCode = "31015",
                 CancelLabel = "넘어간다"
             };
@@ -479,7 +535,7 @@ namespace MarvelChampionsPC.Engine
             treachery.FaceDown = true;
             treachery.Host = noir;
             noir.Attachments.Add(treachery);
-            Say($"스파이더맨 누아르: {treachery.Name}을(를) 뒷면으로 장착합니다. (X = {noir.Attachments.Count(a => a.FaceDown)})");
+            Say($"스파이더맨 누아르: {Josa.Eul(treachery.Name)} 뒷면으로 장착합니다. (X = {noir.Attachments.Count(a => a.FaceDown)})");
             RecalcIdentity();
             Ui.Refresh();
         }

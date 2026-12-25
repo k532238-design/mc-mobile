@@ -208,7 +208,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            rt.Say($"{card.Name}은(는) 적이 공격할 때의 난입으로만 쓸 수 있습니다.");
+            rt.Say($"{Josa.Eun(card.Name)} 적이 공격할 때의 난입으로만 쓸 수 있습니다.");
         }
     }
 
@@ -587,7 +587,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public string BlockReason(CardRuntime rt, Card card)
         {
-            return rt.Form == Form.Hero ? null : $"{card.Def.Ko}은(는) 히어로 형태에서만 플레이할 수 있습니다.";
+            return rt.Form == Form.Hero ? null : $"{Josa.Eun(card.Def.Ko)} 히어로 형태에서만 플레이할 수 있습니다.";
         }
     }
 
@@ -669,7 +669,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (card == null || card.Def == null) return null;
             if (rt.Form != Form.Hero)
-                return $"{card.Def.Ko}은(는) 히어로 형태에서만 플레이할 수 있습니다.";
+                return $"{Josa.Eun(card.Def.Ko)} 히어로 형태에서만 플레이할 수 있습니다.";
             Game g = rt.Game;
             switch (card.Def.Code)
             {

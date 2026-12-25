@@ -125,8 +125,8 @@ namespace MarvelChampionsPC.EngineTests
                 Check(notice.Contains("10장"), "③ 알림 문구에 '10장'이 한 번에 적힌다", notice);
 
                 // 한 줄 로그 — 장마다 따로 적지 않는다
-                int perCard = g.Log.Count(l => l.Contains("길을 치워라: ") && l.Contains("을(를) 버립니다."));
-                Check(perCard == 0, "③ 장마다 '…을(를) 버립니다' 로그가 10줄 생기지 않는다", perCard.ToString());
+                int perCard = g.Log.Count(l => l.Contains("길을 치워라: '") && l.Contains("버립니다."));
+                Check(perCard == 0, "③ 장마다 카드명을 적은 버리기 로그가 10줄 생기지 않는다", perCard.ToString());
                 Check(g.Log.Any(l => l.Contains("덱 맨 위 10장을 버립니다")),
                     "③ 버린 카드 10장이 로그 한 줄에 모인다");
 

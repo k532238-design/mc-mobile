@@ -42,21 +42,23 @@ namespace MarvelChampionsPC.Engine
         {
             if (card == null || !IsHandLike(card)) return false;
             int cost = ComputeCost(card.Def);
+            PaymentResult pay = null;
             if (cost > 0)
             {
                 if (!CanAfford(cost)) { Say($"{title}: 비용을 지불할 자원이 부족합니다."); Ui.Sound(SoundKind.Bad); return false; }
                 var req = new PaymentRequest
                 {
                     Title = title, CardKo = card.Def.Ko,
-                    Message = $"비용 {cost}을(를) 지불할 카드를 고르세요.",
+                    Message = $"비용 {Josa.Eul(cost)} 지불할 카드를 고르세요.",
                     Card = card.Def, PlayingCard = card, Cost = cost
                 };
                 req.Options.AddRange(BuildPaymentOptions(card));
-                PaymentResult pay = Ui.Pay(req);
+                pay = Ui.Pay(req);
                 if (pay == null || pay.Cancelled) { Say($"{title} 취소"); return false; }
                 ApplyPayment(pay, cost);
             }
             DiscardFromHand(card);
+            if (pay != null) W6OnEventPayment(card, pay);   // 정리2 묶음2 C13 — 방어 에너지(32018·38017) 등 결제 반응
             OfferMorphogenetics(card);   // 구간8 — 난입 이벤트 플레이 뒤 형태 유전
             return true;
         }
@@ -211,22 +213,24 @@ namespace MarvelChampionsPC.Engine
                     if (ev == null) return false;
                     int cost = ComputeCost(ev.Def);
                     bool energyPaid = false;
+                    PaymentResult pay = null;
                     if (cost > 0)
                     {
                         if (!CanAfford(cost)) return false;
                         var req = new PaymentRequest
                         {
                             Title = "옆걸음", CardKo = ev.Def.Ko,
-                            Message = $"비용 {cost}을(를) 지불할 카드를 고르세요. ([energy] 로 지불하면 피해 1을 더 줍니다.)",
+                            Message = $"비용 {Josa.Eul(cost)} 지불할 카드를 고르세요. ([energy] 로 지불하면 피해 1을 더 줍니다.)",
                             Card = ev.Def, PlayingCard = ev, Cost = cost
                         };
                         req.Options.AddRange(BuildPaymentOptions(ev));
-                        PaymentResult pay = Ui.Pay(req);
+                        pay = Ui.Pay(req);
                         if (pay == null || pay.Cancelled) return false;
                         energyPaid = pay.HasType("energy");
                         ApplyPayment(pay, cost);
                     }
                     DiscardFromHand(ev);
+                    if (pay != null) W6OnEventPayment(ev, pay);   // 정리2 묶음2 C13 — 방어 에너지 드로우
                     OfferMorphogenetics(ev);   // 구간8 — [[방어]] 이벤트 플레이 뒤 형태 유전
                     V38AfterDefenseCardPlayed(ev);   // 웨이브4 재검사(26) — [[방어]] 카드 플레이 뒤 물처럼 흐르듯
                     int prevented = Math.Min(3, box[0]);
@@ -293,7 +297,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     avenger.Exhausted = true;
                     guardian.Exhausted = true;
-                    Say($"함께 맞선다: {avenger.Name}·{guardian.Name}을(를) 소진해 피해 {box[0]}점을 모두 방지하고 {attacker.Name}에게 같은 피해를 줍니다.");
+                    Say($"함께 맞선다: {avenger.Name}·{Josa.Eul(guardian.Name)} 소진해 피해 {box[0]}점을 모두 방지하고 {attacker.Name}에게 같은 피해를 줍니다.");
                     int reflected = box[0];
                     box[0] = 0;
                     Ui.Animate(AnimKind.Banner, null, "함께 맞선다!");
@@ -545,7 +549,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "예비 동작",
-                Message = $"{minion.Name}이(가) 당신과 교전합니다. 예비 동작을 버리고 히어로를 준비시킬까요?",
+                Message = $"{Josa.Iga(minion.Name)} 당신과 교전합니다. 예비 동작을 버리고 히어로를 준비시킬까요?",
                 PreviewCode = "25035",
                 Mode = ChoiceMode.Interrupt,
                 CancelLabel = "넘어간다"
@@ -735,7 +739,7 @@ namespace MarvelChampionsPC.Engine
                 Card = ev,
                 Code = "26020",
                 Title = "내 뒤로!",
-                Message = $"'{treachery.Def.Ko}'이(가) 공개되었습니다. 카드를 내서 그 '공개될 때' 효과를 취소하고, 대신 빌런의 공격을 받을까요?",
+                Message = $"{Josa.QIga(treachery.Def.Ko)} 공개되었습니다. 카드를 내서 그 '공개될 때' 효과를 취소하고, 대신 빌런의 공격을 받을까요?",
                 Available = () =>
                 {
                     Card card = FindInterruptHandCard("26020", true, out PlayerState o);
@@ -748,7 +752,7 @@ namespace MarvelChampionsPC.Engine
                     using (As(o))
                     {
                         if (!V38PayAndDiscard(card, "내 뒤로!")) return false;
-                        Say($"내 뒤로!: '{treachery.Name}'의 공개될 때 효과를 취소합니다. 대신 {Villain.Name}이(가) {o.Label}을(를) 공격합니다.");
+                        Say($"내 뒤로!: '{treachery.Name}'의 공개될 때 효과를 취소합니다. 대신 {Josa.Iga(Villain.Name)} {Josa.Eul(o.Label)} 공격합니다.");
                         Ui.Animate(AnimKind.Banner, null, "내 뒤로!");
                         ToEncounterDiscard(treachery);
                         Ui.Refresh();
@@ -797,7 +801,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(pick);
                     pick.Zone = Zone.Hand;
                     Hand.Add(pick);
-                    Say($"우연한 만남: {pick.Name}을(를) 손에 넣습니다.");
+                    Say($"우연한 만남: {Josa.Eul(pick.Name)} 손에 넣습니다.");
                 }
                 else Say("우연한 만남: 동료를 가져오지 않습니다.");
                 Shuffle(Deck);

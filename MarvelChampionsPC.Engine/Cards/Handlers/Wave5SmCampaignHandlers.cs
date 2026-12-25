@@ -80,7 +80,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             Game g = rt.Game;
-            if (rt.Form != Form.AlterEgo) { rt.Say($"{card.Name}은(는) 일상 행동입니다."); return; }
+            if (rt.Form != Form.AlterEgo) { rt.Say($"{Josa.Eun(card.Name)} 일상 행동입니다."); return; }
             // v3.15.17 — Limit once per 공용 게이트로 이관(RRG p.26-27). 옛 공용 bool 은
             //   소형 다트(27182a)와 개량(27182b)이 공유해 둘째 장까지 막았으나, 원문은
             //   카드별·인스턴스별 한도라 각자 라운드당 1회씩 쓸 수 있다.
@@ -102,8 +102,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void Activate(CardRuntime rt, Card card)
         {
             Game g = rt.Game;
-            if (rt.Form != Form.Hero) { rt.Say($"{card.Name}은(는) 히어로 행동입니다."); return; }
-            if (card.Exhausted) { rt.Say($"{card.Name}은(는) 이미 소진되었습니다."); return; }
+            if (rt.Form != Form.Hero) { rt.Say($"{Josa.Eun(card.Name)} 히어로 행동입니다."); return; }
+            if (card.Exhausted) { rt.Say($"{Josa.Eun(card.Name)} 이미 소진되었습니다."); return; }
             card.Exhausted = true;
             rt.Say($"{card.Name}: 간접 피해 2점을 받고 히어로를 준비시킵니다.");
             g.AssignDamage(2, card.Name);

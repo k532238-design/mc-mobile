@@ -43,7 +43,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (t != null)
                 {
                     rt.AddStatus(t, Status.Confused, "혼란");
-                    rt.Say($"적진 한복판: 정신 자원만으로 지불 → {t.Name}이(가) 혼란 상태가 됩니다.");
+                    rt.Say($"적진 한복판: 정신 자원만으로 지불 → {Josa.Iga(t.Name)} 혼란 상태가 됩니다.");
                 }
             }
         }
@@ -70,7 +70,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             found.Zone = Zone.Hand;
             rt.Hand.Add(found);
             rt.Game.Shuffle(rt.Deck);
-            rt.Say($"장전 완료: '{found.Name}'을(를) 덱에서 찾아 손에 넣습니다.");
+            rt.Say($"장전 완료: {Josa.QEul(found.Name)} 덱에서 찾아 손에 넣습니다.");
         }
     }
 
@@ -87,7 +87,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 if (!c.Exhausted) continue;
                 rt.TryReady(c, "준비");
-                rt.Say($"달리며 쏘기: {c.Name}이(가) 준비됩니다.");
+                rt.Say($"달리며 쏘기: {Josa.Iga(c.Name)} 준비됩니다.");
             }
         }
     }
@@ -154,6 +154,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     /// 20020 — 임기응변: 플레이 영역에 낸 뒤에도 버려서 만능 1을 낸다.
     /// v3.15.11 — 전에는 손에 있을 때만 자원으로 쓸 수 있었다(같은 카드 10032처럼).
     /// </summary>
+    /// <summary>20020 임기응변 클릭 안내 — 정리1B D1, 10032 앞군과 통일.</summary>
+    [CardHandler("20020", Trigger = CardTrigger.Activate)]
+    public sealed class VnmActivate_20020 : IActivateHandler
+    {
+        public void Activate(CardRuntime rt, Card card)
+        {
+            rt.Say("임기응변: 카드 비용을 낼 때 자원으로 버려 만능 자원 1개를 냅니다.");
+            rt.Sound(SoundKind.Deny);
+        }
+    }
+
     [CardHandler("20020", Trigger = CardTrigger.Resource)]
     public sealed class VnmResource_20020 : IResourceHandler
     {
@@ -287,13 +298,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             card.Counters--;
             if (t.Confused)
             {
-                rt.Say($"음파 소총: {t.Name}은(는) 이미 혼란 → 피해 3 (충전 {card.Counters})");
+                rt.Say($"음파 소총: {Josa.Eun(t.Name)} 이미 혼란 → 피해 3 (충전 {card.Counters})");
                 rt.DealDamage(t, 3, "음파 소총", true);
             }
             else
             {
                 rt.AddStatus(t, Status.Confused, "혼란");
-                rt.Say($"음파 소총: {t.Name}이(가) 혼란 상태가 됩니다. (충전 {card.Counters})");
+                rt.Say($"음파 소총: {Josa.Iga(t.Name)} 혼란 상태가 됩니다. (충전 {card.Counters})");
             }
             // 구간18 E3 — Uses 마지막 카운터 제거 시 버린다(51020 재판 포함).
             if (card.Counters <= 0) rt.DiscardFromPlay(card, "음파 소총");

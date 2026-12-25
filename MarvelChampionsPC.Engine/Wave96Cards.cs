@@ -35,7 +35,7 @@ namespace MarvelChampionsPC.Engine
                 Card top = TopEncounter();
                 if (top == null) break;
                 if (W96SameSet(top, chosen)) { found = top; break; }
-                Say($"비단처럼 매끄럽게: '{top.Name}'을(를) 버립니다.");
+                Say($"비단처럼 매끄럽게: {Josa.QEul(top.Name)} 버립니다.");
                 ToEncounterDiscard(top);
             }
             if (found == null)
@@ -64,7 +64,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "52003",
                     CancelLabel = "버리지 않는다"
                 };
-                foreach (Card c in cands) { prompt.Add($"'{c.Name}'을(를) 버린다 — 피해 9·압살"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
+                foreach (Card c in cands) { prompt.Add($"{Josa.QEul(c.Name)} 버린다 — 피해 9·압살"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                 int idx = Choose(prompt);
                 if (idx >= 0 && idx < cands.Count)
                 {
@@ -113,7 +113,7 @@ namespace MarvelChampionsPC.Engine
                 PreviewCode = "52004",
                 CancelLabel = "버리지 않는다"
             };
-            foreach (Card c in cands) { prompt.Add($"'{c.Name}'을(를) 버린다 — 위협 3 제거"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
+            foreach (Card c in cands) { prompt.Add($"{Josa.QEul(c.Name)} 버린다 — 위협 3 제거"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
             int idx = Choose(prompt);
             if (idx < 0 || idx >= cands.Count) return;
             W96DiscardTucked(Active, cands[idx], true);
@@ -151,7 +151,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card e in enemies) { prompt.Add($"{e.Name}에게 혼란"); prompt.Options[prompt.Options.Count - 1].CardCode = e.Def != null ? e.Def.Code : null; }
                 int idx = Choose(prompt);
                 if (idx < 0 || idx >= enemies.Count) break;
-                Say($"재빠른 한마디: {enemies[idx].Name}을(를) 혼란 상태로 만듭니다.");
+                Say($"재빠른 한마디: {Josa.Eul(enemies[idx].Name)} 혼란 상태로 만듭니다.");
                 AddStatus(enemies[idx], Status.Confused, "혼란");
             }
             Ui.Refresh();
@@ -191,14 +191,8 @@ namespace MarvelChampionsPC.Engine
                 Say("특종을 잡아라: 신디 문 플레이어가 없어 보상 효과가 없습니다.");
                 return true;
             }
-            var top = new List<Card>();
-            for (int i = 0; i < 2; i++)
-            {
-                Card c = TopEncounter();
-                if (c == null) break;
-                EncounterDeck.Remove(c);
-                top.Add(c);
-            }
+            // 정리1C 근사16 — 보기(looks)는 모자라도 재섞어 마저 보지 않는다(있는 만큼만).
+            var top = TakeTopEncounterCards(2);
             if (top.Count == 0)
             {
                 Say("특종을 잡아라: 조우 덱이 비어 끼워 넣을 카드가 없습니다.");
@@ -214,7 +208,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "52005",
                     Cancelable = false
                 };
-                foreach (Card c in top) { prompt.Add($"'{c.Name}'을(를) 끼워 넣는다"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
+                foreach (Card c in top) { prompt.Add($"{Josa.QEul(c.Name)} 끼워 넣는다"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                 int idx = Choose(prompt);
                 pick = idx >= 0 && idx < top.Count ? top[idx] : top[0];
             }
@@ -437,7 +431,7 @@ namespace MarvelChampionsPC.Engine
                     : PickCharacter("기절 총 — 기절시킬 하수인", Minions.ToList());
                 if (target == null) return;
                 card.Counters -= 1;
-                Say($"기절 총: {target.Name}을(를) 기절 상태로 만듭니다. (충전 {card.Counters}개)");
+                Say($"기절 총: {Josa.Eul(target.Name)} 기절 상태로 만듭니다. (충전 {card.Counters}개)");
                 AddStatus(target, Status.Stunned, "기절");
             }
             else
@@ -460,14 +454,8 @@ namespace MarvelChampionsPC.Engine
             int x = controller.Play.Count(c => c.Def != null && HasTrait(c, "Web-Warrior"));
             if (controller.Identity != null && HasTrait(controller.Identity, "Web-Warrior")) x++;
             if (x <= 0) return;
-            var top = new List<Card>();
-            for (int i = 0; i < x; i++)
-            {
-                Card c = TopEncounter();
-                if (c == null) break;
-                EncounterDeck.Remove(c);
-                top.Add(c);
-            }
+            // 정리1C 근사16 — 보기(look)는 모자라도 재섞어 마저 보지 않는다(있는 만큼만).
+            var top = TakeTopEncounterCards(x);
             if (top.Count == 0) return;
             using (As(controller))
             {
@@ -478,13 +466,13 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "52021",
                     CancelLabel = "버리지 않는다"
                 };
-                foreach (Card c in top) { prompt.Add($"'{c.Name}'을(를) 버린다"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
+                foreach (Card c in top) { prompt.Add($"{Josa.QEul(c.Name)} 버린다"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                 int idx = Choose(prompt);
                 if (idx >= 0 && idx < top.Count)
                 {
                     Card drop = top[idx];
                     top.RemoveAt(idx);
-                    Say($"마담 웹: '{drop.Name}'을(를) 버립니다.");
+                    Say($"마담 웹: {Josa.QEul(drop.Name)} 버립니다.");
                     ToEncounterDiscard(drop);
                 }
                 // 나머지는 원하는 순서로 되돌린다 — 맨 위에 놓을 카드부터 고른다.
@@ -498,7 +486,7 @@ namespace MarvelChampionsPC.Engine
                         PreviewCode = "52021",
                         CancelLabel = "지금 순서대로 둔다"
                     };
-                    foreach (Card c in top) { order.Add($"'{c.Name}'을(를) 맨 위에"); order.Options[order.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
+                    foreach (Card c in top) { order.Add($"{Josa.QEul(c.Name)} 맨 위에"); order.Options[order.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                     int oi = Choose(order);
                     if (oi < 0 || oi >= top.Count) break;
                     ordered.Add(top[oi]);
@@ -525,7 +513,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card c in W96TuckedOf(p)
                     .Where(x => x.Def != null && x.Def.Code == "52031").ToList())
                 {
-                    Say($"몰룬: {p.IdentityName} 아래 끼워진 '{c.Name}'을(를) 버립니다.");
+                    Say($"몰룬: {p.IdentityName} 아래 끼워진 {Josa.QEul(c.Name)} 버립니다.");
                     W96DiscardTucked(p, c, false);
                 }
             }
@@ -566,7 +554,7 @@ namespace MarvelChampionsPC.Engine
             if (list.Count >= 4)
             {
                 Card drop = list[Rng.Next(list.Count)];
-                Say($"거미 신부를 사냥하다: 끼워 넣은 카드가 4장이라 '{drop.Name}'을(를) 무작위로 버립니다.");
+                Say($"거미 신부를 사냥하다: 끼워 넣은 카드가 4장이라 {Josa.QEul(drop.Name)} 무작위로 버립니다.");
                 W96DiscardTucked(p, drop, false);
             }
             // 조우 카드 효과로 끼워지므로 의무(52028) 우회 대상이 아니다.

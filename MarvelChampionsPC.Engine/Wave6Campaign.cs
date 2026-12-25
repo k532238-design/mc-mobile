@@ -297,7 +297,7 @@ namespace MarvelChampionsPC.Engine
                         Card c = NewCard(code);
                         c.Zone = Zone.EncounterDeck;
                         EncounterDeck.Add(c);
-                        Say($"캠페인 기록: '미래의 과거' {c.Name}을(를) 조우 덱에 섞습니다.");
+                        Say($"캠페인 기록: '미래의 과거' {Josa.Eul(c.Name)} 조우 덱에 섞습니다.");
                     }
                     else W6FuturePastDeck.Add(code);
                 }
@@ -328,7 +328,7 @@ namespace MarvelChampionsPC.Engine
                 up.Owner = p;
                 p.Play.Add(up);
                 W6RoleUpgradesInPlay.Add(up);
-                Say($"{p.Label}: 역할 업그레이드 '{up.Name}'을(를) 무작위로 받아 플레이에 놓습니다. (이번 판이 끝나면 제거)");
+                Say($"{p.Label}: 역할 업그레이드 {Josa.QEul(up.Name)} 무작위로 받아 플레이에 놓습니다. (이번 판이 끝나면 제거)");
             }
 
             // 시나리오별 캠페인 부가 음모를 공개한다.
@@ -364,7 +364,7 @@ namespace MarvelChampionsPC.Engine
                             pick.FaceDown = true;
                             pick.Zone = Zone.SetAside;
                             c.Attachments.Add(pick);
-                            Say($"{p.Label}: 덱에서 동료 '{pick.Name}'을(를) 찾아 뒷면으로 '{c.Name}' 아래에 놓습니다.");
+                            Say($"{p.Label}: 덱에서 동료 {Josa.QEul(pick.Name)} 찾아 뒷면으로 '{c.Name}' 아래에 놓습니다.");
                             Shuffle(Deck);   // v3.15.18 — 32173a 탐색(RRG p.39)
                         }
                     }
@@ -418,7 +418,7 @@ namespace MarvelChampionsPC.Engine
                     int max = Identity.MaxHp;
                     int left = Math.Min(save.PartyHp[i], max);
                     Identity.Damage = max - left;
-                    Say($"익스퍼트 캠페인: {p.Label}이(가) 남은 체력 {left}로 시작합니다. (피해 {Identity.Damage})");
+                    Say($"익스퍼트 캠페인: {Josa.Iga(p.Label)} 남은 체력 {left}로 시작합니다. (피해 {Identity.Damage})");
                     if (Identity.Damage > 0 && MainScheme != null)
                     {
                         var pr = new ChoicePrompt
@@ -455,7 +455,7 @@ namespace MarvelChampionsPC.Engine
                 fp.Zone = Zone.EncounterDeck;
                 EncounterDeck.Add(fp);
                 Shuffle(EncounterDeck);
-                Say($"캠페인: '미래의 과거' 카드 {fp.Name}을(를) 조우 덱에 섞어 넣습니다.");
+                Say($"캠페인: '미래의 과거' 카드 {Josa.Eul(fp.Name)} 조우 덱에 섞어 넣습니다.");
             }
             SideSchemes.Remove(scheme);
             Play.Remove(scheme);
@@ -549,7 +549,7 @@ namespace MarvelChampionsPC.Engine
                 env.Attachments.Remove(pick);
                 pick.Host = null;
                 W6PutAllyUnder(pick, defeater);
-                Say($"포로 구출: '{pick.Name}'을(를) 구출했습니다.");
+                Say($"포로 구출: {Josa.QEul(pick.Name)} 구출했습니다.");
                 EnforceAllyLimitAfterPlay(pick);
                 Ui.Refresh();
             }

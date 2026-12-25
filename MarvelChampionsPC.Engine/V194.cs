@@ -67,7 +67,7 @@ namespace MarvelChampionsPC.Engine
                 Title = "정전기 갑옷",
                 MessageOf = () => attacker == null
                     ? "방어했습니다. 공격한 적에게 피해 1을 줄까요?"
-                    : $"{source}을(를) 방어했습니다. {attacker.Name}에게 피해 1을 줄까요?",
+                    : $"{Josa.Eul(source)} 방어했습니다. {attacker.Name}에게 피해 1을 줄까요?",
                 Available = () => !used && !GameEnded && attacker != null && Enemies.Contains(attacker) &&
                                    ElectrostaticArmorInPlay != null,
                 Use = () =>

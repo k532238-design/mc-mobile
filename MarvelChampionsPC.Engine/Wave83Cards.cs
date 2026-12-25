@@ -62,7 +62,7 @@ namespace MarvelChampionsPC.Engine
             if (v == null || GameEnded) return;
             Card saved = Villain;
             Villain = v;
-            Say($"{source}: {v.Name}이(가) {Active.Label}에게 활성화합니다.");
+            Say($"{source}: {Josa.Iga(v.Name)} {Active.Label}에게 활성화합니다.");
             using (As(Active)) VillainActivation();
             Villain = IsFourHorsemen && W83ActiveHorseman != null ? W83ActiveHorseman : saved;
             Ui.Refresh();
@@ -147,7 +147,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card m in nem)
             {
                 if (GameEnded) return;
-                Say($"사악한 동맹: 네메시스 하수인 '{m.Name}'이(가) 활성화합니다.");
+                Say($"사악한 동맹: 네메시스 하수인 {Josa.QIga(m.Name)} 활성화합니다.");
                 using (As(Active)) MinionActivation(m);
             }
             Ui.Refresh();
@@ -181,7 +181,7 @@ namespace MarvelChampionsPC.Engine
         public void W83HorsemanTreachery(string villainName)
         {
             Card v = CrewVillains.FirstOrDefault(x => x != null && x.Def != null && x.Def.En == villainName);
-            if (v == null) { Say($"{villainName}이(가) 플레이에 없어 효과를 해결하지 못합니다."); return; }
+            if (v == null) { Say($"{Josa.Iga(villainName)} 플레이에 없어 효과를 해결하지 못합니다."); return; }
             Heal(v, 2);
             AddStatus(v, Status.Tough, "강인함");
             W83ActivateHorsemanAgainstActive(v, villainName);
@@ -245,7 +245,7 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        private int _w83HoundSurgePhaseKey = -1;
+        private readonly HashSet<int> _w83HoundSurgePhaseKeys = new HashSet<int>();
 
         /// <summary>45100 하운드를 풀어라 — 각 단계에 처음 공개되는 하운드는 쇄도를 얻는다.</summary>
         public bool W83HoundFirstSurge(Card m)
@@ -253,9 +253,11 @@ namespace MarvelChampionsPC.Engine
             if (m == null || m.Def == null || m.Def.Code != "45098") return false;
             Card rel = W83FindSide("45100");
             if (rel == null || IsTextBlanked(rel)) return false;
-            int key = Round * 10 + (Phase == Phase.Villain ? 1 : 0);
-            if (_w83HoundSurgePhaseKey == key) return false;
-            _w83HoundSurgePhaseKey = key;
+            // 구간44 P5 — "each phase"는 플레이어 단계와 빌런 단계를 따로 센다
+            // (라운드당 1회가 아니다). 셋업 공개가 첫 플레이어 단계를 소모하지
+            // 않게 단계 값을 그대로 키에 넣는다.
+            int key = Round * 10 + (int)Phase;
+            if (!_w83HoundSurgePhaseKeys.Add(key)) return false;
             Say("하운드를 풀어라: 이번 단계에 처음 공개된 하운드가 쇄도를 얻습니다.");
             return true;
         }
@@ -306,7 +308,7 @@ namespace MarvelChampionsPC.Engine
             Card prelate = Minions.FirstOrDefault(m => m != null && m.Def != null && HasTrait(m.Def, "Prelate"));
             if (prelate != null)
             {
-                Say($"양 떼 속의 늑대: 프렐레이트 '{prelate.Name}'이(가) 활성화합니다.");
+                Say($"양 떼 속의 늑대: 프렐레이트 {Josa.QIga(prelate.Name)} 활성화합니다.");
                 using (As(Active)) MinionActivation(prelate);
             }
             else if (Villain != null)
@@ -318,17 +320,26 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>45111 아포칼립스 해결책 — 빌런 인쇄 체력만큼 조우 덱 맨 위를 버린다.</summary>
+        /// <summary>
+        /// 45111 아포칼립스 해결책 — 빌런 인쇄 체력만큼 조우 덱 맨 위를 버린다.
+        /// 구간44 E2 — 확정 판정: 버리는 도중 덱이 비면 그 자리에서 멈추고
+        /// 재셔플·가속 토큰 없이 끝난다(RRG v1.8 ENCOUNTER DECK — 지정 장수
+        /// 버리기는 덱이 비면 충족된 것으로 보고 새 덱에서 이어 버리지 않는다).
+        /// TopEncounter는 재섞어 계속 뽑으므로 쓰지 않는다.
+        /// </summary>
         public void W83ApocalypseSolution()
         {
             int x = Villain != null && Villain.Def != null ? Villain.Def.Hp : 8;
-            for (int i = 0; i < x; i++)
+            int discarded = 0;
+            while (discarded < x && EncounterDeck.Count > 0)
             {
-                Card c = TopEncounter();   // 덱이 비면 버린 더미를 섞어 계속 버린다
-                if (c == null) break;
+                Card c = EncounterDeck[0];
+                EncounterDeck.RemoveAt(0);
                 ToEncounterDiscard(c);
+                discarded++;
             }
-            Say($"아포칼립스 해결책: 조우 덱 맨 위 {x}장을 버립니다.");
+            Say($"아포칼립스 해결책: 조우 덱 맨 위 {discarded}장을 버립니다." +
+                (discarded < x ? " (조우 덱이 비어 거기서 멈춥니다)" : ""));
             Ui.Refresh();
         }
 
@@ -456,7 +467,7 @@ namespace MarvelChampionsPC.Engine
         public void W83DarkBeastAttachmentAction(Card card)
         {
             if (card == null || card.Def == null) return;
-            if (Form != Form.Hero) { Say($"{card.Name}은(는) 히어로 행동입니다."); Ui.Sound(SoundKind.Deny); return; }
+            if (Form != Form.Hero) { Say($"{Josa.Eun(card.Name)} 히어로 행동입니다."); Ui.Sound(SoundKind.Deny); return; }
             if (Identity.Exhausted) { Say("히어로가 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return; }
             Identity.Exhausted = true;
             Say($"{card.Name} (히어로 행동): 히어로를 소진하고 배경 특수 능력을 해결합니다.");
@@ -470,6 +481,9 @@ namespace MarvelChampionsPC.Engine
         public void W83EscapedMutantAction(Card card)
         {
             if (card == null) return;
+            // 구간45 A5 — 자기 아이덴티티에 장착된 카드만 그 플레이어가 쓸 수 있다.
+            if (card.Host == null || card.Host != Identity)
+            { Say("탈출한 뮤턴트는 장착된 플레이어만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return; }
             if (Form != Form.AlterEgo) { Say("탈출한 뮤턴트는 일상 행동입니다."); Ui.Sound(SoundKind.Deny); return; }
             Say("탈출한 뮤턴트 (일상 행동): 배경 특수 능력을 해결합니다.");
             W83ResolveSettingSpecial("탈출한 뮤턴트");
@@ -509,12 +523,12 @@ namespace MarvelChampionsPC.Engine
             Card top = TopEncounter();
             if (top != null && top.Def != null && HasTrait(top.Def, "Imperial Guard") && top.Def.Kind == CardType.Minion)
             {
-                Say($"워스타: 버린 '{top.Name}'이(가) [[임페리얼 가드]] 하수인이라 공개합니다.");
+                Say($"워스타: 버린 {Josa.QIga(top.Name)} [[임페리얼 가드]] 하수인이라 공개합니다.");
                 ResolveEncounter(top);
             }
             else
             {
-                if (top != null) { ToEncounterDiscard(top); Say($"워스타: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다."); }
+                if (top != null) { ToEncounterDiscard(top); Say($"워스타: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다."); }
                 W83ResolveSettingSpecial("워스타");
             }
             Ui.Refresh();
@@ -536,18 +550,31 @@ namespace MarvelChampionsPC.Engine
                 {
                     EncounterDeck.Remove(found);
                     EncounterDiscard.Remove(found);
-                    Say($"셀레스티얼 기술: '{found.Name}'을(를) 찾아 공개합니다.");
+                    Say($"셀레스티얼 기술: {Josa.QEul(found.Name)} 찾아 공개합니다.");
                     ResolveEncounter(found);
                     Shuffle(EncounterDeck);
                 }
                 Ui.Refresh();
                 return;
             }
+            // 구간45 E4/P3 — "그 효과"는 각 장착물의 강제 난입 효과다.
+            // 빌런이 실제로 암약·공격한 것이 아니므로 위협·공격 피해·부스트
+            // 카드 뽑기는 일어나지 않는다.
+            var doneCodes = new HashSet<string>();   // 같은 장착물 여럿이면 강제 난입 해결이 장착물마다 한 번씩 돈다
             foreach (Card a in atts)
             {
                 if (GameEnded) return;
-                if (a.Def.Code == "45156") { VillainScheming("셀레스티얼 갑옷"); }
-                else if (a.Def.Code == "45157") { VillainAttacks("셀레스티얼 무기"); }
+                if (!doneCodes.Add(a.Def.Code)) continue;
+                if (a.Def.Code == "45156")
+                {
+                    Say("셀레스티얼 기술: 빌런이 당신에게 암약한 것처럼 셀레스티얼 갑옷의 효과를 해결합니다.");
+                    W83CelestialInterrupt(Villain, true);
+                }
+                else if (a.Def.Code == "45157")
+                {
+                    Say("셀레스티얼 기술: 빌런이 당신을 공격한 것처럼 셀레스티얼 무기의 효과를 해결합니다.");
+                    W83CelestialInterrupt(Villain, false);
+                }
             }
             Ui.Refresh();
         }

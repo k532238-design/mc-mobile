@@ -41,14 +41,14 @@ namespace MarvelChampionsPC.Engine
                         }
                         top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기
                         if (top == null) break;
-                        Say("심호흡: " + top.Name + "을(를) 버립니다.");
+                        Say("심호흡: " + Josa.Eul(top.Name) + " 버립니다.");
                     }
                     if (found != null)
                     {
                         ResetCard(found);
                         found.Zone = Zone.Hand;
                         Hand.Add(found);
-                        Say("심호흡: 아이언 피스트 카드 " + found.Name + "을(를) 손에 넣습니다.");
+                        Say("심호흡: 아이언 피스트 카드 " + Josa.Eul(found.Name) + " 손에 넣습니다.");
                     }
                     break;
                 }
@@ -81,8 +81,7 @@ namespace MarvelChampionsPC.Engine
                     StrikeAndRetaliate(Identity, target, amount, "드래곤 펀치", true);
                     if (!GameEnded && use >= 3 && EnemyAsSameCharacter(target) != null)
                     {
-                        Say("드래곤 펀치: 기 카운터를 3개 이상 제거해 " + target.Name +
-                            "을(를) 기절 상태로 만듭니다.");
+                        Say("드래곤 펀치: 기 카운터를 3개 이상 제거해 " + Josa.Eul(target.Name) + " 기절 상태로 만듭니다.");
                         AddStatus(target, Status.Stunned, "기절");
                     }
                     break;
@@ -121,12 +120,12 @@ namespace MarvelChampionsPC.Engine
                 {
                     Card target = PickEnemy("사기 저하 — 당신을 공격할 적", true, true, true);   // 적이 나를 공격하는 효과라 경호 제한 없음(정면 승부 전례)
                     if (target == null) break;
-                    Say("사기 저하: " + target.Name + "이(가) 당신을 공격합니다.");
+                    Say("사기 저하: " + Josa.Iga(target.Name) + " 당신을 공격합니다.");
                     if (target == Villain) VillainAttacks("사기 저하");
                     else MinionActivation(target);
                     if (!GameEnded && Enemies.Contains(target))
                     {
-                        Say("사기 저하: " + target.Name + "을(를) 혼란 상태로 만듭니다.");
+                        Say("사기 저하: " + Josa.Eul(target.Name) + " 혼란 상태로 만듭니다.");
                         AddStatus(target, Status.Confused, "혼란");
                     }
                     break;
@@ -245,8 +244,8 @@ namespace MarvelChampionsPC.Engine
                 int retaliate = RetaliateOf(target);
                 if (retaliate > 0)
                 {
-                    Say(source + ": " + target.Name + "의 보복 " + retaliate + "을(를) 받습니다.");
-                    DealDamage(Identity, retaliate, false, "보복");
+                    Say(source + ": " + target.Name + "의 보복 " + Josa.Eul(retaliate) + " 받습니다.");
+                    DealDamage(Identity, retaliate, false, "보복", sourceCard: target);
                 }
             }
             Ui.Refresh();
@@ -266,7 +265,7 @@ namespace MarvelChampionsPC.Engine
                 case "64023":
                 case "64024":
                     if (Form != Form.Hero)
-                        return card.Name + "은(는) 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
+                        return Josa.Eun(card.Name) + " 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
                     if (card.Def.Code == "64024" && !W117TeamUpInPlay())
                         return "파워 맨과 아이언 피스트: 팀업 — 아이언 피스트와 루크 케이지가 모두 플레이 영역에 있어야 합니다.";
                     return null;
@@ -326,8 +325,7 @@ namespace MarvelChampionsPC.Engine
                         card.Exhausted = true;
                         Discard.Remove(top);
                         ResetCard(top);
-                        Say("아이언 피스트의 책: 버린 더미 맨 위의 " + top.Name +
-                            "을(를) 플레이 영역에 놓습니다.");
+                        Say("아이언 피스트의 책: 버린 더미 맨 위의 " + Josa.Eul(top.Name) + " 플레이 영역에 놓습니다.");
                         W71PutCardIntoPlay(top, "아이언 피스트의 책");
                         break;
                     }
@@ -412,7 +410,7 @@ namespace MarvelChampionsPC.Engine
                         card.Counters--;
                         Heal(hero, 1);
                         Say("야간 간호사: " + hero.Name + "의 피해 1점을 치료합니다. (의료 " + card.Counters + ")");
-                        if (hero.Status != Status.None)
+                        if (hero.Status != Status.None || hero.ToughCards > 0)   // 정리1B A6 — 강인함 카드만 있어도 상태 버리기 대상
                         {
                             var prompt = new ChoicePrompt
                             {
@@ -424,7 +422,7 @@ namespace MarvelChampionsPC.Engine
                             var kinds = new List<Status>();
                             if ((hero.Status & Status.Stunned) != 0) { prompt.Add("기절"); kinds.Add(Status.Stunned); }
                             if ((hero.Status & Status.Confused) != 0) { prompt.Add("혼란"); kinds.Add(Status.Confused); }
-                            if ((hero.Status & Status.Tough) != 0) { prompt.Add("강인함"); kinds.Add(Status.Tough); }
+                            if (hero.Tough) { prompt.Add("강인함"); kinds.Add(Status.Tough); }
                             int i = Choose(prompt);
                             if (i >= 0 && i < kinds.Count)
                             {

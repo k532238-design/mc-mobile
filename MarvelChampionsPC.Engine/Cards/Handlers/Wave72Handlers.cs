@@ -112,7 +112,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     using (g.As(pl))
                     {
-                        g.Say($"스트라이프 (II): {pl.Label}이(가) '{found.Name}'을(를) 공개합니다.");
+                        g.Say($"스트라이프 (II): {Josa.Iga(pl.Label)} {Josa.QEul(found.Name)} 공개합니다.");
                         g.ResolveEncounter(found);
                     }
                 }
@@ -383,7 +383,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                             c => c.Def != null && c.Def.Kind == CardType.Attachment, "의원의 후원");
                         if (found != null)
                         {
-                            g.Say($"의원의 후원: '{found.Name}'을(를) 공개합니다.");
+                            g.Say($"의원의 후원: {Josa.QEul(found.Name)} 공개합니다.");
                             var first = g.Players[Math.Max(0, Math.Min(g.Players.Count - 1, g.FirstPlayerIndex))];
                             using (g.As(first)) g.ResolveEncounter(found);
                         }
@@ -396,7 +396,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         {
                             found.EngagedWith = rt.Active;
                             g.PutMinion(found, false);
-                            g.Say($"기습 매복: 약탈자 하수인 '{found.Name}'이(가) 교전 상태로 등장합니다.");
+                            g.Say($"기습 매복: 약탈자 하수인 {Josa.QIga(found.Name)} 교전 상태로 등장합니다.");
                         }
                         g.Shuffle(g.EncounterDeck);
                         break;
@@ -495,7 +495,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                             g.EncounterDiscard.Remove(found);
                             found.EngagedWith = rt.Active;
                             g.PutMinion(found, false);
-                            g.Say($"{n}: '{found.Name}'이(가) 교전 상태로 등장합니다.");
+                            g.Say($"{n}: {Josa.QIga(found.Name)} 교전 상태로 등장합니다.");
                         }
                         break;
                     }
@@ -583,7 +583,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         if (ally != null && g.Villain != null)
                         {
                             // 웨이브7 검수 B — 부스트 없는 직접 피해가 아니라 실제 공격이어야 한다.
-                            g.Say($"{n}: 저거너트가 '{ally.Name}'을(를) 공격합니다.");
+                            g.Say($"{n}: 저거너트가 {Josa.QEul(ally.Name)} 공격합니다.");
                             g.W72VillainAttacksAlly(ally, n);
                         }
                         break;
@@ -608,7 +608,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                             if (engaged == rt.Active && !w.Stunned) attacked = true;
                             using (g.As(engaged))
                             {
-                                g.Say($"{n}: '{w.Name}'이(가) {engaged.Label}을(를) 공격합니다.");
+                                g.Say($"{n}: {Josa.QIga(w.Name)} {Josa.Eul(engaged.Label)} 공격합니다.");
                                 g.MinionAttack(w, false, false, 0, true);
                             }
                             if (g.GameEnded) break;
@@ -700,7 +700,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         {
                             Card card = rt.Hand[rt.Game.Rng.Next(rt.Hand.Count)];
                             g.DiscardFromHand(card, n);
-                            g.Say($"{n}: 손에서 '{card.Name}'을(를) 버립니다.");
+                            g.Say($"{n}: 손에서 {Josa.QEul(card.Name)} 버립니다.");
                         }
                         break;
                     }
@@ -721,7 +721,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                             g.EncounterDiscard.Remove(d);
                             d.Zone = Zone.SetAside;
                             rt.Active.FacedownEncounters.Add(d);
-                            g.Say($"{n}: '{d.Name}'을(를) 뒷면 조우 카드로 받습니다.");
+                            g.Say($"{n}: {Josa.QEul(d.Name)} 뒷면 조우 카드로 받습니다.");
                         }
                         // 웨이브7 검수 C — 본문에 섞는다는 말이 없다.
                         break;
@@ -887,7 +887,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         if (own != null && !own.Exhausted)
                         {
                             own.Exhausted = true;
-                            g.Say($"고저스 조지 ★부스트: '{own.Name}'을(를) 소진합니다.");
+                            g.Say($"고저스 조지 ★부스트: {Josa.QEul(own.Name)} 소진합니다.");
                         }
                         break;
                     }
@@ -953,7 +953,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                                 drop = idx >= 0 && idx < rt.Hand.Count ? rt.Hand[idx] : rt.Hand[0];
                             }
                             g.DiscardFromHand(drop);
-                            g.Say($"사이킥 지배 ★부스트: '{drop.Name}'을(를) 버립니다.");
+                            g.Say($"사이킥 지배 ★부스트: {Josa.QEul(drop.Name)} 버립니다.");
                         }
                         g.DrawToHand(1);
                         break;
@@ -980,7 +980,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                                 ev = idx >= 0 && idx < events.Count ? events[idx] : events[0];
                             }
                             g.DiscardFromHand(ev);
-                            g.Say($"레이디 마스터마인드 ★부스트: '{ev.Name}'을(를) 버립니다.");
+                            g.Say($"레이디 마스터마인드 ★부스트: {Josa.QEul(ev.Name)} 버립니다.");
                         }
                         break;
                     }

@@ -121,7 +121,7 @@ namespace MarvelChampionsPC.Engine
                         var prompt = new ChoicePrompt
                         {
                             Title = "신경 타격",
-                            Message = $"{target.Name}을(를) 기절시키거나 혼란 상태로 만드세요.",
+                            Message = $"{Josa.Eul(target.Name)} 기절시키거나 혼란 상태로 만드세요.",
                             PreviewCode = "63019",
                             Cancelable = false
                         };
@@ -151,7 +151,7 @@ namespace MarvelChampionsPC.Engine
                     Shuffle(EncounterDeck);
                     pick.Zone = Zone.EncounterDeck;
                     EncounterDeck.Insert(0, pick);
-                    Say($"그림자 사냥: 조우 덱을 섞고 {pick.Name}을(를) 맨 위에 놓습니다.");
+                    Say($"그림자 사냥: 조우 덱을 섞고 {Josa.Eul(pick.Name)} 맨 위에 놓습니다.");
                     break;
                 }
             }
@@ -351,7 +351,7 @@ namespace MarvelChampionsPC.Engine
                 EncounterDiscard.Remove(pick);
                 pick.Zone = Zone.EncounterDeck;
                 EncounterDeck.Insert(0, pick);
-                Say($"데어데블: {pick.Name}을(를) 조우 덱 맨 위에 놓습니다.");
+                Say($"데어데블: {Josa.Eul(pick.Name)} 조우 덱 맨 위에 놓습니다.");
             }
             Ui.Refresh();
         }
@@ -414,7 +414,7 @@ namespace MarvelChampionsPC.Engine
                         boost.Host = null;
                         boost.FaceDown = false;
                         ToEncounterDiscard(boost);
-                        Say($"문 나이트: [mental] — 공격자의 부스트 카드 {boost.Name}을(를) 버립니다.");
+                        Say($"문 나이트: [mental] — 공격자의 부스트 카드 {Josa.Eul(boost.Name)} 버립니다.");
                         if (counted)
                         {
                             int cut = boost.Def.Boost;

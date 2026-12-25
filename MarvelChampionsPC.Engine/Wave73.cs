@@ -229,27 +229,77 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsAngelThreeForm) return;
             if (!RequirePlayerPhase()) return;
-            if (TiedUpInPlay) { Say("꽁꽁 묶인: 형태를 바꿀 수 없습니다."); Ui.Sound(SoundKind.Deny); return; }
-            if (FormChangedThisRound) { Say("이번 라운드에는 이미 형태를 바꿨습니다."); Ui.Sound(SoundKind.Bad); return; }
-            if (Form == Form.AlterEgo && W64CannotChangeToHero() && face != "alter")
-            {
-                Say("폐소공포증: 히어로 형태로 전환할 수 없습니다.");
-                Ui.Sound(SoundKind.Deny);
-                return;
-            }
-            if (W6TargetedBlocksFlip() && face == "alter")
-            {
-                Say("제거 대상 지정: 센티넬과 교전 중이라 일상 형태로 전환할 수 없습니다.");
-                Ui.Sound(SoundKind.Deny);
-                return;
-            }
             if (W73AngelFormName == (face == "alter" ? "일상" : face == "archangel" ? "아크엔젤" : "엔젤"))
             {
                 Say("이미 그 형태입니다.");
                 Ui.Sound(SoundKind.Deny);
                 return;
             }
+            if (FormChangedThisRound) { Say("이번 라운드에는 이미 형태를 바꿨습니다."); Ui.Sound(SoundKind.Bad); return; }
+            if (!W73AngelFormChangeAllowed(face)) return;
             W73ApplyAngelForm(face, true);
+        }
+
+        /// <summary>구간41 — 모바일 자발 전환: 지금 면을 뺀 두 면 중 하나를 고른다.</summary>
+        public void ChooseAngelFormVoluntary()
+        {
+            if (!IsAngelThreeForm) { FlipForm(); return; }
+            var options = new List<(string Face, string Label)>();
+            if (!W73IsAngelFace) options.Add(("angel", "엔젤"));
+            if (!W73IsArchangelFace) options.Add(("archangel", "아크엔젤"));
+            if (Form != Form.AlterEgo) options.Add(("alter", "일상"));
+            var p = new ChoicePrompt
+            {
+                Title = "형태 전환",
+                Message = "전환할 형태를 고르세요.",
+                PreviewCode = Identity != null && Identity.Def != null ? Identity.Def.Code : "42001a",
+                CancelLabel = "전환하지 않는다"
+            };
+            foreach (var o in options) p.Add(o.Label);
+            int i = Choose(p);
+            if (i < 0 || i >= options.Count) return;
+            ChangeAngelForm(options[i].Face);
+        }
+
+        /// <summary>구간41 — 엔젤 형태 전환 차단·추가 비용을 일반 FlipForm과 방향에 맞게 적용한다.</summary>
+        private bool W73AngelFormChangeAllowed(string face)
+        {
+            if (face == "alter" && Form == Form.Hero && W113CannotChangeForm())
+            {
+                Say("일상 형태로 바꿀 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return false;
+            }
+            if (TiedUpInPlay) { Say("꽁꽁 묶인: 형태를 바꿀 수 없습니다."); Ui.Sound(SoundKind.Deny); return false; }
+            // 폐소공포증은 양방향 형태 전환 금지(엔젤↔아크엔젤 포함).
+            if (W64CannotChangeToHero())
+            {
+                Say("폐소공포증: 형태를 전환할 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return false;
+            }
+            if (Active != null && Active.SmFormLockedNextTurn)
+            {
+                Say("이번 턴에는 형태를 바꿀 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return false;
+            }
+            if (Active != null && Active.V192FormLockedNextTurn)
+            {
+                Say("캐시 돌보기: 이번 턴에는 형태를 바꿀 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return false;
+            }
+            if (face == "alter" && W6TargetedBlocksFlip())
+            {
+                Say("제거 대상 지정: 센티넬과 교전 중이라 일상 형태로 전환할 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return false;
+            }
+            if (Form == Form.AlterEgo && face != "alter" && Phase == Phase.Player && !W84PayGroundedCost()) return false;
+            if (face == "alter" && W114FormChangeBlocked()) return false;
+            if (!W114PayFormChangeCost()) return false;
+            return true;
         }
 
         /// <summary>
@@ -259,13 +309,9 @@ namespace MarvelChampionsPC.Engine
         public bool ChangeAngelFormByEffect(string face)
         {
             if (!IsAngelThreeForm) return false;
-            if (TiedUpInPlay) { Say("꽁꽁 묶인: 형태를 바꿀 수 없습니다."); Ui.Sound(SoundKind.Deny); return false; }
-            if (Form == Form.AlterEgo && W64CannotChangeToHero() && face != "alter")
-            {
-                Say("폐소공포증: 히어로 형태로 전환할 수 없습니다.");
-                Ui.Sound(SoundKind.Deny);
-                return false;
-            }
+            if (face != null && W73AngelFormName == (face == "alter" ? "일상" : face == "archangel" ? "아크엔젤" : "엔젤")) return false;
+            bool allowedChecked = face != null;
+            if (face != null && !W73AngelFormChangeAllowed(face)) return false;
             if (face == null)
             {
                 var options = new List<string>();
@@ -287,6 +333,7 @@ namespace MarvelChampionsPC.Engine
                 face = picked == "일상" ? "alter" : picked == "아크엔젤" ? "archangel" : "angel";
             }
             if (W73AngelFormName == (face == "alter" ? "일상" : face == "archangel" ? "아크엔젤" : "엔젤")) return false;
+            if (!allowedChecked && !W73AngelFormChangeAllowed(face)) return false;
             W73ApplyAngelForm(face, false);
             return true;
         }
@@ -317,7 +364,7 @@ namespace MarvelChampionsPC.Engine
             Wave3OnFormChanged();
             Say(Form == Form.Hero
                 ? $"변신! {HeroName} ({W73AngelFormName} 형태, 손패 {MaxHandSize})"
-                : $"{AlterName}(으)로 돌아갑니다 (일상 형태, 손패 {MaxHandSize})");
+                : $"{Josa.Euro(AlterName)} 돌아갑니다 (일상 형태, 손패 {MaxHandSize})");
             Ui.Animate(AnimKind.Transform, null, Form == Form.Hero ? W73AngelFormName + "!" : AlterName);
             Ui.Sound(SoundKind.Transform);
             RecalcIdentity();
@@ -345,6 +392,9 @@ namespace MarvelChampionsPC.Engine
             return list;
         }
 
+        /// <summary>구간41 P1 — 소진할 수 있는 조종 [[비행]] 캐릭터가 있는가(폭탄 투하 비용).</summary>
+        public bool W73HasReadyControlledAerial => W73AerialCharacters().Any(c => !c.Exhausted);
+
         /// <summary>[[비행]] 캐릭터 1명을 소진한다(가능하면). 고른 캐릭터를 돌려준다.</summary>
         public Card W73ExhaustAerial(string title)
         {
@@ -357,7 +407,7 @@ namespace MarvelChampionsPC.Engine
             Card pick = list.Count == 1 ? list[0] : PickCharacter(title + " — 소진할 [[비행]] 캐릭터", list);
             if (pick == null) return null;
             pick.Exhausted = true;
-            Say($"{title}: {pick.Name}을(를) 소진합니다.");
+            Say($"{title}: {Josa.Eul(pick.Name)} 소진합니다.");
             return pick;
         }
 
@@ -380,7 +430,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(ev);
                     ev.Zone = Zone.Hand;
                     Hand.Add(ev);
-                    Say($"조류 해부학: '{ev.Name}'을(를) 손으로 되돌립니다.");
+                    Say($"조류 해부학: {Josa.QEul(ev.Name)} 손으로 되돌립니다.");
                     Ui.Refresh();
                 }
             }
@@ -393,7 +443,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "엔젤",
-                    Message = $"'{ev.Name}'을(를) 플레이했습니다. 카드 1장을 뽑을까요? (단계당 1회)",
+                    Message = $"{Josa.QEul(ev.Name)} 플레이했습니다. 카드 1장을 뽑을까요? (단계당 1회)",
                     PreviewCode = "42001a",
                     CancelLabel = "넘어간다"
                 };
@@ -412,7 +462,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "아크엔젤",
-                    Message = $"'{ev.Name}'을(를) 플레이했습니다. 적 하나에게 피해 {dmg}점을 줄까요? (단계당 1회)",
+                    Message = $"{Josa.QEul(ev.Name)} 플레이했습니다. 적 하나에게 피해 {dmg}점을 줄까요? (단계당 1회)",
                     PreviewCode = "42001c",
                     CancelLabel = "넘어간다"
                 };
@@ -444,8 +494,8 @@ namespace MarvelChampionsPC.Engine
                     {
                         Title = "헤드샷",
                         Message = target.Confused
-                            ? $"{target.Name}이(가) 이미 혼란 상태입니다. 헤드샷을 써서 기절 상태로 만들까요?"
-                            : $"{target.Name}을(를) 혼란 상태로 만들까요?",
+                            ? $"{Josa.Iga(target.Name)} 이미 혼란 상태입니다. 헤드샷을 써서 기절 상태로 만들까요?"
+                            : $"{Josa.Eul(target.Name)} 혼란 상태로 만들까요?",
                         PreviewCode = "41015",
                         Mode = ChoiceMode.Interrupt,
                         CancelLabel = "넘어간다"
@@ -456,12 +506,12 @@ namespace MarvelChampionsPC.Engine
                         if (target.Confused)
                         {
                             AddStatus(target, Status.Stunned, "기절");
-                            Say($"헤드샷: {target.Name}이(가) 이미 혼란이라 기절 상태로 만듭니다.");
+                            Say($"헤드샷: {Josa.Iga(target.Name)} 이미 혼란이라 기절 상태로 만듭니다.");
                         }
                         else
                         {
                             AddStatus(target, Status.Confused, "혼란");
-                            Say($"헤드샷: {target.Name}을(를) 혼란 상태로 만듭니다.");
+                            Say($"헤드샷: {Josa.Eul(target.Name)} 혼란 상태로 만듭니다.");
                         }
                     }
                 }
@@ -519,7 +569,7 @@ namespace MarvelChampionsPC.Engine
                 if (target == null) continue;
                 DiscardFromPlay(up, "사이오닉 훈련");
                 AddStatus(target, Status.Confused, "혼란");
-                Say($"사이오닉 훈련: {target.Name}을(를) 혼란 상태로 만듭니다.");
+                Say($"사이오닉 훈련: {Josa.Eul(target.Name)} 혼란 상태로 만듭니다.");
                 Ui.Refresh();
             }
         }
@@ -587,7 +637,7 @@ namespace MarvelChampionsPC.Engine
                         if (!GameEnded && EnemyAsSameCharacter(attacker) != null)
                         {
                             AddStatus(attacker, Status.Stunned, "기절");
-                            Say($"사이 도리깨 강타: {attacker.Name}을(를) 기절 상태로 만듭니다.");
+                            Say($"사이 도리깨 강타: {Josa.Eul(attacker.Name)} 기절 상태로 만듭니다.");
                         }
                         W73AfterEventPlayed(ev, null);
                         Ui.Refresh();
@@ -642,17 +692,22 @@ namespace MarvelChampionsPC.Engine
                 Card up = host.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "42019" && !IsTextBlanked(a));
                 if (up == null) continue;
                 int n = W73HeroDefenseTookDamage ? 1 : 2;
-                var p = new ChoicePrompt
+                // 구간41 P3 — 어느 히어로가 방어해도 발동하되 결정은 카드 소유자가 한다.
+                PlayerState owner = up.Owner != null && Players.Contains(up.Owner) ? up.Owner : Active;
+                using (As(owner))
                 {
-                    Title = "봉쇄 전략",
-                    Message = $"'{host.Name}'에서 위협 {n}을 제거할까요?",
-                    PreviewCode = "42019",
-                    CancelLabel = "넘어간다"
-                };
-                p.Add($"위협 {n} 제거");
-                if (Choose(p) != 0) continue;
-                RemoveThreat(host, n, "봉쇄 전략");
-                Ui.Refresh();
+                    var p = new ChoicePrompt
+                    {
+                        Title = "봉쇄 전략",
+                        Message = $"'{host.Name}'에서 위협 {n}을 제거할까요?",
+                        PreviewCode = "42019",
+                        CancelLabel = "넘어간다"
+                    };
+                    p.Add($"위협 {n} 제거");
+                    if (Choose(p) != 0) continue;
+                    RemoveThreat(host, n, "봉쇄 전략");
+                    Ui.Refresh();
+                }
             }
         }
 
@@ -674,7 +729,7 @@ namespace MarvelChampionsPC.Engine
                             Card m = Minions.Count == 1 ? Minions[0] : (Minions.Count > 1 ? PickEnemy("시린 — 기절", false, true, true) : null);
                             if (m == null) { Say("시린: 기절시킬 하수인이 없습니다."); return; }
                             AddStatus(m, Status.Stunned, "기절");
-                            Say($"시린: {m.Name}을(를) 기절 상태로 만듭니다.");
+                            Say($"시린: {Josa.Eul(m.Name)} 기절 상태로 만듭니다.");
                         });
                     break;
                 case "42002":   // 사일록(동료) — 엔젤: 치료 1 / 아크엔젤: 히어로 준비
@@ -771,7 +826,7 @@ namespace MarvelChampionsPC.Engine
                 picked.FaceDown = true;
                 picked.Host = host;
                 host.Attachments.Add(picked);
-                Say($"워패스: '{picked.Name}'을(를) 플레이하지 않아 다시 장착합니다.");
+                Say($"워패스: {Josa.QEul(picked.Name)} 플레이하지 않아 다시 장착합니다.");
                 Ui.Refresh();
             }
         }
@@ -814,7 +869,7 @@ namespace MarvelChampionsPC.Engine
                 card.Zone = Zone.Deck;
                 Deck.Add(card);
                 Shuffle(Deck);
-                Say($"사이오닉 현현: {pick.Name}을(를) 소진 → '{card.Name}'을(를) 덱에 섞어 넣습니다.");
+                Say($"사이오닉 현현: {Josa.Eul(pick.Name)} 소진 → {Josa.QEul(card.Name)} 덱에 섞어 넣습니다.");
                 Ui.Refresh();
                 return true;
             }
@@ -886,6 +941,8 @@ namespace MarvelChampionsPC.Engine
         public int W73AerialEventDiscount { get; set; }
         /// <summary>42010 할인 유효 단계 스탬프 — "이번 단계"라 단계가 바뀌면 사라진다(코드42 검수).</summary>
         public int W73AerialEventDiscountStamp { get; set; } = -1;
+        /// <summary>구간41 E12 — 할인을 만든 플레이어. 그 플레이어의 다음 [[비행]] 이벤트에만 적용·소모된다.</summary>
+        public PlayerState W73AerialEventDiscountOwner { get; set; }
 
         // ══════════════════════════════════════════════ 엔젤 — 공격 난입 · 방해
 
@@ -907,13 +964,14 @@ namespace MarvelChampionsPC.Engine
         /// 공격 피해를 받으려 할 때의 난입 — 41006 사이오닉 전환 · 42004 공중 민첩성 · 42014 공중 개입.
         /// attacker 가 null 이면 간접 피해 등 비공격 피해(=42014 만 해당).
         /// </summary>
-        public List<ReactionOffer> W73AttackInterruptOffers(int[] box, Card attacker, Card target)
+        public List<ReactionOffer> W73AttackInterruptOffers(int[] box, Card attacker, Card target, bool aerialInterventionOnly = false, bool excludeAerialAgility = false)
         {
             var list = new List<ReactionOffer>();
-            if (GameEnded || box[0] <= 0) return list;
+            // 구간41 E2/E4 — 기본 공격력이 0이어도 지연 부스트가 남아 있으면 제시한다.
+            if (GameEnded || (box[0] <= 0 && !HasPendingAttackBoostFor(attacker))) return list;
 
             // 41006 사이오닉 전환 — 히어로 난입(방어), 적의 공격 피해 2(+카타나당 2) 방지, 나이프당 혼란.
-            if (attacker != null && target == Identity && Form == Form.Hero && IsPsylockeHero)
+            if (!aerialInterventionOnly && attacker != null && target == Identity && Form == Form.Hero && IsPsylockeHero)
             {
                 list.Add(new ReactionOffer
                 {
@@ -944,7 +1002,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             if (GameEnded || attacker == null || !Enemies.Contains(attacker)) break;
                             AddStatus(attacker, Status.Confused, "혼란");
-                            Say($"사이오닉 전환: {attacker.Name}을(를) 혼란 상태로 만듭니다.");
+                            Say($"사이오닉 전환: {Josa.Eul(attacker.Name)} 혼란 상태로 만듭니다.");
                         }
                         W73AfterEventPlayed(ev, null);
                         return true;
@@ -955,7 +1013,7 @@ namespace MarvelChampionsPC.Engine
             // 42004 공중 민첩성 — 적의 공격 때, 엔젤: 부스트 무시 / 아크엔젤: 강인함 + 보복 1.
             // 웨이브7 확인 필요 9 — 격발은 "적이 공격할 때"라 동료가 방어한 공격에도,
             // 공격 대상이 다른 플레이어여도 제시한다(당신이 엔젤/아크엔젤이기만 하면 된다).
-            if (attacker != null && target != null)
+            if (!aerialInterventionOnly && !excludeAerialAgility && attacker != null && target != null)
             {
                 foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated &&
                              p.Form == Form.Hero && p.HeroDef != null &&
@@ -975,7 +1033,9 @@ namespace MarvelChampionsPC.Engine
                         Code = "42004",
                         Title = "공중 민첩성",
                         MessageOf = () => o.HeroDef != null && o.HeroDef.Code == "42001a"
-                            ? $"이번 공격의 부스트 아이콘과 \"부스트\" 능력을 무시할까요? (부스트 아이콘 {BoostIcons})"
+                            ? (HasPendingAttackBoostFor(attacker)
+                                ? "이번 공격의 부스트 아이콘과 \"부스트\" 능력을 무시할까요? (부스트 공개 전)"
+                                : $"이번 공격의 부스트 아이콘과 \"부스트\" 능력을 무시할까요? (부스트 아이콘 {BoostIcons})")
                             : "아크엔젤: 강인함 상태 카드를 얻고 이번 공격에 보복 1을 얻을까요?",
                         Available = () =>
                         {
@@ -995,10 +1055,20 @@ namespace MarvelChampionsPC.Engine
                                 if (!MtsPayAndDiscard(ev, "공중 민첩성")) return false;
                                 if (o.HeroDef != null && o.HeroDef.Code == "42001a")
                                 {
-                                    int icons = Math.Min(BoostIcons, box[0]);
-                                    box[0] -= icons;
-                                    CancelBoostAbility = true;
-                                    Say($"공중 민첩성: 부스트 아이콘 {icons}개와 \"부스트\" 능력을 무시합니다. (남은 피해 {box[0]})");
+                                    // 구간41 E2 — 부스트가 아직 공개 전이면 공격 단위로 예약해
+                                    // 공개 시점에 아이콘·★능력을 모두 무시한다(전에는 취소 상태가 지워졌다).
+                                    if (HasPendingAttackBoostFor(attacker))
+                                    {
+                                        ReserveIgnoreBoostForCurrentAttack(attacker);
+                                        Say("공중 민첩성: 이번 공격의 부스트 아이콘과 \"부스트\" 능력을 무시합니다. (부스트 공개 시 적용)");
+                                    }
+                                    else
+                                    {
+                                        int icons = Math.Min(BoostIcons, box[0]);
+                                        box[0] -= icons;
+                                        CancelBoostAbility = true;
+                                        Say($"공중 민첩성: 부스트 아이콘 {icons}개와 \"부스트\" 능력을 무시합니다. (남은 피해 {box[0]})");
+                                    }
                                 }
                                 else if (o.HeroDef != null && o.HeroDef.Code == "42001c")
                                 {
@@ -1035,10 +1105,12 @@ namespace MarvelChampionsPC.Engine
                         Detail = "공중 개입 (" + o.Label + " 손패)",
                         Code = "42014",
                         Title = "공중 개입",
-                        MessageOf = () => $"{target.Name}이(가) 받을 피해 {box[0]}점 중 최대 3점을 방지할까요? ([[비행]] 캐릭터 1명 소진)",
+                        MessageOf = () => HasPendingAttackBoostFor(attacker)
+                            ? $"{Josa.Iga(target.Name)} 이 공격으로 받을 피해 중 최대 3점을 방지할까요? (부스트 공개 뒤 최종 피해에 적용 · [[비행]] 캐릭터 1명 소진)"
+                            : $"{Josa.Iga(target.Name)} 받을 피해 {box[0]}점 중 최대 3점을 방지할까요? ([[비행]] 캐릭터 1명 소진)",
                         Available = () =>
                         {
-                            if (GameEnded || box[0] <= 0 || attacker == null || target == null || !W73IsFriendlyCharacter(target)) return false;
+                            if (GameEnded || (box[0] <= 0 && !HasPendingAttackBoostFor(attacker)) || attacker == null || target == null || !W73IsFriendlyCharacter(target)) return false;
                             using (As(o))
                                 return HandLikeCards().Any(c => c.Def.Code == "42014") &&
                                        W73AerialCharacters().Any(c => !c.Exhausted);
@@ -1056,9 +1128,19 @@ namespace MarvelChampionsPC.Engine
                                     aerial.Exhausted = false;   // 결제 취소 — 소진도 되돌린다
                                     return false;
                                 }
-                                int real = Math.Min(3, box[0]);
-                                box[0] -= real;
-                                Say($"공중 개입: 피해 {real}점 방지 (남은 {box[0]})");
+                                // 구간41 E4 — 부스트 공개 전이면 방지 풀 3을 예약해
+                                // 부스트까지 붙은 최종 공격 피해에서 막는다.
+                                if (HasPendingAttackBoostFor(attacker))
+                                {
+                                    ReserveAerialInterventionForCurrentAttack(attacker, 3);
+                                    Say("공중 개입: 이 공격의 피해 최대 3점을 방지합니다. (부스트 공개 뒤 적용)");
+                                }
+                                else
+                                {
+                                    int real = Math.Min(3, box[0]);
+                                    box[0] -= real;
+                                    Say($"공중 개입: 피해 {real}점 방지 (남은 {box[0]})");
+                                }
                                 W73AfterEventPlayed(ev, null);
                                 return true;
                             }
@@ -1155,7 +1237,7 @@ namespace MarvelChampionsPC.Engine
                         var p = new ChoicePrompt
                         {
                             Title = "하늘의 눈",
-                            Message = $"'{revealed.Name}'이(가) 공개됩니다. [[비행]] 캐릭터를 소진하고 이 카드를 버려 그 카드를 취소·버릴까요?",
+                            Message = $"{Josa.QIga(revealed.Name)} 공개됩니다. [[비행]] 캐릭터를 소진하고 이 카드를 버려 그 카드를 취소·버릴까요?",
                             PreviewCode = "42030",
                             Mode = ChoiceMode.Interrupt,
                             CancelLabel = "넘어간다"
@@ -1168,7 +1250,6 @@ namespace MarvelChampionsPC.Engine
                         W73RevealedSuppressed = revealed;
                         W73SuppressDiscard = true;
                         AfterPreparationTriggered(up, owner);   // 구간10 근사1
-                        Say($"하늘의 눈: '{revealed.Name}'의 효과를 취소하고 그 카드를 버립니다.");
                         Ui.Refresh();
                         return true;
                     }
@@ -1196,7 +1277,7 @@ namespace MarvelChampionsPC.Engine
             if (!character.Exhausted)
             {
                 character.Exhausted = true;
-                Say($"통째로 속기: {character.Name}을(를) 소진시킵니다.");
+                Say($"통째로 속기: {Josa.Eul(character.Name)} 소진시킵니다.");
                 Ui.Refresh();
             }
         }
@@ -1254,7 +1335,7 @@ namespace MarvelChampionsPC.Engine
                                 Heal(t, n);
                                 left -= n;
                             }
-                            Say($"의료 지원: {p.Label}이(가) 총 {5 - left}점의 피해를 치료했습니다.");
+                            Say($"의료 지원: {Josa.Iga(p.Label)} 총 {5 - left}점의 피해를 치료했습니다.");
                         }
                     });
                     break;
@@ -1321,6 +1402,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (W73AerialEventDiscount <= 0 || def == null) return 0;
             if (W73AerialEventDiscountStamp != W71PhaseStamp) return 0;   // 코드42 검수 — 단계가 지나면 할인 소멸
+            if (W73AerialEventDiscountOwner != null && W73AerialEventDiscountOwner != Active) return 0;   // 구간41 E12
             if (def.Kind != CardType.Event) return 0;
             if ((def.Traits ?? "").IndexOf("Aerial", StringComparison.OrdinalIgnoreCase) < 0) return 0;
             return Math.Min(W73AerialEventDiscount, Math.Max(0, def.Cost));

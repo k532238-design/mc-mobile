@@ -425,10 +425,11 @@ namespace MarvelChampionsPC.Engine
                 Card f = Active.SpectrumFaceUpForm;
                 if (Form == Form.Hero && f != null && f.Def.Code == "21003" && !IsTextBlanked(f)) v += 2;
             }
-            if (Form != Form.Hero) return v;
-            if (MtsHasNornStone()) v += 1;   // v3.15.12 노른 스톤(21187a·21187b): 영웅 저지 +1
+            // 정리1A C7 — 히어로의 직감(21051)은 다른 재판과 같이 형태와 무관하게 영웅 저지 수치에 붙는다(본문 무효 시 제외).
             foreach (Card c in Active.BonusCards)
                 if (c.Def.Code == "21051" && !IsTextBlanked(c)) v += 1;   // 히어로의 직감
+            if (Form != Form.Hero) return v;
+            if (MtsHasNornStone()) v += 1;   // v3.15.12 노른 스톤(21187a·21187b): 영웅 저지 +1
             return v;
         }
 
@@ -488,11 +489,9 @@ namespace MarvelChampionsPC.Engine
 
         internal int MtsAllyLimitBonus()
         {
-            // 어벤져스 타워(21020) — '동료가 모두 [[어벤져]]'면 한도 +1 (아이덴티티 특성은 보지 않는다)
-            if (!Play.Any(c => c.Def.Code == "21020" && !IsTextBlanked(c))) return 0;
-            foreach (Card a in Play.Where(c => c.Def.Kind == CardType.Ally))
-                if (!HasTrait(a, "Avenger")) return 0;
-            return 1;
+            // 정리1A C15 — 어벤져스 타워(21020) 한도 보정은 Wave1AllyLimitBonus 공용 처리로
+            //   합쳤다(사본마다 +1). 여기서 또 세면 이중 계산이라 0을 돌려준다.
+            return 0;
         }
 
         /// <summary>비용 감소 — 캡틴 아메리카(어벤져 캐릭터당 1) · 마티넥스(가디언).</summary>
@@ -537,7 +536,7 @@ namespace MarvelChampionsPC.Engine
             DiscardFromHand(pick, "전투 마법사");
             LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("21031a", "battle-mage"), Identity, Active);
             Active.BattleMageUsed = true;
-            Say($"전투 마법사: {pick.Name}을(를) 버립니다. ({FactionKoOf(pick)})");
+            Say($"전투 마법사: {Josa.Eul(pick.Name)} 버립니다. ({FactionKoOf(pick)})");
             switch (f)
             {
                 case Faction.Aggression:
@@ -647,7 +646,7 @@ namespace MarvelChampionsPC.Engine
                 if (Identity.ConfuseCards <= 0 || (Identity.ConfuseCards <= 1 && MtsIsSteady(Identity))) Identity.Status &= ~Status.Confused;
             }
             else if (kind == "tough") StripTough(Identity);
-            Say($"생명의 화신: {pick.Name}을(를) 버리고 상태 카드 1장을 제거합니다.");
+            Say($"생명의 화신: {Josa.Eul(pick.Name)} 버리고 상태 카드 1장을 제거합니다.");
             Ui.Refresh();
             return true;
         }
@@ -774,7 +773,7 @@ namespace MarvelChampionsPC.Engine
             stone.Threat = 0;
             stone.FaceDown = false;
             Play.Add(stone);
-            Say($"인피니티 스톤: '{stone.Name}'을(를) 플레이 영역에 놓습니다." + (string.IsNullOrEmpty(reason) ? "" : $" ({reason})"));
+            Say($"인피니티 스톤: {Josa.QEul(stone.Name)} 플레이 영역에 놓습니다." + (string.IsNullOrEmpty(reason) ? "" : $" ({reason})"));
             Ui.Animate(AnimKind.Banner, null, stone.Name + "!");
             Ui.Refresh();
             MtsAfterStoneDeckEmpty();
@@ -790,7 +789,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(stone);
             stone.Zone = Zone.SetAside;
             MtsStoneDiscard.Add(stone);
-            Say($"'{stone.Name}'을(를) 인피니티 스톤 덱의 버린 더미에 놓습니다.");
+            Say($"{Josa.QEul(stone.Name)} 인피니티 스톤 덱의 버린 더미에 놓습니다.");
             Ui.Refresh();
         }
 
@@ -854,7 +853,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             Card lost = Hand[Rng.Next(Hand.Count)];
                             DiscardFromHand(lost, "마인드 스톤");
-                            Say($"마인드 스톤: 이미 혼란 상태 → 손에서 {lost.Name}을(를) 무작위로 버립니다.");
+                            Say($"마인드 스톤: 이미 혼란 상태 → 손에서 {Josa.Eul(lost.Name)} 무작위로 버립니다.");
                         }
                     }
                     else AddStatus(Identity, Status.Confused, "혼란");
@@ -874,7 +873,7 @@ namespace MarvelChampionsPC.Engine
                             foreach (Card c in own) p.Add(c.Name + " 버리기", c);
                             int i = Choose(p);
                             Card drop = i >= 0 && i < p.Options.Count ? (Card)p.Options[i].Tag : own[0];
-                            Say($"리얼리티 스톤: {drop.Name}을(를) 버립니다.");
+                            Say($"리얼리티 스톤: {Josa.Eul(drop.Name)} 버립니다.");
                             DiscardFromPlay(drop, "리얼리티 스톤");
                         }
                         break;
@@ -1022,7 +1021,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(env);
             env.Zone = Zone.EncounterDiscard;
             EncounterDiscard.Add(env);
-            Say($"마지막 주문 카운터가 제거되어 '{name}'을(를) 버립니다.");
+            Say($"마지막 주문 카운터가 제거되어 {Josa.QEul(name)} 버립니다.");
             switch (env.Def.Code)
             {
                 case "21076":   // 화염구 — 피해 4
@@ -1034,7 +1033,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         Card lost = Hand[Rng.Next(Hand.Count)];
                         DiscardFromHand(lost, "조종");
-                        Say($"조종: 손에서 {lost.Name}을(를) 무작위로 버립니다.");
+                        Say($"조종: 손에서 {Josa.Eul(lost.Name)} 무작위로 버립니다.");
                     }
                     AddStatus(Identity, Status.Confused, "혼란");
                     break;
@@ -1066,7 +1065,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             Play.Add(c);
-            Say($"{reason}: [[주문]] 환경 '{c.Name}'이(가) 플레이 영역에 놓입니다. (주문 카운터 {c.Counters})");
+            Say($"{reason}: [[주문]] 환경 {Josa.QIga(c.Name)} 플레이 영역에 놓입니다. (주문 카운터 {c.Counters})");
             Ui.Animate(AnimKind.Banner, null, c.Name + "!");
             Ui.Refresh();
             return c;
@@ -1132,7 +1131,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(c);
             c.Zone = Zone.Victory;
             VictoryDisplay.Add(c);
-            Say($"'{c.Name}'을(를) 승리 영역에 넣습니다. (승리 {v})");
+            Say($"{Josa.QEul(c.Name)} 승리 영역에 넣습니다. (승리 {v})");
             Ui.Animate(AnimKind.Banner, null, "승리 " + v);
             MtsAfterVictoryDisplayChanged(c);
             return true;
@@ -1193,7 +1192,7 @@ namespace MarvelChampionsPC.Engine
             int idx = SideSchemes.IndexOf(old);
             if (idx >= 0) SideSchemes[idx] = nu; else SideSchemes.Add(nu);
             old.Zone = Zone.SetAside;
-            Say($"{reason}: '{old.Name}'을(를) 뒤집어 '{nu.Name}'이(가) 됩니다.");
+            Say($"{reason}: {Josa.QEul(old.Name)} 뒤집어 {Josa.QIga(nu.Name)} 됩니다.");
             Utils_InitThreat(nu);
             Ui.Refresh();
             return nu;
@@ -1393,7 +1392,7 @@ namespace MarvelChampionsPC.Engine
                     Title = "재생 순환",
                     Message = canRemove ? "다음 중 하나를 고르세요."
                         : Form != Form.AlterEgo ? "히어로 형태에서는 '일상 소진 → 제거'를 고를 수 없습니다."
-                        : $"{IdentityName}이(가) 이미 소진되어 '소진 → 제거'를 고를 수 없습니다.",
+                        : $"{Josa.Iga(IdentityName)} 이미 소진되어 '소진 → 제거'를 고를 수 없습니다.",
                     PreviewCode = code,
                     Cancelable = false
                 };
@@ -1439,7 +1438,7 @@ namespace MarvelChampionsPC.Engine
                 // v3.15.12 — '피해를 입힌 그 캐릭터'를 기절시킨다(전에는 항상 아이덴티티였다).
                 Card victim = LastAttackDamagedCharacter ?? Identity;
                 if (victim == null) return;
-                Say($"{minion.Name}: 피해를 입힌 {victim.Name}을(를) 기절시킵니다.");
+                Say($"{minion.Name}: 피해를 입힌 {Josa.Eul(victim.Name)} 기절시킵니다.");
                 AddStatus(victim, Status.Stunned, "기절");
             }
         }
@@ -1466,7 +1465,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = g.Name,
-                    Message = $"기본 공격을 했습니다. {label}을(를) 소비해 이 카드를 버릴까요?",
+                    Message = $"기본 공격을 했습니다. {Josa.Eul(label)} 소비해 이 카드를 버릴까요?",
                     PreviewCode = g.Def.Code,
                     CancelLabel = "넘어간다"
                 };
@@ -1474,7 +1473,7 @@ namespace MarvelChampionsPC.Engine
                 if (Choose(p) != 0) continue;
                 var req = new PaymentRequest
                 {
-                    Title = g.Name, CardKo = g.Def.Ko, Message = label + "을(를) 소비하세요.",
+                    Title = g.Name, CardKo = g.Def.Ko, Message = Josa.Eul(label) + " 소비하세요.",
                     Card = g.Def, Cost = need.Length, RequireMix = need, CancelLabel = "취소"
                 };
                 // 구간21 P4 — 장비 해제 비용은 공격한 본인이 낸다. 타 플레이어 대납(help) 제외,
@@ -1484,7 +1483,7 @@ namespace MarvelChampionsPC.Engine
                 if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) continue;
                 ApplyPayment(pay, need.Length);
                 DiscardFromPlay(g, g.Name);
-                Say($"{g.Name}을(를) 버렸습니다.");
+                Say($"{Josa.Eul(g.Name)} 버렸습니다.");
             }
         }
 
@@ -1519,7 +1518,7 @@ namespace MarvelChampionsPC.Engine
                     Card drop = top.Count == 1 ? top[0] : PickCharacter("산 자의 자리 없음 — 버릴 카드", top, true, p.Index);
                     if (drop == null) drop = top[0];
                     DiscardFromPlay(drop, "산 자의 자리 없음");
-                    Say($"{p.Label}: {drop.Name}을(를) 버립니다.");
+                    Say($"{p.Label}: {Josa.Eul(drop.Name)} 버립니다.");
                 }
                 else
                 {
@@ -1589,7 +1588,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Title = title,
                     CardKo = card.Def.Ko,
-                    Message = $"비용 {cost}을(를) 지불하세요.",
+                    Message = $"비용 {Josa.Eul(cost)} 지불하세요.",
                     Card = card.Def,
                     PlayingCard = card,
                     Cost = cost,
@@ -1604,12 +1603,13 @@ namespace MarvelChampionsPC.Engine
                 if (!string.IsNullOrEmpty(reqMix) &&
                     (pay == null || !PaymentRules.Satisfied(reqMix, pay.Used) || pay.Total < cost))
                 {
-                    Say($"{card.Name}: 요구 자원({PaymentRules.Describe(reqMix)})을 포함해 비용 {cost}을(를) 내야 합니다.");
+                    Say($"{card.Name}: 요구 자원({PaymentRules.Describe(reqMix)})을 포함해 비용 {Josa.Eul(cost)} 내야 합니다.");
                     Ui.Sound(SoundKind.Deny);
                     return null;
                 }
                 ApplyPayment(pay, cost);
                 if (IsHandLike(card)) DiscardFromHand(card);
+                W6OnEventPayment(card, pay);   // 정리2 묶음2 C13 — 방어 에너지(32018·38017) 등 결제 반응
                 OfferMorphogenetics(card);   // 구간8 — 난입 이벤트 플레이 뒤 형태 유전
                 return pay;
             }
@@ -1846,43 +1846,6 @@ namespace MarvelChampionsPC.Engine
             ranged = true;
             Say("마벨 보이: 이 공격은 관통과 원거리를 얻습니다.");
             return atk;
-        }
-
-        /// <summary>방어 뒤 반응 — 카운터 펀치(21062).</summary>
-        public ReactionOffer MtsCounterPunchOffer(Card attacker)
-        {
-            Card cp = HandLikeCards().FirstOrDefault(c => c.Def.Code == "21062");
-            return new ReactionOffer
-            {
-                Name = "카운터 펀치",
-                Label = (attacker != null ? attacker.Name : "상대") + "에게 피해 " + HeroAtk,
-                Detail = "카운터 펀치 (손패)",
-                Code = "21062",
-                Title = "카운터 펀치",
-                MessageOf = () => $"방어한 상대에게 피해 {HeroAtk}점을 줄까요?" +
-                    (attacker == Villain && GuardMinionInPlay ? " (경호 하수인과 교전 중이라 빌런에게는 쓸 수 없습니다)" : ""),
-                // (attack) 반응이라 경호를 적용받고, 기절 상태면 기절만 제거한다(01077과 같은 처리).
-                Available = () => !GameEnded && attacker != null && Enemies.Contains(attacker) && cp != null && IsHandLike(cp) &&
-                    !(attacker == Villain && GuardMinionInPlay),
-                Use = () =>
-                {
-                    if (cp == null || !IsHandLike(cp) || attacker == null) return false;
-                    int dmg = HeroAtk;
-                    DiscardFromHand(cp);
-                    if (Identity != null && Identity.Stunned)
-                    {
-                        Identity.Status &= ~Status.Stunned;
-                        Say("카운터 펀치: 기절 상태라 피해를 주지 못하고 기절만 제거합니다.");
-                        Ui.Animate(AnimKind.Status, Identity.Uid, "기절!");
-                        return true;
-                    }
-                    Say($"카운터 펀치! {attacker.Name}에게 피해 {dmg}점");
-                    Ui.Animate(AnimKind.HeroStrike, attacker.Uid, dmg.ToString());
-                    Ui.Pause(240);
-                    StrikeAndRetaliate(Identity, attacker, dmg, "카운터 펀치", true);
-                    return true;
-                }
-            };
         }
 
         /// <summary>자원 카드를 소비한 뒤 효과(대담함 · 결의 · 혁신 · 보존) — 전부 히어로 반응(선택)이다.</summary>

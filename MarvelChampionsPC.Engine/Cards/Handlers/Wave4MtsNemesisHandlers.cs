@@ -139,7 +139,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = rt.Villain;
             rt.Villain.Attachments.Add(attachment);
-            rt.Say($"{attachment.Name}을(를) {rt.Villain.Name}에게 장착합니다.");
+            rt.Say($"{Josa.Eul(attachment.Name)} {rt.Villain.Name}에게 장착합니다.");
             if (attachment.Def.Code == "21147") { /* 왕관 — 암약 뒤 부스트 */ }
             // 웨이브4 재검사 D — 헬라의 망토로 확고를 얻으면 기절·혼란 상태 카드를
             // 버린다(로키 확고 교체 Q&A와 같은 처리).
@@ -167,7 +167,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = rt.Identity;
             rt.Identity.Attachments.Add(attachment);
-            rt.Say($"{attachment.Name}을(를) 당신의 아이덴티티에게 장착합니다.");
+            rt.Say($"{Josa.Eul(attachment.Name)} 당신의 아이덴티티에게 장착합니다.");
             rt.Refresh();
             return true;
         }
@@ -227,32 +227,23 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (first != null && !first.Defeated && minion.EngagedWith != first)
             {
                 minion.EngagedWith = first;
-                rt.Say($"{minion.Name}은(는) 첫 번째 플레이어와 교전합니다.");
+                rt.Say($"{Josa.Eun(minion.Name)} 첫 번째 플레이어와 교전합니다.");
             }
         }
     }
 
-    /// <summary>블랙 스완(21182b) — 교전하게 된 뒤 손에서 카드 1장을 버린다.</summary>
+    /// <summary>블랙 스완(21182b) — 첫 번째 플레이어와 교전한다.
+    /// "교전한 뒤 손에서 1장 버림" 강제 반응은 교전 변경 공용 훅
+    /// (EngagementHook.cs)이 맡는다 — 등장 때뿐 아니라 효과로 교전 상대가
+    /// 바뀌거나 탈락 승계 때도 같은 훅으로 반응한다(정리 3단계 항목14).</summary>
     [CardHandler("21182b", Trigger = CardTrigger.MinionEnter)]
     public sealed class BlackSwanHandler : IMinionEnterHandler
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
-            // 구간21 재검수 — 어떤 경로로 등장해도 첫 번째 플레이어와 교전하고 그 손패를 버린다.
+            // 구간21 재검수 — 어떤 경로로 등장해도 첫 번째 플레이어와 교전한다.
             PlayerState first = rt.Game.FirstPlayer;
             if (first != null && !first.Defeated) minion.EngagedWith = first;
-            if (rt.Game.IsTextBlanked(minion)) return;
-            PlayerState target = minion.EngagedWith ?? first ?? rt.Active;
-            using (rt.Game.As(target))
-            {
-                if (rt.Hand.Count == 0) return;
-                var cands = rt.Hand.Where(c => c.Def.Code != "21185").ToList();
-                if (cands.Count == 0) { rt.Say("블랙 스완: 버릴 수 있는 손패가 없습니다."); return; }
-                Card lost = cands.Count == 1 ? cands[0] : rt.PickCharacter("블랙 스완 — 버릴 카드", cands, true, target.Index);
-                if (lost == null) lost = cands[0];
-                rt.DiscardCardFromHand(lost);
-                rt.Say($"블랙 스완: 손에서 {lost.Name}을(를) 버립니다.");
-            }
         }
     }
 

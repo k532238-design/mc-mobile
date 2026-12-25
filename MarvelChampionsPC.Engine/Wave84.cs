@@ -257,7 +257,7 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || bamf == null || attacker == null) return;
             if (Form != Form.Hero) return;
             var cands = HandLikeCards().Where(c => c.Def != null && c.Def.Code == "48011" &&
-                                                   CanAfford(ComputeCost(c.Def))).ToList();
+                                                   CanAfford(ComputeCost(c.Def), c)).ToList();   // 구간47 E4 — 자기 아이콘 제외
             if (cands.Count == 0) return;
             var p = new ChoicePrompt
             {
@@ -377,7 +377,7 @@ namespace MarvelChampionsPC.Engine
             if (amount <= 0 || target == null || GameEnded) return false;
             PlayerState p = W84MagnetoPlayer();
             if (p == null || target != p.Identity) return false;
-            if (target.Tough) return false;   // 강인함이 would-take 난입보다 먼저 피해를 막는다
+            if (target.Tough) return false;   // 구간47 P2 — 대신 효과는 강인함 먼저(얼음 벽 결정 유지): 강인함 소모, 방울 미적재
             Card bubble = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "49006" && !IsTextBlanked(c));
             if (bubble == null) return false;
             // 원문: 받을 피해 전부를 이 카드에 놓는다(6점을 넘어도 아이덴티티로 새지 않는다).
@@ -524,7 +524,9 @@ namespace MarvelChampionsPC.Engine
             }
             // 49033 서지(공격 +1) · 49034 아놀(저지 +1) — [[뮤턴트]]·[[엑스맨]] 아이덴티티일 때
             if (IsTextBlanked(ally)) return 0;
-            PlayerState owner = PlayerOf(ally);
+            // 구간48 E1 — PlayerOf는 아이덴티티 카드 전용이라 동료를 넘기면 항상 null이었다.
+            // "If you have the trait"의 you는 동료의 조종자다(플레이 영역 기준, 없으면 소유자).
+            PlayerState owner = ControllerOf(ally);
             if (owner == null || owner.Identity == null) return 0;
             bool mutant = HasTrait(owner.Identity, "Mutant") || HasTrait(owner.Identity, "X-Men");
             if (!mutant) return 0;
@@ -558,7 +560,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "싱크",
-                Message = $"기본 {power}을(를) 합니다. 싱크를 소진해 이번 사용에 +1을 얻을까요?",
+                Message = $"기본 {Josa.Eul(power)} 합니다. 싱크를 소진해 이번 사용에 +1을 얻을까요?",
                 PreviewCode = "47018",
                 Mode = ChoiceMode.Interrupt,
                 CancelLabel = "넘어간다"
@@ -589,9 +591,9 @@ namespace MarvelChampionsPC.Engine
                 Mode = ChoiceMode.Interrupt,
                 CancelLabel = "쓰지 않음"
             };
-            prompt.Add("[energy] 1 소비 — 이번 사용 +1", null, "energy");
-            prompt.Add("[mental] 1 소비 — 피해 1 치료", null, "mental");
-            prompt.Add("[physical] 1 소비 — 사용 뒤 준비", null, "physical");
+            prompt.Add("[energy] 1 소비 — 이번 사용 +1", "energy");
+            prompt.Add("[mental] 1 소비 — 피해 1 치료", "mental");
+            prompt.Add("[physical] 1 소비 — 사용 뒤 준비", "physical");
             int bonus = 0;
             int guard = 0;
             var spentKinds = new List<string>();
@@ -664,7 +666,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(pick);
             pick.Zone = Zone.Hand;
             Hand.Add(pick);
-            Say($"{title}: 버린 더미에서 '{pick.Name}'을(를) 손에 넣습니다.");
+            Say($"{title}: 버린 더미에서 {Josa.QEul(pick.Name)} 손에 넣습니다.");
             Ui.Refresh();
             return pick;
         }
@@ -707,7 +709,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(found);
                 found.Zone = Zone.Hand;
                 Hand.Add(found);
-                Say($"{title}: 덱 맨 위 {discarded}장을 버리고 '{found.Name}'을(를) 손에 넣습니다.");
+                Say($"{title}: 덱 맨 위 {discarded}장을 버리고 {Josa.QEul(found.Name)} 손에 넣습니다.");
             }
             else Say($"{title}: 덱 맨 위 {discarded}장을 버렸지만 조건에 맞는 카드가 없습니다.");
             Ui.Refresh();
@@ -853,6 +855,9 @@ namespace MarvelChampionsPC.Engine
             EncounterDeck.Remove(c);
             EncounterDiscard.Remove(c);
             SetAside.Remove(c);
+            Minions.Remove(c);   // 구간47 E7 — 크레이지 갱: 플레이 영역에서도 떠난다
+            SideSchemes.Remove(c);
+            foreach (PlayerState q in Players) q.Play.Remove(c);
             if (c.Host != null) { c.Host.Attachments.Remove(c); c.Host = null; }
             ResetCard(c);
             c.Zone = Zone.SetAside;
@@ -870,13 +875,13 @@ namespace MarvelChampionsPC.Engine
             W84CyclopsTargets.Clear();
             W84ShawAttackedThisPhase.Clear();
             W84CannotAttackVillainPlayers.Clear();
-            W84DeftFocusDiscounts.Clear();   // 능숙한 집중은 "이번 턴"까지 — 단계 종료로도 만료
+            ClearDeftFocusDiscounts();   // 정리2 묶음2 C12 — 능숙한 집중(16024·49023)은 "이번 턴"까지, 단계 종료로도 만료
         }
 
-        /// <summary>한 플레이어의 턴이 끝날 때 — 능숙한 집중(49023) 할인 만료.</summary>
+        /// <summary>한 플레이어의 턴이 끝날 때 — 능숙한 집중(16024·49023) 할인 만료.</summary>
         public void W84EndOfTurn(PlayerState p)
         {
-            if (p != null) W84DeftFocusDiscounts.Remove(p);
+            ExpireDeftFocusDiscount(p);   // 정리2 묶음2 C12 — 그 플레이어 할인만 만료
         }
 
         /// <summary>라운드가 끝날 때 — 매그니토 갑옷 보정과 단계 한정 효과를 지운다.</summary>
@@ -886,6 +891,7 @@ namespace MarvelChampionsPC.Engine
             W84MagnetoArmorAtk = 0;
             W84MagnetoArmorDef = 0;
             W84RogueTraits.Clear();   // 나이트크롤러 검수 — 로그의 복사 특성은 라운드 끝까지
+            RefreshGrantedTraits();   // 구간47 P4 — 라운드 종료 즉시 복사 특성을 지운다(다음 새로고침까지 잔존 방지)
             W84RiposteAttacker = null;
             W84EndOfPhase();
         }

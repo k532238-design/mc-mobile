@@ -115,7 +115,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "마법 방패",
-                        Message = $"{(string.IsNullOrEmpty(source) ? "피해" : source)} — {target.Name}이(가) 피해 {amount}점을 받으려 합니다. 마법 방패를 버려 3점을 방지할까요?",
+                        Message = $"{(string.IsNullOrEmpty(source) ? "피해" : source)} — {Josa.Iga(target.Name)} 피해 {amount}점을 받으려 합니다. 마법 방패를 버려 3점을 방지할까요?",
                         PreviewCode = "15008",
                         Mode = ChoiceMode.Interrupt,
                         CancelLabel = "넘어간다"
@@ -424,7 +424,7 @@ namespace MarvelChampionsPC.Engine
             };
             // 첫 선택지는 네 카드 모두 일상 이름으로 표기한다.
             string removeName = AlterName;
-            p.Add($"{removeName}을(를) 소진 → {c.Name}을(를) 게임에서 제거", "remove",
+            p.Add($"{Josa.Eul(removeName)} 소진 → {Josa.Eul(c.Name)} 게임에서 제거", "remove",
                 canExhaust ? null : "일상 형태가 아니거나 이미 소진되어 고를 수 없습니다", canExhaust);
 
             string second;
@@ -461,7 +461,7 @@ namespace MarvelChampionsPC.Engine
             {
                 Identity.Exhausted = true;
                 c.Zone = Zone.Removed;
-                Say($"{IdentityName}이(가) 소진되고 {c.Name}이(가) 게임에서 제거됩니다.");
+                Say($"{Josa.Iga(IdentityName)} 소진되고 {Josa.Iga(c.Name)} 게임에서 제거됩니다.");
                 Ui.Refresh();
                 return true;
             }

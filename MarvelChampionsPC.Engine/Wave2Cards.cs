@@ -32,15 +32,16 @@ namespace MarvelChampionsPC.Engine
                 // 플레이어 덱 전원 · 조우 덱 · 부가 음모 덱(레드 스컬) · 실험용 무기 덱(크로스본즈) ·
                 // 인보케이션 덱(닥터 스트레인지) · 날씨 덱(스톰) · 인피니티 스톤 덱 · 쇼 덱(모조)까지,
                 // 게임에 존재하는 덱은 빠짐없이 고를 수 있다. 각 덱의 맨 위는 목록 [0]이다.
-                // 2026-12-15 결정 — 플레이어·조우 덱이 비어 있어도 버린 더미가 있으면
-                //   고를 수 있고, 고른 뒤 버린 더미를 섞어 새 덱을 만들어 맨 위를 본다.
+                // 정리1C 근사16 — 보기(look)는 덱이 비어도 버린 더미를 재섞어 보지 않는다.
+                //   (2026-12-15의 재섞어 보기 결정은 덱 확인 판정으로 되돌려졌다.)
+                //   비어 있는 덱은 고를 수 없다.
                 var decks = new List<Tuple<string, List<Card>, PlayerState>>();
-                if (Deck.Count > 0 || Discard.Count > 0) decks.Add(Tuple.Create("내 덱", Deck, Active));
-                if (EncounterDeck.Count > 0 || EncounterDiscard.Count > 0) decks.Add(Tuple.Create<string, List<Card>, PlayerState>("조우 덱", EncounterDeck, null));
+                if (Deck.Count > 0) decks.Add(Tuple.Create("내 덱", Deck, Active));
+                if (EncounterDeck.Count > 0) decks.Add(Tuple.Create<string, List<Card>, PlayerState>("조우 덱", EncounterDeck, null));
                 if (PlayerCount > 1)
                 {
                     foreach (PlayerState pl in PlayersInPlayerOrder())
-                        if (pl.Index != ActiveIndex && !pl.Defeated && (pl.Deck.Count > 0 || pl.Discard.Count > 0))
+                        if (pl.Index != ActiveIndex && !pl.Defeated && pl.Deck.Count > 0)
                             decks.Add(Tuple.Create(pl.Label + "의 덱", pl.Deck, pl));
                 }
                 if (_sideSchemeDeck.Count > 0) decks.Add(Tuple.Create<string, List<Card>, PlayerState>("부가 음모 덱", _sideSchemeDeck, null));
@@ -76,8 +77,6 @@ namespace MarvelChampionsPC.Engine
                     target = decks[di].Item2;
                     targetOwner = decks[di].Item3;
                 }
-                if (target.Count == 0 && targetOwner != null) using (As(targetOwner)) RefillPlayerDeckIfEmpty();
-                else if (target.Count == 0 && deckLabel == "조우 덱") ResetEncounterDeckIfEmpty();
                 Card top = target.FirstOrDefault();
                 if (top == null) { Say("이중 요원: 그 덱은 비어 있습니다."); Ui.Sound(SoundKind.Bad); return true; }
                 LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("04031b", "double-agent"), Identity, Active);
@@ -119,7 +118,7 @@ namespace MarvelChampionsPC.Engine
                     chosen.Zone = Zone.Deck;
                     Deck.Add(chosen);
                     taken++;
-                    Say($"G.I.R.L.: {chosen.Name}을(를) 덱에 섞습니다.");
+                    Say($"G.I.R.L.: {Josa.Eul(chosen.Name)} 덱에 섞습니다.");
                 }
                 if (taken == 0) { Say("G.I.R.L.: 카드를 고르지 않아 사용하지 않습니다."); return true; }
                 Shuffle(Deck);
@@ -164,7 +163,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card c in picks)
                 {
                     DiscardFromHand(c, "초능력 남매");
-                    Say($"초능력 남매: {c.Name}을(를) 버립니다.");
+                    Say($"초능력 남매: {Josa.Eul(c.Name)} 버립니다.");
                 }
                 bool sibling = W2SiblingMaximoffInPlay(pietro);
                 int n = sibling ? 3 : 2;
@@ -210,7 +209,7 @@ namespace MarvelChampionsPC.Engine
             bow.Zone = Zone.Hand;
             Hand.Add(bow);
             Shuffle(Deck);
-            Say($"애착 무기: 덱/버린 더미에서 '{bow.Name}'을(를) 손에 넣고 덱을 섞습니다.");
+            Say($"애착 무기: 덱/버린 더미에서 {Josa.QEul(bow.Name)} 손에 넣고 덱을 섞습니다.");
             Ui.Refresh();
             return true;
         }
@@ -403,8 +402,8 @@ namespace MarvelChampionsPC.Engine
             found.Zone = Zone.Play;
             found.Host = quiver;
             quiver.Attachments.Add(found);
-            Say($"화살통: '{found.Name}'을(를) 화살통에 장착합니다.");
-            Ui.Notify("화살 장착", found.Name + "을(를) 화살통에 장착했습니다.", found.Def.Code);
+            Say($"화살통: {Josa.QEul(found.Name)} 화살통에 장착합니다.");
+            Ui.Notify("화살 장착", Josa.Eul(found.Name) + " 화살통에 장착했습니다.", found.Def.Code);
             Shuffle(Deck);
             return true;
         }
@@ -427,7 +426,7 @@ namespace MarvelChampionsPC.Engine
             arrow.Host = null;
             arrow.Zone = Zone.Hand;
             Hand.Add(arrow);
-            Say($"화살통: '{arrow.Name}'을(를) 손에 있는 것처럼 플레이합니다.");
+            Say($"화살통: {Josa.QEul(arrow.Name)} 손에 있는 것처럼 플레이합니다.");
             PlayCard(arrow);
             if (Hand.Contains(arrow))
             {
@@ -451,7 +450,7 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         internal Card SearchTopFor(Card source, int count, Func<CardDef, bool> match)
         {
-            // 2026-12-15 결정 — 덱이 count장보다 적으면 버린 더미를 섞어 모자란 만큼 마저 본다.
+            // 정리1C 근사16 — 덱 확인은 있는 만큼만 본다(재섞어 마저 보지 않음).
             var looked = TakeTopPlayerCards(count);
             Card found = null;
             if (looked.Count > 0)
@@ -497,7 +496,7 @@ namespace MarvelChampionsPC.Engine
             if (returned.Count > 0)
             {
                 // v1.9.12 — 여러 장일 때는 한 줄로 모아 적는다(장마다 로그·알림을 띄우지 않는다).
-                if (returned.Count == 1) Say($"{(source != null ? source.Name : "탐색")}: 선택하지 않은 {returned[0].Name}을(를) 덱에 섞습니다.");
+                if (returned.Count == 1) Say($"{(source != null ? source.Name : "탐색")}: 선택하지 않은 {Josa.Eul(returned[0].Name)} 덱에 섞습니다.");
                 else Say($"{(source != null ? source.Name : "탐색")}: 선택하지 않은 {returned.Count}장을 덱에 섞습니다 — {string.Join(", ", returned.Select(c => c.Name))}");
             }
             return found;
@@ -642,7 +641,7 @@ namespace MarvelChampionsPC.Engine
                 var orderPrompt = new ChoicePrompt
                 {
                     Title = "동시 강제 반응 순서",
-                    Message = $"{m.Name}이(가) 플레이에 들어왔습니다. 선 플레이어가 정합니다 — 어느 강제 반응을 먼저 해결할까요?",
+                    Message = $"{Josa.Iga(m.Name)} 플레이에 들어왔습니다. 선 플레이어가 정합니다 — 어느 강제 반응을 먼저 해결할까요?",
                     PreviewCode = "04108",
                     Cancelable = false
                 };
@@ -675,7 +674,7 @@ namespace MarvelChampionsPC.Engine
                     // 웨이브2 재검사 — 졸라 기술 장착(04117~04119)의 "체력 +2" 지속 효과 적용.
                     if (tech.Def.Code == "04117" || tech.Def.Code == "04118" || tech.Def.Code == "04119")
                         m.MaxHp += 2;
-                    Say($"졸라의 실험: {m.Name}에게 '{tech.Name}'을(를) 장착합니다.");
+                    Say($"졸라의 실험: {m.Name}에게 {Josa.QEul(tech.Name)} 장착합니다.");
                 }
             }
             }
@@ -746,12 +745,32 @@ namespace MarvelChampionsPC.Engine
             public Card Attacker;
             /// <summary>모킹버드(04004)로 이 공격의 모든 피해가 방지되는가.</summary>
             public bool PreventAllDamage;
+            /// <summary>구간41 E2 — 공중 민첩성(42004) 엔젤 면: 부스트 아이콘·능력 무시.</summary>
+            public bool IgnoreBoostIconsAndAbilities;
+            /// <summary>구간41 E4 — 공중 개입(42014) 방지 예약(부스트 공개 뒤 최종 피해에 적용).</summary>
+            public int AerialInterventionPrevent;
+            /// <summary>구간42 E2 — 긁힌 것도 아님(44017) 방지 예약(부스트 공개 뒤 최종 피해에 적용).</summary>
+            public int BarelyScratchPrevent;
+            /// <summary>구간43 E1 — 마법 장벽(45040) 방지 예약(부스트 공개 뒤 최종 피해에 적용).</summary>
+            public int MagicBarrierPrevent;
+            /// <summary>구간42 E5 — 재생 방지 광선(44040)을 장착한 공격자.</summary>
+            public Card AntiRegenAttacker;
+            /// <summary>구간42 E5 — 이 공격 동안 본문이 무효인 피격 캐릭터.</summary>
+            public Card AntiRegenTarget;
             /// <summary>개시 시점 예약을 이 프레임이 이어받았는가(예약 정리용).</summary>
             public bool ClaimedPending;
         }
         private readonly Stack<AttackDamageFrame> _attackDamageFrames = new Stack<AttackDamageFrame>();
         /// <summary>개시 시점에 예약된 모킹버드 방지 — 그 공격의 피해 범위에서 이어받는다.</summary>
         private Card _mockingbirdPreventPendingAttacker;
+        // 구간41 E2/E4 — 공격 프레임 밖에서 먼저 쓴 경우의 대기 예약(프레임이 열리면 옮긴다).
+        private Card _pendingIgnoreBoostAttacker;
+        private Card _pendingAerialInterventionAttacker;
+        private int _pendingAerialInterventionPrevent;
+        private Card _pendingBarelyScratchAttacker;
+        private int _pendingBarelyScratchPrevent;
+        private Card _pendingMagicBarrierAttacker;
+        private int _pendingMagicBarrierPrevent;
         /// <summary>지금이 예약한 바로 그 공격의 피해 적용 범위인가.
         /// 개시 지점(VillainAttacks·VillainActivation)이 피해 분기를 감쌀 때만 켠다 —
         /// 그 사이 끼어든 중첩 공격이 예약을 가로채지 않게 한다.</summary>
@@ -780,6 +799,32 @@ namespace MarvelChampionsPC.Engine
         public AttackDamageFrame PushAttackDamageFrame(Card attacker)
         {
             var frame = new AttackDamageFrame { Attacker = attacker };
+            if (attacker != null && ReferenceEquals(_pendingIgnoreBoostAttacker, attacker))
+            {
+                frame.IgnoreBoostIconsAndAbilities = true;
+                _pendingIgnoreBoostAttacker = null;
+            }
+            if (attacker != null && ReferenceEquals(_pendingAerialInterventionAttacker, attacker))
+            {
+                frame.AerialInterventionPrevent += _pendingAerialInterventionPrevent;
+                _pendingAerialInterventionAttacker = null;
+                _pendingAerialInterventionPrevent = 0;
+            }
+            if (attacker != null && ReferenceEquals(_pendingBarelyScratchAttacker, attacker))
+            {
+                frame.BarelyScratchPrevent += _pendingBarelyScratchPrevent;
+                _pendingBarelyScratchAttacker = null;
+                _pendingBarelyScratchPrevent = 0;
+            }
+            if (attacker != null && ReferenceEquals(_pendingMagicBarrierAttacker, attacker))
+            {
+                frame.MagicBarrierPrevent += _pendingMagicBarrierPrevent;
+                _pendingMagicBarrierAttacker = null;
+                _pendingMagicBarrierPrevent = 0;
+            }
+            if (attacker != null && attacker.Attachments.Any(a => a != null && a.Def != null &&
+                    a.Def.Code == "44040" && !IsTextBlanked(a)))
+                frame.AntiRegenAttacker = attacker;
             _attackDamageFrames.Push(frame);
             return frame;
         }
@@ -828,6 +873,189 @@ namespace MarvelChampionsPC.Engine
                 return false;
             _mockingbirdPreventPendingAttacker = null;
             return true;
+        }
+
+        /// <summary>구간41 E2 — 공중 민첩성(42004)의 부스트 무시를 이번 공격에 예약한다.</summary>
+        public void ReserveIgnoreBoostForCurrentAttack(Card attacker)
+        {
+            if (_attackDamageFrames.Count > 0)
+            {
+                AttackDamageFrame f = _attackDamageFrames.Peek();
+                if (attacker == null || f.Attacker == null || ReferenceEquals(f.Attacker, attacker))
+                {
+                    f.IgnoreBoostIconsAndAbilities = true;
+                    return;
+                }
+            }
+            _pendingIgnoreBoostAttacker = attacker;
+        }
+
+        /// <summary>구간41 E2 — 이번 공격이 부스트 아이콘·능력을 무시하는가.</summary>
+        public bool CurrentAttackIgnoresBoost(Card attacker)
+        {
+            if (_attackDamageFrames.Count > 0)
+            {
+                AttackDamageFrame f = _attackDamageFrames.Peek();
+                if (f.IgnoreBoostIconsAndAbilities &&
+                    (attacker == null || f.Attacker == null || ReferenceEquals(f.Attacker, attacker))) return true;
+            }
+            return attacker != null && ReferenceEquals(_pendingIgnoreBoostAttacker, attacker);
+        }
+
+        /// <summary>구간41 E4 — 공중 개입(42014) 방지량을 부스트 공개 뒤 최종 공격 피해에 예약한다.</summary>
+        public void ReserveAerialInterventionForCurrentAttack(Card attacker, int amount)
+        {
+            if (amount <= 0) return;
+            if (_attackDamageFrames.Count > 0)
+            {
+                AttackDamageFrame f = _attackDamageFrames.Peek();
+                if (attacker == null || f.Attacker == null || ReferenceEquals(f.Attacker, attacker))
+                {
+                    f.AerialInterventionPrevent += amount;
+                    return;
+                }
+            }
+            _pendingAerialInterventionAttacker = attacker;
+            _pendingAerialInterventionPrevent += amount;
+        }
+
+        /// <summary>구간41 E4 — 예약된 공중 개입 방지량을 꺼내 비운다.</summary>
+        public int ConsumeAerialInterventionForCurrentAttack(Card attacker)
+        {
+            int total = 0;
+            if (_attackDamageFrames.Count > 0)
+            {
+                AttackDamageFrame f = _attackDamageFrames.Peek();
+                if (attacker == null || f.Attacker == null || ReferenceEquals(f.Attacker, attacker))
+                {
+                    total += f.AerialInterventionPrevent;
+                    f.AerialInterventionPrevent = 0;
+                }
+            }
+            if (attacker != null && ReferenceEquals(_pendingAerialInterventionAttacker, attacker))
+            {
+                total += _pendingAerialInterventionPrevent;
+                _pendingAerialInterventionAttacker = null;
+                _pendingAerialInterventionPrevent = 0;
+            }
+            return total;
+        }
+
+        /// <summary>구간41 E4 — 방어 창 표시용 예약 방지량.</summary>
+        public int CurrentAerialInterventionPrevent(Card attacker)
+        {
+            int total = 0;
+            if (_attackDamageFrames.Count > 0)
+            {
+                AttackDamageFrame f = _attackDamageFrames.Peek();
+                if (attacker == null || f.Attacker == null || ReferenceEquals(f.Attacker, attacker))
+                    total += f.AerialInterventionPrevent;
+            }
+            if (attacker != null && ReferenceEquals(_pendingAerialInterventionAttacker, attacker))
+                total += _pendingAerialInterventionPrevent;
+            return total;
+        }
+
+        /// <summary>구간42 E2 — 긁힌 것도 아님 방지량을 부스트 공개 뒤 최종 공격 피해에 예약한다.</summary>
+        public void ReserveBarelyScratchForCurrentAttack(Card attacker, int amount)
+        {
+            if (amount <= 0) return;
+            if (_attackDamageFrames.Count > 0)
+            {
+                AttackDamageFrame f = _attackDamageFrames.Peek();
+                if (attacker == null || f.Attacker == null || ReferenceEquals(f.Attacker, attacker))
+                {
+                    f.BarelyScratchPrevent += amount;
+                    return;
+                }
+            }
+            _pendingBarelyScratchAttacker = attacker;
+            _pendingBarelyScratchPrevent += amount;
+        }
+
+        /// <summary>구간42 E2 — 예약된 긁힌 것도 아님 방지량을 꺼내 비운다.</summary>
+        public int ConsumeBarelyScratchForCurrentAttack(Card attacker)
+        {
+            int total = 0;
+            if (_attackDamageFrames.Count > 0)
+            {
+                AttackDamageFrame f = _attackDamageFrames.Peek();
+                if (attacker == null || f.Attacker == null || ReferenceEquals(f.Attacker, attacker))
+                {
+                    total += f.BarelyScratchPrevent;
+                    f.BarelyScratchPrevent = 0;
+                }
+            }
+            if (attacker != null && ReferenceEquals(_pendingBarelyScratchAttacker, attacker))
+            {
+                total += _pendingBarelyScratchPrevent;
+                _pendingBarelyScratchAttacker = null;
+                _pendingBarelyScratchPrevent = 0;
+            }
+            return total;
+        }
+
+        /// <summary>구간43 E1 — 마법 장벽 방지량을 부스트 공개 뒤 최종 공격 피해에 예약한다.</summary>
+        public void ReserveMagicBarrierForCurrentAttack(Card attacker, int amount)
+        {
+            if (amount <= 0) return;
+            if (_attackDamageFrames.Count > 0)
+            {
+                AttackDamageFrame f = _attackDamageFrames.Peek();
+                if (attacker == null || f.Attacker == null || ReferenceEquals(f.Attacker, attacker))
+                {
+                    f.MagicBarrierPrevent += amount;
+                    return;
+                }
+            }
+            _pendingMagicBarrierAttacker = attacker;
+            _pendingMagicBarrierPrevent += amount;
+        }
+
+        /// <summary>구간43 E1 — 예약된 마법 장벽 방지량을 꺼내 비운다.</summary>
+        public int ConsumeMagicBarrierForCurrentAttack(Card attacker)
+        {
+            int total = 0;
+            if (_attackDamageFrames.Count > 0)
+            {
+                AttackDamageFrame f = _attackDamageFrames.Peek();
+                if (attacker == null || f.Attacker == null || ReferenceEquals(f.Attacker, attacker))
+                {
+                    total += f.MagicBarrierPrevent;
+                    f.MagicBarrierPrevent = 0;
+                }
+            }
+            if (attacker != null && ReferenceEquals(_pendingMagicBarrierAttacker, attacker))
+            {
+                total += _pendingMagicBarrierPrevent;
+                _pendingMagicBarrierAttacker = null;
+                _pendingMagicBarrierPrevent = 0;
+            }
+            return total;
+        }
+
+        /// <summary>구간42 E5 — 현재 공격 프레임의 피격 캐릭터를 기록한다(리다이렉트 뒤 갱신 가능).</summary>
+        public void MarkAntiRegenTarget(Card target)
+        {
+            if (_attackDamageFrames.Count == 0) return;
+            AttackDamageFrame f = _attackDamageFrames.Peek();
+            if (f.AntiRegenAttacker == null) return;
+            f.AntiRegenTarget = target != null && target.Def != null &&
+                target.Def.Kind != CardType.Villain ? target : null;
+        }
+
+        /// <summary>구간42 E5 — 재생 방지 광선으로 이 캐릭터의 본문이 지금 무효인가.
+        /// 방어자가 선언되면 원래 대상 대신 방어자가 피격 캐릭터다.</summary>
+        public bool W74AntiRegenBlanked(Card c)
+        {
+            if (c == null) return false;
+            foreach (AttackDamageFrame f in _attackDamageFrames)
+            {
+                if (f.AntiRegenAttacker == null) continue;
+                if (f.AntiRegenTarget == c) return true;
+                if (LastDefendingCharacter == c && _attackDamageFrames.Peek() == f) return true;
+            }
+            return false;
         }
 
         /// <summary>AttackPlayer 안에서 직접 제시해 사용한 모킹버드 — 이 프레임의 피해를 전부 방지한다.</summary>

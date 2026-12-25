@@ -58,7 +58,7 @@ namespace MarvelChampionsPC.Engine.Cards
                 var offer = new ChoicePrompt
                 {
                     Title = ctx.Card.Def.Ko,
-                    Message = ctx.Card.Def.Ko + "이(가) 플레이 영역에 들어왔습니다. 반응으로 " + what,
+                    Message = Josa.Iga(ctx.Card.Def.Ko) + " 플레이 영역에 들어왔습니다. 반응으로 " + what,
                     PreviewCode = ctx.Card.Def.Code
                 };
                 offer.Add("반응 사용");
@@ -149,7 +149,7 @@ namespace MarvelChampionsPC.Engine.Cards
                 case "discardIfEmpty":
                     if (ctx.Card != null && rt.Game.W91UsableCounters(ctx.Card) <= 0) rt.DiscardFromPlay(ctx.Card, node.Str("reason"));   // v3.16.14 — 다목적 카운터가 남아 있으면 버리지 않는다
                     break;
-                case "costBonus": CostBonus(rt, ctx, node); break;
+                case "costBonus": CostBonus(rt, ctx, node, st); break;
                 case "avengerDiscount":
                     // UX 2차 섹션 5 전수 점검 — 다른 인쇄본 핸들러(04021·21020)와 같이 누적한다.
                     // 덮어쓰면 준비 후 재사용·다른 할인원과 겹칠 때 할인이 사라졌다.
@@ -188,7 +188,10 @@ namespace MarvelChampionsPC.Engine.Cards
             if (target == null)
             {
                 NoTarget(rt, node);
-                st.Aborted = true;
+                // 정리2 묶음1 C3 — optional 공격(치고 빠지기 18020)은 대상이 없어도
+                // 뒤의 위협 제거까지 건너뛰지 않는다. 대상 선택 취소는 PickEnemy가
+                // 플레이 롤백으로 처리하므로, 여기 null은 유효 대상이 없는 경우다.
+                if (!node.Bool("optional", false)) st.Aborted = true;
                 return;
             }
             ctx.Target = target;
@@ -484,12 +487,17 @@ namespace MarvelChampionsPC.Engine.Cards
 
         // ────────────────────────────────────────────────────────── 비용 · 준비
 
-        private static void CostBonus(CardRuntime rt, CardEventContext ctx, EffectNode node)
+        private static void CostBonus(CardRuntime rt, CardEventContext ctx, EffectNode node, RunState st)
         {
             int value = node.Int("value", 1);
             if (rt.PlayerCount > 1 && node.Bool("choosePlayer", false))
             {
-                PlayerState tgt = rt.ChooseOnePlayer(node.Str("title", "대상 플레이어"), node.Str("message"));
+                // 정리1B B3 — 헬리캐리어(01092·10024)는 대상 선택이 개시 단계라 소진 전에
+                //   고르고, 취소하면 소진도 보너스도 없다(29026 뒤군 기준). cancelable 노드는
+                //   취소 시 남은 op(소진)를 건너뛴다.
+                bool cancelable = node.Bool("cancelable", false);
+                PlayerState tgt = rt.ChooseOnePlayer(node.Str("title", "대상 플레이어"), node.Str("message"), cancelable);
+                if (tgt == null && cancelable) { st.Aborted = true; return; }
                 if (tgt == null) tgt = rt.Active;
                 tgt.HelicarrierBonus += value;   // 코어 확인 필요 정리 — 비용 감소는 누적된다(RRG v1.8 p.29 Modifiers)
                 if (node.Has("sayChosen"))

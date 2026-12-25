@@ -35,7 +35,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     case "13010": if (IsGiant && !IsTextBlanked(c)) v += 1; break;                         // 와스프의 헬멧 — 자이언트 저지 +1
                     case "14010": if (!IsTextBlanked(c)) v += 1; break;                                      // 초감각
-                    case "15017": v += 1; break;                                      // 히어로의 직감
+                    case "15017": if (!IsTextBlanked(c)) v += 1; break;   // 정리1A C7 본문 무효 시 보정 없음                                      // 히어로의 직감
                 }
             }
             return v;
@@ -226,7 +226,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "매복",
-                        Message = $"{m.Name}이(가) 교전하게 되었습니다. 매복을 버리고 피해 3을 줄까요?",
+                        Message = $"{Josa.Iga(m.Name)} 교전하게 되었습니다. 매복을 버리고 피해 3을 줄까요?",
                         PreviewCode = "13017",
                         CancelLabel = "넘어간다"
                     };
@@ -370,7 +370,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(a);
                 a.Zone = Zone.Discard;
                 Discard.Add(a);
-                Say($"{a.Name}을(를) 버립니다.");
+                Say($"{Josa.Eul(a.Name)} 버립니다.");
             }
             DiscardFromPlay(c, c.Name);
             Say($"{c.Name}: 의무 카드를 버렸습니다.");

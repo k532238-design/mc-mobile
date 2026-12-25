@@ -226,7 +226,7 @@ namespace MarvelChampionsPC.Engine
             Card c = NewCard(code);
             c.Zone = Zone.Play;
             Play.Add(c);
-            Say($"환경 카드 '{c.Name}'이(가) 플레이에 들어옵니다.");
+            Say($"환경 카드 {Josa.QIga(c.Name)} 플레이에 들어옵니다.");
             return c;
         }
 
@@ -272,7 +272,9 @@ namespace MarvelChampionsPC.Engine
                 if (p.Defeated || GameEnded) continue;
                 using (As(p))
                 {
-                    Card m = W93FindInEncounter(c => W93Code(c, "50113"), true);
+                    // 구간49 E5 — 각 플레이어가 새로 찾아 공개한다. 플레이에 있는
+                    // 어댑토이드를 다시 잡으면 2인 이상에서 1명만 공개된다.
+                    Card m = W93FindInEncounter(c => W93Code(c, "50113"));
                     if (m == null) { Say($"{p.Label}: 찾을 어댑토이드가 없습니다."); continue; }
                     Say($"{p.Label}: 어댑토이드를 찾아 공개합니다.");
                     PutMinion(m);
@@ -322,8 +324,13 @@ namespace MarvelChampionsPC.Engine
                 W93SetAsideThunderbolts.Remove(m);
                 using (As(p))
                 {
-                    Say($"{p.Label}: 따로 빼 둔 {m.Name}을(를) 공개합니다.");
+                    Say($"{p.Label}: 따로 빼 둔 {Josa.Eul(m.Name)} 공개합니다.");
                     PutMinion(m);
+                    if (W93Expert && Minions.Contains(m))
+                    {
+                        AddStatus(m, Status.Tough, "강인함");
+                        Say($"전문가 모드: {m.Name}에게 강인함 상태 카드를 줍니다.");
+                    }
                 }
             }
             // 지원대 면으로 뒤집는다.
@@ -357,7 +364,7 @@ namespace MarvelChampionsPC.Engine
             if (!W93Support.Attachments.Contains(minion)) W93Support.Attachments.Add(minion);
             if (!Minions.Contains(minion)) Minions.Add(minion);
             W93SupportMinion = minion;
-            Say($"{minion.Name}이(가) 썬더볼트 지원대에 장착됩니다.");
+            Say($"{Josa.Iga(minion.Name)} 썬더볼트 지원대에 장착됩니다.");
         }
 
         /// <summary>지원대에서 떼어 플레이어와 교전시킨다.</summary>
@@ -387,7 +394,7 @@ namespace MarvelChampionsPC.Engine
             if (W93Code(minion, "50161") && !IsTextBlanked(minion))
                 using (As(player))
                 {
-                    Say($"바트록: {player.Label}와(과) 교전합니다 — 손에서 카드 1장을 버립니다.");
+                    Say($"바트록: {Josa.Wa(player.Label)} 교전합니다 — 손에서 카드 1장을 버립니다.");
                     W93DiscardFromHand(1, "바트록");
                 }
             // 짜릿한 사랑(50162): 교전한 플레이어는 덱 맨 위 X장(부스트 아이콘 수) 버리고
@@ -467,7 +474,7 @@ namespace MarvelChampionsPC.Engine
             ally.Owner = chosen;
             chosen.Play.Add(ally);
             if (W93Code(ally, "50108b")) ally.Status |= Status.Tough;   // 힘센 인휴먼 강인함
-            Say($"{ally.Name}을(를) 구출했습니다! {chosen.Label}의 조종 아래 플레이에 들어옵니다.");
+            Say($"{Josa.Eul(ally.Name)} 구출했습니다! {chosen.Label}의 조종 아래 플레이에 들어옵니다.");
             Ui.Animate(AnimKind.Banner, null, ally.Name + " 구출!");
             Ui.Sound(SoundKind.Win);
             W93NextHoldingCell();
@@ -492,7 +499,7 @@ namespace MarvelChampionsPC.Engine
             string cellCode = ally.Def.Code.Substring(0, 5) + "a";
             Card cell = NewCard(cellCode);
             ResetCard(cell);
-            Say($"{ally.Name}이(가) 플레이를 떠납니다 — 뒤집어 구금실 덱 맨 아래에 놓습니다.");
+            Say($"{Josa.Iga(ally.Name)} 플레이를 떠납니다 — 뒤집어 구금실 덱 맨 아래에 놓습니다.");
             if (W93HoldingCell == null && W93HoldingDeck.Count == 0)
             {
                 cell.Zone = Zone.SetAside;
@@ -530,15 +537,19 @@ namespace MarvelChampionsPC.Engine
                     if (!m.Tough)
                     {
                         AddStatus(m, Status.Tough, "강인함");
-                        Say($"근력 개조: {m.Name}이(가) 강인함을 얻습니다.");
+                        Say($"근력 개조: {Josa.Iga(m.Name)} 강인함을 얻습니다.");
                     }
         }
 
-        /// <summary>어댑토이드가 등장할 때 환경 부여를 적용한다(선동·강인함).</summary>
-        public void W93AdaptoidEntered(Card minion)
+        /// <summary>
+        /// 어댑토이드가 등장할 때 환경 부여를 적용한다.
+        /// 구간49 A3 — 선동은 '공개될 때' 키워드라 공개로 들어올 때만 위협을 놓고,
+        /// 강인함은 등장할 때 얻으므로 놓기로 들어와도 적용한다.
+        /// </summary>
+        public void W93AdaptoidEntered(Card minion, bool isRevealed = true)
         {
             if (!W93IsAdaptoid(minion)) return;
-            if (W93EnvInPlay("50109") != null)
+            if (isRevealed && W93EnvInPlay("50109") != null)
             {
                 Say($"비행 개조: {minion.Name} 선동 1 — 메인 음모에 위협 1");
                 PlaceThreat(MainScheme, 1, "비행 개조 (선동)");
@@ -546,7 +557,7 @@ namespace MarvelChampionsPC.Engine
             if (W93EnvInPlay("50112") != null && !minion.Tough)
             {
                 AddStatus(minion, Status.Tough, "강인함");
-                Say($"근력 개조: {minion.Name}이(가) 강인함을 얻습니다.");
+                Say($"근력 개조: {Josa.Iga(minion.Name)} 강인함을 얻습니다.");
             }
         }
 
@@ -588,14 +599,14 @@ namespace MarvelChampionsPC.Engine
             {
                 if (W93IsSupportMinion(minion)) W93EngageFromSupport(minion, Active);
                 else W93Engage(minion, Active);
-                Say($"{treacheryName}: {minion.Name}이(가) 당신과 교전합니다.");
+                Say($"{treacheryName}: {Josa.Iga(minion.Name)} 당신과 교전합니다.");
             }
             else
             {
                 minion = W93FindInEncounter(c => W93Code(c, code));
                 if (minion != null)
                 {
-                    Say($"{treacheryName}: {minion.Name}을(를) 찾아 공개합니다.");
+                    Say($"{treacheryName}: {Josa.Eul(minion.Name)} 찾아 공개합니다.");
                     PutMinion(minion);
                     if (!Minions.Contains(minion)) minion = null;
                 }
@@ -625,6 +636,7 @@ namespace MarvelChampionsPC.Engine
             using (As(target))
             {
                 SmMinionActivationProceeded = false;
+                W94AgentActivation(minion); // 구간50 A1 — 카드 효과 활성화도 활성화
                 MinionAttack(minion, false, false);
                 proceeded = SmMinionActivationProceeded;
                 if (proceeded) W93AfterMinionActivation(minion, target);
@@ -728,7 +740,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card a in player.Identity.Attachments)
             {
                 if (!W93Code(a, "50153") || IsTextBlanked(a)) continue;
-                if (HasTrait(player.Identity, "Gamma")) { if (attack) v += 1; }
+                if (HasTrait(player.Identity, "Gamma")) { if (attack) v += 1; else v -= 1; }
                 else v -= 1;
             }
             // 하늘의 지배자: 각 비행 캐릭터 공격 +1
@@ -780,7 +792,7 @@ namespace MarvelChampionsPC.Engine
             target.Attachments.Remove(construct);
             construct.Host = null;
             ToEncounterDiscard(construct);
-            Say($"고체 음파 구조물: {target.Name}이(가) 상태 카드를 얻는 대신 이 카드를 버립니다.");
+            Say($"고체 음파 구조물: {Josa.Iga(target.Name)} 상태 카드를 얻는 대신 이 카드를 버립니다.");
             Ui.Refresh();
             return true;
         }
@@ -792,7 +804,8 @@ namespace MarvelChampionsPC.Engine
             if (st != Status.Stunned && st != Status.Confused) return;
             if (!W93CodeIn(target, "50125", "50126")) return;
             if (!Minions.Contains(target) || IsTextBlanked(target)) return;
-            Say($"취약: {target.Name}이(가) {(st == Status.Stunned ? "기절" : "혼란")} 상태가 되어 버려집니다.");
+            if (W65PsionicShieldSave(target)) return;   // 항목10 — 버림 대신 치료
+            Say($"취약: {Josa.Iga(target.Name)} {(st == Status.Stunned ? "기절" : "혼란")} 상태가 되어 버려집니다.");
             Minions.Remove(target);
             foreach (Card a in target.Attachments.ToList()) DiscardFromPlay(a);
             target.Attachments.Clear();
@@ -804,7 +817,7 @@ namespace MarvelChampionsPC.Engine
 
         // ────────────────────────────────────────── 피해 가로채기
 
-        /// <summary>인질극(50121)에 장착된 동료인가 — 공격·피해 대상이 될 수 없다.</summary>
+        /// <summary>인질극(50121)에 장착된 동료인가. 구간49 P3 — '아직 플레이에 있다'므로 피해·격파 대상이다(면역 없음).</summary>
         public bool W93IsHostageAlly(Card target) =>
             target != null && target.Host != null && W93Code(target.Host, "50121");
 
@@ -831,7 +844,7 @@ namespace MarvelChampionsPC.Engine
                 target.Attachments.Remove(handspring);
                 handspring.Host = null;
                 ToEncounterDiscard(handspring);
-                Say($"손짚고 돌기: {target.Name}이(가) 받을 피해 {amount}점을 공격한 {attacker.Name}이(가) 대신 받습니다.");
+                Say($"손짚고 돌기: {Josa.Iga(target.Name)} 받을 피해 {amount}점을 공격한 {Josa.Iga(attacker.Name)} 대신 받습니다.");
                 DealDamage(attacker, amount, false, "손짚고 돌기");
                 amount = 0;
                 return true;
@@ -841,7 +854,7 @@ namespace MarvelChampionsPC.Engine
             if (field != null)
             {
                 field.Damage += amount;
-                Say($"사이오닉 역장: {target.Name}이(가) 받을 피해 {amount}점을 대신 받습니다. ({field.Damage}/5)");
+                Say($"사이오닉 역장: {Josa.Iga(target.Name)} 받을 피해 {amount}점을 대신 받습니다. ({field.Damage}/5)");
                 Ui.Animate(AnimKind.Flash, target.Uid, null);
                 if (field.Damage >= 5)
                 {
@@ -882,6 +895,7 @@ namespace MarvelChampionsPC.Engine
                 if (scheme.Threat >= 10 && SideSchemes.Contains(scheme))
                 {
                     Say("폭주하는 핵반응: 위협이 10 이상이 되어 각 캐릭터에게 피해 10점을 주고 이 카드를 버립니다.");
+                    SideSchemes.Remove(scheme); // 구간50 E5 — 피해 전에 제거해 라디오액티브 맨 피격 재트리거 방지
                     var chars = new List<Card>();
                     foreach (PlayerState p in PlayersInPlayerOrder())
                     {
@@ -893,7 +907,6 @@ namespace MarvelChampionsPC.Engine
                     chars.AddRange(Minions.ToList());
                     foreach (Card ch in chars)
                         if (!GameEnded) DealDamage(ch, 10, false, "폭주하는 핵반응");
-                    SideSchemes.Remove(scheme);
                     foreach (Card a in scheme.Attachments.ToList()) DiscardFromPlay(a);
                     scheme.Attachments.Clear();
                     ResetCard(scheme);
@@ -911,7 +924,7 @@ namespace MarvelChampionsPC.Engine
             if (HasTrait(attacker, "Aerial")) return amount;
             if (rangedOverride || AttackHasRanged(attacker)) return amount;
             int reduced = Math.Max(0, amount - 2);
-            Say($"공중전: {target.Name}이(가) 공격으로 받는 피해 -2 ({amount} → {reduced})");
+            Say($"공중전: {Josa.Iga(target.Name)} 공격으로 받는 피해 -2 ({amount} → {reduced})");
             return reduced;
         }
 
@@ -925,10 +938,15 @@ namespace MarvelChampionsPC.Engine
             if (Villain == null || Villain.Def == null) return false;
             if (W93CodeIn(Villain, "50103a", "50103b") && !IsTextBlanked(Villain))
             {
-                if (W93HoldingCell != null && AllPlay.Contains(W93HoldingCell) && W93HoldingCell.Counters >= 2)
+                // 구간49 P4 — 조건은 '구금실이 플레이에 있으면'뿐이다. 잠금 카운터가
+                // 1개만 남아 있어도 가능한 만큼(1개) 제거하고 체력을 되돌린다
+                // (바트록 위협 6 제거와 같은 '가능한 만큼' 처리). 카운터 1에서
+                // 격파해 그대로 승리하는 경로는 원문에 없다.
+                if (W93HoldingCell != null && AllPlay.Contains(W93HoldingCell))
                 {
                     int restore = W93Code(Villain, "50103b") ? 14 : 10;
-                    Say($"M.O.D.O.K.: 격파되는 대신 구금실에서 잠금 카운터 2개를 제거하고 체력을 {restore}로 되돌립니다.");
+                    int remove = Math.Min(2, W93HoldingCell.Counters);
+                    Say($"M.O.D.O.K.: 격파되는 대신 구금실에서 잠금 카운터 {remove}개를 제거하고 체력을 {restore}로 되돌립니다.");
                     Villain.Damage = Math.Max(0, Villain.MaxHp - restore);
                     W93RemoveLockCounters(W93HoldingCell, 2, "M.O.D.O.K.");
                     // 체력이 되돌아간 뒤 버리는 장착물.
@@ -942,9 +960,7 @@ namespace MarvelChampionsPC.Engine
                     Ui.Refresh();
                     return true;
                 }
-                Win(W93HoldingCell != null && AllPlay.Contains(W93HoldingCell)
-                    ? "구금실의 잠금 카운터가 2개 미만이라 M.O.D.O.K.을 쓰러뜨렸습니다!"
-                    : "구금실이 남아 있지 않은 상태에서 M.O.D.O.K.을 쓰러뜨렸습니다!");
+                Win("구금실이 남아 있지 않은 상태에서 M.O.D.O.K.을 쓰러뜨렸습니다!");
                 return true;
             }
             if (W93CodeIn(Villain, "50129a", "50129b") && !IsTextBlanked(Villain))
@@ -988,12 +1004,12 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(under);
                 under.Zone = Zone.Discard;
                 owner.Discard.Add(under);
-                Say($"역공학: 아래에 있던 '{under.Name}'을(를) 소유자 버린 더미로 보냅니다.");
+                Say($"역공학: 아래에 있던 {Josa.QEul(under.Name)} 소유자 버린 더미로 보냅니다.");
             }
             a.Host = null;
             ResetCard(a);
             ToEncounterDiscard(a);
-            Say($"{a.Name}을(를) 버립니다.");
+            Say($"{Josa.Eul(a.Name)} 버립니다.");
         }
 
         /// <summary>어댑토이드 개조 1B — 단계 완료 난입. 처리했으면 true.</summary>
@@ -1010,7 +1026,7 @@ namespace MarvelChampionsPC.Engine
             W93SetAsideAdaptoidEnvs.Remove(env);
             env.Zone = Zone.Play;
             Play.Add(env);
-            Say($"어댑토이드 개조: 따로 빼 둔 {env.Name}을(를) 플레이에 놓습니다.");
+            Say($"어댑토이드 개조: 따로 빼 둔 {Josa.Eul(env.Name)} 플레이에 놓습니다.");
             W93EnterAdaptoidEnv(env);
             if (W93SetAsideAdaptoidEnvs.Count == 0)
             {
@@ -1093,14 +1109,14 @@ namespace MarvelChampionsPC.Engine
                     W93SupportMinion = null;
                     if (wasEngaged != null && !wasEngaged.Defeated)
                     {
-                        Say($"썬더볼트 지원대: {previous.Name}이(가) {wasEngaged.Label}와(과) 교전합니다.");
+                        Say($"썬더볼트 지원대: {Josa.Iga(previous.Name)} {Josa.Wa(wasEngaged.Label)} 교전합니다.");
                         W93Engage(previous, wasEngaged);
                     }
                     else previous.EngagedWith = null;
                 }
                 W93AttachToSupport(chosen);
             }
-            else Say($"썬더볼트 지원대: {chosen.Name}이(가) 그대로 남습니다.");
+            else Say($"썬더볼트 지원대: {Josa.Iga(chosen.Name)} 그대로 남습니다.");
             if (W93SupportMinion != null)
             {
                 int heal = PlayerCount * (W93Expert ? 2 : 1);
@@ -1124,14 +1140,14 @@ namespace MarvelChampionsPC.Engine
             PlayerState player = ControllerOf(attacker) ?? Active;
             bool heroAttack = player != null && attacker == player.Identity;
             // 메인 음모 강제 반응: 썬더볼트 하수인을 공격한 뒤 그 하수인은 공격한 플레이어와 교전.
-            if (heroAttack && Minions.Contains(target) && W93IsThunderbolt(target)
+            if (player != null && Minions.Contains(target) && W93IsThunderbolt(target)
                 && MainScheme != null && W93Code(MainScheme, "50130b") && !IsTextBlanked(MainScheme)
                 && target.EngagedWith != player)
             {
                 if (W93IsSupportMinion(target)) W93EngageFromSupport(target, player);
                 else
                 {
-                    Say($"이탈 요원 검거: {target.Name}이(가) {player.Label}와(과) 교전합니다.");
+                    Say($"이탈 요원 검거: {Josa.Iga(target.Name)} {Josa.Wa(player.Label)} 교전합니다.");
                     W93Engage(target, player);
                 }
             }
@@ -1171,7 +1187,11 @@ namespace MarvelChampionsPC.Engine
                     }
                 }
                 // 무고한 행인들(50134): 당신이 적을 공격한 뒤.
-                W93BystandersTrigger(player);
+                // 항목12 — 환영으로 아군이 대상이 됐으면 적을 공격한 것이 아니다.
+                if (Enemies.Contains(target) ||
+                    (target.Def != null && (target.Def.Kind == CardType.Minion ||
+                                            target.Def.Kind == CardType.Villain)))
+                    W93BystandersTrigger(player);
             }
         }
 

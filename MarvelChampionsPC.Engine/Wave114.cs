@@ -165,14 +165,14 @@ namespace MarvelChampionsPC.Engine
                 using (As(player))
                 {
                     if (!W114Ask(c.Def.Ko,
-                            "시작: 시작 손패를 뽑기 전에 " + c.Def.Ko + "을(를) 손에 넣을까요?",
+                            "시작: 시작 손패를 뽑기 전에 " + Josa.Eul(c.Def.Ko) + " 손에 넣을까요?",
                             c.Def.Code, "손에 넣는다"))
                         continue;
                 }
                 player.Deck.Remove(c);
                 c.Zone = Zone.Hand;
                 player.Hand.Add(c);
-                Say("시작: " + c.Name + "을(를) 손에 넣습니다.");
+                Say("시작: " + Josa.Eul(c.Name) + " 손에 넣습니다.");
             }
             Ui.Refresh();
         }
@@ -298,7 +298,7 @@ namespace MarvelChampionsPC.Engine
                 : PickCharacter("워라밸 — 형태 변경 추가 비용으로 버릴 카드", Hand.ToList());
             if (drop == null) return false;
             DiscardFromHand(drop, "워라밸");
-            Say("워라밸: 형태 변경 추가 비용으로 " + drop.Name + "을(를) 버립니다.");
+            Say("워라밸: 형태 변경 추가 비용으로 " + Josa.Eul(drop.Name) + " 버립니다.");
             Ui.Refresh();
             return true;
         }
@@ -347,7 +347,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Title = ev.Def.Ko,
                     CardKo = ev.Def.Ko,
-                    Message = "비용 " + cost + "을(를) 지불할 카드를 고르세요.",
+                    Message = "비용 " + Josa.Eul(cost) + " 지불할 카드를 고르세요.",
                     Card = ev.Def,
                     PlayingCard = ev,
                     Cost = cost
@@ -569,7 +569,7 @@ namespace MarvelChampionsPC.Engine
             using (As(jessica))
             {
                 if (!W114Ask("정황 증거",
-                        enemy.Name + "이(가) 격파됐습니다. 정황 증거를 소진해 증거 카운터 1개를 놓을까요?",
+                        Josa.Iga(enemy.Name) + " 격파됐습니다. 정황 증거를 소진해 증거 카운터 1개를 놓을까요?",
                         "61010", "소진하고 증거를 놓는다"))
                     return;
                 evidence.Exhausted = true;
@@ -880,7 +880,7 @@ namespace MarvelChampionsPC.Engine
             if (ally == null || ally.Def == null) return;
             if (ally.Def.Unique && DuplicateUniqueInPlay(ally))
             {
-                Say(source + ": " + ally.Name + "은(는) 고유 카드라 이미 플레이 영역에 있어 버립니다.");
+                Say(source + ": " + Josa.Eun(ally.Name) + " 고유 카드라 이미 플레이 영역에 있어 버립니다.");
                 ResetCard(ally);
                 ally.Zone = Zone.Discard;
                 Discard.Add(ally);
@@ -891,7 +891,7 @@ namespace MarvelChampionsPC.Engine
             ally.Owner = Active;
             Play.Add(ally);
             InitEntryCounters(ally);
-            Say(source + ": " + ally.Name + "이(가) 플레이 영역에 들어옵니다.");
+            Say(source + ": " + Josa.Iga(ally.Name) + " 플레이 영역에 들어옵니다.");
             EnforceAllyLimitAfterPlay(ally);
             if (!Play.Contains(ally)) return;
             bool prev = AllyEnteringByPlay;

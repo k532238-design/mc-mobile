@@ -36,7 +36,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 구간14 확정4 — (thwart) 능력이라 순찰 중에는 메인 음모가 후보에서 빠진다.
             Card sch = rt.PickSchemeForThreatRemoval(n, true);
             if (sch == null) return;
-            rt.Say($"\"나는 그루트\": 성장 카운터 {n}개만큼 위협 {n}을(를) 제거합니다.");
+            rt.Say($"\"나는 그루트\": 성장 카운터 {n}개만큼 위협 {Josa.Eul(n)} 제거합니다.");
             rt.RemoveThreat(sch, n, "\"나는 그루트\"", true);
         }
     }
@@ -179,14 +179,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (rt.Form != Form.Hero) { rt.Say("능숙한 집중은 히어로 형태에서만 사용할 수 있습니다."); rt.Sound(SoundKind.Deny); return; }
             card.Exhausted = true;
-            // 웨이브3 재검사 — 준비 후 같은 턴 재사용하면 할인이 쌓이고, 소유자 본인 카드에만 적용된다.
-            if (rt.Game.GmwSuperpowerDiscountOwner != rt.Game.ActiveIndex)
-            {
-                rt.Game.GmwSuperpowerDiscount = 0;
-                rt.Game.GmwSuperpowerDiscountOwner = rt.Game.ActiveIndex;
-            }
-            rt.Game.GmwSuperpowerDiscount += 1;
-            rt.Say($"능숙한 집중: 이번 턴 다음 [[초능력]] 카드 비용 -{rt.Game.GmwSuperpowerDiscount}");
+            // 정리2 묶음2 C12 — 플레이어별 공용 저장소에 쌓는다(49023과 동일).
+            // 준비 후 같은 턴 재사용하면 쌓이고, 다른 플레이어 할인은 건드리지 않는다.
+            PlayerState owner = rt.Game.ControllerOf(card) ?? rt.Game.Active;
+            int total = rt.Game.AddDeftFocusDiscount(owner);
+            rt.Say($"능숙한 집중: 이번 턴 다음 [[초능력]] 카드 비용 -{total}");
             rt.Refresh();
         }
     }
@@ -470,7 +467,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             bool entered = false;
             if (found != null)
             {
-                rt.Say($"문제를 찾아서: {found.Name}을(를) 교전 상태로 놓습니다.");
+                rt.Say($"문제를 찾아서: {Josa.Eul(found.Name)} 교전 상태로 놓습니다.");
                 rt.Game.PutMinion(found, false);   // v3.15.8 — put that minion into play
                 entered = rt.Minions.Contains(found);
             }
@@ -757,7 +754,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card top;
             int icons = rt.Game.V192DiscardTopBoost(out top);
             if (top != null)
-                rt.Say($"위험에 맞서기: {top.Name}을(를) 버립니다. (부스트 아이콘 {icons})");
+                rt.Say($"위험에 맞서기: {Josa.Eul(top.Name)} 버립니다. (부스트 아이콘 {icons})");
             if (icons > 0 && rt.Identity != null) rt.DealDamage(rt.Identity, icons, "위험에 맞서기");
         }
     }
@@ -784,13 +781,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             int n = 2 * rt.PlayerCount;
-            var peek = new List<Card>();
-            for (int i = 0; i < n; i++)
-            {
-                Card c = rt.Game.TopEncounter();
-                if (c == null) break;
-                peek.Add(c);
-            }
+            // 정리1C 근사16 — 보기(look)는 모자라도 재섞어 마저 보지 않는다(있는 만큼만).
+            var peek = rt.Game.TakeTopEncounterCards(n);
             if (peek.Count == 0) { rt.Draw(1); return; }
             while (peek.Count > 0)
             {
@@ -801,7 +793,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card sel = p.Options[pick].Tag as Card;
                 if (sel == null || !peek.Contains(sel)) break;
                 peek.Remove(sel);
-                rt.Say($"적진으로: {sel.Name}을(를) 버립니다.");
+                rt.Say($"적진으로: {Josa.Eul(sel.Name)} 버립니다.");
                 rt.Game.ToEncounterDiscard(sel);
             }
             // 웨이브3 재검사 — 남은 카드는 각각 맨 위/맨 아래를 원하는 순서로 놓는다.
@@ -810,7 +802,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var toBottom = new List<Card>();
             foreach (Card c in peek)
             {
-                var q = new ChoicePrompt { Title = "적진으로", Message = $"'{c.Name}'을(를) 조우 덱 어디에 둘까요?", PreviewCode = c.Def.Code, Cancelable = false };
+                var q = new ChoicePrompt { Title = "적진으로", Message = $"{Josa.QEul(c.Name)} 조우 덱 어디에 둘까요?", PreviewCode = c.Def.Code, Cancelable = false };
                 q.Add("맨 위"); q.Add("맨 아래");
                 if (rt.Choose(q) == 1) toBottom.Add(c); else toTop.Add(c);
             }
@@ -821,8 +813,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             foreach (Card c in toBottom) c.Zone = Zone.EncounterDeck;
             rt.Game.EncounterDeck.InsertRange(0, toTop);
             rt.Game.EncounterDeck.AddRange(toBottom);
-            foreach (Card c in toTop) rt.Say($"적진으로: {c.Name}을(를) 조우 덱 맨 위에 둡니다.");
-            foreach (Card c in toBottom) rt.Say($"적진으로: {c.Name}을(를) 조우 덱 맨 아래에 둡니다.");
+            foreach (Card c in toTop) rt.Say($"적진으로: {Josa.Eul(c.Name)} 조우 덱 맨 위에 둡니다.");
+            foreach (Card c in toBottom) rt.Say($"적진으로: {Josa.Eul(c.Name)} 조우 덱 맨 아래에 둡니다.");
             rt.Draw(1);
         }
 
@@ -857,7 +849,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (allies.Count > 0)
             {
                 Card t = allies.Count == 1 ? allies[0] : rt.PickCharacter("열렬한 결의 — 준비시킬 캐릭터", allies, true);
-                if (t != null) { rt.TryReady(t, "준비"); rt.Say($"{t.Name}을(를) 준비시킵니다."); }
+                if (t != null) { rt.TryReady(t, "준비"); rt.Say($"{Josa.Eul(t.Name)} 준비시킵니다."); }
             }
             rt.Draw(1);
         }
@@ -947,7 +939,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     t.Discard.Remove(c2);
                     c2.Zone = Zone.Hand;
                     t.Hand.Add(c2);
-                    rt.Say($"검증된 방법: {c2.Name}을(를) 손에 넣습니다.");
+                    rt.Say($"검증된 방법: {Josa.Eul(c2.Name)} 손에 넣습니다.");
                 }
             }
             GmwMarketHelp.RemoveFromGame(rt, card);
@@ -971,7 +963,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (t == null) break;
                 targets.Remove(t);
                 rt.TryReady(t, "준비");
-                rt.Say($"{t.Name}을(를) 준비시킵니다.");
+                rt.Say($"{Josa.Eul(t.Name)} 준비시킵니다.");
             }
             GmwMarketHelp.RemoveFromGame(rt, card);
         }
@@ -1129,7 +1121,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var tied = cards.Where(c => c.Def.Cost == low).ToList();
             Card t = tied.Count == 1 ? tied[0] : rt.PickCharacter("눈에 띄지 않는 상자 — 수집품에 넣을 카드", tied, true);
             if (t == null) t = tied[0];
-            rt.Say($"눈에 띄지 않는 상자: {t.Name}을(를) 수집품에 넣습니다.");
+            rt.Say($"눈에 띄지 않는 상자: {Josa.Eul(t.Name)} 수집품에 넣습니다.");
             rt.Game.GmwPutIntoCollection(t);
         }
     }
@@ -1333,7 +1325,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Game.Surge("일편단심의 분노");
                 return;
             }
-            rt.Say($"일편단심의 분노: 로난이 {holder.Label}을(를) 공격합니다. (일상 형태라도)");
+            rt.Say($"일편단심의 분노: 로난이 {Josa.Eul(holder.Label)} 공격합니다. (일상 형태라도)");
             // 웨이브3 GMW 재검사 — 부스트 카드·추가 부스트·광신이 붙는 정식 활성화 공격.
             using (rt.Game.As(holder))
             {
@@ -1671,7 +1663,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         {
                             Card lost = fp.Hand[rt.Game.Rng.Next(fp.Hand.Count)];
                             rt.Game.DiscardFromHand(lost, "동력 흡수");
-                            rt.Say($"동력 흡수: 첫 번째 플레이어의 손에서 {lost.Name}을(를) 무작위로 버립니다.");
+                            rt.Say($"동력 흡수: 첫 번째 플레이어의 손에서 {Josa.Eul(lost.Name)} 무작위로 버립니다.");
                         }
                         else rt.Say("동력 흡수: 첫 번째 플레이어의 손패가 없습니다.");
                     }
@@ -1779,7 +1771,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 Card lost = rt.Hand[rt.Game.Rng.Next(rt.Hand.Count)];
                 rt.DiscardCardFromHand(lost, "추격 중");
-                rt.Say($"추격 중: {lost.Name}을(를) 무작위로 버립니다.");
+                rt.Say($"추격 중: {Josa.Eul(lost.Name)} 무작위로 버립니다.");
             }
         }
     }

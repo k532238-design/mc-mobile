@@ -79,7 +79,7 @@ namespace MarvelChampionsPC.Engine
             {
                 if (!CanAfford(cost, found))
                 {
-                    Say("발명가: 비용 " + cost + "을(를) 지불할 자원이 부족합니다.");
+                    Say("발명가: 비용 " + Josa.Eul(cost) + " 지불할 자원이 부족합니다.");
                     Ui.Sound(SoundKind.Deny);
                     return true;
                 }
@@ -87,7 +87,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Title = "발명가",
                     CardKo = found.Def.Ko,
-                    Message = "비용 " + cost + "을(를) 지불하세요. (발명가로 -2)",
+                    Message = "비용 " + Josa.Eul(cost) + " 지불하세요. (발명가로 -2)",
                     Card = found.Def,
                     PlayingCard = found,
                     Cost = cost
@@ -103,7 +103,7 @@ namespace MarvelChampionsPC.Engine
             Deck.Remove(found);
             Shuffle(Deck);
             ResetCard(found);
-            Say("발명가: 슈리를 소진하고 덱에서 " + found.Name + "을(를) 플레이합니다. (비용 -2)");
+            Say("발명가: 슈리를 소진하고 덱에서 " + Josa.Eul(found.Name) + " 플레이합니다. (비용 -2)");
             W71PutCardIntoPlay(found, "발명가");
             Ui.Refresh();
             return true;
@@ -156,7 +156,7 @@ namespace MarvelChampionsPC.Engine
                         Card top = TopEncounter();
                         if (top == null) break;
                         discarded.Add(top);
-                        Say("잠입: 조우 덱 위에서 " + top.Name + "을(를) 버립니다.");
+                        Say("잠입: 조우 덱 위에서 " + Josa.Eul(top.Name) + " 버립니다.");
                         ToEncounterDiscard(top);
                     }
                     if (discarded.Count > 0 && !GameEnded)
@@ -173,7 +173,7 @@ namespace MarvelChampionsPC.Engine
                         if (m != null && EncounterDiscard.Contains(m))
                         {
                             EncounterDiscard.Remove(m);
-                            Say("잠입: " + m.Name + "을(를) 당신과 교전 중인 상태로 플레이 영역에 놓습니다.");
+                            Say("잠입: " + Josa.Eul(m.Name) + " 당신과 교전 중인 상태로 플레이 영역에 놓습니다.");
                             PutMinion(m, false);
                         }
                     }
@@ -207,7 +207,7 @@ namespace MarvelChampionsPC.Engine
                             Deck.Remove(found);
                             Discard.Remove(found);
                             ResetCard(found);
-                            Say("팬서의 심장: " + found.Name + "을(를) 찾아 플레이 영역에 놓습니다.");
+                            Say("팬서의 심장: " + Josa.Eul(found.Name) + " 찾아 플레이 영역에 놓습니다.");
                             W71PutCardIntoPlay(found, "팬서의 심장");
                         }
                     }
@@ -308,7 +308,7 @@ namespace MarvelChampionsPC.Engine
                         pick.Zone = Zone.Deck;
                         Deck.Add(pick);
                         Shuffle(Deck);
-                        Say("아자-아단나: " + pick.Name + "을(를) 덱에 섞어 넣습니다.");
+                        Say("아자-아단나: " + Josa.Eul(pick.Name) + " 덱에 섞어 넣습니다.");
                         break;
                     }
                     case "51030": // 도라 밀라제 — 소진 → 동료 특별 해결 + 그 동료 피해 1 치료
@@ -335,7 +335,7 @@ namespace MarvelChampionsPC.Engine
                         if (Form != Form.Hero) { Say("에너지 곤봉: 히어로 형태에서만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return; }
                         Card host = card.Host;
                         if (host == null) { Say("에너지 곤봉: 장착된 적이 없습니다."); return; }
-                        Say("에너지 곤봉: " + host.Name + "이(가) 당신을 공격합니다.");
+                        Say("에너지 곤봉: " + Josa.Iga(host.Name) + " 당신을 공격합니다.");
                         if (host == Villain) VillainAttacks("에너지 곤봉");
                         else if (Minions.Contains(host)) MinionAttack(host, false, false, 0, true);
                         if (!GameEnded && host.Attachments.Contains(card))
@@ -395,7 +395,7 @@ namespace MarvelChampionsPC.Engine
                             ResetCard(pick);
                             pick.Zone = Zone.Hand;
                             Hand.Add(pick);
-                            Say("매니폴드: " + chosen.Label + "이(가) " + pick.Name + "을(를) 손에 넣습니다.");
+                            Say("매니폴드: " + Josa.Iga(chosen.Label) + " " + Josa.Eul(pick.Name) + " 손에 넣습니다.");
                         }
                     }
                     Shuffle(Deck);
@@ -414,19 +414,14 @@ namespace MarvelChampionsPC.Engine
             if (defeater == null || defeater.Defeated) defeater = Active;
             using (As(defeater))
             {
-                var top = new List<Card>();
-                for (int i = 0; i < 5; i++)
-                {
-                    Card c = TopEncounter();
-                    if (c == null) break;
-                    top.Add(c);
-                }
+                // 정리1C 근사16 — 보기(looks)는 모자라도 재섞어 마저 보지 않는다(있는 만큼만).
+                var top = TakeTopEncounterCards(5);
                 if (top.Count == 0)
                 {
                     Say("위장 잠입: 조우 덱에 카드가 없습니다.");
                     return true;
                 }
-                Say("위장 잠입: " + defeater.Label + "이(가) 조우 덱 위 " + top.Count + "장을 봅니다.");
+                Say("위장 잠입: " + Josa.Iga(defeater.Label) + " 조우 덱 위 " + top.Count + "장을 봅니다.");
                 // 시나리오 고유 판정: 빌런·메인 음모·시나리오 세트 카드는 제외한다(근사 — 확인 필요).
                 var eligible = top.Where(c => c.Def != null && !W95IsScenarioSpecific(c)).ToList();
                 if (eligible.Count > 0)
@@ -447,7 +442,7 @@ namespace MarvelChampionsPC.Engine
                         ResetCard(chosen);
                         chosen.Zone = Zone.Victory;
                         VictoryDisplay.Add(chosen);
-                        Say("위장 잠입: " + chosen.Name + "을(를) 승리 영역에 넣습니다.");
+                        Say("위장 잠입: " + Josa.Eul(chosen.Name) + " 승리 영역에 넣습니다.");
                     }
                 }
                 // 나머지는 원하는 순서로 위/아래에 놓는다 — 한 장씩 고른다.

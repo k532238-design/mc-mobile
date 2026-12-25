@@ -23,13 +23,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.IsTextBlanked(card)) { rt.Say($"{card.Name}: 본문이 무효입니다."); return; }
             if (g.Form != Form.AlterEgo)
             {
-                rt.Say($"{card.Name}은(는) 일상 형태에서만 발동할 수 있습니다.");
+                rt.Say($"{Josa.Eun(card.Name)} 일상 형태에서만 발동할 수 있습니다.");
                 rt.Sound(SoundKind.Deny);
                 return;
             }
             if (card.Exhausted)
             {
-                rt.Say($"{card.Name}이(가) 이미 소진되었습니다.");
+                rt.Say($"{Josa.Iga(card.Name)} 이미 소진되었습니다.");
                 rt.Sound(SoundKind.Deny);
                 return;
             }

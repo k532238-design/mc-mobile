@@ -80,7 +80,7 @@ namespace MarvelChampionsPC.Engine
                 LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("03001a", "all-day"), Identity, Active);
                 HeroAbilityUsed = true;
                 TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
-                Say($"난 하루 종일이라도 할 수 있어!: {drop.Name}을(를) 버리고 캡틴 아메리카 준비!");
+                Say($"난 하루 종일이라도 할 수 있어!: {Josa.Eul(drop.Name)} 버리고 캡틴 아메리카 준비!");
                 Ui.Animate(AnimKind.Banner, null, "준비!");
                 Ui.Refresh();
                 return true;
@@ -105,13 +105,13 @@ namespace MarvelChampionsPC.Engine
                     Deck.RemoveAt(0);
                     // 봇 검수 — 거울의 미로 강제 난입(덱에서 조우 카드 버리기).
                     if (SmMazeOfMirrorsInterrupt(top)) continue;
-                    Say($"십 대의 기운: {top.Name}을(를) 버립니다.");
+                    Say($"십 대의 기운: {Josa.Eul(top.Name)} 버립니다.");
                     if (top.Def.Set == "ms_marvel" && top.Def.Code != AlterDef.Code)
                     {
                         found = top;
                         top.Zone = Zone.Hand;
                         Hand.Add(top);
-                        Say($"십 대의 기운: 미즈 마블 카드 '{top.Name}'을(를) 손에 넣습니다.");
+                        Say($"십 대의 기운: 미즈 마블 카드 {Josa.QEul(top.Name)} 손에 넣습니다.");
                         break;
                     }
                     top.Zone = Zone.Discard;
@@ -200,7 +200,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "커져라!",
-                        Message = $"'{eventCard.Name}'이(가) 주는 피해를 2 늘릴까요? (커져라! 소진)",
+                        Message = $"{Josa.QIga(eventCard.Name)} 주는 피해를 2 늘릴까요? (커져라! 소진)",
                         PreviewCode = "05010",
                         CancelLabel = "넘어간다"
                     };
@@ -225,7 +225,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "작아져라!",
-                        Message = $"'{eventCard.Name}'이(가) 제거하는 위협을 2 늘릴까요? (작아져라! 소진)",
+                        Message = $"{Josa.QIga(eventCard.Name)} 제거하는 위협을 2 늘릴까요? (작아져라! 소진)",
                         PreviewCode = "05011",
                         CancelLabel = "넘어간다"
                     };
@@ -300,7 +300,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "형태 유전",
-                Message = $"'{eventCard.Name}'을(를) 손으로 되돌릴까요? (미즈 마블 소진)",
+                Message = $"{Josa.QEul(eventCard.Name)} 손으로 되돌릴까요? (미즈 마블 소진)",
                 PreviewCode = "05001a",
                 // 출처는 방금 플레이한 이벤트가 아니라 미즈 마블 본인이다.
                 // 이 창은 이벤트 플레이 범위(EffectScope=이벤트 카드) 안에서 뜨고
@@ -318,7 +318,7 @@ namespace MarvelChampionsPC.Engine
             eventCard.Zone = Zone.Hand;
             Hand.Add(eventCard);
             Identity.Exhausted = true;
-            Say($"형태 유전: {eventCard.Name}을(를) 손으로 되돌립니다. (미즈 마블 소진)");
+            Say($"형태 유전: {Josa.Eul(eventCard.Name)} 손으로 되돌립니다. (미즈 마블 소진)");
             Ui.Animate(AnimKind.Banner, null, "형태 유전!");
             Ui.Refresh();
         }
@@ -336,7 +336,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (c.Exhausted && c.Def.Code != "01068")
             {
-                Say($"{c.Name}이(가) 이미 소진되었습니다.");
+                Say($"{Josa.Iga(c.Name)} 이미 소진되었습니다.");
                 Ui.Sound(SoundKind.Deny);
                 return true;
             }
@@ -395,6 +395,7 @@ namespace MarvelChampionsPC.Engine
             ally.Zone = Zone.Hand;
             daggerOwner.Hand.Add(ally);
             Say("레드 대거: 자원을 소비해 소유자의 손으로 되돌아갑니다.");
+            W92TryAbductReturnedAlly(ally);   // 구간49 A2 — 손행도 플레이 이탈이다
             Ui.Refresh();
             return true;
         }
@@ -642,7 +643,7 @@ namespace MarvelChampionsPC.Engine
                     if (Villain.Stunned)
                     {
                         Villain.Status &= ~Status.Stunned;
-                        Say($"{vname}이(가) 기절 상태라 활성화하지 못합니다. (기절 제거)");
+                        Say($"{Josa.Iga(vname)} 기절 상태라 활성화하지 못합니다. (기절 제거)");
                         Ui.Animate(AnimKind.Status, Villain.Uid, "기절!");
                         Ui.Refresh();
                         Ui.Pause(320);
@@ -650,7 +651,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     // v3.15.6 — 악명 수치가 단계별로 다르다: (I) 1 / (II) 2 / (III) 3 (조우 카드 공격 경로와 같은 계산).
                     int inf = Villain.Def.Code == "02003a" ? 3 : Villain.Def.Code == "02002a" ? 2 : 1;
-                    Say($"{vname}은(는) 공격하는 대신 사업을 확장합니다. 범죄 조직에 악명 카운터 {inf}개.");
+                    Say($"{Josa.Eun(vname)} 공격하는 대신 사업을 확장합니다. 범죄 조직에 악명 카운터 {inf}개.");
                     AddInfamy(inf);
                     Ui.Refresh();
                     Ui.Pause(300);
@@ -659,7 +660,7 @@ namespace MarvelChampionsPC.Engine
                 if (Villain.Confused)
                 {
                     Villain.Status &= ~Status.Confused;
-                    Say($"{vname}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거)");
+                    Say($"{Josa.Iga(vname)} 혼란 상태라 암약하지 못합니다. (혼란 제거)");
                     Ui.Animate(AnimKind.Status, Villain.Uid, "혼란!");
                     Ui.Refresh();
                     Ui.Pause(320);
@@ -689,7 +690,7 @@ namespace MarvelChampionsPC.Engine
                 if (Villain.Confused)
                 {
                     Villain.Status &= ~Status.Confused;
-                    Say($"{vname}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거)");
+                    Say($"{Josa.Iga(vname)} 혼란 상태라 암약하지 못합니다. (혼란 제거)");
                     Ui.Animate(AnimKind.Status, Villain.Uid, "혼란!");
                     Ui.Refresh();
                     Ui.Pause(320);
@@ -821,7 +822,7 @@ namespace MarvelChampionsPC.Engine
             boost.Zone = Zone.EncounterDeck;
             if (!EncounterDeck.Contains(boost)) EncounterDeck.Add(boost);
             Shuffle(EncounterDeck);
-            Say($"{reason}: {boost.Name}을(를) 조우 덱에 섞습니다.");
+            Say($"{reason}: {Josa.Eul(boost.Name)} 조우 덱에 섞습니다.");
         }
 
         /// <summary>Wave 1 부스트 카드의 ★ 효과 — 처리했으면 true.</summary>
@@ -943,8 +944,42 @@ namespace MarvelChampionsPC.Engine
             return box[0];
         }
 
+        /// <summary>정리1A C9 — 에너지 배리어 공용 offer(05017·31018 동일 처리).</summary>
+        public ReactionOffer EnergyBarrierOffer(string code, int[] box, HashSet<string> usedBarriers)
+        {
+            Func<Card> pick = () => Play.FirstOrDefault(c => c.Def != null && c.Def.Code == code &&
+                !IsTextBlanked(c) && c.Counters > 0 && !usedBarriers.Contains(c.Uid));
+            return new ReactionOffer
+            {
+                Name = "에너지 배리어",
+                Label = "피해 1 방지 + 반격 1",
+                Detail = "에너지 배리어 (필드)",
+                Code = code,
+                Title = "에너지 배리어",
+                MessageOf = () =>
+                {
+                    Card b = pick();
+                    return $"피해 {box[0]}점 중 1점을 방지하고 적 하나에게 피해 1점을 줄까요? (반사 카운터 {(b != null ? b.Counters : 0)})";
+                },
+                Available = () => !GameEnded && box[0] > 0 && pick() != null,
+                Use = () =>
+                {
+                    Card eb = pick();
+                    if (eb == null) return false;
+                    usedBarriers.Add(eb.Uid);   // 격발 1회당 사본마다 한 번
+                    eb.Counters--;
+                    box[0] = Math.Max(0, box[0] - 1);
+                    Card t = PickEnemy("에너지 배리어 — 피해 1", true, true, true);   // 반사 피해는 공격이 아니다(경호 무시)
+                    if (t != null) DealDamage(t, 1, false, "에너지 배리어");
+                    Say($"에너지 배리어: 피해 1점 방지 (남은 피해 {box[0]}, 반사 카운터 {eb.Counters})");
+                    if (eb.Counters <= 0) DiscardFromPlay(eb, "반사 카운터 소진");   // Uses 마지막 카운터 제거 시 버림
+                    return true;
+                }
+            };
+        }
+
         /// <summary>Wave 1 방지 카드의 반응 목록 — 방패 방어 · 여유 공간 · 에너지 배리어.</summary>
-        public List<ReactionOffer> Wave1DamagePreventionOffers(int[] box, HashSet<string> usedBarriers, bool allowDefenseOnly = true)
+        public List<ReactionOffer> Wave1DamagePreventionOffers(int[] box, HashSet<string> usedBarriers, bool allowDefenseOnly = true, bool identityTarget = true)
         {
             var list = new List<ReactionOffer>();
 
@@ -1012,35 +1047,13 @@ namespace MarvelChampionsPC.Engine
             });
             }
 
-            // 에너지 배리어 (05017) — 피해 1건당 1회
-            list.Add(new ReactionOffer
+            // 정리1A C9 — 에너지 배리어(05017·31018) 공용 처리: 아이덴티티가 받는 피해에만 제시,
+            //   격발 1회당 사본마다 한 번(usedBarriers), 본문 무효 사본은 제시·사용 모두 불가.
+            if (identityTarget)
             {
-                Name = "에너지 배리어",
-                Label = "피해 1 방지 + 반격 1",
-                Detail = "에너지 배리어 (필드)",
-                Code = "05017",
-                Title = "에너지 배리어",
-                MessageOf = () =>
-                {
-                    Card b = Play.FirstOrDefault(c => c.Def.Code == "05017" && !IsTextBlanked(c) && c.Counters > 0 && !usedBarriers.Contains(c.Uid));
-                    return $"피해 {box[0]}점 중 1점을 방지하고 적 하나에게 피해 1점을 줄까요? (반사 카운터 {(b != null ? b.Counters : 0)})";
-                },
-                Available = () => !GameEnded && box[0] > 0 &&
-                    Play.Any(c => c.Def.Code == "05017" && !IsTextBlanked(c) && c.Counters > 0 && !usedBarriers.Contains(c.Uid)),
-                Use = () =>
-                {
-                    Card eb = Play.FirstOrDefault(c => c.Def.Code == "05017" && !IsTextBlanked(c) && c.Counters > 0 && !usedBarriers.Contains(c.Uid));
-                    if (eb == null) return false;
-                    usedBarriers.Add(eb.Uid);   // 피해 1건당 배리어 1장당 1회
-                    eb.Counters--;
-                    box[0] = Math.Max(0, box[0] - 1);
-                    Card t = PickEnemy("에너지 배리어 — 피해 1", true, true, true);   // 반사 피해는 공격이 아니다(경호 무시, v1.9.1)
-                    if (t != null) DealDamage(t, 1, false, "에너지 배리어");
-                    Say($"에너지 배리어: 피해 1점 방지 (남은 피해 {box[0]}, 반사 카운터 {eb.Counters})");
-                    if (eb.Counters <= 0) DiscardFromPlay(eb, "반사 카운터 소진");
-                    return true;
-                }
-            });
+                list.Add(EnergyBarrierOffer("05017", box, usedBarriers));
+                list.Add(EnergyBarrierOffer("31018", box, usedBarriers));
+            }
 
             return list;
         }
@@ -1073,7 +1086,7 @@ namespace MarvelChampionsPC.Engine
                 Detail = "노바 (필드)",
                 Code = "05012",
                 Title = "노바",
-                MessageOf = () => $"{attacker.Name}이(가) 공격하려 합니다. 에너지 자원을 소비해 피해 2점을 줄까요?",
+                MessageOf = () => $"{Josa.Iga(attacker.Name)} 공격하려 합니다. 에너지 자원을 소비해 피해 2점을 줄까요?",
                 Available = () => !used && !GameEnded && attacker != null &&
                     Play.Any(c => c.Def.Code == "05012" && !IsTextBlanked(c)) &&
                     BuildPaymentOptions(null).Any(o => o.Type == "energy" || o.Type == "wild"),
@@ -1198,14 +1211,18 @@ namespace MarvelChampionsPC.Engine
             return ally.Attachments.Any(a => a.Def.Code == "03031") ? 1 : 0;
         }
 
-        /// <summary>메이크 더 콜 — 버린 더미의 동료를 인쇄 비용을 지불하고 플레이한다.</summary>
+        /// <summary>메이크 더 콜(01071·03016·21056·23020 공용) — 아무 플레이어의
+        /// 버린 더미 동료의 인쇄 비용을 지불하고 내 조종으로 플레이 영역에 놓는다.
+        /// 정리 3단계 항목9 C16 통일: 소유자는 원래 버린 더미 플레이어, 조종만
+        /// 지금 플레이어로 이동, 진입 카운터 초기화, 성향 자원 2배(앞군 기준),
+        /// 탈락한 플레이어의 버린 더미는 후보에서 제외(뒤군 23020에서 가져옴).</summary>
         public void ResolveMakeTheCall(string previewCode = "01071")
         {
             // v2.0 Phase 2 — 인쇄 문구는 '플레이어의 버린 카드 더미'다. 2인에서는 어느 플레이어의 버린 더미든 고를 수 있다.
             var allies = new List<Card>();
             var from = new List<List<Card>>();
-            if (PlayerCount > 1) { foreach (PlayerState p in Players) from.Add(p.Discard); }
-            else from.Add(Discard);
+            foreach (PlayerState p in PlayersInPlayerOrder())
+                if (!p.Defeated) from.Add(p.Discard);   // 항목9 C16 — 탈락자 더미 제외
             foreach (List<Card> pile in from)
                 // v3.15.19 — 고유 동료는 같은 고유 카드가 이미 플레이 영역에 있으면 놓을 수 없다.
                 foreach (Card c in pile) if (c.Def.Kind == CardType.Ally && !DuplicateUniqueInPlay(c)) allies.Add(c);
@@ -1231,7 +1248,8 @@ namespace MarvelChampionsPC.Engine
             if (pick < 0 || pick >= prompt.Options.Count) { AbortPlayIfCanceled(-1); return; }
             Card target = (Card)prompt.Options[pick].Tag;
             int cost = Math.Max(0, target.Def.Cost);
-            if (!CanAfford(cost))
+            // 항목9 C16 — 성향 2배 등 대상 동료 기준 조건부 자원까지 합산해 판정한다.
+            if (!CanAfford(cost, target))
             {
                 Say($"{target.Name}의 비용 {cost}를 지불할 자원이 부족합니다.");
                 AbortPlayIfCanceled(-1);
@@ -1243,7 +1261,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Title = "메이크 더 콜 — " + target.Name,
                     CardKo = target.Name,
-                    Message = $"비용 {cost}을(를) 지불하세요.",
+                    Message = $"비용 {Josa.Eul(cost)} 지불하세요.",
                     Card = target.Def,
                     Cost = cost,
                     Discount = 0
@@ -1268,7 +1286,7 @@ namespace MarvelChampionsPC.Engine
             target.Owner = pileOwner;
             Play.Add(target);
             InitEntryCounters(target);
-            Say($"메이크 더 콜: 버린 더미에서 {target.Name}을(를) 불러냅니다!");
+            Say($"메이크 더 콜: 버린 더미에서 {Josa.Eul(target.Name)} 불러냅니다!");
             // 동료 진입 시 "○○ 참전!" 배너는 띄우지 않는다(사용자 요청 2026-12-18).
             // v3.15.17 — 동료 한도(RRG p.7): "This occurs before abilities that resolve upon
             //   entering play." 진입 능력을 해결하기 전에 한도 초과 동료를 먼저 버린다.
@@ -1279,15 +1297,17 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>동료 한도 보정 — 어벤져스 타워(모든 동료가 [[어벤져]]).</summary>
+        /// <summary>동료 한도 보정 — 어벤져스 타워(모든 동료가 [[어벤져]]).
+        /// 정리1A C15 — 03024·04021·21020 공용 처리: 사본마다 +1이라 2장이면 조합 무관 +2,
+        /// 본문 무효·뒷면 사본은 세지 않는다.</summary>
         public int Wave1AllyLimitBonus()
         {
-            // v3.13.3 — 같은 카드의 재판본 04021(호크아이 팩)도 같은 효과다.
-            if (!Play.Any(c => (c.Def.Code == "03024" || c.Def.Code == "04021") && !IsTextBlanked(c))) return 0;   // 웨이브2 재검사 — 본문 무효 시 한도 보정 없음
+            int towers = Play.Count(c => c.Def != null && !c.FaceDown && !IsTextBlanked(c) &&
+                (c.Def.Code == "03024" || c.Def.Code == "04021" || c.Def.Code == "21020"));
+            if (towers == 0) return 0;
             // v3.15.7 — "If each of your allies has the [[Avenger]] trait" — 동료가 0명이면 공허참으로 +1(원작).
-            //  (전에는 allies.Count > 0 조건 때문에 동료가 없을 때 한도가 늘지 않았다.)
             var allies = Play.Where(c => c.Def.Kind == CardType.Ally).ToList();
-            if (allies.All(a => HasTrait(a, "Avenger"))) return 1;
+            if (allies.All(a => HasTrait(a, "Avenger"))) return towers;
             return 0;
         }
 

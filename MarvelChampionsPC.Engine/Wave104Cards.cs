@@ -23,7 +23,7 @@ namespace MarvelChampionsPC.Engine
             if (code != "57002" && code != "57004" && code != "57041" && code != "57043") return;
             W104LeaderDamageImmuneThisPhase = true;
             W104LeaderDamageImmuneStamp = W71PhaseStamp;
-            Say($"{leader.Name}: 공개될 때 — 각 플레이어에게 조우 카드 1장을 나눠줍니다. {leader.Name}은(는) 이번 단계 동안 피해를 받지 않습니다.");
+            Say($"{leader.Name}: 공개될 때 — 각 플레이어에게 조우 카드 1장을 나눠줍니다. {Josa.Eun(leader.Name)} 이번 단계 동안 피해를 받지 않습니다.");
             foreach (PlayerState p in LivingPlayersFromFirst())
             {
                 Card top = TopEncounter();
@@ -82,7 +82,7 @@ namespace MarvelChampionsPC.Engine
                     attachment.Host = host;
                     attachment.Owner = Active;
                     host.Attachments.Add(attachment);
-                    Say($"'{attachment.Name}'이(가) '{host.Name}'에게 장착됩니다.");
+                    Say($"{Josa.QIga(attachment.Name)} '{host.Name}'에게 장착됩니다.");
                     Ui.Refresh();
                     return true;
                 }
@@ -117,7 +117,7 @@ namespace MarvelChampionsPC.Engine
                     attachment.Host = host;
                     attachment.Owner = Active;
                     host.Attachments.Add(attachment);
-                    Say($"'{attachment.Name}'이(가) '{host.Name}'에게 장착됩니다.");
+                    Say($"{Josa.QIga(attachment.Name)} '{host.Name}'에게 장착됩니다.");
                     Ui.Refresh();
                     return true;
                 }
@@ -177,11 +177,17 @@ namespace MarvelChampionsPC.Engine
         public void W104NowItsPersonal(Card obligation)
         {
             if (obligation == null) return;
+            // 묶음3 B7 — 취소 가능은 앞군(56128b) 기준: 확인 질문에서 취소하면 그대로 남는다.
+            if (!W104Ask("이젠 사적인 일이야",
+                    "행동: 이 카드를 게임에서 제거하고 각 플레이어가 리더의 따로 빼 둔 플레이어 카드 2장을 골라 손에 더하겠습니까?",
+                    obligation.Def != null ? obligation.Def.Code : "57039b", "제거한다")) return;
             foreach (PlayerState p in Players)
                 p.Play.Remove(obligation);
             ResetCard(obligation);
             obligation.Zone = Zone.Removed;
             Say("이젠 사적인 일이야: 이 카드를 게임에서 제거합니다. 각 플레이어는 따로 빼 둔 리더 플레이어 카드 중 2장을 골라 손에 더합니다.");
+            if (W104SetAsidePlayerCards.Count == 0)
+                Say("이젠 사적인 일이야: 따로 빼 둔 리더 플레이어 카드가 없어 아무것도 받지 못합니다.");
             foreach (PlayerState p in LivingPlayersFromFirst())
             {
                 for (int i = 0; i < 2 && W104SetAsidePlayerCards.Count > 0; i++)
@@ -191,14 +197,14 @@ namespace MarvelChampionsPC.Engine
                     {
                         pick = W104SetAsidePlayerCards.Count == 1
                             ? W104SetAsidePlayerCards[0]
-                            : PickCharacter($"이젠 사적인 일이야 — {p.Label}이(가) 손에 더할 카드",
+                            : PickCharacter($"이젠 사적인 일이야 — {Josa.Iga(p.Label)} 손에 더할 카드",
                                 W104SetAsidePlayerCards.ToList()) ?? W104SetAsidePlayerCards[0];
                     }
                     W104SetAsidePlayerCards.Remove(pick);
                     pick.Zone = Zone.Hand;
                     pick.Owner = p;
                     p.Hand.Add(pick);
-                    Say($"이젠 사적인 일이야: {p.Label}이(가) '{pick.Name}'을(를) 손에 더합니다.");
+                    Say($"이젠 사적인 일이야: {Josa.Iga(p.Label)} {Josa.QEul(pick.Name)} 손에 더합니다.");
                 }
             }
             Ui.Refresh();
@@ -223,7 +229,7 @@ namespace MarvelChampionsPC.Engine
                 c.Zone = Zone.Play;
                 c.Owner = Active;
                 if (!Play.Contains(c)) Play.Add(c);
-                Say($"의무 카드 '{c.Name}'이(가) {Active.Label} 앞에 놓입니다.");
+                Say($"의무 카드 {Josa.QIga(c.Name)} {Active.Label} 앞에 놓입니다.");
                 Ui.Refresh();
                 return true;
             }
@@ -362,7 +368,7 @@ namespace MarvelChampionsPC.Engine
                         c => c.Def.Kind == CardType.Treachery, "콘슈의 화신");
                     if (found != null)
                     {
-                        Say($"콘슈의 화신: 조우 덱 맨 위 '{found.Name}'을(를) 버립니다.");
+                        Say($"콘슈의 화신: 조우 덱 맨 위 {Josa.QEul(found.Name)} 버립니다.");
                         ToEncounterDiscard(found);
                         Say($"콘슈의 화신: '{found.Name}'의 공개될 때 능력을 해결합니다.");
                         W104Treachery(found);
@@ -429,7 +435,7 @@ namespace MarvelChampionsPC.Engine
                         foreach (Card c in ready)
                         {
                             c.Exhausted = true;
-                            Say($"지면 강타: '{c.Name}'을(를) 소진합니다.");
+                            Say($"지면 강타: {Josa.QEul(c.Name)} 소진합니다.");
                         }
                     }
                     break;
@@ -457,7 +463,7 @@ namespace MarvelChampionsPC.Engine
                         c => c.Def.Kind == CardType.Minion, "신속 대응");
                     if (found != null)
                     {
-                        Say($"신속 대응: 조우 덱 맨 위 '{found.Name}'을(를) 버립니다.");
+                        Say($"신속 대응: 조우 덱 맨 위 {Josa.QEul(found.Name)} 버립니다.");
                         ToEncounterDiscard(found);
                         if (hero) DealDamage(Identity, found.Def.Atk, false, "신속 대응");
                         else PlaceThreat(MainScheme, found.Def.Sch, "신속 대응");
@@ -465,7 +471,7 @@ namespace MarvelChampionsPC.Engine
                     else Say("신속 대응: 조우 덱에서 하수인이 버려지지 않았습니다.");
                     break;
                 }
-                case "57020": // 번개 같은 정의 — 각 하수인 활성화, 없으면 적 리더 활성화(부스트 없음 근사)
+                case "57020": // 번개 같은 정의 — 각 하수인 활성화, 없으면 적 리더 활성화(부스트 없음)
                     if (Minions.Count == 0)
                     {
                         Say("번개 같은 정의: 하수인이 없어 적 리더가 당신을 상대로 활성화합니다. (부스트 카드 없음)");
@@ -477,7 +483,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             if (GameEnded || !Minions.Contains(m)) continue;
                             PlayerState engaged = m.EngagedWith ?? Active;
-                            Say($"번개 같은 정의: '{m.Name}'이(가) {engaged.Label}을(를) 상대로 활성화합니다.");
+                            Say($"번개 같은 정의: {Josa.QIga(m.Name)} {Josa.Eul(engaged.Label)} 상대로 활성화합니다.");
                             using (As(engaged)) MinionActivation(m);
                         }
                     }
@@ -514,23 +520,24 @@ namespace MarvelChampionsPC.Engine
                 }
                 case "57036": // 정당한 대의
                 case "57078":
+                    // 묶음3 B11 — "for this activation": 이번 암약에 부스트를 추가한다(앞군 기준).
+                    // 암약 뒤 뒷면 부스트를 줘 다음 활성화로 넘기던 처리는 폐기.
+                    if (PlayerCount > 1) VillainExtraBoostCards += 1;
+                    Say("정당한 대의: 적 리더가 암약합니다.");
                     VillainScheming("정당한 대의");
-                    if (PlayerCount > 1 && Villain != null && !GameEnded)
-                        W104GiveLeaderFacedownBoost("정당한 대의");
                     break;
                 case "57037": // 어떤 대가를 치르더라도
                 case "57079":
                     if (hero) VillainAttacks("어떤 대가를 치르더라도");
                     else if (W104OwnLeader != null && Villain != null)
                     {
+                        // 묶음3 B12 — 피해 수치는 현재 공격력(앞군 56126 기준).
                         Say("어떤 대가를 치르더라도: 적 리더가 당신의 리더를 공격합니다.");
-                        DealDamage(W104OwnLeader, Villain.Def.Atk, false, "어떤 대가를 치르더라도");
+                        DealDamage(W104OwnLeader, VillainAtk, false, "어떤 대가를 치르더라도");
                     }
                     else
-                    {
-                        Say("어떤 대가를 치르더라도: 당신의 리더가 없어 적 리더가 암약합니다. (협동 모드 근사)");
-                        VillainScheming("어떤 대가를 치르더라도");
-                    }
+                        // 묶음3 B12 결정 — '당신의 리더' 참조 해결 불가라 무효, 암약 대체 없음.
+                        Say("어떤 대가를 치르더라도: 당신의 리더가 없어 해결할 수 없습니다. (협동 모드)");
                     break;
                 case "57038": // 정밀 타격 — 맨 위 5장에서 찾아 뒷면 조우 카드로
                 case "57080":
@@ -561,13 +568,13 @@ namespace MarvelChampionsPC.Engine
                             : PickCharacter("위상 붕괴 — 소진/버릴 업그레이드", upgrades, true) ?? upgrades[0];
                         if (W104IsIntangible)
                         {
-                            Say($"위상 붕괴: 업그레이드 '{pick.Name}'을(를) 버립니다.");
+                            Say($"위상 붕괴: 업그레이드 {Josa.QEul(pick.Name)} 버립니다.");
                             DiscardFromPlay(pick, "위상 붕괴");
                         }
                         else
                         {
                             pick.Exhausted = true;
-                            Say($"위상 붕괴: 업그레이드 '{pick.Name}'을(를) 소진합니다.");
+                            Say($"위상 붕괴: 업그레이드 {Josa.QEul(pick.Name)} 소진합니다.");
                         }
                     }
                     if (W104IsDense) W104FlipMassForm("위상 붕괴");
@@ -642,11 +649,12 @@ namespace MarvelChampionsPC.Engine
             else VillainScheming(source);
         }
 
-        /// <summary>적 리더 활성화(부스트 카드 없음) — 근사: 활성화만 한다.</summary>
+        /// <summary>적 리더 활성화(부스트 카드 없음) — 묶음3 B13: 공격·암약 모두
+        /// 부스트를 주지 않는다(번개 같은 정의 57020).</summary>
         public void W104LeaderActivatesNoBoost(string source)
         {
-            // 엔진 활성화는 기본 부스트 1장을 뽑으므로, 부스트 없음은 훅 연결 시
-            // 스킵 플래그로 맞춘다. 여기서는 근사로 활성화만 한다.
+            if (Form == Form.Hero) Wave2SkipBoostForAttack = true;
+            else SkipBoostForScheme = true;
             W104LeaderActivates(source);
         }
 
@@ -752,7 +760,7 @@ namespace MarvelChampionsPC.Engine
             Card pick = ready.Count == 1 ? ready[0]
                 : PickCharacter(source + " — 소진할 캐릭터", ready, true) ?? ready[0];
             pick.Exhausted = true;
-            Say($"{source}: '{pick.Name}'을(를) 소진합니다.");
+            Say($"{source}: {Josa.QEul(pick.Name)} 소진합니다.");
             Ui.Refresh();
             return pick;
         }
@@ -766,11 +774,13 @@ namespace MarvelChampionsPC.Engine
             DealDamage(pick, amount, false, source);
         }
 
-        /// <summary>간접 피해 — 조종 캐릭터에게 배분(근사: 플레이어가 대상을 고른다).</summary>
+        /// <summary>간접 피해 — 묶음3 C17: 공용 배정 경로(AssignDamage)로 통일한다.
+        /// 배정 상한(남은 체력)·모아 둔 뒤 동시 해결·강인함 1장 처리·방지 난입이
+        /// 앞군 56166과 같아진다. 1점씩 즉시 피해 주던 자체 처리는 폐기.
+        /// 같은 헬퍼를 쓰는 광대(57027)·슈퍼스피드(57062)도 같은 간접 피해라 함께 맞는다.</summary>
         public void W104IndirectDamage(int amount, string source)
         {
-            for (int i = 0; i < amount && !GameEnded; i++)
-                W104DamageControlledCharacter(1, source);
+            if (amount > 0) AssignDamage(amount, source);
         }
 
         /// <summary>조종하는 특정 종류 카드 1장을 버린다.</summary>
@@ -784,7 +794,7 @@ namespace MarvelChampionsPC.Engine
             }
             Card pick = pool.Count == 1 ? pool[0]
                 : PickCharacter(source + " — 버릴 카드", pool, true) ?? pool[0];
-            Say($"{source}: '{pick.Name}'을(를) 버립니다.");
+            Say($"{source}: {Josa.QEul(pick.Name)} 버립니다.");
             DiscardFromPlay(pick, source);
             return pick;
         }
@@ -798,7 +808,7 @@ namespace MarvelChampionsPC.Engine
             var top = pool.Where(c => c.Def.Cost == max).ToList();
             Card pick = top.Count == 1 ? top[0]
                 : PickCharacter(source + " — 버릴 카드", top, true) ?? top[0];
-            Say($"{source}: 비용이 가장 높은 '{pick.Name}'(비용 {pick.Def.Cost})을(를) 버립니다.");
+            Say($"{source}: 비용이 가장 높은 '{pick.Name}'(비용 {pick.Def.Cost}){Josa.EulP(pick.Name)} 버립니다.");
             DiscardFromPlay(pick, source);
             return pick;
         }
@@ -818,7 +828,7 @@ namespace MarvelChampionsPC.Engine
                     ? (Hand.Count == 1 ? Hand[0]
                         : PickCharacter(source + " — 버릴 카드", Hand.ToList(), true) ?? Hand[0])
                     : Hand[Rng.Next(Hand.Count)];
-                Say($"{source}: 손에서 '{pick.Name}'을(를) 버립니다.");
+                Say($"{source}: 손에서 {Josa.QEul(pick.Name)} 버립니다.");
                 DiscardFromHand(pick, source);
                 last = pick;
             }
@@ -870,7 +880,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     // 협동 근사: 조우 덱 맨 위 5장에서 찾아 Active에게 뒷면 조우 카드로 나눠준다.
                     Say("계산된 위험: 조우 덱 맨 위 5장에서 카드 1장을 찾아 뒷면 조우 카드로 나눠줍니다. (협동 모드 근사)");
-                    W104SearchTopDealFacedown(5, Active, "계산된 위험");
+                    W104SearchTopDealFacedown(5, Active, "계산된 위험", playerChooses: true);   // 본인이 찾는 카드라 선택 유지
                     break;
                 }
                 case "57075": // 신서조이드 타격 — 아군 비전 리더가 적 리더 공격

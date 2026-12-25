@@ -117,7 +117,7 @@ namespace MarvelChampionsPC.Engine
                 Card know = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "22021" && !c.Exhausted && !IsTextBlanked(c));
                 if (know == null) continue;
                 // 웨이브4 재검사 — 선택 반응이라 사용 여부를 묻는다.
-                var kp = new ChoicePrompt { Title = "노웨어", Message = $"{ally.Name}을(를) 플레이했습니다. 노웨어를 소진해 그 플레이어가 카드 1장을 뽑을까요?", PreviewCode = "22021", CancelLabel = "넘어간다" };
+                var kp = new ChoicePrompt { Title = "노웨어", Message = $"{Josa.Eul(ally.Name)} 플레이했습니다. 노웨어를 소진해 그 플레이어가 카드 1장을 뽑을까요?", PreviewCode = "22021", CancelLabel = "넘어간다" };
                 kp.Add("소진한다 — 카드 1장");
                 if (Choose(kp) != 0) continue;
                 using (As(p))
@@ -126,7 +126,7 @@ namespace MarvelChampionsPC.Engine
                     if (owner != null && !owner.Defeated)
                     {
                         using (As(owner)) DrawToHand(1);
-                        Say($"{p.Label}: 노웨어 — {owner.Label}이(가) 카드 1장을 뽑습니다.");
+                        Say($"{p.Label}: 노웨어 — {Josa.Iga(owner.Label)} 카드 1장을 뽑습니다.");
                     }
                     else DrawToHand(1);
                 }
@@ -155,7 +155,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         // 웨이브4 재검사(23) — 히어로 반응이라 히어로 형태에서만, 선택 반응이다.
                         if (Form != Form.Hero) break;
-                        if (!Play.Any(c => c.Def != null && c.Def.Kind == CardType.Ally)) break;
+                        // 정리1B A9 — 동료가 없어도/피해 0이어도 제시(21058 앞군 기준).
                         var q = new ChoicePrompt { Title = "혁신", Message = "조종하는 동료 하나의 피해 1점을 치료할까요?", PreviewCode = "23021", CancelLabel = "넘어간다" };
                         q.Add("치료한다");
                         if (Choose(q) != 0) break;
@@ -186,7 +186,7 @@ namespace MarvelChampionsPC.Engine
                 case "26021":
                     // 구간24 A1 — Hero Response(선택)이라 쓸지 묻는다. A5 본문 무효 검사.
                     if (IsTextBlanked(card)) break;
-                    if (Form == Form.Hero && Identity != null && Identity.Damage > 0)
+                    if (Form == Form.Hero && Identity != null)   // 정리1B B8 — 피해 0이어도 묻는다(선택 반응)
                     {
                         var pPre = new ChoicePrompt
                         {
@@ -274,7 +274,7 @@ namespace MarvelChampionsPC.Engine
         {
             Card s = MtsDigEncounter(x => x.Def != null && x.Def.Kind == CardType.SideScheme, source);
             if (s == null) { Say($"{source}: 조우 덱에 부가 음모가 없습니다."); Shuffle(EncounterDeck); return false; }   // v3.15.18 — 탐색 실패해도 섞는다(RRG p.39)
-            Say($"{source}: 부가 음모 '{s.Name}'을(를) 공개합니다.");
+            Say($"{source}: 부가 음모 {Josa.QEul(s.Name)} 공개합니다.");
             PutSideScheme(s, source);
             Shuffle(EncounterDeck);
             return true;
@@ -310,7 +310,7 @@ namespace MarvelChampionsPC.Engine
                     var req = new PaymentRequest
                     {
                         Title = "반항", CardKo = def.Def.Ko,
-                        Message = $"비용 {cost}을(를) 지불하세요.", Card = def.Def, PlayingCard = def, Cost = cost
+                        Message = $"비용 {Josa.Eul(cost)} 지불하세요.", Card = def.Def, PlayingCard = def, Cost = cost
                     };
                     req.Options.AddRange(BuildPaymentOptions(def));
                     PaymentResult pay = Ui.Pay(req);

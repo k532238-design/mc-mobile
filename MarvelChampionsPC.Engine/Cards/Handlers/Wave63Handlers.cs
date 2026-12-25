@@ -40,7 +40,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.ResetCard(pick);
             pick.Zone = Zone.Hand;
             rt.Hand.Add(pick);
-            rt.Say($"피닉스: 버린 카드 더미에서 '{pick.Name}'을(를) 손에 넣습니다.");
+            rt.Say($"피닉스: 버린 카드 더미에서 {Josa.QEul(pick.Name)} 손에 넣습니다.");
             rt.Refresh();
         }
     }
@@ -96,7 +96,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.ResetCard(pick);
             pick.Zone = Zone.Hand;
             rt.Hand.Add(pick);
-            rt.Say($"{card.Name}: '{pick.Name}'을(를) 손에 넣습니다.");
+            rt.Say($"{card.Name}: {Josa.QEul(pick.Name)} 손에 넣습니다.");
             rt.Refresh();
         }
     }
@@ -136,7 +136,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.ResetCard(pick);
             pick.Zone = Zone.Hand;
             rt.Hand.Add(pick);
-            rt.Say($"비스트: '{pick.Name}'을(를) 찾아 손에 넣습니다.");
+            rt.Say($"비스트: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
             rt.Game.Shuffle(rt.Deck);
             rt.Refresh();
         }
@@ -162,15 +162,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var fp = new ChoicePrompt { Title = "블라인드폴드", Message = "조우 덱 맨 위 5장을 보고 1장을 버릴까요?", PreviewCode = "33014", CancelLabel = "넘어간다" };
             fp.Add("사용한다");
             if (rt.Choose(fp) != 0) return;
-            var peek = new List<Card>();
-            for (int i = 0; i < 5; i++)
-            {
-                if (g.EncounterDeck.Count == 0) g.ResetEncounterDeckIfEmpty();
-                if (g.EncounterDeck.Count == 0) break;
-                Card c = g.EncounterDeck[0];
-                g.EncounterDeck.RemoveAt(0);
-                peek.Add(c);
-            }
+            // 정리1C 근사16 — 보기(look)는 모자라도 재섞어 마저 보지 않는다(있는 만큼만).
+            var peek = g.TakeTopEncounterCards(5);
             if (peek.Count == 0)
             {
                 rt.Say("블라인드폴드: 조우 덱이 비어 있습니다.");
@@ -196,7 +189,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.EncounterDeck.Insert(0, c);
             }
             g.ToEncounterDiscard(drop);
-            rt.Say($"블라인드폴드: '{drop.Name}'을(를) 버리고 나머지는 같은 순서로 되돌립니다.");
+            rt.Say($"블라인드폴드: {Josa.QEul(drop.Name)} 버리고 나머지는 같은 순서로 되돌립니다.");
             rt.Refresh();
         }
     }
@@ -219,7 +212,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (ally == null) return;
             rt.TryReady(ally, "실전 투입");
             rt.Heal(ally, 1);
-            rt.Say($"실전 투입: {ally.Name}을(를) 준비시키고 피해 1점을 치료합니다.");
+            rt.Say($"실전 투입: {Josa.Eul(ally.Name)} 준비시키고 피해 1점을 치료합니다.");
             rt.Refresh();
         }
     }
@@ -262,7 +255,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     g.ResetCard(pick);
                     pick.Zone = Zone.Hand;
                     rt.Hand.Add(pick);
-                    rt.Say($"{card.Name}: '{pick.Name}'을(를) 손에 넣습니다.");
+                    rt.Say($"{card.Name}: {Josa.QEul(pick.Name)} 손에 넣습니다.");
                 }
             }
             else if (hasForce)
@@ -562,7 +555,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (t == null) { rt.Refresh(); return; }
             rt.AddStatus(t, Status.Stunned, "기절");
             rt.AddStatus(t, Status.Confused, "혼란");
-            rt.Say($"{card.Name}: {t.Name}을(를) 기절시키고 혼란시킵니다. (해방)");
+            rt.Say($"{card.Name}: {Josa.Eul(t.Name)} 기절시키고 혼란시킵니다. (해방)");
             rt.Refresh();
         }
     }
@@ -742,7 +735,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             found.Zone = Zone.Hand;
             rt.Hand.Add(found);
             g.Shuffle(rt.Deck);
-            rt.Say($"세레브로: '{found.Name}'을(를) 찾아 손에 넣습니다." + (psionic ? " (사이오닉 — 덱 전체)" : ""));
+            rt.Say($"세레브로: {Josa.QEul(found.Name)} 찾아 손에 넣습니다." + (psionic ? " (사이오닉 — 덱 전체)" : ""));
             rt.Refresh();
         }
     }
@@ -784,7 +777,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.StrikeAndRetaliate(rt.Identity, t, 3, card.Name, false);
             if (rt.GameEnded || rt.EnemyAsSameCharacter(t) == null) { rt.Refresh(); return; }
             rt.AddStatus(t, Status.Confused, "혼란");
-            rt.Say($"{card.Name}: {t.Name}을(를) 혼란시킵니다.");
+            rt.Say($"{card.Name}: {Josa.Eul(t.Name)} 혼란시킵니다.");
             rt.Refresh();
         }
     }

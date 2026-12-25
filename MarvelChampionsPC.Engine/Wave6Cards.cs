@@ -110,7 +110,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(found);
                 found.Zone = Zone.Hand;
                 Hand.Add(found);
-                Say($"{reason}: '{found.Name}'을(를) 손에 넣습니다.");
+                Say($"{reason}: {Josa.QEul(found.Name)} 손에 넣습니다.");
             }
             else Say($"{reason}: 해당 카드를 찾지 못했습니다.");
             Ui.Refresh();
@@ -145,7 +145,7 @@ namespace MarvelChampionsPC.Engine
                 Detail = "강력한 펀치 (손패)",
                 Code = "32014",
                 Title = "강력한 펀치",
-                MessageOf = () => (attacker != null ? $"{attacker.Name}이(가) 공격합니다. 강력한 펀치로 그 적에게 피해 4점을 줄까요?" : "강력한 펀치를 사용할까요?"),
+                MessageOf = () => (attacker != null ? $"{Josa.Iga(attacker.Name)} 공격합니다. 강력한 펀치로 그 적에게 피해 4점을 줄까요?" : "강력한 펀치를 사용할까요?"),
                 Available = () =>
                 {
                     if (GameEnded || Form != Form.Hero || attacker == null) return false;
@@ -215,7 +215,7 @@ namespace MarvelChampionsPC.Engine
                     ally.MaxHp = ally.Def.Hp;
                     ally.Exhausted = true;
                     Play.Add(ally);
-                    Say($"뮤턴트 수호자들: {ally.Name}이(가) 방어자로 나섭니다. (공격 피해 {dmg})");
+                    Say($"뮤턴트 수호자들: {Josa.Iga(ally.Name)} 방어자로 나섭니다. (공격 피해 {dmg})");
                     box[0] = 0;
                     // 웨이브6 검수 A — 플레이 영역에 들어온 동료의 등장 능력(폴라리스·프로페서 X 등)과
                     // 동료 한도를 처리한다. "손에서 플레이"가 아니라 놓기라 매직(32042)은 발동하지 않는다.
@@ -236,7 +236,7 @@ namespace MarvelChampionsPC.Engine
                         else if (Play.Contains(ally) && RetaliateOf(ally) > 0 && attacker != null && Enemies.Contains(attacker))
                         {
                             Say($"보복 {RetaliateOf(ally)}: {attacker.Name}에게 피해 {RetaliateOf(ally)}점");
-                            DealDamage(attacker, RetaliateOf(ally), false, "보복");
+                            DealDamage(attacker, RetaliateOf(ally), false, "보복", sourceCard: ally);
                         }
                     }
                     return true;
@@ -521,8 +521,14 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 이벤트를 낼 때 그 비용으로 쓴 자원 카드의 반응 —
-        ///  · 방어 에너지(32018): [[방어]] 이벤트에 쓰면 카드 1장
+        ///  · 방어 에너지(32018·38017): [[방어]] 이벤트에 쓰면 카드 1장
         ///  · 공격 에너지(32047): [[공격]] 이벤트에 쓰면 피해 +1
+        /// 정리2 묶음2 C13 — 방어 에너지는 두 재판 모두 여기서 처리한다.
+        /// 이 훅은 일반 플레이(ExecuteCard)·난입/반응 결제(PayThenDiscard)·
+        /// 형태 전환 반응 결제(V192AfterPaidCardPlayed)가 모두 타므로,
+        /// 종전처럼 38017이 일반 플레이 경로에만 걸리는 차이가 없어진다.
+        /// 다른 플레이어가 대납(Source="help")한 경우도 "그 카드를 소비한"
+        /// 플레이어가 히어로 형태면 그 플레이어가 뽑는다.
         /// </summary>
         public void W6OnEventPayment(Card eventCard, PaymentResult pay)
         {
@@ -531,16 +537,22 @@ namespace MarvelChampionsPC.Engine
             bool attack = HasTrait(eventCard, "Attack");
             foreach (ResourceOption o in pay.Used)
             {
-                if (o.Source != "hand" || o.Card == null) continue;
-                // 전수 검사 — 방어 에너지는 히어로 난입이라 히어로 형태에서만
-                // 발동한다(재판 38017 쪽 판정과 통일).
-                if (o.Card.Def.Code == "32018" && defense && Form == Form.Hero)
+                if (o.Card == null || o.Card.Def == null) continue;
+                bool fromHand = o.Source == "hand";
+                bool fromHelp = o.Source == "help" && o.HelpFrom != null;
+                if (!fromHand && !fromHelp) continue;
+                // 방어 에너지는 히어로 난입이라 소비한 플레이어가 히어로 형태일 때만 발동한다.
+                if ((o.Card.Def.Code == "32018" || o.Card.Def.Code == "38017") && defense)
                 {
-                    Say("방어 에너지: [[방어]] 이벤트의 비용으로 써서 카드 1장을 뽑습니다.");
-                    DrawToHand(1);
+                    PlayerState spender = fromHelp ? o.HelpFrom : Active;
+                    if (spender != null && spender.Form == Form.Hero)
+                    {
+                        Say("방어 에너지: [[방어]] 이벤트의 비용으로 써서 카드 1장을 뽑습니다.");
+                        using (As(spender)) DrawToHand(1);
+                    }
                 }
                 // 웨이브6 검수 — 공격 에너지는 히어로 난입이라 히어로 형태에서만 발동한다.
-                else if ((o.Card.Def.Code == "32047" || o.Card.Def.Code == "35020") && attack && Form == Form.Hero)
+                else if (fromHand && (o.Card.Def.Code == "32047" || o.Card.Def.Code == "35020") && attack && Form == Form.Hero)
                 {
                     EventDamageBonus += 1;
                     Active._bonusDamageName = string.IsNullOrEmpty(Active._bonusDamageName) ? "공격 에너지" : Active._bonusDamageName + "·공격 에너지";   // 구간34 — 로그 출처 표기
@@ -615,7 +627,7 @@ namespace MarvelChampionsPC.Engine
                 PlayerState dropOwner = drop.Owner ?? Active;
                 ResetCard(drop); drop.Zone = Zone.Discard; dropOwner.Discard.Add(drop);
             }
-            Say($"장착 카드 '{drop.Name}'을(를) 버립니다.");
+            Say($"장착 카드 {Josa.QEul(drop.Name)} 버립니다.");
             Ui.Refresh();
             return true;
         }

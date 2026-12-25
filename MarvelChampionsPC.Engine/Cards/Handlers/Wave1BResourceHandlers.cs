@@ -87,7 +87,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public bool AddResourceOption(CardRuntime rt, Card card, Card playing, List<ResourceOption> opts)
         {
             Game g = rt.Game;
-            if (g.IsTextBlanked(card)) return false;   // 구간8 — 본문 무효 검사
+            if (card.Exhausted || card.FaceDown || g.IsTextBlanked(card)) return false;   // 구간8 본문 무효 · 정리1A D3 소진/뒷면 검사(19033과 통일)
             if (card.Counters <= 0) return false;
             // v3.14.3 — '히어로 자원'은 히어로 형태에서만 쓴다.
             if (g.Form != Form.Hero) return false;

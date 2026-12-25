@@ -39,7 +39,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     if (ret > 0)
                     {
                         g.Say($"보복 {ret}: {g.IdentityName}에게 피해 {ret}점");
-                        g.DealDamage(g.Identity, ret, false, "보복");
+                        g.DealDamage(g.Identity, ret, false, "보복", sourceCard: m);
                     }
                 }
             }
@@ -121,7 +121,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         g.Discard.Remove(top);
                         top.Zone = Zone.Hand;
                         g.Hand.Add(top);
-                        g.Say($"지원 요청: {top.Name}을(를) 손으로 가져옵니다.");
+                        g.Say($"지원 요청: {Josa.Eul(top.Name)} 손으로 가져옵니다.");
                         return;
                     }
                 }
@@ -140,7 +140,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     g.Discard.Remove(top);
                     top.Zone = Zone.Hand;
                     g.Hand.Add(top);
-                    g.Say($"지원 요청: {top.Name}을(를) 손으로 가져옵니다.");
+                    g.Say($"지원 요청: {Josa.Eul(top.Name)} 손으로 가져옵니다.");
                     return;
                 }
             }
@@ -165,6 +165,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 chars.Add(p.Identity);
                 chars.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
             }
+            // 정리1B A3 — "any character"라 빌런·하수인도 대상이다(01086 앞군 기준 통일).
+            if (g.Villain != null) chars.Add(g.Villain);
+            chars.AddRange(g.Minions);
             if (chars.Count == 0) { g.Say("치료할 캐릭터가 없습니다."); return; }
             Card t = g.PickCharacter("응급처치", chars);
             if (t != null) g.Heal(t, 2);
@@ -419,7 +422,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (i < 0) { g.AbortPlayIfCanceled(-1); return; }
                 string pick = (string)p.Options[i].Tag;
                 g.Identity.Status &= ~(pick == "stun" ? Status.Stunned : Status.Confused);
-                g.Say($"체력 단련: {(pick == "stun" ? "기절" : "혼란")}을(를) 제거합니다.");
+                g.Say($"체력 단련: {Josa.Eul((pick == "stun" ? "기절" : "혼란"))} 제거합니다.");
                 return;
             }
         }
@@ -681,7 +684,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     Title = "혼돈 마법 — 추가 비용",
                     CardKo = pick.Def.Ko,
-                    Message = $"신체적 피로 추가 비용 {penalty}을(를) 지불하세요. (자원 비용만 무시됩니다)",
+                    Message = $"신체적 피로 추가 비용 {Josa.Eul(penalty)} 지불하세요. (자원 비용만 무시됩니다)",
                     Card = pick.Def,
                     PlayingCard = pick,
                     Cost = penalty,
@@ -700,7 +703,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Say("신체적 피로: 추가 비용을 소모했습니다.");
             }
             int printed = Math.Max(0, pick.Def.Cost);
-            g.Say($"혼돈 마법: '{pick.Name}'을(를) 자원 비용 없이 플레이합니다.");
+            g.Say($"혼돈 마법: {Josa.QEul(pick.Name)} 자원 비용 없이 플레이합니다.");
             g.PlayCardFree(pick);
             // 구간14 — 아이콘을 세는 게 아니라 버리기만 하므로 보정(15024·15009·15001a) 없음.
             // 조우 덱 버리기는 덱이 비면 멈춘다(RRG v1.8).
@@ -1157,7 +1160,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             Card c = card;
-            if (c.Exhausted) { g.Say($"{c.Name}이(가) 이미 소진되었습니다."); g.Ui.Sound(SoundKind.Deny); return; }
+            if (c.Exhausted) { g.Say($"{Josa.Iga(c.Name)} 이미 소진되었습니다."); g.Ui.Sound(SoundKind.Deny); return; }
             g.Say($"{c.Name}: 자원 생성은 결제 창에서 고릅니다.");
             return;
         }
@@ -1196,7 +1199,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.ResetCard(pick);
                 pick.Zone = Zone.Deck;
                 g.Deck.Add(pick);
-                g.Say($"서벌 인더스트리: {pick.Name}을(를) 덱에 섞습니다.");
+                g.Say($"서벌 인더스트리: {Josa.Eul(pick.Name)} 덱에 섞습니다.");
             }
             g.Shuffle(g.Deck);
             return;
@@ -1215,7 +1218,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //   퀵실버(동료)·초고속(히어로)·혼돈 통제(스칼렛 위치)가 공유해 서로를 막았으나,
             //   원문은 능력별·인스턴스별 한도라 각자 따로 센다. 플래그 쓰기는 골든·테스트 호환용으로만 남긴다.
             if (!g.LimitUsage.CanUse(LimitRegistry.ForAbility("15002", "action"), c, g.Active)) { g.Say("퀵실버의 준비 능력은 페이즈당 1회만 사용할 수 있습니다."); g.Ui.Sound(SoundKind.Deny); return; }
-            if (!c.Exhausted) { g.Say($"{c.Name}은(는) 이미 준비되어 있습니다."); g.Ui.Sound(SoundKind.Deny); return; }
+            if (!c.Exhausted) { g.Say($"{Josa.Eun(c.Name)} 이미 준비되어 있습니다."); g.Ui.Sound(SoundKind.Deny); return; }
             g.LimitUsage.TryConsume(LimitRegistry.ForAbility("15002", "action"), c, g.Active);
             g.V192PhaseUsed = true;
             rt.TryReady(c, "준비");
@@ -1256,7 +1259,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Deck.Remove(pick);
                 pick.Zone = Zone.Hand;
                 g.Hand.Add(pick);
-                g.Say($"아가사 하크니스: {pick.Name}을(를) 손으로 가져옵니다.");
+                g.Say($"아가사 하크니스: {Josa.Eul(pick.Name)} 손으로 가져옵니다.");
                 var rest = top.Where(x => x != pick).ToList();
                 foreach (Card r in rest) g.Deck.Remove(r);
                 // 구간14 확정8 — 안내대로 먼저 고른 카드가 더 아래(덱 맨 끝)로 가게
@@ -1616,7 +1619,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.Say($"{ally.Name}: 핌 카운터 {x}개 (최대 체력 {x})");
             if (ally.MaxHp <= ally.Damage)
             {
-                g.Say($"{ally.Name}은(는) 최대 체력이 0이라 격파됩니다.");
+                g.Say($"{Josa.Eun(ally.Name)} 최대 체력이 0이라 격파됩니다.");
                 g.DefeatAlly(ally);
             }
             return;
@@ -1861,7 +1864,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Say("옐로재킷의 계획: 조우 덱에서 앤트맨 네메시스 카드를 찾지 못했습니다.");
                 return;
             }
-            g.Say($"옐로재킷의 계획: '{top.Name}'을(를) 공개합니다.");
+            g.Say($"옐로재킷의 계획: {Josa.QEul(top.Name)} 공개합니다.");
             // v3.15.17 — 공개 유사 경로(H, RRG p.38): 직접 ResolveEncounter()로 공개하므로
             //   공개 스코프를 열어, 이 공개의 반응이 공개가 끝날 때까지 대기하게 한다.
             g.BeginRevealScope();
@@ -2005,7 +2008,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.GameEnded) return;
             Card top;
             int icons = g.V192DiscardTopBoost(out top);
-            if (top != null) g.Say($"혼돈 조작: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다. (부스트 아이콘 {icons}개)");
+            if (top != null) g.Say($"혼돈 조작: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (부스트 아이콘 {icons}개)");
             if (icons >= 2 && luminous != null && g.Minions.Contains(luminous) && !g.GameEnded)
             {
                 g.Say("혼돈 조작: 부스트 아이콘 2개 이상 → 루미너스가 활성화합니다.");

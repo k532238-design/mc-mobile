@@ -106,8 +106,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 lost.Host = scheme;
                 lost.Owner = g.Active;   // 격파될 때 주인의 손으로 돌아간다
                 scheme.Attachments.Add(lost);
-                g.Say($"고속도로 강도: {lost.Name}을(를) 뒷면으로 이 음모에 놓습니다.");
-                g.Ui.Notify("고속도로 강도", $"손패에서 '{lost.Name}'을(를) 뒷면으로 이 음모에 놓았습니다.\n음모를 격파하면 손으로 돌려받습니다.", lost.Def.Code);
+                g.Say($"고속도로 강도: {Josa.Eul(lost.Name)} 뒷면으로 이 음모에 놓습니다.");
+                g.Ui.Notify("고속도로 강도", $"손패에서 {Josa.QEul(lost.Name)} 뒷면으로 이 음모에 놓았습니다.\n음모를 격파하면 손으로 돌려받습니다.", lost.Def.Code);
             }
         }
     }
@@ -284,7 +284,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (env == null) { g.ToEncounterDiscard(attachment); return true; }
             attachment.Host = env;
             env.Attachments.Add(attachment);
-            g.Say($"{attachment.Name}을(를) {env.Name} 환경 카드에 장착합니다. (드론 +1/+1)");
+            g.Say($"{Josa.Eul(attachment.Name)} {env.Name} 환경 카드에 장착합니다. (드론 +1/+1)");
             g.Ui.Animate(AnimKind.Attach, env.Uid, attachment.Def.Code);
             g.RefreshDroneStats();
             return true;
@@ -327,7 +327,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 target.MaxHp += 3;
             }
-            g.Say($"{attachment.Name}을(를) {target.Name}에게 장착합니다." + (attachment.Def.Code == "01163" ? " (체력 +3)" : ""));
+            g.Say($"{Josa.Eul(attachment.Name)} {target.Name}에게 장착합니다." + (attachment.Def.Code == "01163" ? " (체력 +3)" : ""));
             g.Ui.Animate(AnimKind.Attach, target.Uid, attachment.Def.Code);
             return true;
         }

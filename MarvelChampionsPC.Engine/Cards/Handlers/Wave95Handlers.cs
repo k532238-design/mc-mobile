@@ -32,7 +32,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public string BlockReason(CardRuntime rt, Card card)
         {
             if (rt.Form != Form.Hero)
-                return card.Name + "은(는) 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
+                return Josa.Eun(card.Name) + " 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
             return rt.Game.W95PlayBlock(card);
         }
     }

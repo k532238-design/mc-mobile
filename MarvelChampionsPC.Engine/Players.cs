@@ -440,7 +440,8 @@ namespace MarvelChampionsPC.Engine
                         + G.W106HeroRetaliateBonus()   // Wave 10 — 페르세우스의 방패+건틀릿 보복
                         + G.W111HeroRetaliateBonus()  // Wave 11 — 로닌 보복 1
                         + G.W115HeroRetaliateBonus(this)   // Wave 11 구간 E — 메탈 브레이서(62010) 보복
-                        + G.W117HeroRetaliateBonus(this);  // Wave 11 구간 G — 용을 구현하다(64009) 기 카운터만큼 보복
+                        + G.W117HeroRetaliateBonus(this)   // Wave 11 구간 G — 용을 구현하다(64009) 기 카운터만큼 보복
+                        + G.W73RetaliateBonus(Identity);   // 구간41 E3 — 공중 민첩성(아크엔젤) 이번 공격 보복 1
                 }
             }
         }
@@ -454,7 +455,7 @@ namespace MarvelChampionsPC.Engine
                     int v = HeroDef.Thw;
                     foreach (Card c in BonusCards)
                     {
-                        if (c.Def.Code == "01065") v += 1;      // 히어로의 직감
+                        if (c.Def.Code == "01065" && !G.IsTextBlanked(c)) v += 1;      // 히어로의 직감 — 정리1A C7 본문 무효 시 보정 없음
                         // v1.9.0 — 캠페인 기본 저지 업그레이드
                         if (c.Def.Code == "04159a" || c.Def.Code == "04159b") v += 1;
                         if (c.Def.Code == "04046" && !G.IsTextBlanked(c)) v += 1;      // 히어로의 직감 (웨이브2 재검사 — 본문 무효 시 보정 없음)
@@ -540,6 +541,7 @@ namespace MarvelChampionsPC.Engine
                         if (c.Def.Code == "46006" && !G.IsTextBlanked(c)) v += 1;   // Wave 8 — 아이스 슬라이드 공격 +1
                         // 인쇄 +1 ATK 장착물이 히어로에게 붙은 경우(2026-12-17 전수 대조, 실물 아이콘).
                         if ((c.Def.Code == "16149" || c.Def.Code == "22030") && !G.IsTextBlanked(c)) v += 1;   // 파워 스톤 · 치명적인 무기
+                        if (c.Def.Code == "44040" && !G.IsTextBlanked(c)) v += 1;   // 구간42 E5 — 재생 방지 광선 인쇄 +1 ATK
                     }
                     v += LeadFromTheFront;
                     v += Identity.TempAtk;
@@ -923,8 +925,42 @@ namespace MarvelChampionsPC.Engine
         // (로켓 턴 동료 능력 피해는 제외, 다른 플레이어 턴 로켓 조종 업그레이드
         // 피해는 포함). 조종자는 범위를 여는 시점에 확정한다 — 해결 도중 카드가
         // 버린 더미로 가거나 장착이 풀려도 출처가 바뀌지 않게.
-        private readonly List<(string Name, string Code, string Summary, Card Source, PlayerState Controller)> _effectStack =
-            new List<(string, string, string, Card, PlayerState)>();
+        private readonly List<(string Name, string Code, string Summary, Card Source, PlayerState Controller, bool AttackLabel, bool ThwartLabel, int Id)> _effectStack =
+            new List<(string, string, string, Card, PlayerState, bool, bool, int)>();
+        private int _effectScopeSeq;
+
+        /// <summary>구간49 A4 — 지금 해결 중인 가장 안쪽 효과 범위의 고유 번호(없으면 0).
+        /// 같은 능력 해결 안에서 피해가 여러 번 나뉘어 들어가도 공격 트리거를 한 번만
+        /// 발동시키는 중복 방지 키로 쓴다.</summary>
+        public int CurrentEffectScopeId =>
+            _effectStack.Count > 0 ? _effectStack[_effectStack.Count - 1].Id : 0;
+
+        /// <summary>
+        /// 정리2 묶음1 — 능력 라벨 공용 판정. 인쇄 특성([[Attack]]·[[Thwart]])이나
+        /// 본문 라벨((attack)·(attack/thwart)·(defense/thwart) 등)이 있으면 그 분류의
+        /// 능력이다. 카드에 능력이 여럿이면 어느 능력을 해결 중인지 범위만으로 가릴 수
+        /// 없어 카드 단위 판정이다(기존 [[Attack]] 이벤트 판정과 같은 거칠기).
+        /// </summary>
+        public static bool DefHasAbilityLabel(CardDef def, string label)
+        {
+            if (def == null || string.IsNullOrEmpty(label)) return false;
+            if (TraitsContain(def.Traits, label)) return true;
+            string t = (def.TextEn ?? "").ToLowerInvariant();
+            string l = label.ToLowerInvariant();
+            return t.Contains("(" + l + ")") || t.Contains("(" + l + "/") ||
+                   t.Contains("/" + l + ")") || t.Contains("/" + l + "/");
+        }
+
+        /// <summary>지금 해결 중인 가장 안쪽 능력이 (attack) 라벨인가.
+        /// 이벤트 플레이 범위(PlayCard)는 해결이 끝난 뒤의 반응까지 감싸므로 라벨을
+        /// 싣지 않고, 이벤트 해결 중 판정은 ResolvingEventCard가 맡는다. 반응·난입
+        /// offer 범위(UseOffer)는 이벤트 카드여도 그 능력 자체라 라벨을 싣는다.</summary>
+        public bool CurrentAbilityIsAttack =>
+            _effectStack.Count > 0 && _effectStack[_effectStack.Count - 1].AttackLabel;
+
+        /// <summary>지금 해결 중인 가장 안쪽 능력이 (thwart) 라벨인가.</summary>
+        public bool CurrentAbilityIsThwart =>
+            _effectStack.Count > 0 && _effectStack[_effectStack.Count - 1].ThwartLabel;
 
         /// <summary>지금 해결 중인 가장 안쪽 효과의 출처(없으면 빈 값).</summary>
         public (string Name, string Code, string Summary) CurrentEffect =>
@@ -944,6 +980,285 @@ namespace MarvelChampionsPC.Engine
         public PlayerState CurrentEffectController =>
             _effectStack.Count > 0 ? _effectStack[_effectStack.Count - 1].Controller : null;
 
+        /// <summary>
+        /// 정리2 묶음2 근사7·10 공용 — 이번 피해의 출처 카드가 그 인쇄 자원을 가졌는가.
+        /// 해결 중 이벤트 → 타격 중인 공격자 → 효과 출처 범위 카드 순으로 확정하고,
+        /// 어느 것도 없으면 출처 이름으로 플레이 영역·아이덴티티를 찾는 폴백을 쓴다
+        /// (노출된 저거너트 40122b의 이름 휴리스틱과 모조 5장의 범위 판정을 하나로 합침).
+        /// 출처 카드가 확정됐으면 이름 폴백으로 뒤집지 않는다.
+        /// 정리4 묶음A 근사7 — 범위를 열지 않는 직접 DealDamage도 출처를 판정하게
+        /// 이름 폴백을 전 구역(플레이·손패·덱·버린 더미·조우·따로 빼 둠·장착물)과
+        /// 카드 데이터베이스(같은 한글명 정의가 전부 일치할 때만)로 넓혔다.
+        /// 출처 문자열의 꼬리표("(부스트)"·"(압살)"·"보복 (이름)"·"이름 암약")는
+        /// 실제 카드명으로 정규화한다. 호출부 수백 곳에 인자를 박는 대신
+        /// DealDamage의 선택적 sourceCard 인자(알려진 자리만 연결)와 이 폴백을
+        /// 겹쳐 누락이 구조적으로 사라지게 한다.
+        /// </summary>
+        public bool SourceHasPrintedResource(string type, string sourceName = null)
+        {
+            Card src = ResolvingEventCard ?? GmwCurrentStrikeAttacker ?? CurrentEffectSourceCard;
+            if (src != null && src.Def != null)
+                return src.Def.Res != null && src.Def.Res.Contains(type);
+            if (sourceName == "기본 공격" && Active != null && Active.Identity != null &&
+                Active.Identity.Def != null && Active.Identity.Def.Res != null)
+                return Active.Identity.Def.Res.Contains(type);
+            string name = NormalizeSourceCardName(sourceName);
+            if (string.IsNullOrEmpty(name)) return false;
+            // 1) 지금 판에 있는 실물(플레이 영역·아이덴티티·적·음모·장착물)
+            bool? inPlay = PrintedResourceOfNamed(InPlayCards(), name, type);
+            if (inPlay.HasValue) return inPlay.Value;
+            // 2) 그 밖의 구역 실물(손패·덱·버린 더미·조우 덱/버린 더미·따로 빼 둠)
+            bool? elsewhere = PrintedResourceOfNamed(OffPlayCards(), name, type);
+            if (elsewhere.HasValue) return elsewhere.Value;
+            // 3) 실물이 어느 구역에도 없으면(게임에서 제거 등) 데이터베이스 정의 —
+            //    같은 한글명 정의가 전부 같은 답일 때만 확정한다(동명 이종 카드 오판 방지).
+            var defs = CardDatabase.All.Values
+                .Where(d => d != null && d.Ko == name).ToList();
+            if (defs.Count == 0) return false;
+            bool any = defs.Any(d => d.Res != null && d.Res.Contains(type));
+            bool all = defs.All(d => d.Res != null && d.Res.Contains(type));
+            return any && all;
+        }
+
+        /// <summary>정리4 묶음A — 출처 문자열에서 실제 카드명만 뽑는다.
+        /// "보복 (이름)"→이름, "이름 (부스트)/(압살)/(선동)"→이름, "이름 암약"→이름.
+        /// 라벨뿐인 출처("보복"·"결과 피해"·"압살" 등)는 빈 문자열이라 판정하지 않는다
+        /// (그 자리는 DealDamage sourceCard 인자로 출처 캐릭터를 직접 넘긴다).</summary>
+        public static string NormalizeSourceCardName(string sourceName)
+        {
+            if (string.IsNullOrWhiteSpace(sourceName)) return "";
+            string s = sourceName.Trim();
+            if (s.StartsWith("보복 (") && s.EndsWith(")"))
+                return s.Substring(4, s.Length - 5).Trim();
+            foreach (string suffix in new[] { " (부스트)", " (압살)", " (선동)", " 암약" })
+                if (s.EndsWith(suffix)) { s = s.Substring(0, s.Length - suffix.Length).Trim(); break; }
+            if (s == "보복" || s == "결과 피해" || s == "압살" || s == "기본 공격" ||
+                s == "기본 저지" || s == "테스트 모드" || s == "캠페인 진행")
+                return "";
+            return s;
+        }
+
+        /// <summary>같은 이름 실물이 있으면 인쇄 자원 보유 여부. 동명 실물의 답이 갈리면
+        /// 종전 판정(하나라도 있으면 보유)을 유지하고, 없으면 null.</summary>
+        private static bool? PrintedResourceOfNamed(IEnumerable<Card> cards, string name, string type)
+        {
+            bool found = false;
+            foreach (Card c in cards)
+            {
+                if (c == null || c.Def == null || c.Name != name) continue;
+                found = true;
+                if (c.Def.Res != null && c.Def.Res.Contains(type)) return true;
+            }
+            return found ? (bool?)false : null;
+        }
+
+        /// <summary>정리4 묶음A — 판에 있는 카드 전부(장착물 포함).</summary>
+        public IEnumerable<Card> InPlayCards()
+        {
+            foreach (PlayerState p in Players)
+            {
+                if (p == null) continue;
+                if (p.Identity != null)
+                {
+                    yield return p.Identity;
+                    foreach (Card a in p.Identity.Attachments) yield return a;
+                }
+                foreach (Card c in p.Play)
+                {
+                    yield return c;
+                    foreach (Card a in c.Attachments) yield return a;
+                }
+            }
+            foreach (Card e in Enemies)
+            {
+                yield return e;
+                foreach (Card a in e.Attachments) yield return a;
+            }
+            if (MainScheme != null)
+            {
+                yield return MainScheme;
+                foreach (Card a in MainScheme.Attachments) yield return a;
+            }
+            foreach (Card s in SideSchemes)
+            {
+                yield return s;
+                foreach (Card a in s.Attachments) yield return a;
+            }
+        }
+
+        /// <summary>정리4 묶음A — 판 밖에 있는 카드 전부(손패·덱·버린 더미·조우·따로 빼 둠).</summary>
+        public IEnumerable<Card> OffPlayCards()
+        {
+            foreach (PlayerState p in Players)
+            {
+                if (p == null) continue;
+                foreach (Card c in p.Hand) yield return c;
+                foreach (Card c in p.Deck) yield return c;
+                foreach (Card c in p.Discard) yield return c;
+                foreach (Card c in p.FacedownEncounters) yield return c;
+            }
+            foreach (Card c in EncounterDeck) yield return c;
+            foreach (Card c in EncounterDiscard) yield return c;
+            foreach (Card c in SetAside) yield return c;
+        }
+
+        /// <summary>
+        /// 정리2 묶음2 근사9·11 공용 — 이번 피해를 준 플레이어(출처 조종자).
+        /// 타격 중인 공격자의 조종자 → 해결 중 이벤트의 조종자 → 효과 출처 범위의
+        /// 조종자 순으로 확정하고, 없으면 출처 이름으로 아이덴티티·플레이 영역을
+        /// 찾는 폴백을 쓴다. 조우 측 출처면 null이다.
+        /// </summary>
+        public PlayerState DamageSourcePlayer(string sourceName = null)
+        {
+            if (GmwCurrentStrikeAttacker != null)
+            {
+                if (Enemies.Contains(GmwCurrentStrikeAttacker)) return null;
+                PlayerState striker = ControllerOf(GmwCurrentStrikeAttacker);
+                if (striker != null) return striker;
+            }
+            if (ResolvingEventCard != null)
+                return EffectSourceControllerOf(ResolvingEventCard);
+            if (CurrentEffectSourceCard != null)
+                return CurrentEffectController;
+            // 정리4 묶음A 근사8 — 범위 카드가 없어도 범위 코드가 조우 카드면 조우 측이다
+            // (종전에는 범위를 연 시점의 활성 플레이어로 추정됐다).
+            if (CurrentEffectIsEncounter) return null;
+            return ResolveNamedSourceController(sourceName);
+        }
+
+        /// <summary>정리4 묶음A 근사8 — 지금 효과 범위의 출처가 조우 측인가.
+        /// 범위 카드가 조우 진영이거나, 카드 없이 코드만 실렸는데 그 정의가 조우 카드인 경우.</summary>
+        public bool CurrentEffectIsEncounter
+        {
+            get
+            {
+                Card src = CurrentEffectSourceCard;
+                if (src != null && src.Def != null) return src.Def.Faction == Faction.Encounter;
+                string code = CurrentEffect.Code;
+                if (string.IsNullOrEmpty(code)) return false;
+                CardDef def = CardDatabase.CanonicalDef(code);
+                return def != null && def.Faction == Faction.Encounter;
+            }
+        }
+
+        /// <summary>정리4 묶음A 근사8 — 출처 이름으로 그 카드의 조종자를 찾는다.
+        /// 판 위 실물 → 판 밖 실물(손패·덱·버린 더미 등) 순으로 보고, 동명 실물의
+        /// 조종자가 갈리면 확정할 수 없어 null이다(호출부 폴백). 조우 카드 이름이면
+        /// 조종자가 없어 null이고, 실물이 없는데 DB 정의가 전부 조우 카드여도 null이다.</summary>
+        public PlayerState ResolveNamedSourceController(string sourceName)
+        {
+            string name = NormalizeSourceCardName(sourceName);
+            if (string.IsNullOrEmpty(name)) return null;
+            foreach (IEnumerable<Card> zone in new[] { InPlayCards(), OffPlayCards() })
+            {
+                PlayerState found = null;
+                bool any = false, ambiguous = false;
+                foreach (Card c in zone)
+                {
+                    if (c == null || c.Def == null || c.Name != name) continue;
+                    any = true;
+                    PlayerState ctl = EffectSourceControllerOf(c) ?? c.Owner;
+                    if (ctl == null) continue;   // 조우 카드 실물 — 조종자 없음
+                    if (found == null) found = ctl;
+                    else if (!ReferenceEquals(found, ctl)) ambiguous = true;
+                }
+                if (any) return ambiguous ? null : found;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 정리4 묶음A 근사8 — 지금 피해/위협 이동의 행위 플레이어.
+        /// 조우 효과면 null(플레이어 제한 밖), 그 외에는 출처 조종자
+        /// (타격자 → 해결 중 이벤트 → 효과 범위 → 출처 이름 실물) 기준이고,
+        /// 어느 것으로도 확정할 수 없을 때만 활성 플레이어로 추정한다.
+        /// 과거로 되돌리기(40033) 제한·격파 출처 판정이 이 기준을 공유한다.
+        /// </summary>
+        public PlayerState ActingPlayer(string sourceName = null)
+        {
+            if (InEncounterEffect) return null;
+            PlayerState actor = DamageSourcePlayer(sourceName);
+            if (actor != null) return actor;
+            // 출처가 조우 측으로 확정됐으면 활성 플레이어로 추정하지 않는다.
+            if (CurrentEffectIsEncounter) return null;
+            if (GmwCurrentStrikeAttacker != null && Enemies.Contains(GmwCurrentStrikeAttacker))
+                return null;
+            string name = NormalizeSourceCardName(sourceName);
+            if (!string.IsNullOrEmpty(name))
+            {
+                var named = InPlayCards().Concat(OffPlayCards())
+                    .Where(c => c != null && c.Def != null && c.Name == name).ToList();
+                if (named.Count > 0 && named.All(c => c.Def.Faction == Faction.Encounter))
+                    return null;   // 조우 카드 실물이 출처 — 플레이어 행위자가 아니다
+                if (named.Count == 0)
+                {
+                    var defs = CardDatabase.All.Values.Where(d => d != null && d.Ko == name).ToList();
+                    if (defs.Count > 0 && defs.All(d => d.Faction == Faction.Encounter))
+                        return null;
+                }
+            }
+            return Players.Count > 0 ? Active : null;
+        }
+
+        /// <summary>
+        /// 정리4 묶음A 근사15 — 위협을 더하거나 제거하는 캐릭터(교통 체증 60189 판정용).
+        /// 명시 출처 캐릭터가 없을 때: 효과 범위 카드가 캐릭터면 그 캐릭터, 장착물이면
+        /// 붙은 캐릭터, 해결 중 이벤트면 낸 플레이어의 아이덴티티, 범위 카드가
+        /// 서포트·업그레이드(캐릭터 아님)면 없음. 범위가 없으면 출처 이름 실물
+        /// (캐릭터·장착물·버린 더미 이벤트의 소유자 아이덴티티)로 찾고,
+        /// "기본 저지"는 활성 아이덴티티다.
+        /// </summary>
+        public Card ThreatSourceCharacter(string sourceName = null)
+        {
+            Card src = CurrentEffectSourceCard;
+            if (src != null && src.Def != null)
+            {
+                if (IsCharacterCard(src)) return src;
+                if (src.Host != null && IsCharacterCard(src.Host)) return src.Host;
+                if (src.Def.Kind == CardType.Event)
+                {
+                    PlayerState ctl = CurrentEffectController ?? EffectSourceControllerOf(src) ?? Active;
+                    return ctl != null ? ctl.Identity : null;
+                }
+                return null;   // 서포트·업그레이드 등 캐릭터가 아닌 출처
+            }
+            if (ResolvingEventCard != null)
+            {
+                PlayerState ctl = EffectSourceControllerOf(ResolvingEventCard) ?? Active;
+                return ctl != null ? ctl.Identity : null;
+            }
+            if (sourceName == "기본 저지") return Active != null ? Active.Identity : null;
+            string name = NormalizeSourceCardName(sourceName);
+            if (string.IsNullOrEmpty(name)) return null;
+            foreach (Card c in InPlayCards())
+            {
+                if (c == null || c.Def == null || c.Name != name) continue;
+                if (IsCharacterCard(c)) return c;
+                if (c.Host != null && IsCharacterCard(c.Host)) return c.Host;
+                return null;   // 판 위 비캐릭터가 출처로 확정됨
+            }
+            foreach (Card c in OffPlayCards())
+            {
+                if (c == null || c.Def == null || c.Name != name) continue;
+                if (c.Def.Kind == CardType.Event)
+                {
+                    PlayerState owner = EffectSourceControllerOf(c) ?? c.Owner;
+                    return owner != null ? owner.Identity : null;
+                }
+                return null;
+            }
+            return null;
+        }
+
+        /// <summary>캐릭터 카드인가(아이덴티티·동료·빌런·하수인).</summary>
+        public bool IsCharacterCard(Card c)
+        {
+            if (c == null || c.Def == null) return false;
+            if (Players.Any(p => p != null && p.Identity == c)) return true;
+            return c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Villain ||
+                   c.Def.Kind == CardType.Minion;
+        }
+
         /// <summary>실제 발동 카드로 효과 범위를 연다. summary는 효과 한 줄 요약(없으면 생략).</summary>
         public EffectSourceScope EffectScope(Card source, string summary = null)
         {
@@ -953,11 +1268,19 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>카드 객체 없이 이름·코드로 효과 범위를 연다(반응 offer 등).
-        /// <paramref name="source"/>를 알면 함께 넘겨 피해 출처 판정에 쓴다.</summary>
-        public EffectSourceScope EffectScope(string name, string code, string summary = null, Card source = null)
+        /// <paramref name="source"/>를 알면 함께 넘겨 피해 출처 판정에 쓴다.
+        /// 라벨은 출처 카드(없으면 코드의 카드 정의)에서 읽되, 이벤트 카드는
+        /// <paramref name="abilityLabel"/>을 명시한 경우에만 싣는다(플레이 범위 상속 방지).</summary>
+        public EffectSourceScope EffectScope(string name, string code, string summary = null, Card source = null,
+                                             bool abilityLabel = false)
         {
             PlayerState controller = source != null ? EffectSourceControllerOf(source) : Active;
-            _effectStack.Add((name ?? "", code ?? "", summary ?? "", source, controller));
+            CardDef def = source != null ? source.Def
+                : (!string.IsNullOrEmpty(code) ? CardDatabase.CanonicalDef(code) : null);
+            bool label = def != null && (abilityLabel || def.Kind != CardType.Event);
+            _effectStack.Add((name ?? "", code ?? "", summary ?? "", source, controller,
+                label && DefHasAbilityLabel(def, "Attack"),
+                label && DefHasAbilityLabel(def, "Thwart"), ++_effectScopeSeq));
             return new EffectSourceScope(this);
         }
 
@@ -1052,7 +1375,9 @@ namespace MarvelChampionsPC.Engine
         {
             if (DefeatCreditOverride != null) return DefeatCreditOverride;
             if (InEncounterEffect || Players.Count == 0) return null;
-            return Active;
+            // 정리4 묶음A 근사8 — 활성 플레이어 추정이 아니라 출처 조종자 기준.
+            // 다른 플레이어 턴에 내 반응/동료가 격파하면 그 플레이어가 격파자다.
+            return ActingPlayer();
         }
 
         /// <summary>플레이 영역 카드의 조종자. 어느 플레이어 영역에도 없으면 소유자(Owner).</summary>

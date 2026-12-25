@@ -168,7 +168,7 @@ namespace MarvelChampionsPC.Engine
             {
                 Title = title,
                 CardKo = title,
-                Message = "비용 " + cost + "을(를) 지불하세요.",
+                Message = "비용 " + Josa.Eul(cost) + " 지불하세요.",
                 Cost = cost,
                 CancelLabel = "취소"
             };
@@ -223,7 +223,7 @@ namespace MarvelChampionsPC.Engine
                 pick.Owner = owner;
                 Hand.Add(pick);
                 Shuffle(Deck);
-                Say(source + ": " + pick.Name + "을(를) 찾아 손에 넣습니다.");
+                Say(source + ": " + Josa.Eul(pick.Name) + " 찾아 손에 넣습니다.");
                 Ui.Refresh();
                 return pick;
             }
@@ -328,7 +328,7 @@ namespace MarvelChampionsPC.Engine
                 return true;
             }
             Card top = deck[0];
-            Say("초인적인 감각: [[감각]] 덱 맨 위 '" + top.Name + "'을(를) 플레이합니다.");
+            Say("초인적인 감각: [[감각]] 덱 맨 위 '" + Josa.QEul(top.Name) + " 플레이합니다.");
             W111PlaySenseUpgrade(Active, top, false, "초인적인 감각");
             return true;
         }
@@ -389,7 +389,7 @@ namespace MarvelChampionsPC.Engine
                 var hosts = W111SenseHosts(upgrade);
                 if (hosts.Count == 0)
                 {
-                    Say(source + ": " + upgrade.Name + "을(를) 장착할 대상이 없습니다.");
+                    Say(source + ": " + Josa.Eul(upgrade.Name) + " 장착할 대상이 없습니다.");
                     Ui.Sound(SoundKind.Deny);
                     return false;
                 }
@@ -407,7 +407,7 @@ namespace MarvelChampionsPC.Engine
                 upgrade.Host = host;
                 upgrade.FaceDown = false;
                 if (!host.Attachments.Contains(upgrade)) host.Attachments.Add(upgrade);
-                Say(source + ": " + upgrade.Name + "을(를) " + host.Name + "에게 장착합니다." +
+                Say(source + ": " + Josa.Eul(upgrade.Name) + " " + host.Name + "에게 장착합니다." +
                     (ignoreCost ? " (비용 무시)" : ""));
                 Ui.Refresh();
                 W111AfterSenseEntered(owner, upgrade);
@@ -442,7 +442,7 @@ namespace MarvelChampionsPC.Engine
             upgrade.FaceDown = true;
             var deck = W111SenseDeck(owner);
             if (!deck.Contains(upgrade)) deck.Add(upgrade);   // 맨 아래
-            Say(source + ": " + upgrade.Name + "은(는) 버려지는 대신 [[감각]] 덱 맨 아래로 갑니다. (감각 덱 " +
+            Say(source + ": " + Josa.Eun(upgrade.Name) + " 버려지는 대신 [[감각]] 덱 맨 아래로 갑니다. (감각 덱 " +
                 deck.Count + "장)");
             Ui.Refresh();
             return true;
@@ -561,13 +561,13 @@ namespace MarvelChampionsPC.Engine
                 case "60048":
                 case "60050":
                     return Form == Form.Hero ? null
-                        : card.Name + "은(는) 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
+                        : Josa.Eun(card.Name) + " 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
                 case "60009":
                     return Form == Form.AlterEgo ? null
                         : "증언 청취는 일상 행동이라 일상 형태에서만 플레이할 수 있습니다.";
                 case "60049":
                 case "60051":
-                    return card.Name + "은(는) 적이 공격을 시작할 때 쓰는 난입 이벤트라 직접 플레이할 수 없습니다.";
+                    return Josa.Eun(card.Name) + " 적이 공격을 시작할 때 쓰는 난입 이벤트라 직접 플레이할 수 없습니다.";
                 case "60025":
                     // 구간24 A2 — 음모당 최대 1장(26034 포함)이라 붙일 음모가 없으면 막는다.
                     return SideSchemes.Any(s => !s.Attachments.Any(a => a.Def != null && (a.Def.Code == "26034" || a.Def.Code == "60025"))) ? null
@@ -693,7 +693,7 @@ namespace MarvelChampionsPC.Engine
             card.Owner = echo;
             card.Host = echo.Identity;
             tucked.Add(card);
-            Say(source + ": " + card.Name + "을(를) 에코 아래에 끼웁니다. (끼워진 카드 " + tucked.Count + "장)");
+            Say(source + ": " + Josa.Eul(card.Name) + " 에코 아래에 끼웁니다. (끼워진 카드 " + tucked.Count + "장)");
             while (tucked.Count > 3)
             {
                 Card drop = tucked.Count == 4
@@ -705,7 +705,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(drop);
                 drop.Zone = Zone.Discard;
                 echo.Discard.Add(drop);
-                Say(source + ": 끼워진 " + drop.Name + "을(를) 버립니다.");
+                Say(source + ": 끼워진 " + Josa.Eul(drop.Name) + " 버립니다.");
             }
             Ui.Refresh();
             return true;
@@ -818,7 +818,7 @@ namespace MarvelChampionsPC.Engine
                     using (As(echo))
                     {
                         if (W111Ask("보고 배운다",
-                                "'" + card.Name + "'을(를) 에코 아래에 끼우겠습니까?",
+                                Josa.QEul(card.Name) + " 에코 아래에 끼우겠습니까?",
                                 "60037a", "끼운다"))
                         {
                             discarder.Discard.Remove(card);
@@ -867,7 +867,7 @@ namespace MarvelChampionsPC.Engine
                 var prompt = new ChoicePrompt
                 {
                     Title = "스틱",
-                    Message = character.Name + "이(가) 기본 " + word + "을(를) 사용합니다.",
+                    Message = Josa.Iga(character.Name) + " 기본 " + Josa.Eul(word) + " 사용합니다.",
                     PreviewCode = "60029",
                     CancelLabel = "사용하지 않는다",
                     Mode = ChoiceMode.Interrupt
@@ -914,8 +914,13 @@ namespace MarvelChampionsPC.Engine
                         "60005", "버린다 — 피해 3점"))
                 {
                     W111SenseLeavesPlay(radar, "레이더 센스");
+                    // 정리2 묶음1 — Response (attack)이라 효과 범위에 라벨을 실어
+                    // 진동 저항·크리 전투 갑옷 -1이 직접 피해에도 걸리게 한다.
                     if (Enemies.Contains(target))
-                        DealDamage(target, 3, false, "레이더 센스", true);
+                    {
+                        using (EffectScope(radar))
+                            DealDamage(target, 3, false, "레이더 센스", true);
+                    }
                 }
             }
             Ui.Refresh();
@@ -940,7 +945,7 @@ namespace MarvelChampionsPC.Engine
                         if (W111SpendMix(mix, "고스트 라이더", "60022"))
                         {
                             AddStatus(target, Status.Confused, "혼란");
-                            Say("고스트 라이더: " + target.Name + "을(를) 혼란 상태로 만듭니다.");
+                            Say("고스트 라이더: " + Josa.Eul(target.Name) + " 혼란 상태로 만듭니다.");
                         }
                     }
                 }
@@ -966,7 +971,7 @@ namespace MarvelChampionsPC.Engine
                 if (foe != null)
                 {
                     AddStatus(foe, Status.Confused, "혼란");
-                    Say("블라인드스팟: " + foe.Name + "을(를) 혼란 상태로 만듭니다.");
+                    Say("블라인드스팟: " + Josa.Eul(foe.Name) + " 혼란 상태로 만듭니다.");
                 }
             }
             Ui.Refresh();
@@ -1084,7 +1089,7 @@ namespace MarvelChampionsPC.Engine
                         if (foe != null)
                         {
                             AddStatus(foe, Status.Confused, "혼란");
-                            Say("넬슨 앤 머독: " + foe.Name + "을(를) 혼란 상태로 만듭니다.");
+                            Say("넬슨 앤 머독: " + Josa.Eul(foe.Name) + " 혼란 상태로 만듭니다.");
                         }
                     }
                 }
@@ -1108,7 +1113,7 @@ namespace MarvelChampionsPC.Engine
                             if (foe != null)
                             {
                                 AddStatus(foe, Status.Stunned, "기절");
-                                Say("은신 훈련: " + foe.Name + "을(를) 기절 상태로 만듭니다.");
+                                Say("은신 훈련: " + Josa.Eul(foe.Name) + " 기절 상태로 만듭니다.");
                             }
                         }
                     }
@@ -1152,7 +1157,7 @@ namespace MarvelChampionsPC.Engine
                             if (pick.Host != null) pick.Host.Attachments.Remove(pick);
                             pick.Host = host;
                             host.Attachments.Add(pick);
-                            Say("감각 집중: " + pick.Name + "을(를) " + host.Name + "에게 옮깁니다.");
+                            Say("감각 집중: " + Josa.Eul(pick.Name) + " " + host.Name + "에게 옮깁니다.");
                         }
                         // 감각 덱에서 원하는 만큼 골라 플레이 영역에 놓기(비용 없음)
                         guard = 0;
@@ -1206,7 +1211,7 @@ namespace MarvelChampionsPC.Engine
                             pick.Owner = p;
                             p.Play.Add(pick);
                             Shuffle(p.Deck);
-                            Say("초능력 훈련: " + pick.Name + "을(를) 플레이 영역에 놓습니다.");
+                            Say("초능력 훈련: " + Josa.Eul(pick.Name) + " 플레이 영역에 놓습니다.");
                         }
                         if (GameEnded) return true;
                     }
@@ -1284,7 +1289,7 @@ namespace MarvelChampionsPC.Engine
                             pick.Zone = Zone.Hand;
                             pick.Owner = player;
                             player.Hand.Add(pick);
-                            Say("연습이 완벽을 만든다: " + pick.Name + "을(를) 찾아 손에 넣습니다.");
+                            Say("연습이 완벽을 만든다: " + Josa.Eul(pick.Name) + " 찾아 손에 넣습니다.");
                         }
                         Shuffle(player.Deck);
                     }
@@ -1458,7 +1463,7 @@ namespace MarvelChampionsPC.Engine
                         ? "음모 하나에서 위협 3개를 제거"
                         : "그 적에게 피해 4점을 줍니다";
                     if (!W111Ask(ev.Name,
-                            "적이 공격을 시작합니다. " + ev.Name + "을(를) 플레이해 " + effect +
+                            "적이 공격을 시작합니다. " + Josa.Eul(ev.Name) + " 플레이해 " + effect +
                             "겠습니까? (비용 " + cost + ")",
                             code, "플레이한다"))
                         continue;

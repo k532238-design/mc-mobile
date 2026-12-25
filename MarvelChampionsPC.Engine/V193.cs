@@ -52,6 +52,7 @@ namespace MarvelChampionsPC.Engine
             // 웨이브4 재검사 D — 전사한 전사(21153)·매혹(21178)으로 하수인이 된 동료는
             // 본문이 없는 것으로 취급한다.
             if (c != null && c.AsMinion) return true;
+            if (W74AntiRegenBlanked(c)) return true;   // 구간42 E5 — 재생 방지 광선(44040) 공격 범위
             // 웨이브7 검수(44) — 44035 타불라 라사 16: 아이덴티티 인쇄 텍스트 무효(특성 제외).
             if (c != null && c.Attachments.Any(a => a.Def != null && a.Def.Code == "44035")) return true;
             // 웨이브5 재검사 C — 27127 거리의 공황: 장소·페르소나 서포트 인쇄 본문 무효.
@@ -113,28 +114,31 @@ namespace MarvelChampionsPC.Engine
                     if (ev == null) return false;
                     int cost = ComputeCost(ev.Def);
                     bool energy = false;
+                    PaymentResult pay = null;
                     if (cost > 0)
                     {
                         var req = new PaymentRequest
                         {
                             Title = "사이드 스텝",
                             CardKo = ev.Def.Ko,
-                            Message = $"비용 {cost}을(를) 지불하세요.",
+                            Message = $"비용 {Josa.Eul(cost)} 지불하세요.",
                             Card = ev.Def,
                             PlayingCard = ev,
                             Cost = cost
                         };
                         req.Options.AddRange(BuildPaymentOptions(ev));
-                        PaymentResult pay = Ui.Pay(req);
+                        pay = Ui.Pay(req);
                         if (pay == null || pay.Cancelled) return false;
                         energy = pay.HasType("energy");
                         ApplyPayment(pay, cost);
                     }
                     if (IsHandLike(ev)) DiscardFromHand(ev);
+                    if (pay != null) W6OnEventPayment(ev, pay);   // 정리2 묶음2 C13 — 방어 에너지 드로우
                     box[0] = Math.Max(0, box[0] - 3);
                     Say($"사이드 스텝: 피해 3 방지 (남은 피해 {box[0]})");
                     Ui.Animate(AnimKind.Banner, null, "사이드 스텝!");
                     OfferMorphogenetics(ev);   // 구간8 — [[방어]] 이벤트 플레이 뒤 형태 유전
+                    V38AfterDefenseCardPlayed(ev);   // 정리1B C14 — 방어 카드 후속 반응(물처럼 흐르듯·그림자 카운터), 26019 뒤군 기준
                     if (energy && !GameEnded)
                     {
                         Card t = PickEnemy("사이드 스텝 — 피해 1", true, true, true);   // 피해 효과는 공격이 아니다
@@ -159,7 +163,7 @@ namespace MarvelChampionsPC.Engine
                 MessageOf = () =>
                 {
                     string who = target != null ? target.Name : HeroName;
-                    return $"{who}이(가) 피해 {box[0]}점을 받으려 합니다. 마법 방패를 버리고 3점을 방지할까요?";
+                    return $"{Josa.Iga(who)} 피해 {box[0]}점을 받으려 합니다. 마법 방패를 버리고 3점을 방지할까요?";
                 },
                 Available = () =>
                 {
@@ -261,7 +265,7 @@ namespace MarvelChampionsPC.Engine
                                 {
                                     Title = "현실 왜곡",
                                     CardKo = card.Def.Ko,
-                                    Message = $"비용 {cost}을(를) 지불하세요.",
+                                    Message = $"비용 {Josa.Eul(cost)} 지불하세요.",
                                     Card = card.Def,
                                     PlayingCard = card,
                                     Cost = cost
@@ -345,7 +349,7 @@ namespace MarvelChampionsPC.Engine
                                 {
                                     Title = "질서와 혼돈",
                                     CardKo = card.Def.Ko,
-                                    Message = $"비용 {cost}을(를) 지불하세요.",
+                                    Message = $"비용 {Josa.Eul(cost)} 지불하세요.",
                                     Card = card.Def,
                                     PlayingCard = card,
                                     Cost = cost
@@ -413,7 +417,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         Title = "최후의 저항",
                         CardKo = ev.Def.Ko,
-                        Message = $"비용 {cost}을(를) 지불하세요.",
+                        Message = $"비용 {Josa.Eul(cost)} 지불하세요.",
                         Card = ev.Def,
                         PlayingCard = ev,
                         Cost = cost
@@ -439,7 +443,7 @@ namespace MarvelChampionsPC.Engine
             if (ally != null && Play.Contains(ally))
             {
                 DiscardFromPlay(ally, "최후의 저항");
-                Say($"최후의 저항: {ally.Name}을(를) 버립니다.");
+                Say($"최후의 저항: {Josa.Eul(ally.Name)} 버립니다.");
             }
         }
 
@@ -483,7 +487,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         Title = "전세 역전",
                         CardKo = ev.Def.Ko,
-                        Message = $"비용 {cost}을(를) 지불하세요.",
+                        Message = $"비용 {Josa.Eul(cost)} 지불하세요.",
                         Card = ev.Def,
                         PlayingCard = ev,
                         Cost = cost
@@ -572,7 +576,7 @@ namespace MarvelChampionsPC.Engine
                 Card top;
                 int icons = V192DiscardTopBoost(out top);
                 if (top == null) return;
-                Say($"위칸: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다. (부스트 아이콘 {icons})");
+                Say($"위칸: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (부스트 아이콘 {icons})");
                 if (icons <= 0) return;
                 Card t = PickEnemy($"위칸 — 피해 {icons}", true, true, true);   // 피해 효과는 공격이 아니다
                 if (t != null)

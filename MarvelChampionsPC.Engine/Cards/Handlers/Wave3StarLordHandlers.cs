@@ -42,7 +42,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             found.Zone = Zone.Hand;
             rt.Hand.Add(found);
             rt.Game.Shuffle(rt.Deck);
-            rt.Say($"{label}: '{found.Name}'을(를) 덱에서 찾아 손에 넣습니다.");
+            rt.Say($"{label}: {Josa.QEul(found.Name)} 덱에서 찾아 손에 넣습니다.");
             return found;
         }
 
@@ -51,7 +51,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Hand.Count == 0) { rt.Say($"{reason}: 손패가 없습니다."); return; }
             Card lost = rt.Hand[rt.Game.Rng.Next(rt.Hand.Count)];
             rt.DiscardCardFromHand(lost, reason);
-            rt.Say($"{reason}: 손에서 {lost.Name}을(를) 무작위로 버립니다.");
+            rt.Say($"{reason}: 손에서 {Josa.Eul(lost.Name)} 무작위로 버립니다.");
         }
 
         public static void DiscardTopDeck(CardRuntime rt, int n, string reason)
@@ -60,7 +60,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 Card c = rt.Game.TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
                 if (c == null) break;
-                rt.Say($"{reason}: 덱 맨 위 {c.Name}을(를) 버립니다.");
+                rt.Say($"{reason}: 덱 맨 위 {Josa.Eul(c.Name)} 버립니다.");
             }
         }
 
@@ -278,23 +278,18 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 rt.Game.W5FAddPhaseTemp(c, 2, 2);   // 구간5B — 이번 페이즈
                 rt.Game.Wave3FlameTargets.Add(c);
-                rt.Say($"영광의 불꽃: {c.Name}이(가) 이번 단계 저지 +2, 공격 +2");
+                rt.Say($"영광의 불꽃: {Josa.Iga(c.Name)} 이번 단계 저지 +2, 공격 +2");
             }
         }
     }
 
-    /// <summary>17016 — 준비하라: 동료 하나를 준비시킨다.</summary>
+    /// <summary>17016 — 준비하라: 동료 하나를 준비시킨다(01069와 공용 처리).</summary>
     [CardHandler("17016", Trigger = CardTrigger.Event)]
     public sealed class StldEvent_17016 : IEventCardHandler
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            var allies = rt.Game.AllPlay.Where(c => c.Def.Kind == CardType.Ally && c.Exhausted).ToList(); // 구간17 A3 // "an ally" — 다른 플레이어 동료도 가능
-            if (allies.Count == 0) { rt.Say("준비하라: 준비할 동료가 없습니다."); return; }
-            Card ally = Wave3HeroUtil.ChooseFrom(rt, "준비하라 — 준비할 동료", allies);
-            if (ally == null) { rt.Game.AbortPlayIfCanceled(-1); return; } // 구간17 P6 취소=플레이 롤백
-            rt.TryReady(ally, "준비");
-            rt.Say($"준비하라: {ally.Name}이(가) 준비됩니다.");
+            rt.Game.ResolveGetReady();   // 정리1A A4 — 자동 선택 제거, 취소 시 롤백
         }
     }
 
@@ -364,7 +359,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.ApplyPayment(pay, 2);
             card.Exhausted = true;
             rt.TryReady(ch, "준비");
-            rt.Say($"C.I.T.T.: {ch.Name}이(가) 준비됩니다.");
+            rt.Say($"C.I.T.T.: {Josa.Iga(ch.Name)} 준비됩니다.");
         }
     }
 
@@ -399,7 +394,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (list.Count == 0) { rt.Say("노바 프라임: 격파할 정예가 아닌 하수인이 없습니다."); return; }
             Card m = Wave3HeroUtil.ChooseFrom(rt, "노바 프라임 — 격파할 하수인", list);
             if (m == null) return;
-            rt.Say($"노바 프라임: {m.Name}을(를) 격파합니다.");
+            rt.Say($"노바 프라임: {Josa.Eul(m.Name)} 격파합니다.");
             rt.Game.DefeatMinion(m);
         }
     }

@@ -274,13 +274,13 @@ namespace MarvelChampionsPC.Engine
                             Cancelable = false,
                             PlayerIndex = ActiveIndex,
                         };
-                        p.Add($"{ch.Name}을(를) 소진한다", null, null, !ch.Exhausted);
+                        p.Add($"{Josa.Eul(ch.Name)} 소진한다", null, null, !ch.Exhausted);
                         p.Add($"{ch.Name}에게 피해 {dmg}점");
                         int pick = Choose(p);
                         if (pick == 0 && !ch.Exhausted)
                         {
                             ch.Exhausted = true;
-                            Say($"연쇄 번개: {ch.Name}을(를) 소진합니다.");
+                            Say($"연쇄 번개: {Josa.Eul(ch.Name)} 소진합니다.");
                         }
                         else
                         {
@@ -318,7 +318,7 @@ namespace MarvelChampionsPC.Engine
                             Cancelable = false,
                             PlayerIndex = ActiveIndex,
                         };
-                        p.Add($"'{ec.Name}'을(를) 버린다");
+                        p.Add($"{Josa.QEul(ec.Name)} 버린다");
                         p.Add("캐릭터 1명을 기절시킨다");
                         if (Choose(p) == 0)
                         {
@@ -493,7 +493,7 @@ namespace MarvelChampionsPC.Engine
                         : PickCharacter("소방관 — 버릴 서포트/업그레이드", top, true);
                     if (pick != null)
                     {
-                        Say($"소방관 격파: 비용이 가장 높은 '{pick.Name}'을(를) 버립니다.");
+                        Say($"소방관 격파: 비용이 가장 높은 {Josa.QEul(pick.Name)} 버립니다.");
                         PlayerState owner = ControllerOf(pick);
                         if (owner != null && owner != Active)
                             using (As(owner)) DiscardFromPlay(pick, "소방관");
@@ -516,7 +516,7 @@ namespace MarvelChampionsPC.Engine
                         : PickCharacter("경비원 — 버릴 동료", top, true);
                     if (pick != null)
                     {
-                        Say($"경비원 격파: 공격이 가장 높은 동료 '{pick.Name}'을(를) 버립니다.");
+                        Say($"경비원 격파: 공격이 가장 높은 동료 {Josa.QEul(pick.Name)} 버립니다.");
                         PlayerState owner = ControllerOf(pick);
                         if (owner != null && owner != Active)
                             using (As(owner)) DiscardFromPlay(pick, "경비원");
@@ -595,7 +595,7 @@ namespace MarvelChampionsPC.Engine
                             : PickCharacter("권력 다툼 — 격파할 하수인", top, true);
                         if (victim != null)
                         {
-                            Say($"권력 다툼 공개: 남은 체력이 가장 적은 {victim.Name}을(를) 격파합니다.");
+                            Say($"권력 다툼 공개: 남은 체력이 가장 적은 {Josa.Eul(victim.Name)} 격파합니다.");
                             DefeatMinion(victim);
                         }
                     }
@@ -611,7 +611,7 @@ namespace MarvelChampionsPC.Engine
                             found = topCard;
                             break;
                         }
-                        Say($"권력 다툼: 조우 덱 맨 위 '{topCard.Name}'을(를) 버립니다.");
+                        Say($"권력 다툼: 조우 덱 맨 위 {Josa.QEul(topCard.Name)} 버립니다.");
                         ToEncounterDiscard(topCard);
                     }
                     if (found != null) W112RevealFound(found, "권력 다툼");
@@ -900,14 +900,14 @@ namespace MarvelChampionsPC.Engine
             Card drained = Identity.Attachments.FirstOrDefault(a =>
                 W112Code(a, "60080") && !IsTextBlanked(a));
             if (drained == null) return true;
-            Say($"전력 고갈: '{c.Name}'이(가) 준비되려 합니다.");
+            Say($"전력 고갈: {Josa.QIga(c.Name)} 준비되려 합니다.");
             if (!W112SpendEnergyOrTwo("전력 고갈", "60080"))
             {
-                Say($"전력 고갈: 자원을 내지 않아 '{c.Name}'은(는) 준비되지 않습니다.");
+                Say($"전력 고갈: 자원을 내지 않아 {Josa.QEun(c.Name)} 준비되지 않습니다.");
                 return false;
             }
             drained.Counters--;
-            Say($"전력 고갈: 배출 카운터 1개 제거(남은 {drained.Counters}개). '{c.Name}'이(가) 준비됩니다.");
+            Say($"전력 고갈: 배출 카운터 1개 제거(남은 {drained.Counters}개). {Josa.QIga(c.Name)} 준비됩니다.");
             if (drained.Counters <= 0) W112DiscardAttachment(drained, "전력 고갈");
             Ui.Refresh();
             return true;
@@ -934,7 +934,7 @@ namespace MarvelChampionsPC.Engine
                 if (extra != null)
                 {
                     int icons = extra.Def != null ? CountBoostIcons(Math.Max(0, extra.Def.Boost), new List<Card> { extra }) : 0;   // 구간14 재검수 A
-                    Say($"레이디 불스아이: 방어되지 않은 공격이라 부스트 카드 '{extra.Name}'을(를) 추가로 공개합니다. (아이콘 {icons}개)");
+                    Say($"레이디 불스아이: 방어되지 않은 공격이라 부스트 카드 {Josa.QEul(extra.Name)} 추가로 공개합니다. (아이콘 {icons}개)");
                     if (icons > 0) DealDamage(Identity, icons, false, "레이디 불스아이 (추가 부스트)");
                     if (!GameEnded && extra.Def != null && extra.Def.Set != "purple_man")
                         W112Boost(extra, icons > 0);
@@ -1036,12 +1036,12 @@ namespace MarvelChampionsPC.Engine
                     if (!friendly) continue;
                     if (ch.Stunned)
                     {
-                        Say($"해머헤드: {ch.Name}이(가) 이미 기절 상태라 피해 {extraDmg}점을 추가로 줍니다.");
+                        Say($"해머헤드: {Josa.Iga(ch.Name)} 이미 기절 상태라 피해 {extraDmg}점을 추가로 줍니다.");
                         DealDamage(ch, extraDmg, false, "해머헤드");
                     }
                     else
                     {
-                        Say($"해머헤드: 공격으로 피해를 준 {ch.Name}을(를) 기절시킵니다.");
+                        Say($"해머헤드: 공격으로 피해를 준 {Josa.Eul(ch.Name)} 기절시킵니다.");
                         AddStatus(ch, Status.Stunned, "해머헤드");
                     }
                 }
@@ -1057,7 +1057,7 @@ namespace MarvelChampionsPC.Engine
                 if (alive)
                 {
                     W112DiscardAttachment(gatling, "에너지 개틀링건");
-                    Say($"에너지 개틀링건: 해머헤드가 {attacked.Name}을(를) 다시 공격합니다.");
+                    Say($"에너지 개틀링건: 해머헤드가 {Josa.Eul(attacked.Name)} 다시 공격합니다.");
                     W112GatlingInProgress = true;
                     try
                     {

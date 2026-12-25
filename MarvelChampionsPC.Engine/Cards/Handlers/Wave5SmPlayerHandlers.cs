@@ -181,7 +181,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card chosen = pick >= 0 && pick < q.Options.Count ? (Card)q.Options[pick].Tag : treacheries[0];
             g.EncounterDeck.Remove(chosen);
             g.ToEncounterDiscard(chosen);
-            rt.Say($"실크: 조우 덱에서 배반 '{chosen.Name}'을(를) 찾아 버립니다.");
+            rt.Say($"실크: 조우 덱에서 배반 {Josa.QEul(chosen.Name)} 찾아 버립니다.");
             g.Shuffle(g.EncounterDeck);
         }
     }
@@ -212,7 +212,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Choose(p) != 0) return;
             Card target = rt.PickEnemy("스파이더맨 — 기절 · 혼란", true, true, true);
             if (target == null) return;
-            rt.Say($"스파이더맨: {target.Name}을(를) 기절·혼란시킵니다.");
+            rt.Say($"스파이더맨: {Josa.Eul(target.Name)} 기절·혼란시킵니다.");
             rt.AddStatus(target, Status.Stunned, "기절");
             if (rt.EnemiesContain(target)) rt.AddStatus(target, Status.Confused, "혼란");
         }
@@ -250,7 +250,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 Card top = g.EncounterDeck[0];
                 g.EncounterDeck.RemoveAt(0);
-                rt.Say($"은혜 갚기: {top.Name}을(를) 버립니다.");
+                rt.Say($"은혜 갚기: {Josa.Eul(top.Name)} 버립니다.");
                 if (top.Def.Kind == CardType.Treachery) { tre = top; break; }
                 g.ToEncounterDiscard(top);
             }
@@ -260,7 +260,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.ResetEncounterDeckIfEmpty();
                 return;
             }
-            rt.Say($"은혜 갚기: '{tre.Name}'을(를) 공개합니다.");
+            rt.Say($"은혜 갚기: {Josa.QEul(tre.Name)} 공개합니다.");
             g.RevealDealtEncounterCard(tre, "은혜 갚기", null);
             g.ResetEncounterDeckIfEmpty();
             if (g.GameEnded || g.Villain == null) return;
@@ -327,7 +327,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     ally.MaxHp = ally.Def.Hp;
                     ally.Owner = current;
                     rt.Play.Add(ally);
-                    rt.Say($"스파이더버스 너머로: {exhaust.Name} 소진 → '{ally.Name}'을(를) 플레이 영역에 놓습니다.");
+                    rt.Say($"스파이더버스 너머로: {exhaust.Name} 소진 → {Josa.QEul(ally.Name)} 플레이 영역에 놓습니다.");
                     g.EnforceAllyLimitAfterPlay(ally);
                     if (rt.Play.Contains(ally)) g.OnAllyEnter(ally);
                     rt.Refresh();
@@ -499,7 +499,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (pick != null)
                 {
                     rt.Game.DiscardFromHand(pick, "갱크 리");
-                    rt.Say($"갱크 리: {pick.Name}을(를) 버립니다.");
+                    rt.Say($"갱크 리: {Josa.Eul(pick.Name)} 버립니다.");
                 }
             }
         }
@@ -565,7 +565,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public bool AddResourceOption(CardRuntime rt, Card card, Card playing, List<ResourceOption> opts)
         {
-            if (card.Exhausted || card.Counters <= 0 || rt.Form != Form.Hero || rt.Game.IsTextBlanked(card)) return false; // 구간25 A2
+            if (card.Exhausted || card.FaceDown || card.Counters <= 0 || rt.Form != Form.Hero || rt.Game.IsTextBlanked(card)) return false; // 구간25 A2 · 정리1A C11 뒷면/본문 무효면 자원 능력 없음
             opts.Add(new ResourceOption
             {
                 Id = "misweb:" + card.Uid,
@@ -698,8 +698,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var list = isEncounter ? g.EncounterDeck : deckOwner.Deck;
             pick.Exhausted = true;
 
-            // 2026-12-15 결정 — 덱이 4장보다 적으면 버린 더미를 섞어 모자란 만큼 마저 본다
-            //   (플레이어 덱은 뒷면 조우 카드, 조우 덱은 가속 토큰 규칙 포함).
+            // 정리1C 근사16 — 보기(look)는 모자라도 재섞어 마저 보지 않는다(있는 만큼만).
             List<Card> top;
             if (isEncounter) top = g.TakeTopEncounterCards(4);
             else using (g.As(deckOwner)) top = g.TakeTopPlayerCards(4);
@@ -724,7 +723,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             while (toTop.Count > 1)
             {
                 var q = new ChoicePrompt { Title = "전 세계 물류 — 맨 위 순서", PreviewCode = "27043", Cancelable = false };
-                foreach (Card c in toTop) q.Add(c.Name + "을(를) 다음으로 위에", c);
+                foreach (Card c in toTop) q.Add(Josa.Eul(c.Name) + " 다음으로 위에", c);
                 int a = rt.Choose(q);
                 Card c2 = a >= 0 && a < q.Options.Count ? (Card)q.Options[a].Tag : toTop[0];
                 toTop.Remove(c2);
@@ -736,7 +735,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             while (toBottom.Count > 1)
             {
                 var q = new ChoicePrompt { Title = "전 세계 물류 — 맨 아래 순서", PreviewCode = "27043", Cancelable = false };
-                foreach (Card c in toBottom) q.Add(c.Name + "을(를) 다음으로 아래에", c);
+                foreach (Card c in toBottom) q.Add(Josa.Eul(c.Name) + " 다음으로 아래에", c);
                 int a = rt.Choose(q);
                 Card c2 = a >= 0 && a < q.Options.Count ? (Card)q.Options[a].Tag : toBottom[0];
                 toBottom.Remove(c2);
@@ -772,14 +771,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            if (card.Exhausted || card.Counters <= 0) { rt.Say("감시팀: 소진되었거나 잠복 카운터가 없습니다."); return; }
+            // 정리1A B9 — 유효 대상(음모)을 먼저 고르고, 카운터는 인쇄+다목적 총량으로
+            //   세며 총량 0에서 버린다(01064·08016 데이터 경로와 통일).
+            if (card.FaceDown || rt.Game.IsTextBlanked(card)) { rt.Say("감시팀: 본문이 무효라 사용할 수 없습니다."); return; }
+            if (card.Exhausted || rt.Game.W91UsableCounters(card) <= 0) { rt.Say("감시팀: 소진되었거나 잠복 카운터가 없습니다."); return; }
             Card scheme = rt.PickSchemeForThreatRemoval(1);
             if (scheme == null) return;
             card.Exhausted = true;
-            card.Counters--;
-            rt.Say($"감시팀: 잠복 카운터 1개 제거(남은 {card.Counters}) → {scheme.Name}에서 위협 1 제거");
+            rt.Game.W91SpendCounter(card);
+            rt.Say($"감시팀: 잠복 카운터 1개 제거(남은 {rt.Game.W91UsableCounters(card)}) → {scheme.Name}에서 위협 1 제거");
             rt.RemoveThreat(scheme, 1, "감시팀", false);
-            if (card.Counters <= 0) { rt.Say("감시팀: 카운터가 모두 사라져 버립니다."); rt.Game.DiscardFromPlay(card, "감시팀"); }
+            if (rt.Game.W91UsableCounters(card) <= 0) { rt.Say("감시팀: 카운터가 모두 사라져 버립니다."); rt.Game.DiscardFromPlay(card, "감시팀"); }
         }
     }
 

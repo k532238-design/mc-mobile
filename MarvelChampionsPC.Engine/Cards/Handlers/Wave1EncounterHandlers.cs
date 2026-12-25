@@ -36,7 +36,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     // 기절로 공격이 일어나지 않으면 '공격받지 않은 플레이어'다.
                     // 소진한 하수인은 카드 효과 공격을 한다(2026-12-24 결정).
                     if (!m.Stunned) any = true;
-                    g.Say($"하이드라 만세!: {m.Name}이(가) 공격합니다.");
+                    g.Say($"하이드라 만세!: {Josa.Iga(m.Name)} 공격합니다.");
                     g.MinionAttack(m);
                 }
             }
@@ -245,18 +245,18 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 Card top = g.TopEncounter();
                 if (top == null) break;
-                g.Say($"사악한 야망: {top.Name}을(를) 버립니다.");
+                g.Say($"사악한 야망: {Josa.Eul(top.Name)} 버립니다.");
                 if (top.Def.Kind == CardType.Minion && Game.TraitsContain(top.Def.Traits, "Goblin"))
                 {
                     var p = new ChoicePrompt
                     {
                         Title = "사악한 야망",
-                        Message = $"{top.Name}이(가) 버려졌습니다. 피해 3점을 받거나 그 하수인을 플레이에 놓는 것을 고릅니다.",
+                        Message = $"{Josa.Iga(top.Name)} 버려졌습니다. 피해 3점을 받거나 그 하수인을 플레이에 놓는 것을 고릅니다.",
                         PreviewCode = top.Def.Code,
                         Cancelable = false, CancelLabel = null   // 2026-12-24 — 둘 중 하나를 반드시 고른다
                     };
                     p.Add("피해 3점을 받는다");
-                    p.Add($"{top.Name}을(를) 교전 상태로 놓는다");
+                    p.Add($"{Josa.Eul(top.Name)} 교전 상태로 놓는다");
                     // v1.8.9 — 버린 카드 '그 자체'를 놓는다(복사본을 만들지 않는다).
                     if (g.Choose(p) == 0) { g.ToEncounterDiscard(top); g.HitIdentity(3, "사악한 야망"); }
                     else g.PutMinion(top, false);   // v3.15.8 — put that minion into play
@@ -369,7 +369,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card top = g.TopEncounter();
                 if (top == null) break;
                 g.ToEncounterDiscard(top);
-                g.Say($"전자기 펄스: {top.Name}을(를) 버립니다.");
+                g.Say($"전자기 펄스: {Josa.Eul(top.Name)} 버립니다.");
                 if (top.Def.Code == "02042") found = true;
             }
             if (found) { Card e = g.TakeFromEncounter("02042"); if (e != null) { e.Zone = Zone.Play; g.PutMinion(e, false); } }   // v3.15.8 — put him into play
@@ -724,7 +724,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card top;
             int icons = g.V192DiscardTopBoost(out top);   // 구간14 재검수 A
             if (top != null)
-                g.Say($"암살조: 조우 덱에서 {top.Name}을(를) 버립니다. (부스트 {icons})");
+                g.Say($"암살조: 조우 덱에서 {Josa.Eul(top.Name)} 버립니다. (부스트 {icons})");
             if (icons > 0) g.HitIdentity(icons, "암살조");
         }
     }
@@ -804,7 +804,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card drop = g.PickCharacter("전력 흡수 — 버릴 자원 카드", res, true);
                 if (drop == null) break;
                 g.DiscardFromHand(drop);
-                g.Say($"전력 흡수: {drop.Name}을(를) 버립니다.");
+                g.Say($"전력 흡수: {Josa.Eul(drop.Name)} 버립니다.");
             }
         }
     }
@@ -860,7 +860,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             c.Zone = Zone.Play;
             c.Host = target;
             target.Attachments.Add(c);
-            g.Say($"{c.Name}을(를) {target.Name}에게 장착합니다. (공격 +1)");
+            g.Say($"{Josa.Eul(c.Name)} {target.Name}에게 장착합니다. (공격 +1)");
             g.Ui.Animate(AnimKind.Attach, target.Uid, c.Def.Code);
         
             return true;
@@ -949,7 +949,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (pick < 0) pick = 0;
                 Card drop = (Card)p.Options[pick].Tag;
                 g.DiscardFromHand(drop);
-                g.Say($"시간 밖에 선 남자: {drop.Name}을(를) 버립니다.");
+                g.Say($"시간 밖에 선 남자: {Josa.Eul(drop.Name)} 버립니다.");
             }
             c.Zone = Zone.EncounterDiscard;
             g.EncounterDiscard.Add(c);

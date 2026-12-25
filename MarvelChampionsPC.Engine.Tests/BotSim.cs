@@ -472,8 +472,13 @@ namespace MarvelChampionsPC.EngineTests
         {
             var enabled = new List<int>();
             for (int i = 0; i < p.Options.Count; i++)
-                if (p.Options[i].Enabled) enabled.Add(i);
-            if (enabled.Count == 0) return p.Options.Count > 0 ? 0 : -1;
+                // 정리1D — 39065 규칙 찾아보기 선언은 봇이 하지 않는다(봇은 규칙을 찾아보지 않음).
+                if (p.Options[i].Enabled && (p.Options[i].Tag as string) != "ruleLookup39065" &&
+                    (p.Options[i].Tag as string) != "ruleLookup39065Confirm")
+                    enabled.Add(i);
+            if (enabled.Count == 0)
+                // 선언만 남아 있으면 그만두고(-1), 전부 비활성인 강제 창은 예전처럼 첫 후보.
+                return p.Options.Any(o => o.Enabled) ? -1 : (p.Options.Count > 0 ? 0 : -1);
             if (p.Title == "손패 버림") return -1;   // 선택 버림은 봇이 하지 않는다(손패 유지)
 
             if (p.Title == "방어 선택" || p.Mode == ChoiceMode.Defense)

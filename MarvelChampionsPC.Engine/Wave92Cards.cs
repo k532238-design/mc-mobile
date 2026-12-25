@@ -51,7 +51,7 @@ namespace MarvelChampionsPC.Engine
                 attachment.Host = Villain;
                 Villain.Attachments.Add(attachment);
                 if (code == "50070") W92StampPreparationSource(attachment);
-                Say($"{attachment.Name}이(가) {Villain.Name}에게 장착됩니다.");
+                Say($"{Josa.Iga(attachment.Name)} {Villain.Name}에게 장착됩니다.");
                 Ui.Refresh();
                 return true;
             }
@@ -86,7 +86,7 @@ namespace MarvelChampionsPC.Engine
             if (net.Host != null) net.Host.Attachments.Remove(net);
             net.Host = null;
             ToEncounterDiscard(net);
-            Say($"기절 그물: '{pick.Name}'을(를) 소진하고 이 카드를 버립니다.");
+            Say($"기절 그물: {Josa.QEul(pick.Name)} 소진하고 이 카드를 버립니다.");
             Ui.Refresh();
         }
 
@@ -199,7 +199,7 @@ namespace MarvelChampionsPC.Engine
                 ally.Zone = Zone.Play;
                 ally.Exhausted = false;
                 if (!owner.Play.Contains(ally)) owner.Play.Add(ally);
-                Say($"초인 유괴 격파: '{ally.Name}'이(가) {owner.Label}의 조종 아래 플레이에 들어옵니다.");
+                Say($"초인 유괴 격파: {Josa.QIga(ally.Name)} {owner.Label}의 조종 아래 플레이에 들어옵니다.");
                 using (As(owner)) OnAllyEnter(ally);
             }
             Ui.Refresh();
@@ -233,7 +233,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기
                 if (top == null) break;
-                Say($"붙잡혔다!: '{top.Name}'을(를) 버립니다.");
+                Say($"붙잡혔다!: {Josa.QEul(top.Name)} 버립니다.");
             }
             if (found == null)
             {
@@ -242,7 +242,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             found.Owner = Active;
-            Say($"붙잡혔다!: 동료 '{found.Name}'이(가) 버려져 초인 유괴 아래에 끼워집니다.");
+            Say($"붙잡혔다!: 동료 {Josa.QIga(found.Name)} 버려져 초인 유괴 아래에 끼워집니다.");
             W92TuckAllyUnderAbduct(found, scheme);
         }
 
@@ -260,7 +260,7 @@ namespace MarvelChampionsPC.Engine
             if (scientist != null)
             {
                 scientist.EngagedWith = Active;
-                Say($"A.I.M. 병사: A.I.M. 과학자가 {Active.Label}과(와) 교전합니다.");
+                Say($"A.I.M. 병사: A.I.M. 과학자가 {Josa.Wa(Active.Label)} 교전합니다.");
             }
             else
             {
@@ -413,7 +413,7 @@ namespace MarvelChampionsPC.Engine
             int boostN = 1 + ExtraBoostCards() + VillainExtraBoostCards;
             VillainExtraBoostCards = 0;
             DeferAttackBoost(Villain, boostN, () => DrawBoostCards(boostN, "도약 발차기", BoostKind.Attack, VillainAtk));   // 구간5B
-            Say($"도약 발차기: 바트록이 '{target.Name}'을(를) 공격합니다. (압도)");
+            Say($"도약 발차기: 바트록이 {Josa.QEul(target.Name)} 공격합니다. (압도)");
             AttackPlayer(VillainAtk, true, false, "도약 발차기", true, Villain, target);
             ResolveBoostEffects(Identity != null && Identity.Damage > 0);
         }
@@ -431,30 +431,32 @@ namespace MarvelChampionsPC.Engine
                 Surge("보안 카메라");
                 return;
             }
-            int threat = W92AlertHigh ? 2 : 1;
             foreach (Card ch in W92CharactersOf(Active))
             {
                 if (GameEnded) return;
+                // 구간49 E3 — 해결 도중 경계 수준이 높음 면으로 뒤집히면 그 뒤
+                // 캐릭터부터는 2개다. 캐릭터마다 현재 면으로 다시 계산한다.
+                int threat = W92AlertHigh ? 2 : 1;
                 if (ch != Identity && !AllPlay.Contains(ch)) continue;
                 if (ch.Exhausted)
                 {
-                    Say($"보안 카메라: '{ch.Name}'은(는) 이미 소진되어 경계 수준에 위협 {threat}개를 놓습니다.");
+                    Say($"보안 카메라: {Josa.QEun(ch.Name)} 이미 소진되어 경계 수준에 위협 {threat}개를 놓습니다.");
                     W92PlaceAlertThreat(threat, "보안 카메라");
                     continue;
                 }
                 var p = new ChoicePrompt
                 {
                     Title = "보안 카메라",
-                    Message = $"'{ch.Name}'을(를) 소진하거나, 경계 수준에 위협 {threat}개를 놓습니다.",
+                    Message = $"{Josa.QEul(ch.Name)} 소진하거나, 경계 수준에 위협 {threat}개를 놓습니다.",
                     PreviewCode = "50097",
                     Cancelable = false,
                 };
-                p.Add($"'{ch.Name}'을(를) 소진한다", ch);
+                p.Add($"{Josa.QEul(ch.Name)} 소진한다", ch);
                 p.Add($"경계 수준에 위협 {threat}개를 놓는다");
                 if (Choose(p) == 0)
                 {
                     ch.Exhausted = true;
-                    Say($"보안 카메라: '{ch.Name}'을(를) 소진합니다.");
+                    Say($"보안 카메라: {Josa.QEul(ch.Name)} 소진합니다.");
                 }
                 else W92PlaceAlertThreat(threat, "보안 카메라");
             }
@@ -546,7 +548,7 @@ namespace MarvelChampionsPC.Engine
             pick.Zone = Zone.Play;
             pick.Host = minion;
             minion.Attachments.Add(pick);
-            Say($"자란: '{pick.Name}'을(를) 아래에 끼워 넣습니다. (공격 +{Math.Max(0, pick.Def.Cost)})");
+            Say($"자란: {Josa.QEul(pick.Name)} 아래에 끼워 넣습니다. (공격 +{Math.Max(0, pick.Def.Cost)})");
             Ui.Refresh();
         }
 
@@ -589,7 +591,7 @@ namespace MarvelChampionsPC.Engine
                 Surge("용병들");
                 return;
             }
-            Say($"용병들: [[용병]] 하수인 '{found.Name}'을(를) 찾아 공개합니다.");
+            Say($"용병들: [[용병]] 하수인 {Josa.QEul(found.Name)} 찾아 공개합니다.");
             ResolveEncounter(found);
             if (!Minions.Contains(found) && !GameEnded)
             {

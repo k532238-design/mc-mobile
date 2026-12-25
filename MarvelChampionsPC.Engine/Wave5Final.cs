@@ -216,7 +216,7 @@ namespace MarvelChampionsPC.Engine
             Wave3OnFormChanged();
             Say(Form == Form.Hero
                 ? $"변신! {HeroName} (히어로 형태, 손패 {MaxHandSize})"
-                : $"{AlterName}(으)로 돌아갑니다 (일상 형태, 손패 {MaxHandSize})");
+                : $"{Josa.Euro(AlterName)} 돌아갑니다 (일상 형태, 손패 {MaxHandSize})");
             Ui.Animate(AnimKind.Transform, null, Form == Form.Hero ? "슈트 업!" : "기지 귀환");
             Ui.Sound(SoundKind.Transform);
             RecalcIdentity();
@@ -760,7 +760,7 @@ namespace MarvelChampionsPC.Engine
             int i = Choose(pick);
             if (i < 0 || i >= pick.Options.Count) return;
             CardType named = (CardType)pick.Options[i].Tag;
-            Say($"스칼렛 스파이더: '{types[i].Key}'(을)를 외우고 '{revealed.Name}'을(를) 봅니다.");
+            Say($"스칼렛 스파이더: '{types[i].Key}'(을)를 외우고 {Josa.QEul(revealed.Name)} 봅니다.");
             if (revealed.Def.Kind == named)
             {
                 Say("스칼렛 스파이더: 맞혔습니다. 피해 1점을 받고 카드 1장을 뽑습니다.");
@@ -1054,34 +1054,8 @@ namespace MarvelChampionsPC.Engine
                 }
             });
 
-            // 에너지 배리어(31018) — 반사 카운터 1 → 피해 1 방지 + 적 하나 피해 1.
-            list.Add(new ReactionOffer
-            {
-                Name = "에너지 배리어",
-                Label = "피해 1 방지 + 반격 1",
-                Detail = "에너지 배리어 (필드)",
-                Code = "31018",
-                Title = "에너지 배리어",
-                MessageOf = () =>
-                {
-                    Card b = Play.FirstOrDefault(c => c.Def.Code == "31018" && c.Counters > 0);
-                    return $"피해 {box[0]}점 중 1점을 방지하고 적 하나에게 피해 1점을 줄까요? (반사 카운터 {(b != null ? b.Counters : 0)})";
-                },
-                Available = () => !GameEnded && box[0] > 0 && Play.Any(c => c.Def.Code == "31018" && c.Counters > 0),
-                Use = () =>
-                {
-                    Card eb = Play.FirstOrDefault(c => c.Def.Code == "31018" && c.Counters > 0);
-                    if (eb == null) return false;
-                    eb.Counters--;
-                    box[0] = Math.Max(0, box[0] - 1);
-                    Card t = PickEnemy("에너지 배리어 — 피해 1", true, true, true);
-                    if (t != null) DealDamage(t, 1, false, "에너지 배리어");
-                    Say($"에너지 배리어: 피해 1점 방지 (남은 피해 {box[0]}, 반사 카운터 {eb.Counters})");
-                    if (eb.Counters <= 0) DiscardFromPlay(eb, "반사 카운터 소진");
-                    return true;
-                }
-            });
-
+            // 정리1A C9 — 에너지 배리어(31018)는 Wave1DamagePreventionOffers 공용 offer로 이동했다
+            //   (공격 경로 반복 발동·본문 무효 미검사 해소).
             // 역장 발생기(31019) — 강제 난입: 받을 피해만큼 에너지 카운터를 제거.
             list.Add(new ReactionOffer
             {
@@ -1341,7 +1315,7 @@ namespace MarvelChampionsPC.Engine
             found.Zone = Zone.EncounterDeck;   // PutMinion 이 새 카드처럼 다루도록
             using (As(engaged ?? Active))
             {
-                Say($"{reason}: '{found.Name}'을(를) 조우 덱에서 찾아 교전 상태로 놓습니다.");
+                Say($"{reason}: {Josa.QEul(found.Name)} 조우 덱에서 찾아 교전 상태로 놓습니다.");
                 PutMinion(found, false);   // v3.15.8 — 찾아서 놓기
             }
             return found;
@@ -1631,7 +1605,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "미즈 마블",
-                    Message = $"미즈 마블을 소진하고 피해 1을 주어 '{ev.Name}'을(를) 손으로 되돌릴까요?",
+                    Message = $"미즈 마블을 소진하고 피해 1을 주어 {Josa.QEul(ev.Name)} 손으로 되돌릴까요?",
                     PreviewCode = "28002",
                     Mode = ChoiceMode.Interrupt,
                     CancelLabel = "넘어간다"
@@ -1645,7 +1619,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(ev);
                     ev.Zone = Zone.Hand;
                     Hand.Add(ev);
-                    Say($"미즈 마블: '{ev.Name}'을(를) 손으로 되돌립니다.");
+                    Say($"미즈 마블: {Josa.QEul(ev.Name)} 손으로 되돌립니다.");
                     if (Play.Contains(mm) && mm.Damage >= mm.MaxHp) DefeatAlly(mm);
                     Ui.Refresh();
                 }
@@ -1661,7 +1635,7 @@ namespace MarvelChampionsPC.Engine
                     var fp = new ChoicePrompt
                     {
                         Title = "유연한 움직임",
-                        Message = $"'{ev.Name}'을(를) 사용했습니다. 유연한 움직임을 소진해 이번 단계가 끝날 때까지 공격 +1을 받을까요?",
+                        Message = $"{Josa.QEul(ev.Name)} 사용했습니다. 유연한 움직임을 소진해 이번 단계가 끝날 때까지 공격 +1을 받을까요?",
                         PreviewCode = "28016",
                         CancelLabel = "넘어간다"
                     };
@@ -1825,6 +1799,11 @@ namespace MarvelChampionsPC.Engine
                         return;
                     }
                 }
+                // 정리1A A1 — 에이전트 13(29022)도 후보가 없으면 묻지 않는다(27046과 통일).
+                //   준비 금지·추가 비용을 낼 수 없는 서포트는 유효 대상이 아니다.
+                if (ally.Def.Code == "29022" &&
+                    !AllPlay.Any(c => c.Def.Kind == CardType.Support && HasTrait(c, "S.H.I.E.L.D.") && c.Exhausted && !c.FaceDown && CanBeReadied(c)))
+                    return;
                 if (Choose(p) == 0)
                 {
                     if (ally.Def.Code == "29015")
@@ -1851,14 +1830,14 @@ namespace MarvelChampionsPC.Engine
                         if (Identity != null && HasTrait(Identity, "Champion") && Identity.Exhausted && ReadyOptionAllowed(Identity))
                             champs.Add(Identity);
                         Card t = champs.Count == 0 ? null : (champs.Count == 1 ? champs[0] : PickCharacter("팔콘 — 준비시킬 캐릭터", champs));
-                        if (t != null && TryReady(t, "팔콘")) Say($"팔콘: {t.Name}을(를) 준비시킵니다.");
+                        if (t != null && TryReady(t, "팔콘")) Say($"팔콘: {Josa.Eul(t.Name)} 준비시킵니다.");
                     }
                     else
                     {
                         // 웨이브5 재검사 — '[[S.H.I.E.L.D.]] 서포트 하나'라 다른 플레이어 것도 고를 수 있다.
-                        var sups = AllPlay.Where(c => c.Def.Kind == CardType.Support && HasTrait(c, "S.H.I.E.L.D.") && c.Exhausted).ToList();
+                        var sups = AllPlay.Where(c => c.Def.Kind == CardType.Support && HasTrait(c, "S.H.I.E.L.D.") && c.Exhausted && !c.FaceDown && CanBeReadied(c)).ToList();   // 정리1A A1
                         Card t = sups.Count == 0 ? null : (sups.Count == 1 ? sups[0] : PickCharacter("에이전트 13 — 준비시킬 서포트", sups));
-                        if (t != null && TryReady(t, "에이전트 13")) Say($"에이전트 13: {t.Name}을(를) 준비시킵니다.");
+                        if (t != null && TryReady(t, "에이전트 13")) Say($"에이전트 13: {Josa.Eul(t.Name)} 준비시킵니다.");
                     }
                     Ui.Refresh();
                 }
@@ -1869,7 +1848,7 @@ namespace MarvelChampionsPC.Engine
                 Card top;
                 int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
                 if (top == null) return;
-                Say($"스파이더햄: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다. (부스트 {icons})");
+                Say($"스파이더햄: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (부스트 {icons})");
                 // v3.15.17 — 보복으로 이미 격파된 스파이더햄은 조우 덱 버리기는 그대로 해결하지만,
                 //   자기 자신에게 줄 피해는 받을 대상이 플레이 영역에 없어 적용하지 않는다.
                 //   (이미 버려진 카드에 DealDamage를 부르면 DefeatAlly가 또 돌아간다.)
@@ -2046,7 +2025,7 @@ namespace MarvelChampionsPC.Engine
                     var webOwners = Players.Where(pl => !pl.Defeated && W5FControlsWebWarriorCharacter(pl)).ToList();
                     PlayerState eng = webOwners.Count == 0 ? FirstPlayerOrFirst()
                         : webOwners.Count == 1 ? webOwners[0]
-                        : ChooseOnePlayer("거미 토템 사냥", $"'{m.Name}'과(와) 교전할 플레이어를 고르세요.") ?? webOwners[0];
+                        : ChooseOnePlayer("거미 토템 사냥", $"{Josa.QWa(m.Name)} 교전할 플레이어를 고르세요.") ?? webOwners[0];
                     if (!webOwners.Contains(eng) && webOwners.Count > 0) eng = webOwners[0];
                     EncounterDiscard.Remove(m);
                     ResetCard(m);
@@ -2118,7 +2097,7 @@ namespace MarvelChampionsPC.Engine
             pick.Zone = Zone.Play;
             pick.Host = minion;
             minion.Attachments.Add(pick);
-            Say($"일렉트로: '{pick.Name}'을(를) 장착합니다. (체력 +1)");
+            Say($"일렉트로: {Josa.QEul(pick.Name)} 장착합니다. (체력 +1)");
             W5FRefreshEnemyHp();
         }
 

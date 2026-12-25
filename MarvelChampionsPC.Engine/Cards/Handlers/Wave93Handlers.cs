@@ -37,7 +37,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     [CardHandler("50120", Trigger = CardTrigger.MinionEnter)]
     public sealed class W93MinionEnterHandler : IMinionEnterHandler
     {
-        public void OnMinionEnter(CardRuntime rt, Card minion) { rt.Game.W93MinionEnter(minion); }
+        public void OnMinionEnter(CardRuntime rt, Card minion) { rt.Game.W93MinionEnter(minion, rt.IsRevealed); }   // 구간49 A1·A3 — 공개/놓기 구분
     }
 
     // ── 하수인 격파 (어댑토이드 카운터 · 졸트 위협)

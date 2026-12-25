@@ -26,6 +26,10 @@ namespace MarvelChampionsPC.Engine
         /// <summary>카드 코드 — Card 가 없을 때 미리보기 카드로 쓴다.</summary>
         public string Code { get; set; }
 
+        /// <summary>구간43 E3 — 이 반응을 해결하는 플레이어(활성 플레이어와 다를 때).
+        /// (defense) 라벨 기록을 실제 사용자에게 붙이는 데 쓴다. 없으면 활성 플레이어.</summary>
+        public PlayerState Owner { get; set; }
+
         /// <summary>지금 쓸 수 있는가(카드가 아직 있는지·비용을 낼 수 있는지).</summary>
         public Func<bool> Available { get; set; }
 
@@ -294,7 +298,7 @@ namespace MarvelChampionsPC.Engine
             int guard = 0;
             while (!GameEnded && guard++ < 12)
             {
-                List<ReactionOffer> usable = offers.Where(o => o != null && o.IsAvailable()).ToList();
+                List<ReactionOffer> usable = offers.Where(o => o != null && !W74MercBlocksOffer(o) && o.IsAvailable()).ToList();   // 구간42 A6
                 if (usable.Count == 0) break;
 
                 if (usable.Count == 1)
@@ -405,6 +409,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (TriggeredAbility a in tier.Where(a => a.Forced))
                 {
                     if (GameEnded) break;
+                    if (a.Offer != null && W74MercBlocksOffer(a.Offer)) continue;   // 구간42 A6
                     ResolveTriggerEntry(a);
                 }
                 if (GameEnded) break;
@@ -609,7 +614,8 @@ namespace MarvelChampionsPC.Engine
             string code = offer.Code ?? (offer.Card != null && offer.Card.Def != null ? offer.Card.Def.Code : "");
             // 구간14 재검수 C — 출처 카드까지 실어 피해 귀속 판정에 쓴다
             // (동료 반응 피해와 조종 업그레이드 반응 피해를 가른다).
-            using (EffectScope(offer.Name, code, offer.Label, offer.Card))
+            // 정리2 묶음1 — offer 실행은 그 능력 자체의 해결이라 이벤트 카드여도 라벨을 싣는다.
+            using (EffectScope(offer.Name, code, offer.Label, offer.Card, abilityLabel: true))
                 return offer.Use();
         }
 
@@ -659,7 +665,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Title = title,
                     CardKo = card.Def.Ko,
-                    Message = $"비용 {cost}을(를) 지불하세요.",
+                    Message = $"비용 {Josa.Eul(cost)} 지불하세요.",
                     Card = card.Def,
                     PlayingCard = card,
                     Cost = cost
@@ -694,6 +700,62 @@ namespace MarvelChampionsPC.Engine
             if (Wave1BEventPlayedSideEffects(card)) return false;
             OfferMorphogenetics(card);   // 구간8 — 난입 [[공격]]/[[저지]]/[[방어]] 이벤트도 형태 유전
             return true;
+        }
+
+        /// <summary>
+        /// 정리2 묶음1 C4 — 카운터 펀치(01077·21062·19014) 공용 처리.
+        /// Response (attack): 히어로가 방어한 뒤 그 적에게 히어로 공격력만큼 피해.
+        /// 세 코드가 같은 효과라 손패 취급 영역(조캐스타 등 장착 이벤트 포함)의
+        /// 사본마다 offer를 만들고, 경호 중에는 빌런을 대상으로 쓸 수 없으며,
+        /// 기절 상태면 비용을 낸 뒤 기절만 제거하고 피해는 없다. 결제는
+        /// PayThenDiscard 공용 경로(비용 보정·플레이한 카드 반응)를 탄다 —
+        /// 전에는 01077·21062가 버리기만 해 그 반응들을 건너뛰었다.
+        /// </summary>
+        public List<ReactionOffer> CounterPunchOffers(Card attacker)
+        {
+            var offers = new List<ReactionOffer>();
+            if (attacker == null) return offers;
+            foreach (Card cp in HandLikeCards()
+                         .Where(c => c.Def != null &&
+                                     (c.Def.Code == "01077" || c.Def.Code == "21062" || c.Def.Code == "19014"))
+                         .ToList())
+            {
+                Card card = cp;
+                offers.Add(new ReactionOffer
+                {
+                    Name = "카운터 펀치",
+                    Label = attacker.Name + "에게 피해 " + HeroAtk,
+                    Detail = "카운터 펀치 (손패)",
+                    Code = card.Def.Code,
+                    Card = card,
+                    Title = "카운터 펀치",
+                    MessageOf = () => $"방어한 상대에게 피해 {HeroAtk}점을 줄까요?" +
+                        ((attacker == Villain || IsCrewVillain(attacker)) && GuardMinionInPlay
+                            ? " (경호 하수인과 교전 중이라 빌런에게는 쓸 수 없습니다)" : ""),
+                    Available = () => !GameEnded && Enemies.Contains(attacker) && IsHandLike(card) &&
+                        CanAfford(ComputeCost(card.Def)) &&
+                        !((attacker == Villain || IsCrewVillain(attacker)) && GuardMinionInPlay),
+                    Use = () =>
+                    {
+                        if (!IsHandLike(card) || !Enemies.Contains(attacker)) return false;
+                        if (!PayThenDiscard(card, "카운터 펀치", ComputeCost(card.Def))) return false;
+                        if (Identity != null && Identity.Stunned)
+                        {
+                            Identity.Status &= ~Status.Stunned;
+                            Say("카운터 펀치: 기절 상태라 피해를 주지 못하고 기절만 제거합니다.");
+                            Ui.Animate(AnimKind.Status, Identity.Uid, "기절!");
+                            return true;
+                        }
+                        int dmg = HeroAtk;
+                        Say($"카운터 펀치! {attacker.Name}에게 피해 {dmg}점");
+                        Ui.Animate(AnimKind.HeroStrike, attacker.Uid, dmg.ToString());
+                        Ui.Pause(240);
+                        StrikeAndRetaliate(Identity, attacker, dmg, "카운터 펀치", true);
+                        return true;
+                    }
+                });
+            }
+            return offers;
         }
 
         // ══════════════════════════════════════════ 전 플레이어 난입 창 (v3.15.22 항목 18)
@@ -810,7 +872,7 @@ namespace MarvelChampionsPC.Engine
         /// 공격 전용 난입(역장 투사·충격 흡수 슈트 등)은 넣지 않고, 인쇄문이 "당신이 피해를 받으려 할 때"인
         /// 카드만 모은다 — 에너지 배리어(05017/31018) · 방어 태세(08032) · 경고(09021) · 역장 발생기(31019).
         /// </summary>
-        public int OfferIndirectDamagePrevention(int amount, Card target)
+        public int OfferIndirectDamagePrevention(int amount, Card target, Card attacker = null)
         {
             if (amount <= 0 || GameEnded) return amount;
             if (target != null && target.Tough) return amount;   // 강인함이 방지 난입보다 먼저 막는다
@@ -820,7 +882,7 @@ namespace MarvelChampionsPC.Engine
             // v3.15.19 — 방패 방어(03005)·여유 공간(05005)는 '<i>(defense)</i>' 난입이지만 발동 조건이
             //  "피해를 받으려 할 때"라 간접 피해에도 쓸 수 있다(RRG 방어 능력). 아이덴티티가
             //  대상일 때만 제시한다. (전에는 간접 피해에 제시되지 않았다.)
-            offers.AddRange(Wave1DamagePreventionOffers(box, usedBarriers, target == Identity));
+            offers.AddRange(Wave1DamagePreventionOffers(box, usedBarriers, target == Identity, target == Identity));   // 정리1A C9 — 배리어는 아이덴티티 피해에만
             // 방어 태세 · 경고 · 사이드 스텝 — '당신'이 피해를 받을 때만
             if (target == Identity) offers.AddRange(Wave1BDamagePreventionOffers(box, target));
             // 웨이브4 재검사(26) — 옆걸음(26019)은 "피해를 받으려 할 때"라 비공격 피해에도 쓸 수 있다.
@@ -833,43 +895,17 @@ namespace MarvelChampionsPC.Engine
             if (target == Identity) offers.AddRange(W5FAttackInterruptOffers(box, null).Where(o => o.Code == "30009"));
             // v3.15.11 — 반격(18004)·받아넘기기(19006): 인쇄대로 '어떤 피해든' 막을 수 있다.
             if (target == Identity) offers.AddRange(Wave3AnyDamageInterruptOffers(box));
-            // v3.16.2 — 사일록 사이오닉 전환 · 엔젤 공중 개입(간접 피해에도 쓸 수 있다).
-            offers.AddRange(W73AttackInterruptOffers(box, null, target));
+            // 구간41 E4 — 간접 "공격" 피해면 공격자를 넘겨 공중 개입(42014)을 제시한다.
+            // 비공격 간접 피해는 공격자가 없어 제시되지 않는다. 공중 민첩성은 공격 개시 창 전용이라 제외.
+            offers.AddRange(W73AttackInterruptOffers(box, attacker ?? StandTogetherIndirectAttacker, target,
+                excludeAerialAgility: true));
             // v3.16.3 — 데드풀 긁힌 것도 아님(44017)
-            offers.AddRange(W74AttackInterruptOffers(box, null, target));
+            offers.AddRange(W74AttackInterruptOffers(box, attacker ?? StandTogetherIndirectAttacker, target));   // 구간42 E2 — 간접 공격 피해만
             // Wave 10 — 고양이 같은 반사신경(56006): "피해를 받으려 할 때"라 간접 피해에도 제시
             offers.AddRange(W101DamagePreventionOffers(box, target, null));
             // 웨이브3 확인 필요 5 — 장갑판(16162)은 DealDamage 공용 경로에서 묻는다
             // (간접 피해도 결국 DealDamage를 타므로 여기서 따로 제시하면 이중 창이 된다).
-            // v3.4 재판본 에너지 배리어(31018) — 반사 카운터 1개로 피해 1 방지.
-            offers.Add(new ReactionOffer
-            {
-                Name = "에너지 배리어",
-                Label = "피해 1 방지 + 반격 1",
-                Detail = "에너지 배리어 (필드)",
-                Code = "31018",
-                Title = "에너지 배리어",
-                MessageOf = () =>
-                {
-                    Card b = Play.FirstOrDefault(c => c.Def.Code == "31018" && c.Counters > 0 && !usedBarriers.Contains(c.Uid));
-                    return $"피해 {box[0]}점 중 1점을 방지하고 적 하나에게 피해 1점을 줄까요? (반사 카운터 {(b != null ? b.Counters : 0)})";
-                },
-                Available = () => !GameEnded && box[0] > 0 && target == Identity &&
-                    Play.Any(c => c.Def.Code == "31018" && c.Counters > 0 && !usedBarriers.Contains(c.Uid) && !IsTextBlanked(c)),
-                Use = () =>
-                {
-                    Card eb = Play.FirstOrDefault(c => c.Def.Code == "31018" && c.Counters > 0 && !usedBarriers.Contains(c.Uid));
-                    if (eb == null) return false;
-                    usedBarriers.Add(eb.Uid);
-                    eb.Counters--;
-                    box[0] = Math.Max(0, box[0] - 1);
-                    Card t = PickEnemy("에너지 배리어 — 피해 1", true, true, true);
-                    if (t != null) DealDamage(t, 1, false, "에너지 배리어");
-                    Say($"에너지 배리어: 피해 1점 방지 (남은 피해 {box[0]}, 반사 카운터 {eb.Counters})");
-                    if (eb.Counters <= 0) DiscardFromPlay(eb, "반사 카운터 소진");
-                    return true;
-                }
-            });
+            // 정리1A C9 — 에너지 배리어(31018)는 Wave1DamagePreventionOffers 공용 offer로 이동했다.
             // 역장 발생기(31019) — 강제 난입, 받을 피해만큼 에너지 카운터 제거.
             // v3.15.16 — 원문 "Forced Interrupt: When you would take any amount of damage..."
             //   (cards.json 31019 textEn). 강제라 선택 창 없이 자동 해결한다.
@@ -917,12 +953,13 @@ namespace MarvelChampionsPC.Engine
 
         public int OfferAttackInterrupts(int amount, Card attacker, bool heroTarget = true)
         {
-            if (GameEnded || amount <= 0) return amount;
+            // 구간41 E2/E4 — 기본 공격력 0이어도 지연 부스트가 있으면 난입 창을 연다.
+            if (GameEnded || (amount <= 0 && !HasPendingAttackBoostFor(attacker))) return amount;
             W82ClearEnergyConversion();   // 웨이브8 검수 — 이전 공격의 에너지 전환 상한이 새 공격으로 새지 않게 한다
             var box = new int[] { amount };
             var usedBarriers = new HashSet<string>();
             var offers = new List<ReactionOffer>();
-            offers.AddRange(Wave1DamagePreventionOffers(box, usedBarriers));
+            offers.AddRange(Wave1DamagePreventionOffers(box, usedBarriers, true, heroTarget));   // 정리1A C9 — 동료 대상 공격에는 배리어 미제시
             offers.AddRange(Wave1BDamagePreventionOffers(box, Identity));
             offers.AddRange(GmwDamagePreventionOffers(box, attacker, heroTarget));   // v2.7 부스터 부츠 · 장갑판 (구간15 E8 — 공격 피해만)
             offers.AddRange(Wave3AttackInterruptOffers(box, attacker));   // v2.8 배드 보이·제트 부츠·반격·받아넘기기·튕겨내기·휘감는 촉수
@@ -957,7 +994,8 @@ namespace MarvelChampionsPC.Engine
                 if (def != null && def.TextEn != null && def.TextEn.Contains("(defense)") && o.Use != null)
                 {
                     Func<bool> orig = o.Use;
-                    o.Use = () => { bool ok = orig(); if (ok) MarkDefenseLabelDefended(); return ok; };   // 구간11 재검수 A — 공격 스코프 안에서만 기록
+                    PlayerState offerOwner = o.Owner;
+                    o.Use = () => { bool ok = orig(); if (ok) MarkDefenseLabelDefended(offerOwner); return ok; };   // 구간11 재검수 A — 공격 스코프 안에서만 기록, 구간43 E3 — 실제 사용자 기준
                 }
                 queue.EnqueueOffer(o, "피해를 받으려 할 때");
             }
@@ -969,7 +1007,9 @@ namespace MarvelChampionsPC.Engine
             try
             {
                 ResolveTriggerQueue(queue, StageLabel + " 난입!",
-                    () => $"피해 {box[0]}점을 받으려 합니다. 쓸 난입 카드를 고르세요.");
+                    () => HasPendingAttackBoostFor(attacker)
+                        ? $"공격 피해 {box[0]}점 + 부스트(공개 전)를 받으려 합니다. 쓸 난입 카드를 고르세요."
+                        : $"피해 {box[0]}점을 받으려 합니다. 쓸 난입 카드를 고르세요.");
             }
             finally { AttackPiercingForPrevention = prevPiercing; }
             return box[0];

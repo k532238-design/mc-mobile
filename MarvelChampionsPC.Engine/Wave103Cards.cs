@@ -23,7 +23,7 @@ namespace MarvelChampionsPC.Engine
             if (code != "56138" && code != "56140" && code != "56169" && code != "56171") return;
             W103LeaderDamageImmuneThisPhase = true;
             W103LeaderDamageImmuneStamp = W71PhaseStamp;
-            Say($"{leader.Name}: 공개될 때 — 각 플레이어에게 조우 카드 1장을 나눠줍니다. {leader.Name}은(는) 이번 단계 동안 피해를 받지 않습니다.");
+            Say($"{leader.Name}: 공개될 때 — 각 플레이어에게 조우 카드 1장을 나눠줍니다. {Josa.Eun(leader.Name)} 이번 단계 동안 피해를 받지 않습니다.");
             foreach (PlayerState p in LivingPlayersFromFirst())
             {
                 Card top = TopEncounter();
@@ -116,7 +116,7 @@ namespace MarvelChampionsPC.Engine
                     attachment.Host = host;
                     attachment.Owner = Active;
                     host.Attachments.Add(attachment);
-                    Say($"'{attachment.Name}'이(가) '{host.Name}'에게 장착됩니다.");
+                    Say($"{Josa.QIga(attachment.Name)} '{host.Name}'에게 장착됩니다.");
                     Ui.Refresh();
                     return true;
                 }
@@ -169,7 +169,7 @@ namespace MarvelChampionsPC.Engine
             c.Host = null;
             ResetCard(c);
             ToEncounterDiscard(c);
-            Say($"{source}: '{c.Name}'을(를) 버립니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 버립니다.");
             Ui.Refresh();
         }
 
@@ -208,11 +208,17 @@ namespace MarvelChampionsPC.Engine
         public void W103NowItsPersonal(Card obligation)
         {
             if (obligation == null) return;
+            // 묶음3 B7 — 취소 가능은 앞군(56128b) 기준: 확인 질문에서 취소하면 그대로 남는다.
+            if (!W103Ask("이젠 사적인 일이야",
+                    "행동: 이 카드를 게임에서 제거하고 각 플레이어가 리더의 따로 빼 둔 플레이어 카드 2장을 골라 손에 더하겠습니까?",
+                    "56206b", "제거한다")) return;
             foreach (PlayerState p in Players)
                 p.Play.Remove(obligation);
             ResetCard(obligation);
             obligation.Zone = Zone.Removed;
             Say("이젠 사적인 일이야: 이 카드를 게임에서 제거합니다. 각 플레이어는 따로 빼 둔 리더 플레이어 카드 중 2장을 골라 손에 더합니다.");
+            if (W103SetAsidePlayerCards.Count == 0)
+                Say("이젠 사적인 일이야: 따로 빼 둔 리더 플레이어 카드가 없어 아무것도 받지 못합니다.");
             foreach (PlayerState p in LivingPlayersFromFirst())
             {
                 for (int i = 0; i < 2 && W103SetAsidePlayerCards.Count > 0; i++)
@@ -222,14 +228,14 @@ namespace MarvelChampionsPC.Engine
                     {
                         pick = W103SetAsidePlayerCards.Count == 1
                             ? W103SetAsidePlayerCards[0]
-                            : PickCharacter($"이젠 사적인 일이야 — {p.Label}이(가) 손에 더할 카드",
+                            : PickCharacter($"이젠 사적인 일이야 — {Josa.Iga(p.Label)} 손에 더할 카드",
                                 W103SetAsidePlayerCards.ToList()) ?? W103SetAsidePlayerCards[0];
                     }
                     W103SetAsidePlayerCards.Remove(pick);
                     pick.Zone = Zone.Hand;
                     pick.Owner = p;
                     p.Hand.Add(pick);
-                    Say($"이젠 사적인 일이야: {p.Label}이(가) '{pick.Name}'을(를) 손에 더합니다.");
+                    Say($"이젠 사적인 일이야: {Josa.Iga(p.Label)} {Josa.QEul(pick.Name)} 손에 더합니다.");
                 }
             }
             Ui.Refresh();
@@ -273,7 +279,7 @@ namespace MarvelChampionsPC.Engine
                         foreach (Card host in tangledHosts)
                         {
                             if (GameEnded) return;
-                            Say($"스파이더맨: 얽혀 버림이 장착된 '{host.Name}'을(를) 공격합니다.");
+                            Say($"스파이더맨: 얽혀 버림이 장착된 {Josa.QEul(host.Name)} 공격합니다.");
                             DealDamage(host, minion.Def.Atk, false, "스파이더맨");
                         }
                     }
@@ -388,7 +394,7 @@ namespace MarvelChampionsPC.Engine
                     if (!IsTextBlanked(scheme) && Villain != null && !GameEnded)
                     {
                         W103AttachCapShield(Villain, "불굴의 결의");
-                        Say($"불굴의 결의: 캡틴 아메리카가 {credit.Label}을(를) 상대로 활성화합니다.");
+                        Say($"불굴의 결의: 캡틴 아메리카가 {Josa.Eul(credit.Label)} 상대로 활성화합니다.");
                         using (As(credit))
                         {
                             if (Form == Form.Hero) VillainAttacks("불굴의 결의");
@@ -578,7 +584,7 @@ namespace MarvelChampionsPC.Engine
                         var pool = controlled.Where(c => Math.Max(0, c.Def.Cost) == maxCost).ToList();
                         Card pick = pool.Count == 1 ? pool[0]
                             : PickCharacter("눈에 띄지 않기 — 버릴 카드", pool, true) ?? pool[0];
-                        Say($"눈에 띄지 않기: 비용이 가장 높은 '{pick.Name}'을(를) 버립니다.");
+                        Say($"눈에 띄지 않기: 비용이 가장 높은 {Josa.QEul(pick.Name)} 버립니다.");
                         DiscardFromPlay(pick, "눈에 띄지 않기");
                     }
                     else
@@ -624,15 +630,14 @@ namespace MarvelChampionsPC.Engine
                     {
                         if (W103OwnLeader != null)
                         {
+                            // 묶음3 B12 — 피해 수치는 현재 공격력(앞군 56126 기준).
                             Say("어떤 대가를 치르더라도: 적 리더가 당신의 리더를 공격합니다.");
-                            DealDamage(W103OwnLeader, Villain?.Def.Atk ?? 0, false, "어떤 대가를 치르더라도");
+                            DealDamage(W103OwnLeader, VillainAtk, false, "어떤 대가를 치르더라도");
                         }
                         else
-                        {
-                            // 협동 모드: 당신의 리더가 없으므로 적 리더가 암약하는 것으로 근사한다.
-                            Say("어떤 대가를 치르더라도: 당신의 리더가 없어 적 리더가 암약합니다. (협동 모드 근사)");
-                            VillainScheming("어떤 대가를 치르더라도");
-                        }
+                            // 묶음3 B12 결정(2026-12-25) — '당신의 리더' 참조 해결 불가라
+                            // 무효다. 암약 대체 같은 본문에 없는 효과는 없다.
+                            Say("어떤 대가를 치르더라도: 당신의 리더가 없어 해결할 수 없습니다. (협동 모드)");
                     }
                     else
                     {
@@ -698,7 +703,7 @@ namespace MarvelChampionsPC.Engine
             {
                 if (GameEnded || !Minions.Contains(m)) continue;
                 PlayerState engaged = m.EngagedWith ?? Active;
-                Say($"거리의 디펜더스: '{m.Name}'이(가) {engaged.Label}을(를) 상대로 활성화합니다.");
+                Say($"거리의 디펜더스: {Josa.QIga(m.Name)} {Josa.Eul(engaged.Label)} 상대로 활성화합니다.");
                 using (As(engaged)) MinionActivation(m);
             }
         }
@@ -710,11 +715,12 @@ namespace MarvelChampionsPC.Engine
             else VillainScheming(source);
         }
 
-        /// <summary>적 리더 활성화(부스트 카드 없음) — 근사: 추가 부스트를 0으로 두고 활성화한다.</summary>
+        /// <summary>적 리더 활성화(부스트 카드 없음) — 묶음3 B13: 공격·암약 모두
+        /// 부스트를 주지 않는다(거리의 디펜더스 56187·56192, 번개 같은 정의와 동일 문구).</summary>
         public void W103LeaderActivatesNoBoost(string source)
         {
-            // 엔진 활성화는 기본 부스트 1장을 뽑으므로, 부스트 없음은 훅 연결 시
-            // Wave2SkipBoostForAttack 같은 스킵 플래그로 맞춘다. 여기서는 근사로 활성화만 한다.
+            if (Form == Form.Hero) Wave2SkipBoostForAttack = true;
+            else SkipBoostForScheme = true;
             W103LeaderActivates(source);
         }
 
@@ -755,7 +761,7 @@ namespace MarvelChampionsPC.Engine
                                  c.Def.Kind == CardType.Upgrade && !c.Exhausted).ToList())
                     {
                         u.Exhausted = true;
-                        Say($"블랙 팬서: '{u.Name}'을(를) 소진합니다.");
+                        Say($"블랙 팬서: {Josa.QEul(u.Name)} 소진합니다.");
                     }
                     break;
                 case "56156": // 스펙트럼 — 조종하는 캐릭터 1명 소진
@@ -881,7 +887,7 @@ namespace MarvelChampionsPC.Engine
             Card pick = ready.Count == 1 ? ready[0]
                 : PickCharacter(source + " — 소진할 캐릭터", ready, true) ?? ready[0];
             pick.Exhausted = true;
-            Say($"{source}: '{pick.Name}'을(를) 소진합니다.");
+            Say($"{source}: {Josa.QEul(pick.Name)} 소진합니다.");
             Ui.Refresh();
         }
 
@@ -914,7 +920,7 @@ namespace MarvelChampionsPC.Engine
             if (allies.Count == 0) return null;
             Card pick = allies.Count == 1 ? allies[0]
                 : PickCharacter(source + " — 버릴 동료", allies, true) ?? allies[0];
-            Say($"{source}: 동료 '{pick.Name}'을(를) 버립니다.");
+            Say($"{source}: 동료 {Josa.QEul(pick.Name)} 버립니다.");
             DiscardFromPlay(pick, source);
             return pick;
         }
@@ -930,7 +936,7 @@ namespace MarvelChampionsPC.Engine
             }
             Card pick = pool.Count == 1 ? pool[0]
                 : PickCharacter(source + " — 버릴 동료/업그레이드", pool, true) ?? pool[0];
-            Say($"{source}: '{pick.Name}'을(를) 버립니다.");
+            Say($"{source}: {Josa.QEul(pick.Name)} 버립니다.");
             DiscardFromPlay(pick, source);
         }
 
@@ -988,7 +994,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     minion.EngagedWith = other;
-                    Say($"캡의 영입: '{minion.Name}' 하수인이 {other.Label}과(와) 교전합니다.");
+                    Say($"캡의 영입: '{minion.Name}' 하수인이 {Josa.Wa(other.Label)} 교전합니다.");
                     break;
                 }
                 case "56211": // 이중 첩자 — 메인 위협 2 제거, 아군 리더 메인에 2

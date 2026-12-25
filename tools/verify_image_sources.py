@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """카드 이미지 소스 매핑표 전수 검증.
 
-cards.json 4,644장 전체 코드가 card_image_sources.json 에 소스를 갖고,
-그 소스가 실제로 살아 있는지 PC/CI 에서 확인한다(폰/PC 재설치 테스트 방지).
+cards.json 4,644장 전체 코드와 카드 뒷면 2종(back_player/back_encounter,
+합계 4,646)이 card_image_sources.json 에 소스를 갖고, 그 소스가 실제로
+살아 있는지 PC/CI 에서 확인한다(폰/PC 재설치 테스트 방지).
 
 검사 항목
   1. 미배정 코드 0장 (cards.json 에 있는데 매핑표에 없는 코드, 그 반대도)
@@ -39,6 +40,9 @@ SOURCES_JSON = os.path.join(BASE, "MarvelChampionsPC.Engine", "Data",
                             "card_image_sources.json")
 REPORT = os.path.join(BASE, "build", "image_sources_verify_report.md")
 UA = {"User-Agent": "Mozilla/5.0 (MarvelChampionsPC image-source verifier; personal use)"}
+# cards.json 밖 수동 항목 — 공용 카드 뒷면 2종(정리1D, HoH 갤러리).
+# 매핑표에만 있는 코드로 실패 처리하지 않고 검증 대상에 포함한다.
+BACK_CODES = ("back_player", "back_encounter")
 HOST_CONCURRENCY = {"marvelcdb.com": 8, "hallofheroeslcg.com": 2}
 DEFAULT_CONCURRENCY = 4
 
@@ -135,12 +139,13 @@ def main():
     cards = json.load(open(CARDS_JSON, encoding="utf-8"))["cards"]
     doc = json.load(open(SOURCES_JSON, encoding="utf-8"))
     mapping = doc["cards"]
-    codes = sorted(cards)
+    card_codes = sorted(cards)
+    codes = card_codes + list(BACK_CODES)   # 검증 대상 = 카드 + 뒷면 2종
     if only:
         codes = [c for c in codes if c in set(only)]
 
     unassigned = [c for c in codes if c not in mapping]
-    extra = sorted(set(mapping) - set(cards)) if not only else []
+    extra = sorted(set(mapping) - set(cards) - set(BACK_CODES)) if not only else []
     dist = Counter(mapping[c]["source"] for c in codes if c in mapping)
 
     # 코드 → 최종 소스, URL → 코드 목록
@@ -235,7 +240,10 @@ def main():
     lines.append("")
     lines.append("| 항목 | 수 |")
     lines.append("|---|---:|")
-    lines.append("| 전체 카드 | %d |" % len(codes))
+    lines.append("| 전체 카드 | %d |" % len(card_codes))
+    lines.append("| 카드 뒷면 | %d |" % len(BACK_CODES))
+    lines.append("| 검증 대상 합계 | %d |" % (
+        len(codes) if only else len(card_codes) + len(BACK_CODES)))
     for src in ("marvelcdb", "hoh", "duplicate", "quincarter"):
         if dist.get(src):
             lines.append("| 소스: %s | %d |" % (src, dist[src]))
@@ -265,7 +273,7 @@ def main():
             lines.append("### 미배정 (%d장)" % len(unassigned))
             lines.append("")
             for code in unassigned:
-                lines.append("- `%s` %s" % (code, cards[code]["en"]))
+                lines.append("- `%s` %s" % (code, cards[code]["en"] if code in cards else "카드 뒷면"))
             lines.append("")
         if extra:
             lines.append("### 매핑표에만 있는 코드 (%d장)" % len(extra))
@@ -287,7 +295,7 @@ def main():
             lines.append("|---|---|---|---|")
             for code, url, detail in failed_codes:
                 lines.append("| `%s` | %s | %s | %s |" %
-                             (code, cards[code]["en"], url, detail))
+                             (code, cards[code]["en"] if code in cards else "카드 뒷면", url, detail))
             lines.append("")
         if quin_failed:
             lines.append("### quincarter 실패 (%d장)" % len(quin_failed))

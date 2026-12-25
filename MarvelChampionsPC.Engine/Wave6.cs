@@ -380,7 +380,7 @@ namespace MarvelChampionsPC.Engine
                                 pick.Zone = Zone.Deck;
                                 Deck.Add(pick);
                                 Shuffle(Deck);
-                                Say($"화가 지망생: 버린 카드 '{pick.Name}'을(를) 덱에 섞어 넣습니다.");
+                                Say($"화가 지망생: 버린 카드 {Josa.QEul(pick.Name)} 덱에 섞어 넣습니다.");
                             }
                         }
                     }

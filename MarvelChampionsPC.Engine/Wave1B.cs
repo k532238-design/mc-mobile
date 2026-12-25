@@ -59,7 +59,7 @@ namespace MarvelChampionsPC.Engine
             Card top = InvocationDeck[0];
             InvocationDeck.RemoveAt(0);
             InvocationDiscard.Add(top);
-            if (!string.IsNullOrEmpty(reason)) Say($"{reason}: 인보케이션 '{top.Name}'을(를) 버립니다.");
+            if (!string.IsNullOrEmpty(reason)) Say($"{reason}: 인보케이션 {Josa.QEul(top.Name)} 버립니다.");
             EnsureInvocationDeck();   // v3.16.39 — 마지막 카드를 버리면 즉시 재셔플
             Ui.Refresh();
             return top;
@@ -170,7 +170,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     pick.Status &= ~drop;
                     pick.Status |= next;
-                    Say($"발토르의 증기: {pick.Name}의 {StatusKo(drop)} 상태 카드를 {StatusKo(next)}(으)로 교체합니다.");
+                    Say($"발토르의 증기: {pick.Name}의 {StatusKo(drop)} 상태 카드를 {Josa.Euro(StatusKo(next))} 교체합니다.");
                     break;
                 }
                 case "09036": // 와툼의 바람
@@ -303,7 +303,7 @@ namespace MarvelChampionsPC.Engine
                 EnsureInvocationDeck();
                 Card top = InvocationTop;
                 if (top == null) { Say("인보케이션 덱이 비어 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
-                if (Identity.Exhausted) { Say($"{HeroName}이(가) 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return true; }
+                if (Identity.Exhausted) { Say($"{Josa.Iga(HeroName)} 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return true; }
                 int cost = Math.Max(0, top.Def.Cost);
                 var p = new ChoicePrompt
                 {
@@ -321,7 +321,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         Title = "주문 숙련 — " + top.Name,
                         CardKo = top.Name,
-                        Message = $"인보케이션 비용 {cost}을(를) 지불하세요.",
+                        Message = $"인보케이션 비용 {Josa.Eul(cost)} 지불하세요.",
                         Card = top.Def,
                         Cost = cost
                     };
@@ -413,7 +413,7 @@ namespace MarvelChampionsPC.Engine
                     if (i < 0 || i >= p.Options.Count) i = 0;
                     Card drop = (Card)p.Options[i].Tag;
                     DiscardFromHand(drop);
-                    Say($"실험 연구: {drop.Name}을(를) 버립니다.");
+                    Say($"실험 연구: {Josa.Eul(drop.Name)} 버립니다.");
                 }
                 Ui.Refresh();
                 return true;
@@ -565,7 +565,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "신속 대응",
-                    Message = $"{ally.Name}이(가) 격파되었습니다. 신속 대응을 버리고 그 동료를 되살릴까요?",
+                    Message = $"{Josa.Iga(ally.Name)} 격파되었습니다. 신속 대응을 버리고 그 동료를 되살릴까요?",
                     PreviewCode = "08031",
                     CancelLabel = "넘어간다"
                 };
@@ -578,7 +578,7 @@ namespace MarvelChampionsPC.Engine
                 Play.Add(ally);
                 ally.MaxHp = ally.Def.Hp;
                 ally.Damage = 1;
-                Say($"신속 대응: {ally.Name}이(가) 피해 1점을 입은 채로 돌아옵니다.");
+                Say($"신속 대응: {Josa.Iga(ally.Name)} 피해 1점을 입은 채로 돌아옵니다.");
                 if (ally.Damage >= ally.MaxHp) DefeatAlly(ally);   // 체력 1 동료는 피해 1로 다시 격파된다
                 else
                 {
@@ -612,7 +612,9 @@ namespace MarvelChampionsPC.Engine
             Say($"{prep.Name} 발동! ({reason})");
             Ui.Animate(AnimKind.Banner, null, prep.Name + "!");
             Ui.Sound(SoundKind.Phase);
-            if (resolve != null) resolve();
+            // 정리2 묶음1 — 준비 카드 능력 해결은 그 카드의 효과 범위 안에서 한다
+            // ((attack) 라벨 준비 카드의 직접 피해 판정·프롬프트 출처).
+            if (resolve != null) { using (EffectScope(prep)) resolve(); }
             AfterPreparationTriggered(prep, prepOwner);
             return true;
         }
@@ -638,6 +640,10 @@ namespace MarvelChampionsPC.Engine
 
         private void AfterPreparationTriggeredCore(Card prep)
         {
+            // 구간48 E5 — 비밀 요원(50046)·마스터 플랜(50058)은 웨이브 9 준비 카드뿐
+            // 아니라 이전 웨이브 준비 카드(08024 등)를 해결·버린 뒤에도 발동한다.
+            // 공용 훅(As(owner) 안이라 Active가 조종자)에서 한 번만 부른다.
+            W91AfterPreparationResolved(prep, Active);
             W98AfterPreparationResolved(prep);   // Wave 9 — 화이트 위도우(54032) 치료 반응
             if (HeroDef == null || HeroDef.Code != "08001a") return;
             if (IsTextBlanked(Identity)) return;   // 구간10 재검수 — 아이덴티티 본문 무효면 위도우메이커 없음
@@ -696,7 +702,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "위도우의 이빨",
-                        Message = $"{minion.Name}이(가) 등장했습니다. 이 카드를 버리고 피해 2점을 주고 기절시킬까요?",
+                        Message = $"{Josa.Iga(minion.Name)} 등장했습니다. 이 카드를 버리고 피해 2점을 주고 기절시킬까요?",
                         PreviewCode = "08010",
                         Mode = ChoiceMode.Interrupt,
                         CancelLabel = "넘어간다"
@@ -722,9 +728,11 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        /// <summary>퀘이크(08012) — 하수인이 암약한 뒤 소진해 그 하수인에게 피해 2.
+        /// <summary>퀘이크(08012·50048) — 하수인이 암약한 뒤 소진해 그 하수인에게 피해 2.
         /// 구간10 판단6·근사3 — 원문에 "you" 제한이 없어 전 플레이어 퀘이크를 순회하고,
-        /// 암약 활성화뿐 아니라 카드 효과로 하수인이 암약하는 경로에서도 이 메서드를 부른다.</summary>
+        /// 암약 활성화뿐 아니라 카드 효과로 하수인이 암약하는 경로에서도 이 메서드를 부른다.
+        /// 정리1A A8 — 두 재판 공용 처리: 본문 무효 검사, 암약 활성화 종료 뒤 시점
+        /// (50048의 위협 배치 직후 이른 제시를 이 지점으로 옮겼다).</summary>
         public void OfferQuakeAfterMinionSchemes(Card minion)
         {
             if (minion == null || GameEnded) return;
@@ -732,15 +740,15 @@ namespace MarvelChampionsPC.Engine
             {
                 if (GameEnded || !Minions.Contains(minion)) return;
                 if (owner.Defeated) continue;
-                Card quake = owner.Play.FirstOrDefault(c => c.Def.Code == "08012" && !c.Exhausted && !IsTextBlanked(c));
+                Card quake = owner.Play.FirstOrDefault(c => c.Def != null && (c.Def.Code == "08012" || c.Def.Code == "50048") && c.Def.Kind == CardType.Ally && !c.FaceDown && !c.Exhausted && !IsTextBlanked(c));
                 if (quake == null) continue;
                 using (As(owner))
                 {
                     var pq = new ChoicePrompt
                     {
                         Title = "퀘이크",
-                        Message = $"{minion.Name}이(가) 암약했습니다. 퀘이크를 소진해 피해 2점을 줄까요?",
-                        PreviewCode = "08012",
+                        Message = $"{Josa.Iga(minion.Name)} 암약했습니다. 퀘이크를 소진해 피해 2점을 줄까요?",
+                        PreviewCode = quake.Def.Code,
                         CancelLabel = "넘어간다"
                     };
                     pq.Add("사용한다 — 피해 2");
@@ -881,7 +889,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Title = title,
                     CardKo = c.Def.Ko,
-                    Message = $"비용 {cost}을(를) 지불하세요.",
+                    Message = $"비용 {Josa.Eul(cost)} 지불하세요.",
                     Card = c.Def,
                     PlayingCard = c,
                     Cost = cost
@@ -892,6 +900,7 @@ namespace MarvelChampionsPC.Engine
                 ApplyPayment(pay, cost);
             }
             DiscardFromHand(c);
+            if (pay != null) W6OnEventPayment(c, pay);   // 정리2 묶음2 C13 — 방어 에너지(32018·38017) 등 결제 반응
             Wave2OnAspectCardPlayed(c);   // v3.13.9 — 스파이더우먼 '초인적 민첩'(난입 성향 카드 포함)
             // 전수 재검사 — 난입 이벤트도 09030 주문 무효화·09027 신체적 피로를 탄다.
             if (Wave1BEventPlayedSideEffects(c)) return true;
@@ -1017,6 +1026,12 @@ namespace MarvelChampionsPC.Engine
             if (OfferCrewTauntsResponse(new List<Card> { target }))
                 CrewTauntOfferedThisEvent = true;
             if (GameEnded) return;
+            // 구간44 P3 — 황금마(45090)·금속 날개(45091): "After you attack"라
+            // 기본 공격·[[공격]] 이벤트만이 아니라 (attack) 라벨 능력으로
+            // 공격한 뒤에도 제시한다. 이 공용 경로가 그 전부를 지난다.
+            W83HorseWingOfferedThisEvent.Add(target);
+            W83OfferHorseWing(target);
+            if (GameEnded) return;
             OfferJarnbjorn(target);
             if (GameEnded || !minionDefeated) return;
             if (OfferBattleFury()) HeroStrikeFuryOffered = true;
@@ -1098,7 +1113,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "야른비외른",
-                Message = (target != null ? target.Name + "을(를) 공격했습니다. " : "") +
+                Message = (target != null ? Josa.Eul(target.Name) + " 공격했습니다. " : "") +
                     "적 하나에게 피해 2점을 더 줄까요? ([physical] 자원 1개 소비)",
                 PreviewCode = "06019",
                 Mode = ChoiceMode.Interrupt,
@@ -1161,7 +1176,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 if (pick != null)
                 {
-                    if (pick.Stunned) Say($"초인적 힘: {pick.Name}은(는) 이미 기절 상태입니다.");
+                    if (pick.Stunned) Say($"초인적 힘: {Josa.Eun(pick.Name)} 이미 기절 상태입니다.");
                     else { AddStatus(pick, Status.Stunned, "기절"); stunnedNames.Add(pick.Name); }
                 }
             }
@@ -1173,8 +1188,8 @@ namespace MarvelChampionsPC.Engine
                 Title = "초인적 힘",
                 Message = "강제 반응: 쉬헐크가 공격한 뒤, 초인적 힘을 버리고 공격한 적을 기절시킵니다.\n\n" +
                     (stunnedName != null
-                        ? $"→ 초인적 힘을 버리고 {stunnedName}을(를) 기절시켰습니다."
-                        : "→ 초인적 힘을 버렸습니다." + (target != null ? $" ({target.Name}은(는) 기절 상태가 아닙니다)" : "")),
+                        ? $"→ 초인적 힘을 버리고 {Josa.Eul(stunnedName)} 기절시켰습니다."
+                        : "→ 초인적 힘을 버렸습니다." + (target != null ? $" ({Josa.Eun(target.Name)} 기절 상태가 아닙니다)" : "")),
                 PreviewCode = "01028",
                 Mode = ChoiceMode.Dialog,
                 Cancelable = false,
@@ -1362,6 +1377,7 @@ namespace MarvelChampionsPC.Engine
                     Card ed = HandLikeCards().FirstOrDefault(c => c.Def.Code == "03033");
                     if (ed == null) return false;
                     DiscardFromHand(ed);
+                    RecordExpertDefenseUse(ed);   // 정리3 항목13 — 간접 전환 시 되돌리기 기록
                     box[0] += 3;
                     Say($"전문 방어: 이번 방어의 방어력 +3 (총 {box[0]})");
                     // v3.15.19 — [[방어]] 이벤트를 플레이했으므로 형태 유전(05001a) 반응을 제시한다.
@@ -1890,7 +1906,7 @@ namespace MarvelChampionsPC.Engine
             //   (옛 재질문 루프에서도 같은 낭비가 가능했다).
             ResolveOffersViaQueue(offers, "부스트 카드가 공개될 때", TriggerKind.Interrupt,
                 null,
-                () => $"{boost.Name}이(가) 부스트로 공개되었습니다. 쓸 난입 카드를 고르세요.",
+                () => $"{Josa.Iga(boost.Name)} 부스트로 공개되었습니다. 쓸 난입 카드를 고르세요.",
                 "넘어간다",
                 o => o != null && o.Code == "08024" ? TriggerKind.Response : TriggerKind.Interrupt);
             // v3.8 — 레이스(22012): 부스트 카드가 앞면으로 공개될 때 부스트 효과를 취소.
@@ -2108,7 +2124,7 @@ namespace MarvelChampionsPC.Engine
             if (top == null) return false;   // 조우 덱이 바우면 치료할 카드가 없다 — 그래도 살아남는다
             bool treach = top.Def.Kind == CardType.Treachery;
             ToEncounterDiscard(top);
-            Say($"로키: 조우 덱 맨 위 {top.Name}을(를) 버립니다.");
+            Say($"로키: 조우 덱 맨 위 {Josa.Eul(top.Name)} 버립니다.");
             if (!treach) return false;
             Heal(minion, minion.Damage);
             minion.Damage = 0;
@@ -2209,6 +2225,7 @@ namespace MarvelChampionsPC.Engine
             atk += W116MinionStatBonus(minion);   // Wave 11 구간 F — 핸드에 맞는 주먹·핸드 검객 공격 +1
             atk += W6MansionAtkBonus(minion);   // 구간31 A3 — 안뜰(32129b) 표시·판정에도 반영
             atk += W64WeatherAtkMod(minion);    // 구간34 E6 — 뇌우/눈보라 각 캐릭터 보정은 MinionAtk 값에도 반영
+            atk += W73MinionAtkBonus(minion);   // 구간41 E13 — 하푼 [[비행]] +1 · 키메라 표시값
             return Math.Max(0, atk);
         }
 
@@ -2247,7 +2264,7 @@ namespace MarvelChampionsPC.Engine
                 if (me) applied.Add("혼란");
                 string effectText = applied.Count > 0 ? string.Join(" + ", applied) : "적용되는 효과 없음";
                 Ui.RevealTaken(new List<Card> { top }, "적용: " + effectText);
-                Say($"모르도 남작: 덱 맨 위 {top.Name}을(를) 버립니다. (자원: {res}) → 적용: {effectText}");
+                Say($"모르도 남작: 덱 맨 위 {Josa.Eul(top.Name)} 버립니다. (자원: {res}) → 적용: {effectText}");
                 if (ph) AddStatus(Identity, Status.Stunned, "기절");
                 if (en) HitIdentity(2, "모르도 남작");
                 if (me) AddStatus(Identity, Status.Confused, "혼란");
@@ -2272,7 +2289,7 @@ namespace MarvelChampionsPC.Engine
                 if (me) applied.Add("혼란");
                 string effectText = applied.Count > 0 ? string.Join(" + ", applied) : "적용되는 효과 없음";
                 Ui.RevealTaken(new List<Card> { top }, "적용: " + effectText);
-                Say($"모르도 남작: 덱 맨 위 {top.Name}을(를) 버립니다. (자원: {res}) → 적용: {effectText}");
+                Say($"모르도 남작: 덱 맨 위 {Josa.Eul(top.Name)} 버립니다. (자원: {res}) → 적용: {effectText}");
                 if (ph) AddStatus(Identity, Status.Stunned, "기절");
                 if (en) HitIdentity(2, "모르도 남작");
                 if (me) AddStatus(Identity, Status.Confused, "혼란");
@@ -2321,7 +2338,7 @@ namespace MarvelChampionsPC.Engine
                         foreach (Card victim in victims)
                         {
                             AddStatus(victim, Status.Stunned, "기절");
-                            Say($"서리 거인(부스트): 피해를 받은 {victim.Name}이(가) 기절합니다.");
+                            Say($"서리 거인(부스트): 피해를 받은 {Josa.Iga(victim.Name)} 기절합니다.");
                         }
                     }
                     return true;

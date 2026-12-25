@@ -41,7 +41,7 @@ namespace MarvelChampionsPC.Engine
                         Card env = NewCard(code);
                         env.Zone = Zone.Play;
                         Players[0].Play.Add(env);
-                        Say($"캠페인: 어댑토이드 환경 '{env.Name}'을(를) 플레이에 놓습니다.");
+                        Say($"캠페인: 어댑토이드 환경 {Josa.QEul(env.Name)} 플레이에 놓습니다.");
                     }
                     var adaptoidMinions = CardDatabase.All.Values
                         .Where(d => d.Kind == CardType.Minion && TraitsContain(d.Traits, "Adaptoid"))
@@ -199,7 +199,7 @@ namespace MarvelChampionsPC.Engine
             board.Zone = Zone.Play;
             board.Host = Villain;
             if (!Villain.Attachments.Contains(board)) Villain.Attachments.Add(board);
-            Say($"'{board.Name}'이(가) 장착 면으로 뒤집혀 {Villain.Name}에게 장착됩니다. (비밀 카운터 {board.Counters}개)");
+            Say($"{Josa.QIga(board.Name)} 장착 면으로 뒤집혀 {Villain.Name}에게 장착됩니다. (비밀 카운터 {board.Counters}개)");
             Ui.Animate(AnimKind.Attach, Villain.Uid, board.Def.Code);
             Ui.Sound(SoundKind.Bad);
             Ui.Refresh();
@@ -480,7 +480,7 @@ namespace MarvelChampionsPC.Engine
             string accusedFront = W94AccusedBoard(means, motive, opportunity);
             CardDef accusedDef = string.IsNullOrEmpty(accusedFront) ? null : CardDatabase.Get(accusedFront);
             Say($"고발: 수단 '{CardDatabase.Get(means).Ko}', 동기 '{CardDatabase.Get(motive).Ko}', " +
-                $"기회 '{CardDatabase.Get(opportunity).Ko}' — {(accusedDef != null ? accusedDef.Ko : "?")}을(를) 지목합니다.");
+                $"기회 '{CardDatabase.Get(opportunity).Ko}' — {Josa.Eul((accusedDef != null ? accusedDef.Ko : "?"))} 지목합니다.");
 
             string trueMeans = W94AimEvidence.FirstOrDefault(c => W94EvidenceMeans.Contains(c)) ?? "";
             string trueMotive = W94AimEvidence.FirstOrDefault(c => W94EvidenceMotive.Contains(c)) ?? "";
@@ -548,7 +548,7 @@ namespace MarvelChampionsPC.Engine
             if (mole != null && mole.Def.Kind == CardType.Environment)
                 W94FlipBoardMember(mole);
             else if (mole != null)
-                Say($"내통자 '{mole.Name}'은(는) 이미 빌런에게 장착되어 있습니다.");
+                Say($"내통자 {Josa.QEun(mole.Name)} 이미 빌런에게 장착되어 있습니다.");
             if (GameEnded) return;
             int counters = W94BoardAttachments().Sum(c => Math.Max(0, c.Counters));
             int threat = counters * PlayerCount;

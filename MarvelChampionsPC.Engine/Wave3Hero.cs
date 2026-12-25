@@ -175,7 +175,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "무모한 계획",
-                Message = $"'{card.Def.Ko}'을(를) 플레이합니다. 뒷면 조우 카드 1장을 받고 비용을 3 줄일까요? (라운드당 1회)",
+                Message = $"{Josa.QEul(card.Def.Ko)} 플레이합니다. 뒷면 조우 카드 1장을 받고 비용을 3 줄일까요? (라운드당 1회)",
                 PreviewCode = "17001a",
                 CancelLabel = "넘어간다"
             };
@@ -379,7 +379,7 @@ namespace MarvelChampionsPC.Engine
                     int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
                     if (top != null)
                     {
-                        Say($"선두 타격: {top.Name}을(를) 버립니다. (부스트 아이콘 {icons})");
+                        Say($"선두 타격: {Josa.Eul(top.Name)} 버립니다. (부스트 아이콘 {icons})");
                         atk = Math.Max(0, atk - icons);
                         readyAfter = true;
                     }
@@ -525,7 +525,7 @@ namespace MarvelChampionsPC.Engine
                         var p = new ChoicePrompt
                         {
                             Title = "제압",
-                            Message = $"'{minion.Name}'이(가) 공격을 개시합니다. 그 공격에 공격 -3을 줄까요? (비용 {cost})",
+                            Message = $"{Josa.QIga(minion.Name)} 공격을 개시합니다. 그 공격에 공격 -3을 줄까요? (비용 {cost})",
                             PreviewCode = "19018",
                             CancelLabel = "넘어간다"
                         };
@@ -559,7 +559,7 @@ namespace MarvelChampionsPC.Engine
                             var p = new ChoicePrompt
                             {
                                 Title = "선제타",
-                                Message = $"'{minion.Name}'이(가) 공격을 개시합니다. 그 하수인에게 피해 2점을 줄까요? (비용 {cost})",
+                                Message = $"{Josa.QIga(minion.Name)} 공격을 개시합니다. 그 하수인에게 피해 2점을 줄까요? (비용 {cost})",
                                 PreviewCode = "18015",
                                 CancelLabel = "넘어간다"
                             };
@@ -692,7 +692,7 @@ namespace MarvelChampionsPC.Engine
                         var p = new ChoicePrompt
                         {
                             Title = "제압",
-                            Message = $"'{villain.Name}'이(가) 공격을 개시합니다. 그 공격에 공격 -3을 줄까요? (비용 {cost})",
+                            Message = $"{Josa.QIga(villain.Name)} 공격을 개시합니다. 그 공격에 공격 -3을 줄까요? (비용 {cost})",
                             PreviewCode = "19018",
                             CancelLabel = "넘어간다"
                         };
@@ -797,7 +797,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             Card top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
                             if (top == null) break;
-                            Say($"튕겨내기: 덱 맨 위 {top.Name}을(를) 버립니다.");
+                            Say($"튕겨내기: 덱 맨 위 {Josa.Eul(top.Name)} 버립니다.");
                         }
                     }
                     return true;
@@ -838,7 +838,7 @@ namespace MarvelChampionsPC.Engine
             OnFormChanged();
             Wave2OnFormChanged();
             Wave3OnFormChanged();
-            Say(Form == Form.Hero ? $"변신! {HeroName}" : $"{AlterName}(으)로 돌아갑니다");
+            Say(Form == Form.Hero ? $"변신! {HeroName}" : $"{Josa.Euro(AlterName)} 돌아갑니다");
             Ui.Refresh();
         }
 
@@ -873,7 +873,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Card lost = Hand[Rng.Next(Hand.Count)];
                     DiscardFromHand(lost, "아담 워록");
-                    Say($"아담 워록: 손에서 {lost.Name}을(를) 무작위로 버립니다.");
+                    Say($"아담 워록: 손에서 {Josa.Eul(lost.Name)} 무작위로 버립니다.");
                     // 웨이브3 재검사 — 인쇄 자원이 여러 종류면 고른다. [wild]면 아래 선택지로.
                     var resTypes = lost.Def.Res.Distinct().ToList();
                     string res = resTypes.Count == 0 ? "wild" : resTypes[0];
@@ -1025,13 +1025,13 @@ namespace MarvelChampionsPC.Engine
                     {
                         top.Zone = Zone.Hand;
                         Hand.Add(top);
-                        Say($"가모라(동료): 이벤트 '{top.Name}'을(를) 손에 넣습니다.");
+                        Say($"가모라(동료): 이벤트 {Josa.QEul(top.Name)} 손에 넣습니다.");
                         break;
                     }
                     ResetCard(top);
                     top.Zone = Zone.Discard;
                     Discard.Add(top);
-                    Say($"가모라(동료): {top.Name}을(를) 버립니다.");
+                    Say($"가모라(동료): {Josa.Eul(top.Name)} 버립니다.");
                 }
                 }
             }
@@ -1085,7 +1085,7 @@ namespace MarvelChampionsPC.Engine
                 top = TopEncounter();
                 if (top != null)
                 {
-                    Say($"코스모: 조우 덱 맨 위 {top.Name}을(를) 버립니다.");
+                    Say($"코스모: 조우 덱 맨 위 {Josa.Eul(top.Name)} 버립니다.");
                     ToEncounterDiscard(top);
                 }
             }
@@ -1098,7 +1098,7 @@ namespace MarvelChampionsPC.Engine
                 // 봇 검수(별건) — 덱 소유자 기준으로 공용 덱 위 버리기(거울의 미로 등).
                 using (As(deckOwner)) top = TopDiscardCandidate();
                 if (top == null) return false;
-                Say($"코스모: {deckOwner.Label} 덱 맨 위 {top.Name}을(를) 버립니다.");
+                Say($"코스모: {deckOwner.Label} 덱 맨 위 {Josa.Eul(top.Name)} 버립니다.");
             }
             if (top == null) return false;
             if (KindKey(top.Def.Kind) == want)
@@ -1174,7 +1174,7 @@ namespace MarvelChampionsPC.Engine
                 // v3.15.17 — Limit once per 공용 게이트로 이관(RRG p.26-27).
                 LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("17001b", "smooth-talker"), Identity, Active);
                 HeroAbilityUsed = true;
-                Say($"능청스러운 말솜씨: {pick.Name}을(를) 덱 맨 위로, {top.Name}을(를) 손으로.");
+                Say($"능청스러운 말솜씨: {Josa.Eul(pick.Name)} 덱 맨 위로, {Josa.Eul(top.Name)} 손으로.");
                 Ui.Refresh();
                 return true;
             }
@@ -1199,11 +1199,11 @@ namespace MarvelChampionsPC.Engine
                     Deck.RemoveAt(0);
                     top.Zone = Zone.Hand;
                     Hand.Add(top);
-                    Say($"가모라: 덱 맨 위 '{top.Name}'이(가) 공격/저지 이벤트 → 손에 넣습니다.");
+                    Say($"가모라: 덱 맨 위 {Josa.QIga(top.Name)} 공격/저지 이벤트 → 손에 넣습니다.");
                 }
                 else
                 {
-                    Say($"가모라: 덱 맨 위 '{top.Name}'은(는) 공격/저지 이벤트가 아니라 그대로 둡니다.");
+                    Say($"가모라: 덱 맨 위 {Josa.QEun(top.Name)} 공격/저지 이벤트가 아니라 그대로 둡니다.");
                 }
                 Ui.Refresh();
                 return true;
@@ -1252,13 +1252,13 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(top);
                     top.Zone = Zone.Discard;
                     p.Discard.Add(top);
-                    Say($"셋업 — 플래시 톰슨: {top.Name}을(를) 버립니다.");
+                    Say($"셋업 — 플래시 톰슨: {Josa.Eul(top.Name)} 버립니다.");
                 }
                 if (found != null)
                 {
                     found.Zone = Zone.Hand;
                     p.Hand.Add(found);
-                    Say($"셋업 — 플래시 톰슨: 무기 업그레이드 '{found.Name}'을(를) 손에 넣습니다.");
+                    Say($"셋업 — 플래시 톰슨: 무기 업그레이드 {Josa.QEul(found.Name)} 손에 넣습니다.");
                 }
             }
         }
@@ -1323,7 +1323,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>영광의 불꽃(17015) — 페이즈 끝에 피해 1을 받을 가디언 캐릭터.</summary>
         public readonly List<Card> Wave3FlameTargets = new List<Card>();
         public int Wave3FlameActiveCount; // 구간17 A4 해결 뒤 들어온 가디언도 포함
-        public void Wave3ApplyFlameTo(Card c) { if (Wave3FlameActiveCount<=0 || c==null || Wave3FlameTargets.Contains(c) || !HasTrait(c,"Guardian")) return; for(int i=0;i<Wave3FlameActiveCount;i++) W5FAddPhaseTemp(c,2,2); Wave3FlameTargets.Add(c); Say($"영광의 불꽃: {c.Name}이(가) 이번 단계 저지 +2, 공격 +2"); }
+        public void Wave3ApplyFlameTo(Card c) { if (Wave3FlameActiveCount<=0 || c==null || Wave3FlameTargets.Contains(c) || !HasTrait(c,"Guardian")) return; for(int i=0;i<Wave3FlameActiveCount;i++) W5FAddPhaseTemp(c,2,2); Wave3FlameTargets.Add(c); Say($"영광의 불꽃: {Josa.Iga(c.Name)} 이번 단계 저지 +2, 공격 +2"); }
 
         /// <summary>
         /// 페이즈 끝 — 영광의 불꽃 피해.
@@ -1378,48 +1378,14 @@ namespace MarvelChampionsPC.Engine
             return true;
         }
 
-        /// <summary>어둠의 공격 뒤 반응 창 — 카운터 펀치(19014)·진정한 투지(18031)·불굴의 정신(19019).
+        /// <summary>어둠의 공격 뒤 반응 창 — 진정한 투지(18031)·불굴의 정신(19019).
+        /// 카운터 펀치(19014)는 정리2 묶음1 C4에서 공용 CounterPunchOffers로 옮겼다.
         /// v3.15.11 — 이 함수는 정의만 있고 호출부가 0곳이었다(C1). `AfterHeroDefended` 의 같은 반응 창에
         ///  합치도록 직접 창을 띄우지 않고 목록을 돌려준다.</summary>
         public List<ReactionOffer> Wave3AfterHeroDefendedOffers(Card attacker, string source)
         {
             var offers = new List<ReactionOffer>();
             if (GameEnded) return offers;
-
-            offers.Add(new ReactionOffer
-            {
-                Name = "카운터 펀치",
-                Label = "방어한 적에게 피해 " + HeroAtk,
-                Detail = "카운터 펀치 (손패)",
-                Code = "19014",
-                Title = "카운터 펀치",
-                MessageOf = () => $"방어한 상대에게 피해 {HeroAtk}점을 줄까요?",
-                Available = () => !GameEnded && Form == Form.Hero && attacker != null && Enemies.Contains(attacker) &&
-                    Hand.Any(c => c.Def.Code == "19014") &&
-                    // 구간18 E1 — (attack)이라 경호 하수인과 교전 중이면 빌런을 칠 수 없다.
-                    !((attacker == Villain || IsCrewVillain(attacker)) && GuardMinionInPlay),
-                Use = () =>
-                {
-                    Card cp = Hand.FirstOrDefault(c => c.Def.Code == "19014");
-                    if (cp == null || attacker == null) return false;
-                    int cost = ComputeCost(cp.Def);
-                    if (!PayThenDiscard(cp, "카운터 펀치", cost)) return false;
-                    // 구간18 E1 — Response (attack)라 기절 상태면 피해 대신 기절만 제거한다.
-                    if (Identity != null && Identity.Stunned)
-                    {
-                        Identity.Status &= ~Status.Stunned;
-                        Say("카운터 펀치: 기절 상태라 피해를 주지 못하고 기절만 제거합니다.");
-                        Ui.Animate(AnimKind.Status, Identity.Uid, "기절!");
-                        return true;
-                    }
-                    int dmg = HeroAtk;
-                    Say($"카운터 펀치! {attacker.Name}에게 피해 {dmg}점");
-                    Ui.Animate(AnimKind.HeroStrike, attacker.Uid, dmg.ToString());
-                    Ui.Pause(220);
-                    StrikeAndRetaliate(Identity, attacker, dmg, "카운터 펀치", true);
-                    return true;
-                }
-            });
 
             offers.Add(new ReactionOffer
             {
@@ -1455,26 +1421,7 @@ namespace MarvelChampionsPC.Engine
                 }
             });
 
-            offers.Add(new ReactionOffer
-            {
-                Name = "불굴의 정신",
-                Label = "버리고 준비한다",
-                Detail = "불굴의 정신 (필드)",
-                Code = "19019",
-                Title = "불굴의 정신",
-                MessageOf = () => $"{source}을(를) 방어했습니다. 불굴의 정신을 버리고 히어로를 준비할까요?",
-                Available = () => !GameEnded && Identity.Exhausted && Play.Any(c => c.Def.Code == "19019" && !IsTextBlanked(c)),
-                Use = () =>
-                {
-                    Card ind = Play.FirstOrDefault(c => c.Def.Code == "19019" && !IsTextBlanked(c));
-                    if (ind == null) return false;
-                    DiscardFromPlay(ind, "불굴의 정신");
-                    TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
-                    Say("불굴의 정신: 히어로가 준비됩니다.");
-                    Ui.Animate(AnimKind.Banner, null, "준비!");
-                    return true;
-                }
-            });
+            // 정리1A C8 — 불굴의 정신(19019)은 VillainPhase.AfterHeroDefended 공용 offer로 이동했다.
 
             return offers;
         }
@@ -1546,7 +1493,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "털어내기",
-                        Message = $"{target.Name}이(가) 공격으로 피해를 받았습니다. 털어내기로 강인함을 줄까요? (비용 {cost})",
+                        Message = $"{Josa.Iga(target.Name)} 공격으로 피해를 받았습니다. 털어내기로 강인함을 줄까요? (비용 {cost})",
                         PreviewCode = "20028",
                         CancelLabel = "넘어간다"
                     };
@@ -1558,7 +1505,7 @@ namespace MarvelChampionsPC.Engine
                 // 웨이브3 재검사 — 그 피해로 격파된 캐릭터에게는 강인함을 줄 수 없다.
                 if (!Players.Any(pl => pl.Identity == target) && !AllPlay.Contains(target)) return;
                 AddStatus(target, Status.Tough, "강인함");
-                Say($"털어내기: {target.Name}이(가) 강인함을 얻습니다.");
+                Say($"털어내기: {Josa.Iga(target.Name)} 강인함을 얻습니다.");
                 return;
             }
         }
@@ -1572,7 +1519,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "재집결",
-                Message = $"{ally.Name}이(가) 공격으로 격파되려 합니다. 버리는 대신 손으로 되돌릴까요?",
+                Message = $"{Josa.Iga(ally.Name)} 공격으로 격파되려 합니다. 버리는 대신 손으로 되돌릴까요?",
                 PreviewCode = "19032",
                 CancelLabel = "넘어간다"
             };
@@ -1589,7 +1536,8 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(ally);
                 ally.Zone = Zone.Hand;
                 allyOwner.Hand.Add(ally);   // 원문: 소유자의 손으로
-                Say($"재집결: {ally.Name}을(를) 손으로 되돌립니다.");
+                Say($"재집결: {Josa.Eul(ally.Name)} 손으로 되돌립니다.");
+                W92TryAbductReturnedAlly(ally);   // 구간49 A2 — 손행도 플레이 이탈이다
                 Ui.Refresh();
             }
             return true;
@@ -1623,7 +1571,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "노웨어",
-                    Message = $"가디언 동료 {ally.Name}이(가) 플레이됐습니다. 노웨어를 소진해 그 플레이어가 카드 1장을 뽑을까요?",
+                    Message = $"가디언 동료 {Josa.Iga(ally.Name)} 플레이됐습니다. 노웨어를 소진해 그 플레이어가 카드 1장을 뽑을까요?",
                     PreviewCode = "17022",
                     CancelLabel = "넘어간다"
                 };
@@ -1631,7 +1579,7 @@ namespace MarvelChampionsPC.Engine
                 p.Add("넘어간다");
                 if (Choose(p) != 0) continue;
                 nowhere.Exhausted = true;
-                Say($"노웨어: 가디언 동료 {ally.Name} → {Active.Label}이(가) 카드 1장을 뽑습니다.");
+                Say($"노웨어: 가디언 동료 {ally.Name} → {Josa.Iga(Active.Label)} 카드 1장을 뽑습니다.");
                 DrawToHand(1);
             }
         }

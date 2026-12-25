@@ -19,7 +19,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Say("\\\"덤벼, 겁쟁이!\\\": 히어로가 준비됩니다.");
             rt.Draw(1);
             if (rt.Villain == null) return;
-            rt.Say($"\\\"덤벼, 겁쟁이!\\\": 빌런 {rt.Villain.Name}이(가) 공격합니다.");
+            rt.Say($"\\\"덤벼, 겁쟁이!\\\": 빌런 {Josa.Iga(rt.Villain.Name)} 공격합니다.");
             rt.Game.AttackPlayer(Math.Max(0, rt.Game.VillainAtk), false, false, "\\\"덤벼, 겁쟁이!\\\"", true, rt.Villain);
         }
     }
@@ -158,10 +158,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 // 기절한 적은 공격 대신 기절 상태 카드만 제거한다.
                 minion.Status &= ~Status.Stunned;
-                rt.Say($"문드래곤: {minion.Name}은(는) 기절 상태라 공격하지 못하고 기절만 제거됩니다.");
+                rt.Say($"문드래곤: {Josa.Eun(minion.Name)} 기절 상태라 공격하지 못하고 기절만 제거됩니다.");
                 return;
             }
-            rt.Say($"문드래곤: {minion.Name}이(가) {target.Name}을(를) 공격합니다.");
+            rt.Say($"문드래곤: {Josa.Iga(minion.Name)} {Josa.Eul(target.Name)} 공격합니다.");
             rt.Game.StrikeAndRetaliate(minion, target, rt.Game.MinionAtk(minion), "문드래곤", false);
         }
     }
@@ -172,7 +172,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public bool AddResourceOption(CardRuntime rt, Card card, Card playing, List<ResourceOption> opts)
         {
-            if (card.Exhausted || card.Counters <= 0 || rt.Game.IsTextBlanked(card)) return false; // 구간18 A6
+            if (card.Exhausted || card.FaceDown || card.Counters <= 0 || rt.Game.IsTextBlanked(card)) return false; // 구간18 A6 · 정리1A D3
             if (rt.Form != Form.Hero) return false;   // Hero Resource — 히어로 형태에서만
             opts.Add(new ResourceOption
             {

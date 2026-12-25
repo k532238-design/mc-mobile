@@ -136,7 +136,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (W99IsEnthralled(p))
             {
-                Say($"{source}: {p.Label}은(는) [[매료된]] 상태라 매력 카운터 대신 메인 음모에 위협 {amount}개를 놓습니다.");
+                Say($"{source}: {Josa.Eun(p.Label)} [[매료된]] 상태라 매력 카운터 대신 메인 음모에 위협 {amount}개를 놓습니다.");
                 PlaceThreat(MainScheme, amount, source);
                 return;
             }
@@ -153,7 +153,7 @@ namespace MarvelChampionsPC.Engine
             gaze.Counters = 0;
             gaze.Def = CardDatabase.Get(back);
             gaze.Exhausted = false;
-            Say($"{p.Label}의 최면의 눈빛이 뒤집혀 '{gaze.Name}'이(가) 됩니다. 아이덴티티는 [[매료된]] 특성을 얻습니다.");
+            Say($"{p.Label}의 최면의 눈빛이 뒤집혀 {Josa.QIga(gaze.Name)} 됩니다. 아이덴티티는 [[매료된]] 특성을 얻습니다.");
             Ui.Animate(AnimKind.Banner, null, gaze.Name + "!");
             Ui.Refresh();
             using (As(p)) W99TranceRevealed(gaze);
@@ -175,7 +175,7 @@ namespace MarvelChampionsPC.Engine
         public void W99RevealFound(Card c, string source)
         {
             if (c == null) return;
-            Say($"{source}: '{c.Name}'을(를) 찾아 공개합니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 찾아 공개합니다.");
             c.Zone = Zone.EncounterDeck;
             EncounterDeck.Insert(0, c);
             RevealEncounterCard(source, Active);
@@ -205,7 +205,7 @@ namespace MarvelChampionsPC.Engine
             if (top == null) return false;
             EncounterDeck.Remove(top);
             bool treachery = top.Def.Kind == CardType.Treachery;
-            Say($"{source}: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다." + (treachery ? " (배반)" : ""));
+            Say($"{source}: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다." + (treachery ? " (배반)" : ""));
             ToEncounterDiscard(top);
             return treachery;
         }
@@ -218,7 +218,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
             p.FacedownEncounters.Add(c);
-            Say($"{source}: '{c.Name}'을(를) {p.Label}에게 뒷면 조우 카드로 줍니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} {p.Label}에게 뒷면 조우 카드로 줍니다.");
             Ui.Refresh();
         }
 
@@ -296,7 +296,7 @@ namespace MarvelChampionsPC.Engine
                 Villain.MaxHp = Villain.Def.Hp * PlayerCount;
                 Villain.Damage = 0;
                 Villain.Counters = 0;
-                Say($"셋업: 무작위 [[로키의 화신]] 빌런 '{Villain.Name}'이(가) 플레이에 들어옵니다. 다른 아바타와 환영 깨뜨리기 카드는 따로 빼 둡니다.");
+                Say($"셋업: 무작위 [[로키의 화신]] 빌런 {Josa.QIga(Villain.Name)} 플레이에 들어옵니다. 다른 아바타와 환영 깨뜨리기 카드는 따로 빼 둡니다.");
             }
             foreach (string code in W99SynergyCodes)
             {
@@ -322,7 +322,7 @@ namespace MarvelChampionsPC.Engine
             focus.Zone = Zone.Play;
             focus.Host = Villain;
             if (!Villain.Attachments.Contains(focus)) Villain.Attachments.Add(focus);
-            Say($"'{focus.Name}'이(가) [[로키의 화신]] 빌런에게 장착됩니다.");
+            Say($"{Josa.QIga(focus.Name)} [[로키의 화신]] 빌런에게 장착됩니다.");
             if (revealed) W99FocusRevealed(focus);
             Ui.Refresh();
         }
@@ -395,7 +395,7 @@ namespace MarvelChampionsPC.Engine
                 else if (top != null)
                 {
                     EncounterDeck.Remove(top);
-                    Say($"말레키스: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다.");
+                    Say($"말레키스: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
                     ToEncounterDiscard(top);
                 }
             }
@@ -415,7 +415,7 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || attacker == null || !W99Code(target, "55044") || IsTextBlanked(target)) return;
             if (W99DiscardTopEncounterIsTreachery("라우페이"))
             {
-                Say($"라우페이: 공격한 '{attacker.Name}'을(를) 기절시킵니다.");
+                Say($"라우페이: 공격한 {Josa.QEul(attacker.Name)} 기절시킵니다.");
                 AddStatus(attacker, Status.Stunned, "라우페이");
             }
         }
@@ -455,7 +455,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card c in forced)
                 {
                     if (GameEnded || c.Exhausted) continue;
-                    Say($"강제 행동: {p.Label}은(는) '{c.Name}'의 강제 행동을 수행해야 합니다.");
+                    Say($"강제 행동: {Josa.Eun(p.Label)} '{c.Name}'의 강제 행동을 수행해야 합니다.");
                     using (As(p)) W99ForcedAction(c);
                 }
             }
@@ -507,7 +507,7 @@ namespace MarvelChampionsPC.Engine
             Villain.Counters += 5 * PlayerCount;
             int shatter = Villain.Counters;
             Villain.Counters = 0;
-            Say($"'{Villain.Name}'이(가) 격파되려고 합니다 — 분쇄 카운터 {5 * PlayerCount}개를 놓고 사라지는 허깨비로 뒤집습니다. 환영을 깨뜨립니다!");
+            Say($"{Josa.QIga(Villain.Name)} 격파되려고 합니다 — 분쇄 카운터 {5 * PlayerCount}개를 놓고 사라지는 허깨비로 뒤집습니다. 환영을 깨뜨립니다!");
             // 1단계: 분쇄 카운터를 모두 제거해 그만큼 거짓의 신 로키에게 피해.
             W99DamageLoki(shatter);
             if (GameEnded) return true;
@@ -523,7 +523,7 @@ namespace MarvelChampionsPC.Engine
             Villain.MaxHp = W99AvatarMaxHp();
             Villain.Damage = 0;
             Villain.Exhausted = false;
-            Say($"새 [[로키의 화신]] 빌런 '{Villain.Name}'이(가) 플레이에 들어옵니다. (체력 {Villain.MaxHp})");
+            Say($"새 [[로키의 화신]] 빌런 {Josa.QIga(Villain.Name)} 플레이에 들어옵니다. (체력 {Villain.MaxHp})");
             // 3단계: 사라지는 허깨비 두 번째 문장 — 지정 환경에 플레이어 수만큼 시너지.
             string envCode = figmentCode == "55029b" ? "55055" :
                              figmentCode == "55030b" ? "55054" :
@@ -619,7 +619,7 @@ namespace MarvelChampionsPC.Engine
             Villain.Def = CardDatabase.Get(next);
             Villain.MaxHp = W99AvatarMaxHp();
             if (Villain.Damage >= Villain.MaxHp) Villain.Damage = Villain.MaxHp - 1;
-            Say($"{source}: [[로키의 화신]] 빌런이 '{Villain.Name}'(으)로 교체됩니다. (피해·장착·상태·카운터 유지)");
+            Say($"{source}: [[로키의 화신]] 빌런이 {Josa.QEuro(Villain.Name)} 교체됩니다. (피해·장착·상태·카운터 유지)");
             Ui.Refresh();
         }
 

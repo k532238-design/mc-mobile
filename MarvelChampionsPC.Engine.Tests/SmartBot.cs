@@ -33,8 +33,11 @@ namespace MarvelChampionsPC.EngineTests
                 if (p.Title == "하이드라 폭파병") return g.Identity.Damage >= 6 ? 1 : 0;
                 if (p.Title == "닉 퓨리") return (g.Hand.Count < 5 && g.Identity.Damage < 7) ? 1 : 2;
                 if (p.Title.Contains("장착 대상")) return 0;
-                for (int k = 0; k < p.Options.Count; k++) if (p.Options[k].Enabled) return k;
-                return 0;
+                // 정리1D — 39065 규칙 찾아보기 선언은 봇이 하지 않는다.
+                for (int k = 0; k < p.Options.Count; k++)
+                    if (p.Options[k].Enabled && (p.Options[k].Tag as string) != "ruleLookup39065" &&
+                        (p.Options[k].Tag as string) != "ruleLookup39065Confirm") return k;
+                return p.Options.Any(o => o.Enabled) ? -1 : 0;
             };
 
             int guard = 0;

@@ -43,7 +43,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             pick.Zone = Zone.Deck;
             g.Deck.Add(pick);
             g.Shuffle(g.Deck);
-            rt.Say($"캡틴 아메리캣: '{pick.Name}'을(를) 덱에 섞어 넣습니다.");
+            rt.Say($"캡틴 아메리캣: {Josa.QEul(pick.Name)} 덱에 섞어 넣습니다.");
             rt.Refresh();
         }
     }
@@ -130,7 +130,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (!g.GameEnded && g.EnemyAsSameCharacter(target) != null)
             {
                 rt.AddStatus(target, Status.Confused, "혼란");
-                rt.Say($"스윙 웹 피그: {target.Name}을(를) 혼란시킵니다.");
+                rt.Say($"스윙 웹 피그: {Josa.Eul(target.Name)} 혼란시킵니다.");
             }
         }
     }
@@ -347,7 +347,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (si >= 0 && si < sp.Options.Count) found = (Card)sp.Options[si].Tag;
             }
             g.EncounterDeck.Remove(found);
-            rt.Say($"어느 쪽이든: 조우 덱에서 '{found.Name}'을(를) 찾아 공개합니다.");
+            rt.Say($"어느 쪽이든: 조우 덱에서 {Josa.QEul(found.Name)} 찾아 공개합니다.");
             g.PutSideScheme(found, "어느 쪽이든");
             g.Shuffle(g.EncounterDeck);
             if (!g.GameEnded) rt.Draw(3);

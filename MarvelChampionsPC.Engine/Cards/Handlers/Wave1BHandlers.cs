@@ -87,7 +87,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.EncounterDeck.RemoveAt(0);
                 if (top.Def.Kind == CardType.Minion) { found = top; break; }
                 g.ToEncounterDiscard(top);
-                g.Say($"아홉 왕국의 수호자: {top.Name}을(를) 버립니다.");
+                g.Say($"아홉 왕국의 수호자: {Josa.Eul(top.Name)} 버립니다.");
             }
             if (found == null)
             {
@@ -133,7 +133,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.Deck.Remove(found); g.Discard.Remove(found);
             g.ResetCard(found); found.Zone = Zone.Hand; g.Hand.Add(found);
             g.Shuffle(g.Deck);
-            g.Say($"아스가르드를 위하여!: {found.Name}을(를) 손에 넣습니다.");
+            g.Say($"아스가르드를 위하여!: {Josa.Eul(found.Name)} 손에 넣습니다.");
             return;
         }
     }
@@ -284,7 +284,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.PlayerCount > 1)
             {
                 PlayerState tgt = g.ChooseOnePlayer("회복의 숨결 — 치료할 아이덴티티",
-                    $"아이덴티티 하나의 피해 {amount}을(를) 치료합니다.");
+                    $"아이덴티티 하나의 피해 {Josa.Eul(amount)} 치료합니다.");
                 if (tgt != null && tgt.Identity != null) target = tgt.Identity;
             }
             if (target != null) g.Heal(target, amount);
@@ -367,7 +367,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (me) applied.Add("혼란");
             string effectText = applied.Count > 0 ? string.Join(" + ", applied) : "적용되는 효과 없음";
             g.Ui.RevealTaken(new List<Card> { top }, "적용: " + effectText);
-            g.Say($"마법 폭발: 덱 맨 위 {top.Name}을(를) 버립니다. (자원: {res}) → 적용: {effectText}");
+            g.Say($"마법 폭발: 덱 맨 위 {Josa.Eul(top.Name)} 버립니다. (자원: {res}) → 적용: {effectText}");
             if (ph) g.AddStatus(target, Status.Stunned, "기절");
             if (en) g.DealDamage(target, 2, false, "마법 폭발", true);
             if (me) g.AddStatus(target, Status.Confused, "혼란");
@@ -393,7 +393,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     Title = "신비술의 대가 — " + top.Name,
                     CardKo = top.Name,
-                    Message = $"인보케이션 비용 {cost}을(를) 지불하세요.",
+                    Message = $"인보케이션 비용 {Josa.Eul(cost)} 지불하세요.",
                     Card = top.Def,
                     Cost = cost
                 };
@@ -439,7 +439,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.Deck.Remove(found); g.Discard.Remove(found);
             g.ResetCard(found); found.Zone = Zone.Hand; g.Hand.Add(found);
             g.Shuffle(g.Deck);
-            g.Say($"신비학 연구: {found.Name}을(를) 손에 넣습니다.");
+            g.Say($"신비학 연구: {Josa.Eul(found.Name)} 손에 넣습니다.");
             return;
         }
     }
@@ -549,11 +549,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (!aerial) return;
             if (target.EngagedWith == g.Active)
             {
-                g.Say($"이리 와!: {target.Name}은(는) 이미 당신과 교전 중이라 다시 교전하지 않습니다.");
+                g.Say($"이리 와!: {Josa.Eun(target.Name)} 이미 당신과 교전 중이라 다시 교전하지 않습니다.");
                 return;
             }
             target.EngagedWith = g.Active;
-            g.Say($"이리 와!: 비행 — {target.Name}과(와) 교전합니다.");
+            g.Say($"이리 와!: 비행 — {Josa.Wa(target.Name)} 교전합니다.");
             g.OfferThorBringItOn();   // 교전 반응(토르 "덤벼라!")
             g.Ui.Animate(AnimKind.Banner, null, "교전!");
             g.Ui.Refresh();
@@ -569,7 +569,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             Card target = g.PickEnemy("정면 승부 — 대상", true, true, false);   // 구간11: (attack)이라 경호 적용
             if (target == null) return;
-            g.Say($"정면 승부: {target.Name}이(가) 당신을 공격합니다.");
+            g.Say($"정면 승부: {Josa.Iga(target.Name)} 당신을 공격합니다.");
             // 전수 재검사 — 빌런 공격은 부스트 카드까지, 하수인 공격은 공격력 보정·
             //   '공격할 때/한 뒤' 강제 효과(09028·10026)까지 정식 경로를 탄다.
             // 구간11 재검수 A — 비활성 빌런(크루 등)도 빌런 공격 경로로 공격한다.
@@ -724,7 +724,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 pick.Zone = Zone.Deck;
                 g.Deck.Add(pick);
                 g.Shuffle(g.Deck);
-                g.Say($"생텀 생토럼: {pick.Name}을(를) 덱에 섞고 카드 1장을 뽑습니다.");
+                g.Say($"생텀 생토럼: {Josa.Eul(pick.Name)} 덱에 섞고 카드 1장을 뽑습니다.");
             }
             else g.Say("생텀 생토럼: 버린 카드 더미에 [[주문]] 카드가 없어 카드 1장만 뽑습니다.");
             g.DrawToHand(1);
@@ -748,7 +748,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.ResetCard(pick);
             pick.Zone = Zone.Hand;
             g.Hand.Add(pick);
-            g.Say($"제29 안전가옥: {pick.Name}을(를) 손에 넣습니다.");
+            g.Say($"제29 안전가옥: {Josa.Eul(pick.Name)} 손에 넣습니다.");
             return;
         }
     }
@@ -788,7 +788,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 PlayerState tgt = g.ChooseOnePlayer(c.Name + " — 카드 1장을 뽑을 플레이어",
                     "플레이어 1명을 정해 카드 1장을 뽑게 합니다.");
                 if (tgt == null) tgt = g.Active;
-                g.Say($"{c.Name}: {tgt.Label}이(가) 카드 1장을 뽑습니다.");
+                g.Say($"{c.Name}: {Josa.Iga(tgt.Label)} 카드 1장을 뽑습니다.");
                 g.DrawFor(tgt, 1);
                 return;
             }
@@ -814,12 +814,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (hero == null) return;
             c.Exhausted = true;
             c.Counters--;
-            if (hero.Status != Status.None)
+            // 정리1B A6 — 본문 순서대로 치료 먼저, 그다음 상태 카드 1장 버리기(플레이어 선택).
+            g.Heal(hero, 1);
+            if (hero.Status != Status.None || hero.ToughCards > 0)   // 정리1B A6 — 강인함 카드만 있어도 상태 버리기 대상
             {
                 var p = new ChoicePrompt
                 {
                     Title = "야간 간호사",
-                    Message = "치료에 앞서 버릴 상태 카드를 고르십시오. (필수)",
+                    Message = "버릴 상태 카드를 고르십시오. (필수)",
                     PreviewCode = "09019",
                     Cancelable = false,
                     CancelLabel = null
@@ -837,7 +839,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     g.Say($"야간 간호사: {tag}");
                 }
             }
-            g.Heal(hero, 1);
             if (c.Counters <= 0) g.DiscardFromPlay(c, "의료 카운터 소진");
             return;
         }
@@ -934,13 +935,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             return;
         }
     }
-    /// <summary>10032 — 임기응변</summary>
+    /// <summary>10032 — 임기응변. 정리1B D1 — 클릭하면 자원 사용 안내(20020과 통일).</summary>
     [CardHandler("10032", Trigger = CardTrigger.Activate, Pack = "wave1b")]
     public sealed class Wave1BActivate_10032 : IActivateHandler
     {
         public void Activate(CardRuntime rt, Card c)
         {
             Game g = rt.Game;
+            g.Say("임기응변: 카드 비용을 낼 때 자원으로 버려 만능 자원 1개를 냅니다.");
             g.Ui.Sound(SoundKind.Deny);
             return;
         }
@@ -1016,38 +1018,44 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 ordered[k].Zone = Zone.EncounterDeck;
                 g.EncounterDeck.Insert(0, ordered[k]);
             }
-            g.Say($"헤임달: {drop.Name}을(를) 버리고 나머지 {ordered.Count}장을 원하는 순서로 덱 위에 돌려놓습니다.");
+            g.Say($"헤임달: {Josa.Eul(drop.Name)} 버리고 나머지 {ordered.Count}장을 원하는 순서로 덱 위에 돌려놓습니다.");
             return;
         }
     }
-    /// <summary>09012 — 브라더 부두</summary>
+    /// <summary>09012 — 브라더 부두. 정리 3단계 항목8 A2: "your deck"은 조종자
+    /// 덱/손패다(종전에는 활성 플레이어 덱을 봤다). 공개 과정 연기는 디스패치
+    /// 공용 큐가 맡고, 재판 56042와 같은 판정으로 맞춘다.</summary>
     [CardHandler("09012", Trigger = CardTrigger.AllyEnter, Pack = "wave1b")]
     public sealed class Wave1BAlly_09012 : IAllyEnterHandler
     {
         public void OnEnterPlay(CardRuntime rt, Card ally)
         {
             Game g = rt.Game;
-            // 전수 재검사 — 반응이라 쓰지 않기로 하면 덱 위를 보지도, 섞지도 않는다.
-            var pr = new ChoicePrompt
+            if (g.IsTextBlanked(ally)) return;
+            PlayerState controller = g.ControllerOf(ally) ?? g.Active;
+            using (g.As(controller))
             {
-                Title = "브라더 부두",
-                Message = "덱 맨 위 5장에서 이벤트 카드를 찾아 손에 넣을까요?",
-                PreviewCode = "09012",
-                CancelLabel = "넘어간다"
-            };
-            pr.Add("찾는다");
-            if (g.Choose(pr) != 0) return;
-            // v3.13.10 — 탐색은 플레이어가 직접: 5장을 보여 주고 이벤트만 고르게 한다(선택 안 함 가능).
-            Card found = g.SearchTopFor(ally, 5, d => d != null && d.Kind == CardType.Event);
-            if (found != null)
-            {
-                g.Deck.Remove(found);
-                found.Zone = Zone.Hand;
-                g.Hand.Add(found);
-                g.Say($"브라더 부두: 덱 맨 위 5장에서 '{found.Name}'을(를) 손에 넣습니다.");
+                // 전수 재검사 — 반응이라 쓰지 않기로 하면 덱 위를 보지도, 섞지도 않는다.
+                var pr = new ChoicePrompt
+                {
+                    Title = "브라더 부두",
+                    Message = "덱 맨 위 5장에서 이벤트 카드를 찾아 손에 넣을까요?",
+                    PreviewCode = "09012",
+                    CancelLabel = "넘어간다"
+                };
+                pr.Add("찾는다");
+                if (g.Choose(pr) != 0) return;
+                // v3.13.10 — 탐색은 플레이어가 직접: 5장을 보여 주고 이벤트만 고르게 한다(선택 안 함 가능).
+                Card found = g.SearchTopFor(ally, 5, d => d != null && d.Kind == CardType.Event);
+                if (found != null)
+                {
+                    g.Deck.Remove(found);
+                    found.Zone = Zone.Hand;
+                    g.Hand.Add(found);
+                    g.Say($"브라더 부두: 덱 맨 위 5장에서 {Josa.QEul(found.Name)} 손에 넣습니다.");
+                }
+                else g.Say("브라더 부두: 이벤트 카드를 손에 넣지 않았습니다.");
             }
-            else g.Say("브라더 부두: 이벤트 카드를 손에 넣지 않았습니다.");
-            return;
         }
     }
     /// <summary>06012 — 발키리 — 난입: 하수인 하나에게 피해 2점(비용을 [energy] 자원으로 지불했으면 3점).</summary>
@@ -1118,33 +1126,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.Wave3GiveFacedownEncounter(controller, "센트리");
         }
     }
-    /// <summary>08011 — 에이전트 콜슨</summary>
+    /// <summary>08011 — 에이전트 콜슨. 정리 3단계 항목8 B1: 재판 50047과 같은
+    /// 공용 처리(W91CoulsonEnter — 거절 시 탐색·셔플 없음, 조종자 덱/손패)를 쓴다.
+    /// 공개 과정 연기는 디스패치 공용 큐가 맡는다.</summary>
     [CardHandler("08011", Trigger = CardTrigger.AllyEnter, Pack = "wave1b")]
     public sealed class Wave1BAlly_08011 : IAllyEnterHandler
     {
         public void OnEnterPlay(CardRuntime rt, Card ally)
         {
-            // v3.15.17 — 공개 과정 반응 연기(G, RRG v1.8 p.38): 이 반응이 공개 과정 중에
-            //   격발되면 공개 1~4단계가 끝날 때까지 대기한다. 공개 밖이면 바로 해결한다.
-            Game g = rt.Game;
-            if (g.TryDeferRevealResponse("에이전트 콜슨", "동료가 들어온 뒤", () => { ResolveEnter(rt, ally); return true; })) return;
-            ResolveEnter(rt, ally);
-        }
-
-        private void ResolveEnter(CardRuntime rt, Card ally)
-        {
-            Game g = rt.Game;
-            // v3.13.3 — "search your deck and discard pile for a [[Preparation]] card" — 탐색은 플레이어가 고른다.
-            var candidates = g.Deck.Where(c => g.HasTrait(c, "Preparation"))
-                             .Concat(g.Discard.Where(c => g.HasTrait(c, "Preparation"))).ToList();
-            if (candidates.Count == 0) { g.Say("에이전트 콜슨: [[준비]] 카드를 찾지 못했습니다."); g.Shuffle(g.Deck); return; }   // v3.15.18 — 08011 탐색(RRG p.39)
-            Card found = candidates.Count == 1 ? candidates[0] : g.PickCharacter("에이전트 콜슨 — [[준비]] 카드", candidates);
-            if (found == null) { g.Say("에이전트 콜슨: 카드를 고르지 않아 찾지 않았습니다."); g.Shuffle(g.Deck); return; }
-            g.Deck.Remove(found); g.Discard.Remove(found);
-            g.ResetCard(found); found.Zone = Zone.Hand; g.Hand.Add(found);
-            g.Shuffle(g.Deck);
-            g.Say($"에이전트 콜슨: '{found.Name}'을(를) 손에 넣습니다.");
-            return;
+            rt.Game.W91CoulsonEnter(ally);
         }
     }
     /// <summary>08019 — 닉 퓨리</summary>
@@ -1193,7 +1183,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = hero;
             hero.Attachments.Add(attachment);
-            g.Say($"{attachment.Name}이(가) {g.IdentityName}에게 장착됩니다.");
+            g.Say($"{Josa.Iga(attachment.Name)} {g.IdentityName}에게 장착됩니다.");
             g.Ui.Animate(AnimKind.Attach, hero.Uid, attachment.Def.Code);
             g.Ui.Refresh();
             return true;
@@ -1252,7 +1242,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Title = "오딘의 분노",
                 Message = canRemove
                     ? "다음 중 하나를 고르세요."
-                    : $"{g.IdentityName}이(가) 이미 소진되었거나 일상 형태가 아니라 '소진 → 제거'는 고를 수 없습니다.",
+                    : $"{Josa.Iga(g.IdentityName)} 이미 소진되었거나 일상 형태가 아니라 '소진 → 제거'는 고를 수 없습니다.",
                 PreviewCode = "06026",
                 Cancelable = false
             };
@@ -1324,7 +1314,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Title = "신분 말소 통지",
                 Message = canRemove
                     ? "다음 중 하나를 고르세요."
-                    : $"{g.IdentityName}이(가) 이미 소진되었거나 일상 형태가 아니라 '소진 → 제거'는 고를 수 없습니다.",
+                    : $"{Josa.Iga(g.IdentityName)} 이미 소진되었거나 일상 형태가 아니라 '소진 → 제거'는 고를 수 없습니다.",
                 PreviewCode = "08025",
                 // 두 번째 선택지는 준비 카드가 없어도 쇄도로 항상 고를 수 있다 — 취소로 피할 수 없다.
                 Cancelable = false
@@ -1394,7 +1384,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Title = "신체적 피로",
                 Message = canRemove
                     ? "다음 중 하나를 고르세요."
-                    : $"{g.IdentityName}이(가) 이미 소진되었거나 일상 형태가 아니라 '소진 → 제거'는 고를 수 없습니다.",
+                    : $"{Josa.Iga(g.IdentityName)} 이미 소진되었거나 일상 형태가 아니라 '소진 → 제거'는 고를 수 없습니다.",
                 PreviewCode = "09027",
                 // 두 번째 선택지(다음 이벤트 비용 +3)는 항상 고를 수 있다 — 취소로 피할 수 없다.
                 Cancelable = false
@@ -1449,7 +1439,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     if (idx < 0 || idx >= p.Options.Count) idx = 0;
                     Card drop = (Card)p.Options[idx].Tag;
                     g.DiscardFromHand(drop);
-                    g.Say($"내면의 악마: {drop.Name}을(를) 버립니다.");
+                    g.Say($"내면의 악마: {Josa.Eul(drop.Name)} 버립니다.");
                 }
             }
             else
@@ -1476,7 +1466,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card top = g.TopDiscardCandidate();
                 if (top == null) break;
                 types.Add(top.Def.Kind);
-                g.Say($"책략가: {top.Name}을(를) 버립니다. ({top.Def.TypeName})");
+                g.Say($"책략가: {Josa.Eul(top.Name)} 버립니다. ({top.Def.TypeName})");
             }
             if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
             if (types.Count > 0) g.PlaceThreat(g.MainScheme, types.Count, "책략가");
@@ -1522,7 +1512,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (drop == null) drop = tied[0];
             int cost = Math.Max(0, drop.Def.Cost);
             g.DiscardFromHand(drop);
-            g.Say($"사고 전파: 손에서 비용이 가장 높은 {drop.Name}을(를) 버립니다. (기본 비용 {cost})");
+            g.Say($"사고 전파: 손에서 비용이 가장 높은 {Josa.Eul(drop.Name)} 버립니다. (기본 비용 {cost})");
             // v3.14.3 — 원문: "place threat equal to that card's printed cost" / "take damage equal to …".
             //   0비용 카드는 0이다(예전에는 Math.Max(1, cost) 로 위협·피해가 1이었다).
             if (cost <= 0) return;
@@ -1605,7 +1595,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (enemy.Stunned)
                 {
                     enemy.Status &= ~Status.Stunned;
-                    g.Say($"타이탄들의 충돌: {enemy.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거, 쇄도)");
+                    g.Say($"타이탄들의 충돌: {Josa.Iga(enemy.Name)} 기절 상태라 공격하지 못합니다. (기절 제거, 쇄도)");
                     g.Surge(c.Name);
                     return;
                 }
@@ -1613,7 +1603,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // (2026-12-12 사용자 결정): 방어 선언(히어로·다른 동료·교차 방어), 방어
                 // 이벤트, 압살 초과 피해 이전, 보복까지 AttackPlayer가 처리한다.
                 // 부스트 카드는 주지 않는다. 대상 플레이어는 동료의 조종자다.
-                g.Say($"타이탄들의 충돌: {enemy.Name}이(가) {bestChar.Name}을(를) 공격합니다. (공격력 {atk})");
+                g.Say($"타이탄들의 충돌: {Josa.Iga(enemy.Name)} {Josa.Eul(bestChar.Name)} 공격합니다. (공격력 {atk})");
                 // 구간11: 동료 대상도 부스트·공격 난입 정식 경로
                 // 구간11 판단3 — 거미줄 포획 등으로 공격이 취소·대체되면 "공격이 이루어지지
                 // 않았다"라 쇄도한다(기존 결정: 대혼란의 지배자들·광기의 천재와 같은 판정).
@@ -1627,7 +1617,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Ui.Refresh();
                 return;
             }
-            g.Say($"타이탄들의 충돌: {enemy.Name}이(가) {bestPlayer.Label}의 히어로를 공격합니다. (공격력 {atk})");
+            g.Say($"타이탄들의 충돌: {Josa.Iga(enemy.Name)} {bestPlayer.Label}의 히어로를 공격합니다. (공격력 {atk})");
             // 전수 재검사 — 빌런은 부스트까지, 하수인은 강제 효과까지 정식 경로.
             //   기절로 공격이 이루어지지 않으면 쇄도한다.
             // 구간11 판단3 — 기절·소진뿐 아니라 거미줄 포획 등 취소·대체로

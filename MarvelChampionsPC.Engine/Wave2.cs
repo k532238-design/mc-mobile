@@ -48,7 +48,7 @@ namespace MarvelChampionsPC.Engine
                         Card c = NewCard(code);
                         c.Zone = Zone.Play;
                         Play.Add(c);
-                        Say($"캠페인 카드: {c.Name}을(를) {pl.Label} 플레이 영역에 놓습니다.");
+                        Say($"캠페인 카드: {Josa.Eul(c.Name)} {pl.Label} 플레이 영역에 놓습니다.");
                     }
                     if (Play.Count > 0) RecalcIdentity();
                     // 캠페인 3번 보상으로 구출한 동료는 데려가기로 한 플레이어 덱에 넣고 시작한다.
@@ -62,7 +62,7 @@ namespace MarvelChampionsPC.Engine
                         ally.Zone = Zone.Deck;
                         Deck.Add(ally);
                         addedAlly = true;
-                        Say($"캠페인 동료: {ally.Name}을(를) {pl.Label}의 덱에 넣습니다.");
+                        Say($"캠페인 동료: {Josa.Eul(ally.Name)} {pl.Label}의 덱에 넣습니다.");
                     }
                     if (addedAlly) Shuffle(Deck);
                 }
@@ -175,8 +175,8 @@ namespace MarvelChampionsPC.Engine
                     {
                         string code = pool[pick];
                         Progress.TakeCampaignUpgrade(Setup.HeroKey, code, rewardKey);
-                        Say($"캠페인 보상: {rewardPlayer.Label}이(가) {CardDatabase.Get(code).Ko}을(를) 얻었습니다.");
-                        Ui.Notify("캠페인 보상", CardDatabase.Get(code).Ko + "을(를) 덱에 넣었습니다.", code);
+                        Say($"캠페인 보상: {Josa.Iga(rewardPlayer.Label)} {Josa.Eul(CardDatabase.Get(code).Ko)} 얻었습니다.");
+                        Ui.Notify("캠페인 보상", Josa.Eul(CardDatabase.Get(code).Ko) + " 덱에 넣었습니다.", code);
                     }
                   }
                 }
@@ -206,7 +206,7 @@ namespace MarvelChampionsPC.Engine
                             var wp = new ChoicePrompt
                             {
                                 Title = "캠페인 보상",
-                                Message = $"구출한 {CardDatabase.Get(chosen).Ko}을(를) 어느 플레이어의 덱에 넣을까요?",
+                                Message = $"구출한 {Josa.Eul(CardDatabase.Get(chosen).Ko)} 어느 플레이어의 덱에 넣을까요?",
                                 Cancelable = false,
                                 AfterGame = true
                             };
@@ -216,8 +216,8 @@ namespace MarvelChampionsPC.Engine
                         }
                         Progress.TakeCampaignAlly(Setup.HeroKey, chosen,
                             recipient != null ? CampaignPlayerKey(recipient.Index) : null);
-                        Say($"캠페인 보상: 구출한 {CardDatabase.Get(chosen).Ko}을(를) {(recipient != null ? recipient.Label + "의 " : "")}덱에 넣습니다.");
-                        Ui.Notify("캠페인 보상", "구출한 " + CardDatabase.Get(chosen).Ko + "을(를) 데려갑니다.", chosen);
+                        Say($"캠페인 보상: 구출한 {Josa.Eul(CardDatabase.Get(chosen).Ko)} {(recipient != null ? recipient.Label + "의 " : "")}덱에 넣습니다.");
+                        Ui.Notify("캠페인 보상", "구출한 " + Josa.Eul(CardDatabase.Get(chosen).Ko) + " 데려갑니다.", chosen);
                     }
                 }
                 foreach (string line in cv.Improved)
@@ -508,6 +508,11 @@ namespace MarvelChampionsPC.Engine
         /// <summary>v3.15.7 — 하이드라 제트 병사(04146) ★부스트: 다음 빌런 공격에 부스트 카드를 주지 않는다.</summary>
         public bool Wave2SkipBoostForAttack;
 
+        /// <summary>정리 2단계 묶음3 B13 — 다음 카드 효과 암약 활성화에 부스트 카드를 주지 않는다
+        /// (번개 같은 정의 56089·57020·거리의 디펜더스 56187·56192의 일상 형태).
+        /// VillainSchemingCore 진입에서 소비해 취소돼도 다음 암약으로 새지 않는다.</summary>
+        public bool SkipBoostForScheme;
+
         /// <summary>v3.15.7 — 하이드라 제트 병사(04146): 부스트 카드 정리 뒤에 빌런 공격을 실행하기 위한 횟수.
         /// 웨이브2 확인 필요 18 — 부스트로 2장이 나오면 각각 추가 공격 1회씩이라 bool이 아니라 횟수로 센다.</summary>
         public int Wave2PendingJetAttacks;
@@ -587,13 +592,13 @@ namespace MarvelChampionsPC.Engine
                 if (c == null) break;
                 if (c.Def.Kind == CardType.Environment) { env = c; break; }
                 ToEncounterDiscard(c);
-                Say($"조우 덱에서 {c.Name}을(를) 버립니다.");
+                Say($"조우 덱에서 {Josa.Eul(c.Name)} 버립니다.");
             }
             if (env != null)
             {
                 env.Zone = Zone.Play;
                 Play.Add(env);
-                Say($"환경 카드 '{env.Name}'을(를) 플레이에 놓습니다.");
+                Say($"환경 카드 {Josa.QEul(env.Name)} 플레이에 놓습니다.");
                 Ui.Animate(AnimKind.Banner, null, env.Name + "!");
             }
             Shuffle(EncounterDiscard);
@@ -830,7 +835,7 @@ namespace MarvelChampionsPC.Engine
                     foreach (PlayerState p in Players) p.Play.Remove(other);
                     other.Zone = Zone.EncounterDiscard;
                     EncounterDiscard.Add(other);
-                    Say($"환경 카드 '{other.Name}'을(를) 버립니다.");
+                    Say($"환경 카드 {Josa.QEul(other.Name)} 버립니다.");
                     // 구간23 재검수 — 밀려난 환경이 견고함 원천(24063 등)이면
                     // 대기 중 기절·혼란 카드를 견고함으로 바꿔 준다.
                     if (other.Def.Code == "24063" || other.Def.Code == "24049" || other.Def.Code == "24049a" || other.Def.Code == "24049b")
@@ -845,7 +850,7 @@ namespace MarvelChampionsPC.Engine
                     foreach (PlayerState p in Players) p.Play.Remove(other);
                     other.Zone = Zone.EncounterDiscard;
                     EncounterDiscard.Add(other);
-                    Say($"환경 카드 '{other.Name}'을(를) 버립니다.");
+                    Say($"환경 카드 {Josa.QEul(other.Name)} 버립니다.");
                     // 구간23 재검수 — 밀려난 환경이 견고함 원천(24063 등)이면
                     // 대기 중 기절·혼란 카드를 견고함으로 바꿔 준다.
                     if (other.Def.Code == "24063" || other.Def.Code == "24049" || other.Def.Code == "24049a" || other.Def.Code == "24049b")
@@ -856,7 +861,7 @@ namespace MarvelChampionsPC.Engine
             InitEntryCounters(c);   // v1.9.13 — 환경 카드도 인쇄된 기본 카운터로 시작한다
             KangTagCardZone(c);   // 구간11 재검수 C — 진입 시간대 기록
             Play.Add(c);
-            Say($"환경 카드 '{c.Name}'이(가) 플레이에 들어옵니다.");
+            Say($"환경 카드 {Josa.QIga(c.Name)} 플레이에 들어옵니다.");
             Ui.Animate(AnimKind.Banner, null, c.Name + "!");
             Ui.Sound(SoundKind.Bad);
             RefreshEnvironmentTraits();
@@ -991,7 +996,7 @@ namespace MarvelChampionsPC.Engine
                 : PickCharacter("동력 건틀릿 — 버릴 카드", Hand.ToList(), true);
             if (lost == null) lost = Hand[0];
             DiscardFromHand(lost, "동력 건틀릿");
-            Say($"동력 건틀릿: 장착된 빌런이 피해를 주었으니 손에서 '{lost.Name}'을(를) 버립니다.");
+            Say($"동력 건틀릿: 장착된 빌런이 피해를 주었으니 손에서 {Josa.QEul(lost.Name)} 버립니다.");
         }
     }
 }

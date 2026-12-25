@@ -123,11 +123,12 @@ namespace MarvelChampionsPC.Engine.Cards
         /// <summary>피해 뒤 후속 효과 대상 — 빌런 단계가 넘어갔으면 같은 캐릭터인 새 단계 카드.</summary>
         public Card EnemyAsSameCharacter(Card c) { return G.EnemyAsSameCharacter(c); }
         public void DealDamage(Card target, int amount, string source, bool heavy = false)
-        { G.DealDamage(target, amount, false, source, heavy); }
+        { G.DealDamage(target, amount, false, source, heavy, sourceCard: Ctx != null ? Ctx.Card : null); }
         public void RemoveThreat(Card scheme, int amount, string source, bool viaHeroThwart)
         {
             G.RemoveThreat(scheme, amount, source,
-                viaHeroThwart ? ThreatRemovalSource.HeroThwart : ThreatRemovalSource.Direct);
+                viaHeroThwart ? ThreatRemovalSource.HeroThwart : ThreatRemovalSource.Direct,
+                sourceCard: Ctx != null ? Ctx.Card : null);
         }
 
         /// <summary>
@@ -136,7 +137,8 @@ namespace MarvelChampionsPC.Engine.Cards
         /// </summary>
         public void RemoveThreat(Card scheme, int amount, string source, ThreatRemovalSource via)
         {
-            G.RemoveThreat(scheme, amount, source, via);
+            G.RemoveThreat(scheme, amount, source, via,
+                sourceCard: Ctx != null ? Ctx.Card : null);
         }
         public void Heal(Card target, int amount) { G.Heal(target, amount); }
         public void Draw(int count) { G.DrawToHand(count); }
@@ -146,7 +148,7 @@ namespace MarvelChampionsPC.Engine.Cards
         public void StripToughForPlayerAttack(Card target, bool piercing) { G.StripToughForPlayerAttack(target, piercing); }
         public bool HasTrait(Card c, string trait) { return G.HasTrait(c, trait); }
         public void ForEachPlayer(Action<PlayerState> action) { G.ForEachPlayer(action); }
-        public PlayerState ChooseOnePlayer(string title, string message) { return G.ChooseOnePlayer(title, message); }
+        public PlayerState ChooseOnePlayer(string title, string message, bool cancelable = false) { return G.ChooseOnePlayer(title, message, null, cancelable); }
         public Card NewCard(string code) { return G.NewCard(code); }
         public void DiscardCardFromHand(Card c, string reason = null) { G.DiscardFromHand(c, reason); }
     }

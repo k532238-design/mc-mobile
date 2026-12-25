@@ -152,10 +152,11 @@ namespace MarvelChampionsPC.Engine
             {
                 var gained = new List<Card>();
                 int discarded = 0;
-                for (int i = 0; i < n; i++)
+                // 구간43 덱 버리기 멈춤 — RRG PLAYER DECK: 버리는 도중 덱이 비면
+                // 재셔플 뒤 새 덱에서 더 버리지 않는다. 처음부터 비어 있으면 재순환부터 한다.
+                if (p.Deck.Count == 0) RefillPlayerDeckIfEmpty();
+                for (int i = 0; i < n && p.Deck.Count > 0; i++)
                 {
-                    if (p.Deck.Count == 0 && !RefillPlayerDeckIfEmpty()) break;
-                    if (p.Deck.Count == 0) break;
                     Card c = p.Deck[0];
                     p.Deck.RemoveAt(0);
                     // 봇 검수 — 거울의 미로(27087) 강제 난입: 덱에서 조우 카드를
@@ -176,6 +177,7 @@ namespace MarvelChampionsPC.Engine
                         p.Discard.Add(c);
                     }
                 }
+                if (discarded > 0 && p.Deck.Count == 0) RefillPlayerDeckIfEmpty();
                 string names = gained.Count > 0 ? string.Join(", ", gained.Select(c => c.Name)) : "없음";
                 Say($"에너지 흡수: 덱 맨 위 {discarded}장을 버리고 자원 카드 {gained.Count}장을 손에 넣습니다. ({names})");
                 Ui.Refresh();
@@ -238,7 +240,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(pick);
                     pick.Zone = Zone.Hand;
                     p.Hand.Add(pick);
-                    Say($"시간적 전이: 버린 더미에서 '{pick.Name}'을(를) 손에 넣습니다.");
+                    Say($"시간적 전이: 버린 더미에서 {Josa.QEul(pick.Name)} 손에 넣습니다.");
                     Ui.Refresh();
                 }
                 return;
@@ -268,7 +270,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(pick);
                 pick.Zone = Zone.Deck;
                 p.Deck.Insert(0, pick);
-                Say($"일리아나 라스푸틴: '{pick.Name}'을(를) 덱 맨 위에 놓습니다.");
+                Say($"일리아나 라스푸틴: {Josa.QEul(pick.Name)} 덱 맨 위에 놓습니다.");
                 Ui.Refresh();
             }
         }
@@ -318,7 +320,7 @@ namespace MarvelChampionsPC.Engine
             var prompt = new ChoicePrompt
             {
                 Title = "덱 맨 위 플레이",
-                Message = $"덱 맨 위 '{top.Name}'을(를) 손에 있는 것처럼 플레이할까요? (자원 비용 -1 · 단계당 1회)",
+                Message = $"덱 맨 위 {Josa.QEul(top.Name)} 손에 있는 것처럼 플레이할까요? (자원 비용 -1 · 단계당 1회)",
                 PreviewCode = top.Def.Code,
                 CancelLabel = "넘어간다"
             };
@@ -330,7 +332,7 @@ namespace MarvelChampionsPC.Engine
             top.Zone = Zone.Hand;
             p.Hand.Add(top);
             W82MagikDiscountCard = top;
-            Say($"덱 맨 위: '{top.Name}'을(를) 플레이합니다. (비용 -1)");
+            Say($"덱 맨 위: {Josa.QEul(top.Name)} 플레이합니다. (비용 -1)");
             try
             {
                 PlayCard(top);
@@ -353,7 +355,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(top);
                 top.Zone = Zone.Deck;
                 p.Deck.Insert(0, top);
-                Say($"'{top.Name}'을(를) 플레이하지 않아 덱 맨 위로 돌려놓습니다.");
+                Say($"{Josa.QEul(top.Name)} 플레이하지 않아 덱 맨 위로 돌려놓습니다.");
             }
             Ui.Refresh();
         }
@@ -419,12 +421,13 @@ namespace MarvelChampionsPC.Engine
         public void W82BishopRifle(Card rifle)
         {
             if (rifle == null || rifle.Def == null || GameEnded) return;
+            if (IsTextBlanked(rifle)) { Say(TextBlankBlock(rifle)); Ui.Sound(SoundKind.Deny); return; }
             if (Form != Form.Hero) { Say("비숍의 소총은 히어로 형태에서만 쓸 수 있습니다."); Ui.Sound(SoundKind.Deny); return; }
             if (rifle.Exhausted) { Say("비숍의 소총이 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return; }
             int dmg = W82ResourceCardsInHand(Active);
-            // 원거리 공격이라 경호를 무시한다. 자원 카드가 0장이어도 효과 없는
-            // 공격으로 개시할 수 있다(소진 비용과 대상은 그대로 필요하다).
-            Card target = PickEnemy("비숍의 소총 — 피해를 줄 적", true, true, true);
+            // 구간43 E4 — 원거리(Ranged)는 보복 무시일 뿐 경호(Guard)를 무시하지 않는다.
+            // 자원 카드가 0장이어도 효과 없는 공격으로 개시할 수 있다(소진 비용과 대상은 그대로 필요하다).
+            Card target = PickEnemy("비숍의 소총 — 피해를 줄 적", true, true, false);
             if (target == null) return;
             rifle.Exhausted = true;
             Say($"비숍의 소총: 손의 자원 카드 {dmg}장 → {target.Name}에게 피해 {dmg}점 (원거리)");
@@ -444,7 +447,7 @@ namespace MarvelChampionsPC.Engine
             int icons = W82PrintedIconCount(res);
             DiscardFromHand(res, "과충전");
             up.Counters += icons;
-            Say($"과충전: '{res.Name}'을(를) 버려 충전 카운터 {icons}개를 놓습니다. (총 {up.Counters})");
+            Say($"과충전: {Josa.QEul(res.Name)} 버려 충전 카운터 {icons}개를 놓습니다. (총 {up.Counters})");
             Ui.Refresh();
         }
 
@@ -496,30 +499,30 @@ namespace MarvelChampionsPC.Engine
             get { return Play.Any(c => c.Def != null && (c.Def.Code == "45013") && !IsTextBlanked(c)); }
         }
 
-        /// <summary>45015 사이드킥 반응 — 기본 회복 뒤 장착 동료 피해 2 치료.</summary>
-        public void W82AfterBasicRecovery()
+        /// <summary>45015 사이드킥 반응 — 기본 회복 뒤 장착 동료 피해 2 치료.
+        /// 구간43 E2 — "After you make a basic recovery"라 회복한 플레이어의
+        /// 사이드킥만 제시한다(다른 플레이어 회복에 내 사이드킥이 뜨지 않는다).</summary>
+        public void W82AfterBasicRecovery(PlayerState recovering = null)
         {
             if (GameEnded) return;
-            foreach (PlayerState p in PlayersInPlayerOrder())
+            PlayerState p = recovering ?? Active;
+            if (p == null || p.Defeated) return;
+            Card side = W82SidekickOf(p);
+            if (side == null) return;
+            using (As(p))
             {
-                if (p == null || p.Defeated) continue;
-                Card side = W82SidekickOf(p);
-                if (side == null) continue;
-                using (As(p))
+                var prompt = new ChoicePrompt
                 {
-                    var prompt = new ChoicePrompt
-                    {
-                        Title = "사이드킥",
-                        Message = $"기본 회복을 했습니다. 사이드킥 '{side.Name}'의 피해 2점을 치료할까요?",
-                        PreviewCode = "45015",
-                        CancelLabel = "넘어간다"
-                    };
-                    prompt.Add("2점 치료");
-                    if (Choose(prompt) != 0) continue;
-                    Heal(side, 2);
-                    Say($"사이드킥: '{side.Name}'의 피해 2점을 치료합니다.");
-                    Ui.Refresh();
-                }
+                    Title = "사이드킥",
+                    Message = $"기본 회복을 했습니다. 사이드킥 '{side.Name}'의 피해 2점을 치료할까요?",
+                    PreviewCode = "45015",
+                    CancelLabel = "넘어간다"
+                };
+                prompt.Add("2점 치료");
+                if (Choose(prompt) != 0) return;
+                Heal(side, 2);
+                Say($"사이드킥: '{side.Name}'의 피해 2점을 치료합니다.");
+                Ui.Refresh();
             }
         }
 
@@ -540,7 +543,7 @@ namespace MarvelChampionsPC.Engine
                 var prompt = new ChoicePrompt
                 {
                     Title = "첨단 슈트",
-                    Message = $"'{ally.Name}'이(가) 격파했습니다. 손에서 카드 1장을 버려 그 카드의 자원 1개마다 피해 1점을 치료할까요?",
+                    Message = $"{Josa.QIga(ally.Name)} 격파했습니다. 손에서 카드 1장을 버려 그 카드의 자원 1개마다 피해 1점을 치료할까요?",
                     PreviewCode = "45014",
                     CancelLabel = "넘어간다"
                 };
@@ -551,7 +554,7 @@ namespace MarvelChampionsPC.Engine
                 int heal = W82PrintedIconCount(pick);
                 DiscardFromHand(pick, "첨단 슈트");
                 Heal(ally, heal);
-                Say($"첨단 슈트: '{pick.Name}'을(를) 버려 '{ally.Name}'의 피해 {heal}점을 치료합니다.");
+                Say($"첨단 슈트: {Josa.QEul(pick.Name)} 버려 '{ally.Name}'의 피해 {heal}점을 치료합니다.");
                 Ui.Refresh();
             }
         }
@@ -576,7 +579,7 @@ namespace MarvelChampionsPC.Engine
             if (Deck.Count == 0) return;
             Card top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
             if (top == null) return;
-            Say($"리전: 덱 맨 위 '{top.Name}'을(를) 버립니다. (자원 {string.Join("·", top.Def.Res)})");
+            Say($"리전: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (자원 {string.Join("·", top.Def.Res)})");
             bool any = false;
             // 복수 아이콘이 인쇄된 카드는 해당 항목을 각각 한 번씩 해결한다.
             // 피해 효과는 공격이 아니므로 경호를 무시한다.
@@ -660,15 +663,15 @@ namespace MarvelChampionsPC.Engine
             if (chosen < 0 || chosen >= 3) return 0;
             int want = chosen + 1;
             int n = 0;
-            while (n < want)
+            // 구간43 덱 버리기 멈춤 — 버리는 도중 덱이 비면 재셔플 뒤 더 버리지 않는다.
+            while (n < want && Deck.Count > 0)
             {
-                if (Deck.Count == 0 && !RefillPlayerDeckIfEmpty()) break;
-                if (Deck.Count == 0) break;
                 Card c = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
                 if (c == null) break;
                 n++;
-                Say($"골드볼즈: '{c.Name}'을(를) 버립니다.");
+                Say($"골드볼즈: {Josa.QEul(c.Name)} 버립니다.");
             }
+            if (n > 0 && Deck.Count == 0) RefillPlayerDeckIfEmpty();
             if (n > 0) Say($"골드볼즈: {n}장을 버려 이번 공격 +{n}");
             Ui.Refresh();
             return n;
@@ -683,7 +686,7 @@ namespace MarvelChampionsPC.Engine
             Card pick = cands.Count == 1 ? cands[0] : PickCharacter("영적 명상 — 버릴 카드", cands, true);
             if (pick == null) pick = cands[0];
             DiscardFromHand(pick, "영적 명상");
-            Say($"영적 명상: 카드 2장을 뽑고 '{pick.Name}'을(를) 버립니다.");
+            Say($"영적 명상: 카드 2장을 뽑고 {Josa.QEul(pick.Name)} 버립니다.");
             Ui.Refresh();
         }
 
@@ -784,7 +787,8 @@ namespace MarvelChampionsPC.Engine
         public List<ReactionOffer> W82AttackInterruptOffers(int[] box, Card attacker)
         {
             var list = new List<ReactionOffer>();
-            if (GameEnded || box[0] <= 0 || attacker == null) return list;
+            // 구간43 E1 — 기본 공격력 0이어도 지연 부스트가 있으면 난입을 제시한다.
+            if (GameEnded || attacker == null || (box[0] <= 0 && !HasPendingAttackBoostFor(attacker))) return list;
             // ── 45009 에너지 전환 (비숍)
             if (Form == Form.Hero && W82IsBishop(Active) && Identity != null && !IsTextBlanked(Identity) &&
                 !W82EnergyConversionThisAttack &&
@@ -799,7 +803,8 @@ namespace MarvelChampionsPC.Engine
                     Code = "45009",
                     Title = "에너지 전환",
                     MessageOf = () => $"버린 더미의 자원 카드 {resCards.Count}장을 덱에 섞어 넣고, 이 공격으로 3점을 초과하는 피해를 받지 않겠습니까?",
-                    Available = () => !GameEnded && box[0] > 0 && Form == Form.Hero && W82IsBishop(Active) &&
+                    Available = () => !GameEnded && (box[0] > 0 || HasPendingAttackBoostFor(attacker)) &&
+                        Form == Form.Hero && W82IsBishop(Active) &&
                         HandLikeCards().Any(c => c.Def != null && c.Def.Code == "45009"),
                     Use = () =>
                     {
@@ -826,31 +831,52 @@ namespace MarvelChampionsPC.Engine
                 });
             }
             // ── 45040 마법 장벽 (매직)
-            if (Form == Form.Hero && W82IsMagik(Active) && Identity != null && !IsTextBlanked(Identity) &&
-                HandLikeCards().Any(c => c.Def != null && c.Def.Code == "45040"))
+            // 구간43 E3 — "When an enemy initiates an attack"이라 공격받는 플레이어가
+            // 아니어도 매직 플레이어가 자기 손패로 쓸 수 있다. 비용·덱 맨 위 아이콘은
+            // 매직 플레이어 기준이다.
+            foreach (PlayerState magik in PlayersInPlayerOrder()
+                         .Where(q => q != null && !q.Defeated && q.Form == Form.Hero && W82IsMagik(q) &&
+                                     q.Identity != null && !IsTextBlanked(q.Identity) &&
+                                     HandLikeCards(q).Any(c => c.Def != null && c.Def.Code == "45040"))
+                         .ToList())
             {
-                bool zaps = W82TopHasIcon("energy", "wild", Active);
-                PlayerState owner = Active;
+                PlayerState owner = magik;
+                bool zaps = W82TopHasIcon("energy", "wild", owner);
                 list.Add(new ReactionOffer
                 {
                     Name = "마법 장벽",
                     Label = "피해 3 방지" + (zaps ? " + 공격한 적에게 피해 3" : ""),
-                    Detail = "마법 장벽 (손패)",
+                    Detail = owner == Active ? "마법 장벽 (손패)" : $"마법 장벽 ({owner.Label} 손패)",
                     Code = "45040",
+                    Owner = owner,
                     Title = "마법 장벽",
                     MessageOf = () => zaps
                         ? $"이 공격의 피해 3점을 방지하고 공격한 적에게 피해 3점을 줄까요? (맨 위 카드 아이콘)"
                         : "이 공격의 피해 3점을 방지할까요?",
-                    Available = () => !GameEnded && box[0] > 0 && Form == Form.Hero && W82IsMagik(Active) &&
-                        HandLikeCards().Any(c => c.Def != null && c.Def.Code == "45040"),
+                    Available = () => !GameEnded && (box[0] > 0 || HasPendingAttackBoostFor(attacker)) &&
+                        owner.Form == Form.Hero && W82IsMagik(owner) && owner.Identity != null &&
+                        !IsTextBlanked(owner.Identity) &&
+                        HandLikeCards(owner).Any(c => c.Def != null && c.Def.Code == "45040"),
                     Use = () =>
                     {
-                        Card ev = HandLikeCards().FirstOrDefault(c => c.Def != null && c.Def.Code == "45040");
+                        Card ev = HandLikeCards(owner).FirstOrDefault(c => c.Def != null && c.Def.Code == "45040");
                         if (ev == null) return false;
-                        if (!MtsPayAndDiscard(ev, "마법 장벽")) return false;
-                        int real = Math.Min(box[0], 3);
-                        box[0] -= real;
-                        Say($"마법 장벽: 피해 {real}점 방지 (남은 {box[0]})");
+                        bool paid;
+                        using (As(owner)) paid = MtsPayAndDiscard(ev, "마법 장벽");
+                        if (!paid) return false;
+                        // 구간43 E1 — 부스트가 아직 공개 전이면 방지 3점을 예약해
+                        // 부스트·★까지 붙은 최종 피해에서 막는다(구간42 E2와 같은 방식).
+                        if (HasPendingAttackBoostFor(attacker))
+                        {
+                            ReserveMagicBarrierForCurrentAttack(attacker, 3);
+                            Say("마법 장벽: 부스트 공개 뒤 최종 피해에서 3점까지 방지합니다.");
+                        }
+                        else
+                        {
+                            int real = Math.Min(box[0], 3);
+                            box[0] -= real;
+                            Say($"마법 장벽: 피해 {real}점 방지 (남은 {box[0]})");
+                        }
                         if (zaps && attacker != null && Enemies.Contains(attacker))
                         {
                             Say("마법 장벽: 공격한 적에게 피해 3점");
@@ -971,7 +997,7 @@ namespace MarvelChampionsPC.Engine
             pick.Zone = Zone.Deck;
             Deck.Insert(0, pick);
             limbo.Exhausted = true;
-            Say($"림보: '{pick.Name}'을(를) 덱 맨 위로, '{top.Name}'을(를) 손으로 교환합니다.");
+            Say($"림보: {Josa.QEul(pick.Name)} 덱 맨 위로, {Josa.QEul(top.Name)} 손으로 교환합니다.");
             Ui.Refresh();
         }
 
@@ -1049,8 +1075,9 @@ namespace MarvelChampionsPC.Engine
             if (opts == null || GameEnded) return;
             Card gem = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "45050" && !c.Exhausted && !IsTextBlanked(c));
             // 피해 2 비용은 강인함이 막아도 지불한 것으로 인정한다(2026-12-15 결정).
-            // 강인함이 없고 남은 체력이 2 이하이면 비용 지불 중 격파되므로 제시하지 않는다.
-            if (gem == null || Identity == null || (!Identity.Tough && Identity.MaxHp - Identity.Damage <= 2)) return;
+            // 결정(2026-12-25): 남은 체력 2 이하·강인함이 없어도 자기 격파를 감수하고
+            // 사용할 수 있다(부활 카드가 발동할 수 있음). 제시를 막지 않는다.
+            if (gem == null || Identity == null) return;
             opts.Add(new ResourceOption
             {
                 Id = "w82gem:" + gem.Uid,

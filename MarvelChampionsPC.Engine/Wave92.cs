@@ -104,6 +104,18 @@ namespace MarvelChampionsPC.Engine
         /// <summary>따로 빼 둔 구출된 포로(50091).</summary>
         public readonly List<Card> W92SetAsideCaptives = new List<Card>();
 
+        // 구간49 E1 — 전문가 시작 블랙 위도우 (II)의 '공개될 때' 위협 2[per_hero]는
+        // 시작 위협 배치(V36PlaceMainSchemeStartThreat, 대입)가 덮어쓰므로 그 뒤로 미룬다
+        // (구간39 W72DeferExpertVillainReveal과 같은 패턴·같은 셋업 순서).
+        private bool _w92ExpertRevealPending;
+        public void W92DeferExpertVillainReveal() { _w92ExpertRevealPending = true; }
+        public void W92ResolveExpertVillainReveal()
+        {
+            if (!_w92ExpertRevealPending) return;
+            _w92ExpertRevealPending = false;
+            if (!GameEnded && Villain != null) OnVillainRevealed(Villain);
+        }
+
         public void RunW92ScenarioSetup()
         {
             if (Scenario == null || Scenario.Pack != "aos") return;
@@ -141,7 +153,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 if (pick == null) pick = minions[0];
                 EncounterDeck.Remove(pick);
-                Say($"위도우의 거미줄 셋업: {p.Label}이(가) {pick.Name}과(와) 교전한 상태로 시작합니다.");
+                Say($"위도우의 거미줄 셋업: {Josa.Iga(p.Label)} {Josa.Wa(pick.Name)} 교전한 상태로 시작합니다.");
                 using (As(p)) PutMinion(pick, false);
             }
             Shuffle(EncounterDeck);
@@ -154,6 +166,14 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         private void W92BatrocSetup()
         {
+            // 구간49 E4 — 바트록 체력은 인당 값이 아니라 고정값이다(AoS 룰북 IN HP:
+            // Batroc 8/12). 공용 셋업의 인원 배수를 되돌린다(M.O.D.O.K.과 같은 처리).
+            if (Villain != null)
+            {
+                Villain.MaxHp = Villain.Def.Hp;
+                Villain.Damage = 0;
+                Say($"바트록 체력 {Villain.MaxHp} (고정)");
+            }
             W92SetAsideCaptives.Clear();
             for (int i = 0; i < 4; i++)
             {
@@ -281,7 +301,7 @@ namespace MarvelChampionsPC.Engine
                 ? pool[0]
                 : PickCharacter("포로 구출 — 적이 대신 공격할 구출된 포로", pool, true);
             if (pick == null) pick = pool[0];
-            Say($"포로 구출: {attacker.Name}이(가) 대신 구출된 포로를 공격합니다.");
+            Say($"포로 구출: {Josa.Iga(attacker.Name)} 대신 구출된 포로를 공격합니다.");
             return pick;
         }
 
@@ -480,7 +500,7 @@ namespace MarvelChampionsPC.Engine
                 Say("블랙 위도우 (준비): 조우 덱에 카드가 없습니다.");
                 return ctx;
             }
-            Say($"블랙 위도우 (준비): 조우 덱 맨 위 '{top.Name}'을(를) 버립니다.");
+            Say($"블랙 위도우 (준비): 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
             Ui.Animate(AnimKind.Banner, null, "준비!");
             bool printed = top.Def != null && W92PrintedPreparation.Contains(top.Def.Code);
             if (printed)
@@ -576,7 +596,7 @@ namespace MarvelChampionsPC.Engine
                             if (pick != null && you.Hand.Contains(pick))
                             {
                                 DiscardFromHand(pick);
-                                Say($"그래플링 훅 (준비): '{pick.Name}'을(를) 버립니다.");
+                                Say($"그래플링 훅 (준비): {Josa.QEul(pick.Name)} 버립니다.");
                             }
                         }
                     }
@@ -611,15 +631,19 @@ namespace MarvelChampionsPC.Engine
                     if (Minions.Contains(top)) target = top;
                     break;
                 case "50076":   // 공중 곡예 — 피해 전부 방지, 전문가면 그만큼 반격
+                    // 구간49 P1 — "deal that much damage"의 that much는 이 준비 능력이
+                    // 방지한 양이다. 같은 공격에서 다른 준비(야간 투시경 등)가 먼저
+                    // 방지한 누적(ctx.Prevented)을 읽으면 안 된다.
+                    int preventedHere = Math.Max(0, amount);
                     if (amount > 0)
                     {
                         ctx.Prevented += amount;
                         Say($"공중 곡예 (준비): 이 공격의 피해 {amount}점을 모두 방지합니다.");
                         amount = 0;
                     }
-                    if (W92Expert && ctx.Prevented > 0)
+                    if (W92Expert && preventedHere > 0)
                     {
-                        int back = ctx.Prevented;
+                        int back = preventedHere;
                         ctx.AfterAttack.Add(() =>
                         {
                             if (attacker == null || GameEnded) return;
@@ -646,7 +670,7 @@ namespace MarvelChampionsPC.Engine
                     ctx.AfterAttack.Add(() =>
                     {
                         if (attacker == null || GameEnded) return;
-                        Say($"위도우의 이빨 (준비): {attacker.Name}이(가) 기절 상태가 됩니다.");
+                        Say($"위도우의 이빨 (준비): {Josa.Iga(attacker.Name)} 기절 상태가 됩니다.");
                         AddStatus(attacker, Status.Stunned, "기절");
                     });
                     break;
@@ -669,7 +693,16 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public W92PrepCtx W92BeforePlayerAttack(Card attacker, ref Card target, ref int amount)
         {
-            if (!W92PreparationApplies(attacker, target)) return null;
+            if (!W92PreparationApplies(attacker, target))
+            {
+                // 구간49 E2 — 위협 0·위기 아이콘·본문 무효로 준비가 해결되지 않아도
+                // 건틀릿(50068) 히어로 반응("준비 능력이 해결되지 않았다면")은 제시돼야
+                // 하므로, 블랙 위도우를 공격한 경우엔 미해결 문맥을 돌려준다.
+                if (!GameEnded && attacker != null && W92VillainIsBlackWidow && target == Villain &&
+                    ControllerOf(attacker) != null)
+                    return new W92PrepCtx { Attacker = attacker, Controller = ControllerOf(attacker) };
+                return null;
+            }
             if (ResolvingEventCard != null) _w92PrepDoneEvents.Add(ResolvingEventCard);
             return W92ResolvePreparation(attacker, ref target, ref amount);
         }
@@ -713,14 +746,50 @@ namespace MarvelChampionsPC.Engine
         /// DealDamage 직접 경로의 준비 — StrikeAndRetaliate를 거치지 않는 공격 이벤트 피해.
         /// 대상을 바꿀 수 없어 말단 요원이 대신 받는 경우 그쪽으로 피해를 돌리고 true(처리 완료).
         /// </summary>
+        private readonly HashSet<int> _w92PrepDoneScopes = new HashSet<int>();
+
         public bool W92DirectPreparation(Card target, ref int amount, string source)
         {
             if (target == null || amount <= 0) return false;
-            if (ResolvingEventCard == null || !HasTrait(ResolvingEventCard, "Attack")) return false;
-            if (_w92PrepDoneEvents.Contains(ResolvingEventCard)) return false;
-            Card attacker = Identity;
-            if (!W92PreparationApplies(attacker, target)) return false;
-            _w92PrepDoneEvents.Add(ResolvingEventCard);
+            // 구간49 A4 — StrikeAndRetaliate 경유 공격은 그쪽(W92BeforePlayerAttack)에서
+            // 이미 준비를 해결했으므로 여기서 다시 발동하지 않는다. 압살 초과 피해는
+            // 블랙 위도우를 공격한 것이 아니므로 제외한다.
+            if (GmwCurrentStrikeAttacker != null) return false;
+            if (source != null && source.Contains("압살")) return false;
+            // 공격 판정은 공용 라벨 판정과 맞춘다: [[Attack]]/본문 (attack) 이벤트뿐
+            // 아니라 (attack) 라벨 능력(업그레이드·동료·아이덴티티 능력)의 직접 피해도
+            // "캐릭터가 블랙 위도우를 공격할 때"다.
+            bool attackEvent = ResolvingEventCard != null &&
+                DefHasAbilityLabel(ResolvingEventCard.Def, "Attack");
+            if (!attackEvent && !CurrentAbilityIsAttack) return false;
+            if (attackEvent && _w92PrepDoneEvents.Contains(ResolvingEventCard)) return false;
+            int scopeId = CurrentEffectScopeId;
+            if (!attackEvent && scopeId > 0 && _w92PrepDoneScopes.Contains(scopeId)) return false;
+            Card srcCard = CurrentEffectSourceCard;
+            Card attacker = srcCard != null && IsCharacterCard(srcCard) &&
+                            ControllerOf(srcCard) != null
+                ? srcCard
+                : (CurrentEffectController != null ? CurrentEffectController.Identity : Identity);
+            if (!W92PreparationApplies(attacker, target))
+            {
+                // 구간49 E2 — 준비가 해결되지 않은 공격(위협 0·위기 등)도 건틀릿 반응
+                // 대상이다. 피해는 원래 경로로 가고, 공격 뒤 효과만 DealDamage 말미
+                // (W92AfterDirectAttack)에서 제시한다.
+                if (!GameEnded && attacker != null && W92VillainIsBlackWidow && target == Villain &&
+                    ControllerOf(attacker) != null && _w92DirectCtx == null)
+                {
+                    if (attackEvent) _w92PrepDoneEvents.Add(ResolvingEventCard);
+                    if (scopeId > 0) _w92PrepDoneScopes.Add(scopeId);
+                    _w92DirectCtx = new W92PrepCtx
+                    {
+                        Attacker = attacker,
+                        Controller = ControllerOf(attacker),
+                    };
+                }
+                return false;
+            }
+            if (attackEvent) _w92PrepDoneEvents.Add(ResolvingEventCard);
+            if (scopeId > 0) _w92PrepDoneScopes.Add(scopeId);
             Card redirected = target;
             W92PrepCtx ctx = W92ResolvePreparation(attacker, ref redirected, ref amount);
             _w92DirectCtx = ctx;
@@ -745,6 +814,15 @@ namespace MarvelChampionsPC.Engine
         public void W92AfterDirectAttack(Card target)
         {
             if (_w92DirectCtx == null) return;
+            // 구간49 E2 — 건틀릿 전용 미해결 문맥은 블랙 위도우에게 피해가 확정된
+            // DealDamage 말미에서만 제시한다. 강인함 등으로 일찍 반환된 뒤 다른
+            // 피해에서 뒤늦게 뜨지 않게 버린다(그 경로는 근사로 남는다).
+            if (!_w92DirectCtx.Resolved && _w92DirectCtx.AfterAttack.Count == 0 &&
+                target != Villain)
+            {
+                _w92DirectCtx = null;
+                return;
+            }
             W92PrepCtx ctx = _w92DirectCtx;
             _w92DirectCtx = null;
             W92AfterPlayerAttack(ctx);
@@ -787,7 +865,7 @@ namespace MarvelChampionsPC.Engine
             if (attacker != null && attacker.Attachments.Any(a =>
                     W92Code(a, "50071") && !IsTextBlanked(a)))
             {
-                Say($"기절 그물: {attacker.Name}은(는) 공격할 수 없습니다.");
+                Say($"기절 그물: {Josa.Eun(attacker.Name)} 공격할 수 없습니다.");
                 Ui.Sound(SoundKind.Deny);
                 return true;
             }
@@ -843,7 +921,8 @@ namespace MarvelChampionsPC.Engine
             if (st != Status.Stunned && st != Status.Confused) return;
             if (target.Def == null || !W92VulnerableCodes.Contains(target.Def.Code)) return;
             if (!Minions.Contains(target) || IsTextBlanked(target)) return;
-            Say($"취약: {target.Name}이(가) {(st == Status.Stunned ? "기절" : "혼란")} 상태가 되어 버려집니다.");
+            if (W65PsionicShieldSave(target)) return;   // 항목10 — 버림 대신 치료
+            Say($"취약: {Josa.Iga(target.Name)} {(st == Status.Stunned ? "기절" : "혼란")} 상태가 되어 버려집니다.");
             Minions.Remove(target);
             foreach (Card a in target.Attachments.ToList()) DiscardFromPlay(a);
             target.Attachments.Clear();
@@ -906,7 +985,7 @@ namespace MarvelChampionsPC.Engine
             if (!minion.Tough)
             {
                 AddStatus(minion, Status.Tough, "강인함");
-                Say($"바트록의 여단: {minion.Name}이(가) 강인함을 얻습니다.");
+                Say($"바트록의 여단: {Josa.Iga(minion.Name)} 강인함을 얻습니다.");
             }
         }
 
@@ -963,7 +1042,7 @@ namespace MarvelChampionsPC.Engine
             ally.Host = scheme;
             if (!scheme.Attachments.Contains(ally)) scheme.Attachments.Add(ally);
             int cost = Math.Max(0, ally.Def.Cost);
-            Say($"초인 유괴: '{ally.Name}'을(를) 아래에 끼워 넣고 위협 {cost}개를 놓습니다.");
+            Say($"초인 유괴: {Josa.QEul(ally.Name)} 아래에 끼워 넣고 위협 {cost}개를 놓습니다.");
             if (cost > 0) PlaceThreat(scheme, cost, "초인 유괴");
             W92PlaceAccelToken(scheme, "초인 유괴");
             Ui.Refresh();
@@ -982,6 +1061,23 @@ namespace MarvelChampionsPC.Engine
             if (scheme == null || IsTextBlanked(scheme)) return false;
             if (!AllPlay.Contains(ally)) return false;
             if (scheme.Attachments.Contains(ally)) return false;
+            W92TuckAllyUnderAbduct(ally, scheme);
+            return true;
+        }
+
+        /// <summary>
+        /// 구간49 A2 — 격파·버리기 밖의 이탈(손으로 되돌리기 등)도 '플레이를 떠날 때'다.
+        /// 이미 손으로 돌아간 직후에 불러도 끼워 넣는다(끼워 넣기가 손패 잔재를 걷어낸다).
+        /// 재집결(19032)·레드 대거(05002) 구출 경로에서 부른다.
+        /// </summary>
+        public bool W92TryAbductReturnedAlly(Card ally)
+        {
+            if (ally == null || ally.Def == null || ally.Def.Kind != CardType.Ally) return false;
+            if (W92Code(ally, "50091")) return false;
+            Card scheme = W92AbductScheme;
+            if (scheme == null || IsTextBlanked(scheme)) return false;
+            if (scheme.Attachments.Contains(ally)) return false;
+            Say($"초인 유괴: {Josa.Iga(ally.Name)} 플레이를 떠나려 해 대신 아래에 끼워 넣습니다.");
             W92TuckAllyUnderAbduct(ally, scheme);
             return true;
         }

@@ -127,8 +127,9 @@ namespace MarvelChampionsPC.EngineTests
                     "모킹버드 반응으로 빌런이 기절한다");
             }
 
-            // ⑤ 퀸젯으로 팔콘을 뽑으면 위협 제거 창의 출처는 퀸젯이 아니라 팔콘이고,
-            //    반복 선택 진행도가 "위협 1/2 → 2/2"로 보인다. (2026-12-18 보고)
+            // ⑤ 퀸젯으로 팔콘을 뽑으면 위협 제거 창의 출처는 퀸젯이 아니라 팔콘이다.
+            //    (2026-12-18 보고) 정리2 묶음1 A5 — 배반 장수만큼 합산해 한 번에
+            //    제거하므로 음모 선택은 1회, 문구는 "위협 2"다.
             {
                 Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-man");
                 g.Form = Form.Hero;
@@ -148,11 +149,11 @@ namespace MarvelChampionsPC.EngineTests
                 ui.Prompts.Clear();
                 g.ActivateCard(quin);
                 var picks = ui.Prompts.Where(p => p.Title == "음모 선택").ToList();
-                Check(picks.Count == 2 && picks.All(p => p.EffectSource == "팔콘" && p.EffectSourceCode == "03011"),
+                Check(picks.Count == 1 && picks.All(p => p.EffectSource == "팔콘" && p.EffectSourceCode == "03011"),
                     "팔콘 위협 제거 창의 출처는 퀸젯이 아니라 팔콘이다",
                     string.Join(" | ", picks.Select(p => p.EffectSource + "/" + p.EffectSourceCode)));
-                Check(picks.Count == 2 && picks[0].Message.Contains("위협 1/2") && picks[1].Message.Contains("위협 2/2"),
-                    "반복 선택 진행도가 위협 1/2 → 2/2로 보인다",
+                Check(picks.Count == 1 && picks[0].Message.Contains("위협 2를 제거할 음모"),
+                    "배반 2장 합산 제거라 음모 선택 1회에 위협 2로 보인다",
                     string.Join(" | ", picks.Select(p => p.Message)));
                 Check(g.Play.Contains(falcon) && g.Threat == 3,
                     "팔콘으로 위협 2가 제거된다", "threat=" + g.Threat);

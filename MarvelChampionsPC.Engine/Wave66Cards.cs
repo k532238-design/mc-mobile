@@ -24,7 +24,7 @@ namespace MarvelChampionsPC.Engine
             InitEntryCounters(attachment);
             attachment.Host = Villain;
             Villain.Attachments.Add(attachment);
-            Say($"{attachment.Name}이(가) {Villain.Name}에게 장착됩니다.");
+            Say($"{Josa.Iga(attachment.Name)} {Villain.Name}에게 장착됩니다.");
             Ui.Animate(AnimKind.Attach, Villain.Uid, attachment.Def.Code);
             Ui.Refresh();
             return true;
@@ -34,19 +34,12 @@ namespace MarvelChampionsPC.Engine
         public bool W66CurrentAttackPiercing;
 
         /// <summary>이번 피해의 출처 카드가 인쇄 자원을 가졌는가.
-        /// 이벤트 카드는 그 카드, 기본 공격은 공격자 카드, 그 외 능력 피해는
-        /// 효과 출처 범위(CurrentEffectSourceCard — 업그레이드·서포트 행동,
-        /// 아이덴티티 능력, 반응 offer가 범위를 연다)의 카드를 본다.
-        /// 구간37 A1 — 종전에는 이벤트·동료 기본 공격만 봐서 업그레이드·서포트·
-        /// 아이덴티티 능력 피해가 "자원 없음"으로 처리됐다. 범위를 열지 않는
-        /// 직접 DealDamage 경로는 여전히 출처를 알 수 없어 근사로 남는다.</summary>
-        private bool W66SourceHasResource(string type)
+        /// 정리2 묶음2 근사10 — 판정 본체는 공용 SourceHasPrintedResource로 옮겼고
+        /// (노출된 저거너트 40122b와 같은 판정), 여기는 이름 폴백까지 넘기는 위임만 남긴다.
+        /// 범위를 열지 않는 직접 DealDamage 경로는 이름이 안 맞으면 근사로 남는다.</summary>
+        private bool W66SourceHasResource(string type, string source = null)
         {
-            Card src = ResolvingEventCard;
-            if (src == null) src = GmwCurrentStrikeAttacker;
-            if (src == null) src = CurrentEffectSourceCard;
-            if (src == null || src.Def == null) return false;
-            return src.Def.Res.Contains(type);
+            return SourceHasPrintedResource(type, source);
         }
 
         /// <summary>피해를 대신 받는 카드(독침 꼬리 · 잠입 모조). true 면 피해가 모두 처리됐다.</summary>
@@ -101,7 +94,7 @@ namespace MarvelChampionsPC.Engine
             // 39043 고블린 — 인쇄 [physical] 자원이 있는 카드에게서만 피해를 받는다.
             if (target.Def != null && target.Def.Code == "39043" && Minions.Contains(target) && !IsTextBlanked(target))
             {
-                if (!W66SourceHasResource("physical"))
+                if (!W66SourceHasResource("physical", source))
                 {
                     Say("고블린: 인쇄 [physical] 자원이 있는 카드가 아니어서 피해를 받지 않습니다.");
                     return true;
@@ -115,21 +108,26 @@ namespace MarvelChampionsPC.Engine
         {
             if (target == null || target.Def == null || amount <= 0) return amount;
             // 39042 드래곤 — 인쇄 [energy] 자원이 있는 카드에게 받는 피해 2배.
-            if (target.Def.Code == "39042" && !IsTextBlanked(target) && W66SourceHasResource("energy"))
+            if (target.Def.Code == "39042" && !IsTextBlanked(target) && W66SourceHasResource("energy", source))
             {
                 Say("드래곤: [energy] 자원 카드의 피해가 2배가 됩니다.");
                 amount *= 2;
             }
             // 39044 트롤 — 인쇄 [mental] 자원이 있는 카드에게 피해 +1.
-            if (target.Def.Code == "39044" && !IsTextBlanked(target) && W66SourceHasResource("mental"))
+            if (target.Def.Code == "39044" && !IsTextBlanked(target) && W66SourceHasResource("mental", source))
             {
                 Say("트롤: [mental] 자원 카드에게 피해 +1.");
                 amount += 1;
             }
             // 39051 뱀파이어 — 관통 공격은 피해를 2배로 준다.
+            // 정리4 묶음A — 범위/sourceCard로 확정된 공격 카드의 관통도 본다
+            // (해결 중 이벤트가 아닌 반응·능력 공격의 직접 피해 포함).
+            Card scopeSrc = CurrentEffectSourceCard;
             bool piercingAttack = W66CurrentAttackPiercing ||
                 (ResolvingEventCard != null && ResolvingEventCard.Def != null &&
-                 ResolvingEventCard.Def.Piercing && HasTrait(ResolvingEventCard, "Attack"));
+                 ResolvingEventCard.Def.Piercing && HasTrait(ResolvingEventCard, "Attack")) ||
+                (scopeSrc != null && scopeSrc.Def != null && scopeSrc.Def.Piercing &&
+                 (HasTrait(scopeSrc, "Attack") || CurrentAbilityIsAttack));
             if (target.Def.Code == "39051" && !IsTextBlanked(target) && piercingAttack)
             {
                 Say("뱀파이어: 관통 공격의 피해가 2배가 됩니다.");
@@ -145,7 +143,8 @@ namespace MarvelChampionsPC.Engine
             // 39055 블롭 3.14 — 각 **공격**에서 2점을 넘게 받지 않는다(공격 아닌 피해에는 상한 없음).
             // 서부극 +1까지 포함해 최종 2점이 상한이다.
             bool fromAttack = GmwCurrentStrikeAttacker != null ||
-                (ResolvingEventCard != null && HasTrait(ResolvingEventCard, "Attack"));
+                (ResolvingEventCard != null && HasTrait(ResolvingEventCard, "Attack")) ||
+                CurrentAbilityIsAttack;   // 정리4 묶음A — (attack) 라벨 능력의 직접 피해도 공격이다
             if (fromAttack && target.Def.Code == "39055" && Minions.Contains(target) &&
                 !IsTextBlanked(target) && amount > 2)
             {
@@ -182,7 +181,7 @@ namespace MarvelChampionsPC.Engine
             ThreatRemovalSource via = ThreatRemovalSource.Direct)
         {
             if (scheme == null || !SideSchemes.Contains(scheme)) return;
-            Say($"'{scheme.Name}'이(가) 격파됩니다. ({why})");
+            Say($"{Josa.QIga(scheme.Name)} 격파됩니다. ({why})");
             CompleteSideScheme(scheme, via);
             Ui.Refresh();
         }
@@ -452,7 +451,7 @@ namespace MarvelChampionsPC.Engine
                 found.Zone = Zone.SetAside;
                 found.FaceDown = true;
                 p.FacedownEncounters.Add(found);
-                Say($"{p.Label}: '{set}' 세트의 '{found.Name}'을(를) 뒷면 조우 카드로 받습니다.");
+                Say($"{p.Label}: '{set}' 세트의 {Josa.QEul(found.Name)} 뒷면 조우 카드로 받습니다.");
             }
             Shuffle(EncounterDeck);
             Ui.Refresh();
@@ -591,7 +590,7 @@ namespace MarvelChampionsPC.Engine
                     c.Threat = 0;
                     // 위협 이동은 목적지에 위협을 놓는 것으로 처리한다(방지 난입 창 포함).
                     using (As(p)) PlaceThreat(MainScheme, moved, "파파라치");
-                    Say($"파파라치: 위협 {moved}을(를) 메인 음모로 옮깁니다. → {Threat}/{MainSchemeMax}");
+                    Say($"파파라치: 위협 {Josa.Eul(moved)} 메인 음모로 옮깁니다. → {Threat}/{MainSchemeMax}");
                 }
                 p.Play.Remove(c);
                 ResetCard(c);
@@ -616,7 +615,7 @@ namespace MarvelChampionsPC.Engine
                 int n = top.Threat;
                 top.Threat = 0;
                 W66MoveThreatToMainScheme(n,
-                    $"커튼 콜: '{top.Name}'의 위협 {n}을(를) 메인 음모로 옮깁니다. → {Threat + n}/{MainSchemeMax}");
+                    $"커튼 콜: '{top.Name}'의 위협 {Josa.Eul(n)} 메인 음모로 옮깁니다. → {Threat + n}/{MainSchemeMax}");
             }
             else
             {
@@ -854,7 +853,7 @@ namespace MarvelChampionsPC.Engine
                 int n = s.Threat;
                 s.Threat = 0;
                 W66MoveThreatToMainScheme(n,
-                    $"모조는 기본이지: '{s.Name}'의 위협 {n}을(를) 메인 음모로 옮깁니다. (부가 음모 격파)");
+                    $"모조는 기본이지: '{s.Name}'의 위협 {Josa.Eul(n)} 메인 음모로 옮깁니다. (부가 음모 격파)");
                 if (!GameEnded) W66DefeatSideScheme(s, "모조는 기본이지");
                 return;
             }
@@ -865,7 +864,7 @@ namespace MarvelChampionsPC.Engine
                 Card top = TopEncounter();
                 if (top == null) break;
                 ToEncounterDiscard(top);
-                Say($"모조는 기본이지: '{top.Name}'을(를) 버립니다.");
+                Say($"모조는 기본이지: {Josa.QEul(top.Name)} 버립니다.");
                 if (top.Def.Kind == CardType.SideScheme)
                 {
                     // 버린 그 부가 음모를 공개한다. RevealEncounterCard 는 덱 맨 위
@@ -928,7 +927,7 @@ namespace MarvelChampionsPC.Engine
                 ally.Exhausted = false;
                 ally.Owner = who;
                 Play.Add(ally);
-                Say($"트롤: 버린 더미에서 '{ally.Name}'을(를) 플레이에 놓습니다.");
+                Say($"트롤: 버린 더미에서 {Josa.QEul(ally.Name)} 플레이에 놓습니다.");
                 // 구간37 E5 — 동료 한도는 진입 능력 해결 전에 정리한다(RRG ALLY LIMIT).
                 EnforceAllyLimitAfterPlay(ally);
                 if (Play.Contains(ally)) OnAllyEnter(ally);
@@ -966,7 +965,7 @@ namespace MarvelChampionsPC.Engine
                     found.Zone = Zone.Hand;
                     Hand.Add(found);
                     Shuffle(Deck);
-                    Say($"심부름 퀘스트: 덱에서 '{found.Name}'을(를) 찾아 무료로 플레이합니다.");
+                    Say($"심부름 퀘스트: 덱에서 {Josa.QEul(found.Name)} 찾아 무료로 플레이합니다.");
                     PlayCardFree(found, fromHand: false);   // 구간37 E7 — 덱에서 플레이, 손에서 플레이 아님
                 }
             }
@@ -996,7 +995,7 @@ namespace MarvelChampionsPC.Engine
                     foreach (Card h in Hand.Where(x => x.Def.Res.Contains(type)).ToList())
                     {
                         DiscardFromHand(h, "마나 흡수");
-                        Say($"마나 흡수: '{h.Name}'을(를) 버립니다.");
+                        Say($"마나 흡수: {Josa.QEul(h.Name)} 버립니다.");
                     }
                 }
             }
@@ -1121,12 +1120,15 @@ namespace MarvelChampionsPC.Engine
             }
             else Say("광신도: 조우 덱과 버린 더미에 '크라켄'이 없습니다.");
             Shuffle(EncounterDeck);   // v3.15.18 — 39049 탐색(RRG p.39)
-            W66MoveCharacterThreat(minion);   // 39025b — 플레이를 떠나면 위협을 메인 음모로
-            Minions.Remove(minion);
-            ResetCard(minion);
-            minion.Zone = Zone.EncounterDiscard;
-            EncounterDiscard.Add(minion);
-            Say("광신도를 버립니다.");
+            if (!W65PsionicShieldSave(minion))   // 항목10 — 버림 대신 치료(위협 이동도 없음)
+            {
+                W66MoveCharacterThreat(minion);   // 39025b — 플레이를 떠나면 위협을 메인 음모로
+                Minions.Remove(minion);
+                ResetCard(minion);
+                minion.Zone = Zone.EncounterDiscard;
+                EncounterDiscard.Add(minion);
+                Say("광신도를 버립니다.");
+            }
             Ui.Refresh();
             // 강제 반응 완료 — 미뤄 둔 크라켄 신속을 이제 해결한다.
             // 공개 중이면 PutMinion이 신속을 공개 대기 큐에 이미 담아 두었으므로
@@ -1190,7 +1192,7 @@ namespace MarvelChampionsPC.Engine
                 ally.FaceDown = true;
                 ally.Host = minion;
                 minion.Attachments.Add(ally);
-                Say($"늑대인간 무리: '{ally.Name}'을(를) 이 하수인 아래에 뒷면으로 놓습니다.");
+                Say($"늑대인간 무리: {Josa.QEul(ally.Name)} 이 하수인 아래에 뒷면으로 놓습니다.");
             }
             Ui.Refresh();
         }
@@ -1237,7 +1239,7 @@ namespace MarvelChampionsPC.Engine
             Card who = PickCharacter("아발란체 9.0 — 소진할 캐릭터", chars, true) ?? chars[0];   // 강제 반응 — 취소로 피할 수 없다
             who.Exhausted = true;
             DealDamage(who, 1, false, "아발란체 9.0", true);
-            Say($"아발란체 9.0: '{who.Name}'을(를) 소진하고 피해 1");
+            Say($"아발란체 9.0: {Josa.QEul(who.Name)} 소진하고 피해 1");
             Ui.Refresh();
         }
 
@@ -1250,7 +1252,7 @@ namespace MarvelChampionsPC.Engine
             {
                 Card drop = PickCharacter("매그니토 2.6 — 버릴 카드", Hand.ToList(), true) ?? Hand[0];   // 강제 — 취소 불가
                 DiscardFromHand(drop, "매그니토 2.6");
-                Say($"매그니토 2.6: 손에서 '{drop.Name}'을(를) 버립니다.");
+                Say($"매그니토 2.6: 손에서 {Josa.QEul(drop.Name)} 버립니다.");
             }
             Ui.Refresh();
         }
@@ -1317,7 +1319,7 @@ namespace MarvelChampionsPC.Engine
             up.FaceDown = true;
             up.Host = minion;
             minion.Attachments.Add(up);
-            Say($"토드 2.0: '{up.Name}'을(를) 이 하수인 아래에 뒷면으로 놓습니다.");
+            Say($"토드 2.0: {Josa.QEul(up.Name)} 이 하수인 아래에 뒷면으로 놓습니다.");
             Ui.Refresh();
         }
 
@@ -1334,7 +1336,7 @@ namespace MarvelChampionsPC.Engine
                 c.Zone = Zone.Hand;
                 PlayerState who = c.Owner != null && Players.Contains(c.Owner) ? c.Owner : Active;
                 who.Hand.Add(c);
-                Say($"토드 2.0: '{c.Name}'을(를) 소유자의 손으로 되돌립니다.");
+                Say($"토드 2.0: {Josa.QEul(c.Name)} 소유자의 손으로 되돌립니다.");
             }
             Ui.Refresh();
         }
@@ -1357,7 +1359,7 @@ namespace MarvelChampionsPC.Engine
                     EncounterDiscard.Remove(m);
                     m.Zone = Zone.Play;
                     PutMinion(m, false);   // v3.15.8 — 찾아서 놓기
-                    Say($"아이스-테로이드 M: 선 플레이어가 '{m.Name}'을(를) 찾아 교전 상태로 놓습니다.");
+                    Say($"아이스-테로이드 M: 선 플레이어가 {Josa.QEul(m.Name)} 찾아 교전 상태로 놓습니다.");
                 }
                 else Say("아이스-테로이드 M: 조우 덱과 버린 더미에 하수인이 없습니다.");
                 Shuffle(EncounterDeck);
@@ -1392,8 +1394,9 @@ namespace MarvelChampionsPC.Engine
             }
             else if (code == "39065")
             {
-                Say("내가 하는 거 봐: 선동 3.");
-                PlaceThreat(MainScheme, 3, "내가 하는 거 봐 (선동)");
+                // 정리1D — 선동 3은 공용 선동 경로로 해결한다. 수동으로 위협을 놓으면
+                // 범죄 장르(39035)의 "다른 각 조우 카드 선동 +1"이 이 카드에만 안 붙었다.
+                ApplyIncite(c);
             }
             else Say($"{c.Name}: 플레이 영역에 놓입니다. (일상 행동으로 버립니다)");
             // 39063 별난 커플 — 한도가 줄어든 즉시 초과 동료를 버린다.
@@ -1406,7 +1409,7 @@ namespace MarvelChampionsPC.Engine
                     var allies = Play.Where(x => CountsTowardAllyLimit(Active, x)).ToList();
                     if (allies.Count == 0) break;
                     Card drop = PickCharacter("별난 커플 — 동료 한도를 넘어 버릴 동료", allies, true) ?? allies[0];
-                    Say($"별난 커플: 동료 한도({AllyLimit})를 넘어 '{drop.Name}'을(를) 버립니다.");
+                    Say($"별난 커플: 동료 한도({AllyLimit})를 넘어 {Josa.QEul(drop.Name)} 버립니다.");
                     DiscardFromPlay(drop, "동료 한도 초과");
                 }
             }
@@ -1452,6 +1455,13 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Deny);
                 return;
             }
+            // 정리1D — 39065는 강제 난입(규칙을 찾아보면 혼란) 수동 선언이 형태와
+            // 무관하므로 일상 형태 검사 전에 따로 연다.
+            if (code == "39065")
+            {
+                W66WatchMePlayAction(c);
+                return;
+            }
             if (Form != Form.AlterEgo)
             {
                 Say($"{c.Name}: 일상 행동입니다. 일상 형태에서만 쓸 수 있습니다.");
@@ -1489,7 +1499,7 @@ namespace MarvelChampionsPC.Engine
                     if (drop == null) return;
                     if (ups.Contains(drop)) DiscardFromPlay(drop, "성장통");
                     else DiscardFromHand(drop, "성장통");
-                    Say($"성장통: 업그레이드 '{drop.Name}'을(를) 버립니다.");
+                    Say($"성장통: 업그레이드 {Josa.QEul(drop.Name)} 버립니다.");
                     if (Discard.Count(x => x.Def.Kind == CardType.Upgrade) >
                         W66ControlledUpgrades().Count)
                         W66DiscardObligation(c, c.Owner, "버린 더미의 업그레이드가 더 많음");
@@ -1523,7 +1533,7 @@ namespace MarvelChampionsPC.Engine
                         ally.Zone = Zone.Deck;
                         Deck.Add(ally);
                         Shuffle(Deck);
-                        Say($"별난 커플: 버린 더미의 '{ally.Name}'을(를) 덱에 섞어 넣습니다.");
+                        Say($"별난 커플: 버린 더미의 {Josa.QEul(ally.Name)} 덱에 섞어 넣습니다.");
                     }
                     W66DiscardObligation(c, c.Owner, "캐릭터 2명을 소진");
                     return;
@@ -1549,21 +1559,95 @@ namespace MarvelChampionsPC.Engine
                     W66DiscardObligation(c, c.Owner, "손에서 카드 3장을 버림");
                     return;
                 }
-                case "39065":   // 내가 하는 거 봐
+                default:
+                    Say($"{c.Name}: 아직 처리기가 없습니다.");
+                    return;
+            }
+        }
+
+        /// <summary>
+        /// 정리1D — 39065 선택창이 열려 있는 동안의 재진입 가드.
+        /// 프롬프트 대기 중에 의무 카드를 다시 눌러 선언 창이 겹쳐 뜨는 것을 막는다.
+        /// </summary>
+        private bool _w66WatchMePlayPromptOpen;
+
+        /// <summary>
+        /// 39065 내가 하는 거 봐 — 의무 카드 선택창.
+        /// 강제 난입 "당신이 규칙을 찾아보면, 당신은 혼란합니다"는 게임 밖 행위라
+        /// 엔진이 감지할 수 없어 수동 선언으로 받는다(2026-12-25 결정 (a)안).
+        /// 선언은 형태와 무관하게 가능하고, 확인 문구를 거쳐 로그에 남긴 뒤
+        /// 공용 상태 부여(AddStatus)로 혼란을 준다(확고·침착 등 상태 규칙 적용).
+        /// 일상 행동(아이덴티티 소진+혼란 상태 카드 버리기→의무 버림)은 일상
+        /// 형태에서만 쓸 수 있어 조건이 안 맞으면 비활성으로 보여 준다.
+        /// </summary>
+        public void W66WatchMePlayAction(Card c)
+        {
+            if (c == null || c.Def == null) return;
+            if (_w66WatchMePlayPromptOpen)
+            {
+                Say("내가 하는 거 봐: 이미 선택창이 열려 있습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return;
+            }
+            _w66WatchMePlayPromptOpen = true;
+            try
+            {
+                bool canDiscard = Form == Form.AlterEgo && Identity.Confused && !Identity.Exhausted;
+                string discardDetail = Form != Form.AlterEgo
+                    ? "일상 행동 — 일상 형태에서만 쓸 수 있습니다."
+                    : !Identity.Confused
+                        ? "일상 행동 — 아이덴티티에 혼란 상태가 없습니다."
+                        : Identity.Exhausted
+                            ? "일상 행동 — 아이덴티티가 이미 소진되었습니다."
+                            : "일상 행동 — 아이덴티티를 소진하고 혼란 상태 카드를 버립니다.";
+                var p = new ChoicePrompt
                 {
-                    if (!Identity.Confused) { Say("내가 하는 거 봐: 아이덴티티에 혼란 상태가 없습니다."); Ui.Sound(SoundKind.Deny); return; }
-                    if (Identity.Exhausted) { Say("내가 하는 거 봐: 아이덴티티가 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return; }
-                    var p = new ChoicePrompt { Title = "내가 하는 거 봐", Message = "아이덴티티를 소진하고 혼란을 버려 이 의무를 버릴까요?", PreviewCode = code, CancelLabel = "그만둔다" };
-                    p.Add("소진하고 혼란을 버린다");
-                    if (Choose(p) != 0) return;
+                    Title = "내가 하는 거 봐",
+                    Message = "강제 난입: 당신이 규칙을 찾아보면, 당신은 혼란합니다.\n" +
+                              "일상 행동: 아이덴티티를 소진하고 그 아이덴티티에서 혼란 상태 카드를 버립니다 → 이 의무 카드를 버립니다.",
+                    PreviewCode = c.Def.Code,
+                    CancelLabel = "그만둔다"
+                };
+                // 봇은 규칙을 찾아보지 않으므로 선언 선택지는 봇 답변 후보에서
+                // 제외한다(BotSim·모바일 봇이 이 태그/문구로 거른다).
+                p.Add("규칙을 찾아봤다 — 혼란을 받는다", "ruleLookup39065",
+                      "규칙을 찾아봤다고 선언합니다. 확인 뒤 혼란 상태가 됩니다.");
+                p.Add("일상 행동으로 버린다", "discard39065", discardDetail, canDiscard);
+                int pick = Choose(p);
+                if (pick == p.IndexOfTag("ruleLookup39065"))
+                {
+                    var confirm = new ChoicePrompt
+                    {
+                        Title = "내가 하는 거 봐",
+                        Message = "정말 규칙을 찾아보셨나요?\n선언하면 아이덴티티가 혼란 상태가 되고, 이 선언은 로그에 남습니다.",
+                        PreviewCode = c.Def.Code,
+                        CancelLabel = "그만둔다"
+                    };
+                    confirm.Add("규칙을 찾아봤다 — 혼란을 받는다", "ruleLookup39065Confirm");
+                    if (Choose(confirm) != 0) return;
+                    Say("내가 하는 거 봐: 규칙을 찾아봤다고 선언합니다 — 강제 난입으로 혼란합니다.");
+                    AddStatus(Identity, Status.Confused, "혼란");
+                    Ui.Refresh();
+                    return;
+                }
+                if (pick == p.IndexOfTag("discard39065"))
+                {
+                    // 선택창이 떠 있는 사이 상태가 바뀌었을 수 있어 다시 검사한다.
+                    if (Form != Form.AlterEgo || !Identity.Confused || Identity.Exhausted)
+                    {
+                        Say("내가 하는 거 봐: 지금은 일상 행동으로 버릴 수 없습니다.");
+                        Ui.Sound(SoundKind.Deny);
+                        return;
+                    }
                     Identity.Exhausted = true;
                     Identity.Status &= ~Status.Confused;
                     W66DiscardObligation(c, c.Owner, "혼란을 버림");
                     return;
                 }
-                default:
-                    Say($"{c.Name}: 아직 처리기가 없습니다.");
-                    return;
+            }
+            finally
+            {
+                _w66WatchMePlayPromptOpen = false;
             }
         }
 
@@ -1609,7 +1693,7 @@ namespace MarvelChampionsPC.Engine
                     pick.FaceDown = false;
                     pick.Zone = Zone.Hand;
                     Hand.Add(pick);
-                    Say($"생사 불문: 버린 더미에서 '{pick.Name}'을(를) 손에 넣습니다.");
+                    Say($"생사 불문: 버린 더미에서 {Josa.QEul(pick.Name)} 손에 넣습니다.");
                 }
             }
             Ui.Refresh();
@@ -1795,7 +1879,7 @@ namespace MarvelChampionsPC.Engine
                         Card lost = Hand.Count == 1 ? Hand[0]
                             : PickCharacter("마나 흡수 ★부스트 — 버릴 카드", Hand.ToList(), true) ?? Hand[0];
                         DiscardFromHand(lost, "마나 흡수 ★부스트");
-                        Say($"마나 흡수 ★부스트: 손에서 '{lost.Name}'을(를) 버립니다.");
+                        Say($"마나 흡수 ★부스트: 손에서 {Josa.QEul(lost.Name)} 버립니다.");
                     }
                     return true;
                 case "39054":
@@ -1807,7 +1891,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         Card who = PickCharacter("아발란체 9.0 ★부스트 — 소진할 캐릭터", chars, true) ?? chars[0];
                         who.Exhausted = true;
-                        Say($"아발란체 9.0 ★부스트: '{who.Name}'을(를) 소진합니다.");
+                        Say($"아발란체 9.0 ★부스트: {Josa.QEul(who.Name)} 소진합니다.");
                     }
                     return true;
                 }

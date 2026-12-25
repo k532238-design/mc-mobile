@@ -382,7 +382,7 @@ namespace MarvelChampionsPC.Engine
                 $"{p.Label}: 무작위로 받은 S.H.I.E.L.D. 기술 3장 중 1장을 골라 기록합니다. " +
                 "다음 시나리오부터 매 셋업에 플레이 영역에 놓입니다.", p, offer, afterGame);
             save.ShieldTech[p.Index] = offer[pick].Code;
-            Say($"평판 1: {p.Label}이(가) S.H.I.E.L.D. 기술 '{offer[pick].Ko}'을(를) 기록했습니다.");
+            Say($"평판 1: {Josa.Iga(p.Label)} S.H.I.E.L.D. 기술 {Josa.QEul(offer[pick].Ko)} 기록했습니다.");
             return true;
         }
 
@@ -430,7 +430,7 @@ namespace MarvelChampionsPC.Engine
             int idx = Choose(q);
             if (idx < 0 || idx >= cards.Count) idx = 0;
             SmSetRecordedCode(save.AspectFavor, p.Index, cards[idx].Code);
-            Say($"평판 9: {p.Label}이(가) 성향 우대로 '{cards[idx].Ko}'을(를) 기록했습니다.");
+            Say($"평판 9: {Josa.Iga(p.Label)} 성향 우대로 {Josa.QEul(cards[idx].Ko)} 기록했습니다.");
             return true;
         }
 
@@ -452,7 +452,7 @@ namespace MarvelChampionsPC.Engine
                 $"{p.Label}: 기록할 카드 1장을 고릅니다. 다음 시나리오부터 매 셋업에 " +
                 "덱·버린 더미에서 그 카드를 찾아 손에 넣습니다.", p, defs, afterGame);
             SmSetRecordedCode(save.PlanningAhead, p.Index, defs[pick].Code);
-            Say($"평판 17: {p.Label}이(가) Planning Ahead로 '{defs[pick].Ko}'을(를) 기록했습니다.");
+            Say($"평판 17: {Josa.Iga(p.Label)} Planning Ahead로 {Josa.QEul(defs[pick].Ko)} 기록했습니다.");
             return true;
         }
 
@@ -498,7 +498,7 @@ namespace MarvelChampionsPC.Engine
             if (string.IsNullOrEmpty(pick)) return;
             osbornOut.Add(pick);
             CardDef d = CardDatabase.Get(pick);
-            Say($"평판: 오스본 기술 '{(d != null ? d.Ko : pick)}'을(를) 기록했습니다. " +
+            Say($"평판: 오스본 기술 {Josa.QEul((d != null ? d.Ko : pick))} 기록했습니다. " +
                 "다음 시나리오부터 매 셋업에 조우 덱에 섞입니다.");
         }
 
@@ -519,7 +519,7 @@ namespace MarvelChampionsPC.Engine
                 if (string.IsNullOrEmpty(pick)) break;
                 save.OsbornTech.Add(pick);
                 CardDef d = CardDatabase.Get(pick);
-                Say($"평판: 오스본 기술 '{(d != null ? d.Ko : pick)}'을(를) 기록했습니다.");
+                Say($"평판: 오스본 기술 {Josa.QEul((d != null ? d.Ko : pick))} 기록했습니다.");
                 changed = true;
             }
             if (save.Reputation >= 9)
@@ -649,7 +649,7 @@ namespace MarvelChampionsPC.Engine
                         if (moved > 0)
                         {
                             Shuffle(p.Deck);
-                            Say($"익스퍼트 캠페인: {p.Label}이(가) 조우 덱 맨 위 {moved}장을 자기 덱에 섞습니다.");
+                            Say($"익스퍼트 캠페인: {Josa.Iga(p.Label)} 조우 덱 맨 위 {moved}장을 자기 덱에 섞습니다.");
                         }
                     }
                     break;
@@ -688,8 +688,8 @@ namespace MarvelChampionsPC.Engine
             p.Play.Add(c);
             if (found) Shuffle(p.Deck);
             Say(found
-                ? $"{reason}: {p.Label}이(가) 덱에서 '{c.Name}'을(를) 찾아 플레이 영역에 놓습니다."
-                : $"{reason}: {p.Label} — '{c.Name}'을(를) 플레이 영역에 놓습니다.");
+                ? $"{reason}: {Josa.Iga(p.Label)} 덱에서 {Josa.QEul(c.Name)} 찾아 플레이 영역에 놓습니다."
+                : $"{reason}: {p.Label} — {Josa.QEul(c.Name)} 플레이 영역에 놓습니다.");
             return true;
         }
 
@@ -774,7 +774,7 @@ namespace MarvelChampionsPC.Engine
                 tech.Owner = p;
                 InitEntryCounters(tech);
                 p.Play.Add(tech);
-                Say($"{p.Label}: 평판 1 — 기록한 S.H.I.E.L.D. 기술 '{tech.Name}'을(를) 셋업으로 놓습니다.");
+                Say($"{p.Label}: 평판 1 — 기록한 S.H.I.E.L.D. 기술 {Josa.QEul(tech.Name)} 셋업으로 놓습니다.");
             }
         }
 

@@ -19,7 +19,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             if (c.Exhausted && c.Def.Code != "01068")
             {
-                g.Say($"{c.Name}이(가) 이미 소진되었습니다.");
+                g.Say($"{Josa.Iga(c.Name)} 이미 소진되었습니다.");
                 g.Ui.Sound(SoundKind.Deny);
                 return true;
             }
@@ -54,7 +54,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (i < 0) break;
                 Card drop = (Card)p.Options[i].Tag;
                 g.DiscardFromHand(drop);
-                g.Say($"방패 던지기: {drop.Name}을(를) 버립니다.");
+                g.Say($"방패 던지기: {Josa.Eul(drop.Name)} 버립니다.");
                 x++;
             }
             // v3.15.19 — 방패를 손으로 되돌리는 것도 비용의 일부라 X=0이어도 되돌린다.
@@ -241,7 +241,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             pick.Zone = Zone.Play;
             g.Play.Add(pick);
             g.InitEntryCounters(pick);
-            g.Say($"퀸젯: {pick.Name}을(를) 플레이에 놓습니다. 퀸젯을 버립니다.");
+            g.Say($"퀸젯: {Josa.Eul(pick.Name)} 플레이에 놓습니다. 퀸젯을 버립니다.");
             // v3.15.17 — 동료 한도(RRG p.7): "This occurs before abilities that resolve upon
             //   entering play." 진입 능력을 해결하기 전에 한도 초과 동료를 먼저 버린다.
             //   PlayCardCore 동료 분기(v3.15.15)와 같은 순서. 새로 낸 동료가 버려지면
@@ -299,7 +299,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.ResetCard(pick);
             pick.Zone = Zone.Deck;
             g.Deck.Add(pick);
-            g.Say($"아미르 칸: {pick.Name}을(를) 덱 맨 아래로 보내고 카드 1장 드로우");
+            g.Say($"아미르 칸: {Josa.Eul(pick.Name)} 덱 맨 아래로 보내고 카드 1장 드로우");
             g.DrawToHand(1);
         }
     }
@@ -351,7 +351,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 pick.Host = c;
                 c.Attachments.Add(pick);
                 c.Exhausted = true;
-                g.Say($"브루노 카렐리: {pick.Name}을(를) 뒷면으로 붙입니다.");
+                g.Say($"브루노 카렐리: {Josa.Eul(pick.Name)} 뒷면으로 붙입니다.");
                 return;
             }
             if (c.Attachments.Count == 0) { g.Say("브루노 카렐리에 붙은 카드가 없습니다."); g.Ui.Sound(SoundKind.Deny); return; }
@@ -424,7 +424,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             c.Host = g.Identity;
             g.Play.Add(c);
             g.SyncTiedUpLocks();   // 구간4 — 카드 효과 준비까지 차단
-            g.Say($"{c.Name}을(를) 당신의 아이덴티티에 장착합니다.");
+            g.Say($"{Josa.Eul(c.Name)} 당신의 아이덴티티에 장착합니다.");
             g.Ui.Animate(AnimKind.Attach, g.Identity.Uid, c.Def.Code);
             return true;
         }
@@ -465,14 +465,18 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card c = card;
             c.Zone = Zone.Play;
             g.Play.Add(c);
-            g.Say($"{c.Name}을(를) 당신의 아이덴티티에 장착합니다.");
+            g.Say($"{Josa.Eul(c.Name)} 당신의 아이덴티티에 장착합니다.");
             g.Ui.Animate(AnimKind.Attach, g.Identity.Uid, c.Def.Code);
         
             return true;
         }
     }
 
-    /// <summary>팔콘(03011) — 등장 시 조우 덱 맨 위 3장을 보고 배반 카드 수만큼 위협을 제거.</summary>
+    /// <summary>팔콘(03011·23014) — 등장 시 조우 덱 맨 위 3장을 보고 배반 카드 수만큼 위협을 제거.
+    /// 정리2 묶음1 A5 공용 처리: Response라 거절할 수 있고, 덱 확인은 있는 만큼만
+    /// (1단계 근사16에서 23014도 통일됨), 저지 라벨이 없어 순찰을 우회하는 직접
+    /// 제거이며(위기 아이콘은 플레이어 카드 제거라 그대로 막는다), 배반 장수만큼
+    /// 음모 하나에서 합산해 한 번에 제거한다(전에는 1씩 나눠 골랐다).</summary>
     [CardHandler("03011", Trigger = CardTrigger.AllyEnter)]
     public sealed class FalconHandler : IAllyEnterHandler
     {
@@ -485,16 +489,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             ResolveEnter(rt, ally);
         }
 
-        private void ResolveEnter(CardRuntime rt, Card ally)
+        internal static void ResolveEnter(CardRuntime rt, Card ally)
         {
             Game g = rt.Game;
+            if (g.IsTextBlanked(ally)) return;
             // 2026-12-24 구간5 — 선택 반응(Response)이라 먼저 사용 여부를 묻는다
             // (에이전트 13·모킹버드·스쿼럴 걸과 통일). 수락한 뒤 음모 선택을 취소해도
             // 동료 플레이 전체가 롤백되지 않게 SuppressPlayCancelDepth로 감싼다.
             var offer = new ChoicePrompt
             {
                 Title = ally.Def.Ko,
-                Message = ally.Def.Ko + "이(가) 플레이 영역에 들어왔습니다. 반응으로 조우 덱 맨 위 3장을 보고 배반 카드 수만큼 위협을 제거할까요?",
+                Message = Josa.Iga(ally.Def.Ko) + " 플레이 영역에 들어왔습니다. 반응으로 조우 덱 맨 위 3장을 보고 배반 카드 수만큼 위협을 제거할까요?",
                 PreviewCode = ally.Def.Code
             };
             offer.Add("반응 사용");
@@ -505,23 +510,25 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             finally { g.SuppressPlayCancelDepth--; }
         }
 
-        private void ResolveEnterAccepted(Game g)
+        private static void ResolveEnterAccepted(Game g)
         {
             var peek = new List<Card>();
-            // v2.0 P4 — 조우 덱이 3장보다 적으면 있는 만큼만 본다(예전에는 i=1에서 예외).
+            // 덱이 3장보다 적으면 있는 만큼만 본다(재섞어 채우지 않는다).
             for (int i = 0; i < 3 && i < g.EncounterDeck.Count; i++) peek.Add(g.EncounterDeck[i]);
             int treach = peek.Count(c => c.Def.Kind == CardType.Treachery);
             g.Say("팔콘: 조우 덱 맨 위 3장 — " + string.Join(", ", peek.Select(p => p.Name)));
-            // v1.8.5 — 본 카드를 창으로 보여 주고 클릭하면 넘어간다(부가 설명 없이 카드만).
+            // 본 카드를 창으로 보여 주고 클릭하면 넘어간다(부가 설명 없이 카드만).
             if (peek.Count > 0) g.Ui.RevealTaken(peek, "팔콘 — 반응!");
-            for (int i = 0; i < treach; i++)
+            if (treach == 0)
             {
-                Card sch = g.PickSchemeForThreatRemoval(1, treach > 1 ? $"{i + 1}/{treach}" : null);
-                // 구간5 재검수 — 수락 후 대상 취소는 효과 전체 취소라 남은 제거도 접는다.
-                if (sch == null) break;
-                g.RemoveThreat(sch, 1, "팔콘");
+                g.Say("팔콘: 배반 카드가 없어 위협을 제거하지 못합니다.");
+                return;
             }
-            if (treach == 0) g.Say("팔콘: 배반 카드가 없어 위협을 제거하지 못합니다.");
+            // 저지 라벨이 없는 직접 제거라 순찰 후보 필터를 적용하지 않는다.
+            Card sch = g.PickSchemeForThreatRemoval(treach, false);
+            if (sch == null) return;
+            g.Say($"팔콘: 배반 {treach}장 → '{sch.Name}'에서 위협 {Josa.Eul(treach)} 제거합니다.");
+            g.RemoveThreat(sch, treach, "팔콘", ThreatRemovalSource.Direct);
         }
     }
 

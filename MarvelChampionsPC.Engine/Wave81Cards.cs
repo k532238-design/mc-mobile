@@ -124,7 +124,7 @@ namespace MarvelChampionsPC.Engine
             Card scheme = schemes.Count == 1 ? schemes[0] : PickCharacter("섀도우캣 — 아이콘을 무효화할 부가 음모", schemes);
             if (scheme == null) return;
             W81SchemeIconsSuppressed[scheme] = Round;
-            Say($"섀도우캣: {scheme.Name}은(는) 라운드가 끝날 때까지 가속·증폭·위기·위험 아이콘을 잃습니다.");
+            Say($"섀도우캣: {Josa.Eun(scheme.Name)} 라운드가 끝날 때까지 가속·증폭·위기·위험 아이콘을 잃습니다.");
             Ui.Refresh();
         }
 
@@ -137,7 +137,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "비크",
-                Message = $"음모 하나에서 위협 {n}을(를) 제거하시겠습니까? ([[엑스맨]] 동료 {n}명)",
+                Message = $"음모 하나에서 위협 {Josa.Eul(n)} 제거하시겠습니까? ([[엑스맨]] 동료 {n}명)",
                 CancelLabel = "제거하지 않음"
             };
             p.Add("위협 제거", ally, "반응");
@@ -205,7 +205,7 @@ namespace MarvelChampionsPC.Engine
                     found.Zone = Zone.Hand;
                     Hand.Add(found);
                     Shuffle(Deck);
-                    Say($"압박 유지: {pl.Label}이(가) '{found.Name}'을(를) 찾아 손에 넣습니다.");
+                    Say($"압박 유지: {Josa.Iga(pl.Label)} {Josa.QEul(found.Name)} 찾아 손에 넣습니다.");
                 }
             }
             Ui.Refresh();
@@ -255,7 +255,7 @@ namespace MarvelChampionsPC.Engine
                 Card top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
                 if (top == null) return 0;
                 int icons = top.Def != null && top.Def.Res != null ? top.Def.Res.Count : 0;
-                Say($"{source}: 덱 맨 위 '{top.Name}'을(를) 버립니다. (자원 아이콘 {icons}개)");
+                Say($"{source}: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (자원 아이콘 {icons}개)");
                 Ui.Refresh();
                 return icons;
             }
@@ -343,7 +343,7 @@ namespace MarvelChampionsPC.Engine
             if (activatingEnemy == null) return;
             Heal(activatingEnemy, 3);
             AddStatus(activatingEnemy, Status.Tough, "강인함");
-            Say($"사우론 부스트: {activatingEnemy.Name}을(를) 피해 3점 치료하고 강인함 상태 카드를 줍니다.");
+            Say($"사우론 부스트: {Josa.Eul(activatingEnemy.Name)} 피해 3점 치료하고 강인함 상태 카드를 줍니다.");
             Ui.Refresh();
         }
 
@@ -362,9 +362,11 @@ namespace MarvelChampionsPC.Engine
             EncounterDeck.Remove(sauron);
             EncounterDiscard.Remove(sauron);
             Shuffle(EncounterDeck);
-            sauron.Zone = Zone.SetAside;
+            ResetCard(sauron);
+            sauron.FaceDown = true;   // 구간46 E10 — 뒷면 조우 카드 관례
+            sauron.Zone = Zone.EncounterDeck;
             pl.FacedownEncounters.Add(sauron);
-            Say($"사우론은 살아 있다!: {pl.Label}이(가) 사우론을 뒷면 조우 카드로 받습니다.");
+            Say($"사우론은 살아 있다!: {Josa.Iga(pl.Label)} 사우론을 뒷면 조우 카드로 받습니다.");
             Ui.Refresh();
         }
 
@@ -431,7 +433,7 @@ namespace MarvelChampionsPC.Engine
                 if (Deck.Count == 0) break;
                 Card top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
                 if (top == null) break;
-                Say($"사우론의 눈: 덱 맨 위 '{top.Name}'을(를) 버립니다.");
+                Say($"사우론의 눈: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
                 if (top.Def == null || top.Def.Res == null) continue;
                 foreach (string res in top.Def.Res)
                 {
@@ -450,7 +452,7 @@ namespace MarvelChampionsPC.Engine
                                 if (pick != null)
                                 {
                                     DiscardFromHand(pick);
-                                    Say($"사우론의 눈 [정신]: '{pick.Name}'을(를) 버립니다.");
+                                    Say($"사우론의 눈 [정신]: {Josa.QEul(pick.Name)} 버립니다.");
                                 }
                             }
                             break;
@@ -469,7 +471,7 @@ namespace MarvelChampionsPC.Engine
                                 if (pick != null)
                                 {
                                     pick.Exhausted = true;
-                                    Say($"사우론의 눈 [만능]: {pick.Name}을(를) 소진시킵니다.");
+                                    Say($"사우론의 눈 [만능]: {Josa.Eul(pick.Name)} 소진시킵니다.");
                                 }
                             }
                             break;

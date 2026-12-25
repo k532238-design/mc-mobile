@@ -22,7 +22,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = rt.Identity;
             rt.Identity.Attachments.Add(attachment);
-            rt.Say($"{attachment.Name}을(를) {rt.HeroName}에게 장착합니다.");
+            rt.Say($"{Josa.Eul(attachment.Name)} {rt.HeroName}에게 장착합니다.");
             return true;
         }
     }
@@ -61,7 +61,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = rt.Villain;
             rt.Villain.Attachments.Add(attachment);
-            rt.Say($"{attachment.Name}을(를) {rt.Villain.Name}에게 장착합니다.");
+            rt.Say($"{Josa.Eul(attachment.Name)} {rt.Villain.Name}에게 장착합니다.");
             return true;
         }
     }
@@ -113,7 +113,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.ResetCard(card);
             card.Zone = Zone.EncounterDiscard;
             rt.Game.EncounterDiscard.Add(card);
-            rt.Say($"{card.Name}을(를) 버립니다.");
+            rt.Say($"{Josa.Eul(card.Name)} 버립니다.");
             rt.Refresh();
         }
     }
@@ -183,12 +183,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 혼란이면 암약이, 기절이면 공격이 취소된다(취소돼도 아래 반칙은 처리한다).
             if (rt.Form == Form.AlterEgo)
             {
-                rt.Say($"우위: {rt.Villain.Name}이(가) 암약합니다.");
+                rt.Say($"우위: {Josa.Iga(rt.Villain.Name)} 암약합니다.");
                 rt.Game.VillainScheming("우위");
             }
             else
             {
-                rt.Say($"우위: {rt.Villain.Name}이(가) 당신을 공격합니다.");
+                rt.Say($"우위: {Josa.Iga(rt.Villain.Name)} 당신을 공격합니다.");
                 rt.Game.VillainAttacks("우위");
             }
             if (rt.GameEnded) return;
@@ -258,7 +258,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = target;
             target.Attachments.Add(attachment);
-            rt.Say($"{attachment.Name}을(를) [[신비]] 하수인 {target.Name}에게 장착합니다.");
+            rt.Say($"{Josa.Eul(attachment.Name)} [[신비]] 하수인 {target.Name}에게 장착합니다.");
             return true;
         }
     }
@@ -533,7 +533,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // v3.8 — 체력 보정은 재계산(W5FEnemyHpBonus)에 맡긴다. 직접 더하면 다음 재계산이 지워
             //  피해가 최대 체력을 넘는 하수인이 남았다(감사 적발 24041).
             rt.Game.W5FRefreshEnemyHp();
-            rt.Say($"{attachment.Name}을(를) {target.Name}에게 장착합니다." + (attachment.Def.Code == "24038" ? " (체력 +4)" : attachment.Def.Code == "24040" ? " (체력 +3)" : ""));
+            rt.Say($"{Josa.Eul(attachment.Name)} {target.Name}에게 장착합니다." + (attachment.Def.Code == "24038" ? " (체력 +4)" : attachment.Def.Code == "24040" ? " (체력 +3)" : ""));
             rt.Refresh();
             return true;
         }
@@ -576,7 +576,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.ResetCard(m);
             rt.Game.PutMinion(m, false);   // v3.15.8 — put it into play
             rt.Game.Shuffle(rt.Game.EncounterDeck);
-            rt.Say($"범죄는 남는 장사: {m.Name}이(가) 교전 상태로 등장합니다.");
+            rt.Say($"범죄는 남는 장사: {Josa.Iga(m.Name)} 교전 상태로 등장합니다.");
             rt.Refresh();
         }
     }
@@ -603,13 +603,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     if (rt.Form == Form.AlterEgo)
                     {
                         bool confused = m.Confused;
-                        rt.Say($"사악한 맹습: {m.Name}이(가) 암약합니다.");
+                        rt.Say($"사악한 맹습: {Josa.Iga(m.Name)} 암약합니다.");
                         rt.Game.VillainScheming("사악한 맹습");
                         if (!confused) acted = true;
                     }
                     else
                     {
-                        rt.Say($"사악한 맹습: {m.Name}이(가) 당신을 공격합니다.");
+                        rt.Say($"사악한 맹습: {Josa.Iga(m.Name)} 당신을 공격합니다.");
                         rt.Game.VillainAttacks("사악한 맹습");
                         if (rt.Game.LastVillainAttackMade) acted = true;
                     }
@@ -617,8 +617,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 else if (rt.Minions.Contains(m))
                 {
                     rt.Say(rt.Form == Form.AlterEgo
-                        ? $"사악한 맹습: {m.Name}이(가) 암약합니다."
-                        : $"사악한 맹습: {m.Name}이(가) 당신을 공격합니다.");
+                        ? $"사악한 맹습: {Josa.Iga(m.Name)} 암약합니다."
+                        : $"사악한 맹습: {Josa.Iga(m.Name)} 당신을 공격합니다.");
                     rt.Game.MinionAttack(m, false, false);
                     if (rt.Form == Form.AlterEgo
                             ? rt.Game.SmMinionActivationProceeded
@@ -647,7 +647,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             if (rt.Villain == null) return;
-            rt.Say($"어두운 거래: {rt.Villain.Name}이(가) 암약 +1로 암약합니다.");
+            rt.Say($"어두운 거래: {Josa.Iga(rt.Villain.Name)} 암약 +1로 암약합니다.");
             rt.Game.VillainScheming("어두운 거래", 1);
             rt.Refresh();
         }
@@ -681,14 +681,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // (악당 부스트·활성화 뒤 반응 포함, 코어 01189 협공과 같은 문형).
             if (rt.Villain != null)
             {
-                rt.Say($"군중 심리: {rt.Villain.Name}이(가) 공격합니다.");
+                rt.Say($"군중 심리: {Josa.Iga(rt.Villain.Name)} 공격합니다.");
                 rt.Game.VillainAttacks("군중 심리");
             }
             foreach (Card m in rt.Game.MinionsEngagedWith(rt.Active).ToList())
             {
                 if (rt.GameEnded) return;
                 if (!rt.Minions.Contains(m)) continue;
-                rt.Say($"군중 심리: {m.Name}이(가) 공격합니다.");
+                rt.Say($"군중 심리: {Josa.Iga(m.Name)} 공격합니다.");
                 rt.Game.MinionAttack(m, false, false);
             }
             if (!rt.GameEnded) { rt.Say("군중 심리: 쇄도를 얻습니다."); rt.Game.Surge("군중 심리"); }
@@ -713,7 +713,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var tied = pool.Where(c => c.Def.Cost == high).ToList();
             Card drop = tied.Count == 1 ? tied[0]
                 : (rt.PickCharacter("압도적인 힘 — 버릴 카드", tied, true) ?? tied[0]);
-            rt.Say($"압도적인 힘: 비용이 가장 높은 {drop.Name}을(를) 버립니다.");
+            rt.Say($"압도적인 힘: 비용이 가장 높은 {Josa.Eul(drop.Name)} 버립니다.");
             rt.Game.DiscardFromPlay(drop, "압도적인 힘");
             rt.Refresh();
         }
@@ -738,7 +738,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             if (rt.Form != Form.Hero || rt.Villain == null) return;
-            rt.Say($"전면 분쇄: {rt.Villain.Name}이(가) 압살로 공격합니다.");
+            rt.Say($"전면 분쇄: {Josa.Iga(rt.Villain.Name)} 압살로 공격합니다.");
             // 구간23 E5 — 카드 효과로 인한 빌런 공격도 활성화라 부스트 카드를 받는다.
             // 공용 VillainAttacks 경로에 이번 공격 한정 압살을 넘긴다.
             rt.Game.VillainAttacks("전면 분쇄", overkill: true);
@@ -813,7 +813,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.ResetCard(m);
             rt.Game.PutMinion(m, false);   // v3.15.8 — put it into play
             rt.Game.Shuffle(rt.Game.EncounterDeck);
-            rt.Say($"색출과 파괴: {m.Name}이(가) 교전 상태로 등장합니다.");
+            rt.Say($"색출과 파괴: {Josa.Iga(m.Name)} 교전 상태로 등장합니다.");
             rt.Refresh();
         }
     }
@@ -846,7 +846,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var tied = rt.Hand.Where(c => c.Def.Cost == high).ToList();
             Card drop = tied.Count == 1 ? tied[0]
                 : (rt.PickCharacter("야무진 강도 — 버릴 카드", tied, true) ?? tied[0]);
-            rt.Say($"야무진 강도: 손에서 비용이 가장 높은 {drop.Name}을(를) 버립니다.");
+            rt.Say($"야무진 강도: 손에서 비용이 가장 높은 {Josa.Eul(drop.Name)} 버립니다.");
             rt.DiscardCardFromHand(drop);
             rt.Refresh();
         }
@@ -880,7 +880,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var tied = pool.Where(c => c.Def.Cost == low).ToList();
             Card drop = tied.Count == 1 ? tied[0]
                 : (rt.PickCharacter("해상 화재 — 버릴 카드", tied, true) ?? tied[0]);
-            rt.Say($"해상 화재: 비용이 가장 낮은 {drop.Name}을(를) 버립니다.");
+            rt.Say($"해상 화재: 비용이 가장 낮은 {Josa.Eul(drop.Name)} 버립니다.");
             rt.Game.DiscardFromPlay(drop, "해상 화재");
             rt.Refresh();
         }
@@ -983,7 +983,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Game.SmMinionActivationProceeded = false;
                 using (rt.Game.As(owner))
                 {
-                    rt.Say($"합동 작전: {m.Name}이(가) {owner.Label}을(를) 상대로 활성화합니다.");
+                    rt.Say($"합동 작전: {Josa.Iga(m.Name)} {Josa.Eul(owner.Label)} 상대로 활성화합니다.");
                     // 활성화 경로를 써야 일상 형태 암약·악당 부스트·활성화 전후 훅이 모두 적용된다.
                     rt.Game.MinionActivation(m);
                 }

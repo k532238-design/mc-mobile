@@ -116,7 +116,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (list.Count > 0)
             {
-                Say($"동상: {enemy.Name}이(가) {reason} 동상 {list.Count}장을 따로 빼 둡니다.");
+                Say($"동상: {Josa.Iga(enemy.Name)} {reason} 동상 {list.Count}장을 따로 빼 둡니다.");
                 Ui.Refresh();
             }
         }
@@ -239,7 +239,7 @@ namespace MarvelChampionsPC.Engine
                     pick.Zone = Zone.Deck;
                     Deck.Add(pick);
                     moved++;
-                    Say($"진정하기: '{pick.Name}'을(를) 덱에 섞어 넣습니다.");
+                    Say($"진정하기: {Josa.QEul(pick.Name)} 덱에 섞어 넣습니다.");
                 }
                 if (moved > 0) Shuffle(Deck);
                 Ui.Refresh();
@@ -299,7 +299,7 @@ namespace MarvelChampionsPC.Engine
             Card wall = player.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "46008" && !IsTextBlanked(c));
             if (wall == null) return false;
             wall.Damage += amount;
-            Say($"얼음 벽: {player.IdentityName}이(가) 받을 피해 {amount}점을 대신 놓습니다. (벽에 피해 {wall.Damage}점)");
+            Say($"얼음 벽: {Josa.Iga(player.IdentityName)} 받을 피해 {amount}점을 대신 놓습니다. (벽에 피해 {wall.Damage}점)");
             Ui.Refresh();
             if (wall.Damage >= 8)
             {
@@ -451,7 +451,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "기습 동작",
-                Message = $"기습 동작(비용 1)을 플레이해 이번 기본 공격에 공격 +2를 얻으시겠습니까? {target.Name}을(를) 격파하면 히어로를 준비시킵니다.",
+                Message = $"기습 동작(비용 1)을 플레이해 이번 기본 공격에 공격 +2를 얻으시겠습니까? {Josa.Eul(target.Name)} 격파하면 히어로를 준비시킵니다.",
                 CancelLabel = "플레이하지 않음"
             };
             p.Add("기습 동작 플레이", card, "히어로 난입");
@@ -494,7 +494,8 @@ namespace MarvelChampionsPC.Engine
             if (sup == null) return;
             PlayerState owner = sup.Owner ?? Players.FirstOrDefault(p => p.Play.Contains(sup)) ?? W81IcemanPlayer();
             if (owner == null || owner.Form != Form.Hero || owner.Identity == null) return;
-            // "당신이 공격해 격파할 때" — 격파 공로가 소유 플레이어일 때만.
+            // "당신이 공격해 격파할 때" — 격파 공로가 소유 플레이어이고 공격 중일 때만(구간46 E8).
+            if (GmwCurrentStrikeAttacker == null || GmwCurrentStrikeAttacker != owner.Identity) return;
             PlayerState credit = CurrentDefeatCredit();
             if (credit != null && credit != owner) return;
             using (As(owner))
@@ -502,7 +503,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "제압 사격",
-                    Message = $"{minion.Name}을(를) 격파했습니다. 히어로를 피해 2점 치료하시겠습니까?",
+                    Message = $"{Josa.Eul(minion.Name)} 격파했습니다. 히어로를 피해 2점 치료하시겠습니까?",
                     CancelLabel = "치료하지 않음"
                 };
                 p.Add("2점 치료", sup, "히어로 난입");

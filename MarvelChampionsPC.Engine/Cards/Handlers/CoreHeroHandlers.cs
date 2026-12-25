@@ -29,7 +29,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (c.Exhausted && c.Def.Code != "01093" && c.Def.Code != "01068"
                 && c.Def.Code != "01020" && c.Def.Code != "01018")
             {
-                g.Say($"{c.Name}이(가) 이미 소진되었습니다.");
+                g.Say($"{Josa.Iga(c.Name)} 이미 소진되었습니다.");
                 g.Ui.Sound(SoundKind.Deny);
                 return true;
             }
@@ -70,7 +70,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 }
             }
             g.Say(added.Count > 0
-                ? $"블랙 캣: {string.Join(", ", added.Select(a => a.Name))}을(를) 손에 더합니다."
+                ? $"블랙 캣: {Josa.Eul(string.Join(", ", added.Select(a => a.Name)))} 손에 더합니다."
                 : "블랙 캣: 정신 자원 카드가 없어 아무것도 얻지 못합니다.");
         }
     }
@@ -112,7 +112,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     g.Deck.Remove(found);
                     found.Zone = Zone.Hand;
                     g.Hand.Add(found);
-                    g.Say($"슈리: 덱에서 {found.Name}을(를) 찾아 손에 넣습니다.");
+                    g.Say($"슈리: 덱에서 {Josa.Eul(found.Name)} 찾아 손에 넣습니다.");
                 }
             }
             else g.Say("슈리: 덱에 업그레이드가 없습니다.");
@@ -473,7 +473,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.ResetCard(tech);
             tech.Zone = Zone.Hand;
             tgt.Hand.Add(tech);
-            g.Say($"스타크 타워: {tgt.Label}의 버린 더미에서 {tech.Name}을(를) 손으로 되돌립니다.");
+            g.Say($"스타크 타워: {tgt.Label}의 버린 더미에서 {Josa.Eul(tech.Name)} 손으로 되돌립니다.");
         }
     }
 
@@ -657,7 +657,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (ret > 0)
                 {
                     g.Say($"보복 {ret}: {g.IdentityName}에게 피해 {ret}점");
-                    g.DealDamage(g.Identity, ret, false, "보복");
+                    g.DealDamage(g.Identity, ret, false, "보복", sourceCard: retaliator);
                 }
             }
             // v3.15.21 — Special (attack) 단계도 히어로 공격이라 야른비외른·전투의 분노를
@@ -709,7 +709,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 var req = new PaymentRequest
                 {
-                    Title = "향상된 스파이더센스", CardKo = ess.Def.Ko, Message = $"비용 {cost}을(를) 지불하세요.",
+                    Title = "향상된 스파이더센스", CardKo = ess.Def.Ko, Message = $"비용 {Josa.Eul(cost)} 지불하세요.",
                     Card = ess.Def, PlayingCard = ess, Cost = cost
                 };
                 req.Options.AddRange(g.BuildPaymentOptions(ess));
@@ -829,7 +829,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (pick < 0) break;
                 Card drop = (Card)p.Options[pick].Tag;
                 g.DiscardFromHand(drop);
-                g.Say($"법률 실무: {drop.Name}을(를) 버립니다.");
+                g.Say($"법률 실무: {Josa.Eul(drop.Name)} 버립니다.");
                 discarded++;
             }
             if (discarded == 0) { g.Say("법률 실무: 버린 카드가 없어 위협을 제거하지 못합니다."); return; }
@@ -937,7 +937,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.ResetCard(chosen);
                 chosen.Zone = Zone.Deck;
                 g.Deck.Add(chosen);
-                g.Say($"선조의 지혜: {chosen.Name}을(를) 덱에 섞습니다.");
+                g.Say($"선조의 지혜: {Josa.Eul(chosen.Name)} 덱에 섞습니다.");
             }
             g.Shuffle(g.Deck);
         }

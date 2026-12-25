@@ -322,7 +322,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (sup != null)
             {
                 g.DiscardFromPlay(sup, "거대한 주먹");
-                g.Say($"거대한 주먹: 서포트 '{sup.Name}'을(를) 버립니다.");
+                g.Say($"거대한 주먹: 서포트 {Josa.QEul(sup.Name)} 버립니다.");
             }
             else g.AddCrewThreat(g.ActiveCrewIndex, 2, "거대한 주먹");
             return;
@@ -417,7 +417,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card drop = g.Hand[g.Rng.Next(g.Hand.Count)];
             int cost = Math.Max(0, drop.Def.Cost);
             g.DiscardFromHand(drop, "박치기");
-            g.Say($"박치기: 손에서 '{drop.Name}'을(를) 버립니다. (비용 {cost})");
+            g.Say($"박치기: 손에서 {Josa.QEul(drop.Name)} 버립니다. (비용 {cost})");
             if (g.Form == Form.Hero) { if (cost > 0) g.HitIdentity(cost, "박치기"); }
             else
             {
@@ -445,7 +445,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card top = g.TopDiscardCandidate();
                 if (top == null) break;
                 types.Add(top.Def.Kind);
-                g.Say($"선봉에 서다: {top.Name}을(를) 버립니다. ({top.Def.TypeName})");
+                g.Say($"선봉에 서다: {Josa.Eul(top.Name)} 버립니다. ({top.Def.TypeName})");
             }
             if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
             g.AddCrewThreat(bull, types.Count, "선봉에 서다");
@@ -684,7 +684,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     Card drop = tied.Count == 1 ? tied[0]
                         : g.PickCharacter("파일 드라이브 — 버릴 업그레이드/서포트", tied, true) ?? tied[0];
                     g.DiscardFromPlay(drop, "파일 드라이브");
-                    g.Say($"파일 드라이브: {p.Label}의 비용이 가장 높은 '{drop.Name}'을(를) 버립니다.");
+                    g.Say($"파일 드라이브: {p.Label}의 비용이 가장 높은 {Josa.QEul(drop.Name)} 버립니다.");
                 });
                 return;
             }
@@ -696,7 +696,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card drop = tied.Count == 1 ? tied[0]
                     : g.PickCharacter("파일 드라이브 — 버릴 업그레이드/서포트", tied, true) ?? tied[0];
                 g.DiscardFromPlay(drop, "파일 드라이브");
-                g.Say($"파일 드라이브: 비용이 가장 높은 '{drop.Name}'을(를) 버립니다.");
+                g.Say($"파일 드라이브: 비용이 가장 높은 {Josa.QEul(drop.Name)} 버립니다.");
             }
             return;
         }

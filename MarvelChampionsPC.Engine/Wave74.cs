@@ -27,11 +27,10 @@ namespace MarvelChampionsPC.Engine
         public bool IsDeadpoolHero => HeroDef != null && HeroDef.Code == "44001a";
 
         /// <summary>허니 배저 동료(43003)가 이 플레이어의 플레이 영역에 있는가.</summary>
-        public Card W74HoneyBadger => Play.FirstOrDefault(c => c != null && c.Def != null && c.Def.Code == "43003");
+        public Card W74HoneyBadger => AllPlay.FirstOrDefault(c => c != null && c.Def != null && c.Def.Code == "43003");   // 구간41 E8 — 다른 플레이어 조종 포함
 
-        /// <summary>44035 타불라 라사 16 이 아이덴티티에 붙어 인쇄 텍스트 상자를 비우는가.</summary>
-        public bool W74IdentityTextBlanked =>
-            Identity != null && Identity.Attachments.Any(a => a != null && a.Def != null && a.Def.Code == "44035");
+        /// <summary>아이덴티티 인쇄 본문이 지금 무효인가(44035 타불라 라사 16 · 구간42 E5 44040 공격 범위).</summary>
+        public bool W74IdentityTextBlanked => Identity != null && IsTextBlanked(Identity);
 
         /// <summary>
         /// 플레이 영역의 [crisis] 아이콘 수 — 위기 아이콘은 카드마다 1개다.
@@ -375,7 +374,7 @@ namespace MarvelChampionsPC.Engine
             if (target != null) W74RecordAttacked(target);
             Card spec = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "43034" && !c.Exhausted && !IsTextBlanked(c));
             // 웨이브7 검수(43) — 히어로 반응은 선택이다.
-            if (spec != null && W74AskOptional("전투 전문가", "히어로가 기본 공격을(를) 했습니다. 이 카드를 소진하고 카드 1장을 뽑을까요?", "43034", "반응 사용 — 소진하고 1장 드로우"))
+            if (spec != null && W74AskOptional("전투 전문가", "히어로가 기본 공격을 했습니다. 이 카드를 소진하고 카드 1장을 뽑을까요?", "43034", "반응 사용 — 소진하고 1장 드로우"))
             {
                 spec.Exhausted = true;
                 Say("전투 전문가: 카드 1장을 뽑습니다.");
@@ -390,7 +389,7 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded) return;
             Card spec = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "43037" && !c.Exhausted && !IsTextBlanked(c));
             // 웨이브7 검수(43) — 히어로 반응은 선택이다.
-            if (spec != null && W74AskOptional("감시 전문가", "히어로가 기본 저지을(를) 했습니다. 이 카드를 소진하고 카드 1장을 뽑을까요?", "43037", "반응 사용 — 소진하고 1장 드로우"))
+            if (spec != null && W74AskOptional("감시 전문가", "히어로가 기본 저지를 했습니다. 이 카드를 소진하고 카드 1장을 뽑을까요?", "43037", "반응 사용 — 소진하고 1장 드로우"))
             {
                 spec.Exhausted = true;
                 Say("감시 전문가: 카드 1장을 뽑습니다.");
@@ -405,7 +404,7 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded) return;
             Card spec = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "43035" && !c.Exhausted && !IsTextBlanked(c));
             // 웨이브7 검수(43) — 히어로 반응은 선택이다.
-            if (spec != null && W74AskOptional("방어 전문가", "히어로가 기본 방어을(를) 했습니다. 이 카드를 소진하고 카드 1장을 뽑을까요?", "43035", "반응 사용 — 소진하고 1장 드로우"))
+            if (spec != null && W74AskOptional("방어 전문가", "히어로가 기본 방어를 했습니다. 이 카드를 소진하고 카드 1장을 뽑을까요?", "43035", "반응 사용 — 소진하고 1장 드로우"))
             {
                 spec.Exhausted = true;
                 Say("방어 전문가: 카드 1장을 뽑습니다.");
@@ -420,7 +419,8 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded) return;
             // 43028 자기 고립 — 기본 회복을 하면 이 의무와 허니 배저를 버린다.
             Card obl = ObligationInPlay("43028");
-            if (obl != null)
+            // 구간41 A3 — 선택 반응이라 버릴지 묻는다.
+            if (obl != null && W74AskOptional("자기 고립", "기본 회복을 했습니다. 이 의무와 허니 배저를 버릴까요?", "43028", "반응 사용 — 의무와 허니 배저 버리기"))
             {
                 Card badger = obl.Attachments.FirstOrDefault();
                 if (badger != null) obl.Attachments.Remove(badger);
@@ -525,7 +525,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "Git Gud",
-                    Message = $"{(Identity != null ? HeroName : "당신")}이(가) 패배하려 합니다. Git Gud 으로 살아남을까요?",
+                    Message = $"{Josa.Iga((Identity != null ? HeroName : "당신"))} 패배하려 합니다. Git Gud 으로 살아남을까요?",
                     PreviewCode = "44028",
                     Cancelable = false,
                     CancelLabel = null
@@ -596,11 +596,8 @@ namespace MarvelChampionsPC.Engine
         /// <summary>44022 내 책임 아냐 — 다음 위협 배치를 피해로 바꾼다.</summary>
         public bool W74NotMyResponsibility { get; set; }
 
-        /// <summary>44040 재생 방지 광선 — 장착된 캐릭터가 공격할 때 텍스트를 비운다(근사).</summary>
-        public bool W74TextBlankedByAntiRegen(Card character)
-        {
-            return character != null && character.Attachments.Any(a => a.Def != null && a.Def.Code == "44040");
-        }
+        /// <summary>구간42 E5 — 44040 재생 방지 광선으로 지금 본문이 무효인가(공격 프레임 판정).</summary>
+        public bool W74TextBlankedByAntiRegen(Card character) => W74AntiRegenBlanked(character);
 
         /// <summary>43030 복수의 이름으로 — 부가 음모가 플레이에 있는 동안 각 적은 보복 1.</summary>
         public int W74RetaliateBonus(Card enemy)
@@ -701,8 +698,8 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 44032 — 다른 플레이어는 웨이드의 턴 동안 플레이어 카드 능력을 해결할 수 없다.
-        /// 턴 플레이어 추적이 Active뿐이라, 웨이드가 활성 플레이어인 동안 다른 플레이어
-        /// 소유 카드의 플레이·발동을 막는 근사로 연결한다(반응 창 내부 해결까지는 닿지 않음).
+        /// 웨이드가 활성 플레이어인 동안 다른 플레이어 소유 카드의 플레이·발동을 막고,
+        /// 구간42 A6에서 반응 창 내부 해결도 W74MercBlocksOffer로 막는다.
         /// </summary>
         public bool W74MercBlocks(Card card)
         {
@@ -714,139 +711,190 @@ namespace MarvelChampionsPC.Engine
             return owner != null && owner != mercOwner;
         }
 
-        /// <summary>플레이어 단계가 끝날 때 44032 — 말을 하지 않았으면 버린다(원문 그대로).</summary>
+        /// <summary>구간42 A6 — 반응 창 내부 해결도 막는다. offer 카드가 있으면 소유자로,
+        /// 없으면 코드가 다른 플레이어 손패·플레이에만 있을 때 그 플레이어 능력으로 본다.</summary>
+        public bool W74MercBlocksOffer(ReactionOffer offer)
+        {
+            if (offer == null || Phase != Phase.Player || PlayerCount <= 1) return false;
+            PlayerState mercOwner = Players.FirstOrDefault(p => p != null && !p.Defeated &&
+                p.Play.Any(c => c.Def != null && c.Def.Code == "44032" && !IsTextBlanked(c)));
+            if (mercOwner == null || Active != mercOwner) return false;
+            if (offer.Card != null) return W74MercBlocks(offer.Card);
+            if (string.IsNullOrEmpty(offer.Code)) return false;
+            bool mercHas = HandLikeCards(mercOwner).Any(c => c.Def != null && c.Def.Code == offer.Code) ||
+                           mercOwner.Play.Any(c => c.Def != null && c.Def.Code == offer.Code);
+            if (mercHas) return false;
+            return Players.Any(p => p != null && p != mercOwner && !p.Defeated &&
+                (HandLikeCards(p).Any(c => c.Def != null && c.Def.Code == offer.Code) ||
+                 p.Play.Any(c => c.Def != null && c.Def.Code == offer.Code)));
+        }
+
+        /// <summary>플레이어 단계가 끝날 때 44032 — 말을 하지 않았으면 버린다(원문 그대로).
+        /// 구간42 E10 — 웨이드가 마지막 활성 플레이어가 아니어도 의무 소유자를 찾아 묻는다.</summary>
         public void W74EndOfPlayerPhase()
         {
-            Card merc = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "44032");
-            if (merc == null) return;
-            var p = new ChoicePrompt
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(q => q != null && !q.Defeated).ToList())
             {
-                Title = "입담 좋은 용병",
-                Message = "이번 단계에 말을 했습니까? (하지 않았다면 이 의무를 버립니다)",
-                PreviewCode = "44032",
-                CancelLabel = null
-            };
-            p.Add("말했다 — 그대로 둔다");
-            p.Add("말하지 않았다 — 이 카드를 버린다");
-            if (Choose(p) == 1)
-            {
-                Play.Remove(merc);
-                merc.Zone = Zone.EncounterDiscard;
-                EncounterDiscard.Add(merc);
-                Say("입담 좋은 용병: 이번 단계에 말을 하지 않아 이 카드를 버립니다.");
+                Card merc = owner.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "44032");
+                if (merc == null) continue;
+                var p = new ChoicePrompt
+                {
+                    Title = "입담 좋은 용병",
+                    Message = $"이번 단계에 말을 했습니까? ({owner.Label} · 하지 않았다면 이 의무를 버립니다)",
+                    PreviewCode = "44032",
+                    CancelLabel = null
+                };
+                p.Add("말했다 — 그대로 둔다");
+                p.Add("말하지 않았다 — 이 카드를 버린다");
+                if (Choose(p) == 1)
+                {
+                    owner.Play.Remove(merc);
+                    merc.Zone = Zone.EncounterDiscard;
+                    EncounterDiscard.Add(merc);
+                    Say("입담 좋은 용병: 이번 단계에 말을 하지 않아 이 카드를 버립니다.");
+                }
             }
         }
 
         // ══════════════════════════════════════════════ 조우 공개 취소 · ★부스트
 
-        /// <summary>44005 메타 지식 · 44044 네가소닉 · 44047 내 앞에 서! · 43038 뻔한 계획이 취소한 카드.</summary>
+        /// <summary>44005 메타 지식 · 44044 네가소닉 · 44047 내 앞에 서! · 43038 뻔한 계략이 취소한 카드.</summary>
         public Card W74RevealedSuppressed { get; set; }
         public bool W74SuppressDiscard { get; set; }
 
-        /// <summary>조우 카드의 '공개될 때'를 취소하는 손패·플레이 카드들을 제안한다.</summary>
+        /// <summary>조우 카드의 '공개될 때'를 취소하는 손패·플레이 카드들을 제안한다.
+        /// 구간42 E3/E4/E11/E12 — 테이블 공용 난입 창이라 전 플레이어의 손패·동료를 보고,
+        /// 비용·피해·빌런 공격 대상·드로우는 카드 소유자 기준으로 처리한다.
+        /// 타불라 라사 16(44035)은 아이덴티티 인쇄 본문만 무효라 손패 이벤트·동료 능력을 막지 않는다.
+        /// 메타 지식(44005)은 "an encounter card"라 의무 공개도 취소할 수 있다(구간42 P1 확정).</summary>
         public bool W74OfferRevealCancel(Card revealed)
         {
             if (revealed == null || revealed.Def == null || GameEnded) return false;
-            if (revealed.Def.Kind == CardType.Obligation) return false;
-            if (W74IdentityTextBlanked) return false;
             bool hasVictoryScheme = W71VictorySideSchemeCount > 0;
+            var owners = PlayersInPlayerOrder().Where(q => q != null && !q.Defeated).ToList();
 
-            // 44005 메타 지식 — 손패 이벤트(비용 1). 피해는 부스트 영역 아이콘 수만큼.
-            Card meta = HandLikeCards().FirstOrDefault(c => c.Def != null && c.Def.Code == "44005");
-            if (meta != null && Form == Form.Hero && CanAfford(ComputeCost(CardDatabase.Get("44005"))))
+            // 44005 메타 지식 — 손패 이벤트(비용 1). 피해는 부스트 영역 아이콘 수만큼, 소유자가 받는다.
+            foreach (PlayerState owner in owners)
             {
+                Card meta = HandLikeCards(owner).FirstOrDefault(c => c.Def != null && c.Def.Code == "44005");
+                if (meta == null || owner.Form != Form.Hero || W74MercBlocks(meta)) continue;
+                bool afford;
+                using (As(owner)) afford = CanAfford(ComputeCost(CardDatabase.Get("44005")));
+                if (!afford) continue;
                 var p = new ChoicePrompt
                 {
                     Title = "메타 지식",
-                    Message = $"'{revealed.Name}'의 효과를 모두 취소하고 버릴까요? (피해 {W74BoostAreaIcons(revealed)}점)",
+                    Message = $"'{revealed.Name}'의 효과를 모두 취소하고 버릴까요? ({owner.Label} 손패 · 피해 {W74BoostAreaIcons(revealed)}점)",
                     PreviewCode = "44005",
                     Mode = ChoiceMode.Interrupt,
                     CancelLabel = "넘어간다"
                 };
                 p.Add("사용한다 — 취소하고 버린다");
-                if (Choose(p) == 0)
-                {
-                    if (MtsPayAndDiscard(meta, "메타 지식"))
-                    {
-                        int dmg = CountBoostAreaIcons(revealed);   // 구간14 재검수 A
-                        W74RevealedSuppressed = revealed;
-                        W74SuppressDiscard = true;
-                        Say($"메타 지식: '{revealed.Name}'의 효과를 취소하고 버립니다.");
-                        if (dmg > 0) DealDamage(Identity, dmg, false, "메타 지식", true);
-                        Ui.Refresh();
-                        return true;
-                    }
-                }
+                if (Choose(p) != 0) continue;
+                bool paid;
+                using (As(owner)) paid = MtsPayAndDiscard(meta, "메타 지식");
+                if (!paid) continue;
+                int dmg = CountBoostAreaIcons(revealed);   // 구간14 재검수 A
+                W74RevealedSuppressed = revealed;
+                W74SuppressDiscard = true;
+                Say($"메타 지식: '{revealed.Name}'의 효과를 취소하고 버립니다.");
+                if (dmg > 0) using (As(owner)) DealDamage(owner.Identity, dmg, false, "메타 지식", true);
+                Ui.Refresh();
+                return true;
             }
 
-            // 43038 뻔한 계획 — 승리 영역에 부가 음모가 있을 때만. 손패 이벤트(비용 2).
-            Card ploy = HandLikeCards().FirstOrDefault(c => c.Def != null && c.Def.Code == "43038");
-            if (ploy != null && hasVictoryScheme && Form == Form.Hero && CanAfford(ComputeCost(CardDatabase.Get("43038"))))
+            // 43038 뻔한 계략 — 승리 영역에 부가 음모가 있을 때만. 배반 카드만(구간41 E10).
+            if (revealed.Def.Kind == CardType.Treachery && hasVictoryScheme)
+            foreach (PlayerState owner in owners)
             {
+                Card ploy = HandLikeCards(owner).FirstOrDefault(c => c.Def != null && c.Def.Code == "43038");
+                if (ploy == null || owner.Form != Form.Hero || W74MercBlocks(ploy)) continue;
+                bool afford;
+                using (As(owner)) afford = CanAfford(ComputeCost(CardDatabase.Get("43038")));
+                if (!afford) continue;
                 var p = new ChoicePrompt
                 {
-                    Title = "뻔한 계획",
-                    Message = $"배반 카드 '{revealed.Name}'의 \"공개될 때\" 효과를 취소할까요?",
+                    Title = "뻔한 계략",
+                    Message = $"배반 카드 '{revealed.Name}'의 \"공개될 때\" 효과를 취소할까요? ({owner.Label} 손패)",
                     PreviewCode = "43038",
                     Mode = ChoiceMode.Interrupt,
                     CancelLabel = "넘어간다"
                 };
                 p.Add("사용한다 — 효과 취소");
-                if (Choose(p) == 0 && MtsPayAndDiscard(ploy, "뻔한 계획"))
-                {
-                    W74RevealedSuppressed = revealed;
-                    Say($"뻔한 계획: '{revealed.Name}'의 \"공개될 때\" 효과를 취소합니다.");
-                    Ui.Refresh();
-                    return true;
-                }
+                if (Choose(p) != 0) continue;
+                bool paid;
+                using (As(owner)) paid = MtsPayAndDiscard(ploy, "뻔한 계략");
+                if (!paid) continue;
+                W74RevealedSuppressed = revealed;
+                Say($"뻔한 계략: '{revealed.Name}'의 \"공개될 때\" 효과를 취소합니다.");
+                Ui.Refresh();
+                return true;
             }
 
-            // 44047 내 앞에 서! — 취소하고 빌런이 대신 공격. 동료·다른 히어로가 방어하면 카드 1장.
-            Card shield = HandLikeCards().FirstOrDefault(c => c.Def != null && c.Def.Code == "44047");
-            if (shield != null && Form == Form.Hero && CanAfford(ComputeCost(CardDatabase.Get("44047"))))
+            // 44047 내 앞에 서! — 조우 덱에서 공개된 배반 카드만. 취소하고 빌런이 소유자를 공격.
+            // 동료나 다른 히어로가 방어하면 소유자가 카드 1장을 뽑는다(구간42 E3).
+            if (revealed.Def.Kind == CardType.Treachery)
+            foreach (PlayerState owner in owners)
             {
+                Card shield = HandLikeCards(owner).FirstOrDefault(c => c.Def != null && c.Def.Code == "44047");
+                if (shield == null || owner.Form != Form.Hero || W74MercBlocks(shield)) continue;
+                bool afford;
+                using (As(owner)) afford = CanAfford(ComputeCost(CardDatabase.Get("44047")));
+                if (!afford) continue;
                 var p = new ChoicePrompt
                 {
                     Title = "내 앞에 서!",
-                    Message = $"'{revealed.Name}'의 \"공개될 때\"를 취소하고 빌런의 공격을 받을까요?",
+                    Message = $"'{revealed.Name}'의 \"공개될 때\"를 취소하고 빌런의 공격을 받을까요? ({owner.Label} 손패)",
                     PreviewCode = "44047",
                     Mode = ChoiceMode.Interrupt,
                     CancelLabel = "넘어간다"
                 };
                 p.Add("사용한다 — 취소하고 빌런이 공격");
-                if (Choose(p) == 0 && MtsPayAndDiscard(shield, "내 앞에 서!"))
+                if (Choose(p) != 0) continue;
+                bool paid;
+                using (As(owner)) paid = MtsPayAndDiscard(shield, "내 앞에 서!");
+                if (!paid) continue;
+                W74RevealedSuppressed = revealed;
+                Say($"내 앞에 서!: '{revealed.Name}'의 효과를 취소합니다. 빌런이 대신 공격합니다.");
+                if (Villain != null && !GameEnded)
                 {
-                    W74RevealedSuppressed = revealed;
-                    Say($"내 앞에 서!: '{revealed.Name}'의 효과를 취소합니다. 빌런이 대신 공격합니다.");
-                    if (Villain != null && !GameEnded) VillainAttacks("내 앞에 서!");
-                    Ui.Refresh();
-                    return true;
+                    LastDefendingCharacter = null;
+                    using (As(owner)) VillainAttacks("내 앞에 서!");
+                    Card defender = LastDefendingCharacter;
+                    bool allyOrOtherHero = defender != null && defender.Def != null &&
+                        (defender.Def.Kind == CardType.Ally ||
+                         (defender.Def.Kind == CardType.Hero && defender != owner.Identity));
+                    if (allyOrOtherHero && !GameEnded && !owner.Defeated)
+                    {
+                        Say($"내 앞에 서!: {Josa.Iga(defender.Name)} 방어해 {Josa.Iga(owner.Label)} 카드 1장을 뽑습니다.");
+                        using (As(owner)) DrawToHand(1);
+                    }
                 }
+                Ui.Refresh();
+                return true;
             }
 
-            // 44044 네가소닉 틴에이지 워헤드 — 동료가 피해 2점을 받고 취소한다.
-            // 웨이브7 감사 B — 본문은 "배반 카드가 공개될 때"의 난입이라 일상 형태에서도 쓸 수 있고,
-            // 비용 피해 2로 격파되어도 취소는 해결된다(전에는 형태·체력 조건이 과하게 막았다).
-            Card ntw = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "44044" && !IsTextBlanked(c));
-            if (ntw != null && revealed.Def.Kind == CardType.Treachery)
+            // 44044 네가소닉 틴에이지 워헤드 — 어느 플레이어의 동료든, 피해 2는 네가소닉 자체가 받는다.
+            if (revealed.Def.Kind == CardType.Treachery)
+            foreach (PlayerState owner in owners)
             {
+                Card ntw = owner.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "44044" && !IsTextBlanked(c));
+                if (ntw == null || W74MercBlocks(ntw)) continue;
                 var p = new ChoicePrompt
                 {
                     Title = "네가소닉 틴에이지 워헤드",
-                    Message = $"'{revealed.Name}'의 \"공개될 때\"를 취소할까요? (네가소닉이 피해 2점)",
+                    Message = $"'{revealed.Name}'의 \"공개될 때\"를 취소할까요? ({owner.Label}의 네가소닉이 피해 2점)",
                     PreviewCode = "44044",
                     Mode = ChoiceMode.Interrupt,
                     CancelLabel = "넘어간다"
                 };
                 p.Add("사용한다 — 취소");
-                if (Choose(p) == 0)
-                {
-                    W74RevealedSuppressed = revealed;
-                    Say($"네가소닉 틴에이지 워헤드: '{revealed.Name}'의 효과를 취소합니다.");
-                    DealDamage(ntw, 2, false, "네가소닉 틴에이지 워헤드");
-                    Ui.Refresh();
-                    return true;
-                }
+                if (Choose(p) != 0) continue;
+                W74RevealedSuppressed = revealed;
+                Say($"네가소닉 틴에이지 워헤드: '{revealed.Name}'의 효과를 취소합니다.");
+                using (As(owner)) DealDamage(ntw, 2, false, "네가소닉 틴에이지 워헤드");
+                Ui.Refresh();
+                return true;
             }
             return false;
         }
@@ -921,7 +969,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "내 책임 아냐",
-                    Message = $"'{scheme.Name}'에 놓일 위협 {amount}을(를) 대신 피해로 받을까요? ({owner.Label})",
+                    Message = $"'{scheme.Name}'에 놓일 위협 {Josa.Eul(amount)} 대신 피해로 받을까요? ({owner.Label})",
                     PreviewCode = "44022",
                     Mode = ChoiceMode.Interrupt,
                     CancelLabel = "넘어간다"
@@ -936,7 +984,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Card a = allies.Count == 1 ? allies[0] : PickCharacter("내 책임 아냐 — 피해를 받을 동료", allies, true);
                     if (a == null) a = allies[0];
-                    Say($"내 책임 아냐: {a.Name}이(가) 위협 {amount} 대신 피해를 받습니다.");
+                    Say($"내 책임 아냐: {Josa.Iga(a.Name)} 위협 {amount} 대신 피해를 받습니다.");
                     using (As(owner)) DealDamage(a, amount, false, "내 책임 아냐");
                 }
                 else

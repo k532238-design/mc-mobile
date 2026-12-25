@@ -117,7 +117,7 @@ namespace MarvelChampionsPC.Engine
                         pick.Zone = Zone.Hand;
                         pick.Owner = Active;
                         Hand.Add(pick);
-                        Say("녹화 영상 연구: " + pick.Name + "을(를) 손에 넣습니다.");
+                        Say("녹화 영상 연구: " + Josa.Eul(pick.Name) + " 손에 넣습니다.");
                     }
                     break;
                 }
@@ -223,7 +223,7 @@ namespace MarvelChampionsPC.Engine
             echo.Hand.Add(pick);
             _w111NoTuck.Add(pick);
             W111GrantDiscount(echo, 2, true, false, "사진 기억 반사");
-            Say("사진 기억 반사: 끼워진 '" + pick.Name + "'을(를) 비용 -2로 플레이합니다.");
+            Say("사진 기억 반사: 끼워진 '" + Josa.QEul(pick.Name) + " 비용 -2로 플레이합니다.");
             PlayCard(pick);
             if (!GameEnded && echo.Hand.Contains(pick))
             {
@@ -249,7 +249,7 @@ namespace MarvelChampionsPC.Engine
                 card.Zone = Zone.Hand;
                 card.Owner = echo;
                 echo.Hand.Add(card);
-                Say("사진 기억 반사: '" + pick.Name + "'을(를) 플레이하지 않아 사진 기억 반사를 손으로 되돌립니다.");
+                Say("사진 기억 반사: '" + Josa.QEul(pick.Name) + " 플레이하지 않아 사진 기억 반사를 손으로 되돌립니다.");
             }
             Ui.Refresh();
             return true;
@@ -335,7 +335,7 @@ namespace MarvelChampionsPC.Engine
                             pick.Zone = Zone.Deck;
                             Deck.Add(pick);
                             Shuffle(Deck);
-                            Say("캐런 페이지: " + pick.Name + "을(를) 덱에 섞어 넣습니다.");
+                            Say("캐런 페이지: " + Josa.Eul(pick.Name) + " 덱에 섞어 넣습니다.");
                         }
                     }
                     else Say("캐런 페이지: 버린 더미에 데어데블 카드가 없습니다.");
@@ -466,7 +466,7 @@ namespace MarvelChampionsPC.Engine
                         CancelLabel = "취소"
                     };
                     if (tucked == null) prompt.Add("손에서 업그레이드 1장을 끼운다", "tuck");
-                    else prompt.Add("끼워진 " + tucked.Name + "을(를) 손에 있는 것처럼 플레이한다", "play");
+                    else prompt.Add("끼워진 " + Josa.Eul(tucked.Name) + " 손에 있는 것처럼 플레이한다", "play");
                     int i = Choose(prompt);
                     if (i < 0 || i >= prompt.Options.Count) return;
                     string mode = prompt.Options[i].Tag as string;
@@ -492,7 +492,7 @@ namespace MarvelChampionsPC.Engine
                         pick.Host = card;
                         pick.Owner = owner;
                         card.Attachments.Add(pick);
-                        Say("비상 계획: " + pick.Name + "을(를) 아래에 끼웁니다.");
+                        Say("비상 계획: " + Josa.Eul(pick.Name) + " 아래에 끼웁니다.");
                     }
                     else if (tucked != null)
                     {
@@ -502,7 +502,7 @@ namespace MarvelChampionsPC.Engine
                         tucked.Zone = Zone.Hand;
                         tucked.Owner = owner;
                         owner.Hand.Add(tucked);
-                        Say("비상 계획: 끼워진 " + tucked.Name + "을(를) 플레이합니다.");
+                        Say("비상 계획: 끼워진 " + Josa.Eul(tucked.Name) + " 플레이합니다.");
                         PlayCard(tucked);
                     }
                     break;
@@ -590,7 +590,7 @@ namespace MarvelChampionsPC.Engine
                             pick.Zone = Zone.Deck;
                             Deck.Add(pick);
                             Shuffle(Deck);
-                            Say("안무: " + pick.Name + "을(를) 덱에 섞어 넣습니다.");
+                            Say("안무: " + Josa.Eul(pick.Name) + " 덱에 섞어 넣습니다.");
                         }
                     }
                     else Say("안무: 버린 더미에 성향/기본 이벤트가 없습니다.");
@@ -614,7 +614,7 @@ namespace MarvelChampionsPC.Engine
                     pick.Zone = Zone.Hand;
                     pick.Owner = echo;
                     echo.Hand.Add(pick);
-                    Say("근육 기억: " + pick.Name + "을(를) 손에 넣습니다.");
+                    Say("근육 기억: " + Josa.Eul(pick.Name) + " 손에 넣습니다.");
                     break;
                 }
                 default:
@@ -720,7 +720,7 @@ namespace MarvelChampionsPC.Engine
                         Play.Remove(pick);
                         ResetCard(pick);
                         pick.Zone = Zone.Removed;
-                        Say("표적을 노리다: " + pick.Name + "을(를) 게임에서 제거합니다.");
+                        Say("표적을 노리다: " + Josa.Eul(pick.Name) + " 게임에서 제거합니다.");
                     }
                 }
                 else
@@ -861,7 +861,7 @@ namespace MarvelChampionsPC.Engine
                         : PickCharacter("불스아이 — 버릴 [[페르소나]] 서포트", personas, true);
                     if (pick != null)
                     {
-                        Say("불스아이: " + pick.Name + "을(를) 버립니다.");
+                        Say("불스아이: " + Josa.Eul(pick.Name) + " 버립니다.");
                         DiscardFromPlay(pick, "불스아이");
                     }
                 }

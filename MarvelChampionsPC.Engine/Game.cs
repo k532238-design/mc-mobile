@@ -289,7 +289,8 @@ namespace MarvelChampionsPC.Engine
             if (W96GrantedTrait(c, key)) return true;   // Wave 9 — 유기 거미줄(52009) [[비행]]
             if (W102GrantedTrait(c, key)) return true;   // Wave 10 — [[미등록]] · 로켓 부츠 [[비행]] · 징집 [[어벤져]]
             if (W104GrantedTrait(c, key)) return true;   // Wave 10 — 피의 빚(57072) [[추적당함]]
-            if (W112GrantedTrait(c, key)) return true;   // Wave 11 — 암시의 힘(60108) 각 하수인 [[조종]]
+            if (W112GrantedTrait(c, key)) return true;
+            if (string.Equals(key, "Elite", StringComparison.OrdinalIgnoreCase) && W94IsReluctantFoe(c)) return true; // 구간50 E7 마지못한 적   // Wave 11 — 암시의 힘(60108) 각 하수인 [[조종]]
             // 구간10 — 레비테이션 망토(09009)·묠니르(06009): 조종 플레이어의 아이덴티티가
             // [[비행]]을 얻는다. Wave1BAerial/Players.Aerial만 반영돼 있어 HasTrait 직접 검사
             // 카드(비행 조건 효과 등)에는 잡히지 않던 것을 맞춘다. 본문 무효면 특성도 없다.
@@ -913,6 +914,11 @@ namespace MarvelChampionsPC.Engine
             //   HasTrait(Identity, "Aerial") 로 검사하는 카드(06014 이리 와! 등)가 발동하지 않았다.
             if (Identity != null && Active != null && Active.Identity == Identity && Active.Aerial &&
                 !Identity.GrantedTraits.Contains("Aerial")) Identity.GrantedTraits.Add("Aerial");
+            // 구간48 E4 — 퓨리의 비행차(50040): 라운드 끝까지 얻은 [[비행]]은 특성
+            // 재계산(GrantedTraits.Clear) 뒤에도 이번 라운드 동안 다시 붙인다.
+            if (Identity != null && Active != null && Active.Identity == Identity &&
+                W91AerialActive(Active) && !Identity.GrantedTraits.Contains("Aerial"))
+                Identity.GrantedTraits.Add("Aerial");
             // v3.12 — 피닉스 포스(34002a/b): 당신은 [[억제]] 또는 [[해방]] 특성을 얻는다.
             if (Identity != null)
             {
@@ -989,7 +995,7 @@ namespace MarvelChampionsPC.Engine
             {
                 if (Play.Contains(fallen))
                 {
-                    Say($"{fallen.Name}은(는) 최대 체력이 줄어 격파됩니다.");
+                    Say($"{Josa.Eun(fallen.Name)} 최대 체력이 줄어 격파됩니다.");
                     DefeatAlly(fallen);
                 }
             }
@@ -1006,7 +1012,7 @@ namespace MarvelChampionsPC.Engine
             if (IsVenomGoblin) { if (Threat >= MainSchemeMax) SmCompleteMainScheme(SmGliderIndex, "메인 음모 위협 도달"); return; }
             if (Threat < MainSchemeMax) return;
             MainStageInfo stage = CurrentMainStage;
-            Say($"메인 음모 위협 {Threat}이(가) 임계치 {MainSchemeMax}에 도달했습니다.");
+            Say($"메인 음모 위협 {Josa.Iga(Threat)} 임계치 {MainSchemeMax}에 도달했습니다.");
             // v3.16 — 시간 도약(40013): 완료되기 전에 승리 영역의 부가 음모로 위협 4를 옮길 수 있다.
             if (W71TemporalLeapInterrupt()) return;
             // v3.15 — 마고그 1B: 완료 대신 챔피언에 평점을 놓고 위협을 비운다.
@@ -1116,7 +1122,7 @@ namespace MarvelChampionsPC.Engine
         public int RetaliateOf(Card c)
         {
             if (c == null) return 0;
-            if (c == Villain) return VillainRetaliate + HoodRetaliateBonus(c) + W64WeatherRetaliate(c) + W6RetaliateBonus(c) + (W6MansionRetaliateAura ? 1 : 0) + W72RetaliateBonus(c) + W83RetaliateBonus(c) + W84RetaliateBonus(c) + W104RetaliateBonus(c) + W103RetaliateBonus(c);   // Wave 10 — 캡의 방패(56143) 보복 1   // Wave 10 — 비전의 망토(57048) 보복 1   // 웨이브6 검수 C — 카페테리아는 빌런도 포함   // 웨이브6 검수 B — 32062·32095 보복 1   // 24062 하수도 통로 · 24064 최고의 인재 / v3.13 허리케인
+            if (c == Villain) return VillainRetaliate + HoodRetaliateBonus(c) + W64WeatherRetaliate(c) + W6RetaliateBonus(c) + (W6MansionRetaliateAura ? 1 : 0) + W72RetaliateBonus(c) + W83RetaliateBonus(c) + W84RetaliateBonus(c) + W104RetaliateBonus(c) + W103RetaliateBonus(c) + W74RetaliateBonus(c);   // 구간41 E9 — 복수의 이름으로 빌런도 보복 1   // Wave 10 — 캡의 방패(56143) 보복 1   // Wave 10 — 비전의 망토(57048) 보복 1   // 웨이브6 검수 C — 카페테리아는 빌런도 포함   // 웨이브6 검수 B — 32062·32095 보복 1   // 24062 하수도 통로 · 24064 최고의 인재 / v3.13 허리케인
             // 웨이브2 재검사 — 본문이 무효인 카드(U.S. 에이전트 04014 등)의 보복 키워드는 없다.
             int v = IsTextBlanked(c) ? 0 : c.Def.Retaliate;
             if (W6MansionRetaliateAura) v += 1;   // 웨이브6 검수 C — 카페테리아(32127b) 각 캐릭터 보복 1
@@ -1582,6 +1588,14 @@ namespace MarvelChampionsPC.Engine
                 // 시나리오 셋업 뒤에 1회만 공개 효과를 해결한다(RunW72ScenarioSetup).
                 if (IsJuggernautScenario || IsSinisterScenario || IsStryfeScenario)
                     W72DeferExpertVillainReveal();
+                else if (W92VillainIsBlackWidow)
+                    W92DeferExpertVillainReveal();   // 구간49 E1 — 시작 위협 뒤에 공개 효과
+                else if (IsDarkBeastScenario)
+                {
+                    // 구간44 E5 — 다크 비스트 (II) 공개 효과는 환경 세트를 따로 뺀 뒤
+                    // W83SetupDarkBeast가 1회만 해결한다. 여기서 먼저 부르면 풀이 비어
+                    // 각 플레이어에게 뒷면 조우 카드를 주고, 셋업에서 또 줘서 2장이 된다.
+                }
                 else if (PlayerCount > 1)
                 {
                     foreach (PlayerState p in PlayersInPlayerOrder())
@@ -1671,6 +1685,7 @@ namespace MarvelChampionsPC.Engine
             // v3.6 — 메인 음모의 시작 위협(인쇄 BaseThreat × 인원)을 놓는다.
             V36PlaceMainSchemeStartThreat();
             W72ResolveExpertVillainReveal();   // 구간39 E8·E9 — 시작 위협 뒤 전문가 빌런 공개 1회
+            W92ResolveExpertVillainReveal();   // 구간49 E1 — 블랙 위도우 (II) 공개 위협이 시작 위협에 덮이지 않게
             // 웨이브5 검수 — 평판 5 노드 셋업 위협 1(시작 위협에 덮이지 않게 지연분 적용, 멱등).
             SmApplyPendingSetupThreat();
             // v3.15.10 — 캉의 도래 (1B) '공개될 때: 각 플레이어에게 조우 카드 1장' (1인 경로).
@@ -1720,7 +1735,7 @@ namespace MarvelChampionsPC.Engine
                     Deck.Remove(found);
                     found.Zone = Zone.Hand;
                     Hand.Add(found);
-                    Say($"예지(셋업): 덱에서 {found.Name}을(를) 찾아 손에 넣습니다.");
+                    Say($"예지(셋업): 덱에서 {Josa.Eul(found.Name)} 찾아 손에 넣습니다.");
                 }
                 Shuffle(Deck);
             }
@@ -1952,7 +1967,7 @@ namespace MarvelChampionsPC.Engine
                     break;
                 }
                 ToEncounterDiscard(c);
-                Say($"조우 덱에서 {c.Name}을(를) 버립니다.");
+                Say($"조우 덱에서 {Josa.Eul(c.Name)} 버립니다.");
             }
             // v3.15.21 (결정 7) — 하수인을 찾기 전에 조우 덱이 비면 '…가 버려질 때까지'
             // 효과는 그 자리에서 끝나고, 일반 규칙대로 버린 더미를 재섞어 가속 토큰 1개를
@@ -1983,6 +1998,7 @@ namespace MarvelChampionsPC.Engine
             c.Damage = 0;
             c.Counters = 0;
             c.BombCounters = 0;   // 구간31 A5
+            c.BlackoutSlots = 0; c.TicTacToeSlots = 0;   // 구간42 A1/A2
             c.StunCards = 0; c.ConfuseCards = 0; c.ToughCards = 0;   // 구간31 E2 — 침착 대기 카드도 정리
             c.Status = Status.None;
             c.ConfusedByWhiteQueen = false;   // 웨이브6 검수 A
@@ -1993,6 +2009,7 @@ namespace MarvelChampionsPC.Engine
             W63ForgetPsychicKicker(c);   // 구간33 E6 — 추가타 소비 대기 해제
             c.GrantedTraits.Clear();     // v1.8.9 — 효과로 얻은 특성도 필드를 떠나면 사라진다
             c.Host = null;               // v1.9.1 (원칙 4) — 장착/부착 관계도 필드를 떠나면 끊긴다
+            c.EngagedWith = null;        // 정리 3단계 항목14 — 교전 상대도 필드를 떠나면 끊긴다(재등장 때 새 교전으로 반응)
             c.KangZoneTag = -1;          // 구간11 재검수 C — 시간대 귀속 기록도 필드를 떠나면 지운다
             c.FaceDown = false;          // 봇 검수(2026-12-15) — 뒷면으로 숨겼던 카드도 필드를 떠나면 앞면으로 돌아간다
             c.Attachments.Clear();
@@ -2024,7 +2041,7 @@ namespace MarvelChampionsPC.Engine
         private static bool NeedsReset(Card c)
         {
             if (c == null) return false;
-            return c.Exhausted || c.Damage != 0 || c.Counters != 0 || c.Status != Status.None ||
+            return c.Exhausted || c.Damage != 0 || c.Counters != 0 || c.BlackoutSlots != 0 || c.TicTacToeSlots != 0 || c.Status != Status.None ||
                    c.TempAtk != 0 || c.TempThw != 0 || c.TempDef != 0 ||
                    c.GrantedTraits.Count > 0 || c.Attachments.Count > 0;
         }
@@ -2045,7 +2062,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(c);
                 c.Zone = Zone.Discard;
                 Discard.Add(c);
-                Say($"멀리건: {c.Name}을(를) 버립니다");
+                Say($"멀리건: {Josa.Eul(c.Name)} 버립니다");
             }
             DrawRefill(toReplace.Count, true);
             Ui.Refresh();
@@ -2214,7 +2231,7 @@ namespace MarvelChampionsPC.Engine
             {
                 card.Zone = Zone.Play;
                 Play.Add(card);
-                Say($"익스퍼트 캠페인 의무 '{card.Name}'을(를) 플레이 영역에 놓습니다.");
+                Say($"익스퍼트 캠페인 의무 {Josa.QEul(card.Name)} 플레이 영역에 놓습니다.");
                 Ui.Sound(SoundKind.Bad);
                 return card;
             }
@@ -2366,7 +2383,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(a);
                     a.Zone = Zone.SetAside;
                     if (!SetAside.Contains(a)) SetAside.Add(a);
-                    Say($"동상: {host.Name}이(가) 플레이 영역을 떠나 동상 1장을 따로 빼 둡니다.");
+                    Say($"동상: {Josa.Iga(host.Name)} 플레이 영역을 떠나 동상 1장을 따로 빼 둡니다.");
                     continue;
                 }
                 if (a.Def != null && a.Def.Faction == Faction.Encounter && !IsCampaignAllyCard(a.Def))
@@ -2420,7 +2437,7 @@ namespace MarvelChampionsPC.Engine
             Discard.Add(c);
             // 효과로 손패에서 버려진 카드는 화면에 알려 준다(v1.8.3, item 21).
             if (reason != null)
-                Ui.Notify("버린 카드", $"{c.Name}을(를) 버렸습니다. ({reason})", c.Def.Code);
+                Ui.Notify("버린 카드", $"{Josa.Eul(c.Name)} 버렸습니다. ({reason})", c.Def.Code);
         }
 
         public void DiscardFromPlay(Card c, string reason = null)
@@ -2495,12 +2512,18 @@ namespace MarvelChampionsPC.Engine
             }
             // v3.16.14 — 초인 유괴: 동료가 플레이를 떠날 때 아래에 끼워 넣는다.
             if (W92TryAbductAlly(c)) { Ui.Refresh(); return; }
+            // 구간46 P3 — 하수인이 효과로 버려져 플레이를 떠나도 동상은 따로 빼 둔다.
+            if (c.Def != null && c.Def.Kind == CardType.Minion && Minions.Contains(c)) W81EnemyLeavesPlay(c);
             bool wasAlly = c.Def != null && c.Def.Kind == CardType.Ally && Play.Contains(c);
             // v2.7 — 영속 카드는 플레이를 떠날 수 없다(밀라노·파워 스톤).
             // v3.7 (4-1) — GMW 밖(스펙트럼 에너지 형태·캠페인 업그레이드·영속 부여물 등)에서도 전수 보호한다.
-            if (W6IsPermanentCard(c)) { Say($"{c.Name}은(는) 영속 — 플레이를 떠날 수 없습니다."); return; }   // 구간31 P3 동적 영속 포함
+            if (W6IsPermanentCard(c)) { Say($"{Josa.Eun(c.Name)} 영속 — 플레이를 떠날 수 없습니다."); return; }   // 구간31 P3 동적 영속 포함
             // v3.15.12 — 25030 강력한 마법: 아군 캐릭터에 장착된 장착물은 버릴 수 없다.
             if (Wave4BBlocksAttachmentDiscard(c)) return;
+            // 근사 정리 항목10 — 사이오닉 방패(37034): 버리기로 플레이를 떠나려
+            //   해도 대신 치료하고 방패만 버린다(떠날 수 없는 카드 검사를 지난 뒤,
+            //   수집품행보다 먼저 — 이탈 자체가 취소되므로 수집도 없다).
+            if (c.Zone == Zone.Play && W65PsionicShieldSave(c)) { Ui.Refresh(); return; }
             // v2.7 — 컬렉터 1: 플레이 영역의 카드는 버린 더미 대신 수집품으로.
             if (c.Zone == Zone.Play && GmwTryCollect(c)) return;
             Card formerHost = c.Host;
@@ -2536,7 +2559,7 @@ namespace MarvelChampionsPC.Engine
                 if (c.Def.Code == "47026" && formerHost != null && Minions.Contains(formerHost))
                 {
                     formerHost.GrantedTraits.Remove("Aerial");
-                    formerHost.MaxHp = Math.Max(1, formerHost.MaxHp - 3);
+                    // 구간46 A1 — 체력 +3은 게터 동적 보정이라 장착이 떠나면 자동으로 빠진다.
                     Say($"전투 슈트: {formerHost.Name}의 최대 체력이 {formerHost.MaxHp}로 줄어듭니다.");
                     if (!GameEnded && formerHost.Damage >= formerHost.MaxHp) DefeatMinion(formerHost);
                 }
@@ -2562,7 +2585,7 @@ namespace MarvelChampionsPC.Engine
                     if (allyOwner != null && !allyOwner.Defeated)
                     {
                         if (!allyOwner.Play.Contains(formerHost)) allyOwner.Play.Add(formerHost);
-                        Say($"{c.Name}: {formerHost.Name}이(가) 동료로 돌아옵니다.");
+                        Say($"{c.Name}: {Josa.Iga(formerHost.Name)} 동료로 돌아옵니다.");
                         if (!GameEnded && formerHost.MaxHp > 0 && formerHost.Damage >= formerHost.MaxHp)
                             using (As(allyOwner)) DefeatAlly(formerHost);
                     }
@@ -2640,6 +2663,30 @@ namespace MarvelChampionsPC.Engine
         public void ToEncounterDiscard(Card c)
         {
             if (c == null) return;
+            // 구간48 E9 — 지배된 무고한 이들(50032)의 합성 하수인(code "controlled")은
+            // 실제 조우 카드가 아니다. 격파·버림 라우팅이 여기로 와도 조우 버린 더미에
+            // 남기지 않는다(재섞여 유령 카드로 공개되는 것 방지). 원본 카드는 소유자
+            // 버린 더미로 돌려보낸다(격파 경로는 W91OnMinionDefeated가 이미 처리).
+            if (c.Def != null && c.Def.Code == "controlled")
+            {
+                DiscardAttachmentsOf(c);
+                W5FDiscardFacedownBoosts(c);
+                Card origin = c.Origin;
+                c.Origin = null;
+                if (origin != null)
+                {
+                    ResetCard(origin);
+                    origin.Zone = Zone.Discard;
+                    var dest = origin.Owner != null && Players.Contains(origin.Owner)
+                        ? origin.Owner.Discard : Discard;
+                    if (!dest.Contains(origin)) dest.Add(origin);
+                }
+                RemoveCardFromAllZones(c);
+                ResetCard(c);
+                c.Zone = Zone.Removed;
+                Ui.Refresh();
+                return;
+            }
             // 봇 시뮬레이션 검수(2026-12-15) — 이미 조우 버린 더미/승리 영역에 있는 카드를
             // 다시 넣으면 같은 인스턴스가 두 구역에 남는다(복제). 목적지는 유지하고
             // 다른 구역 잔재만 걷어낸다(부스트로 플레이에 놓였다 격파된 카드 등).
@@ -2657,13 +2704,20 @@ namespace MarvelChampionsPC.Engine
             // 격파 등)까지 거부하면 카드가 어느 구역에도 남지 않아 증발한다.
             if (W6IsPermanentCard(c) && c.Zone == Zone.Play && IsCardInPlayArea(c))   // 구간31 P3
             {
-                Say($"{c.Name}은(는) 영속 — 플레이를 떠날 수 없습니다.");
+                Say($"{Josa.Eun(c.Name)} 영속 — 플레이를 떠날 수 없습니다.");
                 return;
             }
-            if (IsGmw && c.Def != null && c.Def.Permanent && IsCardInPlayArea(c)) { Say($"{c.Name}은(는) 영속 — 플레이를 떠날 수 없습니다."); return; }
+            if (IsGmw && c.Def != null && c.Def.Permanent && IsCardInPlayArea(c)) { Say($"{Josa.Eun(c.Name)} 영속 — 플레이를 떠날 수 없습니다."); return; }
+            // 근사 정리 항목10 — 사이오닉 방패(37034): 조우 버림행으로 플레이를
+            //   떠나려 해도 대신 치료하고 방패만 버린다. 격파 라우팅에서는 방패가
+            //   이미 소모된 뒤라 다시 걸리지 않는다.
+            if (c.Zone == Zone.Play && W65PsionicShieldSave(c)) { Ui.Refresh(); return; }
             // v2.7 — 컬렉터 1: 플레이 영역의 조우 카드도 수집품으로.
             if (c.Zone == Zone.Play && GmwTryCollect(c)) return;
             bool wasInPlay = c.Zone == Zone.Play;
+            // 구간41 E11 — 사이버 개조(43031): 장착물 정리 전에 캡처한다(격파·비격파 버림 공통).
+            bool cybermodsShuffle = wasInPlay && !c.AsMinion && c.Def != null && c.Def.Kind == CardType.Minion &&
+                c.Attachments.Any(a => a.Def != null && a.Def.Code == "43031" && !IsTextBlanked(a));
             DiscardAttachmentsOf(c);
             RemoveCardFromAllZones(c);   // 봇 검수 — 하수인/음모/호스트 등 옛 구역 잔재 제거
             // 웨이브6 검수 C — 승리 X 카드는 플레이 영역에서 버려지면 승리 영역으로 간다(32170 나노 센티넬 기술 등).
@@ -2673,13 +2727,22 @@ namespace MarvelChampionsPC.Engine
                 c.FaceDown = false;
                 c.Zone = Zone.Victory;
                 VictoryDisplay.Add(c);
-                Say($"'{c.Name}'을(를) 승리 영역에 넣습니다. (승리 {c.Def.VictoryValue})");
+                Say($"{Josa.QEul(c.Name)} 승리 영역에 넣습니다. (승리 {c.Def.VictoryValue})");
                 Ui.Refresh();
                 W93CheckCitizenVDefeatedAtZero();   // v3.16.14 — 체력 0 시티즌 V 조건 충족 시 격파
                 return;
             }
             ResetCard(c);
             c.FaceDown = false;
+            if (cybermodsShuffle)
+            {
+                c.Zone = Zone.EncounterDeck;
+                EncounterDeck.Add(c);
+                Shuffle(EncounterDeck);
+                Say($"사이버 개조: {Josa.Eul(c.Name)} 버리는 대신 조우 덱에 섞습니다.");
+                Ui.Refresh();
+                return;
+            }
             c.Zone = Zone.EncounterDiscard;
             EncounterDiscard.Add(c);
         }
@@ -2693,11 +2756,11 @@ namespace MarvelChampionsPC.Engine
         {
             Card top = TopEncounter();
             if (top == null) return null;
-            Say($"{reason}: {top.Name}을(를) 버립니다.");
+            Say($"{reason}: {Josa.Eul(top.Name)} 버립니다.");
             if (top.Def.Kind == CardType.Minion && TraitsContain(top.Def.Traits, "Goblin"))
             {
                 PutMinion(top, false);   // v3.15.8 — 버린 카드를 그대로 놓는다(공개 아님)
-                Say($"{reason}: 버린 {top.Name}을(를) 그대로 교전 상태로 놓습니다.");
+                Say($"{reason}: 버린 {Josa.Eul(top.Name)} 그대로 교전 상태로 놓습니다.");
                 return top;
             }
             ToEncounterDiscard(top);
@@ -2733,7 +2796,20 @@ namespace MarvelChampionsPC.Engine
         /// (관통이면 강인함이 벗겨져 피해가 들어가므로 제시한다).</summary>
         internal bool AttackPiercingForPrevention;
 
-        public int DealDamage(Card target, int amount, bool overkill = false, string source = null, bool heavy = false)
+        /// <summary>정리4 묶음A 근사7 — 출처 카드를 아는 호출부는 sourceCard로 넘기면
+        /// 그 카드의 효과 범위를 열어 인쇄 자원·행위자·공격 라벨 판정이 출처 기준으로
+        /// 확정된다. 모르는 호출부는 종전대로 이름 폴백(SourceHasPrintedResource의
+        /// 전 구역·DB 조회)이 받는다. 기본 인자라 기존 호출부 수백 곳은 무변경이다.</summary>
+        public int DealDamage(Card target, int amount, bool overkill = false, string source = null,
+                              bool heavy = false, Card sourceCard = null)
+        {
+            if (sourceCard == null || ReferenceEquals(sourceCard, CurrentEffectSourceCard))
+                return DealDamageCore(target, amount, overkill, source, heavy);
+            using (EffectScope(sourceCard))
+                return DealDamageCore(target, amount, overkill, source, heavy);
+        }
+
+        private int DealDamageCore(Card target, int amount, bool overkill = false, string source = null, bool heavy = false)
         {
             // 빌런 단계가 넘어간 뒤 "그 적에게 피해"가 이어지면 같은 캐릭터인 새 단계가 받는다
             // (마법 폭발 09004의 추가 피해 등). 격파된 하수인·제목이 다른 새 단계는 그대로 둔다.
@@ -2744,8 +2820,9 @@ namespace MarvelChampionsPC.Engine
             bool unprev = W115UnpreventableGuard;
             if (!overkill && W6CoupEventOverkill && IsBonusSource(source)) overkill = true;   // 구간32 P1
             LastDealDamagePostPrevention = 0;
-            // v3.16.14 — 인질극(50121)에 장착된 동료는 공격·피해 대상이 될 수 없다.
-            if (W93IsHostageAlly(target)) { Say("인질극: 장착된 동료는 피해를 받을 수 없습니다."); Ui.Sound(SoundKind.Deny); return 0; }
+            // 구간49 P3 — 인질극(50121)에 장착된 동료는 '아직 플레이에 있다'고
+            // 적혀 있어 피해·격파 대상이다. 종전 피해 면역은 원문에 없어 제거했다
+            // (격파 시 W93RescuedLeavesPlay가 장착을 풀고 구금실 덱으로 보낸다).
             // v3.16.14 — 인질극(50121): M.O.D.O.K.은 피해를 받을 수 없다.
             if (W93DamageImmune(target)) { Say("인질극: M.O.D.O.K.은 피해를 받을 수 없습니다."); Ui.Sound(SoundKind.Deny); return 0; }
             if (W99DamageImmune(target)) { Say("절망의 미래: 인챈트리스는 피해를 받지 않습니다."); Ui.Sound(SoundKind.Deny); return 0; }
@@ -2810,21 +2887,48 @@ namespace MarvelChampionsPC.Engine
             if (amount <= 0) return 0;
             // v3.16 — 과거로 되돌리기(40033)의 피해 제한.
             // 구간37 E2 — "피해를 줄 수 없다"는 방지와 별개라 방지 불가 피해에도 적용
-            if (W71BlocksDamage(target)) { Ui.Sound(SoundKind.Deny); return 0; }
+            if (W71BlocksDamage(target, source)) { Ui.Sound(SoundKind.Deny); return 0; }
             // v3.16 — 염동 역장(40012) · 네메시스 염동 역장(40034): 아군 피해 방지.
             if (!unprev && W71TryPreventFriendlyDamage(target, ref amount)) { Ui.Refresh(); return 0; }
             if (amount <= 0) return 0;
-            // 구간13 근사 — 진동 저항(14027): StrikeAndRetaliate를 타지 않는 직접 피해
-            // [[공격]] 이벤트에도 -1. Strike 경유분은 그쪽에서 이미 줄였고
-            // GmwCurrentStrikeAttacker가 서 있어 여기서 중복하지 않는다.
+            // 정리2 묶음1 근사5 — 진동 저항(14027)·크리 전투 갑옷(16131): "각 공격에서
+            // 받는 피해 -1"이라 StrikeAndRetaliate를 타지 않는 공격 라벨 능력의 직접
+            // 피해에도 -1이다. 공격 판정은 공용 라벨 판정(해결 중 [[Attack]] 이벤트 ·
+            // 효과 범위에 실린 (attack) 라벨)으로 한다. Strike 경유분은 그쪽에서 이미
+            // 줄였고 GmwCurrentStrikeAttacker가 서 있어 여기서 중복하지 않는다.
+            // 조우 측 효과 피해는 플레이어의 공격이 아니라 제외한다.
             if (!unprev && GmwCurrentStrikeAttacker == null && target != null && amount > 0 &&
-                ResolvingEventCard != null && HasTrait(ResolvingEventCard, "Attack") &&
-                (source == null || !source.Contains("압살")) &&
-                target.Attachments.Any(a => a.Def != null && a.Def.Code == "14027" && !IsTextBlanked(a)))
+                !InEncounterEffect &&
+                ((ResolvingEventCard != null && DefHasAbilityLabel(ResolvingEventCard.Def, "Attack")) ||
+                 CurrentAbilityIsAttack) &&
+                (source == null || !source.Contains("압살")))
             {
-                amount = Math.Max(0, amount - 1);
-                Say($"진동 저항: {target.Name}이(가) 공격으로 받는 피해 -1 (피해 {amount})");
+                foreach (string armorCode in new[] { "14027", "16131" })
+                {
+                    if (amount <= 0) break;
+                    Card armor = target.Attachments.FirstOrDefault(a => a.Def != null &&
+                        a.Def.Code == armorCode && !IsTextBlanked(a));
+                    if (armor == null) continue;
+                    amount = Math.Max(0, amount - 1);
+                    Say($"{armor.Name}: {Josa.Iga(target.Name)} 공격으로 받는 피해 -1 (피해 {amount})");
+                }
                 if (amount <= 0) { Ui.Refresh(); return 0; }
+            }
+            // 구간47 P1 — 사이클롭스(49015): "각 공격으로 받는 피해 +1"은 Strike 경로뿐 아니라
+            // 공격 라벨 이벤트·능력의 후반 직접 피해(48007 밤프! 적 각각 3)에도 붙는다.
+            // Strike 경유분은 그쪽에서 이미 더했고 GmwCurrentStrikeAttacker가 서 있어 중복하지 않는다.
+            if (!unprev && GmwCurrentStrikeAttacker == null && target != null && amount > 0 &&
+                !InEncounterEffect && Enemies.Contains(target) &&
+                ((ResolvingEventCard != null && DefHasAbilityLabel(ResolvingEventCard.Def, "Attack")) ||
+                 CurrentAbilityIsAttack) &&
+                (source == null || !source.Contains("압살")))
+            {
+                int cyc = W84EnemyDamageBonus(target);
+                if (cyc > 0)
+                {
+                    amount += cyc;
+                    Say($"사이클롭스: {Josa.Iga(target.Name)} 공격으로 받는 피해 +{cyc} (피해 {amount})");
+                }
             }
             // 웨이브2 결정 27 — 시간 방패(11014): 기본 공격만이 아니라 모든 공격에 반응한다.
             // StrikeAndRetaliate 경유 공격은 거기서 이미 처리돼 방패가 버려진 뒤라 여기선 안 걸리고,
@@ -2861,7 +2965,7 @@ namespace MarvelChampionsPC.Engine
             // v3.4 — "챔피언이 간다!"(29025): [[챔피언]] 캐릭터는 이번 라운드 피해를 받지 않는다.
             if (target != null && ChampionsImmuneCards.Contains(target))   // 웨이브5 재검사 — 해결 시점 캐릭터만
             {
-                Say($"'{target.Name}'은(는) \"챔피언이 간다!\"로 피해를 받지 않습니다.");
+                Say($"{Josa.QEun(target.Name)} \"챔피언이 간다!\"로 피해를 받지 않습니다.");
                 return 0;
             }
             // v3.12 — 염동 방패(34007): 적의 공격 피해를 대신 이 카드가 받는다.
@@ -3009,23 +3113,13 @@ namespace MarvelChampionsPC.Engine
                 }
             }
 
-            if (target.NoHitPoints)
-            {
-                // 웨이브4 재검사 D — 무한 체력(헬라 부상 면)은 격파되지 않을 뿐
-                // 피해는 줄 수 있다(원작 룰북). 강인함은 정상적으로 소모되고,
-                // 피해가 실제로 들어간 것으로 취급한다.
-                if (target.Tough)
-                {
-                    StripTough(target);
-                    Say($"{target.Name}의 강인함이 피해를 막습니다.");
-                    Ui.Animate(AnimKind.ToughBreak, target.Uid, amount.ToString());
-                    return 0;
-                }
-                target.Damage += amount;   // 구간21 근사 A4 — 피해 토큰은 쌓이고 뒤집으면 초기화된다
-                Say($"{target.Name}에게 피해 {amount}점" + (source != null ? $" ({source})" : "") + " (무한 체력 — 격파되지 않습니다)");
-                Ui.Animate(AnimKind.Damage, target.Uid, (heavy ? "!" : "") + amount);
-                return amount;
-            }
+            // 정리3 항목11(근사3) — 무한 체력(헬라 부상 면·박물관 탈출 컬렉터 B면)은
+            // 격파되지 않을 뿐 피해는 줄 수 있다(원작 룰북). 종전에는 여기서 일찍
+            // 반환해 아래 피해 조정·would-take 난입·피해 후 반응·공격 기록·초과
+            // 피해 판정을 전부 건너뛰었다. 이제 조기 반환 없이 일반 경로를 그대로
+            // 타고, 체력 여유(room) 계산만 무한으로 취급한다(아래 toughRoom·
+            // roomBefore). 격파 판정 가드(!NoHitPoints)는 말미에 그대로 있다.
+            // 피해 토큰은 쌓이고 뒤집으면 초기화된다(구간21 근사 A4).
 
             // 구간39 P1 — "피해를 받을 수 없다"(40132·40146·40153)·상수 감소(40156)는
             // 강인함보다 먼저라, 막히거나 0으로 줄면 강인함을 잃지 않는다.
@@ -3035,7 +3129,10 @@ namespace MarvelChampionsPC.Engine
             if (!unprev && W117DavosPreventDamage(target, amount)) return 0;
             if (target.Tough)
             {
-                int toughRoom = Math.Max(0, target.MaxHp - target.Damage);
+                // 정리3 항목11 — 무한 체력은 남은 체력이 무한이라 강인함으로 막힌
+                // 피해가 초과 피해가 되지 않는다(로켓 "죽였어!" 오발동 방지).
+                int toughRoom = target.NoHitPoints ? int.MaxValue
+                    : Math.Max(0, target.MaxHp - target.Damage);
                 StripTough(target);
                 Say($"{target.Name}의 강인함이 피해를 막습니다.");
                 Ui.Animate(AnimKind.ToughBreak, target.Uid, amount.ToString());
@@ -3157,7 +3254,10 @@ namespace MarvelChampionsPC.Engine
             // 조정으로 정확히 같아진 경우도 여기서 잡히고, 조정으로 달라진
             // 경우에는 되돌아가지 않는다.
             if (!unprev && GmwTryPreventLethal(target, amount, includeStatue: false)) { Ui.Refresh(); return 0; }
-            int roomBefore = Math.Max(0, target.MaxHp - target.Damage);   // v3.14.3 압살 초과 피해 판정
+            // 정리3 항목11 — 무한 체력은 체력 여유가 무한이라 피해가 잘리지 않고
+            // 초과 피해·압살 판정에도 걸리지 않는다.
+            int roomBefore = target.NoHitPoints ? int.MaxValue
+                : Math.Max(0, target.MaxHp - target.Damage);   // v3.14.3 압살 초과 피해 판정
             // 구간14 재검수 B — 오메가 레드 카보나디움·님로드 단계 상한은 남은 체력으로
             // 잘리기 전 양에 적용한다. 상한을 넘는분은 준 피해가 아니므로 초과 피해
             // (난전 속으로 16042·죽였어 16029a·압살) 계산에서도 빠져야 한다.
@@ -3186,7 +3286,10 @@ namespace MarvelChampionsPC.Engine
             if (real > 0) W91AfterOrionDamaged(target, real);   // v3.16.14 — 오리온(50060) 강인함
             // v1.8.1 — 초과 피해(오버킬): 실제로 깎인 양이 적어도 로그·데미지 숫자는 요청한 피해량 그대로 보여 준다.
             int shown = real < amount ? amount : real;
-            Say($"{target.Name}에게 피해 {shown}점" + (source != null ? $" ({source})" : "") + $" → HP {target.MaxHp - target.Damage}/{target.MaxHp}");
+            // 정리3 항목11 — 무한 체력은 HP 수치 대신 종전 문구를 유지한다(MaxHp 0이라 음수 HP 방지).
+            Say($"{target.Name}에게 피해 {shown}점" + (source != null ? $" ({source})" : "") +
+                (target.NoHitPoints ? " (무한 체력 — 격파되지 않습니다)"
+                                    : $" → HP {target.MaxHp - target.Damage}/{target.MaxHp}"));
             Ui.Animate(AnimKind.Damage, target.Uid, (heavy ? "!" : "") + shown);
             Ui.Sound(heavy || real >= 5 ? SoundKind.HitHeavy : SoundKind.HitLight);
 
@@ -3211,10 +3314,10 @@ namespace MarvelChampionsPC.Engine
                 Ui.Animate(AnimKind.Defeat, target.Uid, target.Def != null ? target.Def.Code : null);
                 if (owner != null && PlayerCount > 1)
                 {
-                    DefeatPlayer(owner, $"{owner.HeroName}이(가) 쓰러졌습니다.");
+                    DefeatPlayer(owner, $"{Josa.Iga(owner.HeroName)} 쓰러졌습니다.");
                     return real;
                 }
-                Lose($"{HeroName}이(가) 쓰러졌습니다.");
+                Lose($"{Josa.Iga(HeroName)} 쓰러졌습니다.");
                 return real;
             }
             if (target.Def.Kind == CardType.Ally && target.Damage >= target.MaxHp)
@@ -3232,18 +3335,18 @@ namespace MarvelChampionsPC.Engine
                 DefeatMinion(target);
             }
             // v3.0 — 타워 디펜스: 활성 빌런이 아닌 빌런도 따로 격파 판정.
-            if (IsTowerDefense && IsCrewVillain(target) && target.Damage >= target.MaxHp) TdVillainDefeated(target);
+            if (IsTowerDefense && IsCrewVillain(target) && !target.NoHitPoints && target.Damage >= target.MaxHp) TdVillainDefeated(target);
             // v2.7 — 무한 체력(박물관 탈출 컬렉터 B면)은 격파되지 않는다.
             // v3.5 — 인쇄 체력이 없는 캐릭터(헬라 부상 면)도 격파되지 않는다.
             // v3.6 — 타워 디펜스 빌런은 TdVillainDefeated 가 단계 진행·격파를 맡는다(체력 0 유지 포함).
             if (target == Villain && !target.NoHitPoints && target.Damage >= target.MaxHp && !GmwInfiniteVillainHp
                 && !(IsTowerDefense && IsCrewVillain(target)))
                 VillainDefeated();
-            else if (IsWreckingCrew && IsCrewVillain(target) && target.Damage >= target.MaxHp)
+            else if (IsWreckingCrew && IsCrewVillain(target) && !target.NoHitPoints && target.Damage >= target.MaxHp)
                 CrewVillainDefeated(target);
-            else if (IsSinisterSix && IsCrewVillain(target) && target.Damage >= target.MaxHp)
+            else if (IsSinisterSix && IsCrewVillain(target) && !target.NoHitPoints && target.Damage >= target.MaxHp)
                 SmSinisterSixDefeated(target);   // 구간26 E6 — 비활성 빌런 격파도 따로 놓기·위협 제거
-            else if (IsFourHorsemen && IsCrewVillain(target) && target.Damage >= target.MaxHp)
+            else if (IsFourHorsemen && IsCrewVillain(target) && !target.NoHitPoints && target.Damage >= target.MaxHp)
             {
                 if (W83HorsemanProtected(target)) W83CapHorsemanDamage(target);
                 else W83HorsemanDefeated(target);
@@ -3285,7 +3388,9 @@ namespace MarvelChampionsPC.Engine
         public int MoveDamage(Card to, int amount, string source = null)
         {
             if (to == null || amount <= 0) return 0;
-            int room = to.MaxHp - to.Damage;
+            // 정리3 항목11 — 무한 체력은 여유가 무한이라 피해 이동도 받는다
+            // (종전에는 room 0이라 이동이 통째로 무효였다).
+            int room = to.NoHitPoints ? int.MaxValue : to.MaxHp - to.Damage;
             if (room < 0) room = 0;
             // v1.9.12 — 받을 수 있는 피해가 없으면 아무 일도 일어나지 않은 이유를 남긴다.
             if (room == 0)
@@ -3313,7 +3418,9 @@ namespace MarvelChampionsPC.Engine
             int real = isEnemy ? amount : Math.Min(amount, room);
             real = W64OmegaRedDamageCap(to, real);   // 웨이브6 검수 — 이동 피해로도 오메가 레드는 격파되지 않는다
             to.Damage += real;
-            Say($"{to.Name}에게 피해 {amount}점 이동" + (source != null ? $" ({source})" : "") + $" → HP {Math.Max(0, to.MaxHp - to.Damage)}/{to.MaxHp}");
+            Say($"{to.Name}에게 피해 {amount}점 이동" + (source != null ? $" ({source})" : "") +
+                (to.NoHitPoints ? " (무한 체력 — 격파되지 않습니다)"
+                                : $" → HP {Math.Max(0, to.MaxHp - to.Damage)}/{to.MaxHp}"));
             Ui.Animate(AnimKind.Damage, to.Uid, amount.ToString());
             Ui.Sound(real >= 5 ? SoundKind.HitHeavy : SoundKind.HitLight);
             if (Minions.Contains(to) && to.Damage >= to.MaxHp)
@@ -3322,11 +3429,11 @@ namespace MarvelChampionsPC.Engine
                     W5FSpotExcessDefeat = amount > room;   // 구간29 E5 — 이동 피해 초과분
                 DefeatMinion(to);
             }
-            else if (IsTowerDefense && IsCrewVillain(to) && to.Damage >= to.MaxHp) TdVillainDefeated(to);
-            else if (to == Villain && to.Damage >= to.MaxHp) VillainDefeated();
-            else if (IsWreckingCrew && IsCrewVillain(to) && to.Damage >= to.MaxHp) CrewVillainDefeated(to);
-            else if (IsSinisterSix && IsCrewVillain(to) && to.Damage >= to.MaxHp) SmSinisterSixDefeated(to);   // 구간26 E6
-            else if (IsFourHorsemen && IsCrewVillain(to) && to.Damage >= to.MaxHp)
+            else if (IsTowerDefense && IsCrewVillain(to) && !to.NoHitPoints && to.Damage >= to.MaxHp) TdVillainDefeated(to);
+            else if (to == Villain && !to.NoHitPoints && to.Damage >= to.MaxHp && !GmwInfiniteVillainHp) VillainDefeated();
+            else if (IsWreckingCrew && IsCrewVillain(to) && !to.NoHitPoints && to.Damage >= to.MaxHp) CrewVillainDefeated(to);
+            else if (IsSinisterSix && IsCrewVillain(to) && !to.NoHitPoints && to.Damage >= to.MaxHp) SmSinisterSixDefeated(to);   // 구간26 E6
+            else if (IsFourHorsemen && IsCrewVillain(to) && !to.NoHitPoints && to.Damage >= to.MaxHp)
             {
                 if (W83HorsemanProtected(to)) W83CapHorsemanDamage(to);
                 else W83HorsemanDefeated(to);
@@ -3340,8 +3447,8 @@ namespace MarvelChampionsPC.Engine
                 if (owner != null) { using (As(owner)) saved = TryIdentityDefeatReplacement(owner); }
                 if (!saved && !GameEnded)
                 {
-                    if (owner != null && PlayerCount > 1) DefeatPlayer(owner, $"{owner.HeroName}이(가) 쓰러졌습니다.");
-                    else Lose($"{HeroName}이(가) 쓰러졌습니다.");
+                    if (owner != null && PlayerCount > 1) DefeatPlayer(owner, $"{Josa.Iga(owner.HeroName)} 쓰러졌습니다.");
+                    else Lose($"{Josa.Iga(HeroName)} 쓰러졌습니다.");
                 }
             }
             if (IsCrewVillain(to) && !CrewVillains.Contains(to))
@@ -3416,12 +3523,12 @@ namespace MarvelChampionsPC.Engine
             if (GmwTryPreventLethal(ally, amount, includeStatue: false)) { Ui.Refresh(); return; }
             int damageBefore = ally.Damage;
             ally.Damage += amount;
-            Say($"{ally.Name}이(가) 결과 피해 {amount}점을 받습니다 → HP {ally.MaxHp - ally.Damage}/{ally.MaxHp}");
+            Say($"{Josa.Iga(ally.Name)} 결과 피해 {amount}점을 받습니다 → HP {ally.MaxHp - ally.Damage}/{ally.MaxHp}");
             Ui.Animate(AnimKind.Damage, ally.Uid, amount.ToString());
             Ui.Sound(SoundKind.HitLight);
             if (ally.Damage >= ally.MaxHp)
             {
-                Say($"{ally.Name}이(가) 결과 피해로 쓰러졌습니다. (결과 피해 {amount})");
+                Say($"{Josa.Iga(ally.Name)} 결과 피해로 쓰러졌습니다. (결과 피해 {amount})");
                 PlayerState allyOwner = ally.Owner;
                 bool controlled = W63IsControlledAlly(ally);
                 // 웨이브5 재검사 — SP//dr(30021): 초과 결과 피해로 격파되면 손에 넣는다.
@@ -3481,6 +3588,9 @@ namespace MarvelChampionsPC.Engine
                     W115AfterRecover(healOwner);
                     // 2026-12-15 의무 감사 — 감각 과부하(60032)·매기 수녀도 카드 효과 회복에 반응.
                     if (!GameEnded) W111AfterRecover(healOwner);
+                    // 정리1C 근사13 — 연민(32182·32192)도 카드 효과 회복 뒤에 제시한다
+                    //   (기본 회복은 Recover 말미 명시 제시와 겹치지 않게 억제 카운터로 막는다).
+                    if (!GameEnded) W6OfferCompassionAfterRecover(healOwner);
                 }
             }
             Ui.Refresh();
@@ -3523,7 +3633,7 @@ namespace MarvelChampionsPC.Engine
             if (!W93LosesStalwart(target) && ((st == Status.Stunned && W66BlocksStun(target)) ||
                 ((st == Status.Stunned || st == Status.Confused) && IsStalwartAny(target))))
             {
-                Say($"{target.Name}은(는) 확고라 {name} 상태가 되지 않습니다.");
+                Say($"{Josa.Eun(target.Name)} 확고라 {name} 상태가 되지 않습니다.");
                 Ui.Sound(SoundKind.Deny);
                 return;
             }
@@ -3559,7 +3669,7 @@ namespace MarvelChampionsPC.Engine
                 int max = W6ToughMax(target);
                 if (target.ToughCards >= max)
                 {
-                    Say($"{target.Name}은(는) 이미 강인함 상태 카드를 최대({max}장)로 가지고 있습니다.");
+                    Say($"{Josa.Eun(target.Name)} 이미 강인함 상태 카드를 최대({max}장)로 가지고 있습니다.");
                     return;
                 }
                 target.ToughCards += 1;
@@ -3631,7 +3741,19 @@ namespace MarvelChampionsPC.Engine
 
         // v3.15.23 — activationThreat: 암약 활성화가 놓는 위협이면 실제로 놓인 양을
         // 활성화 측정 프레임에 누적한다(과신 02031). 방지·대체로 안 놓이면 세지 않는다.
-        public void PlaceThreat(Card scheme, int amount, string source = null, bool allowInterrupt = true, bool activationThreat = false, Card sourceCharacter = null)
+        /// <summary>정리4 묶음A 근사15 — 출처 카드를 아는 호출부는 sourceCard로 넘기면
+        /// 효과 범위를 열어 교통 체증(60189) 출처 캐릭터·행위자 판정이 확정된다.
+        /// 모르는 호출부는 코어 진입에서 ThreatSourceCharacter로 도출한다.</summary>
+        public void PlaceThreat(Card scheme, int amount, string source = null, bool allowInterrupt = true,
+                                bool activationThreat = false, Card sourceCharacter = null, Card sourceCard = null)
+        {
+            if (sourceCard == null || ReferenceEquals(sourceCard, CurrentEffectSourceCard))
+            { PlaceThreatCore(scheme, amount, source, allowInterrupt, activationThreat, sourceCharacter); return; }
+            using (EffectScope(sourceCard))
+                PlaceThreatCore(scheme, amount, source, allowInterrupt, activationThreat, sourceCharacter);
+        }
+
+        private void PlaceThreatCore(Card scheme, int amount, string source = null, bool allowInterrupt = true, bool activationThreat = false, Card sourceCharacter = null)
         {
             LastPlacedThreatAmount = 0;
             if (scheme == null || amount <= 0) return;
@@ -3646,7 +3768,10 @@ namespace MarvelChampionsPC.Engine
                 Card crewScheme = CrewSchemeOf(sourceCharacter);
                 if (crewScheme != null) scheme = crewScheme;
             }
-            // Wave 11 중앙 검수 — 교통 체증(60189): 차량 장착 캐릭터가 놓는 위협은 교통 체증으로.
+            // Wave 11 중앙 검수·정리4 묶음A 근사15 — 교통 체증(60189): 차량 장착
+            // 캐릭터가 놓는 위협은 교통 체증으로. 출처 캐릭터를 안 넘긴 호출부도
+            // 효과 범위·출처 이름에서 도출해 적용한다.
+            if (sourceCharacter == null) sourceCharacter = ThreatSourceCharacter(source);
             if (sourceCharacter != null) scheme = W113TrafficJamRedirect(scheme, sourceCharacter);
             // v3.16.3 — 44022 내 책임 아냐: 위협을 피해로 바꾸는 난입(예약된 상태).
             if (allowInterrupt) W74OfferNotMyResponsibility(scheme, ref amount, source);   // 웨이브7 검수(44) — 손패 난입
@@ -4014,7 +4139,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             Card m = Wave2SearchEncounter("하수인 찾기", d => d.Kind == CardType.Minion);
                             if (m == null) { Say($"{p.Label}: 찾을 하수인이 없습니다."); return; }
-                            Say($"{p.Label}: '{m.Name}'을(를) 찾아 공개합니다.");
+                            Say($"{p.Label}: {Josa.QEul(m.Name)} 찾아 공개합니다.");
                             // 웨이브2 재검사 — 원문이 "reveals it"이라 공개 경로로 해결한다(쇄도·취소 난입 포함).
                             BeginRevealScope();
                             try { ResolveEncounter(m); }
@@ -4044,14 +4169,33 @@ namespace MarvelChampionsPC.Engine
 
         /// <param name="via">위협을 제거한 출처. 기본은 <see cref="ThreatRemovalSource.Direct"/>(저지 아님)이며,
         /// 히어로의 저지만 <see cref="ThreatRemovalSource.HeroThwart"/> 로 넘긴다(전세 역전 15015 반응 조건).</param>
-        public void RemoveThreat(Card scheme, int amount, string source = null, ThreatRemovalSource via = ThreatRemovalSource.Direct, Card sourceCharacter = null)
+        /// <summary>정리4 묶음A 근사15 — PlaceThreat과 같은 출처 카드 인자.</summary>
+        public void RemoveThreat(Card scheme, int amount, string source = null,
+                                 ThreatRemovalSource via = ThreatRemovalSource.Direct,
+                                 Card sourceCharacter = null, Card sourceCard = null)
+        {
+            if (sourceCard == null || ReferenceEquals(sourceCard, CurrentEffectSourceCard))
+            { RemoveThreatCore(scheme, amount, source, via, sourceCharacter); return; }
+            using (EffectScope(sourceCard))
+                RemoveThreatCore(scheme, amount, source, via, sourceCharacter);
+        }
+
+        private void RemoveThreatCore(Card scheme, int amount, string source = null, ThreatRemovalSource via = ThreatRemovalSource.Direct, Card sourceCharacter = null)
         {
             if (scheme == null || amount <= 0) return;
-            // Wave 11 중앙 검수 — 교통 체증(60189): 차량 장착 캐릭터가 제거하는 위협은 교통 체증에서.
+            // Wave 11 중앙 검수·정리4 묶음A 근사15 — 교통 체증(60189): 차량 장착
+            // 캐릭터가 제거하는 위협은 교통 체증에서. 출처 캐릭터 미지정 호출부도 도출한다.
+            if (sourceCharacter == null) sourceCharacter = ThreatSourceCharacter(source);
             if (sourceCharacter != null) scheme = W113TrafficJamRedirect(scheme, sourceCharacter);
             // Wave 11 중앙 검수 — [[저지]] 이벤트로 제거하면 출처를 히어로 저지로 본다
             //   (잠복 61014 +2 · 스파이더우먼 61016 등 via 판정 공용).
-            if (via == ThreatRemovalSource.Direct && ResolvingEventCard != null && HasTrait(ResolvingEventCard, "Thwart"))
+            // 정리2 묶음1 — 이벤트가 아닌 (저지) 라벨 능력(업그레이드·서포트·아이덴티티)도
+            //   같은 공용 판정(CurrentAbilityIsThwart)으로 히어로 저지로 본다. 호출처가
+            //   Direct로 넘겨도 순찰·저지 차단이 적용된다. 저지 라벨이 없는 직접 제거
+            //   (팔콘 등)는 그대로 Direct라 순찰을 우회한다.
+            if (via == ThreatRemovalSource.Direct && !InEncounterEffect &&
+                ((ResolvingEventCard != null && DefHasAbilityLabel(ResolvingEventCard.Def, "Thwart")) ||
+                 CurrentAbilityIsThwart))
                 via = ThreatRemovalSource.HeroThwart;
             // 구간5B — 순찰: 저지 분류(기본 저지·저지 이벤트·저지 능력)의 메인 음모 위협 제거는
             // 후보 선택을 우회한 경로(케이블 화살 04008 등)에서도 막는다. 저지가 아닌 직접 제거는 통과.
@@ -4065,7 +4209,7 @@ namespace MarvelChampionsPC.Engine
                   !IsTextBlanked(sourceCharacter)) &&   // 와스프 동료는 순찰 무시
                 !IsEncounterThreatRemoval(via))
             {
-                Say("순찰 하수인과 교전 중이라 메인 음모를 저지할 수 없습니다.");
+                Say("순찰: 교전 중인 하수인이 있어 메인 음모를 저지할 수 없습니다.");
                 Ui.Sound(SoundKind.Bad);
                 return;
             }
@@ -4118,7 +4262,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             // v3.16 — 플레이어 부가 음모(테크노바이러스 정화) · 과거로 되돌리기(40033)의 제거 제한.
-            string w71Block = W71ThreatRemovalBlock(scheme, via);   // 웨이브7 검수 — 동료 저지 출처까지 본다
+            string w71Block = W71ThreatRemovalBlock(scheme, via, source);   // 웨이브7 검수·정리4 묶음A — 출처 행위자까지 본다
             if (w71Block != null)
             {
                 Say(w71Block);
@@ -4191,7 +4335,7 @@ namespace MarvelChampionsPC.Engine
             //  → 조우 카드·빌런·시나리오 효과(ThreatRemovalSource.Encounter 또는 조우 효과 범위)는 통과한다.
             // 27186 망막 디스플레이의 위기 무시는 기본 저지만이다(저지 이벤트·능력에는 적용 없음).
             bool smBasicThwartIgnoresCrisis = SmIgnoreCrisis && via == ThreatRemovalSource.HeroThwart && source == "기본 저지";
-            if (scheme == MainScheme && CrisisInPlay && !MtsIgnoreCrisis && !smBasicThwartIgnoresCrisis && !IsEncounterThreatRemoval(via) && !Wave4IgnoresCrisis && !W6IgnoresCrisis)   // 위상 상태 섀도우캣은 위기 무시(웨이브6 검수 A)
+            if (scheme == MainScheme && CrisisInPlay && !MtsIgnoreCrisis && !smBasicThwartIgnoresCrisis && !IsEncounterThreatRemoval(via) && !Wave4IgnoresCrisis && !W6IgnoresCrisis && !W73IgnoreCrisisThisThwart)   // 구간41 E1 — 타고난 비행·'풀' 점검   // 위상 상태 섀도우캣은 위기 무시(웨이브6 검수 A)
             {
                 Say("위기 아이콘 때문에 플레이어 카드로는 메인 음모의 위협을 제거할 수 없습니다.");
                 Ui.Sound(SoundKind.Bad);
@@ -4243,6 +4387,8 @@ namespace MarvelChampionsPC.Engine
                 cleared = real > 0 && scheme.Threat <= 0;
                 Say($"{scheme.Name}에서 위협 {real} 제거 → {scheme.Threat}/{SideSchemeBaseThreat(scheme)}" + (source != null ? $" ({source})" : ""));
                 Ui.Animate(AnimKind.Flash, scheme.Uid, null);
+                // 구간44 E1 — 유전자 풀 위협이 9 미만으로 내려가면 병사 체력 +3 환원·격파.
+                if (real > 0) W83AfterThreatRemoved(scheme, real);
             }
             Ui.Sound(SoundKind.Thwart);
             if (!GameEnded && IsMojoMania) W66AfterThreatRemoved(scheme, cleared);   // v3.15 스파이럴 추적
@@ -4349,7 +4495,7 @@ namespace MarvelChampionsPC.Engine
                 // v3.12 — 영속(Permanent) 부가 음모(세계를 삼키다 34030)는 격파되지 않는다.
                 // 웨이브6 검수 B — 무관용 작전(32104)은 센티넬의 밤(32087b)이 있으면 영속을 얻는다.
                 // 구간40 E1 — 손아귀(40168a)는 영속이어도 마지막 위협 제거 시 강제 반응으로 뒤집힌다.
-                if ((scheme.Def.Permanent && scheme.Def.Code != "40168a") || (scheme.Def.Code == "32104" && W6OztPermanent)) Say($"{scheme.Name}은(는) 영속이라 격파되지 않습니다.");
+                if ((scheme.Def.Permanent && scheme.Def.Code != "40168a") || (scheme.Def.Code == "32104" && W6OztPermanent)) Say($"{Josa.Eun(scheme.Name)} 영속이라 격파되지 않습니다.");
                 else CompleteSideScheme(scheme, via);   // 웨이브7 확인 필요 4 — 케이블 본인 격파 판정용 출처 전달
             }
             // v2.7 — 박물관 탈출 3B: 메인 음모 위협이 0이 되면 플레이어들이 승리한다.
@@ -4374,7 +4520,7 @@ namespace MarvelChampionsPC.Engine
             if (IsWreckingCrew && CrewSchemes.Contains(scheme) && !IsTextBlanked(scheme))   // 구간9 재검수 — 본문 무효면 이탈 가능
             {
                 scheme.Threat = 0;
-                Say($"'{scheme.Name}'은(는) 해당 빌런이 플레이 영역에 있는 동안 격파되지 않습니다.");
+                Say($"{Josa.QEun(scheme.Name)} 해당 빌런이 플레이 영역에 있는 동안 격파되지 않습니다.");
                 Ui.Refresh();
                 return;
             }
@@ -4421,7 +4567,7 @@ namespace MarvelChampionsPC.Engine
                 Card target = PickEnemy("미행 — 피해 4", true, true, true);   // 피해 효과는 공격이 아니다(경호 무시)
                 if (target != null)
                 {
-                    Say($"미행: {scheme.Name}이(가) 격파되어 {target.Name}에게 피해 4점");
+                    Say($"미행: {Josa.Iga(scheme.Name)} 격파되어 {target.Name}에게 피해 4점");
                     Ui.Animate(AnimKind.HeroStrike, target.Uid, "4");
                     Ui.Pause(220);
                     DealDamage(target, 4, false, "미행", true);
@@ -4444,7 +4590,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 if (t2 != null)
                 {
-                    Say($"미행: {scheme.Name}이(가) 격파되어 {t2.Name}에게 피해 4점");
+                    Say($"미행: {Josa.Iga(scheme.Name)} 격파되어 {t2.Name}에게 피해 4점");
                     Ui.Animate(AnimKind.HeroStrike, t2.Uid, "4");
                     Ui.Pause(220);
                     DealDamage(t2, 4, false, "미행", true);
@@ -4540,7 +4686,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     a.Zone = Zone.Discard;
                     if (!cardOwner.Discard.Contains(a)) cardOwner.Discard.Add(a);
-                    Say($"{a.Name}은(는) 소유자({cardOwner.Label})가 탈락해 버린 더미로 갑니다.");
+                    Say($"{Josa.Eun(a.Name)} 소유자({cardOwner.Label})가 탈락해 버린 더미로 갑니다.");
                     continue;
                 }
                 a.Zone = Zone.Hand;
@@ -4548,7 +4694,7 @@ namespace MarvelChampionsPC.Engine
                 { if (!cardOwner.Hand.Contains(a)) cardOwner.Hand.Add(a); }
                 else if (!Hand.Contains(a)) Hand.Add(a);
                 names.Add(a.Name);
-                Say($"{a.Name}을(를) {(cardOwner != null ? cardOwner.Label + "의 " : "")}손으로 되돌립니다.");
+                Say($"{Josa.Eul(a.Name)} {(cardOwner != null ? cardOwner.Label + "의 " : "")}손으로 되돌립니다.");
             }
             scheme.Attachments.Clear();
             SideSchemes.Remove(scheme);
@@ -4628,7 +4774,7 @@ namespace MarvelChampionsPC.Engine
             }
 
             if (names.Count > 0)
-                Ui.Notify("카드 회수", $"'{scheme.Name}'이(가) 격파되어 " + string.Join(", ", names) + "을(를) 손으로 되돌려받았습니다.");
+                Ui.Notify("카드 회수", $"{Josa.QIga(scheme.Name)} 격파되어 " + Josa.Eul(string.Join(", ", names)) + " 손으로 되돌려받았습니다.");
             Ui.Refresh();
         }
 
@@ -4694,7 +4840,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(ally);
                 ally.Zone = Zone.Victory;
                 if (!VictoryDisplay.Contains(ally)) VictoryDisplay.Add(ally);
-                Say($"{ally.Name}이(가) 격파되었습니다 — 승리 영역으로 갑니다. (승리 0)");
+                Say($"{Josa.Iga(ally.Name)} 격파되었습니다 — 승리 영역으로 갑니다. (승리 0)");
                 Ui.Refresh();
                 return;
             }
@@ -4718,7 +4864,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             // v3.14.1 — 하수인의 공격으로 캐릭터가 격파되었는가(37026 · 37027 · 37028 판정).
-            if (W65AttackingMinion != null) W65AttackDefeatedCharacter = true;
+            if (W65AttackingMinion != null) { W65AttackDefeatedCharacter = true; W65AttackDefeatedAlly = true; }   // 구간45 E5
             // v3.14.1 — 38011 카르마가 격파되면 조종한 동료를 하수인으로 되돌린다.
             if (ally != null && ally.Def != null && ally.Def.Code == "38011") W65KarmaLeavesPlay();
             // Wave 9 — 구원(51036) 동료 격파: 구원은 승리 영역, 하수인은 조우 버린 더미로.
@@ -4726,7 +4872,7 @@ namespace MarvelChampionsPC.Engine
             // v3.12 — 정신 지배로 조종하는 하수인은 격파되면 조우 버린 카드 더미로 간다.
             if (ally != null && W63IsControlledAlly(ally))
             {
-                Say($"{ally.Name}이(가) 격파되었습니다.");
+                Say($"{Josa.Iga(ally.Name)} 격파되었습니다.");
                 W63DiscardControlledAlly(ally);
                 Ui.Refresh();
                 return;
@@ -4735,7 +4881,7 @@ namespace MarvelChampionsPC.Engine
             if (ally != null && W6InEnemyAttack && IsWideawakeScenario && AllPlay.Contains(ally)
                 && W6AllyDefeatedByEnemy(ally))
             {
-                Say($"{ally.Name}이(가) 격파되었습니다.");
+                Say($"{Josa.Iga(ally.Name)} 격파되었습니다.");
                 Ui.Refresh();
                 return;
             }
@@ -4762,7 +4908,7 @@ namespace MarvelChampionsPC.Engine
                     if (pick != null)
                     {
                         TryReady(pick, "메이저 빅토리", Active);
-                        Say($"메이저 빅토리: {pick.Name}을(를) 준비시킵니다.");
+                        Say($"메이저 빅토리: {Josa.Eul(pick.Name)} 준비시킵니다.");
                     }
                 }
             }
@@ -4791,7 +4937,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     ally.Zone = Zone.Victory;
                     if (!VictoryDisplay.Contains(ally)) VictoryDisplay.Add(ally);
-                    Say("'매그니토'을(를) 승리 영역에 넣습니다. (승리 1)");
+                    Say("'매그니토'를 승리 영역에 넣습니다. (승리 1)");
                 }
                 // 웨이브11 외부감사 §1-5 — 승리 음수 동료 공용 분기(60210a/b 타이포이드 메리).
                 // 구출된 포로(50091)·몰록(40079)은 위 하드코딩 분기에서 이미 반환하므로 여기
@@ -4803,7 +4949,7 @@ namespace MarvelChampionsPC.Engine
                     foreach (PlayerState pp in Players) pp.Play.Remove(ally);
                     ally.Zone = Zone.Victory;
                     if (!VictoryDisplay.Contains(ally)) VictoryDisplay.Add(ally);
-                    Say($"'{ally.Name}'을(를) 승리 영역에 넣습니다. (승리 {ally.Def.VictoryValue})");
+                    Say($"{Josa.QEul(ally.Name)} 승리 영역에 넣습니다. (승리 {ally.Def.VictoryValue})");
                 }
                 else
                 {
@@ -4815,7 +4961,7 @@ namespace MarvelChampionsPC.Engine
                 if (!dest.Contains(ally)) dest.Add(ally);
                 }
             }
-            Say($"{ally.Name}이(가) 격파되었습니다.");
+            Say($"{Josa.Iga(ally.Name)} 격파되었습니다.");
             if (ally != null && ally.Def != null && ally.Def.Code == "32066") W6CheckKelly();   // 웨이브6 검수 B
             SmAfterAllyLeavesPlay(ally);   // v3.3 [[웹 워리어]] 동료 퇴장 반응
             W113AfterAllyLeavesPlay(ally);   // Wave 11 구간 C — 가게 주인(60139) 위협 4
@@ -4881,6 +5027,10 @@ namespace MarvelChampionsPC.Engine
             if (!Minions.Contains(minion) &&
                 (minion.Zone == Zone.EncounterDiscard || minion.Zone == Zone.Victory ||
                  minion.Zone == Zone.Discard || minion.Zone == Zone.Removed)) return;
+            // 근사 정리 항목10 — 사이오닉 방패(37034)는 "떠나려 할 때 대신"이라
+            //   격파 반응(마지못한 적 제거·지배된 무고한 자들 등)보다 먼저 해결한다.
+            //   살아남으면 격파로 취급하지 않는다.
+            if (Minions.Contains(minion) && W65PsionicShieldSave(minion)) return;
             if (W94ReluctantFoeDefeated(minion)) return;   // v3.16.14 — 마지못한 적(50181b~50183b)은 장착으로 남는다
             W91OnMinionDefeated(minion);   // v3.16.14 — 지배당한 무고한 자들(50062) 등
             // 웨이브6 검수 — 카보나디움 합성 장치가 있으면 오메가 레드는 어떤 경로로도 격파되지 않는다.
@@ -4900,9 +5050,7 @@ namespace MarvelChampionsPC.Engine
             // 코어 검수 — 생체 역학 개조(01185)는 피해로 인한 격파뿐 아니라 "하수인 하나를
             // 격파한다" 같은 직접 격파 효과에도 발동한다(DealDamage 경로와 같은 강제 난입).
             if (TryBiomechanicalUpgrades(minion)) return;
-            // 구간35 A1 — 사이오닉 방패(37034)는 피해 격파뿐 아니라 직접 격파 등
-            //  플레이 영역을 떠나는 모든 경우에 대신 치료하고 버린다.
-            if (Minions.Contains(minion) && W65PsionicShieldSave(minion)) return;
+            // 사이오닉 방패(37034)는 위쪽(격파 반응 전)에서 이미 판정했다.
             // v3.11 — 13028 비틀: 격파될 때 자원을 쓰거나 조우 덱에 섞는다.
             // 구간13 — 섞어도 격파로 보므로 경로를 끝내지 않고 목적지만 바꾼다.
             // (살아남는 난입 뒤에 둬야 목적지 플래그가 다음 격파까지 남지 않는다.)
@@ -5068,8 +5216,8 @@ namespace MarvelChampionsPC.Engine
                         EncounterDeck.Add(minion);
                         Shuffle(EncounterDeck);
                         Say(beetleShuffle
-                            ? $"비틀: {minion.Name}을(를) 버리는 대신 조우 덱에 섞습니다."
-                            : $"사이버 개조: {minion.Name}을(를) 버리는 대신 조우 덱에 섞습니다.");
+                            ? $"비틀: {Josa.Eul(minion.Name)} 버리는 대신 조우 덱에 섞습니다."
+                            : $"사이버 개조: {Josa.Eul(minion.Name)} 버리는 대신 조우 덱에 섞습니다.");
                     }
                     else ToEncounterDiscard(minion);
                 }
@@ -5239,6 +5387,7 @@ namespace MarvelChampionsPC.Engine
             // 따로 내는 경우와 겹치면 UI 가 같은 카드의 중복 격파 연출을 거른다.
             if (Villain != null) Ui.Animate(AnimKind.Defeat, Villain.Uid, Villain.Def != null ? Villain.Def.Code : null);
             if (Villain != null) W114AfterEnemyDefeated(Villain);   // Wave 11 구간 D — 정황 증거(61010) 반응
+            W84AfterEnemyDefeated(CurrentDefeatCredit());   // 구간47 E5 — 운명의 전환(48014) 빌런 격파도 적 격파
             // 구간28 확정6 — 빌런 단계 격파도 "Nova defeats an enemy"다(생존 인터셉트를 지난 지점).
             W5FOnVictoryTrigger(CurrentDefeatCredit());
             if (IsWreckingCrew && IsCrewVillain(Villain))
@@ -5273,7 +5422,7 @@ namespace MarvelChampionsPC.Engine
                 W72FlipGraspToBomb();
                 if (GameEnded) return;
             }
-            Win($"{Villain.Def.Ko.Replace(" (I)", "").Replace(" (II)", "").Replace(" (III)", "")}을(를) 쓰러뜨렸습니다!");
+            Win($"{Josa.Eul(Villain.Def.Ko.Replace(" (I)", "").Replace(" (II)", "").Replace(" (III)", ""))} 쓰러뜨렸습니다!");
         }
 
         /// <summary>RRG v1.8 Villain Defeat p.47 — 두 빌런 단계의 제목이 같은가.
@@ -5329,10 +5478,10 @@ namespace MarvelChampionsPC.Engine
             List<string> stages = CurrentVillainStages();
             if (VillainStage + 1 >= stages.Count)
             {
-                Win($"{Scenario.Ko}을(를) 쓰러뜨렸습니다!");
+                Win($"{Josa.Eul(Scenario.Ko)} 쓰러뜨렸습니다!");
                 return;
             }
-            Say($"{Villain.Name}이(가) 쓰러졌습니다! 다음 단계로 전환합니다.");
+            Say($"{Josa.Iga(Villain.Name)} 쓰러졌습니다! 다음 단계로 전환합니다.");
             Ui.Animate(AnimKind.BigBanner, null, "2페이즈!");
             Ui.Sound(SoundKind.Phase);
 
@@ -5385,7 +5534,7 @@ namespace MarvelChampionsPC.Engine
                     ToEncounterDiscard(a);
                 }
                 if (IsKang) KangDiscardFacedownBoosts(old);   // 구간11 재검수 B — 뒷면 부스트 승계 금지
-                Say($"{next.Name}은(는) {old.Name}과(와) 제목이 달라 상태 카드·부착물을 승계하지 않습니다.");
+                Say($"{Josa.Eun(next.Name)} {Josa.Wa(old.Name)} 제목이 달라 상태 카드·부착물을 승계하지 않습니다.");
             }
             // 구간11 판단7 — 캉 I/II는 격파 시 "게임에서 제거"된다(SetAside 아님).
             if (IsKang && old != null) MoveToRemovedArea(old, "단계 전환");
@@ -5799,7 +5948,12 @@ namespace MarvelChampionsPC.Engine
         {
             // 구간5B — 저지 특성 이벤트 해결 중이면 호출처가 thwart를 안 넘겨도 저지 분류다
             // (순찰·위협 제거 차단 필터가 후보 단계부터 적용되게 한다).
-            if (!thwart && ResolvingEventCard != null && HasTrait(ResolvingEventCard, "Thwart"))
+            // 정리2 묶음1 — (저지) 라벨 능력 범위 안에서도 같은 공용 판정을 쓴다
+            //   (텔레파시처럼 기본값으로 고르는 저지 능력이 순찰 중 메인 음모를
+            //   후보로 보여 주고 제거 단계에서 낭비되던 구멍).
+            if (!thwart && !InEncounterEffect &&
+                ((ResolvingEventCard != null && DefHasAbilityLabel(ResolvingEventCard.Def, "Thwart")) ||
+                 CurrentAbilityIsThwart))
                 thwart = true;
             var schemes = new List<Card>();
             bool patrolBlocks = thwart && PatrolBlocksMainAgainstActive() &&
@@ -5829,7 +5983,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 반복 선택 진행도 표시용. <paramref name="progress"/>가 "1/2" 같은
-        /// 순번이면 "위협 1/2을(를) 제거할 음모…"로, 그 외 문구(예: "남은 제거량 2/3")면
+        /// 순번이면 "위협 1/2를 제거할 음모…"로, 그 외 문구(예: "남은 제거량 2/3")면
         /// 뒤에 괄호로 붙여 전체 중 어디까지 왔는지 보여 준다(2026-12-18 팔콘 보고).
         /// </summary>
         public Card PickSchemeForThreatRemoval(int amount, string progress)
@@ -5865,13 +6019,13 @@ namespace MarvelChampionsPC.Engine
             }
             // 반복 선택이면 진행도를 함께 보여 준다. 한 번에 1씩 제거하는 반복은
             // "위협 1/2 → 2/2" 순번으로, 나눠 제거는 남은 제거량 문구를 괄호로 붙인다.
-            string message = $"위협 {amount}을(를) 제거할 음모를 고르세요.";
+            string message = $"위협 {Josa.Eul(amount)} 제거할 음모를 고르세요.";
             if (!string.IsNullOrEmpty(progress))
             {
                 bool ordinal = amount == 1 && progress.Length > 0 && char.IsDigit(progress[0]) && progress.Contains("/");
                 message = ordinal
-                    ? $"위협 {progress}을(를) 제거할 음모를 고르세요."
-                    : $"위협 {amount}을(를) 제거할 음모를 고르세요. ({progress})";
+                    ? $"위협 {Josa.Eul(progress)} 제거할 음모를 고르세요."
+                    : $"위협 {Josa.Eul(amount)} 제거할 음모를 고르세요. ({progress})";
             }
             ChoicePrompt p = new ChoicePrompt
             {
@@ -5942,7 +6096,7 @@ namespace MarvelChampionsPC.Engine
             {
                 bool isVillain = e == Villain || IsCrewVillain(e);
                 string label = isVillain
-                    ? $"{e.Name} ({e.MaxHp - e.Damage}/{e.MaxHp})" + ((IsWreckingCrew || IsTowerDefense || IsSinisterSix) && e == ActiveCrewVillain ? " ★활성" : "")
+                    ? $"{e.Name} ({e.MaxHp - e.Damage}/{e.MaxHp})" + ((IsWreckingCrew || IsTowerDefense || IsSinisterSix || IsFourHorsemen) && e == ActiveCrewVillain ? " ★활성" : "")
                     : $"{e.Name} ({e.MaxHp - e.Damage}/{e.MaxHp}, 공격 {e.Def.Atk})";
                 p.Add(label, e, isVillain ? "빌런" : "하수인", true);
             }
@@ -5977,7 +6131,8 @@ namespace MarvelChampionsPC.Engine
             if (!ignoreGuard && W84CannotAttackVillain(Active)) allowVillain = false;
             if (allowVillain && !guard)
             {
-                if (IsWreckingCrew || IsTowerDefense || IsSinisterSix)
+                // 네 기사도 활성 기사만이 아니라 전원이 공격·피해 대상이다(구간44 UI 격차와 같은 누락).
+                if (IsWreckingCrew || IsTowerDefense || IsSinisterSix || IsFourHorsemen)
                 {
                     foreach (Card v in CrewVillains)
                     {
@@ -5998,12 +6153,12 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// v3.7 (0-16) — '빌런에게 피해' 카드가 다중 빌런 전투(타워 디펜스 · 렉킹 크루 · 시니스터 식스)에서
+        /// v3.7 (0-16) — '빌런에게 피해' 카드가 다중 빌런 전투(타워 디펜스 · 렉킹 크루 · 시니스터 식스 · 네 기사)에서
         /// 빌런 하나를 플레이어가 고르게 한다. 빌런이 1명이면 그대로 돌려준다.
         /// </summary>
         public Card PickVillainForEffect(string title)
         {
-            if (IsWreckingCrew || IsTowerDefense || IsSinisterSix)
+            if (IsWreckingCrew || IsTowerDefense || IsSinisterSix || IsFourHorsemen)
             {
                 var villains = CrewVillains.Where(v => v != null && v.Damage < v.MaxHp).ToList();
                 if (villains.Count == 0) return Villain;

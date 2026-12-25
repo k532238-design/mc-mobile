@@ -97,7 +97,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(pick);
                 pick.Zone = Zone.Hand;
                 Hand.Add(pick);
-                Say($"블랙 위도우: '{pick.Name}'을(를) 손으로 되돌립니다.");
+                Say($"블랙 위도우: {Josa.QEul(pick.Name)} 손으로 되돌립니다.");
                 Ui.Refresh();
             }
         }
@@ -243,7 +243,7 @@ namespace MarvelChampionsPC.Engine
             StrikeAndRetaliate(Identity, target, 4, "전기 방전", true);
             if (energy && !GameEnded && EnemyAsSameCharacter(target) != null)
             {
-                Say($"전기 방전: [energy]로 지불해 {target.Name}을(를) 기절시킵니다.");
+                Say($"전기 방전: [energy]로 지불해 {Josa.Eul(target.Name)} 기절시킵니다.");
                 AddStatus(target, Status.Stunned, "기절");
             }
             Ui.Refresh();
@@ -343,7 +343,7 @@ namespace MarvelChampionsPC.Engine
                 Ui.Refresh();
                 return;
             }
-            Say($"싸움을 벼르다: {found.Name}을(를) 당신과 교전한 상태로 플레이 영역에 놓습니다.");
+            Say($"싸움을 벼르다: {Josa.Eul(found.Name)} 당신과 교전한 상태로 플레이 영역에 놓습니다.");
             PutMinion(found, false);
             if (!GameEnded) TryReady(Identity, "싸움을 벼르다");
             Ui.Refresh();
@@ -386,7 +386,7 @@ namespace MarvelChampionsPC.Engine
                     pick.Zone = Zone.Play;
                     pick.Owner = Active;
                     Play.Add(pick);
-                    Say($"겨울, 과부, 병사, 스파이: '{pick.Name}'을(를) 플레이 영역에 놓습니다.");
+                    Say($"겨울, 과부, 병사, 스파이: {Josa.QEul(pick.Name)} 플레이 영역에 놓습니다.");
                 }
             }
             else Say("겨울, 과부, 병사, 스파이: 버린 더미에 [[준비]] 업그레이드가 없습니다.");
@@ -427,7 +427,7 @@ namespace MarvelChampionsPC.Engine
                 if (pick != null)
                 {
                     EncounterDeck.Remove(pick);
-                    Say($"제30 안전가옥: {pick.Name}을(를) 당신과 교전한 상태로 플레이 영역에 놓습니다.");
+                    Say($"제30 안전가옥: {Josa.Eul(pick.Name)} 당신과 교전한 상태로 플레이 영역에 놓습니다.");
                     PutMinion(pick, false);
                 }
             }
@@ -516,7 +516,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "54027",
                     Cancelable = false
                 };
-                q.Add($"{IdentityName}을(를) 소진 → 레드 룸 세뇌를 게임에서 제거", "remove", null, canRemove);
+                q.Add($"{Josa.Eul(IdentityName)} 소진 → 레드 룸 세뇌를 게임에서 제거", "remove", null, canRemove);
                 q.Add("손에서 인쇄 비용이 가장 높은 카드를 버리고 그 비용만큼 간접 피해. 이 의무를 버린다",
                       "discard", secondAvailable ? null : "손패가 없어 고를 수 없습니다", secondAvailable);
                 int pick = Choose(q);
@@ -528,7 +528,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Identity.Exhausted = true;
                     c.Zone = Zone.Removed;
-                    Say($"{IdentityName}이(가) 소진되고 레드 룸 세뇌가 게임에서 제거됩니다.");
+                    Say($"{Josa.Iga(IdentityName)} 소진되고 레드 룸 세뇌가 게임에서 제거됩니다.");
                 }
                 else
                 {
@@ -537,7 +537,7 @@ namespace MarvelChampionsPC.Engine
                     Card drop = ties.Count == 1 ? ties[0]
                         : PickCharacter("레드 룸 세뇌 — 버릴 카드(최고 비용)", ties, true) ?? ties[0];
                     DiscardFromHand(drop, "레드 룸 세뇌");
-                    Say($"레드 룸 세뇌: '{drop.Name}'(비용 {maxCost})을(를) 버리고 간접 피해 {maxCost}점을 받습니다.");
+                    Say($"레드 룸 세뇌: '{drop.Name}'(비용 {maxCost}){Josa.EulP(drop.Name)} 버리고 간접 피해 {maxCost}점을 받습니다.");
                     c.Zone = Zone.EncounterDiscard;
                     EncounterDiscard.Add(c);
                     if (maxCost > 0 && !GameEnded) AssignDamage(maxCost, "레드 룸 세뇌");
@@ -572,10 +572,16 @@ namespace MarvelChampionsPC.Engine
             else
             {
                 // 크로스본즈가 다른 플레이어와 교전 중이어도 활성화는 공개한 플레이어를 상대로 한다.
+                // 정리 3단계 항목14 — 이 임시 대입은 실제 교전 변경이 아니므로
+                // 교전 훅 연기 구간으로 감싼다. 원래 상대로 되돌아오면 대기가
+                // 합쳐져 취소되고, 활성화 중 하수인이 떠나면 교전 해제로 취소된다.
                 PlayerState engagedBefore = host.EngagedWith;
-                host.EngagedWith = Active;
-                MinionActivation(host);
-                if (Minions.Contains(host)) host.EngagedWith = engagedBefore ?? Active;
+                using (DeferEngagementHook())
+                {
+                    host.EngagedWith = Active;
+                    MinionActivation(host);
+                    if (Minions.Contains(host)) host.EngagedWith = engagedBefore ?? Active;
+                }
             }
             Ui.Refresh();
             return true;
@@ -608,7 +614,7 @@ namespace MarvelChampionsPC.Engine
             card.Host = null;
             ResetCard(card);
             ToEncounterDiscard(card);
-            Say($"첨단 무장: {pick.Name}을(를) 소진해 이 카드를 버립니다.");
+            Say($"첨단 무장: {Josa.Eul(pick.Name)} 소진해 이 카드를 버립니다.");
             Ui.Refresh();
         }
 
@@ -637,7 +643,7 @@ namespace MarvelChampionsPC.Engine
                 EncounterDeck.Remove(pick);
                 EncounterDiscard.Remove(pick);
                 Shuffle(EncounterDeck);
-                Say($"하이드라 암살조: {credit.Label}이(가) {pick.Name}을(를) 찾아 공개합니다.");
+                Say($"하이드라 암살조: {Josa.Iga(credit.Label)} {Josa.Eul(pick.Name)} 찾아 공개합니다.");
                 PutMinion(pick, true);
                 Ui.Refresh();
             }
@@ -681,14 +687,14 @@ namespace MarvelChampionsPC.Engine
             {
                 attacker.Status &= ~Status.Stunned;
                 attacker.Exhausted = true;
-                Say($"얼음에 갇히다: {attacker.Name}은(는) 기절 상태라 공격하지 못하고 기절을 제거합니다.");
+                Say($"얼음에 갇히다: {Josa.Eun(attacker.Name)} 기절 상태라 공격하지 못하고 기절을 제거합니다.");
                 Ui.Refresh();
                 return;
             }
 
             int atk = attacker == Identity ? HeroAtk : AllyAtk(attacker);
             attacker.Exhausted = true;
-            Say($"{attacker.Name}이(가) 얼음에 갇히다를 기본 공격합니다. (공격력 {atk})");
+            Say($"{Josa.Iga(attacker.Name)} 얼음에 갇히다를 기본 공격합니다. (공격력 {atk})");
             Ui.Animate(AnimKind.HeroStrike, ice.Uid, atk.ToString());
             ice.Damage += atk;
             Say($"얼음에 갇히다: 피해 {ice.Damage}점 누적");
@@ -715,7 +721,7 @@ namespace MarvelChampionsPC.Engine
                 if (conseq > 0)
                 {
                     Say($"{attacker.Name}: 결과 피해 {conseq}점");
-                    DealDamage(attacker, conseq, false, "결과 피해");
+                    DealDamage(attacker, conseq, false, "결과 피해", sourceCard: attacker);
                 }
             }
             Ui.Refresh();

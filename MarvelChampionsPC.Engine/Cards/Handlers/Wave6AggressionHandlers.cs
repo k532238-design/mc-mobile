@@ -170,6 +170,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             PaymentResult pay = g.Ui.Pay(req);
             if (pay == null || pay.Cancelled) return;
             g.ApplyPayment(pay, 1);
+            if (g.W65PsionicShieldSave(target)) { rt.Refresh(); return; }   // 항목10 — 섞기 대신 치료(비용은 소모됨)
             g.Minions.Remove(target);
             // 붙어 있던 플레이어 업그레이드는 소유자 버린 더미로, 조우 장착물은 조우 버린 더미로 간다.
             foreach (Card a in target.Attachments.ToList())
@@ -183,7 +184,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             target.Zone = Zone.EncounterDeck;
             g.EncounterDeck.Add(target);
             g.Shuffle(g.EncounterDeck);
-            rt.Say($"매직: {target.Name}을(를) 조우 덱에 섞어 넣습니다.");
+            rt.Say($"매직: {Josa.Eul(target.Name)} 조우 덱에 섞어 넣습니다.");
             rt.Refresh();
         }
     }
@@ -222,7 +223,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 var p = new ChoicePrompt
                 {
                     Title = "팀 스트라이크",
-                    Message = $"{a.Name}을(를) 소진할까요? (합계 {total})",
+                    Message = $"{Josa.Eul(a.Name)} 소진할까요? (합계 {total})",
                     PreviewCode = "32045",
                     CancelLabel = "그만 소진한다"
                 };
@@ -279,7 +280,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             Card t = rt.PickEnemy(card.Name + " — 대상", true, true, false);   // 공격 이벤트라 경호에 막힌다
             if (t == null) return;
-            rt.Say($"{card.Name}: {t.Name}이(가) 당신을 공격합니다.");
+            rt.Say($"{card.Name}: {Josa.Iga(t.Name)} 당신을 공격합니다.");
             if (t == g.Villain) g.VillainAttacks(card.Name);
             // 소진된 하수인도 카드 효과 공격은 한다(2026-12-24 결정).
             else if (g.Minions.Contains(t)) g.MinionAttack(t, false, false, 0, true);

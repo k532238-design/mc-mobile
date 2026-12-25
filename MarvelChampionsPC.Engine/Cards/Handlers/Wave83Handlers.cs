@@ -114,7 +114,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             var g = rt.Game;
-            if (g.W83ApocForm == "biomorph") g.VillainAttacks("바이오모프 폭발");
+            if (g.W83ApocForm == "biomorph") { g.Say("바이오모프 폭발: 아포칼립스가 당신에게 활성화합니다."); g.VillainActivation(); }   // 구간45 E1 — 활성화는 일상이면 암약, 히어로면 공격
             else
             {
                 g.W83SetApocForm("biomorph", "바이오모프 폭발");
@@ -129,7 +129,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             var g = rt.Game;
-            if (g.W83ApocForm == "cyberpath") g.VillainAttacks("기술 인터페이스");
+            if (g.W83ApocForm == "cyberpath") { g.Say("기술 인터페이스: 아포칼립스가 당신에게 활성화합니다."); g.VillainActivation(); }   // 구간45 E1 — 활성화는 일상이면 암약, 히어로면 공격
             else
             {
                 g.W83SetApocForm("cyberpath", "기술 인터페이스");
@@ -144,7 +144,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             var g = rt.Game;
-            if (g.W83ApocForm == "giant") g.VillainAttacks("거인 폭군");
+            if (g.W83ApocForm == "giant") { g.Say("거인 폭군: 아포칼립스가 당신에게 활성화합니다."); g.VillainActivation(); }   // 구간45 E1 — 활성화는 일상이면 암약, 히어로면 공격
             else
             {
                 g.W83SetApocForm("giant", "거인 폭군");
@@ -194,7 +194,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     [CardHandler("45128", Trigger = CardTrigger.MinionEnter)]
     public sealed class PterosaurHandler : IMinionEnterHandler
     {
-        public void OnMinionEnter(CardRuntime rt, Card minion) { rt.Game.W83Pterosaur(); }
+        public void OnMinionEnter(CardRuntime rt, Card minion) { if (rt.IsRevealed && !rt.Game.IsTextBlanked(minion)) rt.Game.W83Pterosaur(); }   // 구간45 A1 — When Revealed·본문 무효
     }
 
     [CardHandler("45130", Trigger = CardTrigger.MinionDefeat)]
@@ -212,25 +212,25 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     [CardHandler("45141", Trigger = CardTrigger.MinionEnter)]
     public sealed class OracleHandler : IMinionEnterHandler
     {
-        public void OnMinionEnter(CardRuntime rt, Card minion) { rt.Game.W83OracleEnter(); }
+        public void OnMinionEnter(CardRuntime rt, Card minion) { if (rt.IsRevealed && !rt.Game.IsTextBlanked(minion)) rt.Game.W83OracleEnter(); }   // 구간45 A1 — When Revealed·본문 무효
     }
 
     [CardHandler("45142", Trigger = CardTrigger.MinionEnter)]
     public sealed class MantaHandler : IMinionEnterHandler
     {
-        public void OnMinionEnter(CardRuntime rt, Card minion) { rt.Game.W83MantaEnter(); }
+        public void OnMinionEnter(CardRuntime rt, Card minion) { if (rt.IsRevealed && !rt.Game.IsTextBlanked(minion)) rt.Game.W83MantaEnter(); }   // 구간45 A1 — When Revealed·본문 무효
     }
 
     [CardHandler("45143", Trigger = CardTrigger.MinionEnter)]
     public sealed class EarthquakeMinionHandler : IMinionEnterHandler
     {
-        public void OnMinionEnter(CardRuntime rt, Card minion) { rt.Game.W83EarthquakeEnter(); }
+        public void OnMinionEnter(CardRuntime rt, Card minion) { if (rt.IsRevealed && !rt.Game.IsTextBlanked(minion)) rt.Game.W83EarthquakeEnter(); }   // 구간45 A1 — When Revealed·본문 무효
     }
 
     [CardHandler("45144", Trigger = CardTrigger.MinionEnter)]
     public sealed class WarstarHandler : IMinionEnterHandler
     {
-        public void OnMinionEnter(CardRuntime rt, Card minion) { rt.Game.W83WarstarEnter(); }
+        public void OnMinionEnter(CardRuntime rt, Card minion) { if (rt.IsRevealed && !rt.Game.IsTextBlanked(minion)) rt.Game.W83WarstarEnter(); }   // 구간45 A1 — When Revealed·본문 무효
     }
 
     [CardHandler("45161", Trigger = CardTrigger.MinionDefeat)]
@@ -242,7 +242,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     [CardHandler("45164", Trigger = CardTrigger.MinionEnter)]
     public sealed class AgentOfApocalypseHandler : IMinionEnterHandler
     {
-        public void OnMinionEnter(CardRuntime rt, Card minion) { rt.Game.W83AgentOfApocalypse(minion); }
+        public void OnMinionEnter(CardRuntime rt, Card minion) { if (rt.IsRevealed && !rt.Game.IsTextBlanked(minion)) rt.Game.W83AgentOfApocalypse(minion); }   // 구간45 A1 — When Revealed·본문 무효
     }
 
     // ── 부가 음모 격파
@@ -274,6 +274,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
             var g = rt.Game;
+            if (g.IsTextBlanked(scheme)) return;   // 구간44 A7 — 본문 무효면 격파 효과 없음
             g.W83HorsemanSideSchemeDefeated(scheme, g.LastSchemeDefeatCredit ?? g.Active);
         }
     }
@@ -284,6 +285,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnSideSchemeDefeated(CardRuntime rt, Card scheme)
         {
             var g = rt.Game;
+            if (g.IsTextBlanked(scheme)) return;   // 구간44 P5 — 본문 무효면 격파 효과 없음
             PlayerState who = g.LastSchemeDefeatCredit ?? g.Active;   // 격파한 플레이어가 자기에게 준다
             Card hound = g.EncounterDeck.FirstOrDefault(c => c.Def != null && c.Def.Code == "45098");
             if (hound != null) { g.EncounterDeck.Remove(hound); g.Shuffle(g.EncounterDeck); }
@@ -322,7 +324,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (found != null)
             {
                 PlayerState who = g.LastSchemeDefeatCredit ?? g.Active;   // 격파한 플레이어가 공개한다
-                g.Say($"시간여행 소동: '{found.Name}'을(를) 공개합니다.");
+                g.Say($"시간여행 소동: {Josa.QEul(found.Name)} 공개합니다.");
                 using (g.As(who)) g.ResolveEncounter(found);
             }
             g.Ui.Refresh();
@@ -381,11 +383,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 PlayerState who = g.LastSchemeDefeatCredit ?? g.Active;   // 활성 플레이어가 아니라 격파한 플레이어
                 g.Say($"{name}: 아포칼립스가 이미 {W83FormKo(form)} 형태라 이 음모를 격파한 {who.Label}에게 활성화합니다.");
-                using (g.As(who))
-                {
-                    if (who.Form == Form.Hero) g.VillainAttacks(name);
-                    else g.VillainScheming(name);
-                }
+                // 구간45 A6 — "activates against"는 공용 활성화 경로로(형태별
+                // 공격/암약·기절/혼란·활성화 난입을 VillainActivation이 맡는다).
+                using (g.As(who)) g.VillainActivation();
             }
             else
             {
@@ -403,6 +403,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnSideSchemeEnter(CardRuntime rt, Card scheme)
         {
             var g = rt.Game;
+            // 구간44 A1 — "When Revealed"라 공개가 아닌 진입(찾아서 넣기 등)에서는
+            // 발동하지 않고, 본문이 무효여도 발동하지 않는다.
+            if (!rt.IsRevealed || g.IsTextBlanked(scheme)) return;
             // 전수 검사 — 가드 80까지 재셔플해 다시 뒤지던 것을 공용
             // DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
             Card found = g.DiscardEncounterUntil(
@@ -410,7 +413,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 "다크 라이더스");
             if (found != null)
             {
-                g.Say($"다크 라이더스: '{found.Name}'을(를) 찾아 공개합니다.");
+                g.Say($"다크 라이더스: {Josa.QEul(found.Name)} 찾아 공개합니다.");
                 g.ResolveEncounter(found);
             }
             g.Ui.Refresh();
@@ -438,7 +441,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = g.Villain;
             g.Villain.Attachments.Add(attachment);
-            g.Say($"{attachment.Name}이(가) {g.Villain.Name}에게 장착됩니다.");
+            g.Say($"{Josa.Iga(attachment.Name)} {g.Villain.Name}에게 장착됩니다.");
             // 어마어마한 힘(45149) — 장착되면 자이언트 형태로.
             if (attachment.Def != null && attachment.Def.Code == "45149") g.W83SetApocForm("giant", "어마어마한 힘");
             g.Ui.Refresh();
@@ -456,15 +459,29 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
             Card m = g.DiscardEncounterUntil(
                 c => c.Def.Kind == CardType.Minion, "잔혹한 실험");
-            if (m == null) { g.Say("잔혹한 실험: 버릴 하수인을 찾지 못했습니다."); return false; }
-            g.Say($"잔혹한 실험: '{m.Name}'을(를) 공개하고 이 카드를 장착합니다.");
+            if (m == null)
+            {
+                // 구간44 E3 — 하수인이 없으면 장착할 곳이 없어 버려진다.
+                // false를 돌려주면 AttachEncounter가 빌런에게 장착해 버린다.
+                g.Say("잔혹한 실험: 버릴 하수인을 찾지 못해 버려집니다.");
+                g.ToEncounterDiscard(attachment);
+                g.Ui.Refresh();
+                return true;
+            }
+            g.Say($"잔혹한 실험: {Josa.QEul(m.Name)} 공개하고 이 카드를 장착합니다.");
             g.ResolveEncounter(m);
-            if (!g.GameEnded)
+            if (!g.GameEnded && !g.Minions.Contains(m))
+            {
+                // 공개 과정에서 하수인이 이미 격파됐으면 장착할 곳이 없어 버려진다.
+                g.Say("잔혹한 실험: 공개된 하수인이 플레이를 떠나 버려집니다.");
+                g.ToEncounterDiscard(attachment);
+            }
+            else if (!g.GameEnded)
             {
                 attachment.Zone = Zone.Play;
                 attachment.Host = m;
                 m.Attachments.Add(attachment);
-                m.MaxHp += 2;
+                // 체력 +2는 MaxHp 게터(45124)가 동적으로 더한다 — 본문 무효 시 해제.
             }
             g.Ui.Refresh();
             return true;
@@ -515,9 +532,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 case "45090":   // 황금마 — [[비행]]이 없고 남은 체력이 가장 적은 빌런(체력 0 포함, 동률이면 선택)
                     {
+                        // 구간44 P2 — "fewest hit points"는 남은 체력이다(45109의
+                        // "highest printed hit points"와 대조). [[비행]] 제외는 네 기사
+                        // 밖에서도 적용한다 — 유일한 빌런이 비행이면 장착할 곳이 없다.
                         var pool = (g.IsFourHorsemen && g.CrewVillains.Count > 0)
                             ? g.CrewVillains.Where(v => !g.HasTrait(v, "Aerial")).ToList()
-                            : new List<Card> { g.Villain };
+                            : (g.Villain != null && !g.HasTrait(g.Villain, "Aerial")
+                                ? new List<Card> { g.Villain } : new List<Card>());
                         if (pool.Count == 0 || pool[0] == null)
                         {
                             g.Say("황금마: 장착할 빌런이 없어 버려집니다.");
@@ -549,9 +570,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         var pool = g.Minions.Where(x => x.Def != null).ToList();
                         if (pool.Count == 0)
                         {
+                            // 구간44 E3 — "Otherwise, this card gains surge."
+                            // 쇄도만 얻고 버려진다. false면 빌런에게 장착돼
+                            // 인쇄 공격/암약 +1까지 붙는다(45066과 같은 처리).
                             g.Say("가장 적합한 자: 장착할 하수인이 없어 이 카드는 쇄도를 얻습니다.");
-                            g.Surge(attachment.Name);
-                            return false;
+                            if (rt.IsRevealed) g.Surge(attachment.Name);
+                            g.ToEncounterDiscard(attachment);
+                            g.Ui.Refresh();
+                            return true;
                         }
                         int best = pool.Max(x => x.Def.Hp);
                         var tied = pool.Where(x => x.Def.Hp == best).ToList();
@@ -570,9 +596,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         var pool = g.Minions.Where(x => x.Def != null).ToList();
                         if (pool.Count == 0)
                         {
+                            // 구간44 E3와 같은 return false 폴백 패턴 — 쇄도 후 버림.
                             g.Say("임페리얼 가드 병사: 장착할 하수인이 없어 이 카드는 쇄도를 얻습니다.");
-                            g.Surge(attachment.Name);
-                            return false;
+                            if (rt.IsRevealed) g.Surge(attachment.Name);
+                            g.ToEncounterDiscard(attachment);
+                            g.Ui.Refresh();
+                            return true;
                         }
                         target = pool.Count == 1 ? pool[0] : g.PickCharacter("임페리얼 가드 병사 — 장착할 하수인", pool, true);
                         break;
@@ -583,9 +612,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = target;
             target.Attachments.Add(attachment);
-            if (attachment.Def.Code == "45145") target.MaxHp += 4;
-            if (attachment.Def.Code == "45109") { target.MaxHp += 5; g.AddStatus(target, Status.Tough, "강인함"); }
-            g.Say($"{attachment.Name}이(가) {target.Name}에게 장착됩니다.");
+            // 체력 보정(45145 +4 · 45109 +5)은 MaxHp 게터가 동적으로 더한다 — 본문 무효 시 해제.
+            if (attachment.Def.Code == "45109") g.AddStatus(target, Status.Tough, "강인함");
+            g.Say($"{Josa.Iga(attachment.Name)} {target.Name}에게 장착됩니다.");
             if (attachment.Def.Code == "45091") g.W83MoveActiveCounterTo(target, "금속 날개");
             g.Ui.Refresh();
             return true;
@@ -645,7 +674,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
-            rt.Game.W83AddPursuitCounter(1, boost.Name + " (부스트)");
+            // 구간44 A6 — "After this activation resolves"라 즉시 놓지 않고
+            // 활성화 종료 훅에서 놓는다(W83FlushPendingPursuitBoosts).
+            rt.Game.W83QueuePursuitBoost(boost.Name + " (부스트)");
         }
     }
 
@@ -689,6 +720,23 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             string form = boost.Def.Code == "45151" ? "cyberpath"
                         : boost.Def.Code == "45152" ? "giant" : "biomorph";
             rt.Game.W83SetApocForm(form, boost.Name + " (부스트)");
+        }
+    }
+
+    /// <summary>45149 어마어마한 힘 ★부스트 — "이번 활성화가 끝난 뒤 이 카드를
+    /// 공개한다". 구간45 P2 — 뒷면 조우 카드로 미루지 않고 활성화 뒤 부스트
+    /// 해결(ResolveBoostEffects)에서 그 자리에서 공개한다. 부스트 능력이
+    /// 취소되면 공용 루프가 이 핸들러를 부르지 않는다.</summary>
+    [CardHandler("45149", Trigger = CardTrigger.Boost)]
+    public sealed class StaggeringStrengthBoostHandler : IBoostHandler
+    {
+        public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
+        {
+            Game g = rt.Game;
+            if (g.GameEnded) return;
+            rt.Say("어마어마한 힘(부스트): 이번 활성화가 끝나 이 카드를 공개합니다.");
+            boost.FaceDown = false;
+            g.ResolveEncounter(boost);
         }
     }
 

@@ -343,7 +343,7 @@ namespace MarvelChampionsPC.Engine
                 if (!W94GainedEvidence.Contains(code)) W94GainedEvidence.Add(code);
                 gained.Add(code);
                 CardDef def = CardDatabase.Get(code);
-                Say($"{source}: 증거 '{(def != null ? def.Ko : code)}'을(를) 얻습니다. " +
+                Say($"{source}: 증거 {Josa.QEul((def != null ? def.Ko : code))} 얻습니다. " +
                     $"(내통자의 증거가 아닙니다 — 남은 S.H.I.E.L.D. 봉투 {W94ShieldEvidence.Count}장)");
             }
             if (gained.Count == 0) Say($"{source}: S.H.I.E.L.D. 봉투에 증거가 남아 있지 않습니다.");
@@ -432,13 +432,13 @@ namespace MarvelChampionsPC.Engine
                 {
                     c.Host = Villain;
                     Villain.Attachments.Add(c);
-                    Say($"캠페인: '{c.Name}'은(는) 이미 빌런에게 장착되어 있습니다. (비밀 카운터 {n}개)");
+                    Say($"캠페인: {Josa.QEun(c.Name)} 이미 빌런에게 장착되어 있습니다. (비밀 카운터 {n}개)");
                 }
                 else
                 {
                     // 이사 환경은 서로를 밀어내지 않는다 — PutEnvironment를 거치지 않고 직접 놓는다.
                     Players[0].Play.Add(c);
-                    Say($"셋업: 이사 환경 '{c.Name}'을(를) 플레이에 놓습니다. (비밀 카운터 {n}개)");
+                    Say($"셋업: 이사 환경 {Josa.QEul(c.Name)} 플레이에 놓습니다. (비밀 카운터 {n}개)");
                 }
                 W94BoardCards.Add(c);
             }
@@ -508,7 +508,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     p.Defeated = false;
                     Heal(p.Identity, rec);
-                    Say($"익스퍼트 캠페인: {p.Label}이(가) {rec}점 치료합니다. (남은 체력 {p.Identity.MaxHp - p.Identity.Damage})");
+                    Say($"익스퍼트 캠페인: {Josa.Iga(p.Label)} {rec}점 치료합니다. (남은 체력 {p.Identity.MaxHp - p.Identity.Damage})");
                 }
                 if (remain <= 0 && p.Identity.Damage >= p.Identity.MaxHp) p.Defeated = true;
             }

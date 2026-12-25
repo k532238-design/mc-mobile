@@ -65,7 +65,7 @@ namespace MarvelChampionsPC.Engine
             Card c = NewCard(code);
             c.Zone = Zone.Hand;
             Hand.Add(c);
-            Say($"[테스트] {c.Name}을(를) 손패에 넣습니다.");
+            Say($"[테스트] {Josa.Eul(c.Name)} 손패에 넣습니다.");
             Ui.Refresh();
             return c;
         }
@@ -169,7 +169,7 @@ namespace MarvelChampionsPC.Engine
             Card c = NewCard(code);
             c.Zone = Zone.EncounterDeck;
             EncounterDeck.Insert(0, c);
-            Say($"[테스트] 조우 카드 {c.Name}을(를) 공개합니다.");
+            Say($"[테스트] 조우 카드 {Josa.Eul(c.Name)} 공개합니다.");
             RevealEncounterCard("테스트 모드");
             Ui.Refresh();
             return c;

@@ -44,11 +44,14 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>이 이벤트 비용을 자원 카드로 지불했는가.</summary>
+        /// <summary>이 이벤트 비용을 자원 카드로 지불했는가.
+        /// 구간43 P1 — "If you paid ... with a resource card"라 다른 플레이어의
+        /// 도움 결제(HelpFrom)로 낸 자원 카드는 내가 낸 것으로 세지 않는다.</summary>
         public static bool W82PaidWithResourceCard(PaymentResult pay)
         {
             if (pay == null || pay.Used == null) return false;
-            return pay.Used.Any(o => o != null && o.Card != null && W82IsResourceCard(o.Card));
+            return pay.Used.Any(o => o != null && o.Card != null && o.HelpFrom == null &&
+                                     o.Source != "help" && W82IsResourceCard(o.Card));
         }
 
         // ══════════════════════════════════════════════ 비숍 동료(행동) · 매직 서포트
@@ -92,8 +95,8 @@ namespace MarvelChampionsPC.Engine
             DiscardFromHand(res, ally.Name);
             bool readied = TryReady(ally, ally.Name, Active);
             Say(readied
-                ? $"{ally.Name}: '{res.Name}'을(를) 버려 준비시킵니다."
-                : $"{ally.Name}: '{res.Name}'을(를) 버렸지만 준비 금지로 준비되지 않습니다.");
+                ? $"{ally.Name}: {Josa.QEul(res.Name)} 버려 준비시킵니다."
+                : $"{ally.Name}: {Josa.QEul(res.Name)} 버렸지만 준비 금지로 준비되지 않습니다.");
             if (heal)
             {
                 Heal(ally, 1);
@@ -125,7 +128,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(toHand);
             toHand.Zone = Zone.Hand;
             Hand.Add(toHand);
-            Say($"점술: '{toHand.Name}'을(를) 손에 넣습니다.");
+            Say($"점술: {Josa.QEul(toHand.Name)} 손에 넣습니다.");
             // 1장은 버린다
             if (seen.Count > 0)
             {
@@ -135,7 +138,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(toDiscard);
                 toDiscard.Zone = Zone.Discard;
                 Discard.Add(toDiscard);
-                Say($"점술: '{toDiscard.Name}'을(를) 버립니다.");
+                Say($"점술: {Josa.QEul(toDiscard.Name)} 버립니다.");
             }
             // 남은 1장은 덱 맨 위로(고른 순서의 역순으로 넣어 맨 위가 먼저 남은 카드가 되게 한다)
             for (int i = seen.Count - 1; i >= 0; i--)
@@ -144,7 +147,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(c);
                 c.Zone = Zone.Deck;
                 Deck.Insert(0, c);
-                Say($"점술: '{c.Name}'을(를) 덱 맨 위에 놓습니다.");
+                Say($"점술: {Josa.QEul(c.Name)} 덱 맨 위에 놓습니다.");
             }
             Ui.Refresh();
         }
@@ -164,7 +167,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(pick);
             pick.Zone = Zone.Deck;
             Deck.Insert(0, pick);
-            Say($"스테핑 디스크: '{pick.Name}'을(를) 덱 맨 위에 놓습니다.");
+            Say($"스테핑 디스크: {Josa.QEul(pick.Name)} 덱 맨 위에 놓습니다.");
             Ui.Refresh();
         }
 
@@ -233,7 +236,7 @@ namespace MarvelChampionsPC.Engine
                 Ui.Refresh();
                 return;
             }
-            Say($"나란히: 사이드킥 '{side.Name}'을(를) 준비시킵니다.");
+            Say($"나란히: 사이드킥 {Josa.QEul(side.Name)} 준비시킵니다.");
             TryReady(Identity, "나란히", Active);
             var prompt = new ChoicePrompt
             {
@@ -284,7 +287,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(c);
                 c.Zone = Zone.Hand;
                 Hand.Add(c);
-                Say($"출동 준비: '{c.Name}'을(를) 찾아 손에 넣습니다.");
+                Say($"출동 준비: {Josa.QEul(c.Name)} 찾아 손에 넣습니다.");
             }
             Shuffle(Deck);
             Ui.Refresh();
@@ -302,6 +305,22 @@ namespace MarvelChampionsPC.Engine
                     (c.Def.Code == "45015" || c.Attachments.Any(a => a.Def != null && a.Def.Code == "45015")));
             }
 
+            // 구간43 P4 — 장착 문구의 [[특성]] 제한은 목록을 고정하지 않고 전부
+            // 인쇄 특성으로 대조한다(예: [[Aerial]] 동료 전용 윙맨 53024는 HostPick
+            // 표에도 있어 표 경로에서도 이 검사를 거쳐야 한다).
+            // "[[X]] or [[Y]]" 대안은 45014뿐이라 위에서 따로 처리했다.
+            string text = (upgrade.Def.TextEn ?? "").ToLowerInvariant();
+            int attach = text.IndexOf("attach to", StringComparison.Ordinal);
+            string head = attach >= 0
+                ? text.Substring(attach, Math.Min(120, text.Length - attach)) : "";
+            bool traitOk = true;
+            foreach (System.Text.RegularExpressions.Match m in
+                     System.Text.RegularExpressions.Regex.Matches(head, @"\[\[([^\]]+)\]\]"))
+            {
+                string trait = m.Groups[1].Value.Trim();
+                if (trait.Length > 0 && !HasTrait(ally, trait)) traitOk = false;
+            }
+
             var rule = Cards.CardLookup.HostPick(code);
             if (rule != null)
             {
@@ -310,7 +329,7 @@ namespace MarvelChampionsPC.Engine
                     case Cards.CardLookup.HostPickKind.Ally:
                     case Cards.CardLookup.HostPickKind.SuitAlly:
                     case Cards.CardLookup.HostPickKind.Character:
-                        return true;
+                        return traitOk;
                     case Cards.CardLookup.HostPickKind.AvengerAlly:
                         return HasTrait(ally, "Avenger");
                     case Cards.CardLookup.HostPickKind.GuardianAlly:
@@ -326,21 +345,11 @@ namespace MarvelChampionsPC.Engine
                 }
             }
 
-            string text = (upgrade.Def.TextEn ?? "").ToLowerInvariant();
-            int attach = text.IndexOf("attach to", StringComparison.Ordinal);
             if (attach < 0) return false;
-            string head = text.Substring(attach, Math.Min(120, text.Length - attach));
             if (head.Contains("enemy") || head.Contains("minion") || head.Contains("scheme") ||
                 head.Contains("your hero") || head.Contains("your identity")) return false;
             if (!head.Contains("ally") && !head.Contains("character")) return false;
-            // 흔한 특성 제한은 인쇄 특성으로 직접 대조한다.
-            string[] traits = { "Avenger", "Guardian", "X-Men", "X-Force", "Web-Warrior", "Mystic", "Psionic", "S.H.I.E.L.D." };
-            foreach (string trait in traits)
-            {
-                string marker = "[[" + trait.ToLowerInvariant() + "]]";
-                if (head.Contains(marker) && !HasTrait(ally, trait)) return false;
-            }
-            return true;
+            return traitOk;
         }
 
         /// <summary>45018 선두 지휘(재판 01070) — 플레이어 1명의 캐릭터 저지·공격 +1.</summary>
@@ -543,7 +552,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = c.Def.Code,
                     Cancelable = false
                 };
-                prompt.Add(owner.IdentityName + "을(를) 소진해 이 카드를 게임에서 제거" +
+                prompt.Add(Josa.Eul(owner.IdentityName) + " 소진해 이 카드를 게임에서 제거" +
                     (canExhaustAlterEgo ? "" : " (일상 형태·준비 상태 필요)"), null, null, canExhaustAlterEgo);
                 prompt.Add(secondLabel);
                 int pick = Choose(prompt);
@@ -552,7 +561,7 @@ namespace MarvelChampionsPC.Engine
                     owner.Identity.Exhausted = true;
                     owner.Play.Remove(c);
                     c.Zone = Zone.Removed;
-                    Say($"{c.Name}: {owner.IdentityName}을(를) 소진해 게임에서 제거합니다.");
+                    Say($"{c.Name}: {Josa.Eul(owner.IdentityName)} 소진해 게임에서 제거합니다.");
                     Ui.Refresh();
                     return true;
                 }
@@ -677,7 +686,7 @@ namespace MarvelChampionsPC.Engine
             if (pick == null) pick = cands[0];
             int icons = W82PrintedIconCount(pick);
             DiscardFromHand(pick, "시간 속임수");
-            Say($"시간 속임수: '{pick.Name}'을(를) 버립니다. (자원 아이콘 {icons}개)");
+            Say($"시간 속임수: {Josa.QEul(pick.Name)} 버립니다. (자원 아이콘 {icons}개)");
             if (icons <= 0) return;
             if (MainScheme != null) PlaceThreat(MainScheme, icons, "시간 속임수");
             foreach (Card s in VisibleSideSchemes()) // 구간11 재검수 B: 각 음모(3B 중복·타시간대 제외)
@@ -783,10 +792,10 @@ namespace MarvelChampionsPC.Engine
             {
                 var scheme = SideSchemes.FirstOrDefault(c => c.Def != null && c.Def.Code == "45055");
                 int n = 0;
-                for (int i = 0; i < 3; i++)
+                // 구간43 덱 버리기 멈춤 — 버리는 도중 덱이 비면 재셔플 뒤 더 버리지 않는다.
+                if (Deck.Count == 0) RefillPlayerDeckIfEmpty();
+                for (int i = 0; i < 3 && Deck.Count > 0; i++)
                 {
-                    if (Deck.Count == 0 && !RefillPlayerDeckIfEmpty()) break;
-                    if (Deck.Count == 0) break;
                     Card c = Deck[0];
                     Deck.RemoveAt(0);
                     n++;
@@ -806,6 +815,7 @@ namespace MarvelChampionsPC.Engine
                         Discard.Add(c);
                     }
                 }
+                if (n > 0 && Deck.Count == 0) RefillPlayerDeckIfEmpty();
                 Say(scheme != null
                     ? $"벨라스코: 덱 맨 위 {n}장을 '림보의 지배자'에 뒷면으로 장착합니다."
                     : $"벨라스코: 덱 맨 위 {n}장을 버립니다.");
@@ -843,7 +853,7 @@ namespace MarvelChampionsPC.Engine
                 PlayerState target = m.EngagedWith ?? Active;
                 using (As(target))
                 {
-                    Say($"림보 쟁탈전: {m.Name}이(가) {target.Label}을(를) 상대로 활성화합니다.");
+                    Say($"림보 쟁탈전: {Josa.Iga(m.Name)} {Josa.Eul(target.Label)} 상대로 활성화합니다.");
                     SmMinionActivationProceeded = false;
                     MinionActivation(m);
                     if (SmMinionActivationProceeded) activated++;

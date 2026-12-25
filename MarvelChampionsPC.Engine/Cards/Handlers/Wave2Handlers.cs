@@ -81,7 +81,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (tgt != null)
             {
                 targets.AddRange(g.MinionsEngagedWith(tgt));
-                g.Say($"폭발 화살: {tgt.Label}과(와) 교전 중인 각 하수인을 노립니다.");
+                g.Say($"폭발 화살: {Josa.Wa(tgt.Label)} 교전 중인 각 하수인을 노립니다.");
             }
             else targets.AddRange(g.MinionsEngagedWith(g.Active)); // 구간5 재검수 — 1인도 교전 중인 하수인만
             // 웨이브2 재검사 — 동시 피해라 시작 시점 상태로 판정하는 배치를 연다
@@ -182,7 +182,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (t == null) return;
                 g.AddStatus(t, Status.Stunned, "기절");
                 g.AddStatus(t, Status.Confused, "혼란");
-                g.Say($"페로몬: {t.Name}을(를) 기절시키고 혼란에 빠뜨립니다.");
+                g.Say($"페로몬: {Josa.Eul(t.Name)} 기절시키고 혼란에 빠뜨립니다.");
                 return;
             }
         }
@@ -338,7 +338,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.InitEntryCounters(pick);
             g.AddStatus(pick, Status.Tough, "강인함");
             g.Shuffle(g.Deck);   // v3.15.18 — 04157 탐색(RRG p.39)
-            g.Say($"비상 순간이동기: {pick.Name}을(를) 플레이에 놓고 강인함을 줍니다. (캠페인 기록에서 제거)");
+            g.Say($"비상 순간이동기: {Josa.Eul(pick.Name)} 플레이에 놓고 강인함을 줍니다. (캠페인 기록에서 제거)");
             // 웨이브2 재검사 — 동료 한도는 진입 능력보다 먼저 처리한다(RRG p.7).
             g.EnforceAllyLimitAfterPlay(pick);
             if (g.Play.Contains(pick)) g.OnAllyEnter(pick);
@@ -388,8 +388,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Deck.Remove(found);
                 found.Zone = Zone.Hand;
                 g.Hand.Add(found);
-                g.Say($"제시카 드류의 아파트: '{found.Name}'을(를) 손에 넣습니다.");
-                g.Ui.Notify("카드 찾기", found.Name + "을(를) 손에 넣었습니다.", found.Def.Code);
+                g.Say($"제시카 드류의 아파트: {Josa.QEul(found.Name)} 손에 넣습니다.");
+                g.Ui.Notify("카드 찾기", Josa.Eul(found.Name) + " 손에 넣었습니다.", found.Def.Code);
             }
             else g.Say("제시카 드류의 아파트: 성향 카드를 찾지 못했습니다.");
             g.Shuffle(g.Deck);
@@ -442,15 +442,16 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.IsTextBlanked(c)) { g.Say(g.TextBlankBlock(c)); g.Ui.Sound(SoundKind.Deny); return; }
-            if (c.Counters <= 0) { g.Say("공격 카운터가 없습니다."); g.Ui.Sound(SoundKind.Deny); return; }
+            // 정리1A D4 — 카운터는 인쇄+다목적 총량으로 세고 총량 0에서 버린다(01056과 통일).
+            if (g.W91UsableCounters(c) <= 0) { g.Say("공격 카운터가 없습니다."); g.Ui.Sound(SoundKind.Deny); return; }
             if (c.Exhausted) { g.Say("전술 공격팀이 이미 소진되었습니다."); g.Ui.Sound(SoundKind.Deny); return; }
             Card t = g.PickEnemy("전술 공격팀 — 피해 2", true, true, true);
             if (t == null) return;
             c.Exhausted = true;
-            c.Counters--;
-            g.Say($"전술 공격팀: 공격 카운터 1개 → {t.Name}에게 피해 2 (남은 {c.Counters})");
+            g.W91SpendCounter(c);
+            g.Say($"전술 공격팀: 공격 카운터 1개 → {t.Name}에게 피해 2 (남은 {g.W91UsableCounters(c)})");
             g.DealDamage(t, 2, false, "전술 공격팀");
-            if (c.Counters <= 0) g.DiscardFromPlay(c, "공격 카운터 소진");
+            if (g.W91UsableCounters(c) <= 0) g.DiscardFromPlay(c, "공격 카운터 소진");
             return;
         }
     }
@@ -544,6 +545,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         private void ResolveEnter(CardRuntime rt, Card ally)
         {
             Game g = rt.Game;
+            if (g.IsTextBlanked(ally)) return;
             var minions = g.Minions.ToList();
             if (minions.Count == 0) return;
             // 웨이브2 재검사 — 선택 반응("Response")이라 거절할 수 있게 묻는다.
@@ -1046,7 +1048,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (top == null) break;
                 if (top.Def.Kind == CardType.Attachment && g.HasTrait(top, "Weapon"))
                 {
-                    g.Say($"무기고 습격: '{top.Name}'을(를) 공개합니다.");
+                    g.Say($"무기고 습격: {Josa.QEul(top.Name)} 공개합니다.");
                     // v3.15.17 — 공개 유사 경로(H, RRG p.38): 직접 ResolveEncounter()로 공개하므로
                     //   공개 스코프를 열어, 이 공개의 반응이 공개가 끝날 때까지 대기하게 한다.
                     g.BeginRevealScope();
@@ -1234,7 +1236,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card top = g.TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
                 if (top == null) break;
                 dumped.Add(top);
-                g.Say($"{c.Name}: 덱 맨 위 '{top.Name}'을(를) 버립니다.");
+                g.Say($"{c.Name}: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
             }
             // 웨이브2 재검사 — 버리는 도중 덱이 비면 버린 더미를 섞어 새 덱을 만들고 뒷면 조우
             // 카드 1장을 받는다(RRG PLAYER DECK). 새 덱에서 더 버리지는 않는다.
@@ -1372,7 +1374,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     // 기절로 공격이 일어나지 않으면 '공격받지 않은 플레이어'다.
                     // 소진한 하수인은 카드 효과 공격을 한다(2026-12-24 결정).
                     if (!m.Stunned) attacked = true;
-                    g.Say($"하이드라 만세!: {m.Name}이(가) 공격합니다.");
+                    g.Say($"하이드라 만세!: {Josa.Iga(m.Name)} 공격합니다.");
                     g.MinionAttack(m);
                 }
             }
@@ -1496,7 +1498,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     // 이 경로로 붙어도 적용된다(전에는 장착 핸들러 경로에서만 올랐다).
                     if (top.Def.Code == "04117" || top.Def.Code == "04118" || top.Def.Code == "04119")
                         m.MaxHp += 2;
-                    g.Say($"{m.Name}에게 '{top.Name}'을(를) 장착합니다.");
+                    g.Say($"{m.Name}에게 {Josa.QEul(top.Name)} 장착합니다.");
                     attached = true;
                     break;
                 }
@@ -1623,7 +1625,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     s.Attachments.Add(ally);
                     placed.Add(ally);
                     total += Math.Max(0, ally.Def.Cost);
-                    g.Say($"{p.Label}: {ally.Name}을(를) 이 음모 아래에 뒷면으로 놓습니다. (비용 {ally.Def.Cost})");
+                    g.Say($"{p.Label}: {Josa.Eul(ally.Name)} 이 음모 아래에 뒷면으로 놓습니다. (비용 {ally.Def.Cost})");
                     g.Shuffle(g.Deck);
                 }
             });
@@ -1651,7 +1653,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (c == null) break;
                 dumped++;
                 foreach (string r in c.Def.Res) types.Add(r);
-                g.Say($"{s.Name}: 덱 맨 위 '{c.Name}'을(를) 버립니다.");
+                g.Say($"{s.Name}: 덱 맨 위 {Josa.QEul(c.Name)} 버립니다.");
             }
             if (dumped > 0 && g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
             if (types.Count > 0) g.PlaceThreat(s, types.Count, s.Name);
@@ -1682,7 +1684,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 captive.FaceDown = true;   // 봇 검수(2026-12-15) — 포로 동료는 음모 아래 뒷면(고유 검사 제외)
                 captive.Host = s;
                 s.Attachments.Add(captive);
-                g.Say($"{s.Name}: {captive.Name}을(를) 아래에 뒷면으로 놓습니다.");
+                g.Say($"{s.Name}: {Josa.Eul(captive.Name)} 아래에 뒷면으로 놓습니다.");
             }
             return;
         }
@@ -1772,7 +1774,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Play.Add(ally);
                 g.InitEntryCounters(ally);
                 g.RecalcIdentity();
-                g.Say($"포로 수용소: {ally.Name}을(를) 플레이에 놓습니다.");
+                g.Say($"포로 수용소: {Josa.Eul(ally.Name)} 플레이에 놓습니다.");
                 // 웨이브2 재검사 — 동료 한도(RRG p.7, 진입 능력보다 먼저)와 진입 능력이
                 //  빠져 있었다(다른 '동료를 플레이에 놓기' 경로와 같은 순서로 맞춘다).
                 g.EnforceAllyLimitAfterPlay(ally);
@@ -1824,7 +1826,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         chosen.Zone = Zone.Deck;
                         g.Deck.Add(chosen);
                         taken++;
-                        g.Say($"과거 말살: {p.Label} — '{chosen.Name}'을(를) 덱에 섞습니다.");
+                        g.Say($"과거 말살: {p.Label} — {Josa.QEul(chosen.Name)} 덱에 섞습니다.");
                     }
                     g.Shuffle(g.Deck);
                     if (taken == 0) g.Say($"과거 말살: {p.Label} — 고른 카드가 없습니다.");
@@ -1863,7 +1865,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (minions.Count == 0) { g.Say("하이드라 증원: 버릴 [[정예]]가 아닌 하수인이 없습니다."); return; }
             Card pick = minions.Count == 1 ? minions[0] : g.PickCharacter("하이드라 증원 — 버릴 하수인", minions, true);
             if (pick == null) return;
-            g.Say($"하이드라 증원: 하수인 '{pick.Name}'을(를) 버립니다.");
+            g.Say($"하이드라 증원: 하수인 {Josa.QEul(pick.Name)} 버립니다.");
             g.DiscardFromPlay(pick, "하이드라 증원");
             return;
         }
@@ -1943,7 +1945,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 //  격파한 플레이어가 아니라 소유자(클린트 바튼 플레이어)의 손으로 돌아간다.
                 PlayerState owner = a.Owner ?? g.Active;
                 using (g.As(owner)) g.Hand.Add(a);
-                g.Say($"{a.Name}을(를) 소유자의 손으로 되돌립니다.");
+                g.Say($"{Josa.Eul(a.Name)} 소유자의 손으로 되돌립니다.");
             }
             return;
         }
@@ -1978,7 +1980,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             c.Host = t;
             t.Attachments.Add(c);
             t.MaxHp += 2;
-            g.Say($"{c.Name}을(를) {t.Name}에게 장착합니다. (체력 +2)");
+            g.Say($"{Josa.Eul(c.Name)} {t.Name}에게 장착합니다. (체력 +2)");
             g.Ui.Animate(AnimKind.Attach, t.Uid, c.Def.Code);
             return true;
         }
@@ -2009,7 +2011,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             c.Zone = Zone.Play;
             c.Host = t;
             t.Attachments.Add(c);
-            g.Say($"{c.Name}을(를) '{t.Name}'에 장착합니다.");
+            g.Say($"{Josa.Eul(c.Name)} '{t.Name}'에 장착합니다.");
             return true;
         }
     }
@@ -2025,7 +2027,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             c.Zone = Zone.Play;
             c.Host = crossfire;
             crossfire.Attachments.Add(c);
-            g.Say($"{c.Name}을(를) 크로스파이어에게 장착합니다.");
+            g.Say($"{Josa.Eul(c.Name)} 크로스파이어에게 장착합니다.");
             g.Ui.Animate(AnimKind.Attach, crossfire.Uid, c.Def.Code);
             return true;
         }

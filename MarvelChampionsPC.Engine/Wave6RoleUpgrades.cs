@@ -114,7 +114,7 @@ namespace MarvelChampionsPC.Engine
                             Card ally = PickCharacter("즉흥 — 준비시킬 동료", allies, true) ?? allies[0];
                             TryReady(ally, "즉흥", Active);   // 웨이브6 검수 D — 준비 금지·추가 비용 경유
                             Heal(ally, 2);
-                            Say($"즉흥: {ally.Name}을(를) 준비시키고 피해 2를 회복합니다.");
+                            Say($"즉흥: {Josa.Eul(ally.Name)} 준비시키고 피해 2를 회복합니다.");
                         }
                         break;
                     }
@@ -128,7 +128,7 @@ namespace MarvelChampionsPC.Engine
                         if (enemy != null)
                         {
                             AddStatus(enemy, Status.Stunned, "기절");
-                            Say($"불굴: {enemy.Name}을(를) 기절시킵니다.");
+                            Say($"불굴: {Josa.Eul(enemy.Name)} 기절시킵니다.");
                         }
                         break;
                     }
@@ -191,55 +191,81 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
+        /// 정리1C 근사13 — 연민 제시 억제 카운터. 기본 회복(Recover 말미 명시 제시)과
+        /// 연민 자신의 회복(Heal 훅 재진입)에서 같은 회복으로 이중 제시하지 않게 막는다.
+        /// </summary>
+        private int _w6CompassionSuppress;
+
+        /// <summary>
         /// 웨이브6 검수 D — 연민(32182·32192) 일상 반응: 회복한 뒤 조종하는 캐릭터들에서
         /// 피해 합계 3을 나눠 회복하고 카드 1장을 뽑는다. 전에는 아무 때나 클릭 발동했고
         /// 회복 분배도 자동이었다.
+        /// 정리1C 근사13 — 원문 "After you recover"는 기본 회복만이 아니라 카드 효과로
+        /// 아이덴티티가 회복한 뒤에도 격발한다. 공용 Heal 말미 훅(내상·매기 수녀 선례)에서
+        /// 회복한 플레이어(owner) 기준으로 제시하므로 다른 플레이어의 연민도 열린다.
+        /// 사본이 둘 다 있으면 같은 회복에 각각 한 번씩 제시한다.
         /// </summary>
-        public void W6OfferCompassionAfterRecover()
+        public void W6OfferCompassionAfterRecover(PlayerState owner = null)
         {
-            if (GameEnded || Form != Form.AlterEgo) return;
-            Card card = Play.FirstOrDefault(c => c.Def != null && (c.Def.Code == "32182" || c.Def.Code == "32192"));
-            if (card == null) return;
-            var p = new ChoicePrompt
+            if (GameEnded || _w6CompassionSuppress > 0) return;
+            owner = owner ?? Active;
+            if (owner == null || owner.Defeated || owner.Form != Form.AlterEgo) return;
+            var copies = owner.Play.Where(c => c.Def != null &&
+                (c.Def.Code == "32182" || c.Def.Code == "32192") && !IsTextBlanked(c)).ToList();
+            if (copies.Count == 0) return;
+            _w6CompassionSuppress++;
+            try
             {
-                Title = card.Name,
-                Message = "회복한 뒤입니다. 조종하는 캐릭터들에서 피해 합계 3을 나눠 회복하고 카드 1장을 뽑을까요? (이 카드는 게임과 캠페인 풀에서 제거됩니다)",
-                PreviewCode = card.Def.Code, CancelLabel = "넘어간다"
-            };
-            p.Add("사용한다 — 피해 3 회복 · 카드 1장");
-            if (Choose(p) != 0) return;
-            Play.Remove(card);
-            card.Zone = Zone.Removed;
-            int left = 3;
-            int guard = 0;
-            while (left > 0 && guard++ < 6 && !GameEnded)
-            {
-                var targets = new List<Card>();
-                if (Identity != null && Identity.Damage > 0) targets.Add(Identity);
-                targets.AddRange(Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Damage > 0));
-                if (targets.Count == 0) break;
-                Card pick = targets.Count == 1 ? targets[0] : PickCharacter("연민 — 회복할 캐릭터", targets);
-                if (pick == null) break;
-                int max = Math.Min(left, pick.Damage);
-                int amount = max;
-                if (max > 1)
+                using (As(owner))
                 {
-                    var ap = new ChoicePrompt
+                    foreach (Card card in copies)
                     {
-                        Title = "연민",
-                        Message = $"'{pick.Name}'의 피해를 몇 점 회복할까요? (남은 회복량 {left})",
-                        PreviewCode = card.Def.Code,
-                        Cancelable = false
-                    };
-                    for (int n = max; n >= 1; n--) ap.Add($"피해 {n} 회복", n);
-                    int i = Choose(ap);
-                    if (i >= 0 && i < ap.Options.Count) amount = (int)ap.Options[i].Tag;
+                        if (GameEnded || owner.Form != Form.AlterEgo) break;
+                        if (!owner.Play.Contains(card)) continue;
+                        var p = new ChoicePrompt
+                        {
+                            Title = card.Name,
+                            Message = "회복한 뒤입니다. 조종하는 캐릭터들에서 피해 합계 3을 나눠 회복하고 카드 1장을 뽑을까요? (이 카드는 게임과 캠페인 풀에서 제거됩니다)",
+                            PreviewCode = card.Def.Code, CancelLabel = "넘어간다"
+                        };
+                        p.Add("사용한다 — 피해 3 회복 · 카드 1장");
+                        if (Choose(p) != 0) continue;
+                        Play.Remove(card);
+                        card.Zone = Zone.Removed;
+                        int left = 3;
+                        int guard = 0;
+                        while (left > 0 && guard++ < 6 && !GameEnded)
+                        {
+                            var targets = new List<Card>();
+                            if (Identity != null && Identity.Damage > 0) targets.Add(Identity);
+                            targets.AddRange(Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Damage > 0));
+                            if (targets.Count == 0) break;
+                            Card pick = targets.Count == 1 ? targets[0] : PickCharacter("연민 — 회복할 캐릭터", targets);
+                            if (pick == null) break;
+                            int max = Math.Min(left, pick.Damage);
+                            int amount = max;
+                            if (max > 1)
+                            {
+                                var ap = new ChoicePrompt
+                                {
+                                    Title = "연민",
+                                    Message = $"'{pick.Name}'의 피해를 몇 점 회복할까요? (남은 회복량 {left})",
+                                    PreviewCode = card.Def.Code,
+                                    Cancelable = false
+                                };
+                                for (int n = max; n >= 1; n--) ap.Add($"피해 {n} 회복", n);
+                                int i = Choose(ap);
+                                if (i >= 0 && i < ap.Options.Count) amount = (int)ap.Options[i].Tag;
+                            }
+                            Heal(pick, amount);
+                            left -= amount;
+                        }
+                        DrawToHand(1);
+                        Say("연민: 카드 1장을 뽑습니다. 카드를 게임과 캠페인 풀에서 제거합니다.");
+                    }
                 }
-                Heal(pick, amount);
-                left -= amount;
             }
-            DrawToHand(1);
-            Say("연민: 카드 1장을 뽑습니다. 카드를 게임과 캠페인 풀에서 제거합니다.");
+            finally { _w6CompassionSuppress--; }
             Ui.Refresh();
         }
 

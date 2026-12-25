@@ -131,7 +131,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 taken.Zone = Zone.Hand;
                 rt.Hand.Add(taken);
-                rt.Say($"공격 계획: '{taken.Name}'을(를) 손에 넣습니다.");
+                rt.Say($"공격 계획: {Josa.QEul(taken.Name)} 손에 넣습니다.");
             }
             else rt.Say("공격 계획: 공격 이벤트를 찾지 못했습니다.");
         }
@@ -160,7 +160,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 found.Zone = Zone.Hand;
                 rt.Hand.Add(found);
-                rt.Say($"단련실: '{found.Name}'을(를) 손으로 되돌립니다.");
+                rt.Say($"단련실: {Josa.QEul(found.Name)} 손으로 되돌립니다.");
             }
             else rt.Say("단련실: 버린 더미에 공격/저지 이벤트가 없습니다.");
             // 웨이브3 재검사 — 원문은 조종자가 아니라 가모라의 피해를 치료한다.
@@ -240,7 +240,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Deck.Remove(found);
                 found.Zone = Zone.Hand;
                 rt.Hand.Add(found);
-                rt.Say($"네뷸라: '{found.Name}'을(를) 덱에서 찾아 손에 넣습니다.");
+                rt.Say($"네뷸라: {Josa.QEul(found.Name)} 덱에서 찾아 손에 넣습니다.");
             }
             else rt.Say("네뷸라: 덱에 공격/저지 이벤트가 없습니다.");
             rt.Game.Shuffle(rt.Deck);
@@ -264,14 +264,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
         private void ResolveEnter(CardRuntime rt, Card ally)
         {
-            var revealed = new List<Card>();
-            // 웨이브3 재검사 — 조우 덱이 10장 미만이면 버린 더미를 섞어 채워 계속 탐색한다.
-            for (int i = 0; i < 10; i++)
-            {
-                Card c = rt.Game.TopEncounter();
-                if (c == null) break;
-                revealed.Add(c);
-            }
+            // 정리1C 근사16 — 맨 위 10장 탐색(search the top 10)도 보기와 같은 자리다.
+            //   모자라도 버린 더미를 재섞어 채워 마저 탐색하지 않는다(있는 만큼만).
+            var revealed = rt.Game.TakeTopEncounterCards(10);
             // v3.13.10 — 탐색은 플레이어가 직접: 10장을 보여 주고 하수인만 고를 수 있다(강제 반응이라 건너뛸 수 없다).
             Card minion = null;
             if (revealed.Any(c => c.Def != null && c.Def.Kind == CardType.Minion))
@@ -295,7 +290,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.Shuffle(rt.Game.EncounterDeck);
             if (minion != null)
             {
-                rt.Say($"안젤라: '{minion.Name}'을(를) 찾아 교전 상태로 놓습니다.");
+                rt.Say($"안젤라: {Josa.QEul(minion.Name)} 찾아 교전 상태로 놓습니다.");
                 rt.Game.PutMinion(minion, false);   // v3.15.8 — put into play
                 // 웨이브3 재검사 — 고유 중복 등으로 실제로 놓지 못했으면 안젤라도 버린다.
                 if (!rt.Game.Minions.Contains(minion))
@@ -366,7 +361,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card pick = Wave3HeroUtil.ChooseFrom(rt, "속박 — 버릴 공격 이벤트", events);
                 if (pick == null) return;
                 rt.DiscardCardFromHand(pick);
-                rt.Say($"속박: {pick.Name}을(를) 버립니다.");
+                rt.Say($"속박: {Josa.Eul(pick.Name)} 버립니다.");
                 rt.DealDamage(rt.Identity, 1, "속박");
                 // 피해 1은 화살표 비용 — 강인함이 막아도 지불한 것으로 인정한다
                 //   (2026-12-15 오상님 결정).
@@ -447,7 +442,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card pick = Wave3HeroUtil.ChooseFrom(rt, $"이루지 못한 운명 — 버릴 이벤트 ({n + 1}/2)", events, null, true) ?? events[0];
                 events.Remove(pick);
                 rt.DiscardCardFromHand(pick);
-                rt.Say($"이루지 못한 운명: {pick.Name}을(를) 버립니다.");
+                rt.Say($"이루지 못한 운명: {Josa.Eul(pick.Name)} 버립니다.");
                 n++;
             }
             card.Zone = Zone.EncounterDiscard;

@@ -505,7 +505,7 @@ namespace MarvelChampionsPC.Engine
             if (p == null)
             {
                 // 엘렉트라 플레이어가 없으면 줄 대상이 없어 부스트 카드로 버려진다.
-                Say($"{source}: 엘렉트라 플레이어가 없어 {card.Name}을(를) 줄 수 없습니다.");
+                Say($"{source}: 엘렉트라 플레이어가 없어 {Josa.Eul(card.Name)} 줄 수 없습니다.");
                 return;
             }
             EncounterDeck.Remove(card);
@@ -516,7 +516,7 @@ namespace MarvelChampionsPC.Engine
             card.Host = null;
             card.Zone = Zone.SetAside;   // 부스트 정리에서 버려지지 않게
             if (!p.FacedownEncounters.Contains(card)) p.FacedownEncounters.Add(card);
-            Say($"{source}: {card.Name}을(를) {p.Label}에게 뒷면 조우 카드로 줍니다. (뒷면 조우 {p.FacedownEncounters.Count}장)");
+            Say($"{source}: {Josa.Eul(card.Name)} {p.Label}에게 뒷면 조우 카드로 줍니다. (뒷면 조우 {p.FacedownEncounters.Count}장)");
             Ui.Refresh();
         }
 
@@ -622,7 +622,7 @@ namespace MarvelChampionsPC.Engine
                 case "63019":
                 case "63023":
                     if (Form != Form.Hero)
-                        return card.Name + "은(는) 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
+                        return Josa.Eun(card.Name) + " 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
                     return null;
                 case "63013":
                     if (Form != Form.Hero)
@@ -808,7 +808,9 @@ namespace MarvelChampionsPC.Engine
         /// <summary>공격 해결 뒤: 정확 격파 기록으로 전투의 흐름·스톤 반응을 제시한다.</summary>
         public void W116AfterStrike(Card attacker, Card target, int amount, int hpBefore, int stageBefore = -1)
         {
-            if (GameEnded || attacker == null || target == null) return;
+            if (GameEnded || attacker == null || target == null || target.Def == null) return;
+            // 항목12 — 사이오닉 환영으로 아군이 대상이 된 공격은 "적 정확히 격파"가 아니다.
+            if (target.Def.Kind != CardType.Minion && target.Def.Kind != CardType.Villain) return;
             // Wave 11 중앙 검수 — amount는 방지 후 피해량, 빌런은 단계 전환도 격파로 본다.
             bool defeated = !Enemies.Contains(target) ||
                             (target == Villain && stageBefore >= 0 && VillainStage != stageBefore);

@@ -505,7 +505,7 @@ namespace MarvelChampionsPC.Engine
                 if (v.Confused)
                 {
                     v.Status &= ~Status.Confused;
-                    Say($"{v.Name}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거)");
+                    Say($"{Josa.Iga(v.Name)} 혼란 상태라 암약하지 못합니다. (혼란 제거)");
                     Ui.Animate(AnimKind.Status, v.Uid, "혼란!");
                     Ui.Refresh();
                     Ui.Pause(320);
@@ -536,7 +536,7 @@ namespace MarvelChampionsPC.Engine
             if (v.Stunned)
             {
                 v.Status &= ~Status.Stunned;
-                Say($"{v.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                Say($"{Josa.Iga(v.Name)} 기절 상태라 공격하지 못합니다. (기절 제거)");
                 Ui.Animate(AnimKind.Status, v.Uid, "기절!");
                 Ui.Refresh();
                 Ui.Pause(320);
@@ -677,7 +677,7 @@ namespace MarvelChampionsPC.Engine
                 DiscardAttachmentsOf(scheme, "격파");
                 ResetCard(scheme);
                 scheme.Zone = Zone.Removed;
-                Say($"'{scheme.Name}'을(를) 게임에서 제거합니다.");
+                Say($"{Josa.QEul(scheme.Name)} 게임에서 제거합니다.");
             }
             DiscardAttachmentsOf(villain, "격파");
             W5FDiscardFacedownBoosts(villain);
@@ -871,7 +871,7 @@ namespace MarvelChampionsPC.Engine
                     c.Host = villain;
                     villain.Attachments.Add(c);
                     if (c.Def.Code == "07035") { villain.MaxHp += 3; }
-                    Say($"{c.Name}을(를) {villain.Name}에게 장착합니다." + (c.Def.Atk > 0 ? $" (공격 +{c.Def.Atk})" : ""));
+                    Say($"{Josa.Eul(c.Name)} {villain.Name}에게 장착합니다." + (c.Def.Atk > 0 ? $" (공격 +{c.Def.Atk})" : ""));
                     Ui.Animate(AnimKind.Attach, villain.Uid, c.Def.Code);
                     Ui.Refresh();
                     return true;
@@ -906,7 +906,7 @@ namespace MarvelChampionsPC.Engine
             if (v.Confused)
             {
                 v.Status &= ~Status.Confused;
-                Say($"{v.Name}이(가) 혼란 상태라 암약하지 못합니다.");
+                Say($"{Josa.Iga(v.Name)} 혼란 상태라 암약하지 못합니다.");
                 Ui.Animate(AnimKind.Status, v.Uid, "혼란!");
                 Ui.Refresh();
                 Ui.Pause(320);
@@ -964,14 +964,14 @@ namespace MarvelChampionsPC.Engine
             if (v.Stunned)
             {
                 v.Status &= ~Status.Stunned;
-                Say($"{v.Name}이(가) 기절 상태라 공격하지 못합니다.");
+                Say($"{Josa.Iga(v.Name)} 기절 상태라 공격하지 못합니다.");
                 Ui.Animate(AnimKind.Status, v.Uid, "기절!");
                 Ui.Refresh();
                 Ui.Pause(320);
                 return 0;
             }
             bool overkill = v.Def.Set == "bulldozer" && !IsTextBlanked(v);   // 구간9 근사 — 본문 무효 검사
-            Say($"{source}: {v.Name}이(가) 당신을 공격합니다.");
+            Say($"{source}: {Josa.Iga(v.Name)} 당신을 공격합니다.");
             int dealt = 0;
             bool capturedUndefended = false;
             bool nested = _crewAttackDepth > 0;

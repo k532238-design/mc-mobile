@@ -383,7 +383,7 @@ namespace MarvelChampionsPC.Ui
             {
                 e.Handled = true;
                 Audio.Play(SoundKind.Click);
-                ShowConfirm("덱 삭제", (string.IsNullOrWhiteSpace(sd.Name) ? "내 덱" : sd.Name) + "을(를) 삭제할까요?",
+                ShowConfirm("덱 삭제", Josa.Eul((string.IsNullOrWhiteSpace(sd.Name) ? "내 덱" : sd.Name)) + " 삭제할까요?",
                     "삭제", () =>
                     {
                         try { DeckStore.Delete(sd.Path); } catch { }
@@ -1600,7 +1600,7 @@ namespace MarvelChampionsPC.Ui
                 Content = wrap
             });
 
-            var close = Theme.BigButton("닫기", () => CloseModal(layer), Theme.Line, 16);
+            var close = Theme.BigButton("닫기", () => CloseModal(layer), Theme.Line);
             close.HorizontalAlignment = HorizontalAlignment.Center;
             close.Margin = new Thickness(0, 16, 0, 0);
             sp.Children.Add(close);
@@ -1751,7 +1751,7 @@ namespace MarvelChampionsPC.Ui
             var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, MaxHeight = 420, Content = list };
             sp.Children.Add(scroll);
 
-            var close = Theme.BigButton("닫기", () => CloseModal(layer), Theme.Line, 16);
+            var close = Theme.BigButton("닫기", () => CloseModal(layer), Theme.Line);
             close.HorizontalAlignment = HorizontalAlignment.Center;
             close.Margin = new Thickness(0, 14, 0, 0);
             sp.Children.Add(close);
@@ -1821,9 +1821,11 @@ namespace MarvelChampionsPC.Ui
                 status.Foreground = Theme.Dim;
                 status.Text = "MarvelCDB에서 불러오는 중…";
                 FetchMarvelCdb(id.Value, status, layer);
-            }, Theme.Blue, 16);
+            }, Theme.Blue);
             buttons.Children.Add(ok);
-            buttons.Children.Add(Theme.BigButton("닫기", () => CloseModal(layer), Theme.Line, 16));
+            var closeBtn = Theme.BigButton("닫기", () => CloseModal(layer), Theme.Line);
+            closeBtn.Margin = new Thickness(0);
+            buttons.Children.Add(closeBtn);
             sp.Children.Add(buttons);
 
             panel.Child = sp;

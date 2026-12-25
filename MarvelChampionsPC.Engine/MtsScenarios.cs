@@ -312,7 +312,7 @@ namespace MarvelChampionsPC.Engine
             Ui.Animate(AnimKind.BigBanner, null, "타워 손상!");
             Ui.Sound(SoundKind.Bad);
             foreach (PlayerState p in Players)
-                foreach (Card sup in p.Play.Where(c => c.Def.Code == "21020").ToList())
+                foreach (Card sup in p.Play.Where(c => c.Def.Code == "21020" || c.Def.Code == "03024" || c.Def.Code == "04021").ToList())   // 정리1A C15 — 손상 면 버림은 전 재판 사본 적용
                 {
                     Say("어벤져스 타워: 다른 어벤져스 타워를 모두 버립니다.");
                     using (As(p)) DiscardFromPlay(sup, "어벤져스 타워 (손상)");
@@ -378,7 +378,7 @@ namespace MarvelChampionsPC.Engine
             Card other = CrewVillains.FirstOrDefault(v => v != villain && v.Damage < v.MaxHp);
             if (other != null)
             {
-                Say($"{villain.Name}: 체력 0 — {other.Name}이(가) 남은 체력을 가지고 있는 동안 격파될 수 없습니다.");
+                Say($"{villain.Name}: 체력 0 — {Josa.Iga(other.Name)} 남은 체력을 가지고 있는 동안 격파될 수 없습니다.");
                 Ui.Animate(AnimKind.Banner, null, "격파 불가!");
                 Ui.Refresh();
                 return;
@@ -436,7 +436,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 int idx = CrewVillains.IndexOf(old);
                 if (idx >= 0) CrewVillains[idx] = nu; else CrewVillains.Add(nu);
-                Say($"{old.Name}이(가) 쓰러졌습니다! 다음 단계 {nu.Name} 등장 — HP {nu.MaxHp}");
+                Say($"{Josa.Iga(old.Name)} 쓰러졌습니다! 다음 단계 {nu.Name} 등장 — HP {nu.MaxHp}");
                 MtsOnVillainRevealed(nu, new List<string>());
             }
             if (CrewVillains.Count == 0)
@@ -760,7 +760,7 @@ namespace MarvelChampionsPC.Engine
             PlayerState first = FirstPlayer;
             using (As(first))
             {
-                Say($"{reason} 격파: 첫 번째 플레이어가 '{s.Name}'을(를) 공개합니다.");
+                Say($"{reason} 격파: 첫 번째 플레이어가 {Josa.QEul(s.Name)} 공개합니다.");
                 PutSideScheme(s, reason + " 격파");
             }
             if (minionCode != null)
@@ -772,7 +772,7 @@ namespace MarvelChampionsPC.Engine
                     if (Minions.Contains(m))
                     {
                         m.EngagedWith = first;
-                        Say($"{reason} 격파: '{m.Name}'이(가) 공개되어 첫 번째 플레이어와 교전합니다.");
+                        Say($"{reason} 격파: {Josa.QIga(m.Name)} 공개되어 첫 번째 플레이어와 교전합니다.");
                     }
                 }
             }
@@ -837,7 +837,7 @@ namespace MarvelChampionsPC.Engine
                 c.Zone = Zone.SetAside;
                 MtsLokiSetAside.Add(c);
             }
-            Say($"로키: 무작위로 '{first.Name}'이(가) 등장합니다. (남은 분신 {MtsLokiSetAside.Count}명)");
+            Say($"로키: 무작위로 {Josa.QIga(first.Name)} 등장합니다. (남은 분신 {MtsLokiSetAside.Count}명)");
             // 아스가르드의 전쟁 부가 음모를 플레이 영역에.
             Card war = MtsTakeFromEncounter("21167") ?? NewCard("21167");
             PutSideScheme(war, "만세, 로키 왕 (1A)");
@@ -966,7 +966,7 @@ namespace MarvelChampionsPC.Engine
                         Card side = MtsDigEncounter(x => x.Def.Kind == CardType.SideScheme, "로키 격파");
                         if (side != null)
                         {
-                            Say($"로키 격파: 부가 음모 '{side.Name}'을(를) 공개합니다.");
+                            Say($"로키 격파: 부가 음모 {Josa.QEul(side.Name)} 공개합니다.");
                             PutSideScheme(side, "로키 격파");
                         }
                         else Say("로키 격파: 조우 덱에 부가 음모가 없습니다.");

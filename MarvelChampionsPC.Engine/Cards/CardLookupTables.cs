@@ -262,8 +262,8 @@ namespace MarvelChampionsPC.Engine.Cards
                 DuplicateMessage = "{0}에게는 이미 첨단 슈트가 장착되어 있습니다. (동료당 최대 1장)", NullOnDuplicate = true } },
             { "45015", new HostPickRule { Kind = HostPickKind.IdentityAlly, Title = "사이드킥",
                 DuplicateMessage = "{0}에게는 이미 사이드킥이 장착되어 있습니다. (덱마다 최대 1장)", NullOnDuplicate = true } },
-            // v3.16.11 — Wave 8-4 장착 카드.
-            { "48006", new HostPickRule { Kind = HostPickKind.Enemy, Title = "밤프!",
+            // v3.16.11 — Wave 8-4 장착 카드. 구간47 E3 — 밤프!는 적(빌런 포함) 장착이라 경호 무관 적 선택.
+            { "48006", new HostPickRule { Kind = HostPickKind.EnemyIgnoreGuard, Title = "밤프!",
                 DuplicateMessage = "{0}에게는 이미 밤프!가 장착되어 있습니다. (적마다 최대 1장)", NullOnDuplicate = true } },
             { "48015", new HostPickRule { Kind = HostPickKind.Minion, Title = "완전 제압",
                 DuplicateMessage = "{0}에게는 이미 완전 제압이 장착되어 있습니다. (하수인당 최대 1장)", NullOnDuplicate = true } },
@@ -302,10 +302,10 @@ namespace MarvelChampionsPC.Engine.Cards
                 DuplicateMessage = "" } },
             { "60026", new HostPickRule { Kind = HostPickKind.Minion, Title = "법적 문제",
                 DuplicateMessage = "" } },
-            { "60031", new HostPickRule { Kind = HostPickKind.Enemy, Title = "악마와의 춤",
+            { "60031", new HostPickRule { Kind = HostPickKind.EnemyIgnoreGuard, Title = "악마와의 춤",
                 DuplicateMessage = "" } },
             // Wave 11 구간 F — 악마와의 춤 재판(적 장착).
-            { "63027", new HostPickRule { Kind = HostPickKind.Enemy, Title = "악마와의 춤",
+            { "63027", new HostPickRule { Kind = HostPickKind.EnemyIgnoreGuard, Title = "악마와의 춤",
                 DuplicateMessage = "" } }
         };
 

@@ -186,7 +186,7 @@ namespace MarvelChampionsPC.Engine
         /// v3.15.12 — C5: 부자연스러운 폭풍(21159) — "히어로와 동료는 **플레이어 카드 효과로** 준비될 수 없다".
         /// 자연 준비(라운드 종료)는 막지 않는다. 플레이어 카드가 준비시키는 경로(`TryReady`)만 막는다.
         /// </summary>
-        public bool MtsBlocksPlayerReady(Card c)
+        public bool MtsBlocksPlayerReady(Card c, bool silent = false)
         {
             if (c == null || c.Def == null) return false;   // 구간21 재검수 — 모듈러로 다른 시나리오에 넣어도 적용
             // 구간21 E2 — 21159는 부가 음모라 SideSchemes에 있다(AllPlay만 보면 못 찾는다).
@@ -198,7 +198,7 @@ namespace MarvelChampionsPC.Engine
             // 원문 "Heroes and allies" — 일상 형태 아이덴티티는 히어로가 아니라 막지 않는다.
             bool isHero = Players.Any(p => p.Identity == c && p.Form == Form.Hero);
             if (!isHero && c.Def.Kind != CardType.Ally) return false;
-            Say("부자연스러운 폭풍: 플레이어 카드 효과로는 준비될 수 없습니다.");
+            if (!silent) Say("부자연스러운 폭풍: 플레이어 카드 효과로는 준비될 수 없습니다.");
             return true;
         }
 
@@ -253,7 +253,7 @@ namespace MarvelChampionsPC.Engine
             Card found = MtsDigEncounter(match, reason + " (조우 덱)");
             if (found != null) return found;
             Card d = EncounterDiscard.FirstOrDefault(x => x != null && x.Def != null && match(x));
-            if (d != null) { EncounterDiscard.Remove(d); Say($"{reason}: 버린 카드 더미에서 '{d.Name}'을(를) 찾습니다."); }
+            if (d != null) { EncounterDiscard.Remove(d); Say($"{reason}: 버린 카드 더미에서 {Josa.QEul(d.Name)} 찾습니다."); }
             return d;
         }
 

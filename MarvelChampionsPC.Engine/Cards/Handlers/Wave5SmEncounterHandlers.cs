@@ -249,7 +249,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     c.FaceDown = true;   // 구간26 E8 — 덱에 섞는 조우 카드는 뒷면
                     g.Deck.Add(c);
                     g.Shuffle(g.Deck);
-                    rt.Say($"{p.Label}: '{c.Name}'을(를) 덱에 섞어 넣습니다.");
+                    rt.Say($"{p.Label}: {Josa.QEul(c.Name)} 덱에 섞어 넣습니다.");
                 }
             }
         }
@@ -333,7 +333,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 c.FaceDown = true;
                 g.Deck.Add(c);
                 g.Shuffle(g.Deck);
-                rt.Say($"변화하는 환영: 초과 피해로 격파되어 '{c.Name}'을(를) {who.Label}의 덱에 섞어 넣습니다.");
+                rt.Say($"변화하는 환영: 초과 피해로 격파되어 {Josa.QEul(c.Name)} {who.Label}의 덱에 섞어 넣습니다.");
             }
         }
     }
@@ -568,12 +568,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (doc)
             {
                 Card c = g.SmPickFriendlyCharacter("로봇 개조 — 혼란");
-                if (c != null) { rt.Say($"로봇 개조: {c.Name}을(를) 혼란시킵니다."); rt.AddStatus(c, Status.Confused, "혼란"); }
+                if (c != null) { rt.Say($"로봇 개조: {Josa.Eul(c.Name)} 혼란시킵니다."); rt.AddStatus(c, Status.Confused, "혼란"); }
             }
             if (sco)
             {
                 Card c = g.SmPickFriendlyCharacter("로봇 개조 — 기절");
-                if (c != null) { rt.Say($"로봇 개조: {c.Name}을(를) 기절시킵니다."); rt.AddStatus(c, Status.Stunned, "기절"); }
+                if (c != null) { rt.Say($"로봇 개조: {Josa.Eul(c.Name)} 기절시킵니다."); rt.AddStatus(c, Status.Stunned, "기절"); }
             }
         }
     }
@@ -882,7 +882,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.VictoryDisplay.Contains(found)) g.VictoryDisplay.Remove(found);
             if (g.RemovedFromGame.Contains(found)) g.RemovedFromGame.Remove(found);
             g.Shuffle(g.EncounterDeck);   // v3.15.18 — 27135 탐색(RRG p.39)
-            rt.Say($"남은 뒷정리: 의무 '{found.Name}'을(를) 공개합니다.");
+            rt.Say($"남은 뒷정리: 의무 {Josa.QEul(found.Name)} 공개합니다.");
             bool wasHero = rt.Form == Form.Hero;
             g.RevealDealtEncounterCard(found, "남은 뒷정리", rt.Active);
             // 그 공개 중에 일상 형태로 전환했을 때만 무작위 1장을 버린다.
@@ -1323,7 +1323,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (minion == null) { rt.Say("오랜 원한: 네메시스 하수인을 찾지 못했습니다."); if (!string.IsNullOrEmpty(code)) g.Shuffle(g.EncounterDeck); return false; }   // v3.15.18 — 27172 탐색(RRG p.39)
             if (g.SetAside.Contains(minion)) g.SetAside.Remove(minion);
             g.Shuffle(g.EncounterDeck);   // v3.15.18 — 27172 탐색(RRG p.39)
-            rt.Say($"오랜 원한: 네메시스 하수인 '{minion.Name}'을(를) 공개합니다.");
+            rt.Say($"오랜 원한: 네메시스 하수인 {Josa.QEul(minion.Name)} 공개합니다.");
             g.PutMinion(minion);
             attachment.Zone = Zone.Play;
             attachment.Host = minion;
@@ -1349,7 +1349,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (nem == null) { rt.Say("분석 마비: 네메시스 부가 음모를 찾지 못했습니다."); g.Shuffle(g.EncounterDeck); return; }   // v3.15.18 — 27173 탐색(RRG p.39)
             if (g.SetAside.Contains(nem)) g.SetAside.Remove(nem);
             g.Shuffle(g.EncounterDeck);   // v3.15.18 — 27173 탐색(RRG p.39)
-            rt.Say($"분석 마비: 네메시스 부가 음모 '{nem.Name}'을(를) 공개합니다.");
+            rt.Say($"분석 마비: 네메시스 부가 음모 {Josa.QEul(nem.Name)} 공개합니다.");
             g.PutSideScheme(nem, "분석 마비");
             int x = nem.Threat;
             if (x > 0)
@@ -1513,7 +1513,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             using (g.As(weakest))
             {
-                rt.Say($"난도질: 프라울러가 남은 체력이 가장 적은 {weakest.Label}을(를) 공격합니다.");
+                rt.Say($"난도질: 프라울러가 남은 체력이 가장 적은 {Josa.Eul(weakest.Label)} 공격합니다.");
                 g.SmMinionActivationProceeded = false;
                 // 2026-12-24 사용자 결정 — 소진한 프라울러도 난도질로 공격한다.
                 // 기절 등 다른 사유로 공격이 이루어지지 않으면 쇄도를 얻는다.

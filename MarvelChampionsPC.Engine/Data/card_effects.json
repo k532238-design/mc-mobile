@@ -623,9 +623,6 @@
      "sound": "Deny"
     },
     {
-     "op": "exhaust"
-    },
-    {
      "op": "costBonus",
      "value": 1,
      "assign": true,
@@ -633,7 +630,11 @@
      "title": "{name} — 비용을 줄일 플레이어",
      "message": "그 플레이어가 이번 페이즈에 다음으로 플레이하는 카드의 비용을 1 감소시킵니다.",
      "say": "헬리캐리어: 다음 카드 비용 -1",
-     "sayChosen": "{name}: {player}의 다음 카드 비용 -1"
+     "sayChosen": "{name}: {player}의 다음 카드 비용 -1",
+     "cancelable": true
+    },
+    {
+     "op": "exhaust"
     }
    ]
   },
@@ -1043,16 +1044,17 @@
      "sound": "Deny"
     },
     {
-     "op": "exhaust"
-    },
-    {
      "op": "costBonus",
      "value": 1,
      "choosePlayer": true,
      "title": "{name} — 비용을 줄일 플레이어",
      "message": "그 플레이어가 이번 페이즈에 다음으로 플레이하는 카드의 비용을 1 감소시킵니다.",
      "say": "헬리캐리어: 이번 페이즈 다음 카드 비용 -1",
-     "sayChosen": "헬리캐리어: {player}의 이번 페이즈 다음 카드 비용 -1"
+     "sayChosen": "헬리캐리어: {player}의 이번 페이즈 다음 카드 비용 -1",
+     "cancelable": true
+    },
+    {
+     "op": "exhaust"
     }
    ]
   },
@@ -1086,7 +1088,8 @@
      "amount": 5,
      "heavy": true,
      "animate": "5",
-     "pause": 240
+     "pause": 280,
+     "noTarget": "say:대상이 없어 효과가 사라집니다."
     }
    ]
   },
@@ -1104,13 +1107,14 @@
    ]
   },
   "18020": {
-   "note": "치고 빠지기 — 적 하나에게 피해 2(공격), 음모 하나에서 위협 2",
+   "note": "치고 빠지기 — 적 하나에게 피해 2(공격), 음모 하나에서 위협 2. 공격 대상이 없어도 위협 제거는 진행(optional)",
    "event": [
     {
      "op": "attack",
      "title": "치고 빠지기 — 피해 2",
      "amount": 2,
-     "heavy": true
+     "heavy": true,
+     "optional": true
     },
     {
      "op": "thwart",

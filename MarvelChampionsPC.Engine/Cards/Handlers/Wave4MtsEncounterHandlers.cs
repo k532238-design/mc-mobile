@@ -155,7 +155,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (owner == null || owner.Defeated) continue;
                 using (rt.Game.As(owner))
                 {
-                    rt.Say($"흘려도 될 피: {m.Name}이(가) {owner.Label}을(를) 상대로 활성화합니다.");
+                    rt.Say($"흘려도 될 피: {Josa.Iga(m.Name)} {Josa.Eul(owner.Label)} 상대로 활성화합니다.");
                     rt.Game.MinionActivation(m);
                 }
             }
@@ -179,7 +179,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     if (found == null) found = cands[0];
                     rt.Game.EncounterDeck.Remove(found);
                     rt.Game.EncounterDiscard.Remove(found);
-                    rt.Say($"흘려도 될 피: {found.Name}을(를) 찾아 교전합니다.");
+                    rt.Say($"흘려도 될 피: {Josa.Eul(found.Name)} 찾아 교전합니다.");
                     rt.Game.PutMinion(found, false);   // v3.15.8 — puts it into play
                 }
             }
@@ -214,7 +214,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Hand.Count == 0) return;
             Card lost = rt.Hand[rt.Game.Rng.Next(rt.Hand.Count)];
             rt.DiscardCardFromHand(lost, "아웃라이더");
-            rt.Say($"아웃라이더: 손에서 {lost.Name}을(를) 무작위로 버립니다.");
+            rt.Say($"아웃라이더: 손에서 {Josa.Eul(lost.Name)} 무작위로 버립니다.");
         }
     }
 
@@ -272,7 +272,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = target;
             target.Attachments.Add(attachment);
-            rt.Say($"{attachment.Name}을(를) {target.Name}에게 장착합니다.");
+            rt.Say($"{Josa.Eul(attachment.Name)} {target.Name}에게 장착합니다.");
             rt.Refresh();
             return true;
         }
@@ -289,7 +289,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = target;
             target.Attachments.Add(attachment);
-            rt.Say($"{attachment.Name}을(를) {target.Name}에게 장착합니다.");
+            rt.Say($"{Josa.Eul(attachment.Name)} {target.Name}에게 장착합니다.");
             rt.Refresh();
             return true;
         }
@@ -308,7 +308,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (v == null) { rt.Say($"{c.Name}: 해당 빌런이 플레이 영역에 없습니다."); return; }
             Card prev = rt.Game.Villain;
             rt.Game.Villain = v;
-            rt.Say($"{c.Name}: {v.Name}이(가) 당신을 상대로 활성화합니다.");
+            rt.Say($"{c.Name}: {Josa.Iga(v.Name)} 당신을 상대로 활성화합니다.");
             rt.Game.VillainActivation();
             if (rt.Game.CrewVillains.Contains(prev)) rt.Game.Villain = prev;
         }
@@ -419,7 +419,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = rt.Villain;
             rt.Villain.Attachments.Add(attachment);
-            rt.Say($"{attachment.Name}을(를) {rt.Villain.Name}에게 장착합니다.");
+            rt.Say($"{Josa.Eul(attachment.Name)} {rt.Villain.Name}에게 장착합니다.");
             rt.Refresh();
             return true;
         }
@@ -613,12 +613,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 구간21 재검수 — 고유 동료 중복이면 들어올 수 없다.
             if (rt.Game.DuplicateUniqueInPlay(ally))
             {
-                rt.Say($"전사한 전사: {ally.Name}은(는) 고유 카드가 이미 플레이 중이라 버려집니다.");
+                rt.Say($"전사한 전사: {Josa.Eun(ally.Name)} 고유 카드가 이미 플레이 중이라 버려집니다.");
                 rt.Discard.Add(ally); ally.Zone = Zone.Discard;
                 rt.Game.ToEncounterDiscard(attachment);
                 return true;
             }
-            rt.Say($"전사한 전사: {ally.Name}이(가) [[언데드]] 하수인으로 플레이 영역에 놓입니다.");
+            rt.Say($"전사한 전사: {Josa.Iga(ally.Name)} [[언데드]] 하수인으로 플레이 영역에 놓입니다.");
             rt.Game.V35TurnAllyIntoMinion(ally, attachment, "Undead", rt.Active, "전사한 전사");
             rt.Refresh();
             return true;
@@ -746,6 +746,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
+            if (rt.Game.IsTextBlanked(minion)) return;   // 정리1A C10 — 본문 무효면 공개될 때 능력 없음(25029와 통일)
             // 웨이브4 재검사 D — 찾아서 없으면(둘 다 이미 장착 등) 아무것도 장착하지
             // 않는다. 전에는 새 사본을 만들어 세 번째 유혹이 생겼다. 섞기는 그대로 한다.
             Card sed = rt.Game.MtsTakeFromEncounter("21179");
@@ -799,7 +800,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 첫 후보에게 장착한다.
             Card ally = top.Count == 1 ? top[0] : rt.PickCharacter("매혹 — 장착할 동료", top, true) ?? top[0];
             PlayerState controller = rt.Game.Players.FirstOrDefault(p => p.Play.Contains(ally)) ?? rt.Active;
-            rt.Say($"매혹: {ally.Name}을(를) [[매료된]] 하수인으로 만듭니다.");
+            rt.Say($"매혹: {Josa.Eul(ally.Name)} [[매료된]] 하수인으로 만듭니다.");
             rt.Game.V35TurnAllyIntoMinion(ally, attachment, "Enthralled", controller, "매혹");
             rt.Refresh();
             return true;
@@ -874,13 +875,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     c.Zone = Zone.Discard;
                     owner.Discard.Add(c);
-                    rt.Say($"보안 침해: {c.Name}은(는) 소유자가 탈락해 버린 더미로 갑니다.");
+                    rt.Say($"보안 침해: {Josa.Eun(c.Name)} 소유자가 탈락해 버린 더미로 갑니다.");
                 }
                 else
                 {
                     c.Zone = Zone.Hand;
                     owner.Hand.Add(c);
-                    rt.Say($"보안 침해: {c.Name}을(를) 소유자의 손으로 되돌립니다.");
+                    rt.Say($"보안 침해: {Josa.Eul(c.Name)} 소유자의 손으로 되돌립니다.");
                 }
             }
             scheme.Attachments.Clear();
@@ -955,7 +956,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     pick.Zone = Zone.Hand;
                     p.Hand.Add(pick);
                     rt.Game.Shuffle(p.Deck);
-                    rt.Say($"{p.Label}: {pick.Name}을(를) 손에 넣고 덱을 섞습니다.");
+                    rt.Say($"{p.Label}: {Josa.Eul(pick.Name)} 손에 넣고 덱을 섞습니다.");
                 }
             }
             rt.Game.MtsFlipSideScheme(scheme, "21184b", "생크추어리 컴퓨터 해킹");
@@ -1084,7 +1085,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.EncounterDeck.Remove(pick);
             rt.Game.EncounterDiscard.Remove(pick);
             rt.Game.SetAside.Remove(pick);
-            rt.Say($"소환되어 돌아가다: {pick.Name}을(를) 당신과 교전 상태로 놓습니다.");
+            rt.Say($"소환되어 돌아가다: {Josa.Eul(pick.Name)} 당신과 교전 상태로 놓습니다.");
             rt.Game.PutMinion(pick, false);   // v3.15.8 — put it into play
             rt.Game.Shuffle(rt.Game.EncounterDeck);
         }
@@ -1119,7 +1120,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     ally.MaxHp = ally.Def.Hp;
                     ally.Owner = p;
                     p.Play.Add(ally);
-                    rt.Say($"{p.Label}: {ally.Name}을(를) 구출해 플레이 영역에 놓습니다.");
+                    rt.Say($"{p.Label}: {Josa.Eul(ally.Name)} 구출해 플레이 영역에 놓습니다.");
                     rt.Game.OnAllyEnter(ally);
                 }
             }

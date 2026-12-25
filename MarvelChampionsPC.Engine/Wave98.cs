@@ -282,7 +282,7 @@ namespace MarvelChampionsPC.Engine
                     Card foe = Enemies.Any() ? PickEnemy("은밀 잠입 — 혼란시킬 적", true, true, true) : null;
                     if (foe != null)
                     {
-                        Say($"은밀 잠입: {foe.Name}을(를) 혼란시킵니다.");
+                        Say($"은밀 잠입: {Josa.Eul(foe.Name)} 혼란시킵니다.");
                         AddStatus(foe, Status.Confused, "혼란");
                     }
                 });
@@ -325,7 +325,7 @@ namespace MarvelChampionsPC.Engine
                 Detail = "팔 방어 (손패)",
                 Code = "54004",
                 Title = "팔 방어",
-                MessageOf = () => $"{attacker.Name}이(가) 공격합니다. 팔 방어로 그 적에게 피해 3점을 줄까요? (사이버네틱 팔을 소진해 지불하면 이 공격의 피해를 전부 방지합니다)",
+                MessageOf = () => $"{Josa.Iga(attacker.Name)} 공격합니다. 팔 방어로 그 적에게 피해 3점을 줄까요? (사이버네틱 팔을 소진해 지불하면 이 공격의 피해를 전부 방지합니다)",
                 Available = () =>
                 {
                     if (GameEnded || Form != Form.Hero || attacker == null) return false;
@@ -471,7 +471,7 @@ namespace MarvelChampionsPC.Engine
             if (attacker == null || target == null) return false;
             if (W98EncasedCard(attacker) == null) return false;
             if (!Enemies.Contains(target)) return false;
-            Say($"얼음에 갇히다: {attacker.Name}은(는) 얼음에 갇히다가 아닌 적을 공격할 수 없습니다.");
+            Say($"얼음에 갇히다: {Josa.Eun(attacker.Name)} 얼음에 갇히다가 아닌 적을 공격할 수 없습니다.");
             Ui.Sound(SoundKind.Deny);
             return true;
         }
@@ -553,7 +553,7 @@ namespace MarvelChampionsPC.Engine
                                 ResetCard(pick);
                                 pick.Zone = Zone.Hand;
                                 Hand.Add(pick);
-                                Say($"공격 자세: '{pick.Name}'을(를) 찾아 손에 넣습니다.");
+                                Say($"공격 자세: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
                             }
                         }
                         Shuffle(Deck);
@@ -571,7 +571,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             if (ally.Exhausted) return;
             ally.Exhausted = true;
-            Say($"미끄러운 지면: {ally.Name}이(가) 플레이 영역에 들어와 소진됩니다.");
+            Say($"미끄러운 지면: {Josa.Iga(ally.Name)} 플레이 영역에 들어와 소진됩니다.");
             Ui.Refresh();
         }
 
@@ -615,7 +615,7 @@ namespace MarvelChampionsPC.Engine
                 attacked.Def != null && attacked.Def.Kind == CardType.Ally &&
                 !AllPlay.Contains(attacked))
             {
-                Say($"크로스본즈: 공격해 동료 {attacked.Name}을(를) 격파했습니다. 메인 음모에 위협 2개를 놓습니다.");
+                Say($"크로스본즈: 공격해 동료 {Josa.Eul(attacked.Name)} 격파했습니다. 메인 음모에 위협 2개를 놓습니다.");
                 if (MainScheme != null) PlaceThreat(MainScheme, 2, "크로스본즈");
                 Ui.Refresh();
                 return;
@@ -642,7 +642,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 else
                 {
-                    Say($"블리자드: 얼음에 갇히다가 없어 {attacked.Name}을(를) 기절시킵니다.");
+                    Say($"블리자드: 얼음에 갇히다가 없어 {Josa.Eul(attacked.Name)} 기절시킵니다.");
                     AddStatus(attacked, Status.Stunned, "기절");
                 }
                 Ui.Refresh();

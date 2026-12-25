@@ -29,7 +29,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(found);
             found.Zone = Zone.Hand;
             Hand.Add(found);
-            Say($"{title}: 덱에서 '{found.Name}'을(를) 찾아 손에 넣습니다.");
+            Say($"{title}: 덱에서 {Josa.QEul(found.Name)} 찾아 손에 넣습니다.");
             Ui.Refresh();
             return found;
         }
@@ -104,7 +104,7 @@ namespace MarvelChampionsPC.Engine
                 Card t = PickEnemy("칼날 세례 — 혼란", true, true, true);
                 if (t == null) break;
                 AddStatus(t, Status.Confused, "혼란");
-                Say($"칼날 세례: {t.Name}을(를) 혼란 상태로 만듭니다.");
+                Say($"칼날 세례: {Josa.Eul(t.Name)} 혼란 상태로 만듭니다.");
             }
             int katanas = W73KatanaCount;
             for (int i = 0; i < katanas; i++)
@@ -276,7 +276,7 @@ namespace MarvelChampionsPC.Engine
                 if (t != null)
                 {
                     AddStatus(t, Status.Confused, "혼란");
-                    Say($"적응형 깃털: {t.Name}을(를) 혼란 상태로 만듭니다.");
+                    Say($"적응형 깃털: {Josa.Eul(t.Name)} 혼란 상태로 만듭니다.");
                 }
             }
             else if (W73IsArchangelFace)
@@ -288,7 +288,7 @@ namespace MarvelChampionsPC.Engine
                 if (!GameEnded && EnemyAsSameCharacter(target) != null)
                 {
                     AddStatus(target, Status.Stunned, "기절");
-                    Say($"적응형 깃털: {target.Name}을(를) 기절 상태로 만듭니다.");
+                    Say($"적응형 깃털: {Josa.Eul(target.Name)} 기절 상태로 만듭니다.");
                 }
             }
             else
@@ -303,6 +303,7 @@ namespace MarvelChampionsPC.Engine
         public void W73NaturalFlight()
         {
             bool ignore = W73IsAngelFace;
+            bool prevCrisis = W73IgnoreCrisisThisThwart, prevPatrol = W73IgnorePatrolThisThwart;   // 구간41 E1 — 중첩 복원
             W73IgnoreCrisisThisThwart = ignore;
             W73IgnorePatrolThisThwart = ignore;
             try
@@ -314,8 +315,8 @@ namespace MarvelChampionsPC.Engine
             }
             finally
             {
-                W73IgnoreCrisisThisThwart = false;
-                W73IgnorePatrolThisThwart = false;
+                W73IgnoreCrisisThisThwart = prevCrisis;
+                W73IgnorePatrolThisThwart = prevPatrol;
             }
             Ui.Refresh();
         }
@@ -411,7 +412,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(found);
                     found.Zone = Zone.Hand;
                     Hand.Add(found);
-                    Say($"비상하는 마음: '{found.Name}'을(를) 손에 넣습니다.");
+                    Say($"비상하는 마음: {Josa.QEul(found.Name)} 손에 넣습니다.");
                 }
             }
             else Say("비상하는 마음: 버린 더미에 아이덴티티 전용 이벤트가 없습니다.");
@@ -464,7 +465,7 @@ namespace MarvelChampionsPC.Engine
             if (p == null) p = Active;
             card.Exhausted = true;
             Wave3GiveFacedownEncounter(p, "IPAC");
-            Say($"IPAC: {p.Label}이(가) 카드 2장을 뽑습니다.");
+            Say($"IPAC: {Josa.Iga(p.Label)} 카드 2장을 뽑습니다.");
             DrawFor(p, 2);
             Ui.Refresh();
         }
@@ -493,10 +494,7 @@ namespace MarvelChampionsPC.Engine
             if (x <= 0) { Say("엑스 벙커: 승리 영역에 부가 음모가 없어 아무것도 찾지 않습니다. (섞습니다.)"); Shuffle(p.Deck); return; }
             using (As(p))
             {
-                // 2026-12-15 결정 — 덱이 X장보다 적으면 있는 카드를 먼저 보고, 덱이 빈 시점에
-                //   버린 더미를 섞어(뒷면 조우 카드 포함) 모자란 만큼 마저 본다.
-                //   (전에는 버린 더미를 덱에 합쳐 섞은 뒤 봐서 원래 맨 위 카드가 빠질 수 있었고
-                //    뒷면 조우 카드도 받지 않았다.)
+                // 정리1C 근사16 — 덱 확인은 있는 만큼만 본다(재섞어 마저 보지 않음).
                 var peek = TakeTopPlayerCards(x);
                 if (peek.Count == 0) { Say("엑스 벙커: 덱이 비어 있습니다."); return; }
                 Say($"엑스 벙커: 덱 맨 위 {peek.Count}장을 봅니다 — " + string.Join(", ", peek.Select(c => c.Name)));
@@ -522,7 +520,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(found);
                     found.Zone = Zone.Hand;
                     Hand.Add(found);
-                    Say($"엑스 벙커: '{found.Name}'을(를) 손에 넣습니다.");
+                    Say($"엑스 벙커: {Josa.QEul(found.Name)} 손에 넣습니다.");
                 }
                 Shuffle(Deck);
             }
@@ -534,7 +532,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (card == null || card.Def == null || card.Exhausted) { Ui.Sound(SoundKind.Deny); return; }
             if (!RequirePlayerPhase()) return;
-            if (Form != Form.Hero) { Say($"{card.Name}은(는) 히어로 형태에서만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return; }
+            if (Form != Form.Hero) { Say($"{Josa.Eun(card.Name)} 히어로 형태에서만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return; }
             if (Identity == null || !HasTrait(Identity, "Psionic"))
             {
                 Say($"{card.Name}: 히어로가 [[사이오닉]] 특성을 가졌을 때만 사용할 수 있습니다.");
@@ -626,7 +624,7 @@ namespace MarvelChampionsPC.Engine
                     var pr = new ChoicePrompt
                     {
                         Title = "피트 위즈덤",
-                        Message = $"배반 '{treachery.Name}'을(를) 해결했습니다. 피트 위즈덤의 피해 1점을 치료할까요?",
+                        Message = $"배반 {Josa.QEul(treachery.Name)} 해결했습니다. 피트 위즈덤의 피해 1점을 치료할까요?",
                         PreviewCode = "41018",
                         CancelLabel = "넘어간다"
                     };
@@ -666,7 +664,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(top);
             top.Zone = Zone.Hand;
             Hand.Add(top);
-            Say($"도미노: '{handCard.Name}'을(를) 덱 맨 위로, '{top.Name}'을(를) 손으로 교환합니다.");
+            Say($"도미노: {Josa.QEul(handCard.Name)} 덱 맨 위로, {Josa.QEul(top.Name)} 손으로 교환합니다.");
             Ui.Refresh();
         }
 
@@ -691,7 +689,7 @@ namespace MarvelChampionsPC.Engine
                 pick.Zone = Zone.Deck;
                 Deck.Add(pick);
                 Shuffle(Deck);
-                Say($"워딩턴 인더스트리: '{pick.Name}'을(를) 덱에 섞어 넣습니다.");
+                Say($"워딩턴 인더스트리: {Josa.QEul(pick.Name)} 덱에 섞어 넣습니다.");
             }
             else Say("워딩턴 인더스트리: 버린 더미에 [[비행]] 카드가 없습니다.");
             if (Form == Form.AlterEgo)
@@ -718,6 +716,7 @@ namespace MarvelChampionsPC.Engine
             else if (W73IsArchangelFace)
             {
                 W73AerialEventDiscount = 2;
+                W73AerialEventDiscountOwner = Active;   // 구간41 E12 — 할인 소유 플레이어
                 W73AerialEventDiscountStamp = W71PhaseStamp;   // 코드42 검수 — 이번 단계만
                 Say("테크노 오가닉 날개: 이번 단계에 플레이하는 다음 [[비행]] 이벤트의 비용 -2.");
             }
@@ -848,7 +847,7 @@ namespace MarvelChampionsPC.Engine
         public bool W73AttachHarpoonHarpoon(Card card)
         {
             if (card == null) return false;
-            Card harpoon = AllPlay.FirstOrDefault(c => c.Def != null && c.Def.Code == "42025");
+            Card harpoon = Enemies.FirstOrDefault(c => c.Def != null && c.Def.Code == "42025");   // 구간41 E7 — 조우 하수인
             if (harpoon != null)
             {
                 card.Zone = Zone.Play;
@@ -873,7 +872,7 @@ namespace MarvelChampionsPC.Engine
             EncounterDiscard.Remove(found);
             if (fromDeck) Shuffle(EncounterDeck);   // 코드42 검수 — 찾은 뒤 조우 덱을 섞는다
             PutMinion(found, true);
-            harpoon = AllPlay.FirstOrDefault(c => c.Def != null && c.Def.Code == "42025");
+            harpoon = Enemies.FirstOrDefault(c => c.Def != null && c.Def.Code == "42025");   // 구간41 E7
             if (harpoon != null)
             {
                 card.Zone = Zone.Play;
@@ -889,14 +888,22 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// 41028 사이오닉 환영 — 공격할 때 자원 종류를 말하고 덱 맨 위를 버린다. 그 카드에 말한 자원이 없으면
-        /// 이번 공격의 대상을 아군 캐릭터로 바꾸고 이 카드를 버린다(근사 구현 — 방어·상태이상을 거치지 않고 피해를 준다).
+        /// 41028 사이오닉 환영 — 적을 공격할 때 자원 종류를 말하고 덱 맨 위를 버린다.
+        /// 그 카드에 말한 자원이 없으면 이번 공격의 대상을 아군 캐릭터로 바꾸고 이 카드를 버린다.
+        /// 정리 3단계 항목12 — 종전에는 여기서 일반 피해 1회로 끝내 보복·공격한 뒤 반응·
+        /// 공격 기록이 빠졌다. 이제 대상만 바꾸고 true를 돌려줘, 호출부(StrikeAndRetaliate)가
+        /// 같은 공격 흐름 안에서 아군 대상으로 계속 진행한다. 사본이 여럿이면 tried로
+        /// 이미 해결한 사본을 건너뛰어 사본마다 강제 난입을 해결한다.
         /// </summary>
-        public bool W73PsionicIllusionRedirect(ref Card target, ref int amount)
+        public bool W73PsionicIllusionRedirect(ref Card target, ref int amount,
+            HashSet<Card> tried = null)
         {
-            if (GameEnded || Identity == null || amount <= 0) return false;
-            Card ill = Identity.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "41028" && !IsTextBlanked(a));
+            if (GameEnded || Identity == null || target == null || !Enemies.Contains(target))
+                return false;
+            Card ill = Identity.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "41028" &&
+                !IsTextBlanked(a) && (tried == null || !tried.Contains(a)));
             if (ill == null) return false;
+            if (tried != null) tried.Add(ill);
             var p = new ChoicePrompt
             {
                 Title = "사이오닉 환영",
@@ -923,7 +930,7 @@ namespace MarvelChampionsPC.Engine
             if (top == null) return false;
             // 인쇄된 [wild] 자원은 말한 종류가 wild일 때만 일치한다.
             bool has = top.Def != null && top.Def.Res.Any(r => r == named);
-            Say($"사이오닉 환영: '{top.Name}'을(를) 버립니다. ({ResName(named)} 자원 {(has ? "있음" : "없음")})");
+            Say($"사이오닉 환영: {Josa.QEul(top.Name)} 버립니다. ({ResName(named)} 자원 {(has ? "있음" : "없음")})");
             if (has) return false;
             // 구간40 A3 — "a friendly character"는 전 플레이어 아이덴티티·동료다.
             var chars = new List<Card>();
@@ -935,10 +942,11 @@ namespace MarvelChampionsPC.Engine
             if (chars.Count == 0) { Say("사이오닉 환영: 공격 대상을 바꿀 아군 캐릭터가 없습니다."); return false; }
             Card newTarget = chars.Count == 1 ? chars[0] : PickCharacter("사이오닉 환영 — 공격 대상이 될 아군", chars);
             if (newTarget == null) return false;
-            Say($"사이오닉 환영: 이번 공격의 대상이 {newTarget.Name}(으)로 바뀝니다. (피해 {amount})");
+            Say($"사이오닉 환영: 이번 공격의 대상이 {Josa.Euro(newTarget.Name)} 바뀝니다. (피해 {amount})");
             DiscardFromPlay(ill, "사이오닉 환영");
-            DealDamage(newTarget, amount, false, "사이오닉 환영");
-            amount = 0;
+            // 피해는 여기서 주지 않는다 — 공격 흐름이 아군 대상으로 이어져
+            // 보복·공격한 뒤 반응·공격 기록·방지 난입을 정상으로 탄다.
+            target = newTarget;
             Ui.Refresh();
             return true;
         }

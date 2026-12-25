@@ -17,6 +17,25 @@
 
   var live = !!(window.MCBridge && window.MCBridge.live);
 
+  // 한국어 조사 받침 판정 (엔진 Josa 헬퍼와 같은 규칙: 한글 종성·숫자/영문 읽기).
+  function josaJong(v) {
+    var s = String(v == null ? "" : v);
+    for (var i = s.length - 1; i >= 0; i--) {
+      var c = s.charAt(i), code = s.charCodeAt(i);
+      if (code >= 0xAC00 && code <= 0xD7A3) return (code - 0xAC00) % 28;
+      if (c >= "0" && c <= "9") return { "0": 21, "1": 8, "3": 16, "6": 1, "7": 8, "8": 8 }[c] || 0;
+      if (/[A-Za-z]/.test(c)) return { F: 26, L: 8, M: 16, N: 4, R: 8, S: 19, X: 19 }[c.toUpperCase()] || 0;
+      if (/[\s'"’”‘“()\[\]{}<>.,·…!?~★☆/\\|:_-]/.test(c)) continue;
+      return -1;
+    }
+    return -1;
+  }
+  function josaIga(v) { return String(v == null ? "" : v) + (josaJong(v) > 0 ? "이" : "가"); }
+  function josaEul(v) { return String(v == null ? "" : v) + (josaJong(v) > 0 ? "을" : "를"); }
+  function josaQEul(v) { return "'" + String(v == null ? "" : v) + "'" + (josaJong(v) > 0 ? "을" : "를"); }
+  function josaEun(v) { return String(v == null ? "" : v) + (josaJong(v) > 0 ? "은" : "는"); }
+  function josaEuro(v) { var j = josaJong(v); return String(v == null ? "" : v) + (j > 0 && j !== 8 ? "으로" : "로"); }
+
   var M = {
     open: false,
     screen: "title",
@@ -2010,7 +2029,7 @@
           M.pendingAspect = m.factionKey;
           M.pendingAddCode = m.code || "";
           M.modal = "confirm";
-          renderConfirm("성향 변경", m.message + "\n성향을 " + m.faction + "(으)로 바꾸시겠습니까?\n기존 성향 카드가 제거됩니다.",
+          renderConfirm("성향 변경", m.message + "\n성향을 " + josaEuro(m.faction) + " 바꾸시겠습니까?\n기존 성향 카드가 제거됩니다.",
             "변경", "switchaspect");
         } else {
           toast(m.message || "담을 수 없습니다.");

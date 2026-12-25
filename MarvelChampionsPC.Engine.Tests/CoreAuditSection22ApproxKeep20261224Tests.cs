@@ -15,7 +15,7 @@ namespace MarvelChampionsPC.EngineTests
                 Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spectrum", 22);
                 Card a = g.NewCard("21125"); g.PutMinion(a);
                 Card b = g.NewCard("22028"); g.PutMinion(b);
-                Check(g.Minions.Contains(a) && !g.Minions.Contains(b), "A1 가모라 Elite 중복 진입 차단");
+                Check(g.Minions.Contains(a) && g.Minions.Contains(b), "A1 가모라 이름 다른 Elite 공존(결정 2026-12-25)");
             }
             // A3 하나되어 — 준비된 가디언이 없으면 플레이 차단
             {

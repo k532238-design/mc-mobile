@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MarvelChampionsPC.Engine\MarvelChampionsPC.Engine.csproj" />
+    <!-- 구간45 — 모바일 스냅샷(BoardSnapshot)은 엔진만 참조하므로 소스 링크로 함께 컴파일해 테스트한다. -->
+    <Compile Include="..\MarvelChampionsPC.Mobile\Bridge\BoardSnapshot.cs" Link="BoardSnapshot.cs" />
   </ItemGroup>
 
 </Project>

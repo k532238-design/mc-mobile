@@ -24,14 +24,14 @@ namespace MarvelChampionsPC.Engine
         {
             if (c == null) return;
             AddStatus(c, Status.Stunned, "기절");
-            Say($"{source}: {c.Name}을(를) 기절시킵니다.");
+            Say($"{source}: {Josa.Eul(c.Name)} 기절시킵니다.");
         }
 
         public void W72Confuse(Card c, string source)
         {
             if (c == null) return;
             AddStatus(c, Status.Confused, "혼란");
-            Say($"{source}: {c.Name}을(를) 혼란시킵니다.");
+            Say($"{source}: {Josa.Eul(c.Name)} 혼란시킵니다.");
         }
 
         /// <summary>플레이어들이 한 팀으로 간접 피해.</summary>
@@ -229,7 +229,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(pick);
             pick.Zone = Zone.Hand;
             if (owner != null && !owner.Hand.Contains(pick)) owner.Hand.Add(pick);
-            Say($"{source}: '{pick.Name}'을(를) 소유자 손으로 되돌립니다.");
+            Say($"{source}: {Josa.QEul(pick.Name)} 소유자 손으로 되돌립니다.");
         }
 
         // 웨이브7 검수 B — 이번 공격에만 붙는 키워드(압살·관통·원거리)와 공격자.
@@ -373,8 +373,11 @@ namespace MarvelChampionsPC.Engine
                         if (extra != null)
                         {
                             BoostCards.Add(extra);
+                            // 정리 3단계 항목12 — 지연 목록 없는 경로의 추가 부스트에도
+                            // 하늘 높이(53005) 제시, 아이콘은 교환 후 카드로 센다.
+                            extra = W97OfferUpUpAway(BoostKind.Attack, extra, BoostCards, attacker);
                             int extraIcons = CountBoostIcons(Math.Max(0, extra.Def.Boost), new List<Card> { extra });
-                            Say($"하푼: 부스트 카드 '{extra.Name}'을(를) 1장 더 공개합니다. (부스트 아이콘 +{extraIcons})");
+                            Say($"하푼: 부스트 카드 {Josa.QEul(extra.Name)} 1장 더 공개합니다. (부스트 아이콘 +{extraIcons})");
                             return extraIcons;
                         }
                         return 0;
@@ -474,7 +477,7 @@ namespace MarvelChampionsPC.Engine
                 if (own != null && !own.Exhausted)
                 {
                     own.Exhausted = true;
-                    Say($"고저스 조지: '{own.Name}'을(를) 소진합니다.");
+                    Say($"고저스 조지: {Josa.QEul(own.Name)} 소진합니다.");
                     Ui.Refresh();
                 }
                 return 0;
@@ -583,7 +586,7 @@ namespace MarvelChampionsPC.Engine
             att.Zone = Zone.Play;
             att.Host = host;
             host.Attachments.Add(att);
-            Say($"{att.Name}이(가) {host.Name}에게 장착됩니다.");
+            Say($"{Josa.Iga(att.Name)} {host.Name}에게 장착됩니다.");
             // 구간39 E2 — 기세(40123) 공개될 때: 장착하고 모멘텀 카운터 1개.
             // 40120 공개 경로는 이 장착을 거쳐 이중으로 놓지 않는다.
             if (att.Def.Code == "40123" && host == Villain) W72AddMomentum(1, "기세");
@@ -616,7 +619,7 @@ namespace MarvelChampionsPC.Engine
             if (Villain.Stunned)
             {
                 Villain.Status &= ~Status.Stunned;
-                Say($"{Villain.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                Say($"{Josa.Iga(Villain.Name)} 기절 상태라 공격하지 못합니다. (기절 제거)");
                 Ui.Animate(AnimKind.Status, Villain.Uid, "기절!");
                 Ui.Refresh();
                 Ui.Pause(320);
@@ -646,11 +649,12 @@ namespace MarvelChampionsPC.Engine
                 enemy.Attachments.Remove(att);
                 att.Host = null;
                 ToEncounterDiscard(att);
-                // 구간39 A1 — 공격 대상은 방금 피해를 준 플레이어다. 출처 이름으로
-                // 그 플레이어(동료 조종자·아이덴티티)를 찾고, 못 찾으면 활성 플레이어.
-                PlayerState dealer = Players.FirstOrDefault(p => p != null &&
-                    ((p.Identity != null && p.Identity.Name == source) ||
-                     p.Play.Any(c => c.Def != null && c.Name == source))) ?? Active;
+                // 정리2 묶음2 근사9 — 공격 대상은 방금 피해를 준 플레이어다.
+                // 출처 조종자(타격자·해결 중 이벤트·효과 범위)를 우선 쓰고,
+                // 이름 탐색은 폴백, 그래도 못 찾으면 활성 플레이어.
+                PlayerState dealer = DamageSourcePlayer(source) ?? Active;
+                if (dealer != null && dealer.Defeated && Active != null && !Active.Defeated)
+                    dealer = Active;
                 using (As(dealer))
                 {
                     if (enemy == Villain) VillainAttacks("잡동사니 속에 숨은");
@@ -671,16 +675,9 @@ namespace MarvelChampionsPC.Engine
             if (W72ClutterIntercept(target, ref amount, source)) return true;
             if (target == Villain && Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "40122b" && !IsTextBlanked(a)))
             {
-                bool mental = (ResolvingEventCard != null && ResolvingEventCard.Def != null &&
-                               ResolvingEventCard.Def.Res.Contains("mental")) ||
-                              (Active != null && Active.Identity != null && source == "기본 공격" &&
-                               Active.Identity.Def != null && Active.Identity.Def.Res.Contains("mental")) ||
-                              // 구간39 A4 — 동료뿐 아니라 업그레이드·서포트 등 플레이 영역의
-                              // 정신 자원 카드가 준 피해도 +1이다(출처 이름으로 찾는다).
-                              AllPlay.Any(c => c.Def != null &&
-                                               c.Name == source && c.Def.Res.Contains("mental")) ||
-                              Players.Any(p => p != null && p.Identity != null && p.Identity.Name == source &&
-                                               p.Identity.Def != null && p.Identity.Def.Res.Contains("mental"));
+                // 정리2 묶음2 근사10 — 인쇄 자원 출처 판정은 근사7 공용 헬퍼로 합쳤다.
+                // 해결 중 이벤트·타격자·효과 출처 범위를 우선 보고 이름은 폴백이다.
+                bool mental = SourceHasPrintedResource("mental", source);
                 if (mental)
                 {
                     amount += 1;
@@ -802,31 +799,37 @@ namespace MarvelChampionsPC.Engine
                     Villain.Attachments.Remove(disguise);
                     disguise.Host = null;
                     ToEncounterDiscard(disguise);
-                    var ask = new ChoicePrompt
+                    // 정리2 묶음2 근사11 — [mental][mental]을 낼 수 있는 쪽은
+                    // 피해를 준 플레이어(that player)다. 출처 조종자 기준으로 묻고 낸다.
+                    PlayerState dealer = DamageSourcePlayer(source) ?? Active;
+                    using (As(dealer))
                     {
-                        Title = "시니스터의 변장",
-                        Message = "[mental][mental] 자원을 소비하지 않으면 이 피해를 남은 체력이 가장 적은 아군 캐릭터가 대신 받습니다.",
-                        PreviewCode = "40144",
-                        Cancelable = false
-                    };
-                    ask.Add("[mental][mental] 자원을 소비한다" + (W72CanSpendMental(2) ? "" : " (낼 수 없음)"));
-                    ask.Add("아군 캐릭터가 대신 받는다");
-                    if (Choose(ask) == 0 && W72SpendMental(2))
-                    {
-                        Say("시니스터의 변장: [mental][mental] 자원을 소비해 피해를 그대로 줍니다. (변장 버림)");
-                    }
-                    else
-                    {
-                        Card victim = W72LowestHpFriendly();
-                        if (victim != null)
+                        var ask = new ChoicePrompt
                         {
-                            Say($"시니스터의 변장: 피해 {amount}점을 '{victim.Name}'이(가) 대신 받습니다. (변장 버림)");
-                            int dmg = amount;
-                            amount = 0;
-                            DealDamage(victim, dmg, false, "시니스터의 변장");
-                            return true;
+                            Title = "시니스터의 변장",
+                            Message = "[mental][mental] 자원을 소비하지 않으면 이 피해를 남은 체력이 가장 적은 아군 캐릭터가 대신 받습니다.",
+                            PreviewCode = "40144",
+                            Cancelable = false
+                        };
+                        ask.Add("[mental][mental] 자원을 소비한다" + (W72CanSpendMental(2) ? "" : " (낼 수 없음)"));
+                        ask.Add("아군 캐릭터가 대신 받는다");
+                        if (Choose(ask) == 0 && W72SpendMental(2))
+                        {
+                            Say("시니스터의 변장: [mental][mental] 자원을 소비해 피해를 그대로 줍니다. (변장 버림)");
                         }
-                        Say("시니스터의 변장: 대신 받을 아군 캐릭터가 없습니다. (변장 버림)");
+                        else
+                        {
+                            Card victim = W72LowestHpFriendly();
+                            if (victim != null)
+                            {
+                                Say($"시니스터의 변장: 피해 {amount}점을 {Josa.QIga(victim.Name)} 대신 받습니다. (변장 버림)");
+                                int dmg = amount;
+                                amount = 0;
+                                DealDamage(victim, dmg, false, "시니스터의 변장");
+                                return true;
+                            }
+                            Say("시니스터의 변장: 대신 받을 아군 캐릭터가 없습니다. (변장 버림)");
+                        }
                     }
                 }
             }
@@ -847,17 +850,27 @@ namespace MarvelChampionsPC.Engine
 
         public bool W72DamageFromPlayer(string source)
         {
-            if (GmwCurrentStrikeAttacker != null) return true;
-            if (ResolvingEventCard != null) return true;
+            // 보복·결과 피해는 기존 판정대로 플레이어 피해로 세지 않는다.
+            if (source == "보복" || source == "결과 피해") return false;
+            // 정리2 묶음2 근사11 — 출처 조종자가 확정되면 플레이어 피해다
+            // (빌런 페이즈의 플레이어 난입 피해도 포함).
+            if (DamageSourcePlayer(source) != null) return true;
             if (source == "기본 공격") return true;
-            if (source != null && AllPlay.Any(c => c.Def != null && c.Name == source)) return true;
+            // 출처가 조우 측으로 확정되면 플레이어 피해가 아니다.
+            if (GmwCurrentStrikeAttacker != null && Enemies.Contains(GmwCurrentStrikeAttacker)) return false;
+            if (ResolvingEventCard != null && ResolvingEventCard.Def != null &&
+                ResolvingEventCard.Def.Faction == Faction.Encounter) return false;
+            if (CurrentEffectSourceCard != null && CurrentEffectSourceCard.Def != null &&
+                CurrentEffectSourceCard.Def.Faction == Faction.Encounter) return false;
             // 구간39 A6 — 출처가 조우 카드(부가 음모·하수인·빌런 장착물) 이름이면 플레이어 피해가 아니다.
             if (source != null && (SideSchemes.Any(c => c.Def != null && c.Name == source) ||
                 Minions.Any(c => c.Def != null && c.Name == source) ||
                 (Villain != null && Villain.Attachments.Any(c => c.Def != null && c.Name == source))))
                 return false;
-            // 플레이어 페이즈의 피해는 대체로 플레이어 효과다(보복·결과 피해는 제외).
-            return Phase == Phase.Player && source != "보복" && source != "결과 피해";
+            // 출처를 모르면 조우 효과 플래그로 가른다. 종전의 "플레이어 페이즈면
+            // 플레이어 피해" 추정은 빌런 페이즈 플레이어 피해를 놓치고, 플레이어
+            // 페이즈에 끼어든 조우 효과 피해를 오인해 변장을 소모할 수 있었다.
+            return !InEncounterEffect;
         }
 
         public Card W72LowestHpFriendly()
@@ -949,7 +962,7 @@ namespace MarvelChampionsPC.Engine
                 case "40133":
                     if (damaged != null)
                     {
-                        Say($"기어드는 버드나무: 공격해 피해를 준 '{damaged.Name}'을(를) 기절시킵니다.");
+                        Say($"기어드는 버드나무: 공격해 피해를 준 {Josa.QEul(damaged.Name)} 기절시킵니다.");
                         W72Stun(damaged, "기어드는 버드나무");
                     }
                     break;
@@ -983,7 +996,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             Card pick = pool.Count == 1 ? pool[0] : PickCharacter("사무라이 — 버릴 카드", pool, true) ?? pool[0];
                             DiscardFromPlay(pick, "사무라이");
-                            Say($"사무라이: '{pick.Name}'을(를) 버립니다.");
+                            Say($"사무라이: {Josa.QEul(pick.Name)} 버립니다.");
                         }
                         else
                         {
@@ -1148,7 +1161,7 @@ namespace MarvelChampionsPC.Engine
                     !card.Exhausted)
                 {
                     card.Exhausted = true;
-                    Say($"정신의 덫: '{card.Name}'이(가) 소진된 채 플레이에 들어옵니다.");
+                    Say($"정신의 덫: {Josa.QIga(card.Name)} 소진된 채 플레이에 들어옵니다.");
                 }
                 // 40184 극단적 조치 — 플레이어 카드가 들어오면 인쇄 비용만큼 간접 피해.
                 if (SideSchemes.Any(s => s.Def != null && s.Def.Code == "40184" && !IsTextBlanked(s)) &&
@@ -1414,7 +1427,7 @@ namespace MarvelChampionsPC.Engine
                     ally.Exhausted = false;
                     ally.Damage = 0;
                     if (!p.Play.Contains(ally)) p.Play.Add(ally);
-                    Say($"팀 결성 완료: {p.Label}이(가) '{ally.Name}'을(를) 플레이에 놓습니다.");
+                    Say($"팀 결성 완료: {Josa.Iga(p.Label)} {Josa.QEul(ally.Name)} 플레이에 놓습니다.");
                     Cards.CardSystem.TryAllyEnter(this, ally);
                     EnforceAllyLimitAfterPlay(ally);
                     // 구간40 A1 — 들어온 플레이어 카드로 40171·40184가 격발한다.
@@ -1433,7 +1446,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.Play;
             c.Owner = Active;
             if (!Play.Contains(c)) Play.Add(c);
-            Say($"의무 카드 '{c.Name}'이(가) 플레이 영역에 놓입니다.");
+            Say($"의무 카드 {Josa.QIga(c.Name)} 플레이 영역에 놓입니다.");
             CardType kind = c.Def.Code == "40160" ? CardType.Support : CardType.Ally;
             int exhausted = 0;
             foreach (Card x in Play.Where(x => x.Def != null && x.Def.Kind == kind).ToList())
@@ -1472,7 +1485,7 @@ namespace MarvelChampionsPC.Engine
             if (m == null || m.Def == null || m.Tough) return;
             if (!SideSchemes.Any(s => s.Def != null && s.Def.Code == "40189" && !IsTextBlanked(s))) return;
             AddStatus(m, Status.Tough, "강인함");
-            Say($"뮤턴트 반란: '{m.Name}'이(가) 강인함을 얻습니다.");
+            Say($"뮤턴트 반란: {Josa.QIga(m.Name)} 강인함을 얻습니다.");
         }
 
         public void W72GrantAllMinionToughness()

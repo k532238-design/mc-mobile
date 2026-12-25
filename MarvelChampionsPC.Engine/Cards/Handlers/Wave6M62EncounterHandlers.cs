@@ -411,7 +411,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (captive == null) { rt.Say("납치 프로토콜: 따로 놓인 포로 동료가 없습니다."); return; }
             PlayerState p = g.PlayerOf(rt.Identity) ?? rt.Active;
             g.W6PutAllyUnder(captive, p);
-            rt.Say($"납치 프로토콜: {p.Label}이(가) '{captive.Name}'을(를) 구출했습니다.");
+            rt.Say($"납치 프로토콜: {Josa.Iga(p.Label)} {Josa.QEul(captive.Name)} 구출했습니다.");
         }
     }
 
@@ -604,7 +604,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (att.Def.Code == "32103") g.AddStatus(minion, Status.Tough, "강인함");
             if (att.Def.Code == "32115") minion.MaxHp += 2;
             if (att.Def.Code == "32077") { minion.MaxHp += 5; g.AddStatus(minion, Status.Tough, "강인함"); }
-            rt.Say($"센티넬 마크 VIII: 버린 더미의 '{att.Name}'을(를) 붙입니다.");
+            rt.Say($"센티넬 마크 VIII: 버린 더미의 {Josa.QEul(att.Name)} 붙입니다.");
         }
     }
 
@@ -756,7 +756,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card pick = chars.Count == 1 ? chars[0] : rt.PickCharacter("아발란체 (부스트) — 소진할 캐릭터", chars, true);
             if (pick == null) pick = chars[0];
             pick.Exhausted = true;
-            rt.Say($"아발란체(부스트): {pick.Name}을(를) 소진합니다.");
+            rt.Say($"아발란체(부스트): {Josa.Eul(pick.Name)} 소진합니다.");
         }
     }
 
@@ -768,7 +768,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Hand.Count == 0) return;
             Card lost = rt.Hand[rt.Game.Rng.Next(rt.Hand.Count)];
             rt.Game.DiscardFromHand(lost, "토드 (부스트)");
-            rt.Say($"토드(부스트): 손에서 '{lost.Name}'을(를) 무작위로 버립니다.");
+            rt.Say($"토드(부스트): 손에서 {Josa.QEul(lost.Name)} 무작위로 버립니다.");
         }
     }
 
@@ -890,7 +890,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         {
                             Card lost = rt.Hand[g.Rng.Next(rt.Hand.Count)];
                             g.DiscardFromHand(lost, treachery.Name + " (토드)");
-                            rt.Say($"토드: 손에서 '{lost.Name}'을(를) 무작위로 버립니다.");
+                            rt.Say($"토드: 손에서 {Josa.QEul(lost.Name)} 무작위로 버립니다.");
                         }
                         break;
                 }
@@ -1001,7 +1001,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 pick.Zone = Zone.Hand;
                 rt.Hand.Add(pick);
                 g.Shuffle(rt.Deck);
-                rt.Say($"학생들을 보호하라: '{pick.Name}'을(를) 손에 넣습니다.");
+                rt.Say($"학생들을 보호하라: {Josa.QEul(pick.Name)} 손에 넣습니다.");
             }
         }
     }
@@ -1186,7 +1186,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 mag.Zone = Zone.SetAside;
                 mag.FaceDown = true;
                 g.Villain.FacedownBoosts.Add(mag);
-                rt.Say($"자성의 지배자: 버린 더미의 '{mag.Name}'을(를) 매그니토에게 뒷면 부스트 카드로 줍니다.");
+                rt.Say($"자성의 지배자: 버린 더미의 {Josa.QEul(mag.Name)} 매그니토에게 뒷면 부스트 카드로 줍니다.");
             }
             else rt.Say("자성의 지배자: 조우 버린 더미에 [[자성]] 카드가 없어 부스트 카드를 주지 않습니다.");   // 구간32 A4
             rt.Say("자성의 지배자: 매그니토가 당신에게 활성화합니다.");
@@ -1279,7 +1279,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card pick = sentinels.Count == 1 ? sentinels[0] : rt.PickCharacter(treachery.Name, sentinels, true);
                 if (pick != null)
                 {
-                    rt.Say($"자기 미사일: 센티넬 하수인 '{pick.Name}'을(를) 격파합니다.");
+                    rt.Say($"자기 미사일: 센티넬 하수인 {Josa.QEul(pick.Name)} 격파합니다.");
                     // 웨이브6 검수 C — '격파'는 피해가 아니다(강인함·님로드 상한으로 막히지 않는다).
                     g.DefeatMinion(pick);
                 }
@@ -1632,7 +1632,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             target.Attachments.Add(attachment);
             target.MaxHp += 4;
             g.Shuffle(g.EncounterDeck);   // v3.15.18 — 32170 탐색(RRG p.39)
-            rt.Say($"나노 센티넬 기술: 숙적 '{target.Name}'을(를) 교전 상태로 놓고 붙입니다.");
+            rt.Say($"나노 센티넬 기술: 숙적 {Josa.QEul(target.Name)} 교전 상태로 놓고 붙입니다.");
             return true;
         }
     }

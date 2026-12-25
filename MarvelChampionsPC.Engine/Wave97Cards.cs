@@ -245,7 +245,7 @@ namespace MarvelChampionsPC.Engine
                 int icons = CountBoostAreaIcons(minion);   // 구간14 재검수 A
                 PutMinion(minion, false);
                 if (Minions.Contains(minion)) minion.EngagedWith = owner;
-                Say("후긴과 무닌: " + minion.Name + "을(를) 교전 상태로 놓습니다. (부스트 아이콘 " +
+                Say("후긴과 무닌: " + Josa.Eul(minion.Name) + " 교전 상태로 놓습니다. (부스트 아이콘 " +
                     icons + "개)");
                 for (int i = 0; i < icons && !GameEnded; i++)
                 {
@@ -259,7 +259,7 @@ namespace MarvelChampionsPC.Engine
                                         chars);
                     if (t == null) break;
                     if (TryReady(t, "후긴과 무닌", owner))
-                        Say("후긴과 무닌: " + t.Name + "을(를) 준비시킵니다.");
+                        Say("후긴과 무닌: " + Josa.Eul(t.Name) + " 준비시킵니다.");
                 }
             }
             Ui.Refresh();
@@ -304,7 +304,7 @@ namespace MarvelChampionsPC.Engine
                 tucked.Host = ally;
                 ally.Attachments.Add(tucked);
                 string res = string.Join("/", tucked.Def.Res.Distinct());
-                Say("스펙트럼: " + tucked.Name + " (" + res + ")을(를) 아래에 끼워 넣습니다.");
+                Say("스펙트럼: " + tucked.Name + " (" + res + ")" + Josa.EulP(tucked.Name) + " 아래에 끼워 넣습니다.");
                 if (tucked.Def.Res.Contains("wild") || tucked.Def.Res.Contains("energy"))
                     Say("스펙트럼: 체력 +2 (HP " + (ally.MaxHp - ally.Damage) + "/" + ally.MaxHp + ")");
             }
@@ -409,7 +409,7 @@ namespace MarvelChampionsPC.Engine
             tucked.Zone = Zone.Play;
             tucked.Host = card;
             card.Attachments.Add(tucked);
-            Say("자원 비축: " + tucked.Name + "을(를) 아래에 끼워 넣습니다. 아무 플레이어나 이 자원을 손에 있는 것처럼 소비할 수 있습니다.");
+            Say("자원 비축: " + Josa.Eul(tucked.Name) + " 아래에 끼워 넣습니다. 아무 플레이어나 이 자원을 손에 있는 것처럼 소비할 수 있습니다.");
             Ui.Refresh();
         }
 
@@ -568,8 +568,7 @@ namespace MarvelChampionsPC.Engine
                 EncounterDeck.Add(c);
             }
             Shuffle(EncounterDeck);
-            Say("살모사 광고: " + string.Join(", ", serpents.Select(c => c.Name)) +
-                "을(를) 조우 덱에 섞습니다.");
+            Say("살모사 광고: " + Josa.Eul(string.Join(", ", serpents.Select(c => c.Name))) + " 조우 덱에 섞습니다.");
             Ui.Refresh();
         }
 
@@ -580,7 +579,7 @@ namespace MarvelChampionsPC.Engine
                 d => d.Kind == CardType.Attachment && TraitsContain(d.Traits, "Tech"));
             if (found != null)
             {
-                Say("기술 혁신: " + found.Name + "을(를) 찾아 공개합니다.");
+                Say("기술 혁신: " + Josa.Eul(found.Name) + " 찾아 공개합니다.");
                 RevealDealtEncounterCard(found, "기술 혁신", Active);
             }
             else Say("기술 혁신: 조우 덱과 버린 더미에 [[테크]] 장착 카드가 없습니다.");
@@ -612,7 +611,7 @@ namespace MarvelChampionsPC.Engine
             attachment.Zone = Zone.Play;
             attachment.Host = host;
             host.Attachments.Add(attachment);
-            Say(attachment.Name + "을(를) " + host.Name + "에게 장착합니다.");
+            Say(Josa.Eul(attachment.Name) + " " + host.Name + "에게 장착합니다.");
             Ui.Animate(AnimKind.Attach, host.Uid, attachment.Def.Code);
             Ui.Refresh();
             return true;

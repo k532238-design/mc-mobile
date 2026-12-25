@@ -103,11 +103,40 @@ namespace MarvelChampionsPC.Engine
         /// 내 네메시스 하수인이 플레이에 있으면 그가 나에게 활성화하고,
         /// 없으면 이 카드를 뒤집는다(뒷면 효과 뒤 앞면으로 돌아온다).
         /// </summary>
+        // 구간44 A6 — 45076·45078·45079 ★부스트는 "After this activation
+        // resolves"라 부스트 해결 시점이 아니라 활성화가 다 끝난 뒤에 카운터를
+        // 놓는다. 임계치에 닿아 네메시스가 활성화하는 일이 진행 중인 활성화의
+        // 강제 반응보다 앞서 끼어들지 않게 대기열에 쌓아 활성화 종료 훅에서 푼다.
+        private readonly List<(string Source, PlayerState Target)> _w83PendingPursuitBoosts =
+            new List<(string, PlayerState)>();
+
+        public void W83QueuePursuitBoost(string source)
+        {
+            _w83PendingPursuitBoosts.Add((source, Active));
+            Say($"{source}: 이번 활성화가 해결된 뒤 추격 카운터 1개를 놓습니다.");
+        }
+
+        public void W83FlushPendingPursuitBoosts()
+        {
+            while (_w83PendingPursuitBoosts.Count > 0 && !GameEnded)
+            {
+                var pending = _w83PendingPursuitBoosts.ToList();
+                _w83PendingPursuitBoosts.Clear();
+                foreach (var (source, target) in pending)
+                {
+                    if (GameEnded) return;
+                    if (target != null && Players.Contains(target) && !target.Defeated)
+                    { using (As(target)) W83AddPursuitCounter(1, source); }
+                    else W83AddPursuitCounter(1, source);
+                }
+            }
+        }
+
         public void W83AddPursuitCounter(int n, string source)
         {
             if (Scenario == null || !Scenario.Standard3) return;
             Card env = W83PursuitEnv;
-            if (env == null || n <= 0) return;
+            if (env == null || n <= 0 || IsTextBlanked(env)) return;
             if (env.Def.Code != "45075a") return;
             env.Counters += n;
             Say($"과거의 추격: 추격 카운터 +{n} (총 {env.Counters}, 기준 {PlayerCount + 3}) — {source}");
@@ -117,7 +146,7 @@ namespace MarvelChampionsPC.Engine
             Card inPlay = W83NemesisMinionInPlay(target);
             if (inPlay != null)
             {
-                Say($"과거의 추격: 카운터를 모두 제거합니다. 네메시스 하수인 '{inPlay.Name}'이(가) {target.Label}에게 활성화합니다.");
+                Say($"과거의 추격: 카운터를 모두 제거합니다. 네메시스 하수인 {Josa.QIga(inPlay.Name)} {target.Label}에게 활성화합니다.");
                 using (As(target)) MinionActivation(inPlay);
                 Ui.Refresh();
                 return;
@@ -148,11 +177,16 @@ namespace MarvelChampionsPC.Engine
             var quota = new Dictionary<string, int>();
             foreach (string code in ownSet) quota[code] = quota.TryGetValue(code, out int q) ? q + 1 : 1;
             Card heldMinion = null;
-            // 1) 네메시스 하수인 찾아 공개
+            // 1) 네메시스 하수인 찾아 공개 — 구간44 P4: "find"는 있을 수 있는
+            // 모든 영역을 뒤진다(RRG FIND·AoA 룰북 "Find"). 따로 빼 둔 영역만이
+            // 아니라 조우 덱·조우 버린 더미까지 본다(뒷면 지급 카드는 보지 않는다).
+            // 부가 음모는 원문이 "Search the set-aside area"라 아래처럼 그 범위만 본다.
             string minionCode = target.HeroDeck.NemesisMinion;
             if (!string.IsNullOrEmpty(minionCode))
             {
-                Card minion = SetAside.FirstOrDefault(c => c.Def != null && c.Def.Code == minionCode);
+                Card minion = SetAside.FirstOrDefault(c => c.Def != null && c.Def.Code == minionCode)
+                              ?? EncounterDeck.FirstOrDefault(c => c.Def != null && c.Def.Code == minionCode)
+                              ?? EncounterDiscard.FirstOrDefault(c => c.Def != null && c.Def.Code == minionCode);
                 if (minion != null)
                 {
                     bool sameTitle = Enemies.Any(e => e != null && e.Def != null &&
@@ -160,13 +194,16 @@ namespace MarvelChampionsPC.Engine
                     if (sameTitle)
                     {
                         heldMinion = minion;
-                        Say($"과거의 추격: 같은 이름의 적이 플레이에 있어 네메시스 하수인 '{minion.Name}'은(는) 따로 빼 둔 채 남습니다.");
+                        Say($"과거의 추격: 같은 이름의 적이 플레이에 있어 네메시스 하수인 {Josa.QEun(minion.Name)} 있던 영역에 남습니다.");
                     }
                     else
                     {
-                        SetAside.Remove(minion);
-                        if (quota.TryGetValue(minionCode, out int qm)) quota[minionCode] = qm - 1;
-                        Say($"과거의 추격: 네메시스 하수인 '{minion.Name}'을(를) 찾아 공개합니다.");
+                        bool fromSetAside = SetAside.Remove(minion);
+                        bool fromDeck = EncounterDeck.Remove(minion);
+                        EncounterDiscard.Remove(minion);
+                        if (fromDeck) Shuffle(EncounterDeck);   // 덱을 뒤졌으니 다시 섞는다
+                        if (fromSetAside && quota.TryGetValue(minionCode, out int qm)) quota[minionCode] = qm - 1;
+                        Say($"과거의 추격: 네메시스 하수인 {Josa.QEul(minion.Name)} 찾아 공개합니다.");
                         using (As(target)) ResolveEncounter(minion);
                         if (GameEnded) return;
                     }
@@ -181,7 +218,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     SetAside.Remove(side);
                     if (quota.TryGetValue(schemeCode, out int qs)) quota[schemeCode] = qs - 1;
-                    Say($"과거의 추격: 네메시스 부가 음모 '{side.Name}'을(를) 찾아 공개합니다.");
+                    Say($"과거의 추격: 네메시스 부가 음모 {Josa.QEul(side.Name)} 찾아 공개합니다.");
                     using (As(target)) ResolveEncounter(side);
                     if (GameEnded) return;
                 }
@@ -215,10 +252,10 @@ namespace MarvelChampionsPC.Engine
         {
             Card gp = GenePool;
             if (gp == null || n <= 0) return;
-            gp.Threat += n;
-            Say($"유전자 풀에 위협 {n} ({source}) → {gp.Threat}");
-            Ui.Animate(AnimKind.Flash, gp.Uid, null);
-            Ui.Sound(SoundKind.Bad);
+            // 결정(2026-12-25) — 영속 부가 음모 위협도 게임 도중 놓이면 큰 힘에는 큰
+            // 책임이 따른다(30015) 등 위협 배치 난입 창을 연다(PlaceThreat 경유).
+            // 셋업 시작 위협(W83SetupGenePool)은 이 경로를 타지 않아 대상이 아니다.
+            PlaceThreat(gp, n, source);
             W83RefreshInfinites();
             Ui.Refresh();
         }
@@ -374,7 +411,7 @@ namespace MarvelChampionsPC.Engine
                 Card inDeck = EncounterDeck.FirstOrDefault(c => c.Def != null && c.Def.Code == pick);
                 if (inDeck != null) EncounterDeck.Remove(inDeck);
                 else inDeck = NewCard(pick);
-                Say($"셋업: 부가 음모 '{inDeck.Name}'을(를) 공개합니다.");
+                Say($"셋업: 부가 음모 {Josa.QEul(inDeck.Name)} 공개합니다.");
                 using (As(p)) ResolveEncounter(inDeck);
                 if (GameEnded) return;
             }
@@ -584,7 +621,7 @@ namespace MarvelChampionsPC.Engine
             if (pool.Count == 0) { Say($"{source}: 프렐레이트가 남아 있지 않습니다."); return; }
             Card pick = pool[Rng.Next(pool.Count)];
             SetAside.Remove(pick);
-            Say($"{source}: 프렐레이트 '{pick.Name}'을(를) 공개합니다.");
+            Say($"{source}: 프렐레이트 {Josa.QEul(pick.Name)} 공개합니다.");
             ResolveEncounter(pick);
             Ui.Refresh();
         }
@@ -596,6 +633,7 @@ namespace MarvelChampionsPC.Engine
         public bool W83EmpireSchemeDefeatIntercept(Card scheme)
         {
             if (!IsApocalypseScenario || scheme == null || scheme.Def == null) return false;
+            if (IsTextBlanked(scheme)) return false;   // 구간44 A11 — 본문 무효면 격파 효과 없음
             string code = scheme.Def.Code;
             if (code == "45104a")
             {
@@ -620,6 +658,7 @@ namespace MarvelChampionsPC.Engine
                 SideSchemes.Remove(scheme);
                 ResetCard(scheme);
                 scheme.Zone = Zone.Removed;
+                if (!RemovedFromGame.Contains(scheme)) RemovedFromGame.Add(scheme);   // 구간44 A11
                 Say("'우뚝 솟은 성채'는 게임에서 제거됩니다.");
                 if (!GameEnded)
                 {
@@ -650,7 +689,7 @@ namespace MarvelChampionsPC.Engine
                     Villain.Attachments.Add(worthy);
                     int heal = 5 * PlayerCount;
                     Heal(Villain, heal);
-                    Say($"'더는 자격이 없는'이(가) 아포칼립스에게 장착됩니다. 체력 {heal} 치료 — 이제 아포칼립스는 격파할 수 있습니다!");
+                    Say($"'더는 자격이 없는'이 아포칼립스에게 장착됩니다. 체력 {heal} 치료 — 이제 아포칼립스는 격파할 수 있습니다!");
                 }
                 Ui.Refresh();
                 return true;
@@ -717,6 +756,9 @@ namespace MarvelChampionsPC.Engine
                 a.Host = next;
             }
             if (next.Def.ToughOnEntry) { next.Status |= Status.Tough; if (next.ToughCards < 1) next.ToughCards = 1; }
+            // 구간44 A10 — 옛 단계 면은 어느 영역에도 남지 않게 제거 영역에 둔다
+            // (45101b는 원문도 "Remove this card from the game", 뒤집기 면도 같은 처리).
+            PreserveReplacedFace(old);
             Villain = next;
             int idx = CurrentVillainStages().IndexOf(code);
             if (idx >= 0) VillainStage = idx;
@@ -776,12 +818,51 @@ namespace MarvelChampionsPC.Engine
             Say("셋업: 세비지 랜드·제노샤·달의 푸른 지대 세트를 따로 빼 둡니다. (다크 비스트가 공개될 때 무작위로 꺼냅니다)");
             if (Setup.Difficulty == Difficulty.Expert)
             {
-                Card g = NewCard("45122");
-                g.Zone = Zone.Play;
-                if (Villain != null) { g.Host = Villain; Villain.Attachments.Add(g); }
-                Say("전문가: '첨단 고글'을 다크 비스트에게 장착합니다.");
+                // 구간44 E4 — 45121a 셋업 "reveal the High-Tech Goggles attachment":
+                // 조우 세트에 든 그 1장을 찾아 공개(장착)한다. 새 카드를 만들면
+                // 덱에 남은 원본과 합쳐 45122가 두 장이 된다.
+                Card g = EncounterDeck.FirstOrDefault(c => c.Def != null && c.Def.Code == "45122")
+                         ?? SetAside.FirstOrDefault(c => c.Def != null && c.Def.Code == "45122")
+                         ?? EncounterDiscard.FirstOrDefault(c => c.Def != null && c.Def.Code == "45122");
+                if (g != null)
+                {
+                    EncounterDeck.Remove(g);
+                    SetAside.Remove(g);
+                    EncounterDiscard.Remove(g);
+                }
+                else if (Villain != null && Villain.Attachments.Any(a => a.Def != null && a.Def.Code == "45122"))
+                    g = null;   // 이미 장착돼 있으면 중복 생성하지 않는다
+                else g = NewCard("45122");   // 세트 밖에서 시작한 경우의 폴백
+                if (g != null)
+                {
+                    g.Zone = Zone.Play;
+                    if (Villain != null) { g.Host = Villain; Villain.Attachments.Add(g); }
+                    Say("전문가: '첨단 고글'을 다크 비스트에게 장착합니다.");
+                }
             }
             W83DarkBeastRevealed(Villain);   // (I)의 '공개될 때' — 환경 1장을 무작위로
+        }
+
+        /// <summary>구간45 P1 — "초능력 카드가 버려질 때까지 조우 덱을 버리고
+        /// 그 카드를 공개한다" (45147b·45148b 강제 반응 / 45148a 공개될 때).
+        /// 확정 판정: 조건까지 버리기는 덱이 비면 그 자리에서 멈추고 새로 섞은
+        /// 덱에서 이어 버리지 않으며, 재섞기+가속 토큰은 버리기가 끝난 뒤
+        /// 공용 처리(DiscardEncounterUntil)가 한다. 상한 40장은 규칙 근거가
+        /// 없어 제거했다(덱이 41장 이상이면 초능력이 그 뒤에 있을 수 있다).</summary>
+        private void W83DiscardUntilSuperpowerReveal(string source)
+        {
+            PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
+            Card found = DiscardEncounterUntil(
+                c => c.Def != null && HasTrait(c.Def, "Superpower"), source);
+            if (found == null)
+            {
+                Say($"{source}: 초능력 카드를 찾지 못했습니다.");
+                Ui.Refresh();
+                return;
+            }
+            Say($"{source}: 선 플레이어가 초능력 카드 {Josa.QEul(found.Name)} 공개합니다.");
+            using (As(first)) ResolveEncounter(found);
+            Ui.Refresh();
         }
 
         /// <summary>메인 음모가 다음 단계로 공개될 때 — 엔 사바 누르 2A의 '초능력 공개' 효과.</summary>
@@ -789,24 +870,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsEnSabahNur || scheme == null || scheme.Def == null) return;
             if (scheme.Def.Code != "45148b") return;
-            PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
-            Card found = null;
-            int guard = 0;
-            while (guard++ < 40 && EncounterDeck.Count > 0)
-            {
-                Card c = EncounterDeck[0];
-                EncounterDeck.RemoveAt(0);
-                EncounterDiscard.Add(c);
-                c.Zone = Zone.EncounterDiscard;
-                if (c.Def != null && HasTrait(c.Def, "Superpower")) { found = c; break; }
-            }
-            if (found != null)
-            {
-                EncounterDiscard.Remove(found);
-                Say($"아포칼립스의 부상 (2A): 선 플레이어가 초능력 카드 '{found.Name}'을(를) 공개합니다.");
-                using (As(first)) ResolveEncounter(found);
-            }
-            Ui.Refresh();
+            if (IsTextBlanked(scheme)) return;   // 본문 무효면 공개 효과 없음
+            W83DiscardUntilSuperpowerReveal("아포칼립스의 부상 (2A)");
         }
 
         /// <summary>다크 비스트 (I/II/III) 공개 — 따로 빼 둔 환경 1장을 무작위로 공개한다.</summary>
@@ -825,7 +890,7 @@ namespace MarvelChampionsPC.Engine
             }
             Card env = pool[Rng.Next(pool.Count)];
             SetAside.Remove(env);
-            Say($"다크 비스트: 따로 빼 둔 환경 '{env.Name}'을(를) 공개합니다.");
+            Say($"다크 비스트: 따로 빼 둔 환경 {Josa.QEul(env.Name)} 공개합니다.");
             ResolveEncounter(env);
             if (GameEnded) return;
             // 같은 세트의 나머지를 조우 덱에 섞는다.
@@ -863,6 +928,7 @@ namespace MarvelChampionsPC.Engine
             {
                 Card env = W83SettingEnv;
                 if (env == null) { Say($"{source}: 배경 환경이 없습니다."); return; }
+                if (IsTextBlanked(env)) { Say($"{source}: '{env.Name}'의 본문이 무효라 특수 능력을 해결하지 않습니다."); return; }
                 switch (env.Def.Code)
                 {
                     case "45127": // 세비지 랜드
@@ -953,17 +1019,14 @@ namespace MarvelChampionsPC.Engine
         {
             Card r = W83Ritual;
             if (r == null || n <= 0) return;
-            r.Threat += n;
-            Say($"고대 의식에 위협 {n} ({source}) → {r.Threat}");
-            Ui.Animate(AnimKind.Flash, r.Uid, null);
-            if (r.Threat >= 10)
-            {
-                r.Threat -= 5;
-                Say($"고대 의식: 위협 5를 제거하고(남은 {r.Threat}) 각 플레이어에게 뒷면 조우 카드 1장.");
-                // 웨이브8 검수 — 특정 카드(45165) 복제 생성 금지: 조우 덱 맨 위를 뒷면으로 지급.
-                foreach (PlayerState p in Players)
-                    W6DealFacedownEncounter(p, "고대 의식");
-            }
+            // 결정(2026-12-25) — 영속 부가 음모 위협도 게임 도중 놓이면 큰 힘에는 큰
+            // 책임이 따른다(30015) 등 위협 배치 난입 창을 연다(PlaceThreat 경유).
+            // 셋업 시작 위협은 이 경로를 타지 않아 대상이 아니다. 난입으로 막히면
+            // 실제로 놓인 위협이 없으므로 임계(10) 판정도 하지 않는다.
+            // 구간45 E3 — 임계(10) 강제 반응은 공용 PlaceThreat 훅
+            // (W83AfterThreatPlaced)에서 판정한다. 전용 경로에서 또 판정하면
+            // 이중 발동하므로 여기서는 놓기만 한다.
+            PlaceThreat(r, n, source);
             Ui.Refresh();
         }
 
@@ -1016,12 +1079,9 @@ namespace MarvelChampionsPC.Engine
                     foreach (PlayerState p in PlayersInPlayerOrder())
                     {
                         if (p.Defeated) continue;
-                        using (As(p))
-                        {
-                            if (Identity != null) DealDamage(Identity, n, false, "바이오모프 형태");
-                            foreach (Card a in Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList())
-                                if (!GameEnded) DealDamage(a, n, false, "바이오모프 형태");
-                        }
+                        // 구간45 E2 — 간접 피해는 각 플레이어가 총 n점을 자기 캐릭터에
+                        // 배분한다(아이덴티티·동료 전원에게 n점씩이 아니다).
+                        using (As(p)) AssignDamage(n, "바이오모프 형태");
                         if (GameEnded) return;
                     }
                     break;
@@ -1057,8 +1117,10 @@ namespace MarvelChampionsPC.Engine
             if (!IsW83Box || GameEnded) return;
             if (IsUnusScenario && MainScheme != null && MainScheme.Def != null && MainScheme.Def.Code == "45062b")
                 W83PlaceGenePoolThreat(1, "유전자 배신자 사냥 (1B)");
+            // 강제 반응이라 취소 창을 열지 않는다. 본문이 무효면 카운터도 쌓지 않는다.
             if (IsEnSabahNur && MainScheme != null && MainScheme.Def != null &&
-                (MainScheme.Def.Code == "45147b" || MainScheme.Def.Code == "45148b"))
+                (MainScheme.Def.Code == "45147b" || MainScheme.Def.Code == "45148b") &&
+                !IsTextBlanked(MainScheme))
             {
                 MainScheme.Counters++;
                 Say($"권능 카운터 +1 (총 {MainScheme.Counters})");
@@ -1066,23 +1128,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     MainScheme.Counters -= 4;
                     Say("권능 카운터 4개 제거 — 선 플레이어가 초능력 카드가 나올 때까지 조우 덱을 버립니다.");
-                    PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
-                    Card found = null;
-                    int guard = 0;
-                    while (guard++ < 40 && EncounterDeck.Count > 0)
-                    {
-                        Card c = EncounterDeck[0];
-                        EncounterDeck.RemoveAt(0);
-                        EncounterDiscard.Add(c);
-                        c.Zone = Zone.EncounterDiscard;
-                        if (c.Def != null && HasTrait(c.Def, "Superpower")) { found = c; break; }
-                    }
-                    if (found != null)
-                    {
-                        EncounterDiscard.Remove(found);
-                        Say($"초능력 카드 '{found.Name}'을(를) 공개합니다.");
-                        using (As(first)) ResolveEncounter(found);
-                    }
+                    W83DiscardUntilSuperpowerReveal("권능 카운터");
                 }
             }
             Ui.Refresh();
@@ -1105,7 +1151,7 @@ namespace MarvelChampionsPC.Engine
             if (!IsW83Box || GameEnded) return;
             if (Scenario != null && Scenario.Standard3)
             {
-                var obl = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "45080");
+                var obl = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "45080" && !IsTextBlanked(c));
                 if (obl != null)
                 {
                     int n = 0;
@@ -1113,8 +1159,11 @@ namespace MarvelChampionsPC.Engine
                     if (Deck.Count > 0)
                     {
                         Card top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기
-                        n = top != null && top.Def != null ? top.Def.Res.Count : 0;
-                        Say($"다가오는 것: '{top.Name}'을(를) 버립니다. (자원 아이콘 {n})");
+                        if (top != null)
+                        {
+                            n = top.Def != null ? top.Def.Res.Count : 0;
+                            Say($"다가오는 것: {Josa.QEul(top.Name)} 버립니다. (자원 아이콘 {n})");
+                        }
                     }
                     W83AddPursuitCounter(n, "다가오는 것");
                 }
@@ -1156,7 +1205,8 @@ namespace MarvelChampionsPC.Engine
         private void W83DiscardSpearAfterAttack(Card attacker)
         {
             if (attacker == null || attacker.Attachments == null) return;
-            foreach (Card a in attacker.Attachments.Where(x => x.Def != null && x.Def.Code == "45099").ToList())
+            // 구간44 A4 — 강제 난입 본문이 무효면 압살·관통도, 공격 끝 버림도 없다.
+            foreach (Card a in attacker.Attachments.Where(x => x.Def != null && x.Def.Code == "45099" && !IsTextBlanked(x)).ToList())
             {
                 attacker.Attachments.Remove(a);
                 a.Host = null;
@@ -1198,6 +1248,7 @@ namespace MarvelChampionsPC.Engine
             if (IsFourHorsemen && IsCrewVillain(attacker)) W83HorsemanForcedResponse(attacker);
             if (IsFourHorsemen && IsCrewVillain(attacker)) W83AdvanceActiveCounter();
             W83ResolvePendingHorsemanBoosts();
+            W83FlushPendingPursuitBoosts();   // 구간44 A6 — 활성화 해결 뒤 추격 카운터
         }
 
         /// <summary>빌런이 암약한 뒤 — 사이버패스(45106) 강제 반응.</summary>
@@ -1223,22 +1274,36 @@ namespace MarvelChampionsPC.Engine
             if (IsFourHorsemen && IsCrewVillain(v)) W83AdvanceActiveCounter();
             Ui.Refresh();
             W83ResolvePendingHorsemanBoosts();
+            W83FlushPendingPursuitBoosts();   // 구간44 A6
         }
 
-        /// <summary>셀레스티얼 갑옷(45156)·무기(45157) — 버린 카드의 자원에 따라 효과.</summary>
-        private void W83CelestialInterrupt(Card v, bool scheme)
+        /// <summary>셀레스티얼 갑옷(45156)·무기(45157) 강제 난입 — 버린 카드의
+        /// 자원에 따라 효과. 구간45 E4 — 셀레스티얼 기술(45158)이 "암약하고
+        /// 공격한 것처럼 그 효과를 해결"할 때도 이 강제 난입 효과만 해결하고
+        /// 빌런의 실제 암약·공격 활성화는 일으키지 않는다. 강제 난입이라
+        /// 취소 창을 열지 않으며, 본문이 무효인 장착물은 발동하지 않는다.</summary>
+        public void W83CelestialInterrupt(Card v, bool scheme)
         {
             if (v == null || v.Def == null) return;
             string code = scheme ? "45156" : "45157";
-            Card att = v.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == code);
+            foreach (Card att in v.Attachments.Where(a => a.Def != null && a.Def.Code == code).ToList())
+            {
+                if (GameEnded) return;
+                W83CelestialInterruptOne(v, att, scheme);
+            }
+        }
+
+        private void W83CelestialInterruptOne(Card v, Card att, bool scheme)
+        {
             if (att == null || IsTextBlanked(att)) return;
+            if (!v.Attachments.Contains(att)) return;   // 앞선 해결로 이미 버려졌으면 건너뜀
             if (Deck.Count == 0 && !RefillPlayerDeckIfEmpty()) return;
             if (Deck.Count == 0) return;
             Card top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
             if (top == null) return;
             var res = top.Def != null ? top.Def.Res : new List<string>();
             bool wild = res.Contains("wild");
-            Say($"셀레스티얼 {(scheme ? "갑옷" : "무기")}: 덱 맨 위 '{top.Name}'을(를) 버립니다. ({string.Join(",", res)})");
+            Say($"셀레스티얼 {(scheme ? "갑옷" : "무기")}: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. ({string.Join(",", res)})");
             if (scheme)
             {
                 if (res.Contains("energy") || wild) Heal(v, 2);
@@ -1271,7 +1336,13 @@ namespace MarvelChampionsPC.Engine
         {
             if (!IsW83Box || m == null || m.Def == null || GameEnded) return;
             W83DiscardSpearAfterAttack(m);   // 45099 — 하수인 공격이 끝나면 버린다
-            if (IsTextBlanked(m)) { Ui.Refresh(); return; }
+            if (IsTextBlanked(m))
+            {
+                // 구간44 A6·A8 — 악당 하수인 활성화의 ★부스트 대기열도 여기서 푼다.
+                W83ResolvePendingHorsemanBoosts();
+                W83FlushPendingPursuitBoosts();
+                Ui.Refresh(); return;
+            }
             switch (m.Def.Code)
             {
                 case "45112":   // 건틀릿 — 당신이 조종하는 업그레이드 1장 버리기(서포트 아님)
@@ -1305,9 +1376,9 @@ namespace MarvelChampionsPC.Engine
                     W83ResolveSettingSpecial("장갑 유니바이크");
                     break;
                 case "45136":   // 제노샤 메크 — 공격해 당신의 동료를 격파했을 때만 특수 2번
-                    if (LastAttackDamagedCharacter != null && LastAttackDamagedCharacter.Def != null &&
-                        LastAttackDamagedCharacter.Def.Kind == CardType.Ally &&
-                        LastAttackDamagedCharacter.Damage >= LastAttackDamagedCharacter.MaxHp)
+                    // 구간45 E5 — 격파된 동료는 ResetCard로 Damage가 0이 돼
+                    // LastAttackDamagedCharacter에 남지 않는다. 공용 격파 플래그로 본다.
+                    if (W65AttackingMinion == m && W65AttackDefeatedAlly)
                         W83ResolveSettingSpecial("제노샤 메크", 2);
                     break;
                 case "45180b":  // 그림자 왕 — 최고 저지 동료를 버리거나 그 저지만큼 메인 음모 위협
@@ -1321,19 +1392,18 @@ namespace MarvelChampionsPC.Engine
                         var prompt = new ChoicePrompt
                         {
                             Title = "그림자 왕 (강제 반응)",
-                            Message = $"'{pick.Name}'(저지 {best})을(를) 버리거나, 메인 음모에 위협 {best}을(를) 놓습니다.",
+                            Message = $"'{pick.Name}'(저지 {best}){Josa.EulP(pick.Name)} 버리거나, 메인 음모에 위협 {Josa.Eul(best)} 놓습니다.",
                             Cancelable = false,
                             PreviewCode = "45180b"
                         };
-                        prompt.Add($"'{pick.Name}'을(를) 버린다");
-                        prompt.Add($"메인 음모에 위협 {best}을(를) 놓는다");
+                        prompt.Add($"{Josa.QEul(pick.Name)} 버린다");
+                        prompt.Add($"메인 음모에 위협 {Josa.Eul(best)} 놓는다");
                         if (Choose(prompt) == 0) DiscardFromPlay(pick, "그림자 왕");
                         else if (best > 0) PlaceThreat(MainScheme, best, "그림자 왕");
                         break;
                     }
                 case "45182b":  // 슈가맨 — 이 공격이 캐릭터를 격파했으면 피해 5 치료
-                    if (LastAttackDamagedCharacter != null &&
-                        LastAttackDamagedCharacter.Damage >= LastAttackDamagedCharacter.MaxHp &&
+                    if (W65AttackingMinion == m && W65AttackDefeatedCharacter &&
                         Minions.Contains(m))
                     {
                         Say("슈가맨: 공격으로 캐릭터를 격파해 피해 5점을 치료합니다.");
@@ -1342,14 +1412,14 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "45160":   // 스카라브 — 고대 의식 위협 1(그 공격이 동료를 격파했으면 3)
                     {
-                        bool allyDefeated = LastAttackDamagedCharacter != null &&
-                            LastAttackDamagedCharacter.Def != null &&
-                            LastAttackDamagedCharacter.Def.Kind == CardType.Ally &&
-                            LastAttackDamagedCharacter.Damage >= LastAttackDamagedCharacter.MaxHp;
+                        bool allyDefeated = W65AttackingMinion == m && W65AttackDefeatedAlly;   // 구간45 E5
                         W83PlaceRitualThreat(allyDefeated ? 3 : 1, "스카라브");
                         break;
                     }
             }
+            // 구간44 A6·A8 — 악당 하수인 활성화의 ★부스트 대기열 해결.
+            W83ResolvePendingHorsemanBoosts();
+            W83FlushPendingPursuitBoosts();
             Ui.Refresh();
         }
 
@@ -1372,10 +1442,13 @@ namespace MarvelChampionsPC.Engine
                     top.FaceDown = true;
                     top.Host = m;
                     m.Attachments.Add(top);
-                    m.MaxHp += 2;   // 뒷면 장착 카드 1장당 체력 +2
+                    // 구간45 A3 — 뒷면 장착 카드 1장당 체력 +2는 MaxHp 게터가 동적으로 더한다.
                     Say($"어비스 (강제 반응): 덱 맨 위 카드를 뒷면으로 장착합니다. (최대 체력 {m.MaxHp})");
                 }
             }
+            // 구간44 A6·A8 — 암약 활성화 등 공격 경로를 타지 않은 활성화의 대기열.
+            W83ResolvePendingHorsemanBoosts();
+            W83FlushPendingPursuitBoosts();
             Ui.Refresh();
         }
 
@@ -1486,7 +1559,7 @@ namespace MarvelChampionsPC.Engine
                         Card top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기
                         if (top == null) return 0;
                         int icons = top.Def != null ? top.Def.Res.Count : 0;
-                        Say($"벨로키랍토르 (강제 난입): '{top.Name}'을(를) 버립니다. 자원 아이콘 {icons}개 → 이번 공격 +{icons}.");
+                        Say($"벨로키랍토르 (강제 난입): {Josa.QEul(top.Name)} 버립니다. 자원 아이콘 {icons}개 → 이번 공격 +{icons}.");
                         Ui.Refresh();
                         return icons;
                     }
@@ -1569,11 +1642,36 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>위협이 놓인 뒤 — 유전자 풀 눈금 갱신(인피니트 병사 체력).</summary>
+        /// <summary>위협이 놓인 뒤 — 유전자 풀 눈금 갱신(인피니트 병사 체력)과
+        /// 고대 의식(45163) 임계 강제 반응. 구간45 E3 — 전용 경로
+        /// (W83PlaceRitualThreat)만이 아니라 사이버패스 형태 등 어떤 효과로
+        /// 위협이 놓여도 발동해야 하므로 공용 PlaceThreat 훅에서 판정한다.
+        /// 강제 반응이라 취소 창을 열지 않는다.</summary>
         public void W83AfterThreatPlaced(Card scheme, int amount, string source)
         {
-            if (!IsW83Box || scheme == null || scheme.Def == null || amount <= 0) return;
-            if (scheme.Def.Code == "45071") W83RefreshInfinites();
+            if (scheme == null || scheme.Def == null || amount <= 0) return;
+            if (IsW83Box && scheme.Def.Code == "45071") W83RefreshInfinites();
+            if (scheme.Def.Code == "45163" && !IsTextBlanked(scheme) && scheme.Threat >= 10)
+            {
+                scheme.Threat -= 5;
+                Say($"고대 의식 (강제 반응): 위협 5를 제거하고(남은 {scheme.Threat}) 각 플레이어에게 뒷면 조우 카드 1장.");
+                // 웨이브8 검수 — 특정 카드(45165) 복제 생성 금지: 조우 덱 맨 위를 뒷면으로 지급.
+                foreach (PlayerState p in Players)
+                    if (!p.Defeated) W6DealFacedownEncounter(p, "고대 의식");
+                Ui.Refresh();
+            }
+        }
+
+        /// <summary>
+        /// 구간44 E1 — 유전자 풀(45071) 위협이 제거·이동으로 9 미만으로 내려가면
+        /// 인피니트 병사(45069)의 체력 +3도 사라진다. 놓을 때만 갱신하던 것을
+        /// 빠질 때도 갱신해, 피해가 줄어든 최대 체력 이상이면 격파까지 처리한다
+        /// (W83RefreshInfinites의 lethal 판정).
+        /// </summary>
+        public void W83AfterThreatRemoved(Card scheme, int amount)
+        {
+            if (scheme == null || scheme.Def == null || amount <= 0) return;
+            if (IsW83Box && scheme.Def.Code == "45071") W83RefreshInfinites();
         }
 
         /// <summary>하수인 암약 위협의 행선지 대체 — 오지맨디아스(45159)는 고대 의식에 놓는다.</summary>
@@ -1625,18 +1723,23 @@ namespace MarvelChampionsPC.Engine
                     if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) continue;
                     ApplyPayment(pay, 2);
                     DiscardFromPlay(gear, gear.Name);
-                    Say($"{gear.Name}을(를) 버렸습니다.");
+                    Say($"{Josa.Eul(gear.Name)} 버렸습니다.");
                     if (GameEnded) return;
                 }
             }
-            W83OfferHorseWing(target);
+            // 구간44 P3 — 황금마·금속 날개 반응은 여기서 또 열지 않는다.
+            // 기본 공격도 StrikeAndRetaliate 공용 경로(Wave1BAfterHeroStrike)를
+            // 지나므로 그쪽에서 이미 제시됐다(45063/45064만 "basic attack" 한정).
             Ui.Refresh();
         }
 
         /// <summary>
         /// 웨이브8 검수 — 황금마(45090)·금속 날개(45091) 히어로 반응.
         /// 원문은 "After you attack attached villain/Death"라 기본 공격만이 아니라
-        /// [[공격]] 이벤트로 공격한 뒤에도 열린다(45063/45064는 "basic attack"이라 기본 공격 한정 유지).
+        /// [[공격]] 이벤트와 (attack) 라벨 능력(업그레이드·아이덴티티 행동 등)으로
+        /// 공격한 뒤에도 열린다(RRG Attack (Player Ability Type)). 공용 공격 경로
+        /// Wave1BAfterHeroStrike에서 공격마다 제시하고, Strike를 타지 않는
+        /// [[공격]] 이벤트의 직접 피해 대상은 W83AfterAttackEvent가 맡는다.
         /// </summary>
         public void W83OfferHorseWing(Card target)
         {
@@ -1661,7 +1764,7 @@ namespace MarvelChampionsPC.Engine
                     target.Attachments.Remove(att);
                     att.Host = null;
                     ToEncounterDiscard(att);
-                    Say($"{att.Name}을(를) 버립니다.");
+                    Say($"{Josa.Eul(att.Name)} 버립니다.");
                     // '체력 1 이상으로 취급'이 사라졌으니 체력 0인 기사는 그 자리에서 격파 판정.
                     if (!GameEnded && IsCrewVillain(target) && target.Damage >= target.MaxHp && !W83HorsemanProtected(target))
                         W83HorsemanDefeated(target);
@@ -1671,9 +1774,14 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
+        /// <summary>구간44 P3 — 이번 [[공격]] 이벤트에서 공용 경로로 이미 제시한 대상.</summary>
+        internal readonly HashSet<Card> W83HorseWingOfferedThisEvent = new HashSet<Card>();
+
         /// <summary>
         /// 웨이브8 검수 — [[공격]] 이벤트 해결 뒤 황금마·금속 날개 반응 창.
         /// 공격한 적 목록(LastAttackEventTargets)은 Wave1BAfterHeroAttackEvent가 비우므로 그 전에 부른다.
+        /// 구간44 P3 — StrikeAndRetaliate를 지난 대상은 공격 직후 이미 제시했으므로
+        /// 거절했어도 여기서 다시 묻지 않는다. 직접 피해로만 공격한 대상만 맡는다.
         /// </summary>
         public void W83AfterAttackEvent()
         {
@@ -1681,6 +1789,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card t in LastAttackEventTargets.ToList())
             {
                 if (GameEnded) return;
+                if (W83HorseWingOfferedThisEvent.Contains(t)) continue;
                 W83OfferHorseWing(t);
             }
         }
@@ -1705,7 +1814,7 @@ namespace MarvelChampionsPC.Engine
                             code == "45106" || code == "45107" ||
                             code == "45108" || code == "45110" || code == "45115" || code == "45116" ||
                             code == "45122" || code == "45123" || code == "45128" || code == "45134" ||
-                            code == "45140" || code == "45149" || code == "45159" || code == "45161" ||
+                            code == "45140" || code == "45159" || code == "45161" ||   // 45149는 활성화 뒤 공개라 사전 해결 제외(구간45 P2)
                             code == "45162" || code == "45164" || code == "45165" || code == "45177";
                 if (!mine) continue;
                 _boostPreResolved.Add(b);
@@ -1753,7 +1862,7 @@ namespace MarvelChampionsPC.Engine
                             if (horseman != null)
                             {
                                 _w83PendingHorsemanBoosts.Add((horseman, Active));
-                                Say($"{b.Name}(부스트): 이번 활성화 뒤 {horseman.Name}이(가) 부스트 카드 없이 활성화합니다.");
+                                Say($"{b.Name}(부스트): 이번 활성화 뒤 {Josa.Iga(horseman.Name)} 부스트 카드 없이 활성화합니다.");
                             }
                             break;
                         }
@@ -1811,12 +1920,6 @@ namespace MarvelChampionsPC.Engine
                             Active.FacedownEncounters.Add(b);
                             Say("글래디에이터(부스트): 뒷면 조우 카드로 받습니다.");
                         }
-                        break;
-                    case "45149":   // 어마어마한 힘 — 이 활성화 뒤 이 카드를 공개한다
-                        BoostCards.Remove(b);
-                        b.Zone = Zone.SetAside;
-                        Active.FacedownEncounters.Add(b);
-                        Say("어마어마한 힘(부스트): 이 활성화 뒤 이 카드를 공개합니다.");
                         break;
                     case "45159":   // 오지맨디아스 — 고대 의식 위협 3 또는 이 카드 부스트 아이콘 +3(선택)
                     case "45162":   // 폭군 숭배 — 고대 의식 위협 3 또는 이 카드 부스트 아이콘 +3(선택)

@@ -381,7 +381,9 @@ namespace MarvelChampionsPC.Engine.Cards
                 case "exhausted":
                     return ctx != null && ctx.Card != null && ctx.Card.Exhausted;
                 case "enemyAlive":
-                    return ctx != null && ctx.Target != null && rt.Enemies.Contains(ctx.Target);
+                    // 빌런 단계가 넘어가도 제목이 같으면 같은 캐릭터라 살아 있는 것으로 본다
+                    // (영웅적 일격 03004 — 피해로 단계를 넘긴 뒤 기절이 새 단계에 걸린다).
+                    return ctx != null && ctx.Target != null && rt.Game.EnemyAsSameCharacter(ctx.Target) != null;
                 // v3.15.8 — 원작 RRG의 '공개' 구분. When Revealed 능력을 데이터로 선언할 때 쓴다.
                 //  "revealed" = 이번 배치가 공개, "putIntoPlay" = 다른 효과로 플레이에 놓임.
                 case "revealed":
@@ -431,7 +433,7 @@ namespace MarvelChampionsPC.Engine.Cards
                 case "heroDamage": return rt.Identity != null ? rt.Identity.Damage : 0;
                 case "heroAtk": return rt.HeroAtk;
                 case "heroThw": return rt.HeroThw;
-                case "counter": return ctx != null && ctx.Card != null ? ctx.Card.Counters : 0;
+                case "counter": return ctx != null && ctx.Card != null ? rt.Game.W91UsableCounters(ctx.Card) : 0;   // 정리1A Uses — 인쇄+다목적 총량
                 case "handSize": return rt.Hand.Count;
                 case "threat": return rt.Threat;
                 case "allies": return rt.Play.Count(c => c.Def != null && c.Def.Kind == CardType.Ally);

@@ -259,7 +259,7 @@ namespace MarvelChampionsPC.Engine
             Card suit = W91SuitOf(p);
             if (suit == null || amount <= 0) return;
             suit.Threat += amount;
-            Say($"{source}: 슈트 형태 업그레이드에 위협 {amount}을(를) 놓습니다. (총 {suit.Threat})");
+            Say($"{source}: 슈트 형태 업그레이드에 위협 {Josa.Eul(amount)} 놓습니다. (총 {suit.Threat})");
             Ui.Refresh();
         }
 
@@ -291,8 +291,10 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Deny);
                 return true;
             }
-            var from = W91ShieldSupports(Active).Where(c => W91AllPurposeCount(c) > 0).ToList();
-            var to = W91ShieldSupports(Active);
+            // 구간48 P1 — 원문에 "you control"이 없어 모든 플레이어의 [[S.H.I.E.L.D.]] 서포트 사이에서 옮긴다.
+            var allShield = W91AllSupports().Where(c => HasTrait(c, "S.H.I.E.L.D.")).ToList();
+            var from = allShield.Where(c => W91AllPurposeCount(c) > 0).ToList();
+            var to = allShield;
             if (from.Count == 0 || to.Count < 2)
             {
                 Say("재배치: 다목적 카운터가 있는 [[S.H.I.E.L.D.]] 서포트와 옮길 다른 서포트가 필요합니다.");
@@ -307,7 +309,7 @@ namespace MarvelChampionsPC.Engine
             W91RemoveAllPurpose(src, 1);
             W91AllPurpose[dst] = W91AllPurposeCount(dst) + 1;
             W91ReassignmentRound[Active] = Round;
-            Say($"재배치: {src.Name}에서 {dst.Name}(으)로 다목적 카운터 1개를 옮깁니다.");
+            Say($"재배치: {src.Name}에서 {Josa.Euro(dst.Name)} 다목적 카운터 1개를 옮깁니다.");
             Ui.Refresh();
             return true;
         }
@@ -338,7 +340,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(pick);
                     pick.Zone = Zone.Hand;
                     Hand.Add(pick);
-                    Say($"마리아 힐: '{pick.Name}'을(를) 찾아 손에 넣습니다.");
+                    Say($"마리아 힐: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
                 }
                 Shuffle(Deck);
                 Ui.Refresh();
@@ -383,7 +385,7 @@ namespace MarvelChampionsPC.Engine
                 int i = Choose(prompt);
                 if (i < 0 || i >= prompt.Options.Count) return 0;
                 int removed = W91RemoveSuitThreat(p, (int)prompt.Options[i].Tag);
-                Say($"돌격: 슈트 위협 {removed}을(를) 제거해 이번 공격 피해 +{removed}");
+                Say($"돌격: 슈트 위협 {Josa.Eul(removed)} 제거해 이번 공격 피해 +{removed}");
                 Ui.Refresh();
                 return removed;
             }
@@ -448,7 +450,7 @@ namespace MarvelChampionsPC.Engine
             PlayerState engaged = attacker.EngagedWith ?? Active;
             if (engaged != nick && Active != nick) return false;
             W91StealthSchemeAttacker = attacker;
-            Say($"은신: {attacker.Name}이(가) 닉 퓨리를 공격하는 대신 암약합니다.");
+            Say($"은신: {Josa.Iga(attacker.Name)} 닉 퓨리를 공격하는 대신 암약합니다.");
             Ui.Refresh();
             return true;
         }
@@ -487,7 +489,7 @@ namespace MarvelChampionsPC.Engine
             {
                 using (As(owner))
                 {
-                    if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
+                    // 정리1C 근사16 — 보기(look)는 덱이 비어도 재섞어 보지 않는다.
                     if (EncounterDeck.Count == 0) return;
                     Card top = EncounterDeck[0];
                     var p = new ChoicePrompt
@@ -501,7 +503,7 @@ namespace MarvelChampionsPC.Engine
                     if (Choose(p) != 0) return;
                     EncounterDeck.RemoveAt(0);
                     ToEncounterDiscard(top);
-                    Say($"멜린다 메이: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다.");
+                    Say($"멜린다 메이: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
                     Ui.Refresh();
                 }
             }
@@ -522,7 +524,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "마리아 힐",
-                    Message = $"제거한 위협 {removed}을(를) 슈트 형태 업그레이드에 놓으시겠습니까?",
+                    Message = $"제거한 위협 {Josa.Eul(removed)} 슈트 형태 업그레이드에 놓으시겠습니까?",
                     PreviewCode = "50036",
                     CancelLabel = "놓지 않음"
                 };
@@ -563,7 +565,10 @@ namespace MarvelChampionsPC.Engine
                         Type = "wild", Value = 1, Card = staff, Source = "w91staff"
                     });
             }
-            // 50044 퓨리의 시계 — 슈트 위협 1개당 [mental] 1, 최대 2
+            // 50044 퓨리의 시계 — 슈트 위협 1개당 [mental] 1, 최대 2.
+            // 구간48 A2 — "up to 2"라 제거량은 결제 확정 뒤 창에서 고른다
+            // (W91ResourceUsed). 옵션 값은 최대치로 두되, 1개만 제거하는 선택은
+            // 지불 총액이 비용을 여전히 채울 때만 제시한다.
             Card watch = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50044" &&
                                                   !c.Exhausted && !IsTextBlanked(c));
             Card suit = W91SuitOf(Active);
@@ -573,25 +578,41 @@ namespace MarvelChampionsPC.Engine
                 opts.Add(new ResourceOption
                 {
                     Id = "w91watch:" + watch.Uid,
-                    Label = $"퓨리의 시계 ([mental] {value} · 슈트 위협 {value} 제거)",
+                    Label = value > 1
+                        ? "퓨리의 시계 ([mental] 최대 2 · 슈트 위협 최대 2 제거)"
+                        : "퓨리의 시계 ([mental] 1 · 슈트 위협 1 제거)",
                     Type = "mental", Value = value, Card = watch, Source = "w91watch"
                 });
             }
-            // 50014 조직 지원 — 소비 난입: 아이덴티티와 특성을 공유하는 동료/서포트
-            // 최대 3장을 소진해 그 인쇄 자원만큼 추가 생성. 결제 옵션 값을 키우는 근사
-            // (자원 종류는 [mental]로 통일, 소진 대상은 인쇄 자원이 많은 순 자동 선택).
-            foreach (ResourceOption o in opts)
+            // 50014 조직 지원 — 소비 난입: 아이덴티티와 특성을 공유하는 동료/서포트를
+            // 최대 3장까지 골라 소진하고 그 인쇄 자원을 종류 그대로 생성한다.
+            // 구간48 A1 — 후보마다 별도 옵션으로 제시해 어느 카드를 몇 장 소진할지와
+            // 자원 종류를 플레이어가 고르게 한다. 조직 지원 본체([mental] 1)를 함께
+            // 내야 하고 소진은 3장까지라는 제한은 W91OrgSelectionValid로 결제 확정
+            // 단계(PC·모바일·자동 지불·PaymentMeets)에서 검사한다.
+            bool hasOrg = opts.Any(o => o.Source == "hand" && o.Card != null &&
+                                        o.Card.Def != null && o.Card.Def.Code == "50014");
+            if (hasOrg)
             {
-                if (o.Source == "hand" && o.Card != null && o.Card.Def != null &&
-                    o.Card.Def.Code == "50014")
+                foreach (ResourceOption o in opts)
+                    if (o.Source == "hand" && o.Card != null && o.Card.Def != null &&
+                        o.Card.Def.Code == "50014")
+                        o.Label = "조직 지원 ([mental] 1 · 소진할 동료/서포트도 함께 선택)";
+                foreach (Card cand in W91OrgCandidates())
                 {
-                    int bonus = W91OrgCandidates().Sum(c => c.Def.Res != null ? c.Def.Res.Count : 0);
-                    if (bonus > 0)
+                    var byType = new Dictionary<string, int>();
+                    foreach (string r in cand.Def.Res)
                     {
-                        o.Value = 1 + bonus;
-                        o.Source = "w91org";
-                        o.Label = $"조직 지원 ([mental] {o.Value} · 동료/서포트 소진 포함)";
+                        if (!byType.ContainsKey(r)) byType[r] = 0;
+                        byType[r]++;
                     }
+                    foreach (KeyValuePair<string, int> kv in byType)
+                        opts.Add(new ResourceOption
+                        {
+                            Id = "w91org:" + cand.Uid + ":" + kv.Key,
+                            Label = $"조직 지원 — {cand.Name} 소진 ({CardText.IconsKo(kv.Key, kv.Value)})",
+                            Type = kv.Key, Value = kv.Value, Card = cand, Source = "w91org"
+                        });
                 }
             }
             // 50055 젬마 시먼스 — [[테크]] 카드 전용
@@ -609,7 +630,31 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
+        /// <summary>
+        /// 구간48 A1 — 조직 지원 소진 선택이 유효한가. 소진 옵션(w91org)이 있으면
+        /// 조직 지원 본체(50014)를 함께 내야 하고, 소진하는 카드는 서로 다른
+        /// 최대 3장까지다(같은 카드의 자원 종류별 옵션은 1장으로 센다).
+        /// </summary>
+        public static bool W91OrgSelectionValid(List<ResourceOption> used)
+        {
+            if (used == null) return true;
+            var orgCards = new HashSet<Card>();
+            foreach (ResourceOption o in used)
+                if (o != null && o.Source == "w91org" && o.Card != null) orgCards.Add(o.Card);
+            if (orgCards.Count == 0) return true;
+            if (orgCards.Count > 3) return false;
+            return used.Any(o => o != null && o.Source == "hand" && o.Card != null &&
+                                 o.Card.Def != null && o.Card.Def.Code == "50014");
+        }
+
         public void W91ResourceUsed(Card c, string source)
+        {
+            W91ResourceUsed(c, source, null, 0);
+        }
+
+        /// <summary>결제 확정 뒤 자원 비용을 실제로 낸다. pay·cost는 퓨리의 시계
+        /// "up to 2" 선택지(1개만 제거해도 비용이 채워지는지) 판정에 쓴다.</summary>
+        public void W91ResourceUsed(Card c, string source, PaymentResult pay, int cost)
         {
             if (c == null) return;
             if (source == "w91staff")
@@ -622,17 +667,37 @@ namespace MarvelChampionsPC.Engine
             else if (source == "w91watch")
             {
                 c.Exhausted = true;
-                int removed = W91RemoveSuitThreat(Active, 2);
-                Say($"퓨리의 시계: 소진하고 슈트 위협 {removed}을(를) 제거해 [mental] 자원 {removed}개를 생성합니다.");
+                Card suit = W91SuitOf(Active);
+                int have = suit != null ? suit.Threat : 0;
+                int remove = Math.Min(2, have);
+                // 구간48 A2 — 위협 2개 중 1개만 제거해 [mental] 1만 생성하는 선택.
+                // 지불 총액에서 1을 빼도 비용을 채울 때만 제시한다(모자라면 2개 강제).
+                if (remove == 2 && pay != null && pay.Total - 1 >= cost)
+                {
+                    var prompt = new ChoicePrompt
+                    {
+                        Title = "퓨리의 시계",
+                        Message = "슈트 위협을 몇 개 제거해 [mental] 자원을 생성하시겠습니까?",
+                        PreviewCode = "50044",
+                        Cancelable = false
+                    };
+                    prompt.Add("위협 2 제거 → [mental] 2", 2, "자원");
+                    prompt.Add("위협 1 제거 → [mental] 1", 1, "자원");
+                    int i = Choose(prompt);
+                    if (i >= 0 && i < prompt.Options.Count) remove = (int)prompt.Options[i].Tag;
+                }
+                int removed = W91RemoveSuitThreat(Active, remove);
+                Say($"퓨리의 시계: 소진하고 슈트 위협 {Josa.Eul(removed)} 제거해 [mental] 자원 {removed}개를 생성합니다.");
             }
             else if (source == "w91org")
             {
-                foreach (Card ally in W91OrgCandidates())
+                // 구간48 A1 — 옵션의 카드가 곧 소진 대상이다(종류별 옵션이 겹치면
+                // 이미 소진된 상태라 로그만 중복되지 않게 한 번만 찍는다).
+                if (!c.Exhausted)
                 {
-                    ally.Exhausted = true;
-                    Say($"조직 지원: {ally.Name}을(를) 소진해 인쇄 자원을 생성합니다.");
+                    c.Exhausted = true;
+                    Say($"조직 지원: {Josa.Eul(c.Name)} 소진해 인쇄 자원을 생성합니다.");
                 }
-                if (Hand.Contains(c)) DiscardFromHand(c);
             }
             else if (source == "w91jemma")
             {
@@ -643,7 +708,8 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>조직 지원(50014)으로 소진할 후보 — 아이덴티티와 특성 공유, 인쇄 자원 많은 순 최대 3장.</summary>
+        /// <summary>조직 지원(50014)으로 소진할 후보 전부 — 아이덴티티와 특성 공유.
+        /// 최대 3장 제한은 선택 검증(W91OrgSelectionValid)이 맡는다.</summary>
         public List<Card> W91OrgCandidates()
         {
             if (Identity == null) return new List<Card>();
@@ -652,8 +718,7 @@ namespace MarvelChampionsPC.Engine
                                    (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Support) &&
                                    c.Def.Res != null && c.Def.Res.Count > 0 &&
                                    GetTraits(c).Any(t => identityTraits.Contains(t)))
-                       .OrderByDescending(c => c.Def.Res.Count)
-                       .Take(3).ToList();
+                       .ToList();
         }
 
         /// <summary>젬마 시먼스(50055)·레오 피츠(50056) — [[S.H.I.E.L.D.]] 아이덴티티면 비용 -2.</summary>
@@ -667,46 +732,18 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 카드 플레이 뒤 — 특별 예산(50007: [[S.H.I.E.L.D.]] 서포트 비용으로 소비했으면
-        /// 그 서포트에 다목적 카운터 1) · 스카이 디스트로이어(50057: [[S.H.I.E.L.D.]] 카드
-        /// 플레이 뒤 소진 → 피해 2) · 조직 지원(50014)은 결제 시점 난입이라 별도 훅.
+        /// 그 서포트에 다목적 카운터 1) · 조직 지원(50014)은 결제 시점 난입이라 별도 훅.
+        /// 스카이 디스트로이어(50057)는 정리2 묶음1 A7에서 27055와 공용인
+        /// SmAfterCardPlayed로 옮겼다(이중 제시 방지).
         /// </summary>
         public void W91AfterCardPlayed(Card card, PaymentResult pay)
         {
             if (card == null || card.Def == null || GameEnded) return;
-            PlayerState owner = Active;
             // 50007 특별 예산
             if (pay != null && card.Def.Kind == CardType.Support && HasTrait(card, "S.H.I.E.L.D.") &&
                 pay.Used.Any(o => o.Card != null && o.Card.Def != null && o.Card.Def.Code == "50007"))
             {
                 W91PlaceAllPurpose(card, 1, "특별 예산");
-            }
-            // 50057 스카이 디스트로이어
-            if (HasTrait(card, "S.H.I.E.L.D."))
-            {
-                foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
-                {
-                    Card sky = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50057" &&
-                                                          !c.Exhausted && !IsTextBlanked(c));
-                    if (sky == null || GameEnded) continue;
-                    if (ControllerOf(card) != p && owner != p) continue;
-                    using (As(p))
-                    {
-                        var prompt = new ChoicePrompt
-                        {
-                            Title = "스카이 디스트로이어",
-                            Message = "[[S.H.I.E.L.D.]] 카드를 플레이했습니다. 스카이 디스트로이어를 소진해 적 하나에게 피해 2점을 주시겠습니까?",
-                            PreviewCode = "50057",
-                            CancelLabel = "주지 않음"
-                        };
-                        prompt.Add("소진하고 피해 2점", sky, "반응");
-                        if (Choose(prompt) != 0) continue;
-                        Card target = PickEnemy("스카이 디스트로이어 — 피해 2점을 줄 적");
-                        if (target == null) continue;
-                        sky.Exhausted = true;
-                        DealDamage(target, 2, false, "스카이 디스트로이어");
-                        Ui.Refresh();
-                    }
-                }
             }
         }
 
@@ -714,8 +751,8 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// [[준비]] 카드를 버리고 해결한 뒤 — 비밀 요원(50046: 음모 위협 1을 슈트로 이동) ·
-        /// 마스터 플랜(50058: 그 카드를 손으로 반환). 우리 카드들의 해결 지점에서 부르고,
-        /// 이전 웨이브 [[준비]] 카드도 같은 훅을 부르게 병합 시 연결한다.
+        /// 마스터 플랜(50058: 그 카드를 손으로 반환). 구간48 E5부터 공용 훅
+        /// AfterPreparationTriggered에서 불러 이전 웨이브 [[준비]] 카드도 발동한다.
         /// </summary>
         public void W91AfterPreparationResolved(Card prep, PlayerState owner)
         {
@@ -761,7 +798,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "마스터 플랜",
-                        Message = $"[[준비]] 카드 '{prep.Name}'을(를) 버렸습니다. 마스터 플랜을 버려 그 카드를 손으로 되돌리시겠습니까?",
+                        Message = $"[[준비]] 카드 {Josa.QEul(prep.Name)} 버렸습니다. 마스터 플랜을 버려 그 카드를 손으로 되돌리시겠습니까?",
                         PreviewCode = "50058",
                         CancelLabel = "되돌리지 않음"
                     };
@@ -774,7 +811,7 @@ namespace MarvelChampionsPC.Engine
                     owner.Hand.Add(prep);
                     // 구간10 근사1 — 마스터 플랜 자체도 준비 카드라 해결 뒤 통지한다.
                     AfterPreparationTriggered(plan, owner);
-                    Say($"마스터 플랜: '{prep.Name}'을(를) 손으로 되돌립니다.");
+                    Say($"마스터 플랜: {Josa.QEul(prep.Name)} 손으로 되돌립니다.");
                     Ui.Refresh();
                 }
             }
@@ -785,7 +822,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (prep == null) return;
             DiscardPlayerCard(prep);
-            W91AfterPreparationResolved(prep, owner ?? Active);
+            // 구간48 E5 — 비밀 요원·마스터 플랜은 AfterPreparationTriggered 공용 훅에서
+            // 발동하므로 여기서 따로 부르면 이중 발동한다.
             // 구간10 근사1 — 웨이브9 준비 카드(50010·50042·50043·50045·50050·50051·50052)도
             // 위도우메이커·합성 슈트·화이트 위도우에게 통지한다.
             AfterPreparationTriggered(prep, owner ?? Active);

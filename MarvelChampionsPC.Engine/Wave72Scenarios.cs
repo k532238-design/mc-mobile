@@ -183,7 +183,7 @@ namespace MarvelChampionsPC.Engine
                             {
                                 Card drop = p.Hand[pick];
                                 DiscardFromHand(drop);
-                                Say($"걷잡을 수 없는 힘: {p.Label}이(가) '{drop.Name}'을(를) 버립니다.");
+                                Say($"걷잡을 수 없는 힘: {Josa.Iga(p.Label)} {Josa.QEul(drop.Name)} 버립니다.");
                             }
                         }
                         int x = W72MostCommonTypeCount(p);
@@ -214,7 +214,7 @@ namespace MarvelChampionsPC.Engine
                     m.MaxHp = 5;
                     if (!p.Play.Contains(m)) p.Play.Add(m);
                     if (byKnock) { m.Status |= Status.Tough; m.ToughCards = 1; }
-                    Say($"{p.Label}: 몰록 동료 '{m.Name}'을(를) 조종합니다. (동료 한도 제외" +
+                    Say($"{p.Label}: 몰록 동료 {Josa.QEul(m.Name)} 조종합니다. (동료 한도 제외" +
                         (byKnock ? " · 강인함" : "") + ")");
                 }
             }
@@ -266,7 +266,7 @@ namespace MarvelChampionsPC.Engine
                 dead.Host = env;
                 env.Attachments.Add(dead);
             }
-            Say($"'{dead.Name}'이(가) 격파되어 '패주' 아래로 갑니다. (격파 {W72VillainsUnderRouted}명)");
+            Say($"{Josa.QIga(dead.Name)} 격파되어 '패주' 아래로 갑니다. (격파 {W72VillainsUnderRouted}명)");
             Ui.Animate(AnimKind.Destroy, null, dead.Def.Code);
             if (W72VillainsUnderRouted >= 3)
             {
@@ -284,12 +284,13 @@ namespace MarvelChampionsPC.Engine
             string title = CardDatabase.Get(next).En;
             foreach (Card m in Minions.Where(x => x.Def != null && string.Equals(x.Def.En, title, StringComparison.OrdinalIgnoreCase)).ToList())
             {
+                if (W65PsionicShieldSave(m)) continue;   // 항목10 — 버림 대신 치료
                 // 구간38 E15 — 하수인의 장착물도 함께 버려 고아 장착물이 남지 않게 한다.
                 DiscardAttachmentsOf(m, "패주");
                 Minions.Remove(m);
                 m.Zone = Zone.EncounterDiscard;
                 EncounterDiscard.Add(m);
-                Say($"같은 이름의 하수인 '{m.Name}'을(를) 버립니다.");
+                Say($"같은 이름의 하수인 {Josa.QEul(m.Name)} 버립니다.");
             }
             Card nv = NewCard(next);
             nv.Zone = Zone.Play;
@@ -310,7 +311,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     using (As(p))
                     {
-                        Say($"{nv.Name}이(가) {p.Label}에게 활성화합니다.");
+                        Say($"{Josa.Iga(nv.Name)} {p.Label}에게 활성화합니다.");
                         VillainActivation();
                     }
                 }
@@ -356,6 +357,7 @@ namespace MarvelChampionsPC.Engine
                          .Where(x => x.Def != null && x.Def.Kind == CardType.Minion &&
                                      string.Equals(x.Def.En, title, StringComparison.OrdinalIgnoreCase)).ToList())
             {
+                if (Minions.Contains(m) && W65PsionicShieldSave(m)) continue;   // 항목10 — 제거 대신 치료
                 Minions.Remove(m); EncounterDeck.Remove(m); EncounterDiscard.Remove(m); SetAside.Remove(m);
                 m.Zone = Zone.Removed;
                 RemovedFromGame.Add(m);
@@ -384,7 +386,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     found.EngagedWith = p;
                     PutMinion(found, false);
-                    Say($"{p.Label}: 약탈자 하수인 '{found.Name}'이(가) 교전 상태로 등장합니다. (도망쳐야 해)");
+                    Say($"{p.Label}: 약탈자 하수인 {Josa.QIga(found.Name)} 교전 상태로 등장합니다. (도망쳐야 해)");
                 }
             }
             Shuffle(EncounterDeck);
@@ -428,7 +430,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     found.EngagedWith = p;
                     PutMinion(found, false);
-                    Say($"{p.Label}: 약탈자 하수인 '{found.Name}'이(가) 교전 상태로 등장합니다.");
+                    Say($"{p.Label}: 약탈자 하수인 {Josa.QIga(found.Name)} 교전 상태로 등장합니다.");
                 }
             }
             Shuffle(EncounterDeck);   // 구간38 E7 — 2A "(Shuffle.)" 이행
@@ -800,7 +802,7 @@ namespace MarvelChampionsPC.Engine
                 goneStage.Zone = Zone.Removed;
                 RemovedFromGame.Add(goneStage);
             }
-            Say($"시니스터의 의도: 단계 '{CardDatabase.Get(remove).Ko}'을(를) 게임에서 제거하고 '{CardDatabase.Get(pick).Ko}'(으)로 진행합니다.");
+            Say($"시니스터의 의도: 단계 {Josa.QEul(CardDatabase.Get(remove).Ko)} 게임에서 제거하고 {Josa.QEuro(CardDatabase.Get(pick).Ko)} 진행합니다.");
             MainStages.Clear();
             MainStages.Add(new MainStageInfo { Code = "40139b", Threat = 0, Esc = 0, NoThreshold = true });
             MainStages.Add(new MainStageInfo { Code = pick, Threat = 5, Esc = 2 });
@@ -835,7 +837,7 @@ namespace MarvelChampionsPC.Engine
                 power.Zone = Zone.Play;
                 power.Host = Villain;
                 Villain.Attachments.Add(power);
-                Say($"{setName} 장착 '{power.Name}'을(를) 미스터 시니스터에게 붙입니다.");
+                Say($"{setName} 장착 {Josa.QEul(power.Name)} 미스터 시니스터에게 붙입니다.");
                 // 나머지 세트를 조우 덱에 섞는다.
                 var rest = SetAside.Where(c => c.Def != null && c.Def.Set == CardDatabase.Get(attach).Set).ToList();
                 foreach (Card c in rest)
@@ -861,7 +863,7 @@ namespace MarvelChampionsPC.Engine
             {
                 W72SinisterSecondStageDone = true;
                 MainStages[1] = new MainStageInfo { Code = W72SinisterOtherStage, Threat = 5, Esc = 2 };
-                Say($"'시니스터의 실험' 완료 — 다른 실험 '{CardDatabase.Get(W72SinisterOtherStage).Ko}'(으)로 진행합니다.");
+                Say($"'시니스터의 실험' 완료 — 다른 실험 {Josa.QEuro(CardDatabase.Get(W72SinisterOtherStage).Ko)} 진행합니다.");
                 W72SinisterReveal2A(W72SinisterOtherStage);
                 return true;
             }

@@ -137,7 +137,7 @@ namespace MarvelChampionsPC.Engine
                 card.Zone = Zone.SetAside;
                 card.Host = overload;
                 under.Add(card);
-                Say($"실크 센스 과부하: '{card.Name}'을(를) 아이덴티티 대신 의무 아래에 끼워 넣습니다. (의무 아래 {under.Count}장)");
+                Say($"실크 센스 과부하: {Josa.QEul(card.Name)} 아이덴티티 대신 의무 아래에 끼워 넣습니다. (의무 아래 {under.Count}장)");
                 W96CheckOverload(overload);
                 Ui.Refresh();
                 return;
@@ -145,7 +145,7 @@ namespace MarvelChampionsPC.Engine
             card.Zone = Zone.SetAside;
             card.Host = p.Identity;
             W96TuckedOf(p).Add(card);
-            Say($"{source}: '{card.Name}'을(를) {p.IdentityName} 아래에 끼워 넣습니다. (끼워 넣은 카드 {W96TuckedOf(p).Count}장)");
+            Say($"{source}: {Josa.QEul(card.Name)} {p.IdentityName} 아래에 끼워 넣습니다. (끼워 넣은 카드 {W96TuckedOf(p).Count}장)");
             W96EnforceTuckLimit(p);
             Ui.Refresh();
         }
@@ -207,7 +207,7 @@ namespace MarvelChampionsPC.Engine
             W96TuckedOf(p).Remove(card);
             card.Host = null;
             ResetCard(card);
-            Say($"끼워 넣은 카드 '{card.Name}'을(를) 버립니다.");
+            Say($"끼워 넣은 카드 {Josa.QEul(card.Name)} 버립니다.");
             ToEncounterDiscard(card);
             if (fromPlayerEffect && card.Def != null && card.Def.Code == "52031" &&
                 !IsTextBlanked(card) && p.Identity != null && !GameEnded)
@@ -252,7 +252,7 @@ namespace MarvelChampionsPC.Engine
                 var prompt = new ChoicePrompt
                 {
                     Title = "실크 센스",
-                    Message = $"{what} '{card.Name}'을(를) 조우 버린 더미에서 아이덴티티 아래에 끼워 넣을까요?",
+                    Message = $"{what} {Josa.QEul(card.Name)} 조우 버린 더미에서 아이덴티티 아래에 끼워 넣을까요?",
                     PreviewCode = "52001a",
                     CancelLabel = "넘어간다"
                 };
@@ -301,7 +301,7 @@ namespace MarvelChampionsPC.Engine
                 var prompt = new ChoicePrompt
                 {
                     Title = "사진 기억",
-                    Message = $"'{revealing.Name}'을(를) 공개하려 합니다. 사진 기억을 소진해 같은 조우 세트인 끼워 넣은 카드와 바꿀까요?",
+                    Message = $"{Josa.QEul(revealing.Name)} 공개하려 합니다. 사진 기억을 소진해 같은 조우 세트인 끼워 넣은 카드와 바꿀까요?",
                     PreviewCode = "52008",
                     CancelLabel = "사용하지 않음"
                 };
@@ -313,7 +313,7 @@ namespace MarvelChampionsPC.Engine
             memory.Exhausted = true;
             W96TuckedOf(p).Remove(pick);
             pick.Host = null;
-            Say($"사진 기억: '{revealing.Name}' 대신 끼워 넣었던 '{pick.Name}'을(를) 공개합니다.");
+            Say($"사진 기억: '{revealing.Name}' 대신 끼워 넣었던 {Josa.QEul(pick.Name)} 공개합니다.");
             // 공개하려던 카드는 플레이어 카드 효과로 끼워지므로 의무(52028) 우회 대상이다.
             W96TuckUnderIdentity(p, revealing, "사진 기억", true);
             RevealDrawnEncounterCard(pick, "사진 기억");
@@ -494,7 +494,7 @@ namespace MarvelChampionsPC.Engine
                         var prompt = new ChoicePrompt
                         {
                             Title = "스칼렛 스파이더",
-                            Message = $"{target.Name}이(가) 피해 {amount}점을 받으려 합니다. 스칼렛 스파이더가 대신 받을까요?",
+                            Message = $"{Josa.Iga(target.Name)} 피해 {amount}점을 받으려 합니다. 스칼렛 스파이더가 대신 받을까요?",
                             PreviewCode = "52013",
                             CancelLabel = "넘어간다"
                         };
@@ -526,7 +526,7 @@ namespace MarvelChampionsPC.Engine
                         var prompt = new ChoicePrompt
                         {
                             Title = "에너지 방패",
-                            Message = $"{target.Name}이(가) 피해 {amount}점을 받으려 합니다. [energy] 자원 1개를 소비해 1점 방지할까요? (지금까지 방지 {prevented})",
+                            Message = $"{Josa.Iga(target.Name)} 피해 {amount}점을 받으려 합니다. [energy] 자원 1개를 소비해 1점 방지할까요? (지금까지 방지 {prevented})",
                             PreviewCode = "52018",
                             CancelLabel = prevented > 0 ? "그만둔다" : "사용하지 않음"
                         };
@@ -570,7 +570,7 @@ namespace MarvelChampionsPC.Engine
                         var prompt = new ChoicePrompt
                         {
                             Title = "탐사 보도",
-                            Message = $"{enemy.Name}이(가) 암약하려 합니다. 비용 {ComputeCost(scoop.Def)}를 내고 활성화를 취소하고 그 적을 혼란 상태로 만들까요?",
+                            Message = $"{Josa.Iga(enemy.Name)} 암약하려 합니다. 비용 {ComputeCost(scoop.Def)}를 내고 활성화를 취소하고 그 적을 혼란 상태로 만들까요?",
                             PreviewCode = "52024",
                             CancelLabel = "넘어간다"
                         };
@@ -598,7 +598,7 @@ namespace MarvelChampionsPC.Engine
                     var prompt = new ChoicePrompt
                     {
                         Title = "싸울 준비 완료",
-                        Message = $"{enemy.Name}이(가) 암약하려 합니다. 싸울 준비 완료를 버리고 히어로 형태로 바꿔 그 적이 대신 당신을 공격하게 할까요?",
+                        Message = $"{Josa.Iga(enemy.Name)} 암약하려 합니다. 싸울 준비 완료를 버리고 히어로 형태로 바꿔 그 적이 대신 당신을 공격하게 할까요?",
                         PreviewCode = "52019",
                         CancelLabel = "넘어간다"
                     };
@@ -612,7 +612,7 @@ namespace MarvelChampionsPC.Engine
                         DiscardFromPlay(ready, "싸울 준비 완료");
                         p.Form = Form.Hero;
                         RecalcIdentity();
-                        Say($"싸울 준비 완료: 히어로 형태로 바꿉니다. {enemy.Name}이(가) 대신 공격합니다.");
+                        Say($"싸울 준비 완료: 히어로 형태로 바꿉니다. {Josa.Iga(enemy.Name)} 대신 공격합니다.");
                         Ui.Refresh();
                         if (enemy == Villain)
                         {
@@ -786,7 +786,7 @@ namespace MarvelChampionsPC.Engine
                     var prompt = new ChoicePrompt
                     {
                         Title = "스파이더우먼",
-                        Message = $"[[웹 워리어]] 동료 '{ally.Name}'이(가) 등장했습니다. 적 하나에게 피해 1점을 줄까요?",
+                        Message = $"[[웹 워리어]] 동료 {Josa.QIga(ally.Name)} 등장했습니다. 적 하나에게 피해 1점을 줄까요?",
                         PreviewCode = "52033",
                         CancelLabel = "넘어간다"
                     };
@@ -820,7 +820,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "52032",
                     CancelLabel = "넘어간다"
                 };
-                foreach (Card c in cands) { prompt.Add($"'{c.Name}'을(를) 손으로 되돌린다"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
+                foreach (Card c in cands) { prompt.Add($"{Josa.QEul(c.Name)} 손으로 되돌린다"); prompt.Options[prompt.Options.Count - 1].CardCode = c.Def != null ? c.Def.Code : null; }
                 int idx = Choose(prompt);
                 if (idx < 0 || idx >= cands.Count) return;
                 Card pick = cands[idx];
@@ -835,7 +835,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(pick);
                 pick.Zone = Zone.Hand;
                 owner.Hand.Add(pick);
-                Say($"스파이더맨 2099: '{pick.Name}'을(를) 소유자의 손으로 되돌립니다.");
+                Say($"스파이더맨 2099: {Josa.QEul(pick.Name)} 소유자의 손으로 되돌립니다.");
                 Ui.Refresh();
             }
         }

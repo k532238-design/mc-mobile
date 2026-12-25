@@ -93,7 +93,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     rt.Game.ResetCard(t);
                     t.Zone = Zone.Deck;
                     rt.Deck.Add(t);
-                    rt.Say($"전투 준비: {t.Name}을(를) 덱에 섞어 넣습니다.");
+                    rt.Say($"전투 준비: {Josa.Eul(t.Name)} 덱에 섞어 넣습니다.");
                 }
                 rt.Game.Shuffle(rt.Deck);
                 rt.Refresh();
@@ -124,7 +124,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             found.Zone = Zone.Play;
             rt.TryReady(found, "준비");
             rt.Play.Add(found);
-            rt.Say($"전투 준비: {found.Name}을(를) 플레이 영역에 놓습니다.");
+            rt.Say($"전투 준비: {Josa.Eul(found.Name)} 플레이 영역에 놓습니다.");
             rt.Game.NebulaResolveTechniqueSpecial(found, "전투 준비");
             rt.Refresh();
         }
@@ -252,7 +252,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     int ti = rt.Choose(tp);
                     if (ti >= 0 && ti < tp.Options.Count) t = (Card)tp.Options[ti].Tag;
                 }
-                rt.Say($"열등감: {t.Name}을(를) 버립니다.");
+                rt.Say($"열등감: {Josa.Eul(t.Name)} 버립니다.");
                 g.DiscardFromPlay(t, "열등감");
                 dropped++;
             }
@@ -290,7 +290,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             found.Zone = Zone.Hand;
             rt.Hand.Add(found);
             rt.Game.Shuffle(rt.Deck);
-            rt.Say($"아이언맨: {found.Name}을(를) 손에 넣습니다.");
+            rt.Say($"아이언맨: {Josa.Eul(found.Name)} 손에 넣습니다.");
             rt.Refresh();
         }
     }
@@ -633,7 +633,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Deck.Remove(found);
                 found.Zone = Zone.Hand;
                 rt.Hand.Add(found);
-                rt.Say($"애너벨 릭스: '{found.Name}'을(를) 손에 넣습니다.");
+                rt.Say($"애너벨 릭스: {Josa.QEul(found.Name)} 손에 넣습니다.");
             }
             else rt.Say("애너벨 릭스: 발키리 카드를 손에 넣지 않았습니다.");
             rt.Refresh();
@@ -658,7 +658,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.ResetCard(pick);
             pick.Zone = Zone.Hand;
             rt.Hand.Add(pick);
-            rt.Say($"발할라를 찾아: {pick.Name}을(를) 손에 넣습니다.");
+            rt.Say($"발할라를 찾아: {Josa.Eul(pick.Name)} 손에 넣습니다.");
             rt.Refresh();
         }
     }
@@ -693,7 +693,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.ResetCard(pick);
             rt.Game.PutMinion(pick, false);   // v3.15.8 — put it into play
             rt.Game.Shuffle(rt.Game.EncounterDeck);   // v3.15.18 — 25010 탐색(RRG p.39)
-            rt.Say($"죽은 자를 고르는 자: {pick.Name}이(가) 교전 상태로 등장합니다.");
+            rt.Say($"죽은 자를 고르는 자: {Josa.Iga(pick.Name)} 교전 상태로 등장합니다.");
             rt.Draw(2);
         }
     }
@@ -803,7 +803,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             found.Zone = Zone.Hand;
             rt.Hand.Add(found);
             rt.Game.Shuffle(rt.Deck);
-            rt.Say($"616 히코리 브랜치 레인: {found.Name}을(를) 손에 넣습니다.");
+            rt.Say($"616 히코리 브랜치 레인: {Josa.Eul(found.Name)} 손에 넣습니다.");
             rt.Refresh();
         }
     }
@@ -889,7 +889,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int i = rt.Choose(p);
             if (i < 0 || i >= p.Options.Count) return;
             Card drop = (Card)p.Options[i].Tag;
-            rt.Say($"위상 붕괴: {drop.Name}을(를) 버립니다.");
+            rt.Say($"위상 붕괴: {Josa.Eul(drop.Name)} 버립니다.");
             // 구간24 E9 — 공용 경로로 버려 소유/진영에 맞게 라우팅한다
             // (플레이어 장착물은 소유자 버린 더미, 조우 장착물은 조우 버린 더미).
             rt.Game.DiscardAnyInPlay(drop, "위상 붕괴");

@@ -58,10 +58,55 @@ namespace MarvelChampionsPC.Engine
             playerIndex >= 0 && playerIndex < GmwNextEventDiscountByPlayer.Length
                 ? GmwNextEventDiscountByPlayer[playerIndex] : 0;
 
-        /// <summary>이번 턴 다음 [[초능력]] 카드 비용 -1(능숙한 집중 16024).</summary>
-        public int GmwSuperpowerDiscount;
-        /// <summary>웨이브3 재검사 — 16024 할인의 소유 플레이어 자리(-1이면 없음). "you play"라 본인 턴·본인 카드만.</summary>
-        public int GmwSuperpowerDiscountOwner = -1;
+        /// <summary>
+        /// 정리2 묶음2 C12 — 능숙한 집중(16024·49023) 할인 공용 저장소.
+        /// 종전에는 16024가 전역 1개+소유자라 다른 플레이어가 쓰면 앞사람 할인이
+        /// 소멸했고, 49023은 플레이어별이었다. 두 재판 모두 플레이어별로 쌓고
+        /// (같은 플레이어가 둘 다 쓰면 합산), "you play"라 본인 카드에만 적용한다.
+        /// </summary>
+        public readonly Dictionary<PlayerState, int> DeftFocusDiscounts =
+            new Dictionary<PlayerState, int>();
+
+        public int DeftFocusDiscountFor(PlayerState p)
+        {
+            int n;
+            return p != null && DeftFocusDiscounts.TryGetValue(p, out n) ? n : 0;
+        }
+
+        /// <summary>능숙한 집중 할인 +1. 쌓인 총량을 돌려준다.</summary>
+        public int AddDeftFocusDiscount(PlayerState p)
+        {
+            if (p == null) return 0;
+            int n = DeftFocusDiscountFor(p) + 1;
+            DeftFocusDiscounts[p] = n;
+            return n;
+        }
+
+        /// <summary>그 플레이어의 능숙한 집중 할인 만료(턴 종료).</summary>
+        public void ExpireDeftFocusDiscount(PlayerState p)
+        {
+            if (p != null) DeftFocusDiscounts.Remove(p);
+        }
+
+        /// <summary>능숙한 집중 할인 전체 만료(단계·라운드 경계).</summary>
+        public void ClearDeftFocusDiscounts()
+        {
+            DeftFocusDiscounts.Clear();
+        }
+
+        /// <summary>
+        /// 정리2 묶음2 C12 — [[초능력]] 판정은 현재 특성 기준이다(부여 특성 포함).
+        /// 카드 실물을 알면 그 카드로, 정의만 알면 인쇄 특성 또는 손패 취급 영역의
+        /// 같은 코드 실물이 지금 [[초능력]]인지를 본다. 종전 49023은 인쇄 특성만 봤다.
+        /// </summary>
+        public bool IsSuperpowerCard(CardDef def, Card card = null)
+        {
+            if (card != null) return HasTrait(card, "Superpower");
+            if (def == null) return false;
+            if (HasTrait(def, "Superpower")) return true;
+            return HandLikeCards().Any(c => c.Def != null && c.Def.Code == def.Code &&
+                                            HasTrait(c, "Superpower"));
+        }
 
         /// <summary>이번 턴 적에게 피해를 줄 때마다 로켓 치유 2(쾌재 16032).</summary>
         public bool GmwSchadenfreude;
@@ -78,7 +123,7 @@ namespace MarvelChampionsPC.Engine
             int d = 0;
             if (GmwNextCardDiscount > 0) d += GmwNextCardDiscount;
             if (def.Kind == CardType.Event) d += GmwEventDiscountFor(ActiveIndex);
-            if (GmwSuperpowerDiscount > 0 && GmwSuperpowerDiscountOwner == ActiveIndex && HasTrait(def, "Superpower")) d += GmwSuperpowerDiscount;
+            if (IsSuperpowerCard(def)) d += DeftFocusDiscountFor(Active);
             return d;
         }
 
@@ -100,11 +145,12 @@ namespace MarvelChampionsPC.Engine
                 if (GmwNextEventDiscount == 0) GmwNextEventDiscountOwner = -1;
             }
             // 구간14 결정 — 비용 0인 초능력 카드에서도 할인은 소모된다(현행 유지).
-            if (GmwSuperpowerDiscount > 0 && GmwSuperpowerDiscountOwner == ActiveIndex && HasTrait(card, "Superpower"))
+            // 정리2 묶음2 C12 — 두 재판(16024·49023) 모두 여기서 한 번에 소모한다.
+            int deft = DeftFocusDiscountFor(Active);
+            if (deft > 0 && IsSuperpowerCard(card.Def, card))
             {
-                Say($"능숙한 집중: [[초능력]] 카드 비용 -{GmwSuperpowerDiscount}");
-                GmwSuperpowerDiscount = 0;
-                GmwSuperpowerDiscountOwner = -1;
+                Say($"능숙한 집중: [[초능력]] 카드 비용 -{deft}");
+                ExpireDeftFocusDiscount(Active);
             }
         }
 
@@ -122,9 +168,9 @@ namespace MarvelChampionsPC.Engine
             if (Choose(p) == 0) Heal(bug, 1);
         }
 
-        /// <summary>히어로가 방어한 뒤 — 무시하기 힘든(16017) · 불굴의 정신(16018) · 채찍 덩굴(16009).
+        /// <summary>히어로가 방어한 뒤 — 무시하기 힘든(16017) · 채찍 덩굴(16009). (불굴의 정신 16018은 공용 offer)
         /// 웨이브3 재검사 — damageTaken 은 방지·강인함 뒤 실제 피해다. 16017은 무피해일 때만,
-        /// 16018·16009는 피해를 받았어도 발동한다(전에는 피해가 있으면 셋 다 막혔다).</summary>
+        /// 16009는 피해를 받았어도 발동한다.</summary>
         public void GmwAfterHeroDefended(int damageTaken)
         {
             if (GameEnded) return;
@@ -149,26 +195,8 @@ namespace MarvelChampionsPC.Engine
                     }
                 }
             }
-            // 구간14 판단 — 복수 사본은 각각 반응할 수 있고(16017과 같은 방식),
-            //   본문이 무효인 사본은 제시하지 않는다.
-            foreach (Card resolute in Play.Where(c => c.Def.Code == "16018" && !IsTextBlanked(c)).ToList())
-            {
-                if (GameEnded || !Play.Contains(resolute)) continue;
-                var p = new ChoicePrompt
-                {
-                    Title = "불굴의 정신",
-                    Message = "방어했습니다. 불굴의 정신을 버리고 히어로를 준비시킬까요?",
-                    PreviewCode = "16018",
-                    CancelLabel = "넘어간다"
-                };
-                p.Add("버리고 준비");
-                if (Choose(p) == 0)
-                {
-                    DiscardFromPlay(resolute, "불굴의 정신");
-                    TryReady(Identity, "카드 효과");   // 구간12 — 11016 등 준비 대체·금지 적용
-                    Say("불굴의 정신: 히어로가 준비됩니다.");
-                }
-            }
+            // 정리1A C8 — 불굴의 정신(16018)은 기본 방어 경로 전용 늦은 제시를 없애고
+            //   VillainPhase.AfterHeroDefended 공용 offer(방어 해결 뒤)로 이동했다.
             // 웨이브3 재검사 — 기본 방어도 기본 능력이라 채찍 덩굴(16009)이 반응한다.
             GmwAfterBasicPower();
             Ui.Refresh();
@@ -208,11 +236,11 @@ namespace MarvelChampionsPC.Engine
                 Title = title,
                 Message = canRemove ? "다음 중 하나를 정합니다."
                     : Form != Form.AlterEgo ? "히어로 형태에서는 '일상 소진 → 제거'를 고를 수 없습니다."
-                    : $"{IdentityName}이(가) 이미 소진되어 '소진 → 제거'를 고를 수 없습니다.",
+                    : $"{Josa.Iga(IdentityName)} 이미 소진되어 '소진 → 제거'를 고를 수 없습니다.",
                 PreviewCode = code,
                 Cancelable = false
             };
-            q.Add($"{IdentityName}을(를) 소진 → {title}을(를) 게임에서 제거", "remove", null, canRemove);
+            q.Add($"{Josa.Eul(IdentityName)} 소진 → {Josa.Eul(title)} 게임에서 제거", "remove", null, canRemove);
             q.Add(code == "16025" ? "성장 카운터 3개 제거 (하나도 제거하지 못하면 이 카드는 쇄도)" : "비용이 가장 높은 업그레이드 1장 버리기 (없으면 이 카드는 쇄도)", "other");
             int pick = Choose(q);
             if (pick == 0 && !canRemove) pick = 1;
@@ -221,7 +249,7 @@ namespace MarvelChampionsPC.Engine
             {
                 Identity.Exhausted = true;
                 c.Zone = Zone.Removed;
-                Say($"{IdentityName}이(가) 소진되고 {title}이(가) 게임에서 제거됩니다.");
+                Say($"{Josa.Iga(IdentityName)} 소진되고 {Josa.Iga(title)} 게임에서 제거됩니다.");
             }
             else if (code == "16025")
             {
@@ -248,7 +276,7 @@ namespace MarvelChampionsPC.Engine
                 if (drop != null)
                 {
                     DiscardFromPlay(drop, title);
-                    Say($"{title}: {drop.Name}을(를) 버립니다.");
+                    Say($"{title}: {Josa.Eul(drop.Name)} 버립니다.");
                     c.Zone = Zone.EncounterDiscard;
                     EncounterDiscard.Add(c);
                 }
@@ -663,7 +691,7 @@ namespace MarvelChampionsPC.Engine
             c.FaceDown = false;
             c.Zone = Zone.Collection;
             Collection.Add(c);
-            Say($"'{c.Name}'을(를) 앞면으로 수집품에 넣습니다. (수집품 {Collection.Count}장)");
+            Say($"{Josa.QEul(c.Name)} 앞면으로 수집품에 넣습니다. (수집품 {Collection.Count}장)");
             Ui.Animate(AnimKind.Banner, null, "수집품");
             GmwCheckCollectionLoss();
             Ui.Refresh();
@@ -686,7 +714,7 @@ namespace MarvelChampionsPC.Engine
                 c.Zone = Zone.Discard;
                 owner.Discard.Add(c);
             }
-            Say($"수집품에서 '{c.Name}'을(를) 버립니다. (수집품 {Collection.Count}장)");
+            Say($"수집품에서 {Josa.QEul(c.Name)} 버립니다. (수집품 {Collection.Count}장)");
             Ui.Refresh();
         }
 
@@ -718,7 +746,7 @@ namespace MarvelChampionsPC.Engine
                 var cp = new ChoicePrompt
                 {
                     Title = "위대한 수집품",
-                    Message = $"수집품에서 '{c.Name}'을(를) 버립니다. 비용을 고르세요.",
+                    Message = $"수집품에서 {Josa.QEul(c.Name)} 버립니다. 비용을 고르세요.",
                     PreviewCode = "16073b",
                     CancelLabel = "취소"
                 };
@@ -1060,7 +1088,7 @@ namespace MarvelChampionsPC.Engine
                         CancelLabel = vcode == "16090" ? "버리지 않는다" : null,
                         Cancelable = vcode == "16090"
                     };
-                    foreach (Card t in remaining) p.Add($"{t.Name}을(를) 버린다", t);
+                    foreach (Card t in remaining) p.Add($"{Josa.Eul(t.Name)} 버린다", t);
                     int pick = canRemove ? Choose(p) : -1;
                     if (pick >= 0 && pick < remaining.Count)
                     {
@@ -1069,13 +1097,13 @@ namespace MarvelChampionsPC.Engine
                             Card removed = target.Deck[0];
                             target.Deck.RemoveAt(0);
                             removed.Zone = Zone.SetAside;
-                            Say($"{target.Label}의 덱 맨 위 '{removed.Name}'을(를) 게임에서 제거합니다.");
+                            Say($"{target.Label}의 덱 맨 위 {Josa.QEul(removed.Name)} 게임에서 제거합니다.");
                         }
                         Card chosen = remaining[pick];
                         Villain.Attachments.Remove(chosen);
                         chosen.Host = null;
                         ToEncounterDiscard(chosen);
-                        Say($"네뷸라: [[테크닉]] '{chosen.Name}'을(를) 버립니다.");
+                        Say($"네뷸라: [[테크닉]] {Josa.QEul(chosen.Name)} 버립니다.");
                     }
                 }
             }
@@ -1127,7 +1155,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         Card lost = target.Hand[Rng.Next(target.Hand.Count)];
                         using (As(target)) DiscardFromHand(lost, "넓은 자세");
-                        Say($"넓은 자세: {target.Label}의 손에서 {lost.Name}을(를) 무작위로 버립니다.");
+                        Say($"넓은 자세: {target.Label}의 손에서 {Josa.Eul(lost.Name)} 무작위로 버립니다.");
                     }
                     break;
             }
@@ -1383,7 +1411,7 @@ namespace MarvelChampionsPC.Engine
             LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("16029b", "tinkering"), Identity, Active);
             HeroAbilityUsed = true;
             DiscardFromPlay(drop, "만지작거리기");
-            Say($"만지작거리기: {drop.Name}을(를) 버리고 카드 2장을 뽑습니다.");
+            Say($"만지작거리기: {Josa.Eul(drop.Name)} 버리고 카드 2장을 뽑습니다.");
             DrawToHand(2);
             Ui.Refresh();
             return true;
@@ -1557,7 +1585,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "장갑판",
-                    Message = $"{target.Name}이(가) 피해 {amount}점을 받으려 합니다. 장갑판을 소진해 {n}점을 방지할까요?",
+                    Message = $"{Josa.Iga(target.Name)} 피해 {amount}점을 받으려 합니다. 장갑판을 소진해 {n}점을 방지할까요?",
                     PreviewCode = "16162",
                     CancelLabel = "넘어간다"
                 };
@@ -1737,7 +1765,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(pick);
             pick.Zone = Zone.Deck;
             Active.Deck.Insert(0, pick);
-            Say($"인양: '{pick.Name}'을(를) 덱 맨 위에 놓습니다.");
+            Say($"인양: {Josa.QEul(pick.Name)} 덱 맨 위에 놓습니다.");
         }
 
         /// <summary>

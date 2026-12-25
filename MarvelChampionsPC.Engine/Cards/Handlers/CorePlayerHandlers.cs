@@ -47,23 +47,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>01069 — 준비하라 — 소진된 동료 하나를 준비시킨다.</summary>
+    /// <summary>01069 — 준비하라 — 동료 하나를 준비시킨다(17016과 공용 처리).</summary>
     [CardHandler("01069", Trigger = CardTrigger.Event)]
     public sealed class CoreEvent_01069 : IEventCardHandler
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            Game g = rt.Game;
-            // 코어 재검사 — 원문은 "Ready an ally"라 다른 플레이어의 동료도 준비시킬 수 있다.
-            var allies = g.AllPlay.Where(c => c.Def.Kind == CardType.Ally && c.Exhausted).ToList();
-            if (allies.Count == 0) { g.Say("준비시킬 동료가 없습니다."); return; }
-            Card target = g.PickCharacter("준비시킬 동료", allies);
-            if (target != null)
-            {
-                rt.TryReady(target, "준비");
-                g.Say($"{target.Name} 준비!");
-                g.Ui.Animate(AnimKind.Banner, null, "준비!");
-            }
+            rt.Game.ResolveGetReady();   // 정리1A A4
         }
     }
 

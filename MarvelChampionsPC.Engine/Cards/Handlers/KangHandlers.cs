@@ -143,7 +143,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             // 구간12 판단8 — MinionActivation은 교전 상대가 아니라 지금 공개한 플레이어(Active)를
             //   상대로 공격/암약하고, 11047 보정도 Active 의무 기준(Wave1B)이라 원문 "against you"대로다.
-            g.Say($"오래된 원한: 캉 (시간의 지배자)가 {g.Active.Label}을(를) 상대로 활성화합니다.");
+            g.Say($"오래된 원한: 캉 (시간의 지배자)가 {Josa.Eul(g.Active.Label)} 상대로 활성화합니다.");
             g.MinionActivation(mot);
             return;
         }
@@ -259,7 +259,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             // 구간12 판단5 — "격파한 플레이어"는 LastSchemeDefeatCredit 추적값을 쓴다(없으면 Active 폴백).
             PlayerState defeater = g.LastSchemeDefeatCredit ?? g.Active;
-            g.Say($"캉의 지배: 격파 → {defeater.Label}이(가) 조우 카드 1장을 뒷면으로 받습니다.");
+            g.Say($"캉의 지배: 격파 → {Josa.Iga(defeater.Label)} 조우 카드 1장을 뒷면으로 받습니다.");
             // 웨이브2 재검사 — 원문 "Deal ... an encounter card"는 뒷면으로 주는 것이지 즉시 공개가 아니다.
             g.Wave3GiveFacedownEncounter(defeater, "캉의 지배");
             return;
@@ -280,7 +280,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             PlayerState defeater = g.LastSchemeDefeatCredit ?? g.Active;
             Card top = g.DiscardEncounterUntil(c => c.Def.Kind == CardType.Minion, s.Name);
             if (top == null) return;
-            g.Say($"{s.Name}: '{top.Name}'을(를) {defeater.Label}과(와) 교전 상태로 놓습니다.");
+            g.Say($"{s.Name}: {Josa.QEul(top.Name)} {Josa.Wa(defeater.Label)} 교전 상태로 놓습니다.");
             using (g.As(defeater)) g.PutMinion(top, false);   // v3.15.8 — put into play(공개 아님)
             return;
         }

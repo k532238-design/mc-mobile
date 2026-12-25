@@ -172,7 +172,7 @@ namespace MarvelChampionsPC.Engine
                 ally.Owner = player;
                 player.Deck.Add(ally);
                 Shuffle(player.Deck);
-                Say("카메오: " + chosen.Ko + "을(를) 덱에 섞어 넣습니다.");
+                Say("카메오: " + Josa.Eul(chosen.Ko) + " 덱에 섞어 넣습니다.");
             }
             // 손에서 2장 버리기(손패가 그보다 적으면 있는 만큼 — 셋업 순서 근사).
             for (int i = 0; i < 2 && player.Hand.Count > 0; i++)
@@ -222,7 +222,7 @@ namespace MarvelChampionsPC.Engine
             card.Host = ionic;
             card.Owner = player;
             if (!ionic.Attachments.Contains(card)) ionic.Attachments.Add(card);
-            Say(source + ": " + card.Name + "을(를) 이온 신체 구조 아래에 끼웁니다. (끼워진 카드 " +
+            Say(source + ": " + Josa.Eul(card.Name) + " 이온 신체 구조 아래에 끼웁니다. (끼워진 카드 " +
                 ionic.Attachments.Count + "장)");
             Ui.Refresh();
             return true;
@@ -242,7 +242,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(pick);
             pick.Zone = Zone.Discard;
             player.Discard.Add(pick);
-            Say(source + ": 끼워진 " + pick.Name + "을(를) 버립니다.");
+            Say(source + ": 끼워진 " + Josa.Eul(pick.Name) + " 버립니다.");
             Ui.Refresh();
             return true;
         }
@@ -287,7 +287,7 @@ namespace MarvelChampionsPC.Engine
             using (As(controller))
             {
                 if (!W105Ask("이온 신체 구조",
-                        card.Name + "을(를) 이온 신체 구조 아래에 끼우고 아이덴티티 피해 1점을 치료할까요?",
+                        Josa.Eul(card.Name) + " 이온 신체 구조 아래에 끼우고 아이덴티티 피해 1점을 치료할까요?",
                         "58002", "끼우고 치료한다"))
                     return;
                 controller.Discard.Remove(card);
@@ -502,7 +502,7 @@ namespace MarvelChampionsPC.Engine
                                 ResetCard(sel);
                                 sel.Zone = Zone.Hand;
                                 Hand.Add(sel);
-                                Say("시그니처 선글라스: 끼워진 " + sel.Name + "을(를) 손에 넣습니다.");
+                                Say("시그니처 선글라스: 끼워진 " + Josa.Eul(sel.Name) + " 손에 넣습니다.");
                             }
                         }
                     }
@@ -521,7 +521,7 @@ namespace MarvelChampionsPC.Engine
                         var prompt = new ChoicePrompt
                         {
                             Title = "자비스",
-                            Message = Active.HeroName + "이(가) 일상 형태로 바뀌었습니다. 자비스를 소진해 다음 중 하나를 선택하세요.",
+                            Message = Josa.Iga(Active.HeroName) + " 일상 형태로 바뀌었습니다. 자비스를 소진해 다음 중 하나를 선택하세요.",
                             PreviewCode = "58024",
                             CancelLabel = "넘어간다"
                         };
@@ -538,7 +538,7 @@ namespace MarvelChampionsPC.Engine
                         if (mode == "rec")
                         {
                             W105JarvisRec[Active] = W105RecBonus(Active) + 2;
-                            Say("자비스: " + Active.HeroName + "은(는) 단계가 끝날 때까지 회복 +2를 얻습니다.");
+                            Say("자비스: " + Josa.Eun(Active.HeroName) + " 단계가 끝날 때까지 회복 +2를 얻습니다.");
                         }
                         else if (Identity != null)
                         {
@@ -650,7 +650,7 @@ namespace MarvelChampionsPC.Engine
                 : PickCharacter("형제 대 형제 — 공격 추가 비용으로 버릴 카드", Hand.ToList());
             if (drop == null) return false;
             DiscardFromHand(drop, "형제 대 형제");
-            Say("형제 대 형제: 그림 리퍼를 공격하는 추가 비용으로 " + drop.Name + "을(를) 버립니다.");
+            Say("형제 대 형제: 그림 리퍼를 공격하는 추가 비용으로 " + Josa.Eul(drop.Name) + " 버립니다.");
             return true;
         }
 
@@ -670,7 +670,7 @@ namespace MarvelChampionsPC.Engine
                 using (As(owner))
                 {
                     if (!W105Ask("호크아이",
-                            ally.Name + "이(가) 기본 저지를 했습니다. 화살 카운터 1개를 제거해 하수인 하나에게 피해 2점을 줄까요? (화살 " +
+                            Josa.Iga(ally.Name) + " 기본 저지를 했습니다. 화살 카운터 1개를 제거해 하수인 하나에게 피해 2점을 줄까요? (화살 " +
                             hawkeye.Counters + "개)",
                             "58013", "화살을 쏜다"))
                         continue;
@@ -698,7 +698,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (ally == null || !W105NoConsequentialSet.Contains(ally)) return false;
             W105NoConsequentialSet.Remove(ally);
-            Say("합동 공격: " + ally.Name + "은(는) 이번 사용으로 결과 피해를 받지 않습니다.");
+            Say("합동 공격: " + Josa.Eun(ally.Name) + " 이번 사용으로 결과 피해를 받지 않습니다.");
             return true;
         }
 
@@ -718,9 +718,8 @@ namespace MarvelChampionsPC.Engine
                 if (Form != Form.Hero || Identity.Exhausted) return 0;
                 int bonus = isAttack ? HeroAtk : HeroThw;
                 if (!W105Ask("합동 공격",
-                        ally.Name + "이(가) 기본 " + (isAttack ? "공격" : "저지") + "을(를) 사용합니다. " +
-                        "히어로를 소진해 " + (isAttack ? "공격" : "저지") + " +" + bonus +
-                        "을(를) 더하고 결과 피해를 없앨까요?",
+                        Josa.Iga(ally.Name) + " 기본 " + Josa.Eul((isAttack ? "공격" : "저지")) + " 사용합니다. " +
+                        "히어로를 소진해 " + (isAttack ? "공격" : "저지") + " +" + Josa.Eul(bonus) + " 더하고 결과 피해를 없앨까요?",
                         "58020", "합동 공격 사용"))
                     return 0;
                 int cost = ComputeCost(card.Def);
@@ -729,7 +728,7 @@ namespace MarvelChampionsPC.Engine
                     var req = new PaymentRequest
                     {
                         Title = "합동 공격", CardKo = card.Def.Ko,
-                        Message = "비용 " + cost + "을(를) 지불하세요.",
+                        Message = "비용 " + Josa.Eul(cost) + " 지불하세요.",
                         Card = card.Def, PlayingCard = card, Cost = cost
                     };
                     req.Options.AddRange(BuildPaymentOptions(card));
@@ -741,7 +740,7 @@ namespace MarvelChampionsPC.Engine
                 Identity.Exhausted = true;
                 W105NoConsequentialSet.Add(ally);
                 Say("합동 공격: 히어로를 소진해 " + ally.Name + "의 " +
-                    (isAttack ? "공격" : "저지") + "에 +" + bonus + "을(를) 더합니다.");
+                    (isAttack ? "공격" : "저지") + "에 +" + Josa.Eul(bonus) + " 더합니다.");
                 Ui.Refresh();
                 return bonus;
             }
@@ -786,7 +785,7 @@ namespace MarvelChampionsPC.Engine
                     int def = HeroDef_;
                     if (def <= 0) continue;
                     if (!W105Ask("뭉치면 강하다",
-                            target.Name + "이(가) 피해 " + amount + "점을 받으려 합니다. " +
+                            Josa.Iga(target.Name) + " 피해 " + amount + "점을 받으려 합니다. " +
                             "뭉치면 강하다를 내어 피해를 방어 수치(" + def + ")만큼 줄일까요?",
                             "58019", "사용한다"))
                         continue;
@@ -796,7 +795,7 @@ namespace MarvelChampionsPC.Engine
                         var req = new PaymentRequest
                         {
                             Title = "뭉치면 강하다", CardKo = card.Def.Ko,
-                            Message = "비용 " + cost + "을(를) 지불하세요.",
+                            Message = "비용 " + Josa.Eul(cost) + " 지불하세요.",
                             Card = card.Def, PlayingCard = card, Cost = cost
                         };
                         req.Options.AddRange(BuildPaymentOptions(card));
@@ -807,7 +806,7 @@ namespace MarvelChampionsPC.Engine
                     DiscardFromHand(card, "뭉치면 강하다");
                     int reduced = Math.Min(amount, def);
                     amount -= reduced;
-                    Say("뭉치면 강하다: " + target.Name + "이(가) 받는 피해를 " + reduced +
+                    Say("뭉치면 강하다: " + Josa.Iga(target.Name) + " 받는 피해를 " + reduced +
                         "점 줄입니다. (남은 피해 " + amount + "점)");
                 }
             }
@@ -841,7 +840,7 @@ namespace MarvelChampionsPC.Engine
                          W105Code(a, "58030") && !IsTextBlanked(a))).ToList())
             {
                 if (GameEnded || !Minions.Contains(host)) continue;
-                Say("십자포화: " + attacker.Name + "이(가) 공격해 장착된 " + host.Name +
+                Say("십자포화: " + Josa.Iga(attacker.Name) + " 공격해 장착된 " + host.Name +
                     "에게 피해 1점을 줍니다.");
                 DealDamage(host, 1, false, "십자포화");
             }
@@ -897,7 +896,7 @@ namespace MarvelChampionsPC.Engine
                 var req = new PaymentRequest
                 {
                     Title = "무력화 방어", CardKo = card.Def.Ko,
-                    Message = "비용 " + cost + "을(를) 지불하세요.",
+                    Message = "비용 " + Josa.Eul(cost) + " 지불하세요.",
                     Card = card.Def, PlayingCard = card, Cost = cost
                 };
                 req.Options.AddRange(BuildPaymentOptions(card));
@@ -935,7 +934,7 @@ namespace MarvelChampionsPC.Engine
             attacker.Attachments.Remove(pick);
             pick.Host = null;
             DiscardFromPlay(pick, "무력화 방어");
-            Say("무력화 방어: " + attacker.Name + "에게 장착된 " + pick.Name + "을(를) 버립니다.");
+            Say("무력화 방어: " + attacker.Name + "에게 장착된 " + Josa.Eul(pick.Name) + " 버립니다.");
             Ui.Refresh();
         }
 

@@ -80,14 +80,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     // 않는다(생명력 흡수 46031과 같은 판정, 2026-12-13).
                     if (rt.Form == Form.Hero)
                     {
-                        rt.Say($"{e.Name}이(가) 공격합니다. (강인함)");
+                        rt.Say($"{Josa.Iga(e.Name)} 공격합니다. (강인함)");
                         g.VillainAttacks("강하고 거친");
                         if (g.LastVillainAttackMade) n++;
                     }
                     else
                     {
                         bool confused = e.Confused;
-                        rt.Say($"{e.Name}이(가) 암약합니다. (강인함)");
+                        rt.Say($"{Josa.Iga(e.Name)} 암약합니다. (강인함)");
                         g.VillainScheming("강하고 거친");
                         if (!confused) n++;
                     }
@@ -100,8 +100,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     // 기절·혼란·완전 동결 등으로 취소/대체된 활성화도 세지 않는다.
                     if (g.W63CannotActivate(e)) continue;
                     rt.Say(rt.Form == Form.Hero
-                        ? $"{e.Name}이(가) 공격합니다. (강인함)"
-                        : $"{e.Name}이(가) 암약합니다. (강인함)");
+                        ? $"{Josa.Iga(e.Name)} 공격합니다. (강인함)"
+                        : $"{Josa.Iga(e.Name)} 암약합니다. (강인함)");
                     // MinionActivation이 형태에 따라 공격/암약을 가르고, 활성화 뒤
                     // 강제 반응(아르마딜로 강인함·일렉트로)까지 처리한다.
                     g.SmMinionActivationProceeded = false;
@@ -280,7 +280,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 foreach (Card a in rt.Identity.Attachments)
                     if (a.Def.Res.Contains("energy") && !a.Def.Permanent) cand.Add(a);
             var p = new ChoicePrompt { Title = name, PreviewCode = card.Def.Code, CancelLabel = "간접 피해 2를 받는다" };
-            foreach (Card c in cand) p.Add(c.Name + "을(를) 버린다", c);
+            foreach (Card c in cand) p.Add(Josa.Eul(c.Name) + " 버린다", c);
             int i = rt.Choose(p);
             if (i >= 0 && i < p.Options.Count && cand.Count > 0)
                 g.DiscardFromPlay((Card)p.Options[i].Tag, name);
@@ -347,7 +347,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 var chars = new List<Card> { rt.Identity };
                 chars.AddRange(rt.Play.Where(c => c.Def.Kind == CardType.Ally));
                 Card t = chars.Count == 1 ? chars[0] : rt.PickCharacter("데이모스 — 기절시킬 캐릭터", chars, true);
-                if (t != null) { rt.AddStatus(t, Status.Stunned, "기절"); rt.Say($"데이모스: {t.Name}을(를) 기절시킵니다."); }
+                if (t != null) { rt.AddStatus(t, Status.Stunned, "기절"); rt.Say($"데이모스: {Josa.Eul(t.Name)} 기절시킵니다."); }
             }
         }
     }
@@ -382,7 +382,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (cand.Count > 0)
                 {
                     Card t = cand.Count == 1 ? cand[0] : rt.PickCharacter("카른 — 버릴 업그레이드/서포트", cand, true);
-                    if (t != null) { rt.Game.DiscardFromPlay(t, "카른"); rt.Say($"카른: '{t.Name}'을(를) 버립니다."); }
+                    if (t != null) { rt.Game.DiscardFromPlay(t, "카른"); rt.Say($"카른: {Josa.QEul(t.Name)} 버립니다."); }
                 }
             }
         }

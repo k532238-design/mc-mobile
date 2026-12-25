@@ -180,7 +180,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         // 구간26 근사 A3 — 아이덴티티·동료에 장착된 업그레이드도 후보에 포함한다.
                         var targets = HoodControlledCards(CardType.Upgrade, CardType.Support).Where(c => !c.Def.Permanent).ToList(); // 영속 제외
-                        if (targets.Count == 1) { Say($"사냥꾼 크레이븐: {targets[0].Name}을(를) 버립니다."); DiscardFromPlay(targets[0], "사냥꾼 크레이븐"); }
+                        if (targets.Count == 1) { Say($"사냥꾼 크레이븐: {Josa.Eul(targets[0].Name)} 버립니다."); DiscardFromPlay(targets[0], "사냥꾼 크레이븐"); }
                         else if (targets.Count > 1)
                         {
                             Card pick = PickCharacter("사냥꾼 크레이븐 — 버릴 카드", targets, true);
@@ -198,7 +198,7 @@ namespace MarvelChampionsPC.Engine
                         else if (chars.Count > 1)
                         {
                             Card pick = PickCharacter("스콜피온 — 기절", chars, true);
-                            if (pick != null) { Say($"스콜피온: {pick.Name}을(를) 기절시킵니다."); AddStatus(pick, Status.Stunned, "기절"); }
+                            if (pick != null) { Say($"스콜피온: {Josa.Eul(pick.Name)} 기절시킵니다."); AddStatus(pick, Status.Stunned, "기절"); }
                         }
                     }
                     break;

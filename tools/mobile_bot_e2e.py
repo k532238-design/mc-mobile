@@ -856,8 +856,17 @@ class Game:
             if opts:
                 labels = [(o.inner_text() or "").strip() for o in opts]
                 # 취소성 선택지는 다른 게 있으면 피한다.
+                # 정리1D — 39065 규칙 찾아보기 선언은 봇이 하지 않는다(봇은 규칙을 찾아보지 않음).
                 cand = [i for i, l in enumerate(labels)
-                        if not any(k in l for k in ("취소", "하지 않", "안 함", "건너뛰"))]
+                        if not any(k in l for k in ("취소", "하지 않", "안 함", "건너뛰",
+                                                    "규칙을 찾아봤다"))]
+                if not cand and any("규칙을 찾아봤다" in l for l in labels):
+                    # 선언만 눌릴 수 있으면 선언하지 않고 그만둔다(취소 버튼).
+                    if self.click_first_visible("#prOpts .reaction-cancel"):
+                        self.pump(150)
+                        return True
+                    if self.visible("#prCancel"):
+                        return self.click("#prCancel")
                 # 플레이어 선택(헬리캐리어 할인 대상 등)은 현재 플레이어를 고른다.
                 pr_opts = (self.last_prompt or {}).get("options") or []
                 by_i = {o.get("i"): o for o in pr_opts}

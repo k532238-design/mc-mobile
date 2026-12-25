@@ -54,7 +54,7 @@ namespace MarvelChampionsPC.Engine
                         Card lost = Hand[Rng.Next(Hand.Count)];
                         DiscardFromHand(lost, "무작위 버리기");
                         foreach (string r in lost.Def.Res) kinds.Add(r);
-                        Say($"벌처의 계획: {p.Label}이(가) {lost.Name}을(를) 버립니다.");
+                        Say($"벌처의 계획: {Josa.Iga(p.Label)} {Josa.Eul(lost.Name)} 버립니다.");
                     });
                     Say($"벌처의 계획: 서로 다른 자원 {kinds.Count}종 → 위협 {kinds.Count}");
                     if (kinds.Count > 0) PlaceThreat(MainScheme, kinds.Count, c.Name);
@@ -93,7 +93,7 @@ namespace MarvelChampionsPC.Engine
                         using (As(w))
                         {
                             if (Form != Form.Hero) continue;
-                            Say($"하이드라 만세!: {m.Name}이(가) {w.Label}을(를) 공격합니다.");
+                            Say($"하이드라 만세!: {Josa.Iga(m.Name)} {Josa.Eul(w.Label)} 공격합니다.");
                             // 기절로 공격이 일어나지 않으면 공격받은 것이 아니다.
                             // 소진한 하수인은 카드 효과 공격을 한다(2026-12-24 결정).
                             if (!m.Stunned) attacked.Add(w);
@@ -103,7 +103,7 @@ namespace MarvelChampionsPC.Engine
                     ForEachPlayer(p =>
                     {
                         if (attacked.Contains(p)) return;
-                        Say($"하이드라 만세!: {p.Label}은(는) 공격받지 않아 [[하이드라]] 하수인을 찾습니다.");
+                        Say($"하이드라 만세!: {Josa.Eun(p.Label)} 공격받지 않아 [[하이드라]] 하수인을 찾습니다.");
                         // v3.15.19 — 조우 덱·버린 더미에서 [[하이드라]] 하수인을 찾아 고른다.
                         //  (전에는 코드 3종만 고정 순서로 찾고, 없으면 하이드라 병사를 새로 만들어 냈다.)
                         var candidates = EncounterDeck.Concat(EncounterDiscard)
@@ -161,7 +161,7 @@ namespace MarvelChampionsPC.Engine
                         if (ob == null) return;
                         taken.Add(ob);
                         EncounterDeck.Remove(ob); EncounterDiscard.Remove(ob);
-                        Say($"과거의 음모: {p.Label}이(가) 의무 '{ob.Name}'을(를) 공개합니다.");
+                        Say($"과거의 음모: {Josa.Iga(p.Label)} 의무 {Josa.QEul(ob.Name)} 공개합니다.");
                         ob.Zone = Zone.EncounterDeck;
                         BeginRevealScope();
                         try { ResolveEncounter(ob); }
@@ -247,7 +247,7 @@ namespace MarvelChampionsPC.Engine
                         lost.Host = s;
                         lost.Owner = p;   // 격파될 때 주인의 손으로 돌아간다(원문 "its owner's hand")
                         s.Attachments.Add(lost);
-                        Say($"{p.Label}: 고속도로 강도 — '{lost.Name}'을(를) 뒷면으로 이 음모에 놓습니다.");
+                        Say($"{p.Label}: 고속도로 강도 — {Josa.QEul(lost.Name)} 뒷면으로 이 음모에 놓습니다.");
                     });
                     return true;
 
@@ -281,7 +281,7 @@ namespace MarvelChampionsPC.Engine
                         Card top;
                         int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
                         if (top != null)
-                            Say($"암살조: {p.Label} — 조우 덱에서 {top.Name}을(를) 버립니다. (부스트 {icons})");
+                            Say($"암살조: {p.Label} — 조우 덱에서 {Josa.Eul(top.Name)} 버립니다. (부스트 {icons})");
                         if (icons > 0) HitIdentity(icons, "암살조");
                     });
                     return true;
@@ -332,7 +332,7 @@ namespace MarvelChampionsPC.Engine
                         ally.Owner = p;   // 웨이브2 재검사 — 격파될 때 소유자의 손으로 돌아간다
                         s.Attachments.Add(ally);
                         if (ally.Def.Cost > 0) PlaceThreat(s, ally.Def.Cost, s.Name);   // X는 총 비용 그대로(최소 1 아님)
-                        Say($"{p.Label}: 하이드라 감옥 — {ally.Name}을(를) 아래에 뒷면으로 놓고 위협 {ally.Def.Cost} (총 {s.Threat})");
+                        Say($"{p.Label}: 하이드라 감옥 — {Josa.Eul(ally.Name)} 아래에 뒷면으로 놓고 위협 {ally.Def.Cost} (총 {s.Threat})");
                         Shuffle(Deck);   // v3.15.18 — 04122 탐색(RRG p.39)
                     });
                     return true;
@@ -350,7 +350,7 @@ namespace MarvelChampionsPC.Engine
                             if (c == null) break;
                             dumped++;
                             foreach (string r in c.Def.Res) types.Add(r);
-                            Say($"{p.Label}: 대혼란 — 덱 맨 위 '{c.Name}'을(를) 버립니다.");
+                            Say($"{p.Label}: 대혼란 — 덱 맨 위 {Josa.QEul(c.Name)} 버립니다.");
                         }
                         if (dumped > 0 && Deck.Count == 0) RefillPlayerDeckIfEmpty();
                         if (types.Count > 0) PlaceThreat(s, types.Count, s.Name);
@@ -420,7 +420,7 @@ namespace MarvelChampionsPC.Engine
                         for (int i = 0; i < icons; i++)
                         {
                             var res = Hand.Where(h => h.Def.Res.Count > 0).ToList();
-                            if (res.Count == 0) { Say($"전력 흡수: {p.Label}이(가) 버릴 자원 카드가 없습니다."); break; }
+                            if (res.Count == 0) { Say($"전력 흡수: {Josa.Iga(p.Label)} 버릴 자원 카드가 없습니다."); break; }
                             Card drop = PickCharacter("전력 흡수 — 버릴 자원 카드", res, true);
                             if (drop == null) break;
                             DiscardFromHand(drop);
@@ -456,7 +456,7 @@ namespace MarvelChampionsPC.Engine
                             chosen.Zone = Zone.Deck;
                             Deck.Add(chosen);
                             taken++;
-                            Say($"과거 말살: {p.Label} — '{chosen.Name}'을(를) 덱에 섞습니다.");
+                            Say($"과거 말살: {p.Label} — {Josa.QEul(chosen.Name)} 덱에 섞습니다.");
                         }
                         Shuffle(Deck);
                         if (taken == 0) Say($"과거 말살: {p.Label} — 고른 카드가 없습니다.");
@@ -471,7 +471,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         Card m = Wave2SearchEncounter("하이드라 순찰 — 하이드라 하수인",
                             d => d.Kind == CardType.Minion && TraitsContain(d.Traits, "Hydra"));
-                        if (m == null) { Say($"하이드라 순찰: {p.Label}이(가) 찾을 [[하이드라]] 하수인이 없습니다."); return; }
+                        if (m == null) { Say($"하이드라 순찰: {Josa.Iga(p.Label)} 찾을 [[하이드라]] 하수인이 없습니다."); return; }
                         PutMinion(m, false);   // v3.15.8 — puts it into play
                     });
                     Shuffle(EncounterDeck);
@@ -560,9 +560,9 @@ namespace MarvelChampionsPC.Engine
                     {
                         // 웨이브2 재검사 — 탐색은 각 플레이어가 고른다(전에는 첫 하수인 고정, 1인과 불일치).
                         Card m = Wave2SearchEncounter("졸라 (III) — 하수인 찾기", d => d.Kind == CardType.Minion);
-                        if (m == null) { Say($"졸라 (III): {p.Label}이(가) 찾을 하수인이 없습니다."); return; }
+                        if (m == null) { Say($"졸라 (III): {Josa.Iga(p.Label)} 찾을 하수인이 없습니다."); return; }
                         m.Zone = Zone.EncounterDeck;
-                        Say($"졸라 (III): {p.Label}이(가) 하수인 '{m.Name}'을(를) 찾아 공개합니다.");
+                        Say($"졸라 (III): {Josa.Iga(p.Label)} 하수인 {Josa.QEul(m.Name)} 찾아 공개합니다.");
                         // v3.15.18 — 공개 유사 경로(F, RRG v1.8 p.38 REVEAL): 카드 본문이 "공개"라
                         //   직접 ResolveEncounter()로 여는 공개에도 스코프를 열어, 이 공개의 반응이
                         //   공개 1~4단계가 끝날 때까지 대기하게 한다. 이미 공개 중이면 중첩돼
@@ -624,7 +624,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     Kang2BAccel += kangAccel;
                     Say($"시간의 지배자 (2A): 부가 음모 {kangAccel}장을 버리고 2B에 가속 카운터 {kangAccel}개를 놓습니다. (2B 가속 합계 {Kang2BAccel})");
-                    ForEachPlayerGlobal(p => Say($"시간의 지배자: {p.Label}이(가) 자기 3A를 공개합니다.")); // 구간11 재검수 C — 분리 전 전역 단계
+                    ForEachPlayerGlobal(p => Say($"시간의 지배자: {Josa.Iga(p.Label)} 자기 3A를 공개합니다.")); // 구간11 재검수 C — 분리 전 전역 단계
                     return true;
 
                 case "02004":
@@ -755,7 +755,7 @@ namespace MarvelChampionsPC.Engine
                         EncounterDeck.Remove(m);
                         m.Zone = Zone.Play;
                         using (As(first)) PutMinion(m, false);   // v3.15.8 — put that minion into play
-                        Say($"{MainScheme.Name}: 하수인 '{m.Name}'이(가) 첫 번째 플레이어({first.Label})와 교전합니다.");
+                        Say($"{MainScheme.Name}: 하수인 {Josa.QIga(m.Name)} 첫 번째 플레이어({first.Label})와 교전합니다.");
                     }
                     else { Say($"{MainScheme.Name}: 하수인을 찾지 못해 플레이에 놓지 않습니다. (실험 카운터 유지)"); ResetEncounterDeckIfEmpty(); }
                     return true;
@@ -864,7 +864,7 @@ namespace MarvelChampionsPC.Engine
                 // 원문 "each other hero" — 일상 형태면 히어로가 플레이 영역에 없어 공격을 처리하지 않는다.
                 if (Form != Form.Hero)
                 {
-                    Say($"휠윈드: {other.Label}은(는) 일상 형태라 공격을 처리하지 않습니다.");
+                    Say($"휠윈드: {Josa.Eun(other.Label)} 일상 형태라 공격을 처리하지 않습니다.");
                     return;
                 }
                 Say($"휠윈드: 다른 히어로 {other.Label}에게도 공격을 처리합니다.");

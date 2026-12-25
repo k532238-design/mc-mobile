@@ -481,7 +481,7 @@ namespace MarvelChampionsPC.Engine
         public void W113RevealFound(Card c, string source)
         {
             if (c == null) return;
-            Say($"{source}: '{c.Name}'을(를) 찾아 공개합니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 찾아 공개합니다.");
             c.Zone = Zone.EncounterDeck;
             EncounterDeck.Insert(0, c);
             RevealEncounterCard(source, Active);
@@ -495,7 +495,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
             p.FacedownEncounters.Add(c);
-            Say($"{source}: '{c.Name}'을(를) {p.Label}에게 뒷면 조우 카드로 나눠줍니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} {p.Label}에게 뒷면 조우 카드로 나눠줍니다.");
             Ui.Refresh();
         }
 
@@ -527,7 +527,7 @@ namespace MarvelChampionsPC.Engine
             c.Owner = Players.Count > 0 ? Players[0] : Active;
             InitEntryCounters(c);
             if (!Play.Contains(c)) Play.Add(c);
-            Say($"{source}: 환경 카드 '{c.Name}'이(가) 플레이에 들어옵니다.");
+            Say($"{source}: 환경 카드 {Josa.QIga(c.Name)} 플레이에 들어옵니다.");
             Ui.Refresh();
             return c;
         }
@@ -557,7 +557,7 @@ namespace MarvelChampionsPC.Engine
             attachment.Host = host;
             attachment.Owner = Active;
             if (!host.Attachments.Contains(attachment)) host.Attachments.Add(attachment);
-            Say($"{source}: '{attachment.Name}'이(가) '{host.Name}'에게 장착됩니다.");
+            Say($"{source}: {Josa.QIga(attachment.Name)} '{host.Name}'에게 장착됩니다.");
             Ui.Refresh();
         }
 
@@ -569,7 +569,7 @@ namespace MarvelChampionsPC.Engine
             c.Host = null;
             ResetCard(c);
             ToEncounterDiscard(c);
-            Say($"{source}: '{c.Name}'을(를) 버립니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 버립니다.");
             Ui.Refresh();
         }
 
@@ -639,7 +639,7 @@ namespace MarvelChampionsPC.Engine
                 if (!GameEnded && s.Threat >= 10)
                 {
                     ConfirmSchemeCompletion(s, "메인 음모 완성!");
-                    Lose($"메인 음모 '{s.Name}'이(가) 완료됐습니다.");
+                    Lose($"메인 음모 {Josa.QIga(s.Name)} 완료됐습니다.");
                     return;
                 }
             }
@@ -780,7 +780,7 @@ namespace MarvelChampionsPC.Engine
                 AdvanceVillain("다음 단계!");
                 return true;
             }
-            Win($"{W113UnderlingKo(W113UnderlingKey)}을(를) 쓰러뜨렸습니다!");
+            Win($"{Josa.Eul(W113UnderlingKo(W113UnderlingKey))} 쓰러뜨렸습니다!");
             return true;
         }
 
@@ -805,7 +805,7 @@ namespace MarvelChampionsPC.Engine
                 EncounterDeck.Add(c);
             }
             Shuffle(EncounterDeck);
-            Say($"셋업: [[미술품]] 장착물 중 무작위로 '{pick.Name}'을(를) 빌런에게 장착합니다.");
+            Say($"셋업: [[미술품]] 장착물 중 무작위로 {Josa.QEul(pick.Name)} 빌런에게 장착합니다.");
             W113AttachArt(pick, Villain, "셋업");
         }
 
@@ -890,10 +890,10 @@ namespace MarvelChampionsPC.Engine
                 }
                 if (prisoner == null)
                 {
-                    Say($"셋업: {p.Label}이(가) 버릴 [[수감자]] 하수인이 조우 덱에 없습니다.");
+                    Say($"셋업: {Josa.Iga(p.Label)} 버릴 [[수감자]] 하수인이 조우 덱에 없습니다.");
                     continue;
                 }
-                Say($"셋업: {p.Label}이(가) [[수감자]] 하수인 '{prisoner.Name}'을(를) 공개합니다.");
+                Say($"셋업: {Josa.Iga(p.Label)} [[수감자]] 하수인 {Josa.QEul(prisoner.Name)} 공개합니다.");
                 using (As(p)) PutMinion(prisoner, true);
             }
         }
@@ -912,7 +912,7 @@ namespace MarvelChampionsPC.Engine
                 support.Owner = p;
                 InitEntryCounters(support); // 체력 카운터 3개
                 p.Play.Add(support);
-                Say($"셋업: {p.Label}이(가) [[데일리 뷰글]] 서포트 '{support.Name}'을(를) 플레이에 놓습니다. (체력 카운터 {support.Counters}개)");
+                Say($"셋업: {Josa.Iga(p.Label)} [[데일리 뷰글]] 서포트 {Josa.QEul(support.Name)} 플레이에 놓습니다. (체력 카운터 {support.Counters}개)");
             }
             // 남은 서포트는 게임에서 제거한다(조우 덱에 넣지 않았으므로 그대로 둔다).
             Ui.Refresh();
@@ -937,7 +937,7 @@ namespace MarvelChampionsPC.Engine
                 if (nemesis != null && !titleClash)
                 {
                     SetAside.Remove(nemesis);
-                    Say($"셋업: {p.Label}의 네메시스 하수인 '{nemesis.Name}'을(를) 공개합니다.");
+                    Say($"셋업: {p.Label}의 네메시스 하수인 {Josa.QEul(nemesis.Name)} 공개합니다.");
                     using (As(p)) PutMinion(nemesis, true);
                 }
                 else
@@ -946,17 +946,17 @@ namespace MarvelChampionsPC.Engine
                     {
                         SetAside.Remove(nemesis);
                         nemesis.Zone = Zone.Removed;
-                        Say($"셋업: {p.Label}의 네메시스 하수인 '{nemesis.Name}'은(는) 플레이 중인 캐릭터와 제목이 같아 게임에서 제거합니다.");
+                        Say($"셋업: {p.Label}의 네메시스 하수인 {Josa.QEun(nemesis.Name)} 플레이 중인 캐릭터와 제목이 같아 게임에서 제거합니다.");
                     }
                     Card underling = W113FindEncounter(c => c.Def.Kind == CardType.Minion &&
                         HasTrait(c, "Underling"));
                     if (underling != null)
                     {
                         Shuffle(EncounterDeck);
-                        Say($"셋업: {p.Label}이(가) 플레이 중이 아닌 [[부하]] 하수인 '{underling.Name}'을(를) 찾아 공개합니다.");
+                        Say($"셋업: {Josa.Iga(p.Label)} 플레이 중이 아닌 [[부하]] 하수인 {Josa.QEul(underling.Name)} 찾아 공개합니다.");
                         using (As(p)) PutMinion(underling, true);
                     }
-                    else Say($"셋업: {p.Label}이(가) 찾을 [[부하]] 하수인이 없습니다.");
+                    else Say($"셋업: {Josa.Iga(p.Label)} 찾을 [[부하]] 하수인이 없습니다.");
                 }
             }
         }
@@ -1024,7 +1024,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         p.Deck.Remove(c);
                         c.Zone = Zone.Removed;
-                        Say($"캠페인: '{c.Name}'은(는) 캠페인에서 제거되어 덱에서 뺍니다.");
+                        Say($"캠페인: {Josa.QEun(c.Name)} 캠페인에서 제거되어 덱에서 뺍니다.");
                     }
                     if (gone.Count > 0) Shuffle(p.Deck);
                 }
@@ -1217,7 +1217,7 @@ namespace MarvelChampionsPC.Engine
                         support.Owner = p;
                         InitEntryCounters(support);
                         p.Play.Add(support);
-                        Say($"{env.Name}: {p.Label}이(가) [[데일리 뷰글]] 서포트 '{support.Name}'을(를) 플레이에 놓습니다.");
+                        Say($"{env.Name}: {Josa.Iga(p.Label)} [[데일리 뷰글]] 서포트 {Josa.QEul(support.Name)} 플레이에 놓습니다.");
                     }
                     break;
                 }
@@ -1262,7 +1262,7 @@ namespace MarvelChampionsPC.Engine
                     pick.Owner = p;
                     Hand.Add(pick);
                     Shuffle(Deck);
-                    Say($"{env.Name}: {p.Label}이(가) '{pick.Name}'을(를) 찾아 손에 더합니다.");
+                    Say($"{env.Name}: {Josa.Iga(p.Label)} {Josa.QEul(pick.Name)} 찾아 손에 더합니다.");
                     if (W113Expert) W93DiscardFromHand(1, env.Name);
                 }
             }
@@ -1338,15 +1338,15 @@ namespace MarvelChampionsPC.Engine
             {
                 int marks = (camp.ProgressMarks.TryGetValue(Scenario.Key, out int m) ? m : 0) + 1;
                 camp.ProgressMarks[Scenario.Key] = marks;
-                Say($"캠페인: 익스퍼트 캠페인 패배로 '{Scenario.Ko}'을(를) 진행합니다. (진행 마크 {marks}/3)");
+                Say($"캠페인: 익스퍼트 캠페인 패배로 {Josa.QEul(Scenario.Ko)} 진행합니다. (진행 마크 {marks}/3)");
                 if (marks >= 3)
                 {
                     camp.Results[Scenario.Key] = "failed";
                     camp.Stage = camp.Results.Count;
-                    Say($"캠페인: '{Scenario.Ko}'이(가) 실패로 해결됐습니다.");
+                    Say($"캠페인: {Josa.QIga(Scenario.Ko)} 실패로 해결됐습니다.");
                 }
             }
-            else Say($"캠페인: '{Scenario.Ko}'을(를) 다시 도전할 수 있습니다.");
+            else Say($"캠페인: {Josa.QEul(Scenario.Ko)} 다시 도전할 수 있습니다.");
             // 웨이브11 외부감사 §2-3 — 패배 뒤에도 다음 시나리오 선택 전 진행은 일어난다
             // (원작: 패배 지시 뒤 Campaign Setup으로). 익스퍼트 패배의 현재 시나리오
             // 진행과 별개로, 해결 안 된 시나리오 2개를 무작위로 진행한다. Lose는
@@ -1369,7 +1369,7 @@ namespace MarvelChampionsPC.Engine
                 if (!camp.RemovedTitles.Contains(c.Def.En))
                 {
                     camp.RemovedTitles.Add(c.Def.En);
-                    Say($"캠페인: '{c.Name}'은(는) 캠페인에서 제거된 것으로 기록합니다.");
+                    Say($"캠페인: {Josa.QEun(c.Name)} 캠페인에서 제거된 것으로 기록합니다.");
                 }
             }
         }
@@ -1490,7 +1490,7 @@ namespace MarvelChampionsPC.Engine
                 int limit = soak.Def.Code == "60167" ? 8 :
                             soak.Def.Code == "60186" ? 4 :
                             soak.Def.Code == "60187" ? 3 : 6;
-                Say($"{soak.Name}: '{target.Name}'이(가) 받을 피해 {amount}점을 여기에 놓습니다. (피해 {soak.Counters}점)");
+                Say($"{soak.Name}: {Josa.QIga(target.Name)} 받을 피해 {amount}점을 여기에 놓습니다. (피해 {soak.Counters}점)");
                 if (soak.Counters >= limit) W113DiscardAttachment(soak, soak.Name);
                 Ui.Refresh();
                 return true;
@@ -1690,7 +1690,7 @@ namespace MarvelChampionsPC.Engine
             Card hug = character.Attachments.FirstOrDefault(a => W113Code(a, "60164") && !IsTextBlanked(a));
             if (hug == null) return false;
             hug.Counters = Math.Max(0, hug.Counters - 1);
-            Say($"베어 허그: '{character.Name}'이(가) 저지/공격하는 대신 악력 카운터 1개를 제거합니다. (악력 카운터 {hug.Counters}개)");
+            Say($"베어 허그: {Josa.QIga(character.Name)} 저지/공격하는 대신 악력 카운터 1개를 제거합니다. (악력 카운터 {hug.Counters}개)");
             if (hug.Counters <= 0) W113DiscardAttachment(hug, "베어 허그");
             Ui.Refresh();
             return true;
@@ -1780,7 +1780,7 @@ namespace MarvelChampionsPC.Engine
                     : null;
                 if (art != null && Villain != null)
                 {
-                    Say($"미술관 강도: 방어되지 않은 공격 뒤 '{art.Name}'을(를) 빌런에게 장착합니다.");
+                    Say($"미술관 강도: 방어되지 않은 공격 뒤 {Josa.QEul(art.Name)} 빌런에게 장착합니다.");
                     W113AttachArt(art, Villain, "미술관 강도");
                 }
             }
@@ -1817,7 +1817,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(support);
                 support.Zone = Zone.EncounterDiscard;
                 EncounterDiscard.Add(support);
-                Say($"{source}: 체력 카운터가 없어 '{support.Name}'을(를) 버립니다.");
+                Say($"{source}: 체력 카운터가 없어 {Josa.QEul(support.Name)} 버립니다.");
                 if (MainScheme != null && W113Code(MainScheme, "60151b") && !GameEnded)
                     Lose("데일리 뷰글 서포트가 플레이를 떠났습니다.");
             }
@@ -1847,7 +1847,7 @@ namespace MarvelChampionsPC.Engine
                     if (BoostCards.Count == 1)
                     {
                         if (!W113Ask("베티 브랜트",
-                                "부스트 카드 '" + BoostCards[0].Name + "'이(가) 뒤집혔습니다. 베티 브랜트를 소진하고 체력 카운터 1개를 제거해 그 부스트를 취소하고 다른 부스트 카드 1장을 주겠습니까?",
+                                "부스트 카드 '" + Josa.QIga(BoostCards[0].Name) + " 뒤집혔습니다. 베티 브랜트를 소진하고 체력 카운터 1개를 제거해 그 부스트를 취소하고 다른 부스트 카드 1장을 주겠습니까?",
                                 "60154", "취소하고 교체한다"))
                             continue;
                         pick = BoostCards[0];
@@ -1877,6 +1877,10 @@ namespace MarvelChampionsPC.Engine
                     {
                         BoostCards.Add(replacement);
                         Say("베티 브랜트: 활성화하는 적이 다른 부스트 카드 1장을 받습니다.");
+                        // 정리 3단계 항목12 — 교체 부스트도 주어진 카드라 하늘 높이 제시
+                        // (암약이면 LastBoostKind가 걸러 낸다). 반환값이 교체 후 카드다.
+                        replacement = W97OfferUpUpAway(LastBoostKind, replacement, BoostCards,
+                            BoostActivatingEnemy);
                     }
                     Ui.Refresh();
                     return replacement;   // 베티는 소진됐으므로 이번 부스트 공개에서는 한 번만
@@ -1897,7 +1901,7 @@ namespace MarvelChampionsPC.Engine
             int cost = PlayerCount;
             if (support.Counters < cost) return false;
             if (!W113Ask("대중의 지지",
-                    "'" + enemy.Name + "'이(가) 뒷면 부스트 카드를 받으려 합니다. 대신 대중의 지지에서 지지 카운터 " +
+                    Josa.QIga(enemy.Name) + " 뒷면 부스트 카드를 받으려 합니다. 대신 대중의 지지에서 지지 카운터 " +
                     cost + "개를 제거하겠습니까? (지지 카운터 " + support.Counters + "개)",
                     "60163b", "카운터를 제거한다 — 뒷면 부스트 없음"))
                 return false;
@@ -1945,7 +1949,7 @@ namespace MarvelChampionsPC.Engine
                         ally.EngagedWith = owner;
                         if (!ally.GrantedTraits.Contains("Deceived")) ally.GrantedTraits.Add("Deceived");
                         if (!Minions.Contains(ally)) Minions.Add(ally);
-                        Say("바론 제모: '" + ally.Name + "'은(는) 위협이 놓여 [[속은]] 하수인으로 취급합니다.");
+                        Say("바론 제모: '" + Josa.QEun(ally.Name) + " 위협이 놓여 [[속은]] 하수인으로 취급합니다.");
                     }
                 }
             }
@@ -1960,7 +1964,7 @@ namespace MarvelChampionsPC.Engine
                 PlayerState owner = m.Owner != null && Players.Contains(m.Owner) ? m.Owner : Active;
                 m.Zone = Zone.Play;
                 if (owner != null && !owner.Play.Contains(m)) owner.Play.Add(m);
-                Say("바론 제모: '" + m.Name + "'이(가) 동료로 돌아옵니다.");
+                Say("바론 제모: '" + Josa.QIga(m.Name) + " 동료로 돌아옵니다.");
             }
         }
 
@@ -2066,7 +2070,7 @@ namespace MarvelChampionsPC.Engine
                     Card tucked = scheme.Attachments[0];
                     scheme.Attachments.Remove(tucked);
                     tucked.Host = null;
-                    Say($"츄리닝 마피아: 끼워 둔 하수인 '{tucked.Name}'을(를) 공개합니다.");
+                    Say($"츄리닝 마피아: 끼워 둔 하수인 {Josa.QEul(tucked.Name)} 공개합니다.");
                     using (As(revealer ?? Active)) PutMinion(tucked, true);
                 }
             }

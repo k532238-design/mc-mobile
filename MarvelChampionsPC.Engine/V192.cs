@@ -193,7 +193,7 @@ namespace MarvelChampionsPC.Engine
                 ? $"변신! {HeroName} (자이언트 형태, 손패 {MaxHandSize})"
                 : size == HeroSize.Tiny
                     ? $"변신! {HeroName} (타이니 형태, 손패 {MaxHandSize})"
-                    : $"{AlterName}(으)로 돌아갑니다 (일상 형태, 손패 {MaxHandSize})");
+                    : $"{Josa.Euro(AlterName)} 돌아갑니다 (일상 형태, 손패 {MaxHandSize})");
             Ui.Animate(AnimKind.Banner, null,
                 size == HeroSize.Giant ? "자이언트!" : size == HeroSize.Tiny ? "타이니!" : AlterName);
         }
@@ -445,7 +445,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Title = ev.Def.Ko,
                     CardKo = ev.Def.Ko,
-                    Message = $"비용 {cost}을(를) 지불할 카드를 고르세요.",
+                    Message = $"비용 {Josa.Eul(cost)} 지불할 카드를 고르세요.",
                     Card = ev.Def,
                     PlayingCard = ev,
                     Cost = cost
@@ -471,7 +471,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Title = ev.Def.Ko,
                     CardKo = ev.Def.Ko,
-                    Message = $"비용 {cost}을(를) 지불할 카드를 고르세요.",
+                    Message = $"비용 {Josa.Eul(cost)} 지불할 카드를 고르세요.",
                     Card = ev.Def,
                     PlayingCard = ev,
                     Cost = cost

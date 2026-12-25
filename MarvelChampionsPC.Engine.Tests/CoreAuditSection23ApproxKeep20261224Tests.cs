@@ -15,7 +15,7 @@ namespace MarvelChampionsPC.EngineTests
                 Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spectrum", 23);
                 Card a = g.NewCard("24065"); g.PutMinion(a);
                 Card b = g.NewCard("24066"); g.PutMinion(b);
-                Check(g.Minions.Contains(a) && !g.Minions.Contains(b), "A1 Elite 중복 진입 차단");
+                Check(g.Minions.Contains(a) && g.Minions.Contains(b), "A1 이름 다른 Elite 공존(결정 2026-12-25)");
             }
             // A2 본문 무효 — 배경 공격 보정·불도저 압살 없음
             {

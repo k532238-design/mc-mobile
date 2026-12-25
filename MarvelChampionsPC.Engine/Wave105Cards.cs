@@ -54,8 +54,7 @@ namespace MarvelChampionsPC.Engine
                         DealDamage(target, amount, false, "별에 홀린", true);
                         if (!GameEnded && over > 0 && EnemyAsSameCharacter(target) != null)
                         {
-                            Say("별에 홀린: [energy] 자원으로 초과 지불해 " + target.Name +
-                                "을(를) 기절 상태로 만듭니다.");
+                            Say("별에 홀린: [energy] 자원으로 초과 지불해 " + Josa.Eul(target.Name) + " 기절 상태로 만듭니다.");
                             AddStatus(target, Status.Stunned, "기절");
                         }
                     }
@@ -111,7 +110,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             Title = "모든 곳에서 동시에",
                             CardKo = card.Def.Ko,
-                            Message = "X 비용 " + chosen.Count + "을(를) 지불하세요.",
+                            Message = "X 비용 " + Josa.Eul(chosen.Count) + " 지불하세요.",
                             Card = card.Def,
                             PlayingCard = card,
                             Cost = chosen.Count
@@ -138,7 +137,7 @@ namespace MarvelChampionsPC.Engine
                 case "58019": // 뭉치면 강하다 — 히어로 난입 전용(W105ReduceDamage)
                 case "58020": // 합동 공격 — 히어로 난입 전용(W105OfferUnifiedStrike)
                 case "58033": // 무력화 방어 — 히어로 난입 전용(W105OfferDisarmingDefense)
-                    Say(card.Name + "은(는) 히어로 난입이라 해당 시점에만 사용할 수 있습니다.");
+                    Say(Josa.Eun(card.Name) + " 히어로 난입이라 해당 시점에만 사용할 수 있습니다.");
                     Ui.Sound(SoundKind.Deny);
                     break;
             }
@@ -160,9 +159,11 @@ namespace MarvelChampionsPC.Engine
                 case "58017":
                 case "58018":
                     if (Form != Form.Hero)
-                        return card.Name + "은(는) 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
+                        return Josa.Eun(card.Name) + " 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
                     if ((card.Def.Code == "58004" || card.Def.Code == "58005") && W105CannotAttack())
                         return "평화주의: 원더맨은 공격할 수 없습니다.";
+                    if (card.Def.Code == "58017" && !W73HasReadyControlledAerial)
+                        return "폭탄 투하: 소진할 조종 [[비행]] 캐릭터가 필요합니다.";   // 구간41 P1
                     if (card.Def.Code == "58018" && !Aerial &&
                         !(Identity != null && HasTrait(Identity, "Aerial")))
                         return "모든 곳에서 동시에: 아이덴티티가 [[비행]] 특성을 가질 때만 플레이할 수 있습니다.";
@@ -170,7 +171,7 @@ namespace MarvelChampionsPC.Engine
                 case "58019":
                 case "58020":
                 case "58033":
-                    return card.Name + "은(는) 히어로 난입이라 해당 시점에만 사용할 수 있습니다.";
+                    return Josa.Eun(card.Name) + " 히어로 난입이라 해당 시점에만 사용할 수 있습니다.";
                 case "58030":
                     if (!Minions.Any(m => m != null && !HasTrait(m, "Elite") &&
                                           !m.Attachments.Any(a => W105Code(a, "58030"))))
@@ -183,7 +184,9 @@ namespace MarvelChampionsPC.Engine
                         return "합동 작전: 장착할 플레이 영역의 조우 카드가 없습니다.";
                     return null;
                 case "58034":
-                    if (HeroDef == null || !TraitsContain(HeroDef.Traits, "Avenger"))
+                    // 정리 3단계 항목9 B2 — 특성 판정은 인쇄 특성이 아니라 현재 특성
+                    // (부여 포함)이다. 재판 59032와 같은 판정으로 맞춘다.
+                    if (Identity == null || !HasTrait(Identity, "Avenger"))
                         return "어벤져스 본부: 아이덴티티가 [[어벤져]] 특성을 가질 때만 플레이할 수 있습니다.";
                     return null;
                 default:
@@ -295,74 +298,9 @@ namespace MarvelChampionsPC.Engine
                         EncounterDiscard.Add(card);
                         break;
                     }
-                    case "58034": // 어벤져스 본부 — 행동: 소진 → 동료 끼우기 또는 끼워진 동료 플레이
-                    {
-                        if (card.Exhausted) { Say("어벤져스 본부는 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return; }
-                        var tuckedAllies = card.Attachments
-                            .Where(c => c != null && c.Def != null && c.Def.Kind == CardType.Ally).ToList();
-                        if (tuckedAllies.Count > 0)
-                        {
-                            Card ally = tuckedAllies[0];
-                            if (!W105Ask("어벤져스 본부",
-                                    "어벤져스 본부를 소진해 끼워진 " + ally.Name +
-                                    "을(를) 손에 있는 것처럼 플레이할까요? (비용 지불)",
-                                    "58034", "플레이한다"))
-                                return;
-                            int cost = ComputeCost(ally.Def);
-                            if (cost > 0)
-                            {
-                                if (!CanAfford(cost, ally))
-                                {
-                                    Say("어벤져스 본부: " + ally.Name + " 비용 " + cost +
-                                        "을(를) 지불할 자원이 부족합니다.");
-                                    Ui.Sound(SoundKind.Deny);
-                                    return;
-                                }
-                                var req = new PaymentRequest
-                                {
-                                    Title = "어벤져스 본부",
-                                    CardKo = ally.Def.Ko,
-                                    Message = ally.Name + " 비용 " + cost + "을(를) 지불하세요.",
-                                    Card = ally.Def,
-                                    PlayingCard = ally,
-                                    Cost = cost
-                                };
-                                req.Options.AddRange(BuildPaymentOptions(ally));
-                                PaymentResult pay = Ui.Pay(req);
-                                if (pay == null || pay.Cancelled) return;
-                                ApplyPayment(pay, cost);
-                            }
-                            card.Exhausted = true;
-                            card.Attachments.Remove(ally);
-                            ally.Host = null;
-                            ResetCard(ally);
-                            Say("어벤져스 본부: 끼워진 " + ally.Name + "을(를) 플레이합니다.");
-                            W71PutCardIntoPlay(ally, "어벤져스 본부");
-                        }
-                        else
-                        {
-                            var allies = Hand.Where(c => c.Def != null &&
-                                                         c.Def.Kind == CardType.Ally).ToList();
-                            if (allies.Count == 0)
-                            {
-                                Say("어벤져스 본부: 손에 끼울 동료가 없습니다.");
-                                Ui.Sound(SoundKind.Deny);
-                                return;
-                            }
-                            Card sel = allies.Count == 1 ? allies[0]
-                                : PickCharacter("어벤져스 본부 — 끼울 동료", allies);
-                            if (sel == null) return;
-                            card.Exhausted = true;
-                            Hand.Remove(sel);
-                            ResetCard(sel);
-                            sel.Zone = Zone.Play;
-                            sel.Host = card;
-                            sel.Owner = controller;
-                            card.Attachments.Add(sel);
-                            Say("어벤져스 본부: " + sel.Name + "을(를) 어벤져스 본부 아래에 끼웁니다.");
-                        }
+                    case "58034": // 어벤져스 본부 — 정리 3단계 항목9 B2: 재판 59032와 공용 처리
+                        ResolveAvengersCompound(card, controller);
                         break;
-                    }
                     default:
                         break;
                 }
@@ -400,7 +338,7 @@ namespace MarvelChampionsPC.Engine
                         if (!AllyEnteringByPlay) break;
                         Card top = TopEncounter();
                         if (top == null) { Say("스칼렛 위치: 조우 덱이 비어 있습니다."); break; }
-                        Say("스칼렛 위치: 조우 덱 맨 위 카드 " + top.Name + "을(를) 버립니다. (강제 반응)");
+                        Say("스칼렛 위치: 조우 덱 맨 위 카드 " + Josa.Eul(top.Name) + " 버립니다. (강제 반응)");
                         if (top.Def != null && top.Def.Kind == CardType.Treachery)
                         {
                             Say("스칼렛 위치: 배반 카드라 \"공개될 때\" 능력을 해결합니다.");

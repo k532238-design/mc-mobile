@@ -25,7 +25,7 @@ namespace MarvelChampionsPC.Engine
                   W102Code(villain, "56093") || W102Code(villain, "56095"))) return;
             W102LeaderDamageImmuneThisPhase = true;
             W102LeaderDamageImmuneStamp = W71PhaseStamp;
-            Say($"{villain.Name} 공개: 각 플레이어에게 조우 카드 1장을 나눠줍니다. {villain.Name}은(는) 이번 단계 동안 피해를 받지 않습니다.");
+            Say($"{villain.Name} 공개: 각 플레이어에게 조우 카드 1장을 나눠줍니다. {Josa.Eun(villain.Name)} 이번 단계 동안 피해를 받지 않습니다.");
             foreach (PlayerState p in LivingPlayersFromFirst())
             {
                 Card top = TopEncounter();
@@ -345,7 +345,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     EncounterDiscard.Remove(found);
-                    Say($"S.H.I.E.L.D. 병사: 버린 카드 더미 가장 위의 '{found.Name}'을(를) 당신과 교전한 상태로 플레이에 놓습니다.");
+                    Say($"S.H.I.E.L.D. 병사: 버린 카드 더미 가장 위의 {Josa.QEul(found.Name)} 당신과 교전한 상태로 플레이에 놓습니다.");
                     PutMinion(found, false);
                     break;
                 }
@@ -375,7 +375,7 @@ namespace MarvelChampionsPC.Engine
                 ? allies.OrderByDescending(c => c.Def.Cost).First()
                 : allies.Count == 1 ? allies[0]
                 : PickCharacter(source + " — 버릴 동료", allies, true) ?? allies[0];
-            Say($"{source}: 동료 '{pick.Name}'을(를) 버립니다." + (enemyChooses ? " (적 팀이 정함)" : ""));
+            Say($"{source}: 동료 {Josa.QEul(pick.Name)} 버립니다." + (enemyChooses ? " (적 팀이 정함)" : ""));
             DiscardFromPlay(pick, source);
             return true;
         }
@@ -396,7 +396,7 @@ namespace MarvelChampionsPC.Engine
                 ? upgrades.OrderByDescending(c => c.Def.Cost).First()
                 : upgrades.Count == 1 ? upgrades[0]
                 : PickCharacter(source + " — 버릴 업그레이드", upgrades, true) ?? upgrades[0];
-            Say($"{source}: 업그레이드 '{pick.Name}'을(를) 버립니다." + (enemyChooses ? " (적 팀이 정함)" : ""));
+            Say($"{source}: 업그레이드 {Josa.QEul(pick.Name)} 버립니다." + (enemyChooses ? " (적 팀이 정함)" : ""));
             DiscardFromPlay(pick, source);
             return true;
         }
@@ -412,7 +412,7 @@ namespace MarvelChampionsPC.Engine
             Card pick = random ? Hand[Rng.Next(Hand.Count)]
                 : Hand.Count == 1 ? Hand[0]
                 : PickCharacter(source + " — 버릴 카드", Hand.ToList(), true) ?? Hand[0];
-            Say($"{source}: 손에서 '{pick.Name}'을(를) 버립니다." + (random ? " (무작위)" : ""));
+            Say($"{source}: 손에서 {Josa.QEul(pick.Name)} 버립니다." + (random ? " (무작위)" : ""));
             DiscardFromHand(pick, source);
             return pick;
         }
@@ -429,7 +429,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     if (!m.Tough && W102AvengerKeywordShare(m, x => x.Def.ToughOnEntry))
                     {
-                        Say($"지구 최강의 히어로들: '{m.Name}'은(는) 강인함 키워드를 얻어 강인함 상태 카드를 받습니다.");
+                        Say($"지구 최강의 히어로들: {Josa.QEun(m.Name)} 강인함 키워드를 얻어 강인함 상태 카드를 받습니다.");
                         AddStatus(m, Status.Tough, "지구 최강의 히어로들");
                     }
                 }
@@ -470,7 +470,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 case "56086": // S.H.I.E.L.D. 헬리캐리어 — 격파한 플레이어의 캐릭터·교전 하수인에게 피해 1
                 {
-                    Say($"S.H.I.E.L.D. 헬리캐리어: {credit.Label}이(가) 조종하는 각 캐릭터와 교전 중인 각 하수인에게 피해 1점을 줍니다.");
+                    Say($"S.H.I.E.L.D. 헬리캐리어: {Josa.Iga(credit.Label)} 조종하는 각 캐릭터와 교전 중인 각 하수인에게 피해 1점을 줍니다.");
                     var targets = new List<Card>();
                     if (credit.Identity != null) targets.Add(credit.Identity);
                     targets.AddRange(credit.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
@@ -532,7 +532,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             Card pick = candidates.Count == 1 ? candidates[0]
                                 : PickCharacter("리펄서 블래스트 — 버릴 카드", candidates, true) ?? candidates[0];
-                            Say($"리펄서 블래스트: '{pick.Name}'을(를) 버립니다.");
+                            Say($"리펄서 블래스트: {Josa.QEul(pick.Name)} 버립니다.");
                             DiscardFromPlay(pick, "리펄서 블래스트");
                         }
                     }
@@ -612,12 +612,17 @@ namespace MarvelChampionsPC.Engine
                     else
                     {
                         Say("번개 같은 정의: 하수인이 없어 적 리더가 당신에게 활성화합니다. (부스트 카드 없음)");
+                        // 묶음3 B13 — 부스트 금지는 리더 활성화 전체(공격·암약)에 걸린다.
                         if (Form == Form.Hero)
                         {
                             Wave2SkipBoostForAttack = true;
                             VillainAttacks("번개 같은 정의");
                         }
-                        else VillainScheming("번개 같은 정의");
+                        else
+                        {
+                            SkipBoostForScheme = true;
+                            VillainScheming("번개 같은 정의");
+                        }
                     }
                     break;
                 case "56090": // 과잉 진압 — 하수인마다 위협 1, 없으면 쇄도
@@ -640,7 +645,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             Card pick = candidates.Count == 1 ? candidates[0]
                                 : PickCharacter("광자 폭발 — 버릴 카드", candidates, true) ?? candidates[0];
-                            Say($"광자 폭발: '{pick.Name}'을(를) 버립니다.");
+                            Say($"광자 폭발: {Josa.QEul(pick.Name)} 버립니다.");
                             DiscardFromPlay(pick, "광자 폭발");
                         }
                     }
@@ -697,7 +702,7 @@ namespace MarvelChampionsPC.Engine
                         c => c.Def.Kind == CardType.Minion, "신속 대응");
                     if (minion != null)
                     {
-                        Say($"신속 대응: 조우 덱 맨 위 '{minion.Name}'을(를) 버립니다.");
+                        Say($"신속 대응: 조우 덱 맨 위 {Josa.QEul(minion.Name)} 버립니다.");
                         ToEncounterDiscard(minion);
                     }
                     if (minion == null) Say("신속 대응: 조우 덱에서 하수인이 버려지지 않았습니다.");
@@ -892,18 +897,10 @@ namespace MarvelChampionsPC.Engine
                 Play.Remove(c);
                 ResetCard(c);
                 c.Zone = Zone.Removed;
+                // 묶음3 B7 결정(2026-12-25) — 빼 둔 카드가 비면 '당신의 리더' 참조는
+                // 해결 불가라 아무것도 받지 못한다. 없는 카드를 만들어 채우지 않는다.
                 if (W102SetAsidePlayerCards.Count == 0)
-                {
-                    string[] codes = W102IsCaptainMarvelLeader(Villain)
-                        ? new[] { "56133", "56134", "56135", "56136" }
-                        : new[] { "56129", "56130", "56131", "56132" };
-                    foreach (string pc in codes)
-                    {
-                        Card card = NewCard(pc);
-                        card.Zone = Zone.SetAside;
-                        W102SetAsidePlayerCards.Add(card);
-                    }
-                }
+                    Say("이젠 사적인 일이야: 따로 빼 둔 리더 플레이어 카드가 없어 아무것도 받지 못합니다.");
                 foreach (PlayerState p in LivingPlayersFromFirst())
                 {
                     for (int i = 0; i < 2 && W102SetAsidePlayerCards.Count > 0; i++)
@@ -919,7 +916,7 @@ namespace MarvelChampionsPC.Engine
                         pick.Zone = Zone.Hand;
                         pick.Owner = p;
                         p.Hand.Add(pick);
-                        Say($"이젠 사적인 일이야: {p.Label}이(가) '{pick.Name}'을(를) 손에 더합니다.");
+                        Say($"이젠 사적인 일이야: {Josa.Iga(p.Label)} {Josa.QEul(pick.Name)} 손에 더합니다.");
                     }
                 }
                 Ui.Refresh();
@@ -946,7 +943,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (code == "56065" || code == "56066" || code == "56067" || code == "56068" || code == "56099")
             {
-                Say($"{c.Name}은(는) 적 리더에게 기본 공격을 한 뒤 히어로 반응으로 자원을 내고 버릴 수 있습니다.");
+                Say($"{Josa.Eun(c.Name)} 적 리더에게 기본 공격을 한 뒤 히어로 반응으로 자원을 내고 버릴 수 있습니다.");
                 return true;
             }
             if (code == "56069")
@@ -1006,7 +1003,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             Card pick = targets.Count == 1 ? targets[0]
                                 : PickCharacter("목표 고정 — 버릴 장착물", targets, true) ?? targets[0];
-                            Say($"목표 고정: [mental] 자원을 지불해 '{pick.Name}'을(를) 버립니다.");
+                            Say($"목표 고정: [mental] 자원을 지불해 {Josa.QEul(pick.Name)} 버립니다.");
                             W102DiscardAttachment(pick, "목표 고정");
                         }
                         else Say("목표 고정: 적 리더에게 \"히어로 반응/난입\" 문구가 있는 장착물이 없습니다.");

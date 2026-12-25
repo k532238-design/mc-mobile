@@ -265,6 +265,10 @@ namespace MarvelChampionsPC.Engine
         public int Counters { get; set; }
         /// <summary>구간31 A5 — 붐붐(32090) 폭탄 카운터 전용. 일반 Counters와 섞지 않는다.</summary>
         public int BombCounters { get; set; }
+        /// <summary>구간42 A1 — 블랙아웃(44053) 인쇄 칸 비트마스크(에너지2·정신2·육체2).</summary>
+        public int BlackoutSlots { get; set; }
+        /// <summary>구간42 A2 — 틱택토(44057) 3×3 칸 비트마스크(행=에너지·정신·육체).</summary>
+        public int TicTacToeSlots { get; set; }
 
         /// <summary>
         /// v3.0 (Wave 4 2/3) — [[침착]](Steady) 상태 카드 수.
@@ -300,7 +304,7 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public int ToughCards { get; set; }
 
-        /// <summary>v3.5 — 인쇄된 체력이 없는 캐릭터(헬라 부상 면). 피해를 받지 않고 격파되지 않는다.</summary>
+        /// <summary>v3.5 — 인쇄된 체력이 없는 캐릭터(헬라 부상 면·컬렉터 B면). 피해는 받지만 격파되지 않는다.</summary>
         public bool NoHitPoints { get; set; }
 
         /// <summary>v3.5 — 동료를 하수인으로 취급 중(전사한 전사·매혹·조종된 정신). 암약은 기본 저지(THW)를 쓴다.</summary>
@@ -322,8 +326,26 @@ namespace MarvelChampionsPC.Engine
         /// <summary>
         /// v2.0 Phase 2 — 이 하수인과 교전 중인 플레이어. null 이면 교전 상대가 정해지지 않았다.
         /// 하수인 활성화는 이 플레이어 기준으로 처리한다(2.4 H13 · 3.6).
+        /// 정리 3단계 항목14 — 공개 필드에서 프로퍼티로 바꿨다. 전역 대입 지점이
+        /// 전부 세터를 거쳐 교전 변경 훅(EngagementHook.cs)에 통지되므로, 등장
+        /// 때뿐 아니라 효과로 교전 상대가 바뀌거나 탈락 승계 때도 "교전하면"
+        /// 반응(블랙 스완 21182b)이 난다.
         /// </summary>
-        public PlayerState EngagedWith;
+        private PlayerState _engagedWith;
+        public PlayerState EngagedWith
+        {
+            get { return _engagedWith; }
+            set
+            {
+                PlayerState old = _engagedWith;
+                if (ReferenceEquals(old, value)) return;
+                _engagedWith = value;
+                Game g = GameRef ?? (value != null ? value.G : null)
+                         ?? (old != null ? old.G : null)
+                         ?? (Owner != null ? Owner.G : null);
+                if (g != null) g.OnEngagedWithChanged(this, old, value);
+            }
+        }
 
         /// <summary>
         /// 구간11 재검수 C — 캉 시간대 분리 중 이 카드가 들어온 시간대 index.
@@ -379,12 +401,25 @@ namespace MarvelChampionsPC.Engine
                     if (a.Def.Code == "62037" && Def != null && Def.Kind == CardType.Ally) bonus += 1;
                     // 웨이브8 검수 A — 유전자 실험(45066): 장착된 하수인 체력 +2.
                     if (a.Def.Code == "45066") bonus += 2;
+                    // 구간44 A2 — 가장 적합한 자(45109) +5 · 잔혹한 실험(45124) +2 ·
+                    // 임페리얼 가드 병사(45145) +4. 직접 MaxHp 가산이면 본문 무효나
+                    // 장착물 이탈 뒤에도 남아 게터 동적 보정으로 옮겼다.
+                    if (a.Def.Code == "45109") bonus += 5;
+                    if (a.Def.Code == "45124") bonus += 2;
+                    if (a.Def.Code == "45145") bonus += 4;
+                    if (a.Def.Code == "47026") bonus += 3;   // 구간46 A1 — 전투 슈트 동적 보정
                     if (bonus == 0) continue;
                     Game ag = g ?? a.GameRef ?? (a.Owner != null ? a.Owner.G : null);
                     if (ag != null && ag.IsTextBlanked(a)) continue;
                     v += bonus;
                     // v3.16 — 프로토타입(40068): 행운 카운터 1개마다 체력 +1.
                 }
+                // 구간45 A3 — 어비스 프렐레이트(45181b)만 뒷면 장착 카드 1장당 체력 +2.
+                // 감독관(45181a) 원문·AoA 캠페인 룰(감독관/임무)에 +2 근거가 없어
+                // 결정(2026-12-25)으로 a면에는 적용하지 않는다.
+                if (Def != null && Def.Code == "45181b" &&
+                    (g == null || !g.IsTextBlanked(this)))
+                    v += 2 * Attachments.Count(a => a != null && a.FaceDown);
                 // v3.16.11 — 신병 모집 연결 동료 인드라(49036): 조종자 아이덴티티가
                 // [[뮤턴트]]·[[엑스맨]]일 때만 체력 +2(인쇄·부여 특성 모두 본다).
                 if (Def != null && Def.Code == "49036" && Owner != null && Owner.Identity != null &&

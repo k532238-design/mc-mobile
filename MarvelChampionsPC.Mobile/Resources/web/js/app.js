@@ -28,6 +28,25 @@
     });
   }
   function num(v) { return (typeof v === "number" && isFinite(v)) ? v : 0; }
+
+  // 한국어 조사 받침 판정 (엔진 Josa 헬퍼와 같은 규칙: 한글 종성·숫자/영문 읽기).
+  function josaJong(v) {
+    var s = String(v == null ? "" : v);
+    for (var i = s.length - 1; i >= 0; i--) {
+      var c = s.charAt(i), code = s.charCodeAt(i);
+      if (code >= 0xAC00 && code <= 0xD7A3) return (code - 0xAC00) % 28;
+      if (c >= "0" && c <= "9") return { "0": 21, "1": 8, "3": 16, "6": 1, "7": 8, "8": 8 }[c] || 0;
+      if (/[A-Za-z]/.test(c)) return { F: 26, L: 8, M: 16, N: 4, R: 8, S: 19, X: 19 }[c.toUpperCase()] || 0;
+      if (/[\s'"’”‘“()\[\]{}<>.,·…!?~★☆/\\|:_-]/.test(c)) continue;
+      return -1;
+    }
+    return -1;
+  }
+  function josaIga(v) { return String(v == null ? "" : v) + (josaJong(v) > 0 ? "이" : "가"); }
+  function josaEul(v) { return String(v == null ? "" : v) + (josaJong(v) > 0 ? "을" : "를"); }
+  function josaQEul(v) { return "'" + String(v == null ? "" : v) + "'" + (josaJong(v) > 0 ? "을" : "를"); }
+  function josaEun(v) { return String(v == null ? "" : v) + (josaJong(v) > 0 ? "은" : "는"); }
+  function josaEuro(v) { var j = josaJong(v); return String(v == null ? "" : v) + (j > 0 && j !== 8 ? "으로" : "로"); }
   function plainText(v) {
     return String(v == null ? "" : v).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   }
@@ -407,7 +426,7 @@
       loaded: false, round: 1, phase: "Setup", stage: "준비", mulligan: false, pendingId: null,
       gameOver: false, win: false, endReason: "",
       villain: null, mainScheme: null, mainThreat: 0, mainMax: 0, mainAccel: 0,
-      minions: [], sideSchemes: [], environments: [], specialCards: [], victory: [], encounterCount: 0, victoryCount: 0,
+      minions: [], missionAllies: [], missionMinions: [], sideSchemes: [], environments: [], specialCards: [], victory: [], encounterCount: 0, victoryCount: 0,
       collection: [], collectionCount: 0,
       hero: null, heroName: "", alterName: "", heroForm: false, heroExhausted: false,
       heroStats: { thw: 0, atk: 0, def: 0, rec: 0, hand: 0 },
@@ -468,7 +487,7 @@
       var c = byUid(u), i = indexOfHand(u);
       if (!c) return;
       if (i >= 0) ST.hand.splice(i, 1);
-      log("'" + c.name + "'을(를) 사용했습니다. (예시)");
+      log(josaQEul(c.name) + " 사용했습니다. (예시)");
       toast(c.name + " 사용 (예시 화면)");
       renderAll();
     },
@@ -477,7 +496,7 @@
       if (!c) return;
       ST.discard = (ST.discard || []).filter(function (x) { return x.uid !== u; });
       ST.discardCount = ST.discard.length;
-      log("'" + c.name + "'을(를) 버린 더미에서 사용했습니다. (예시)");
+      log(josaQEul(c.name) + " 버린 더미에서 사용했습니다. (예시)");
       toast(c.name + " 사용 (예시 화면)");
       renderAll();
     },
@@ -493,21 +512,21 @@
     allyAttack: function (u, targetUid) {
       var a = byUid(u);
       if (!a) return;
-      if (a.exhausted) { toast(a.name + "은(는) 이미 소진됐어요."); return; }
+      if (a.exhausted) { toast(josaEun(a.name) + " 이미 소진됐어요."); return; }
       var t = targetUid ? byUid(targetUid) : ST.villain;
       strikeFx(u, t && t.uid);
       a.exhausted = true;
       if (t && t.role === "minion") damageMinion(t, num(a.atk));
-      else damageVillain(num(a.atk), a.name + "이(가) 공격했습니다.");
+      else damageVillain(num(a.atk), josaIga(a.name) + " 공격했습니다.");
     },
     allyThwart: function (u, targetUid) {
       var a = byUid(u);
       if (!a) return;
-      if (a.exhausted) { toast(a.name + "은(는) 이미 소진됐어요."); return; }
+      if (a.exhausted) { toast(josaEun(a.name) + " 이미 소진됐어요."); return; }
       var t = targetUid ? byUid(targetUid) : ST.mainScheme;
       strikeFx(u, t && t.uid);
       a.exhausted = true;
-      thwartScheme(t || ST.mainScheme, num(a.thw), a.name + "이(가) 저지했습니다.");
+      thwartScheme(t || ST.mainScheme, num(a.thw), josaIga(a.name) + " 저지했습니다.");
     },
     attack: function () { startAim(); },
     thwart: function () { startAim(); },
@@ -548,7 +567,7 @@
     heroAbility: function () { toast("영웅 능력은 엔진이 처리합니다(예시 화면)."); },
     alterAbility: function () { toast("일상 능력은 엔진이 처리합니다(예시 화면)."); },
     endTurn: function () {
-      banner("빌런 단계", (ST.villain ? ST.villain.name : "빌런") + "이(가) 움직입니다…");
+      banner("빌런 단계", josaIga(ST.villain ? ST.villain.name : "빌런") + " 움직입니다…");
       setTimeout(function () {
         ST.mainThreat = Math.min(num(ST.mainMax), num(ST.mainThreat) + 1);
         ST.round = num(ST.round) + 1;
@@ -668,8 +687,10 @@
     add(ST.hand); add(ST.allies); add(ST.upgrades); add(ST.supports); add(ST.events);
     // 멀리건 손패(2P 손패는 ST.hand에 없다) — 롱프레스 상세 조회용
     (ST.mulliganHands || []).forEach(function (h) { if (h) add(h.hand); });
-    add(ST.minions); add(ST.sideSchemes); add(ST.environments); add(ST.specialCards);
+    add(ST.minions); add(ST.missionAllies); add(ST.missionMinions);
+    add(ST.sideSchemes); add(ST.environments); add(ST.specialCards);
     add(ST.victory); add(ST.collection); add(ST.discard); add(ST.invocationDiscard); add(ST.deckCards);
+    if (ST.magikTop) add([ST.magikTop]);
     if (ST.hero) add([ST.hero]);
     if (ST.villain) add([ST.villain]);
     if (ST.mainScheme) add([ST.mainScheme]);
@@ -883,6 +904,7 @@
     renderEnvShelf();
     renderSpecialPile();
     renderMinions();
+    renderMission();
     renderAllies();
     renderHero();
     renderPiles();
@@ -913,6 +935,18 @@
     // 빨갛게 점등해 다음 드로우 때 재셔플+조우 카드가 오는 걸 알린다.
     $("#deckChip").classList.toggle("deck-empty", num(ST.deckCount) <= 0);
     $("#discardCount").textContent = num(ST.discardCount);
+    // 구간43 모바일 패리티 — 매직 덱 맨 위 앞면 카드(탭하면 상세).
+    var mt = ST.magikTop, mtBtn = $("#magikTopBtn");
+    if (mtBtn) {
+      mtBtn.style.display = mt ? "" : "none";
+      if (mt) {
+        $("#magikTopName").textContent = mt.name || "";
+        var mtImg = $("#magikTopImg");
+        var src = mt.code ? cardSrc(mt.code) : "";
+        if (mtImg.getAttribute("src") !== src) mtImg.setAttribute("src", src);
+        mtBtn.setAttribute("aria-label", "덱 맨 위 카드 " + (mt.name || ""));
+      }
+    }
     // 턴 종료도 사용 불가면 비활성화 표시(플레이어 단계가 아니거나 멀리건·게임 종료).
     var et = $("#endTurnBtn");
     if (et) et.disabled = ST.phase !== "Player" || !!ST.mulligan || !!ST.gameOver;
@@ -1142,6 +1176,24 @@
     var row = $("#minionRow");
     setHtml(row, (ST.minions || []).map(function (c) { return battlefieldCard(c, "minion"); }).join(""));
     $("#minionField").classList.toggle("empty", !(ST.minions || []).length);
+  }
+
+  // 구간45 8절 — 캠페인 임무 지역 동료·감독관·아포칼립스의 요원.
+  // role은 missionAlly/missionMinion이라 탭 조준·공격 대상에 섞이지 않고,
+  // 그림·체력바만 동료/하수인 카드와 같은 모양으로 그린다.
+  function renderMission() {
+    var field = $("#missionField");
+    if (!field) return;
+    var allies = ST.missionAllies || [], minions = ST.missionMinions || [];
+    if (!allies.length && !minions.length) {
+      field.style.display = "none";
+      setHtml($("#missionRow"), "");
+      return;
+    }
+    field.style.display = "";
+    setHtml($("#missionRow"),
+      allies.map(function (c) { return battlefieldCard(c, "ally"); }).join("") +
+      minions.map(function (c) { return battlefieldCard(c, "minion"); }).join(""));
   }
 
   function renderAllies() {
@@ -1419,6 +1471,8 @@
       var guard = (ST.minions || []).some(function (m) { return m.guard; });
       (ST.minions || []).forEach(function (m) { if (m && m.uid) keep[m.uid] = true; });
       if (!guard && ST.villain && ST.villain.uid) keep[ST.villain.uid] = true;
+      // 다중 빌런(렉킹 크루·네 기사 등)은 활성 빌런만이 아니라 전원이 공격 대상이다.
+      if (!guard) multiVillains().forEach(function (v) { if (v && v.uid) keep[v.uid] = true; });
       if (ST.mainScheme && ST.mainScheme.uid) keep[ST.mainScheme.uid] = true;
       (ST.sideSchemes || []).forEach(function (s) { if (s && s.uid) keep[s.uid] = true; });
     }
@@ -1553,7 +1607,7 @@
       if (c.exhausted) {
         // PC 방식: 소진 동료라도 행동 능력이 가능하면(소진 비용이 아닌 능력 등) 발동한다.
         if (c.activatable) API.activate(uid);
-        else toast(c.name + "은(는) 이미 소진됐어요.");
+        else toast(josaEun(c.name) + " 이미 소진됐어요.");
         return;
       }
       startAllyAim(c);
@@ -1589,7 +1643,7 @@
       pick = findOpt(function (l) { return l.indexOf("방어한다") === 0; });
       if (!pick) { toast("지금은 영웅으로 방어할 수 없어요."); return; }
     } else if (c.role === "ally") {
-      if (c.exhausted) { toast(c.name + "은(는) 이미 소진됐어요."); return; }
+      if (c.exhausted) { toast(josaEun(c.name) + " 이미 소진됐어요."); return; }
       pick = findOpt(function (l) { return l.indexOf("동료가 방어") === 0; });
       if (!pick) { toast("지금은 동료로 방어할 수 없어요."); return; }
       // 엔진이 이어서 "방어할 동료"를 묻는다 — 방금 탭한 동료로 자동 응답한다.
@@ -2199,6 +2253,7 @@
     $("#listSheet").scrollTop = 0;
   }
   $("#discardChip").addEventListener("click", openDiscardList);
+  $("#magikTopBtn").addEventListener("click", function () { if (ST.magikTop) openCardModal(ST.magikTop); });
   $("#encounterChip").addEventListener("click", function () {
     // 구간28 근사5 — 구역 스캔(29008) 중이면 조우 덱 맨 위 카드를 보여 준다.
     var top = ST.sectorScanTop || [];
@@ -2406,6 +2461,8 @@
     var guard = (ST.minions || []).some(function (m) { return m.guard; });
     (ST.minions || []).forEach(markUid);
     if (!guard && ST.villain) markUid(ST.villain);
+    // 다중 빌런(렉킹 크루·네 기사 등)은 활성 빌런만이 아니라 전원이 공격 대상이다.
+    if (!guard) multiVillains().forEach(markUid);
     if (ST.mainScheme) markUid(ST.mainScheme);
     (ST.sideSchemes || []).forEach(markUid);
     refreshPickDim();
@@ -2417,7 +2474,9 @@
     });
   }
   function isEnemy(c) {
-    return !!c && (c.role === "villain" || c.role === "minion" || c.kind === "Villain" || c.kind === "Minion");
+    // 임무 지역 하수인(kind Minion)은 기본 공격 대상이 아니다(구간45).
+    return !!c && c.role !== "missionMinion" &&
+      (c.role === "villain" || c.role === "minion" || c.kind === "Villain" || c.kind === "Minion");
   }
   function isSchemeCard(c) {
     return !!c && (c.role === "main" || c.role === "scheme" || c.kind === "MainScheme" || c.kind === "SideScheme");
@@ -3494,7 +3553,18 @@
     (opts || []).forEach(function (o) { if (o) t += num(o.value); });
     return t;
   }
-  function paySatisfied(r, opts) { return payHave(r, opts) >= payNeed(r); }
+  // 구간48 A1 — 조직 지원 소진은 본체(50014) 동반·서로 다른 최대 3장까지만 유효하다.
+  function payOrgValid(opts) {
+    var uids = {};
+    (opts || []).forEach(function (o) { if (o && o.source === "w91org") uids[o.uid] = true; });
+    var n = Object.keys(uids).length;
+    if (n === 0) return true;
+    if (n > 3) return false;
+    return (opts || []).some(function (o) {
+      return o && o.source === "hand" && o.code === "50014";
+    });
+  }
+  function paySatisfied(r, opts) { return payHave(r, opts) >= payNeed(r) && payOrgValid(opts); }
   function payOptionByIndex(i) {
     if (!payReq) return null;
     return (payReq.options || []).filter(function (o) { return o.i === i; })[0] || null;
@@ -3522,7 +3592,7 @@
     if (!payReq) return;
     var opts = paySelectedOptions();
     var have = payHave(payReq, opts), need = payNeed(payReq);
-    var okPay = have >= need;
+    var okPay = have >= need && payOrgValid(opts);
     // 단일 종류 요구는 종류를 붙여 보여 준다(불굴의 의지: 육체 0 / 1).
     var kind = payReq.requireMix ? "" :
       payReq.requirePhysical ? "육체 " : payReq.requireEnergy ? "에너지 " : "";
@@ -3940,10 +4010,12 @@
     var fx = document.createElement("div");
     fx.id = "shuffleFx";
     fx.className = "shuffle-fx";
+    // 정리1D — 뒷면 2종도 card_image_sources 캐시 코드(back_player/back_encounter)로 받는다.
+    // 아직 캐시에 없으면 onerror로 깨진 이미지 자리 없이 폴백만 남긴다.
     var src = cardSrc(isEncounter ? "back_encounter" : "back_player");
     fx.innerHTML =
-      '<img class="shuffle-card left" src="' + src + '" alt="셔플">' +
-      '<img class="shuffle-card right" src="' + src + '" alt="셔플">';
+      '<img class="shuffle-card left" src="' + src + '" alt="셔플" onerror="this.remove()">' +
+      '<img class="shuffle-card right" src="' + src + '" alt="셔플" onerror="this.remove()">';
     board.appendChild(fx);
     setTimeout(function () { if (fx.parentNode) fx.parentNode.removeChild(fx); }, 580);
   }

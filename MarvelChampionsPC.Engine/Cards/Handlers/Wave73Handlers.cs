@@ -113,7 +113,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     }
 
     /// <summary>41014 충격타(재판 05031) — 적 하나를 혼란. [physical] 로 지불했으면 피해 3.
-    /// 원본 05031은 card_effects.json 정형 효과가 맡으므로 핸들러를 중복 등록하지 않는다.</summary>
+    /// 원본 05031은 card_effects.json 정형 효과가 맡으므로 핸들러를 중복 등록하지 않는다.
+    /// 정리2 묶음1 C1 — Hero Action (attack)이라 피해도 공격 피해다: 원본 정형 효과의
+    /// attack op와 같은 StrikeAndRetaliate 경로(보복·공격 보정·진동 저항 등)로 통일한다.</summary>
     [CardHandler("41014", Trigger = CardTrigger.Event)]
     public sealed class UpsideTheHeadHandler : IEventCardHandler
     {
@@ -124,12 +126,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (target == null) return;
             // 웨이브7 검수 — "using a [physical] resource"는 하나라도 쓰면 된다(전부일 필요 없음).
             bool physical = pay != null && pay.Used.Any(o => o.Type == "physical" || o.Type == "wild");
-            rt.Say($"충격타: {target.Name}을(를) 혼란 상태로 만듭니다.");
+            rt.Say($"충격타: {Josa.Eul(target.Name)} 혼란 상태로 만듭니다.");
             g.AddStatus(target, Status.Confused, "혼란");
             if (physical && g.Enemies.Contains(target))
             {
                 rt.Say($"충격타: [physical] 로 지불 → 피해 3");
-                g.DealDamage(target, 3, false, "충격타", true);
+                g.Ui.Animate(AnimKind.HeroStrike, target.Uid, "3");
+                g.Ui.Pause(220);
+                g.StrikeAndRetaliate(g.Identity, target, 3, "충격타", true);
             }
         }
     }
@@ -397,6 +401,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public string BlockReason(CardRuntime rt, Card card)
         {
             return "집중된 힘: 키워드(압살·관통·원거리)가 있는 히어로 공격을 할 때 난입으로 사용합니다.";
+        }
+    }
+
+    /// <summary>구간41 P1 — 42029 폭탄 투하: 소진할 조종 [[비행]] 캐릭터가 없으면 막는다.</summary>
+    [CardHandler("42029", Trigger = CardTrigger.PlayBlock)]
+    public sealed class BombsAwayBlockHandler : IPlayBlockHandler
+    {
+        public string BlockReason(CardRuntime rt, Card card)
+        {
+            return rt.Game.W73HasReadyControlledAerial ? null
+                : "폭탄 투하: 소진할 조종 [[비행]] 캐릭터가 필요합니다.";
         }
     }
 

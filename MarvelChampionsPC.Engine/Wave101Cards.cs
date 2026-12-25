@@ -43,7 +43,7 @@ namespace MarvelChampionsPC.Engine
                             if (m != null)
                             {
                                 AddStatus(m, Status.Stunned, "기절");
-                                Say("고양이 감각: 마지막 위협을 제거해 " + m.Name + "을(를) 기절시킵니다.");
+                                Say("고양이 감각: 마지막 위협을 제거해 " + Josa.Eul(m.Name) + " 기절시킵니다.");
                             }
                         }
                     }
@@ -70,7 +70,7 @@ namespace MarvelChampionsPC.Engine
                         : PickCharacter("일격 필살 — 격파할 하수인", cands);
                     if (m != null)
                     {
-                        Say("일격 필살: " + m.Name + "을(를) 격파합니다. (격파될 때 능력 무시)");
+                        Say("일격 필살: " + Josa.Eul(m.Name) + " 격파합니다. (격파될 때 능력 무시)");
                         Ui.Animate(AnimKind.HeroStrike, m.Uid, "격파");
                         DefeatMinion(m);
                     }
@@ -90,7 +90,7 @@ namespace MarvelChampionsPC.Engine
                     if (shape != null && !GameEnded)
                     {
                         TryReady(shape, "형태 변환 일격");
-                        Say("형태 변환 일격: " + shape.Name + "을(를) 준비시킵니다.");
+                        Say("형태 변환 일격: " + Josa.Eul(shape.Name) + " 준비시킵니다.");
                     }
                     break;
                 }
@@ -135,13 +135,17 @@ namespace MarvelChampionsPC.Engine
                     if (t != null)
                     {
                         AddStatus(t, Status.Stunned, "기절");
-                        Say("태클: " + t.Name + "을(를) 기절시킵니다.");
+                        Say("태클: " + Josa.Eul(t.Name) + " 기절시킵니다.");
                         bool physical = pay != null && pay.Used.Any(o =>
                             o.Type == "physical" || o.Type == "wild");
                         if (physical && Enemies.Contains(t))
                         {
                             Say("태클: [physical] 자원으로 지불해 " + t.Name + "에게 피해 3점");
-                            DealDamage(t, 3, false, "태클", true);
+                            // 정리2 묶음1 C2 — Hero Action (attack)이라 피해도 공격 피해다:
+                            // 원본 05015 정형 효과의 attack op와 같은 경로(보복·공격 보정).
+                            Ui.Animate(AnimKind.HeroStrike, t.Uid, "3");
+                            Ui.Pause(220);
+                            StrikeAndRetaliate(Identity, t, 3, "태클", true);
                         }
                     }
                     break;
@@ -202,7 +206,7 @@ namespace MarvelChampionsPC.Engine
                     Card sch = PickSchemeForThreatRemoval(amount);
                     if (sch == null) return;
                     card.Exhausted = true;
-                    Say("관할 본부: 소진해 위협 " + amount + "을(를) 제거합니다.");
+                    Say("관할 본부: 소진해 위협 " + Josa.Eul(amount) + " 제거합니다.");
                     RemoveThreat(sch, amount, "관할 본부", ThreatRemovalSource.Direct);
                     break;
                 }
@@ -233,7 +237,7 @@ namespace MarvelChampionsPC.Engine
                             pick.Zone = Zone.Deck;
                             Deck.Add(pick);
                             Shuffle(Deck);
-                            Say("알트먼 거주지: " + pick.Name + "을(를) 덱에 섞어 넣습니다.");
+                            Say("알트먼 거주지: " + Josa.Eul(pick.Name) + " 덱에 섞어 넣습니다.");
                         }
                     }
                     break;
@@ -245,8 +249,15 @@ namespace MarvelChampionsPC.Engine
                         Say("야간 간호사: 소진됐거나 의료 카운터가 없습니다.");
                         return;
                     }
-                    var heroes = Players.Where(p => p != null && !p.Defeated && p.Identity != null)
+                    // 정리1B A6 — "a hero"라 히어로 형태만 후보(일상 형태 제외, 09019 앞군 기준).
+                    var heroes = Players.Where(p => p != null && !p.Defeated && p.Identity != null &&
+                                                    p.Form == Form.Hero)
                         .Select(p => p.Identity).ToList();
+                    if (heroes.Count == 0)
+                    {
+                        Say("야간 간호사: 치료할 히어로가 없습니다.");
+                        return;
+                    }
                     Card hero = heroes.Count == 1 ? heroes[0]
                         : PickCharacter("야간 간호사 — 치료할 히어로", heroes);
                     if (hero == null) return;
@@ -254,7 +265,7 @@ namespace MarvelChampionsPC.Engine
                     card.Counters--;
                     Heal(hero, 1);
                     Say("야간 간호사: " + hero.Name + "의 피해 1점을 치료합니다. (의료 " + card.Counters + ")");
-                    if (hero.Status != Status.None)
+                    if (hero.Status != Status.None || hero.ToughCards > 0)   // 정리1B A6 — 강인함 카드만 있어도 상태 버리기 대상
                     {
                         var p = new ChoicePrompt
                         {
@@ -266,11 +277,13 @@ namespace MarvelChampionsPC.Engine
                         var kinds = new List<Status>();
                         if ((hero.Status & Status.Stunned) != 0) { p.Add("기절"); kinds.Add(Status.Stunned); }
                         if ((hero.Status & Status.Confused) != 0) { p.Add("혼란"); kinds.Add(Status.Confused); }
-                        if ((hero.Status & Status.Tough) != 0) { p.Add("강인함"); kinds.Add(Status.Tough); }
+                        if (hero.Tough) { p.Add("강인함"); kinds.Add(Status.Tough); }
                         int i = Choose(p);
                         if (i >= 0 && i < kinds.Count)
                         {
-                            hero.Status &= ~kinds[i];
+                            // 정리1B A6 — 강인함은 공용 StripTough로(다중 강인함·버림 반응 포함).
+                            if (kinds[i] == Status.Tough) StripTough(hero);
+                            else hero.Status &= ~kinds[i];
                             Say("야간 간호사: 상태 카드 1장을 버립니다.");
                         }
                     }
@@ -287,7 +300,7 @@ namespace MarvelChampionsPC.Engine
 
         public void W101AllyEnter(Card ally)
         {
-            if (ally == null || ally.Def == null || GameEnded) return;
+            if (ally == null || ally.Def == null || GameEnded || IsTextBlanked(ally)) return;
             PlayerState owner = ControllerOf(ally) ?? Active;
             switch (ally.Def.Code)
             {
@@ -298,22 +311,29 @@ namespace MarvelChampionsPC.Engine
                     {
                         AddStatus(minion, Status.Stunned, "기절");
                         AddStatus(minion, Status.Confused, "혼란");
-                        Say("문 나이트: " + minion.Name + "을(를) 기절시키고 혼란에 빠뜨립니다.");
+                        Say("문 나이트: " + Josa.Eul(minion.Name) + " 기절시키고 혼란에 빠뜨립니다.");
                     }
                     break;
                 }
                 case "56011": // 스파이더걸 (04040 재판과 동일) — 하수인 기절·혼란
-                    if (Minions.Count > 0 &&
-                        W101Ask("스파이더걸", "하수인 하나를 기절시키고 혼란에 빠뜨릴까요?",
-                            "56011", "기절·혼란"))
+                    // 정리 3단계 항목8 B6: "After you play Spider-Girl from your hand"라
+                    // 손패 플레이만 발동한다(놓기·버린 더미 플레이 제외, 04040과 통일).
+                    // 질문·대상 선택은 조종자 맥락에서 한다. 공개 연기는 공용 큐가 맡는다.
+                    if (!AllyEnteringFromHand) break;
+                    using (As(owner))
                     {
-                        Card m = Minions.Count == 1 ? Minions[0]
-                            : PickCharacter("스파이더걸 — 기절·혼란에 빠뜨릴 하수인", Minions.ToList());
-                        if (m != null)
+                        if (Minions.Count > 0 &&
+                            W101Ask("스파이더걸", "하수인 하나를 기절시키고 혼란에 빠뜨릴까요?",
+                                "56011", "기절·혼란"))
                         {
-                            AddStatus(m, Status.Stunned, "기절");
-                            AddStatus(m, Status.Confused, "혼란");
-                            Say("스파이더걸: " + m.Name + "을(를) 기절시키고 혼란에 빠뜨립니다.");
+                            Card m = Minions.Count == 1 ? Minions[0]
+                                : PickCharacter("스파이더걸 — 기절·혼란에 빠뜨릴 하수인", Minions.ToList());
+                            if (m != null)
+                            {
+                                AddStatus(m, Status.Stunned, "기절");
+                                AddStatus(m, Status.Confused, "혼란");
+                                Say("스파이더걸: " + Josa.Eul(m.Name) + " 기절시키고 혼란에 빠뜨립니다.");
+                            }
                         }
                     }
                     break;
@@ -334,10 +354,15 @@ namespace MarvelChampionsPC.Engine
                     }
                     break;
                 case "56042": // 브라더 부두 (09012 재판과 동일) — 덱 맨 위 5장에서 이벤트 탐색
-                    if (W101Ask("브라더 부두", "덱 맨 위 5장에서 이벤트 카드 1장을 찾아 손에 넣을까요?",
-                            "56042", "찾는다"))
-                        W101SearchTopToHand(owner, 5,
-                            c => c.Def.Kind == CardType.Event, "브라더 부두", "56042");
+                    // 정리 3단계 항목8 A2: 조종자 덱/손패(owner=ControllerOf), 질문도
+                    // 조종자 맥락에서 한다. 거절하면 보지도 섞지도 않는다.
+                    using (As(owner))
+                    {
+                        if (W101Ask("브라더 부두", "덱 맨 위 5장에서 이벤트 카드 1장을 찾아 손에 넣을까요?",
+                                "56042", "찾는다"))
+                            W101SearchTopToHand(owner, 5,
+                                c => c.Def.Kind == CardType.Event, "브라더 부두", "56042");
+                    }
                     break;
             }
             Ui.Refresh();
@@ -398,7 +423,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = c.Def.Code,
                     Cancelable = false
                 };
-                q.Add((tigra ? "그리어 넬슨" : "테디 알트먼") + "을(를) 소진 → " + c.Name + "을(를) 게임에서 제거",
+                q.Add(Josa.Eul((tigra ? "그리어 넬슨" : "테디 알트먼")) + " 소진 → " + Josa.Eul(c.Name) + " 게임에서 제거",
                     "remove", canRemove ? null : "일상 형태에서 소진되지 않았을 때만 고를 수 있습니다", canRemove);
                 q.Add(tigra
                         ? "교전 중인 각 하수인이 활성화합니다. 활성화한 하수인이 없으면 쇄도. 이 카드를 버린다"
@@ -422,7 +447,7 @@ namespace MarvelChampionsPC.Engine
                     foreach (Card m in engaged)
                     {
                         if (GameEnded || !Minions.Contains(m)) continue;
-                        Say("너무 깊이 빠짐: " + m.Name + "이(가) 당신에게 활성화합니다.");
+                        Say("너무 깊이 빠짐: " + Josa.Iga(m.Name) + " 당신에게 활성화합니다.");
                         MinionActivation(m);
                         activated++;
                     }
@@ -438,7 +463,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     foreach (Card shape in Play.Where(x => HasTrait(x, "Shapeshift")).ToList())
                     {
-                        Say("복잡한 혈통: " + shape.Name + "을(를) 버립니다.");
+                        Say("복잡한 혈통: " + Josa.Eul(shape.Name) + " 버립니다.");
                         DiscardFromPlay(shape, "복잡한 혈통");
                     }
                     c.Zone = Zone.EncounterDiscard;

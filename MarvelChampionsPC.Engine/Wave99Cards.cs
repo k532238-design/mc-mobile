@@ -97,7 +97,7 @@ namespace MarvelChampionsPC.Engine
                 attachment.Host = Identity;
                 attachment.Owner = Active;
                 Identity.Attachments.Add(attachment);
-                Say($"'{attachment.Name}'이(가) {Active.Label}의 아이덴티티에게 장착됩니다.");
+                Say($"{Josa.QIga(attachment.Name)} {Active.Label}의 아이덴티티에게 장착됩니다.");
                 if (code == "55035" && !IsTextBlanked(attachment))
                 {
                     Identity.Exhausted = true;
@@ -150,7 +150,7 @@ namespace MarvelChampionsPC.Engine
             c.Host = null;
             ResetCard(c);
             ToEncounterDiscard(c);
-            Say($"{source}: '{c.Name}'을(를) 버립니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 버립니다.");
             Ui.Refresh();
         }
 
@@ -190,7 +190,7 @@ namespace MarvelChampionsPC.Engine
                     else if (Hand.Count > 0)
                     {
                         Card drop = Hand[Rng.Next(Hand.Count)];
-                        Say($"오만의 무아경: 아이덴티티가 이미 소진되어 손에서 무작위 '{drop.Name}'을(를) 버립니다.");
+                        Say($"오만의 무아경: 아이덴티티가 이미 소진되어 손에서 무작위 {Josa.QEul(drop.Name)} 버립니다.");
                         DiscardFromHand(drop, "오만의 무아경");
                     }
                     break;
@@ -222,7 +222,7 @@ namespace MarvelChampionsPC.Engine
             if (candidates.Count == 0) return false;
             Card pick = candidates.Count == 1 ? candidates[0]
                 : PickCharacter(source + " — 버릴 카드", candidates, true) ?? candidates[0];
-            Say($"{source}: 조종하는 '{pick.Name}'을(를) 버립니다.");
+            Say($"{source}: 조종하는 {Josa.QEul(pick.Name)} 버립니다.");
             DiscardFromPlay(pick, source);
             return true;
         }
@@ -321,10 +321,10 @@ namespace MarvelChampionsPC.Engine
                 DealDamage(Identity, 1, false, "탐욕의 무아경");
                 return;
             }
-            Say($"탐욕의 무아경: '{drawn.Name}'을(를) 뽑았습니다. 비용을 내고 플레이해야 합니다.");
+            Say($"탐욕의 무아경: {Josa.QEul(drawn.Name)} 뽑았습니다. 비용을 내고 플레이해야 합니다.");
             string block = PlayBlockReason(drawn);
             if (block == null && CanAfford(ComputeCost(drawn.Def), drawn) &&
-                W99Ask("탐욕의 무아경", $"'{drawn.Name}'을(를) 비용을 내고 플레이하겠습니까? 플레이하지 않으면 피해 1점을 받습니다.",
+                W99Ask("탐욕의 무아경", $"{Josa.QEul(drawn.Name)} 비용을 내고 플레이하겠습니까? 플레이하지 않으면 피해 1점을 받습니다.",
                     drawn.Def.Code, "플레이한다"))
             {
                 PlayCard(drawn);
@@ -372,14 +372,14 @@ namespace MarvelChampionsPC.Engine
             if (W99IsTrance(c))
             {
                 if (c.Host != Identity) { Say("무아경은 붙은 플레이어만 수행할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
-                if (c.Exhausted) { Say($"{c.Name}은(는) 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return true; }
+                if (c.Exhausted) { Say($"{Josa.Eun(c.Name)} 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return true; }
                 W99ForcedAction(c);
                 return true;
             }
             if (code == "55012" || code == "55013" || code == "55014")
             {
-                if (c.Host != Identity) { Say($"{c.Name}은(는) 붙은 플레이어만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
-                if (c.Exhausted) { Say($"{c.Name}은(는) 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return true; }
+                if (c.Host != Identity) { Say($"{Josa.Eun(c.Name)} 붙은 플레이어만 사용할 수 있습니다."); Ui.Sound(SoundKind.Deny); return true; }
+                if (c.Exhausted) { Say($"{Josa.Eun(c.Name)} 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return true; }
                 var p = new ChoicePrompt
                 {
                     Title = c.Name, Message = "수행할 행동을 고르세요.", PreviewCode = code,
@@ -445,7 +445,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (code == "55052" || code == "55053" || code == "55054")
             {
-                Say($"{c.Name}은(는) 해당 타이밍(공격/피해/저지)에 난입으로 제시됩니다. (시너지 카운터 {c.Counters}개)");
+                Say($"{Josa.Eun(c.Name)} 해당 타이밍(공격/피해/저지)에 난입으로 제시됩니다. (시너지 카운터 {c.Counters}개)");
                 return true;
             }
             if (code == "55036")
@@ -562,7 +562,7 @@ namespace MarvelChampionsPC.Engine
                         else if (top != null)
                         {
                             EncounterDeck.Remove(top);
-                            Say($"드라우그르 친구: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다.");
+                            Say($"드라우그르 친구: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
                             ToEncounterDiscard(top);
                         }
                     }
@@ -621,7 +621,7 @@ namespace MarvelChampionsPC.Engine
             if (ally == null || IsTextBlanked(ally)) return;
             if (!W99Ask("즈작스", "반응: 덱 맨 위 카드 5장에서 인쇄 [energy] 자원이 있는 카드를 찾아 손에 넣겠습니까?",
                     "55066", "찾는다")) return;
-            // 2026-12-15 결정 — 덱이 5장보다 적으면 버린 더미를 섞어 모자란 만큼 마저 본다.
+            // 정리1C 근사16 — 덱 확인은 있는 만큼만 본다(재섞어 마저 보지 않음).
             var top = TakeTopPlayerCards(5);
             var candidates = top.Where(c => c.Def.Res.Contains("energy")).ToList();
             if (candidates.Count == 0)
@@ -642,7 +642,7 @@ namespace MarvelChampionsPC.Engine
             pick.Zone = Zone.Hand;
             Hand.Add(pick);
             Shuffle(Deck);
-            Say($"즈작스: '{pick.Name}'을(를) 찾아 손에 넣습니다. (섞습니다)");
+            Say($"즈작스: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다. (섞습니다)");
             Ui.Refresh();
         }
 
@@ -663,7 +663,7 @@ namespace MarvelChampionsPC.Engine
                         : PickCharacter("업소빙 맨 — 소진할 업그레이드/서포트", supports, true) ?? supports[0];
                     pick.Exhausted = true;
                     bonus += Math.Min(3, Math.Max(0, pick.Def.Cost));
-                    Say($"업소빙 맨: '{pick.Name}'을(를) 소진해 공격력 +{bonus}을 얻습니다.");
+                    Say($"업소빙 맨: {Josa.QEul(pick.Name)} 소진해 공격력 +{bonus}을 얻습니다.");
                 }
             }
             if (W99Code(ally, "55065") && !IsTextBlanked(ally))
@@ -703,7 +703,7 @@ namespace MarvelChampionsPC.Engine
                         : PickCharacter("업소빙 맨 — 소진할 업그레이드/서포트", supports, true) ?? supports[0];
                     pick.Exhausted = true;
                     bonus += Math.Min(3, Math.Max(0, pick.Def.Cost));
-                    Say($"업소빙 맨: '{pick.Name}'을(를) 소진해 저지력 +{bonus}을 얻습니다.");
+                    Say($"업소빙 맨: {Josa.QEul(pick.Name)} 소진해 저지력 +{bonus}을 얻습니다.");
                 }
             }
             bonus += W99OfferMountingResistance();

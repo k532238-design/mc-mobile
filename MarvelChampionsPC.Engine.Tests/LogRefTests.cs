@@ -37,7 +37,7 @@ namespace MarvelChampionsPC.EngineTests
                 "동명 두 장 한 줄 — 순서대로 참조", string.Join(",", refs.Select(r => r.Code)));
 
             // 판에 없어도(버려졌거나 격파돼도) 참조는 남는다.
-            g.Say($"{shocker.Name}을(를) 버립니다.");
+            g.Say($"{Josa.Eul(shocker.Name)} 버립니다.");
             refs = g.LogRefsAt(g.Log.Count - 1);
             Check(refs.Count == 1 && refs[0].Code == "01103",
                 "판에 없는 카드도 참조 유지", string.Join(",", refs.Select(r => r.Code)));

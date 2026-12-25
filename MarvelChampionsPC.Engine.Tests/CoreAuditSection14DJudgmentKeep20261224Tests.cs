@@ -107,15 +107,21 @@ namespace MarvelChampionsPC.EngineTests
                 Card b = S14DPlay(g, "16018");
                 Card blanked = S14DPlay(g, "16018");
                 g.VivianBlankedCards.Add(blanked);
-                g.Identity.Exhausted = true;
+                g.Hand.Clear();
                 ui.Prompts.Clear();
-                ui.Chooser = p => p.Title == "불굴의 정신" ? 0 : (p.Cancelable ? -1 : 0);
-                g.GmwAfterHeroDefended(1);
+                // 정리1A C8 — 16018도 방어 해결 뒤 공용 반응 창으로 통일(옛 GmwAfterHeroDefended 전용 창 폐지)
+                ui.Chooser = p =>
+                {
+                    if (p.Title == "방어 선택") return p.IndexOfTag("hero");
+                    int i = p.Options.FindIndex(o => o.Label.Contains("불굴의 정신"));
+                    return i >= 0 ? i : -1;
+                };
+                g.AttackPlayer(4, false, false, "라이노");
                 Check(!g.Play.Contains(a) && !g.Play.Contains(b) && g.Play.Contains(blanked),
                     "16018: 복수 사본 각각 버리고 본문 무효 사본은 남음");
-                Check(ui.Prompts.Count(p => p.Title == "불굴의 정신") == 2,
-                    "16018: 확인 창 2회(무효 사본 제외)",
-                    ui.Prompts.Count(p => p.Title == "불굴의 정신").ToString());
+                Check(ui.Prompts.Count(p => p.Options.Any(o => o.Label.Contains("불굴의 정신"))) == 2,
+                    "16018: 제시 창 2회(무효 사본 제외)",
+                    ui.Prompts.Count(p => p.Options.Any(o => o.Label.Contains("불굴의 정신"))).ToString());
             }
 
             // 4) 16012 스타호크 — 손으로 되돌릴 때 장착물이 버려진다(사라지지 않는다)

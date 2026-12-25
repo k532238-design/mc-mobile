@@ -150,6 +150,90 @@ namespace MarvelChampionsPC.EngineTests
             // v2.1 3단계 — 조우 카드 회귀 그물(배반·하수인·부가 음모·장착·의무)
             if (args.Length > 0 && args[0] == "--encounter-golden") return EncounterGolden.Run(args);
             // 자동 봇 시뮬레이션 — 영웅×시나리오 조합 자동 플레이로 크래시/멈춤 검출
+            if (args.Length > 0 && args[0] == "--section45e")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection45E20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section44pa")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection44PA20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section45pa")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection45PA20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section45ui")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection45Ui20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section46")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection46Keep20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section47")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection47Keep20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section48a")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection48A20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section48b")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection48B20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section48c")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection48C20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section49a")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection49A20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section49b")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection49B20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--section50")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection50_20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
             if (args.Length > 0 && args[0] == "--botsim") return BotSim.Run(args);
             if (args.Length > 0 && args[0] == "--botsim-one") return BotSim.RunOne(args);
 
@@ -4493,6 +4577,7 @@ namespace MarvelChampionsPC.EngineTests
             Decisions5_6_11_20261224(ui); // 결정 5·6·11(정전기 갑옷 방어 라벨·크루 동료 부스트 덱·비틀 자원 요청)(2026-12-24)
             Decisions4_8_9_10_20261224(ui); // 결정 4·8·9·10(폭발 화살 다중 빌런·캉 2B 실물 카드·분리 전 환경·귀속 기록 없음)(2026-12-24)
             Decisions8_20261224(ui); // 결정 8건(하나씩·비저지·상태 최대1·큰책임 이동·가속 아이콘·블롭·센티넬 장착·금속 라벨)(2026-12-24)
+            DecisionsCounter20261225(ui); // 결정 카운터성 수치 — 30015는 영속·임무 부가 음모 위협만(2026-12-25)
             PayOrder20261224(ui); // 자원 지불 선택 순서대로 버리기(2026-12-24)
             NovaRepeat20261224(ui); // 노바 05012 같은 공격 한 번만 제시(2026-12-24)
             CoreAuditSection35Keep20261225(ui); // 전수조사 구간35 확정·판단·근사 킵(2026-12-25)
@@ -4501,6 +4586,40 @@ namespace MarvelChampionsPC.EngineTests
             CoreAuditSection38Keep20261225(ui); // 전수조사 구간38 확정·판단·근사 킵(2026-12-25)
             CoreAuditSection39Keep20261225(ui); // 전수조사 구간39 확정·판단·근사 킵(2026-12-25)
             CoreAuditSection40Keep20261225(ui); // 전수조사 구간40 확정·판단·근사 킵(2026-12-25)
+            CoreAuditSection41Keep20261225(ui); // 전수조사 구간41 확정·판단·근사 킵(2026-12-25)
+            CoreAuditSection42Keep20261225(ui); // 전수조사 구간42 확정·판단·근사 킵(2026-12-25)
+            CoreAuditSection43Keep20261225(ui); // 전수조사 구간43 확정·판단 킵(2026-12-25)
+            CoreAuditSection44E20261225(ui); // 전수조사 구간44 확정 오류 E1~E5(2026-12-25)
+            CoreAuditSection45E20261225(ui); // 전수조사 구간45 E1~E4·P1~P3(2026-12-25)
+            CleanupStage1A20261225(ui); // 정리 1단계 묶음 A(2026-12-25)
+            CleanupStage1B20261225(ui); // 정리 1단계 묶음 B(2026-12-25)
+            CleanupStage1C20261225(ui); // 정리 1단계 묶음 C(2026-12-25)
+            CleanupStage1D20261225(ui); // 정리 1단계 묶음 D(2026-12-25)
+            CleanupStage2Bundle1_20261225(ui); // 정리 2단계 묶음1 공격/저지 라벨(2026-12-25)
+            CleanupStage2Bundle2_20261225(ui); // 정리 2단계 묶음2 저장소·자원·출처(2026-12-25)
+            CleanupStage2Bundle3_20261225(ui); // 정리 2단계 묶음3 웨이브10 PvP 적응(2026-12-25)
+            CleanupStage3Item8_20261225(ui); // 정리 3단계 항목8 진입 반응 공용 큐(2026-12-25)
+            CleanupStage3Item9_20261225(ui); // 정리 3단계 항목9 소유/조종 분리(2026-12-25)
+            CleanupStage3Item10_20261225(ui); // 정리 3단계 항목10 이탈 훅(2026-12-25)
+            CleanupStage3Item11_20261225(ui); // 정리 3단계 항목11 헬라 무한 체력(2026-12-25)
+            CleanupStage3Item12_20261225(ui); // 정리 3단계 항목12 하늘 높이·사이오닉 환영(2026-12-25)
+            CleanupStage3Item13_20261225(ui); // 정리 3단계 항목13 간접 전환 방어 되돌리기(2026-12-25)
+            CleanupStage3Item14_20261225(ui); // 정리 3단계 항목14 교전 변경 훅(2026-12-25)
+            CleanupStage4BundleA_20261225(ui); // 정리 4단계 묶음A 피해 출처 전수(2026-12-25)
+            CleanupStage4BundleB_20261225(ui); // 정리 4단계 묶음B 로그 조사 표기(2026-12-25)
+            FourHorsemenMultiVillain20261225(ui); // 구간44 네 기사 다중 빌런 대상·클릭 공격(2026-12-25)
+            CoreAuditSection44PA20261225(ui); // 전수조사 구간44 판단·근사 P/A(2026-12-25)
+            CoreAuditSection45PA20261225(ui); // 전수조사 구간45 E5~E8·P4·P5·A1~A9·D1(2026-12-25)
+            CoreAuditSection45Ui20261225(ui); // 전수조사 구간45 8절 임무 지역 표시·실패 로그(2026-12-25)
+            CoreAuditSection46Keep20261225(ui); // 전수조사 구간46 아이스맨·주빌리(2026-12-25)
+            CoreAuditSection47Keep20261225(ui); // 전수조사 구간47 나이트크롤러·매그니토(2026-12-25)
+            CoreAuditSection48A20261225(ui); // 전수조사 구간48 부분작업 A E1·E2·E3·E6(2026-12-25)
+            CoreAuditSection48B20261225(ui); // 전수조사 구간48 부분작업 B E4·E5·E7·E8·E9·E11(2026-12-25)
+            CoreAuditSection48C20261225(ui); // 전수조사 구간48 부분작업 C E10·P·A·T·D(2026-12-25)
+            CoreAuditSection49A20261225(ui); // 전수조사 구간49 A E1·E2·P1·A4(2026-12-25)
+            CoreAuditSection49B20261225(ui); // 전수조사 구간49 B E3~E5·P2~P4·A1~A3·T·D(2026-12-25)
+            CoreAuditSection50_20261225(ui); // 전수조사 구간50(2026-12-25)
+            DecisionsSix20261225(ui); // 결정 6건 적용(2026-12-25)
 
             // ────────────────────────────── 결과
             Console.WriteLine();

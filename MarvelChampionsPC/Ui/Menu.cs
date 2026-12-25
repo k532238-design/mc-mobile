@@ -1283,7 +1283,7 @@ namespace MarvelChampionsPC.Ui
                        $"{CardDatabase.HeroDeck(_setup.HeroKey).Ko}의 진행은 {stage}/5 — {why}" +
                        (gmw == null ? "" : $"\n유닛 {gmw.Units} · 마켓 {gmw.Market.Count}장");
             }
-            return $"'{sc.Ko}'는 아직 열리지 않았습니다.\n{_progress.UnlockRequirementText(sc.Key)}을(를) 먼저 달성해 주세요.";
+            return $"'{sc.Ko}'는 아직 열리지 않았습니다.\n{Josa.Eul(_progress.UnlockRequirementText(sc.Key))} 먼저 달성해 주세요.";
         }
 
         // v1.9.13 — CampaignHeroInProgress() 잠금을 없앴다.
@@ -2461,7 +2461,7 @@ namespace MarvelChampionsPC.Ui
                     if (!chk.Valid)
                     {
                         ShowInfo("사용할 수 없는 덱",
-                            $"{i + 1}P '{sd.Name}'은(는) 지금 바로 플레이할 수 없는 덱입니다.\n{chk.Summary}\n\n미해금 팩 카드는 그 영웅·시나리오를 해금한 뒤 쓸 수 있습니다.");
+                            $"{i + 1}P {Josa.QEun(sd.Name)} 지금 바로 플레이할 수 없는 덱입니다.\n{chk.Summary}\n\n미해금 팩 카드는 그 영웅·시나리오를 해금한 뒤 쓸 수 있습니다.");
                         return;
                     }
                     if (i == 0) { duo.CustomDeck = sd.Deck.Expand(); duo.CustomDeckName = sd.Name; }
@@ -2483,7 +2483,7 @@ namespace MarvelChampionsPC.Ui
                 if (!chk.Valid)
                 {
                     ShowInfo("사용할 수 없는 덱",
-                        $"'{_savedDeck.Name}'은(는) 지금 바로 플레이할 수 없는 덱입니다.\n{chk.Summary}\n\n미해금 팩 카드는 그 영웅·시나리오를 해금한 뒤 쓸 수 있습니다.");
+                        $"{Josa.QEun(_savedDeck.Name)} 지금 바로 플레이할 수 없는 덱입니다.\n{chk.Summary}\n\n미해금 팩 카드는 그 영웅·시나리오를 해금한 뒤 쓸 수 있습니다.");
                     return;
                 }
                 // 고른 영웅과 덱의 영웅이 다르면 덱 쪽으로 영웅을 덮어쓰지 않는다(직전 판 영웅 잔상 방지).

@@ -34,11 +34,16 @@ namespace MarvelChampionsPC.Engine
         /// <summary>이번 하수인의 공격으로 캐릭터(영웅·동료)가 격파되었는가.</summary>
         public bool W65AttackDefeatedCharacter;
 
+        /// <summary>구간45 E5 — 이번 하수인의 공격으로 동료가 격파되었는가
+        /// (45136·45160은 동료 격파만, 45182b는 캐릭터 격파를 본다).</summary>
+        public bool W65AttackDefeatedAlly;
+
         /// <summary>하수인의 공격을 시작할 때 창을 연다(공격 피해 전).</summary>
         public void W65BeginMinionAttack(Card minion)
         {
             W65AttackingMinion = minion;
             W65AttackDefeatedCharacter = false;
+            W65AttackDefeatedAlly = false;
         }
 
         /// <summary>하수인의 공격이 끝난 뒤 — 37026 · 37028 · 37027 강제 반응과 38035 버리기.</summary>
@@ -47,6 +52,7 @@ namespace MarvelChampionsPC.Engine
             bool defeated = W65AttackDefeatedCharacter;
             W65AttackingMinion = null;
             W65AttackDefeatedCharacter = false;
+            W65AttackDefeatedAlly = false;
             if (GameEnded) return;
 
             // 38035 사이버네틱 강화 — 장착된 하수인이 공격한 뒤 이 장착물을 버린다.
@@ -58,7 +64,7 @@ namespace MarvelChampionsPC.Engine
                     minion.Attachments.Remove(enh);
                     enh.Host = null;
                     ToEncounterDiscard(enh);
-                    Say($"사이버네틱 강화: {minion.Name}이(가) 공격했으므로 이 카드를 버립니다.");
+                    Say($"사이버네틱 강화: {Josa.Iga(minion.Name)} 공격했으므로 이 카드를 버립니다.");
                     Ui.Refresh();
                 }
             }
@@ -83,7 +89,7 @@ namespace MarvelChampionsPC.Engine
                 Card guild = SideSchemes.FirstOrDefault(s => s.Def != null && s.Def.Code == "37027" && !IsTextBlanked(s));
                 if (guild != null)
                 {
-                    Say($"암살자 길드: {minion.Name}이(가) 캐릭터를 격파해 위협 2를 놓습니다.");
+                    Say($"암살자 길드: {Josa.Iga(minion.Name)} 캐릭터를 격파해 위협 2를 놓습니다.");
                     PlaceThreat(guild, 2, "암살자 길드");
                 }
             }
@@ -139,7 +145,7 @@ namespace MarvelChampionsPC.Engine
             ctrl.Owner = null;
             ctrl.EngagedWith = owner;
             if (!Minions.Contains(ctrl)) Minions.Add(ctrl);
-            Say($"카르마가 플레이를 떠나 조종하던 '{ctrl.Name}'이(가) 하수인으로 돌아와 다시 교전 상태가 됩니다.");
+            Say($"카르마가 플레이를 떠나 조종하던 {Josa.QIga(ctrl.Name)} 하수인으로 돌아와 다시 교전 상태가 됩니다.");
             Ui.Animate(AnimKind.Banner, null, "조종 해제");
             using (As(owner)) { RecalcIdentity(); }
             Ui.Refresh();
@@ -174,7 +180,7 @@ namespace MarvelChampionsPC.Engine
                     var prompt = new ChoicePrompt
                     {
                         Title = "의무실",
-                        Message = $"{defeated.Name}이(가) 결과 피해로 쓰러졌습니다. 의무실을 소진해 이 동료를 의무실 위에 놓을까요?",
+                        Message = $"{Josa.Iga(defeated.Name)} 결과 피해로 쓰러졌습니다. 의무실을 소진해 이 동료를 의무실 위에 놓을까요?",
                         PreviewCode = "38028",
                         CancelLabel = "넘어간다"
                     };
@@ -187,7 +193,7 @@ namespace MarvelChampionsPC.Engine
                     defeated.Zone = Zone.Play;
                     if (!lab.Attachments.Contains(defeated)) lab.Attachments.Add(defeated);
                     lab.Exhausted = true;
-                    Say($"의무실: {defeated.Name}을(를) 의무실 위에 놓습니다.");
+                    Say($"의무실: {Josa.Eul(defeated.Name)} 의무실 위에 놓습니다.");
                     Ui.Animate(AnimKind.Banner, null, "의무실");
                     Ui.Refresh();
                     return true;
@@ -234,13 +240,13 @@ namespace MarvelChampionsPC.Engine
             string reqTrait = Cards.CardLookup.RequiredPlayTrait(held.Def.Code);
             if (reqTrait != null && !HasTrait(Identity, reqTrait))
             {
-                Say($"의무실: {held.Name}은(는) [[{reqTrait}]] 아이덴티티만 플레이할 수 있습니다.");
+                Say($"의무실: {Josa.Eun(held.Name)} [[{reqTrait}]] 아이덴티티만 플레이할 수 있습니다.");
                 Ui.Sound(SoundKind.Deny);
                 return;
             }
             if (held.Def.Unique && DuplicateUniqueInPlay(held))
             {
-                Say($"{held.Name}은(는) 고유 카드입니다. 이미 같은 카드가 플레이 영역에 있습니다.");
+                Say($"{Josa.Eun(held.Name)} 고유 카드입니다. 이미 같은 카드가 플레이 영역에 있습니다.");
                 Ui.Sound(SoundKind.Deny);
                 return;
             }
@@ -258,7 +264,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Title = held.Def.Ko + " (의무실)",
                     CardKo = held.Def.Ko,
-                    Message = $"비용 {cost}을(를) 지불하세요.",
+                    Message = $"비용 {Josa.Eul(cost)} 지불하세요.",
                     Card = held.Def,
                     PlayingCard = held,
                     Cost = cost,
@@ -324,7 +330,7 @@ namespace MarvelChampionsPC.Engine
                     var prompt = new ChoicePrompt
                     {
                         Title = "작전실",
-                        Message = $"{(attacker != null ? attacker.Name : "동료")}이(가) 하수인을 격파했습니다. 작전실을 소진해 음모 하나에서 위협 1을 제거할까요?",
+                        Message = $"{Josa.Iga((attacker != null ? attacker.Name : "동료"))} 하수인을 격파했습니다. 작전실을 소진해 음모 하나에서 위협 1을 제거할까요?",
                         PreviewCode = "37030",
                         CancelLabel = "넘어간다"
                     };

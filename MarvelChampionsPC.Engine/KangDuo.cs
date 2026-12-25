@@ -414,7 +414,7 @@ namespace MarvelChampionsPC.Engine
                 if (KangPlayerZone[i] == z) KangPlayerZone[i] = remaining;
             KangZoneState rest = KangZones[remaining];
             string restWho = rest.PlayerIndex >= 0 && rest.PlayerIndex < PlayerCount ? Players[rest.PlayerIndex].Label : "?";
-            Say($"{who}이(가) {restWho} 시간대로 합류합니다 — 남은 캉 (II): {(rest.Villain != null ? rest.Villain.Name : "?")}");
+            Say($"{Josa.Iga(who)} {restWho} 시간대로 합류합니다 — 남은 캉 (II): {(rest.Villain != null ? rest.Villain.Name : "?")}");
             KangResolveUniqueDuplicates();
             if (rest.Villain != null) rest.Villain.Exhausted = false;
             Ui.Refresh();
@@ -482,7 +482,7 @@ namespace MarvelChampionsPC.Engine
                     drop.Host = null;
                     ToEncounterDiscard(drop);
                 }
-                Say($"합류: 고유 카드 중복으로 {drop.Name}을(를) 버립니다.");
+                Say($"합류: 고유 카드 중복으로 {Josa.Eul(drop.Name)} 버립니다.");
                 seen.Remove(dup); seen.Add(keep);
             }
         }
@@ -632,7 +632,7 @@ namespace MarvelChampionsPC.Engine
                 }))
             {
                 KangDominionUnder4A++; // 구간11: 전원 패배로 완료돼도 지배 카드
-                Say($"{p.Label}이(가) 쓰러져 이 시간대의 지역 음모(3B)가 완료됩니다 — 단계 끝에 합류합니다.");
+                Say($"{Josa.Iga(p.Label)} 쓰러져 이 시간대의 지역 음모(3B)가 완료됩니다 — 단계 끝에 합류합니다.");
             }
         }
     }

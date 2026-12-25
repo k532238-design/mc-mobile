@@ -166,7 +166,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 rt.Say("파이로의 화염방사기: 파이로가 플레이 영역에 없어 쇄도를 얻습니다.");
                 rt.Game.Surge("파이로의 화염방사기");
-                return false;
+                rt.Game.ToEncounterDiscard(attachment);   // 구간46 E6 — 빌런 장착 폴백 방지
+                return true;
             }
             attachment.Zone = Zone.Play;
             attachment.Host = pyro;

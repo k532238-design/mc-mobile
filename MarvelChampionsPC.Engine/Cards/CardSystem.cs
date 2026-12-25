@@ -165,7 +165,7 @@ namespace MarvelChampionsPC.Engine.Cards
             LimitRule rule;
             if (!LimitRegistry.TryGet(card.Def.Code, CardTrigger.Event, out rule)) return null;
             if (game.LimitUsage.CanUse(rule, card, game.Active)) return null;
-            return card.Def.Ko + "은(는) " + LimitUsage.PeriodKo(rule.Period) + "당 " + rule.Max +
+            return Josa.Eun(card.Def.Ko) + " " + LimitUsage.PeriodKo(rule.Period) + "당 " + rule.Max +
                 LimitUsage.CountWord(CardTrigger.Event) + "만 사용할 수 있습니다. (이번 " +
                 LimitUsage.PeriodKo(rule.Period) + "에 이미 사용)";
         }
@@ -458,6 +458,25 @@ namespace MarvelChampionsPC.Engine.Cards
                 return true;
             }
 
+            // 정리 3단계 항목8 — 동료 진입 반응 공용 연기 큐: 공개 과정 중 격발된
+            // 진입 반응은 핸들러/정형 효과 구분 없이 여기서 한 번에 공개 종료 뒤로
+            // 미룬다(종전에는 핸들러마다 따로 연기해 브라더 부두·재판 콜슨·재판
+            // 스파이더걸처럼 빠진 경로가 있었다). 진입 상태·난입·정적 재계산은
+            // AllyEnterReactionDefers가 걸러 지금 해결한다. 연기된 실행 안의
+            // 핸들러 개별 TryDeferRevealResponse는 플러시 시점에 공개가 끝나 있어
+            // 그대로 통과하므로 이중 연기는 되지 않는다.
+            bool enterForced;
+            if (trigger == CardTrigger.AllyEnter && Game.AllyEnterReactionDefers(card.Def, out enterForced) &&
+                game.DeferAllyEnterReaction(card,
+                    () => DispatchCoreExecute(game, card, ctx, trigger, def, hasJson, handlers), enterForced))
+                return true;
+
+            return DispatchCoreExecute(game, card, ctx, trigger, def, hasJson, handlers);
+        }
+
+        private static bool DispatchCoreExecute(Game game, Card card, CardEventContext ctx, CardTrigger trigger,
+            CardEffectDef def, bool hasJson, List<HandlerEntry> handlers)
+        {
             // 2026-12-18 — 효과 출처는 지금 해결 중인 카드다. 메이크 더 콜처럼
             // 바깥 이벤트 안에서 동료가 들어오면, 동료의 진입 반응 창이 바깥
             // 이벤트(메이크 더 콜) 반응으로 표시되던 문제. 중첩 디스패치가
@@ -547,7 +566,7 @@ namespace MarvelChampionsPC.Engine.Cards
             if (rule == null) LimitRegistry.TryGet(card.Def.Code, trigger, out rule);
             if (rule == null) return true;
             if (game.LimitUsage.TryConsume(rule, card, game.Active)) return true;
-            game.Say(card.Name + "은(는) " + LimitUsage.PeriodKo(rule.Period) + "당 " + rule.Max +
+            game.Say(Josa.Eun(card.Name) + " " + LimitUsage.PeriodKo(rule.Period) + "당 " + rule.Max +
                 LimitUsage.CountWord(trigger) + "만 사용할 수 있습니다. (이번 " +
                 LimitUsage.PeriodKo(rule.Period) + "에 이미 사용)");
             return false;

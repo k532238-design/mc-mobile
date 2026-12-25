@@ -16,7 +16,7 @@ namespace MarvelChampionsPC.Engine
         public void W71Bodyslide()
         {
             if (!ChangeFormByEffect()) return;
-            Say($"바디슬라이드: {IdentityName}이(가) 형태를 전환합니다.");
+            Say($"바디슬라이드: {Josa.Iga(IdentityName)} 형태를 전환합니다.");
             if (PlayerCount > 1)
             {
                 Form target = Form;
@@ -30,7 +30,7 @@ namespace MarvelChampionsPC.Engine
                         var ask = new ChoicePrompt
                         {
                             Title = "바디슬라이드",
-                            Message = $"{fromLabel}이(가) {(target == Form.Hero ? "히어로" : "일상")} 형태로 전환했습니다. 같은 형태로 전환할까요?",
+                            Message = $"{Josa.Iga(fromLabel)} {(target == Form.Hero ? "히어로" : "일상")} 형태로 전환했습니다. 같은 형태로 전환할까요?",
                             PreviewCode = "40002",
                             CancelLabel = "넘어간다"
                         };
@@ -78,7 +78,7 @@ namespace MarvelChampionsPC.Engine
                 PreviewCode = "40004",
                 CancelLabel = "버리지 않는다"
             };
-            foreach (Card c in peek) p.Add(c.Name + "을(를) 버린다", c);
+            foreach (Card c in peek) p.Add(Josa.Eul(c.Name) + " 버린다", c);
             int pick = Choose(p);
             if (pick >= 0 && pick < p.Options.Count)
             {
@@ -87,7 +87,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     peek.Remove(drop);
                     ToEncounterDiscard(drop);
-                    Say($"예지: '{drop.Name}'을(를) 버립니다.");
+                    Say($"예지: {Josa.QEul(drop.Name)} 버립니다.");
                 }
             }
             // 웨이브7 검수(40004) — 나머지는 원하는 순서로 되돌린다(맨 위부터 고른다).
@@ -101,7 +101,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "40004",
                     CancelLabel = "지금 순서대로 둔다"
                 };
-                foreach (Card c in peek) rp.Add(c.Name + "을(를) 맨 위에", c);
+                foreach (Card c in peek) rp.Add(Josa.Eul(c.Name) + " 맨 위에", c);
                 int ri = Choose(rp);
                 if (ri < 0 || ri >= rp.Options.Count) break;
                 Card chosen = rp.Options[ri].Tag as Card;
@@ -356,7 +356,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     found.Zone = Zone.Hand;
                     Hand.Add(found);
-                    Say($"프로페서: '{found.Name}'을(를) 손에 넣습니다.");
+                    Say($"프로페서: {Josa.QEul(found.Name)} 손에 넣습니다.");
                 }
                 Shuffle(Deck);
             }
@@ -485,7 +485,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(pick);
             pick.Zone = Zone.Deck;
             Deck.Insert(0, pick);
-            Say($"핍 더 퍼그: '{pick.Name}'을(를) 덱 맨 위에 놓습니다.");
+            Say($"핍 더 퍼그: {Josa.QEul(pick.Name)} 덱 맨 위에 놓습니다.");
             Ui.Refresh();
             W71SuperpowerFeedback();   // 웨이브7 검수 — 도미노 전용 카드 능력
         }
@@ -505,7 +505,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(pick);
             pick.Zone = Zone.Hand;
             Hand.Add(pick);
-            Say($"페인티드 레이디: '{pick.Name}'을(를) 손에 넣습니다.");
+            Say($"페인티드 레이디: {Josa.QEul(pick.Name)} 손에 넣습니다.");
             Ui.Refresh();
             W71SuperpowerFeedback();   // 웨이브7 검수 — 도미노 전용 카드 능력
         }
@@ -537,13 +537,13 @@ namespace MarvelChampionsPC.Engine
                 Card top = Deck[0];
                 Deck.RemoveAt(0);
                 ally.Exhausted = true;
-                Say($"아틀라스 베어: {owner.Label}의 덱 맨 위 '{top.Name}'을(를) 봅니다.");
+                Say($"아틀라스 베어: {owner.Label}의 덱 맨 위 {Josa.QEul(top.Name)} 봅니다.");
                 if (top.Def.Kind == CardType.Event)
                 {
                     var p = new ChoicePrompt
                     {
                         Title = "아틀라스 베어",
-                        Message = $"'{top.Name}'은(는) 이벤트입니다. 아틀라스 베어에게 피해 1점을 주고 손에 넣을까요?",
+                        Message = $"{Josa.QEun(top.Name)} 이벤트입니다. 아틀라스 베어에게 피해 1점을 주고 손에 넣을까요?",
                         PreviewCode = "40056",
                         CancelLabel = "넘어간다"
                     };
@@ -553,7 +553,7 @@ namespace MarvelChampionsPC.Engine
                         top.Zone = Zone.Hand;
                         Hand.Add(top);
                         DealDamage(ally, 1, false, "아틀라스 베어", true);
-                        Say($"아틀라스 베어: '{top.Name}'을(를) 손에 넣습니다.");
+                        Say($"아틀라스 베어: {Josa.QEul(top.Name)} 손에 넣습니다.");
                         Ui.Refresh();
                         return;
                     }
@@ -594,7 +594,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "아스카니의 아들",
-                Message = $"{source}을(를) 방어했습니다. 아스카니의 아들을 소진하고 [energy] 자원 1개를 소비해 위협을 제거할까요?",
+                Message = $"{Josa.Eul(source)} 방어했습니다. 아스카니의 아들을 소진하고 [energy] 자원 1개를 소비해 위협을 제거할까요?",
                 PreviewCode = "40009",
                 Mode = ChoiceMode.Interrupt,
                 CancelLabel = "넘어간다"
@@ -640,7 +640,7 @@ namespace MarvelChampionsPC.Engine
             Card ff = target.Attachments.FirstOrDefault(a => a.Def != null && a.Def.Code == "40034" && !IsTextBlanked(a));
             if (ff != null)
             {
-                Say($"염동 역장: {target.Name}이(가) 받을 피해 {amount}점을 방지합니다.");
+                Say($"염동 역장: {Josa.Iga(target.Name)} 받을 피해 {amount}점을 방지합니다.");
                 // 웨이브7 검수(40034) — 누적 카운터가 아니라 한 번에 2점 이상 방지했을 때 버린다.
                 if (amount >= 2)
                 {
@@ -673,7 +673,7 @@ namespace MarvelChampionsPC.Engine
                     var pr = new ChoicePrompt
                     {
                         Title = "염동 역장",
-                        Message = $"{target.Name}이(가) 피해 {amount}점을 받으려 합니다. 염동 역장을 버려 모두 방지할까요?",
+                        Message = $"{Josa.Iga(target.Name)} 피해 {amount}점을 받으려 합니다. 염동 역장을 버려 모두 방지할까요?",
                         PreviewCode = "40012",
                         Mode = ChoiceMode.Interrupt,
                         CancelLabel = "넘어간다"
@@ -731,12 +731,12 @@ namespace MarvelChampionsPC.Engine
             sv.Threat = SideSchemeBaseThreat(sv);
             if (sv.Def.Kind == CardType.PlayerSideScheme) sv.Owner = owner;
             if (!SideSchemes.Contains(sv)) SideSchemes.Add(sv);
-            Say($"시간 도약: 승리 영역의 '{sv.Name}'을(를) 플레이 영역에 놓습니다.");
+            Say($"시간 도약: 승리 영역의 {Josa.QEul(sv.Name)} 플레이 영역에 놓습니다.");
             int moved = Math.Min(4, Threat);
             if (moved > 0)
             {
                 Threat -= moved;
-                Say($"시간 도약: 메인 음모에서 위협 {moved}을(를) '{sv.Name}'(으)로 옮깁니다.");
+                Say($"시간 도약: 메인 음모에서 위협 {Josa.Eul(moved)} {Josa.QEuro(sv.Name)} 옮깁니다.");
                 // 결정8-4 — 위협 이동은 목적지 배치로 취급해 난입 창을 연다.
                 PlaceThreat(sv, moved, "시간 도약");
             }
@@ -802,10 +802,13 @@ namespace MarvelChampionsPC.Engine
             {
                 // 웨이브7 검수(40047) — 추가 부스트 카드는 BoostCards에 넣어 ★ 능력까지 해결되게 한다.
                 BoostCards.Add(extra);
+                // 정리 3단계 항목12 — 더 받은 부스트에도 하늘 높이(53005) 제시.
+                // 아이콘 합산 전에 교환해 교체된 카드 아이콘을 센다.
+                extra = W97OfferUpUpAway(kind, extra, BoostCards, BoostActivatingEnemy);
                 // 구간38 P3 — 더 받은 부스트 카드에도 증폭 아이콘이 적용된다.
                 int add = CountBoostIcons(Math.Max(0, extra.Def.Boost), new List<Card> { extra }) + AmplifyIconsInPlay();
                 icons += add;
-                Say($"운도 실력: 부스트 카드 '{extra.Name}'을(를) 더 받습니다. (아이콘 +{add})");
+                Say($"운도 실력: 부스트 카드 {Josa.QEul(extra.Name)} 더 받습니다. (아이콘 +{add})");
                 // 구간22 재검수 P1 — 더 받은 카드에도 레이스·목표 확보·아이콘 취소
                 // 창을 열고, 추가 부스트 ★면 그만큼 더 뽑아 인쇄 아이콘을 더한다.
                 var drawnExtra = new List<Card>();
@@ -834,7 +837,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "뜻밖의 행운",
-                Message = $"'{revealed.Name}'을(를) 공개했습니다. 뜻밖의 행운을 버려 그 효과를 취소하고 다른 조우 카드를 공개할까요?",
+                Message = $"{Josa.QEul(revealed.Name)} 공개했습니다. 뜻밖의 행운을 버려 그 효과를 취소하고 다른 조우 카드를 공개할까요?",
                 PreviewCode = "40048",
                 Mode = ChoiceMode.Interrupt,
                 CancelLabel = "넘어간다"
@@ -906,7 +909,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "사이미타",
-                Message = $"'{played.Name}'을(를) 플레이했습니다. 사이미타를 소진해 적 하나에게 피해 2점을 줄까요?",
+                Message = $"{Josa.QEul(played.Name)} 플레이했습니다. 사이미타를 소진해 적 하나에게 피해 2점을 줄까요?",
                 PreviewCode = "40029",
                 CancelLabel = "넘어간다"
             };
@@ -977,7 +980,7 @@ namespace MarvelChampionsPC.Engine
                     var wp = new ChoicePrompt
                     {
                         Title = "울프스베인",
-                        Message = $"'{top.Name}'은(는) 말한 종류입니다. 손에 넣을까요?",
+                        Message = $"{Josa.QEun(top.Name)} 말한 종류입니다. 손에 넣을까요?",
                         PreviewCode = "40051",
                         CancelLabel = "버린 더미에 둔다"
                     };
@@ -987,9 +990,9 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(top);
                     top.Zone = Zone.Hand;
                     Hand.Add(top);
-                    Say($"울프스베인: '{top.Name}'은(가) 말한 종류라 손에 넣습니다.");
+                    Say($"울프스베인: {Josa.QIga(top.Name)} 말한 종류라 손에 넣습니다.");
                 }
-                else Say($"울프스베인: '{top.Name}'은(는) 말한 종류가 아닙니다.");
+                else Say($"울프스베인: {Josa.QEun(top.Name)} 말한 종류가 아닙니다.");
                 Ui.Refresh();
             }
         }
@@ -1012,7 +1015,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "감시",
-                Message = $"'{scheme.Name}'에서 위협 {removed}이(가) 제거되었습니다. 감시를 버리고 다른 음모에서 같은 양을 제거할까요?",
+                Message = $"'{scheme.Name}'에서 위협 {Josa.Iga(removed)} 제거되었습니다. 감시를 버리고 다른 음모에서 같은 양을 제거할까요?",
                 PreviewCode = "40055",
                 Mode = ChoiceMode.Interrupt,
                 CancelLabel = "넘어간다"
@@ -1122,14 +1125,14 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             if (flipped.Count > 0)
-                Say($"칼리반: 덱 맨 위에서 {string.Join(", ", flipped.Select(c => c.Name))}을(를) 버립니다.");
+                Say($"칼리반: 덱 맨 위에서 {Josa.Eul(string.Join(", ", flipped.Select(c => c.Name)))} 버립니다.");
             if (found != null && Discard.Contains(found))
             {
                 Discard.Remove(found);
                 ResetCard(found);
                 found.Zone = Zone.Hand;
                 Hand.Add(found);
-                Say($"칼리반: '{found.Name}'을(를) 손에 넣습니다.");
+                Say($"칼리반: {Josa.QEul(found.Name)} 손에 넣습니다.");
             }
             Ui.Refresh();
         }
@@ -1214,7 +1217,7 @@ namespace MarvelChampionsPC.Engine
             pick.Host = ally;
             ally.Attachments.Add(pick);
             InitEntryCounters(pick);
-            Say($"데스록: '{pick.Name}'을(를) 장착합니다.");
+            Say($"데스록: {Josa.QEul(pick.Name)} 장착합니다.");
             Ui.Refresh();
         }
 
@@ -1328,7 +1331,7 @@ namespace MarvelChampionsPC.Engine
                     Deck.Remove(pick);
                     pick.Zone = Zone.Hand;
                     Hand.Add(pick);
-                    Say($"호프 서머스: '{pick.Name}'을(를) 손에 넣습니다.");
+                    Say($"호프 서머스: {Josa.QEul(pick.Name)} 손에 넣습니다.");
                 }
                 Shuffle(Deck);
             }
@@ -1381,7 +1384,7 @@ namespace MarvelChampionsPC.Engine
                 purge.Owner = me;
                 purge.Threat = SideSchemeBaseThreat(purge);   // 웨이브7 검수(40031) — 남은 위협을 이어받지 않는다
                 if (!SideSchemes.Contains(purge)) SideSchemes.Add(purge);
-                Say($"테크노바이러스 재발: '{purge.Name}'을(를) 플레이 영역에 놓습니다. (위협 {purge.Threat})");
+                Say($"테크노바이러스 재발: {Josa.QEul(purge.Name)} 플레이 영역에 놓습니다. (위협 {purge.Threat})");
                 W71EnforcePssLimit();
             }
             else Say("테크노바이러스 재발: 이미 플레이 중인 테크노바이러스 정화에 장착합니다.");
@@ -1471,7 +1474,7 @@ namespace MarvelChampionsPC.Engine
             InitEntryCounters(card);
             card.Host = host;
             host.Attachments.Add(card);
-            Say($"{card.Name}을(를) {host.Name}에게 장착합니다.");
+            Say($"{Josa.Eul(card.Name)} {host.Name}에게 장착합니다.");
             Ui.Refresh();
             return true;
         }
@@ -1484,7 +1487,7 @@ namespace MarvelChampionsPC.Engine
             InitEntryCounters(card);
             card.Host = Identity;
             Identity.Attachments.Add(card);
-            Say($"{card.Name}을(를) {IdentityName}에게 장착합니다.");
+            Say($"{Josa.Eul(card.Name)} {IdentityName}에게 장착합니다.");
             Ui.Refresh();
             return true;
         }
@@ -1492,11 +1495,11 @@ namespace MarvelChampionsPC.Engine
         /// <summary>40033 과거로 되돌리기 — 피해 제한. 케이블 플레이어는 자신과 교전하지
         /// 않은 적(빌런 포함 — 빌런은 어느 플레이어와도 교전 상태가 아니다, RRG ENGAGE)에게
         /// 피해를 줄 수 없고, 다른 플레이어는 케이블과 교전한 하수인을 때릴 수 없다.</summary>
-        public bool W71BlocksDamage(Card target)
+        public bool W71BlocksDamage(Card target, string sourceName = null)
         {
             if (GameEnded || target == null || target.Def == null) return false;
             if (!SideSchemes.Any(s => s.Def != null && s.Def.Code == "40033" && !IsTextBlanked(s))) return false;
-            PlayerState actor = W71ActingPlayer();   // 구간37 A6 — 출처 카드 조종자 기준
+            PlayerState actor = W71ActingPlayer(sourceName);   // 구간37 A6·정리4 묶음A — 출처 카드 조종자 기준
             if (actor == null) return false;         // 조우 효과 피해는 플레이어 제한 밖
             bool cable = W71IsCablePlayer(actor);
             if (target.Def.Kind == CardType.Villain)
@@ -1632,7 +1635,7 @@ namespace MarvelChampionsPC.Engine
             Identity.Attachments.Remove(card);
             card.Host = null;
             DiscardFromPlay(card, "초능력 반동");
-            Say($"초능력 반동: '{pick.Name}'을(를) 버려 이 카드를 버립니다.");
+            Say($"초능력 반동: {Josa.QEul(pick.Name)} 버려 이 카드를 버립니다.");
             Ui.Refresh();
         }
 

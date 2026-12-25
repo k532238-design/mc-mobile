@@ -192,7 +192,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
             p.FacedownEncounters.Add(c);
-            Say($"{reason}: {p.Label}이(가) 뒷면 조우 카드 1장을 받습니다. (앞 뒷면 조우 {p.FacedownEncounters.Count}장)");
+            Say($"{reason}: {Josa.Iga(p.Label)} 뒷면 조우 카드 1장을 받습니다. (앞 뒷면 조우 {p.FacedownEncounters.Count}장)");
             return true;
         }
 

@@ -225,7 +225,7 @@ namespace MarvelChampionsPC.Engine
         public void W112RevealFound(Card c, string source)
         {
             if (c == null) return;
-            Say($"{source}: '{c.Name}'을(를) 찾아 공개합니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 찾아 공개합니다.");
             c.FaceDown = false;
             RevealDealtEncounterCard(c, source, Active);
         }
@@ -234,6 +234,7 @@ namespace MarvelChampionsPC.Engine
         public void W112RemoveFromGame(Card c, string source)
         {
             if (c == null) return;
+            if (Minions.Contains(c) && W65PsionicShieldSave(c)) return;   // 항목10 — 제거 대신 치료
             EncounterDeck.Remove(c);
             EncounterDiscard.Remove(c);
             SetAside.Remove(c);
@@ -256,7 +257,7 @@ namespace MarvelChampionsPC.Engine
             }
             ResetCard(c);
             c.Zone = Zone.Removed;
-            Say($"{source}: '{c.Name}'을(를) 게임에서 제거합니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 게임에서 제거합니다.");
             Ui.Refresh();
         }
 
@@ -265,7 +266,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (a == null) return;
             if (a.Host != null) { a.Host.Attachments.Remove(a); a.Host = null; }
-            Say($"{source}: '{a.Name}'을(를) 버립니다.");
+            Say($"{source}: {Josa.QEul(a.Name)} 버립니다.");
             ToEncounterDiscard(a);
             Ui.Refresh();
         }
@@ -294,7 +295,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
             if (!Villain.FacedownBoosts.Contains(c)) Villain.FacedownBoosts.Add(c);
-            Say($"{source}: '{c.Name}'을(를) {Villain.Name}에게 뒷면 부스트 카드로 줍니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} {Villain.Name}에게 뒷면 부스트 카드로 줍니다.");
             Ui.Refresh();
         }
 
@@ -395,7 +396,7 @@ namespace MarvelChampionsPC.Engine
         public bool W112VillainCannotActivate()
         {
             if (Villain == null || W112VillainAttachment("60113b") == null) return false;
-            Say($"메리 워커: {Villain.Name}은(는) 활성화할 수 없습니다.");
+            Say($"메리 워커: {Josa.Eun(Villain.Name)} 활성화할 수 없습니다.");
             Ui.Refresh();
             return true;
         }
@@ -479,7 +480,7 @@ namespace MarvelChampionsPC.Engine
                 c.Attachments.Any(a => W112Code(a, "60071") && !IsTextBlanked(a)));
             if (ally == null) return targetedAlly;
             W112PursuitAlly = ally;
-            Say($"끈질긴 추격: 빌런이 당신 대신 {ally.Name}을(를) 공격합니다. 이 공격은 압살을 얻습니다.");
+            Say($"끈질긴 추격: 빌런이 당신 대신 {Josa.Eul(ally.Name)} 공격합니다. 이 공격은 압살을 얻습니다.");
             return ally;
         }
 
@@ -603,7 +604,8 @@ namespace MarvelChampionsPC.Engine
             if (code != "60101" && code != "60102" && code != "60103" && code != "60104" &&
                 code != "60182" && code != "60183" && code != "60202" && code != "60203") return;
             if (!Minions.Contains(target) || IsTextBlanked(target)) return;
-            Say($"취약: {target.Name}이(가) {(st == Status.Stunned ? "기절" : "혼란")} 상태가 되어 버려집니다.");
+            if (W65PsionicShieldSave(target)) return;   // 항목10 — 버림 대신 치료
+            Say($"취약: {Josa.Iga(target.Name)} {(st == Status.Stunned ? "기절" : "혼란")} 상태가 되어 버려집니다.");
             Minions.Remove(target);
             foreach (Card a in target.Attachments.ToList()) DiscardFromPlay(a);
             target.Attachments.Clear();
@@ -710,7 +712,7 @@ namespace MarvelChampionsPC.Engine
             int total = W112PsycheDamageTokens + W112PsycheThreatTokens;
             Villain.Damage = 0;
             Villain.MaxHp = Villain.Def.Hp * PlayerCount;
-            Say($"{Villain.Name}이(가) 격파되는 대신 불안정한 정신에 피해 토큰 1개를 놓고 체력을 {Villain.MaxHp}로 초기화합니다. (토큰 {total}/3)");
+            Say($"{Josa.Iga(Villain.Name)} 격파되는 대신 불안정한 정신에 피해 토큰 1개를 놓고 체력을 {Villain.MaxHp}로 초기화합니다. (토큰 {total}/3)");
             Ui.Refresh();
             if (total >= 3) Win("불안정한 정신에 토큰이 3개 놓였습니다!");
             return true;

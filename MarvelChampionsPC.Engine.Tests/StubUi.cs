@@ -61,6 +61,17 @@ namespace MarvelChampionsPC.EngineTests
                 if (custom != null) return Finish(custom, r);
             }
             var res = new PaymentResult();
+            // 구간48 A1 — 조직 지원 소진은 본체(50014) 동반·최대 3장일 때만 집는다.
+            Func<ResourceOption, bool> orgOk = o =>
+            {
+                if (o.Source != "w91org") return true;
+                if (!res.Used.Any(u => u.Source == "hand" && u.Card != null &&
+                                       u.Card.Def != null && u.Card.Def.Code == "50014")) return false;
+                var cards = new HashSet<Card>();
+                foreach (var u in res.Used)
+                    if (u.Source == "w91org" && u.Card != null) cards.Add(u.Card);
+                return cards.Contains(o.Card) || cards.Count < 3;
+            };
             if (r.OpenAmount)
             {
                 int have = 0;
@@ -68,7 +79,7 @@ namespace MarvelChampionsPC.EngineTests
                 foreach (var o in r.Options.OrderByDescending(o => o.Value))
                 {
                     if (picks >= OpenPicks) break;
-                    if (o.Value <= 0) continue;
+                    if (o.Value <= 0 || !orgOk(o)) continue;
                     res.Used.Add(o);
                     have += o.Value;
                     picks++;
@@ -91,7 +102,7 @@ namespace MarvelChampionsPC.EngineTests
                     foreach (var o in r.Options.Where(o => o.Type == "physical" || o.Type == "wild").OrderByDescending(o => o.Value))
                     {
                         if (have >= need) break;
-                        if (o.Value <= 0) continue;
+                        if (o.Value <= 0 || !orgOk(o)) continue;
                         res.Used.Add(o);
                         have += o.Value;
                         if (o.Card != null && o.Source == "hand") usedCards.Add(o.Card);
@@ -108,8 +119,8 @@ namespace MarvelChampionsPC.EngineTests
                     foreach (char ch in r.RequireMix)
                     {
                         string type = ch == 'e' ? "energy" : ch == 'm' ? "mental" : "physical";
-                        var hit = pool.FirstOrDefault(o => o.Type == type && left[o] > 0)
-                                   ?? pool.FirstOrDefault(o => o.Type == "wild" && left[o] > 0);
+                        var hit = pool.FirstOrDefault(o => o.Type == type && left[o] > 0 && orgOk(o))
+                                   ?? pool.FirstOrDefault(o => o.Type == "wild" && left[o] > 0 && orgOk(o));
                         if (hit == null) { res.Cancelled = true; break; }
                         left[hit]--;
                         if (taken.Add(hit)) res.Used.Add(hit);
@@ -123,7 +134,7 @@ namespace MarvelChampionsPC.EngineTests
             foreach (var o in r.Options.OrderByDescending(o => o.Value))
             {
                 if (have2 >= need2) break;
-                if (o.Value <= 0) continue;
+                if (o.Value <= 0 || !orgOk(o)) continue;
                 if (res.Used.Any(u => u.Card == o.Card && u.Source == "hand")) continue;
                 res.Used.Add(o);
                 have2 += o.Value;

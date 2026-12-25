@@ -129,7 +129,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                             if (a.Def.Res.Contains("wild") && !a.Def.Permanent) cand.Add(a);
                     if (cand.Count == 0)
                     {
-                        rt.Say($"\"전쟁을 불러라!\": {p.Label}은(는) 버릴 인쇄 [wild] 자원 카드가 없습니다.");
+                        rt.Say($"\"전쟁을 불러라!\": {Josa.Eun(p.Label)} 버릴 인쇄 [wild] 자원 카드가 없습니다.");
                         continue;
                     }
                     Card pick = cand[0];
@@ -142,11 +142,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                             PreviewCode = "28022",
                             Cancelable = false
                         };
-                        foreach (Card c in cand) prompt.Add(c.Name + "을(를) 버린다", c);
+                        foreach (Card c in cand) prompt.Add(Josa.Eul(c.Name) + " 버린다", c);
                         int i = rt.Choose(prompt);
                         if (i >= 0 && i < prompt.Options.Count) pick = (Card)prompt.Options[i].Tag;
                     }
-                    rt.Say($"\"전쟁을 불러라!\": {p.Label}이(가) {pick.Name}을(를) 버립니다.");
+                    rt.Say($"\"전쟁을 불러라!\": {Josa.Iga(p.Label)} {Josa.Eul(pick.Name)} 버립니다.");
                     g.DiscardFromPlay(pick, "\"전쟁을 불러라!\"");
                     // 핀포인트 등으로 버림이 대체되면 "discarded this way"에 세지 않는다.
                     if (p.Discard.Contains(pick)) discarded++;
@@ -264,7 +264,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.ResetCard(pick);
             pick.Zone = Zone.Hand;
             rt.Hand.Add(pick);
-            rt.Say($"더 로커스트: '{pick.Name}'을(를) 손에 넣습니다.");
+            rt.Say($"더 로커스트: {Josa.QEul(pick.Name)} 손에 넣습니다.");
             rt.Refresh();
         }
     }
@@ -336,7 +336,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.ResetCard(c);
                 c.Zone = Zone.Hand;
                 g.Hand.Add(c);
-                rt.Say($"무관용: '{c.Name}'을(를) 손에 넣습니다.");
+                rt.Say($"무관용: {Josa.QEul(c.Name)} 손에 넣습니다.");
             }
             rt.Refresh();
         }
@@ -454,7 +454,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 var ask = new ChoicePrompt
                 {
                     Title = "챔피언 이동 벙커",
-                    Message = $"{target.Label}이(가) 카드 2장을 뽑고 손에서 카드 2장을 버릴까요?",
+                    Message = $"{Josa.Iga(target.Label)} 카드 2장을 뽑고 손에서 카드 2장을 버릴까요?",
                     PreviewCode = "28020",
                     CancelLabel = "뽑지 않는다",
                     PlayerIndex = target.Index
@@ -462,11 +462,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 ask.Add("2장 뽑고 2장 버린다");
                 if (rt.Choose(ask) != 0)
                 {
-                    rt.Say($"챔피언 이동 벙커: {target.Label}이(가) 뽑지 않기로 했습니다.");
+                    rt.Say($"챔피언 이동 벙커: {Josa.Iga(target.Label)} 뽑지 않기로 했습니다.");
                     rt.Refresh();
                     return;
                 }
-                rt.Say($"챔피언 이동 벙커: {target.Label}이(가) 카드 2장을 뽑습니다.");
+                rt.Say($"챔피언 이동 벙커: {Josa.Iga(target.Label)} 카드 2장을 뽑습니다.");
                 g.DrawFor(target, 2);
                 for (int k = 0; k < 2 && g.Hand.Count > 0 && !rt.GameEnded; k++)
                 {

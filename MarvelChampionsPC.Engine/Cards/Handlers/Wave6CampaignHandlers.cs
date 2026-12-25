@@ -16,7 +16,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         /// <summary>이 카드를 게임과 캠페인 풀에서 제거한다.</summary>
         public static void RemoveFromGame(CardRuntime rt, Card card, string reason)
         {
-            rt.Say($"{reason}: '{card.Name}'을(를) 게임과 캠페인 풀에서 제거합니다.");
+            rt.Say($"{reason}: {Josa.QEul(card.Name)} 게임과 캠페인 풀에서 제거합니다.");
             rt.Play.Remove(card);
             if (card.Host != null) { card.Host.Attachments.Remove(card); card.Host = null; }
             // 웨이브6 검수 D — '게임에서 제거'는 승리 영역이 아니다(승리 값으로 세면 안 된다).
@@ -256,7 +256,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Value = 2,
                 Source = "role"
             });
-            rt.Say($"{_label}: '{playing.Name}'을(를) 위해 [wild][wild] 자원을 생성합니다.");
+            rt.Say($"{_label}: {Josa.QEul(playing.Name)} 위해 [wild][wild] 자원을 생성합니다.");
             return true;
         }
     }

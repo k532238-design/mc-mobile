@@ -251,7 +251,7 @@ namespace MarvelChampionsPC.Engine
                                 "62007", "준비시킨다"))
                             continue;
                         gym.Exhausted = true;
-                        Say("포그웰 체육관: " + target.Name + "을(를) 준비시킵니다.");
+                        Say("포그웰 체육관: " + Josa.Eul(target.Name) + " 준비시킵니다.");
                         TryReady(target, "포그웰 체육관", gymOwner);
                     }
                     if (GameEnded) return;
@@ -429,7 +429,7 @@ namespace MarvelChampionsPC.Engine
                 var req = new PaymentRequest
                 {
                     Title = "맞서다", CardKo = card.Def.Ko,
-                    Message = "비용 " + cost + "을(를) 지불하세요.",
+                    Message = "비용 " + Josa.Eul(cost) + " 지불하세요.",
                     Card = card.Def, PlayingCard = card, Cost = cost
                 };
                 req.Options.AddRange(BuildPaymentOptions(card));
@@ -480,7 +480,7 @@ namespace MarvelChampionsPC.Engine
                 using (As(owner))
                 {
                     if (!W115Ask("발키리",
-                            ally.Name + "이(가) 격파되려 합니다. 발키리를 버려 대신 그 동료의 체력이 1 남을 때까지 치료할까요?",
+                            Josa.Iga(ally.Name) + " 격파되려 합니다. 발키리를 버려 대신 그 동료의 체력이 1 남을 때까지 치료할까요?",
                             "62014", "발키리를 버린다"))
                         continue;
                     owner.Play.Remove(valkyrie);
@@ -504,12 +504,12 @@ namespace MarvelChampionsPC.Engine
         public void W115AfterResourceSpent(Card card)
         {
             if (!W115Code(card, "62016") || GameEnded || Form != Form.Hero) return;
-            if (!Play.Any(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Damage > 0)) return;
+            // 정리1B A9 — 피해 입은 동료가 없어도 제시하고, 대상도 피해 0 동료 포함(21058 앞군 기준).
             if (!W115Ask("혁신",
                     "혁신을 소비했습니다. 당신이 조종하는 동료 하나의 피해 1점을 치료할까요?",
                     "62016", "치료한다"))
                 return;
-            Card ally = PickAlly("혁신 — 피해 1 치료", false, true, c => c.Damage > 0);
+            Card ally = PickAlly("혁신 — 피해 1 치료", false);
             if (ally != null) Heal(ally, 1);
             Ui.Refresh();
         }
@@ -664,10 +664,11 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             bool hasBoost = HasStarBoostIcon(top.Def);   // 구간14 재검수 A ★ 판정 통일
-            Say("사이드와인더: 조우 덱 맨 위 카드 " + top.Name + "을(를) 버립니다. (강제 난입)");
+            Say("사이드와인더: 조우 덱 맨 위 카드 " + Josa.Eul(top.Name) + " 버립니다. (강제 난입)");
             ToEncounterDiscard(top);
             if (!hasBoost) return;
             PlayerState attacking = (attacker != null ? ControllerOf(attacker) : null) ?? Active;
+            if (W65PsionicShieldSave(target)) return;   // 항목10 — 뒷면 조우행 대신 치료
             Minions.Remove(target);
             foreach (Card a in target.Attachments.ToList()) DiscardFromPlay(a, "사이드와인더");
             target.Attachments.Clear();

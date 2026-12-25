@@ -143,7 +143,7 @@ namespace MarvelChampionsPC.Engine
         public bool W6IdentityActionBlocked(string what)
         {
             if (!W6WrappedInMetal) return false;
-            Say($"금속에 휘감기다: 아이덴티티는 {what}을(를) 할 수 없습니다.");
+            Say($"금속에 휘감기다: 아이덴티티는 {Josa.Eul(what)} 할 수 없습니다.");
             Ui.Sound(SoundKind.Deny);
             return true;
         }
@@ -187,7 +187,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             PlayerState owner = minion.EngagedWith ?? Active;
-            Say($"협동({trait}): {minion.Name}이(가) 교전 중인 플레이어에게 활성화합니다.");
+            Say($"협동({trait}): {Josa.Iga(minion.Name)} 교전 중인 플레이어에게 활성화합니다.");
             using (As(owner)) MinionActivation(minion);
             Ui.Refresh();
         }
@@ -222,7 +222,7 @@ namespace MarvelChampionsPC.Engine
             Card top;
             int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
             if (top == null) return;
-            Say($"세이버투스: {top.Name}을(를) 버립니다. (부스트 아이콘 {icons})");
+            Say($"세이버투스: {Josa.Eul(top.Name)} 버립니다. (부스트 아이콘 {icons})");
             if (icons > 0)
             {
                 Heal(villain, icons);
@@ -243,10 +243,12 @@ namespace MarvelChampionsPC.Engine
             bool webCancelled = false;
             if (SmOfferWebBinding(Villain, out webCancelled) && webCancelled) return;
             if (W81FrozenSolidCancelsActivation(Villain)) { Ui.Refresh(); return; }
+            // 구간43 근사 A1 — 템퍼스(45042): 이 경로의 카드 효과 암약도 취소할 수 있다.
+            if (W82TempusCancelsVillainScheme()) { Ui.Refresh(); return; }
             if (Villain.Confused)
             {
                 Villain.Status &= ~Status.Confused;
-                Say($"{Villain.Name}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거) ({source})");
+                Say($"{Josa.Iga(Villain.Name)} 혼란 상태라 암약하지 못합니다. (혼란 제거) ({source})");
                 Ui.Animate(AnimKind.Status, Villain.Uid, "혼란!");
                 Ui.Refresh();
                 Ui.Pause(320);
@@ -320,11 +322,11 @@ namespace MarvelChampionsPC.Engine
                 {
                     // 구간31 E1 — 부가 음모에 붙어 있는 켈리(Host != null)는 조종 동료가 아니다.
                     var allies = Active.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted && c.Host == null).ToList();
-                    if (allies.Count == 1) { allies[0].Exhausted = true; Say($"아발란체: {allies[0].Name}을(를) 소진합니다."); }
+                    if (allies.Count == 1) { allies[0].Exhausted = true; Say($"아발란체: {Josa.Eul(allies[0].Name)} 소진합니다."); }
                     else if (allies.Count > 1)
                     {
                         Card pick = PickCharacter("아발란체 — 소진할 동료", allies, true);
-                        if (pick != null) { pick.Exhausted = true; Say($"아발란체: {pick.Name}을(를) 소진합니다."); }
+                        if (pick != null) { pick.Exhausted = true; Say($"아발란체: {Josa.Eul(pick.Name)} 소진합니다."); }
                     }
                     break;
                 }
@@ -342,7 +344,7 @@ namespace MarvelChampionsPC.Engine
                     foreach (Card victim in victims)
                     {
                         AddStatus(victim, Status.Stunned, "기절");
-                        Say($"블롭: 공격으로 피해를 입은 {victim.Name}이(가) 기절합니다.");
+                        Say($"블롭: 공격으로 피해를 입은 {Josa.Iga(victim.Name)} 기절합니다.");
                     }
                     break;
                 }
@@ -362,7 +364,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         Card lost = Hand[Rng.Next(Hand.Count)];
                         DiscardFromHand(lost, "토드");
-                        Say($"토드: 손에서 '{lost.Name}'을(를) 무작위로 버립니다.");
+                        Say($"토드: 손에서 {Josa.QEul(lost.Name)} 무작위로 버립니다.");
                     }
                     break;
             }
@@ -386,7 +388,7 @@ namespace MarvelChampionsPC.Engine
                     chars.AddRange(Active.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && !c.Exhausted && c.Host == null));   // 구간31 E1 — 붙어 있는 켈리 제외
                     if (chars.Count == 0) { Say("아발란체: 소진할 준비 상태 캐릭터가 없습니다."); break; }
                     Card pick = chars.Count == 1 ? chars[0] : PickCharacter("아발란체 — 소진할 캐릭터", chars, true);
-                    if (pick != null) { pick.Exhausted = true; Say($"아발란체: {pick.Name}을(를) 소진합니다."); }
+                    if (pick != null) { pick.Exhausted = true; Say($"아발란체: {Josa.Eul(pick.Name)} 소진합니다."); }
                     break;
                 }
                 case "32074":   // 블롭 — 공격해 피해를 준 캐릭터를 기절
@@ -400,7 +402,7 @@ namespace MarvelChampionsPC.Engine
                         victims.Add(hurt);
                     foreach (Card victim in victims)
                     {
-                        Say($"블롭: 피해를 입은 {victim.Name}이(가) 기절합니다.");
+                        Say($"블롭: 피해를 입은 {Josa.Iga(victim.Name)} 기절합니다.");
                         AddStatus(victim, Status.Stunned, "기절");
                     }
                     break;
@@ -418,7 +420,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         Card lost = Hand[Rng.Next(Hand.Count)];
                         DiscardFromHand(lost, "토드");
-                        Say($"토드: 손에서 '{lost.Name}'을(를) 무작위로 버립니다.");
+                        Say($"토드: 손에서 {Josa.QEul(lost.Name)} 무작위로 버립니다.");
                     }
                     break;
             }
@@ -427,7 +429,7 @@ namespace MarvelChampionsPC.Engine
             if (hurt != null && (hurt == Identity || Active.Play.Contains(hurt)) &&
                 minion.Attachments.Any(a => a.Def != null && a.Def.Code == "32116" && !IsTextBlanked(a)))
             {
-                Say($"기절 광선: 피해를 입은 {hurt.Name}이(가) 기절합니다.");
+                Say($"기절 광선: 피해를 입은 {Josa.Iga(hurt.Name)} 기절합니다.");
                 AddStatus(hurt, Status.Stunned, "기절");
             }
             // 에너지 배리어(32103) — 장착된 하수인이 공격한 뒤 그 하수인에게 강인함
@@ -541,7 +543,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = ally.Name,
-                    Message = $"붐붐이 {target.Name}을(를) 공격했습니다. 반응으로 그 적에게 폭탄 카운터 1개를 놓을까요?",
+                    Message = $"붐붐이 {Josa.Eul(target.Name)} 공격했습니다. 반응으로 그 적에게 폭탄 카운터 1개를 놓을까요?",
                     PreviewCode = "32090", CancelLabel = "넘어간다"
                 };
                 p.Add("반응 사용 — 폭탄 카운터 1개");
@@ -639,7 +641,7 @@ namespace MarvelChampionsPC.Engine
                 if (pool.Count == 0) { Say("잠입: 버릴 동료나 서포트가 없습니다."); return; }
                 Card pick = pool.Count == 1 ? pool[0] : PickCharacter("잠입 — 버릴 동료나 서포트", pool, true);
                 if (pick == null) pick = pool[0];
-                Say($"잠입: '{pick.Name}'을(를) 버립니다.");
+                Say($"잠입: {Josa.QEul(pick.Name)} 버립니다.");
                 DiscardFromPlay(pick, "잠입");
                 Ui.Refresh();
                 return;
@@ -710,7 +712,7 @@ namespace MarvelChampionsPC.Engine
                 if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) continue;
                 ApplyPayment(pay, 3);
                 DiscardFromPlay(g, g.Name);
-                Say($"{g.Name}을(를) 버렸습니다.");
+                Say($"{Josa.Eul(g.Name)} 버렸습니다.");
             }
         }
 

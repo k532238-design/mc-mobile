@@ -1101,6 +1101,7 @@ body.show-zones .zone{outline:1.5px dashed #f4b94288;outline-offset:1px;border-r
   padding:0 calc(var(--u)*11);border:1px solid var(--line);border-radius:99px;
   background:#0F121Ae6;font-size:calc(var(--u)*11.5);font-weight:700;color:var(--ink);white-space:nowrap}
 .simplebtn small{color:var(--mut);font-weight:600}
+.magik-top img{height:calc(var(--u)*24);width:auto;border-radius:calc(var(--u)*3)}
 .simplebtn b{color:var(--gold);font-size:calc(var(--u)*13);font-variant-numeric:tabular-nums}
 .railfoot{position:absolute;right:calc(var(--u)*2);bottom:calc(var(--u)*34);z-index:6;padding:0}
 .endturn{width:calc(var(--u)*104);height:calc(var(--u)*38);font-size:calc(var(--u)*14)}
@@ -2926,3 +2927,9 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
 /* 게임 메뉴(body 부착, px): 42px·15px·간격 10px → 34px·13px·6px */
 .gmenu-box{gap:6px}
 .gmenu-btn{height:34px;font-size:13px;padding:0 14px}
+
+/* ── 캠페인 임무 지역(구간45) ───────────────────────────────────────
+   임무 지역 동료·감독관·요원이 있을 때만 하수인 줄과 구분선 사이에
+   한 줄이 생긴다. 이름표는 왼쪽 위에 겹쳐 두고 카드는 가운데 정렬. */
+#missionField{position:relative}
+#missionField .field-tag{pointer-events:none}

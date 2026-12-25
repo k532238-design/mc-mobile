@@ -106,7 +106,7 @@ namespace MarvelChampionsPC.Engine
                         ? list[0]
                         : PickSchemeList("플레이어 부가 음모 한도 초과", list);
                 if (drop == null) drop = list[list.Count - 1];
-                Say($"플레이어 부가 음모 한도({W71PssLimit}장)를 넘어 '{drop.Name}'을(를) 버립니다. (격파 아님)");
+                Say($"플레이어 부가 음모 한도({W71PssLimit}장)를 넘어 {Josa.QEul(drop.Name)} 버립니다. (격파 아님)");
                 W71DiscardPss(drop);
             }
         }
@@ -161,7 +161,7 @@ namespace MarvelChampionsPC.Engine
             {
                 scheme.Zone = Zone.Victory;
                 VictoryDisplay.Add(scheme);
-                Say($"'{scheme.Name}'을(를) 승리 영역에 넣습니다. (승리 0)");
+                Say($"{Josa.QEul(scheme.Name)} 승리 영역에 넣습니다. (승리 0)");
             }
             else
             {
@@ -187,16 +187,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (minion == null || !Minions.Contains(minion)) return;
             Minions.Remove(minion);
-            foreach (Card a in minion.Attachments.ToList())
-            {
-                minion.Attachments.Remove(a);
-                a.Host = null;
-                DiscardFromPlay(a, "경비 제거");
-            }
-            minion.Attachments.Clear();
-            ResetCard(minion);
-            minion.Zone = Zone.EncounterDiscard;
-            EncounterDiscard.Add(minion);
+            // 구간41 E11 — 공용 조우 버림 경로를 타 사이버 개조(43031) 섞기·승리·수집품을 적용한다.
+            ToEncounterDiscard(minion);
             Ui.Refresh();
         }
 
@@ -244,12 +236,12 @@ namespace MarvelChampionsPC.Engine
                             Message = "[[정예]]가 아닌 하수인 1명을 버릴 수 있습니다.",
                             CancelLabel = "넘어간다"
                         };
-                        foreach (Card m in cands) prompt.Add(m.Name + "을(를) 버린다", m, "하수인");
+                        foreach (Card m in cands) prompt.Add(Josa.Eul(m.Name) + " 버린다", m, "하수인");
                         int pick = Choose(prompt);
                         if (pick < 0 || pick >= prompt.Options.Count) continue;
                         Card target = prompt.Options[pick].Tag as Card;
                         if (target == null) continue;
-                        Say($"경비 제거: {target.Name}을(를) 버립니다.");
+                        Say($"경비 제거: {Josa.Eul(target.Name)} 버립니다.");
                         // 웨이브7 검수(40054) — 원문은 "discard"다. 격파 반응·승리 처리를 타지 않는다.
                         W71DiscardMinionFromPlay(target);
                     }
@@ -400,7 +392,7 @@ namespace MarvelChampionsPC.Engine
             // 고유 카드가 이미 플레이에 있으면 새로 들어오는 쪽을 버린다.
             if (c.Def.Unique && DuplicateUniqueInPlay(c))
             {
-                Say($"{source}: {c.Name}은(는) 고유 카드라 이미 플레이 영역에 있어 버립니다.");
+                Say($"{source}: {Josa.Eun(c.Name)} 고유 카드라 이미 플레이 영역에 있어 버립니다.");
                 ResetCard(c);
                 c.Zone = Zone.Discard;
                 Discard.Add(c);
@@ -413,7 +405,7 @@ namespace MarvelChampionsPC.Engine
                 c.Owner = Active;
                 Play.Add(c);
                 InitEntryCounters(c);
-                Say($"{source}: {c.Name}이(가) 플레이 영역에 들어옵니다.");
+                Say($"{source}: {Josa.Iga(c.Name)} 플레이 영역에 들어옵니다.");
                 // 동료 한도는 진입 능력보다 먼저 처리한다(RRG p.7).
                 EnforceAllyLimitAfterPlay(c);
                 if (!Play.Contains(c)) return;
@@ -429,7 +421,7 @@ namespace MarvelChampionsPC.Engine
             if ((c.Def.MaxOnePerPlayer && Play.Any(x => x.Def != null && x.Def.Code == c.Def.Code)) ||
                 (teamCard && Play.Any(x => x.Def != null && TraitsContain(x.Def.Traits, "Team"))))
             {
-                Say($"{source}: {c.Name}은(는) 플레이어당 최대 1장이라 버립니다.");
+                Say($"{source}: {Josa.Eun(c.Name)} 플레이어당 최대 1장이라 버립니다.");
                 ResetCard(c);
                 c.Zone = Zone.Discard;
                 Discard.Add(c);
@@ -440,7 +432,7 @@ namespace MarvelChampionsPC.Engine
             Card host = c.Def.Kind == CardType.Upgrade ? PickHostForCard(c.Def) : null;
             if (c.Def.Kind == CardType.Upgrade && Cards.CardLookup.HostPick(c.Def.Code) != null && host == null)
             {
-                Say($"{source}: {c.Name}을(를) 장착할 대상이 없어 버립니다.");
+                Say($"{source}: {Josa.Eul(c.Name)} 장착할 대상이 없어 버립니다.");
                 ResetCard(c);
                 c.Zone = Zone.Discard;
                 Discard.Add(c);
@@ -453,12 +445,12 @@ namespace MarvelChampionsPC.Engine
             {
                 c.Host = host;
                 host.Attachments.Add(c);
-                Say($"{source}: {c.Name}을(를) {host.Name}에게 장착합니다.");
+                Say($"{source}: {Josa.Eul(c.Name)} {host.Name}에게 장착합니다.");
             }
             else
             {
                 Play.Add(c);
-                Say($"{source}: {c.Name}을(를) 플레이 영역에 놓습니다.");
+                Say($"{source}: {Josa.Eul(c.Name)} 플레이 영역에 놓습니다.");
             }
             InitEntryCounters(c);
             // 제한 카드는 2장까지 — 넘으면 하나를 버린다.
@@ -477,7 +469,7 @@ namespace MarvelChampionsPC.Engine
                         Message = "제한 카드는 2장까지만 조종할 수 있습니다. 버릴 카드를 고르세요.",
                         Cancelable = false
                     };
-                    foreach (Card r in discardable) rp.Add(r.Name + "을(를) 버린다", r);
+                    foreach (Card r in discardable) rp.Add(Josa.Eul(r.Name) + " 버린다", r);
                     int ri = Choose(rp);
                     Card drop = ri >= 0 && ri < rp.Options.Count ? rp.Options[ri].Tag as Card : discardable[0];
                     DiscardFromPlay(drop, "제한");
@@ -513,7 +505,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "케이블",
-                    Message = $"부가 음모 '{scheme.Name}'을(를) 격파했습니다. 케이블을 준비시킬까요? (단계당 1회)",
+                    Message = $"부가 음모 {Josa.QEul(scheme.Name)} 격파했습니다. 케이블을 준비시킬까요? (단계당 1회)",
                     PreviewCode = "40001a",
                     CancelLabel = "넘어간다"
                 };
@@ -616,7 +608,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "강제 기억상실",
-                        Message = $"'{scheme.Name}'이(가) 격파되었습니다. 이 음모와 강제 기억상실을 승리 영역에 넣을까요?",
+                        Message = $"{Josa.QIga(scheme.Name)} 격파되었습니다. 이 음모와 강제 기억상실을 승리 영역에 넣을까요?",
                         PreviewCode = "40010",
                         CancelLabel = "넘어간다"
                     };
@@ -656,18 +648,18 @@ namespace MarvelChampionsPC.Engine
         /// 효과 출처 범위가 열려 있으면 그 카드의 조종자 기준(다른 플레이어 턴에
         /// 내 동료 반응이 내는 위협/피해 포함), 조우 효과면 플레이어 제한을 적용하지
         /// 않는다. 범위가 없으면 활성 플레이어 기준(종전).</summary>
-        public PlayerState W71ActingPlayer()
+        public PlayerState W71ActingPlayer(string sourceName = null)
         {
-            if (InEncounterEffect) return null;
-            if (!string.IsNullOrEmpty(CurrentEffect.Code)) return CurrentEffectController;
-            return Active;
+            // 정리4 묶음A 근사8 — 범위 없는 직접 호출도 출처 이름 실물의 조종자 기준으로
+            // 판정하고, 조우 출처로 확정되면 활성 플레이어로 추정하지 않는다.
+            return ActingPlayer(sourceName);
         }
 
-        public string W71ThreatRemovalBlock(Card scheme, ThreatRemovalSource via)
+        public string W71ThreatRemovalBlock(Card scheme, ThreatRemovalSource via, string sourceName = null)
         {
             if (scheme == null || scheme.Def == null) return null;
             if (via == ThreatRemovalSource.Encounter || InEncounterEffect) return null;
-            PlayerState actor = W71ActingPlayer();
+            PlayerState actor = W71ActingPlayer(sourceName);
             if (actor == null) return null;
             // 테크노바이러스 정화 — 케이블이 아닌 캐릭터는 제거할 수 없다.
             // 웨이브7 검수(40006) — 케이블 플레이어의 동료 저지도 케이블 본인이 아니므로 막는다.
@@ -722,7 +714,7 @@ namespace MarvelChampionsPC.Engine
             Card top = TopDiscardCandidate();
             if (top == null) return null;
             icons = W71ResourceIconCount(top);
-            Say($"{reason}: 덱 맨 위 '{top.Name}'을(를) 버립니다. (자원 아이콘 {icons})");
+            Say($"{reason}: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (자원 아이콘 {icons})");
             return top;
         }
 
@@ -773,7 +765,7 @@ namespace MarvelChampionsPC.Engine
                     c.FaceDown = true;
                     c.Host = lady;
                     lady.Attachments.Add(c);
-                    Say($"페인티드 레이디: '{c.Name}'을(를) 아래에 뒷면으로 놓습니다. ({lady.Attachments.Count}/3)");
+                    Say($"페인티드 레이디: {Josa.QEul(c.Name)} 아래에 뒷면으로 놓습니다. ({lady.Attachments.Count}/3)");
                 }));
             if (options.Count == 0) return;
             using (As(owner))
@@ -781,7 +773,7 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "덱 맨 위에서 버린 카드",
-                    Message = $"'{c.Name}'이(가) 덱 맨 위에서 버려졌습니다. 반응을 고르세요.",
+                    Message = $"{Josa.QIga(c.Name)} 덱 맨 위에서 버려졌습니다. 반응을 고르세요.",
                     PreviewCode = options[0].Code,
                     CancelLabel = "넘어간다"
                 };
@@ -845,7 +837,7 @@ namespace MarvelChampionsPC.Engine
             top.Zone = Zone.Hand;
             Hand.Add(top);
             W71DominoSwapUsed = Round;
-            Say($"도미노: '{handCard.Name}'을(를) 덱 맨 위로, '{top.Name}'을(를) 손으로 교환합니다.");
+            Say($"도미노: {Josa.QEul(handCard.Name)} 덱 맨 위로, {Josa.QEul(top.Name)} 손으로 교환합니다.");
             Ui.Refresh();
             W71SuperpowerFeedback();   // v3.16 초능력 반동(40069)
             return true;
@@ -885,7 +877,7 @@ namespace MarvelChampionsPC.Engine
             top.Zone = Zone.Hand;
             Hand.Add(top);
             W71NinaSwapUsed = Round;
-            Say($"니나 서먼: '{handCard.Name}'을(를) 버린 더미 맨 위로, '{top.Name}'을(를) 손으로 교환합니다.");
+            Say($"니나 서먼: {Josa.QEul(handCard.Name)} 버린 더미 맨 위로, {Josa.QEul(top.Name)} 손으로 교환합니다.");
             Ui.Refresh();
             W71SuperpowerFeedback();   // v3.16 초능력 반동(40069)
             return true;

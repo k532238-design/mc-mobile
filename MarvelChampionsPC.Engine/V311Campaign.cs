@@ -104,7 +104,7 @@ namespace MarvelChampionsPC.Engine
                         if (GameEnded || p.Defeated) continue;
                         Card m = V311DiscardEncounterUntil(c => c.Def.Kind == CardType.Minion, "익스퍼트 캠페인");
                         if (m == null) continue;
-                        Say($"익스퍼트 캠페인: 버린 하수인 '{m.Name}'을(를) {p.Label}과(와) 교전 상태로 놓습니다.");
+                        Say($"익스퍼트 캠페인: 버린 하수인 {Josa.QEul(m.Name)} {Josa.Wa(p.Label)} 교전 상태로 놓습니다.");
                         using (As(p)) PutMinion(m, false);   // v3.15.8 — 버린 하수인을 놓는다
                     }
                     break;
@@ -130,7 +130,7 @@ namespace MarvelChampionsPC.Engine
                         if (p.Defeated) continue;
                         Card att = V311DiscardEncounterUntil(c => c.Def.Kind == CardType.Attachment, "익스퍼트 캠페인");
                         if (att == null) continue;
-                        Say($"익스퍼트 캠페인: 부착물 '{att.Name}'을(를) 공개합니다.");
+                        Say($"익스퍼트 캠페인: 부착물 {Josa.QEul(att.Name)} 공개합니다.");
                         AttachToVillain(att);
                     }
                     break;
@@ -141,7 +141,7 @@ namespace MarvelChampionsPC.Engine
                             "익스퍼트 캠페인");
                         if (tech != null)
                         {
-                            Say($"익스퍼트 캠페인: [[테크닉]] 부착물 '{tech.Name}'을(를) 네뷸라에게 붙입니다.");
+                            Say($"익스퍼트 캠페인: [[테크닉]] 부착물 {Josa.QEul(tech.Name)} 네뷸라에게 붙입니다.");
                             AttachToVillain(tech);
                         }
                         break;
@@ -227,7 +227,7 @@ namespace MarvelChampionsPC.Engine
                         }
                         EncounterDeck.Remove(m);
                         EncounterDiscard.Remove(m);
-                        Say($"평판 9: {p.Label}이(가) 조우 덱에서 하수인 '{m.Name}'을(를) 찾아 교전합니다.");
+                        Say($"평판 9: {Josa.Iga(p.Label)} 조우 덱에서 하수인 {Josa.QEul(m.Name)} 찾아 교전합니다.");
                         using (As(p)) PutMinion(m, false);   // 찾아서 놓는다(공개 아님)
                         Shuffle(EncounterDeck);
                         continue;
@@ -249,7 +249,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         CardDef d = CardDatabase.Get(code);
                         Say($"평판 17: {p.Label}의 덱·버린 더미에 Planning Ahead 기록 카드 " +
-                            $"'{(d != null ? d.Ko : code)}'이(가) 없습니다.");
+                            $"{Josa.QIga((d != null ? d.Ko : code))} 없습니다.");
                         continue;
                     }
                     p.Deck.Remove(c);
@@ -258,7 +258,7 @@ namespace MarvelChampionsPC.Engine
                     c.Zone = Zone.Hand;
                     p.Hand.Add(c);
                     Shuffle(p.Deck);
-                    Say($"평판 17: {p.Label}이(가) Planning Ahead로 기록한 '{c.Name}'을(를) 찾아 손에 넣습니다.");
+                    Say($"평판 17: {Josa.Iga(p.Label)} Planning Ahead로 기록한 {Josa.QEul(c.Name)} 찾아 손에 넣습니다.");
                 }
             }
             // 노드 17 오른쪽 — Setup: 첫 번째 플레이어가 시나리오 고유 부가 음모를 찾아 공개하고 위협 1.
@@ -288,7 +288,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     EncounterDeck.Remove(side);
                     EncounterDiscard.Remove(side);
-                    Say($"평판 17: 첫 번째 플레이어가 시나리오 고유 부가 음모 '{side.Name}'을(를) 찾아 공개합니다.");
+                    Say($"평판 17: 첫 번째 플레이어가 시나리오 고유 부가 음모 {Josa.QEul(side.Name)} 찾아 공개합니다.");
                     PutSideScheme(side, "평판 트랙");
                     if (!GameEnded && SideSchemes.Contains(side))
                         PlaceThreat(side, 1, "평판 트랙");
@@ -393,7 +393,7 @@ namespace MarvelChampionsPC.Engine
                 Card c = NewCard(code);
                 c.Zone = Zone.EncounterDeck;
                 EncounterDeck.Add(c);
-                Say($"캠페인: 기록된 실험용 무기 '{c.Name}'을(를) 조우 덱에 섞습니다.");
+                Say($"캠페인: 기록된 실험용 무기 {Josa.QEul(c.Name)} 조우 덱에 섞습니다.");
             }
             Shuffle(EncounterDeck);
         }
@@ -445,7 +445,7 @@ namespace MarvelChampionsPC.Engine
                 if (pool.Count == 0)
                 {
                     // 의무 4장을 다 쓴 뒤에는 치료 선택 자체가 없다 — 왜 안 뜨는지 로그로 알린다.
-                    Say($"익스퍼트 캠페인: {p.Label}은(는) 남은 의무 카드가 없어 치료 선택이 없습니다.");
+                    Say($"익스퍼트 캠페인: {Josa.Eun(p.Label)} 남은 의무 카드가 없어 치료 선택이 없습니다.");
                     continue;
                 }
                 string obl = pool[Rng.Next(pool.Count)];
@@ -472,7 +472,7 @@ namespace MarvelChampionsPC.Engine
                         c.Zone = Zone.Deck;
                         Deck.Add(c);
                         Shuffle(Deck);
-                        Say($"익스퍼트 캠페인: 의무 '{c.Name}'을(를) {p.Label}의 덱에 넣습니다.");
+                        Say($"익스퍼트 캠페인: 의무 {Josa.QEul(c.Name)} {p.Label}의 덱에 넣습니다.");
                     }
                 }
                 using (As(p)) V311HealToFull(p, "익스퍼트 캠페인");
@@ -560,7 +560,7 @@ namespace MarvelChampionsPC.Engine
                 if (i < 0 || i >= Players.Count) continue;
                 PlayerState p = Players[i];
                 if (p.Defeated) continue;
-                Say($"레드 스컬: {p.Label}은(는) 교전 중이었으므로 조우 카드 1장을 받습니다.");
+                Say($"레드 스컬: {Josa.Eun(p.Label)} 교전 중이었으므로 조우 카드 1장을 받습니다.");
                 // 승리 처리 뒤라 게임은 이미 끝났다 — 뒷면 조우 카드로 받는다(원작 'deals themselves an encounter card').
                 V311GiveFacedownEncounter(p, "레드 스컬 (익스퍼트 캠페인)");
             }

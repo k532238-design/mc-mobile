@@ -73,7 +73,7 @@ namespace MarvelChampionsPC.Engine
                         Say("염탐하기: 조우 덱이 비어 있습니다.");
                         break;
                     }
-                    Say("염탐하기: 조우 덱 맨 위 카드 " + top.Name + "을(를) 버립니다.");
+                    Say("염탐하기: 조우 덱 맨 위 카드 " + Josa.Eul(top.Name) + " 버립니다.");
                     if (top.Def != null && (top.Def.Kind == CardType.Minion ||
                                             top.Def.Kind == CardType.SideScheme))
                     {
@@ -119,8 +119,7 @@ namespace MarvelChampionsPC.Engine
                             chosen.Deck.Remove(found);
                             found.Zone = Zone.Hand;
                             chosen.Hand.Add(found);
-                            Say("전략 회의: " + chosen.Label + "이(가) " + found.Name +
-                                "을(를) 찾아 손에 넣습니다.");
+                            Say("전략 회의: " + Josa.Iga(chosen.Label) + " " + Josa.Eul(found.Name) + " 찾아 손에 넣습니다.");
                         }
                         Shuffle(chosen.Deck);
                     }
@@ -187,8 +186,7 @@ namespace MarvelChampionsPC.Engine
                         : PickCharacter("삶의 기쁨 — 준비할 캐릭터", readyPool);
                     if (ready == null) break;
                     exhaust.Exhausted = true;
-                    Say("삶의 기쁨: " + exhaust.Name + "을(를) 소진해 " + ready.Name +
-                        "을(를) 준비합니다.");
+                    Say("삶의 기쁨: " + Josa.Eul(exhaust.Name) + " 소진해 " + Josa.Eul(ready.Name) + " 준비합니다.");
                     TryReady(ready, "삶의 기쁨");
                     break;
                 }
@@ -236,7 +234,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 case "61005": // 돌파 — 증거 반응 전용(W114OfferBreakthrough)
                 case "61018": // 법을 집행하다 — 형태 변경 반응 전용(W114AfterFormChanged)
-                    Say(card.Name + "은(는) 반응이라 해당 시점에만 사용할 수 있습니다.");
+                    Say(Josa.Eun(card.Name) + " 반응이라 해당 시점에만 사용할 수 있습니다.");
                     Ui.Sound(SoundKind.Deny);
                     break;
             }
@@ -283,13 +281,13 @@ namespace MarvelChampionsPC.Engine
                 case "61004":
                 case "61027":
                     if (Form != Form.Hero)
-                        return card.Name + "은(는) 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
+                        return Josa.Eun(card.Name) + " 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
                     if (card.Def.Code == "61027" && !W114TeamUpInPlay())
                         return "깨지지 않는 유대: 제시카 존스와 루크 케이지가 모두 플레이 영역에 있어야 합니다.";
                     return null;
                 case "61005":
                 case "61018":
-                    return card.Name + "은(는) 반응이라 해당 시점에만 사용할 수 있습니다.";
+                    return Josa.Eun(card.Name) + " 반응이라 해당 시점에만 사용할 수 있습니다.";
                 case "61006":
                     if (Form != Form.AlterEgo)
                         return "염탐하기는 일상 행동이라 일상 형태에서만 플레이할 수 있습니다.";
@@ -377,8 +375,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             if (!CanAfford(cost, ally))
                             {
-                                Say("은혜 요청: " + ally.Name + " 비용 " + cost +
-                                    "을(를) 지불할 자원이 부족합니다.");
+                                Say("은혜 요청: " + ally.Name + " 비용 " + Josa.Eul(cost) + " 지불할 자원이 부족합니다.");
                                 Ui.Sound(SoundKind.Deny);
                                 return;
                             }
@@ -386,7 +383,7 @@ namespace MarvelChampionsPC.Engine
                             {
                                 Title = "은혜 요청",
                                 CardKo = ally.Def.Ko,
-                                Message = ally.Name + " 비용 " + cost + "을(를) 지불하세요. (원래 비용 -2)",
+                                Message = ally.Name + " 비용 " + Josa.Eul(cost) + " 지불하세요. (원래 비용 -2)",
                                 Card = ally.Def,
                                 PlayingCard = ally,
                                 Cost = cost
@@ -400,7 +397,7 @@ namespace MarvelChampionsPC.Engine
                         card.Exhausted = true;
                         Deck.Remove(ally);
                         Shuffle(Deck);
-                        Say("은혜 요청: 덱에서 " + ally.Name + "을(를) 찾아 플레이합니다.");
+                        Say("은혜 요청: 덱에서 " + Josa.Eul(ally.Name) + " 찾아 플레이합니다.");
                         W114PutAllyIntoPlay(ally, "은혜 요청", true);
                         break;
                     }
@@ -429,8 +426,7 @@ namespace MarvelChampionsPC.Engine
                         }
                         if (!W114RemoveEvidence(controller, x, "4K 디지털 캠코더")) return;
                         card.Exhausted = true;
-                        Say("4K 디지털 캠코더: 증거 " + x + "개를 제거해 " + target.Name +
-                            "을(를) 버립니다.");
+                        Say("4K 디지털 캠코더: 증거 " + x + "개를 제거해 " + Josa.Eul(target.Name) + " 버립니다.");
                         W71DiscardMinionFromPlay(target);
                         break;
                     }
@@ -573,7 +569,7 @@ namespace MarvelChampionsPC.Engine
                             controller.Play.Remove(card);
                             ResetCard(card);
                             card.Zone = Zone.Removed;
-                            Say("워라밸: " + ally.Name + "과(와) 워라밸을 게임에서 제거합니다.");
+                            Say("워라밸: " + Josa.Wa(ally.Name) + " 워라밸을 게임에서 제거합니다.");
                         }
                         else
                         {
@@ -610,7 +606,7 @@ namespace MarvelChampionsPC.Engine
             {
                 if (card.Exhausted)
                 {
-                    Say(card.Name + "은(는) 이미 소진되었습니다.");
+                    Say(Josa.Eun(card.Name) + " 이미 소진되었습니다.");
                     Ui.Sound(SoundKind.Deny);
                     return;
                 }
@@ -651,7 +647,7 @@ namespace MarvelChampionsPC.Engine
                         // Wave 11 중앙 검수 — 공용 PlayCard 경로로 플레이한다(비용·대상·제한·
                         //   핸들러 해결까지 일반 플레이와 동일). 취소·차단으로 손에 남으면
                         //   강제 행동의 다른 선택지인 위협 2개로 대체한다.
-                        Say(card.Name + ": " + chosen.Name + "을(를) 플레이합니다.");
+                        Say(card.Name + ": " + Josa.Eul(chosen.Name) + " 플레이합니다.");
                         PlayCard(chosen);
                         if (Hand.Contains(chosen))
                         {
@@ -712,7 +708,7 @@ namespace MarvelChampionsPC.Engine
                             if (top.Def != null && top.Def.Res != null &&
                                 top.Def.Res.Contains("energy"))
                                 energy++;
-                            Say("캡틴 마블: 덱 맨 위 " + top.Name + "을(를) 버립니다.");
+                            Say("캡틴 마블: 덱 맨 위 " + Josa.Eul(top.Name) + " 버립니다.");
                         }
                         if (energy >= 1)
                         {
@@ -732,8 +728,7 @@ namespace MarvelChampionsPC.Engine
                                     : PickCharacter("캡틴 마블 — 혼란 상태로 만들 적", enemies);
                                 if (target != null)
                                 {
-                                    Say("캡틴 마블: [energy] 자원을 2개 이상 버려 " + target.Name +
-                                        "을(를) 혼란 상태로 만듭니다.");
+                                    Say("캡틴 마블: [energy] 자원을 2개 이상 버려 " + Josa.Eul(target.Name) + " 혼란 상태로 만듭니다.");
                                     AddStatus(target, Status.Confused, "혼란");
                                 }
                             }
@@ -835,7 +830,7 @@ namespace MarvelChampionsPC.Engine
                             p.Deck.Add(c);
                         }
                         Shuffle(p.Deck);
-                        Say("두 번째 기회: " + p.Label + "이(가) 아이덴티티 전용 카드 " +
+                        Say("두 번째 기회: " + Josa.Iga(p.Label) + " 아이덴티티 전용 카드 " +
                             specific.Count + "장을 덱에 섞어 넣습니다.");
                     }
                     return true;
@@ -861,8 +856,7 @@ namespace MarvelChampionsPC.Engine
                             p.Discard.Remove(found);
                             found.Zone = Zone.Hand;
                             p.Hand.Add(found);
-                            Say("우리 도시를 지켜라: " + p.Label + "이(가) " + found.Name +
-                                "을(를) 찾아 손에 넣습니다.");
+                            Say("우리 도시를 지켜라: " + Josa.Iga(p.Label) + " " + Josa.Eul(found.Name) + " 찾아 손에 넣습니다.");
                         }
                         Shuffle(p.Deck);
                     }

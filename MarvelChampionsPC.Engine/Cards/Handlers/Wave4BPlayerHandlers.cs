@@ -53,7 +53,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (si >= 0 && si < sp.Options.Count) pick = (Card)sp.Options[si].Tag;
             }
             rt.Game.EncounterDeck.Remove(pick);
-            rt.Say($"어느 쪽이든: 부가 음모 '{pick.Name}'을(를) 공개합니다.");
+            rt.Say($"어느 쪽이든: 부가 음모 {Josa.QEul(pick.Name)} 공개합니다.");
             rt.Game.PutSideScheme(pick, "어느 쪽이든");
             rt.Game.Shuffle(rt.Game.EncounterDeck);
             if (rt.GameEnded) return;
@@ -130,15 +130,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 if (p.Defeated || p.Identity == null) continue;
                 cands.Add(p.Identity);
-                cands.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Damage > 0));
+                cands.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally));
             }
             // 웨이브4 재검사 — "any character"라 빌런·하수인도 대상이다.
+            // 정리1B A3 — 피해 0인 캐릭터도 후보(회복 개시 확정 판정), 후보 1명 자동 선택과
+            //   취소 시 첫 후보 강제 치료를 없애고 01086 앞군과 통일한다(취소는 플레이 롤백).
             if (rt.Game.Villain != null) cands.Add(rt.Game.Villain);
             cands.AddRange(rt.Minions);
-            cands = cands.Where(c => c.Damage > 0).Distinct().ToList();
-            if (cands.Count == 0) { rt.Say("응급처치: 치료할 피해가 없습니다."); return; }
-            Card pick = cands.Count == 1 ? cands[0] : rt.PickCharacter("응급처치 — 피해 2 치료", cands, true);
-            if (pick == null) pick = cands[0];
+            cands = cands.Distinct().ToList();
+            if (cands.Count == 0) { rt.Say("응급처치: 치료할 캐릭터가 없습니다."); return; }
+            Card pick = rt.PickCharacter("응급처치 — 피해 2 치료", cands);
+            if (pick == null) return;
             rt.Say($"응급처치: {pick.Name}의 피해 2점을 치료합니다.");
             rt.Heal(pick, 2);
         }
@@ -268,7 +270,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attached.FaceDown = false;
             attached.Zone = Zone.Hand;
             rt.Hand.Add(attached);
-            rt.Say($"블랙 팬서: 장착된 '{attached.Name}'을(를) 손에 있는 것처럼 플레이합니다.");
+            rt.Say($"블랙 팬서: 장착된 {Josa.QEul(attached.Name)} 손에 있는 것처럼 플레이합니다.");
             rt.Refresh();
             bool played = rt.Game.PlayCard(attached);
             // 구간22 E4 — 비용 부족·취소로 플레이하지 못하면 손패에 남기지 않고
@@ -286,7 +288,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     attached.FaceDown = true;
                     attached.Host = card;
                     card.Attachments.Add(attached);
-                    rt.Say($"블랙 팬서: '{attached.Name}'을(를) 플레이하지 않아 다시 뒷면으로 장착합니다.");
+                    rt.Say($"블랙 팬서: {Josa.QEul(attached.Name)} 플레이하지 않아 다시 뒷면으로 장착합니다.");
                 }
                 else
                 {
@@ -294,7 +296,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     attached.FaceDown = false;
                     attached.Zone = Zone.Discard;
                     if (!rt.Discard.Contains(attached)) rt.Discard.Add(attached);
-                    rt.Say($"블랙 팬서: '{attached.Name}'을(를) 플레이하지 못했고 블랙 팬서가 떠나 버린 더미로 보냅니다.");
+                    rt.Say($"블랙 팬서: {Josa.QEul(attached.Name)} 플레이하지 못했고 블랙 팬서가 떠나 버린 더미로 보냅니다.");
                 }
                 rt.Refresh();
             }
@@ -325,7 +327,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             pick.FaceDown = true;
             pick.Host = ally;
             ally.Attachments.Add(pick);
-            rt.Say($"블랙 팬서: '{pick.Name}'을(를) 그에게 뒷면으로 장착합니다. (손에 있는 것처럼 플레이할 수 있습니다)");
+            rt.Say($"블랙 팬서: {Josa.QEul(pick.Name)} 그에게 뒷면으로 장착합니다. (손에 있는 것처럼 플레이할 수 있습니다)");
         }
     }
 
@@ -370,49 +372,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>23014 팔콘 — 조우 덱 위 3장 확인, 배반 1장마다 위협 1 제거.</summary>
+    /// <summary>23014 팔콘 — 03011과 같은 효과라 정리2 묶음1 A5 공용 처리를 쓴다
+    /// (거절 가능·있는 만큼만 보기·순찰 우회 직접 제거·배반 장수 합산 제거).</summary>
     [CardHandler("23014", Trigger = CardTrigger.AllyEnter)]
     public sealed class W4BFalcon : IAllyEnterHandler
     {
         public void OnEnterPlay(CardRuntime rt, Card ally)
         {
-            // v3.15.17 — 공개 과정 반응 연기(G, RRG v1.8 p.38): 이 반응이 공개 과정 중에
-            //   격발되면 공개 1~4단계가 끝날 때까지 대기한다. 공개 밖이면 바로 해결한다.
             Game g = rt.Game;
-            if (g.TryDeferRevealResponse("팔콘", "동료가 들어온 뒤", () => { ResolveEnter(rt, ally); return true; })) return;
-            ResolveEnter(rt, ally);
-        }
-
-        private void ResolveEnter(CardRuntime rt, Card ally)
-        {
-            // 웨이브4 재검사(23) — 선택 반응이다.
-            var q = new ChoicePrompt { Title = "팔콘", Message = "조우 덱 맨 위 3장을 보고, 배반 카드 1장마다 음모 하나에서 위협 1을 제거할까요?", PreviewCode = "23014", CancelLabel = "넘어간다" };
-            q.Add("본다");
-            if (rt.Choose(q) != 0) return;
-            var top = new List<Card>();
-            // 조우 덱이 3장 미만이면 버린 더미를 섞어 채운 뒤 계속 본다(안젤라와 같은 처리).
-            for (int i = 0; i < 3; i++)
-            {
-                Card c = rt.Game.TopEncounter();
-                if (c == null) break;
-                top.Add(c);
-            }
-            int treacheries = top.Count(c => c.Def != null && c.Def.Kind == CardType.Treachery);
-            rt.Say($"팔콘: 조우 덱 위 {top.Count}장을 봅니다 — " + string.Join(", ", top.Select(c => c.Name)));
-            // 본 카드를 원래 순서대로 조우 덱 맨 위에 되돌린다.
-            for (int i = top.Count - 1; i >= 0; i--)
-            {
-                Card c = top[i];
-                c.Zone = Zone.EncounterDeck;
-                rt.Game.EncounterDeck.Insert(0, c);
-            }
-            for (int n = 0; n < treacheries && !rt.GameEnded; n++)
-            {
-                Card s = rt.PickSchemeForThreatRemoval(1, treacheries > 1 ? $"{n + 1}/{treacheries}" : null);
-                if (s == null) break;
-                rt.Say($"팔콘: 배반 {treacheries}장 → '{s.Name}'에서 위협 1을 제거합니다.");
-                rt.RemoveThreat(s, 1, "팔콘", false);   // 결정8-2 — (thwart) 표기 없는 위협 제거는 비저지
-            }
+            if (g.TryDeferRevealResponse("팔콘", "동료가 들어온 뒤",
+                    () => { FalconHandler.ResolveEnter(rt, ally); return true; })) return;
+            FalconHandler.ResolveEnter(rt, ally);
         }
     }
 
@@ -452,7 +422,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             pick.Owner = rt.Active;
             rt.Play.Add(pick);
             rt.Game.Wave4BPhaseEndDiscard.Add(pick);
-            rt.Say($"기습: {pick.Name}을(를) 플레이 영역에 놓습니다. (이번 단계가 끝나면 버립니다)");
+            rt.Say($"기습: {Josa.Eul(pick.Name)} 플레이 영역에 놓습니다. (이번 단계가 끝나면 버립니다)");
             // 동료 한도는 진입 능력 전에 적용한다(호출과 같은 순서).
             rt.Game.EnforceAllyLimitAfterPlay(pick);
             if (rt.Play.Contains(pick)) rt.Game.OnAllyEnter(pick);
@@ -499,7 +469,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 s = rt.PickSchemeForThreatRemoval(n);
                 if (s == null) return;
             }
-            rt.Say($"세상을 구하라: {pick.Name}을(를) 버립니다. (기본 비용 {n})");
+            rt.Say($"세상을 구하라: {Josa.Eul(pick.Name)} 버립니다. (기본 비용 {n})");
             rt.Game.DiscardFromPlay(pick, "세상을 구하라");
             if (n <= 0) return;
             if (!rt.Game.ThreatRemovalCandidates(false).Contains(s))
@@ -536,7 +506,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             //   버리지 않는다. 동료를 버리는 반응으로 고른 적이 사라졌으면 다시 고른다.
             Card t = rt.PickEnemy("마지막까지 싸워라 — 피해 " + n, true, true, true);
             if (t == null) return;
-            rt.Say($"마지막까지 싸워라: {pick.Name}을(를) 버립니다. (기본 비용 {n})");
+            rt.Say($"마지막까지 싸워라: {Josa.Eul(pick.Name)} 버립니다. (기본 비용 {n})");
             rt.Game.DiscardFromPlay(pick, "마지막까지 싸워라");
             if (!rt.EnemiesContain(t))
             {
@@ -548,13 +518,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>23020 호출 — 아무 플레이어의 버린 더미 동료를 기본 비용을 지불해 낸다(21056 과 같은 카드).</summary>
+    /// <summary>23020 메이크 더 콜 — 정리 3단계 항목9 C16: 01071·03016·21056과
+    /// 같은 공용 처리(ResolveMakeTheCall)를 쓴다. 종전 별도 처리는 소유자를
+    /// 지금 플레이어로 바꾸고 진입 카운터·성향 2배·취소 롤백이 빠져 있었다.</summary>
     [CardHandler("23020", Trigger = CardTrigger.Event)]
     public sealed class W4BMakeTheCall : IEventCardHandler
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
-            Wave4BMakeTheCall.Resolve(rt, "23020", "호출");
+            rt.Game.ResolveMakeTheCall(card.Def.Code);
         }
     }
 
@@ -593,6 +565,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
         private void ResolveEnter(CardRuntime rt, Card ally)
         {
+            if (rt.Game.IsTextBlanked(ally)) return;
             // 웨이브4 재검사(23) — 선택 반응이다.
             var q = new ChoicePrompt { Title = "모킹버드", Message = "적 하나를 기절 상태로 만들까요?", PreviewCode = "23022", CancelLabel = "넘어간다" };
             q.Add("기절시킨다");
@@ -605,7 +578,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             finally { rt.Game.SuppressPlayCancelDepth--; }
             if (t == null) { rt.Say("모킹버드: 기절시킬 적이 없습니다."); return; }
             rt.AddStatus(t, Status.Stunned, "기절");
-            rt.Say($"모킹버드: {t.Name}을(를) 기절시킵니다.");
+            rt.Say($"모킹버드: {Josa.Eul(t.Name)} 기절시킵니다.");
         }
     }
 
@@ -630,7 +603,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 found.Zone = Zone.Play;
                 found.Owner = rt.Active;
                 if (!rt.Play.Contains(found)) rt.Play.Add(found);
-                rt.Say($"둘이서 세상을 마주하다: '{found.Name}'을(를) 플레이 영역에 놓습니다.");
+                rt.Say($"둘이서 세상을 마주하다: {Josa.QEul(found.Name)} 플레이 영역에 놓습니다.");
             }
             else rt.Say("둘이서 세상을 마주하다: [[테크]] 업그레이드를 찾지 못했습니다.");
             rt.Game.Shuffle(rt.Deck);
@@ -653,7 +626,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 if (!c.Exhausted) continue;
                 if (rt.Game.TryReady(c, "둘이서 세상을 마주하다"))
-                    rt.Say($"둘이서 세상을 마주하다: {c.Name}을(를) 준비시킵니다.");
+                    rt.Say($"둘이서 세상을 마주하다: {Josa.Eul(c.Name)} 준비시킵니다.");
             }
             rt.Refresh();
         }
@@ -834,7 +807,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int cost = rt.Game.ComputeCost(found.Def);
             if (cost > 0)
             {
-                var req = new PaymentRequest { Title = "비프로스트", CardKo = found.Def.Ko, Message = $"비용 {cost}을(를) 지불하세요.", Card = found.Def, PlayingCard = found, Cost = cost };
+                var req = new PaymentRequest { Title = "비프로스트", CardKo = found.Def.Ko, Message = $"비용 {Josa.Eul(cost)} 지불하세요.", Card = found.Def, PlayingCard = found, Cost = cost };
                 req.Options.AddRange(rt.Game.BuildPaymentOptions(found));
                 PaymentResult pay = rt.Game.Ui.Pay(req);
                 if (pay == null || pay.Cancelled || !Game.PaymentMeets(req, pay)) return;
@@ -849,7 +822,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             found.Owner = rt.Active;
             rt.Play.Add(found);
             rt.Game.InitEntryCounters(found);
-            rt.Say($"비프로스트: '{found.Name}'을(를) 플레이합니다. 덱을 섞습니다.");
+            rt.Say($"비프로스트: {Josa.QEul(found.Name)} 플레이합니다. 덱을 섞습니다.");
             // 동료 한도는 진입 능력 전에 적용한다(RRG p.7). '플레이'라 AllyEnteringByPlay 를 세운다.
             rt.Game.EnforceAllyLimitAfterPlay(found);
             if (rt.Play.Contains(found))
@@ -1005,7 +978,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 확인 필요 1 — 미스터 피어 비용은 준비시키는 플레이어(이 이벤트를 낸 쪽)가 낸다.
                 rt.TryReady(c, "코스믹 동맹", rt.Active);
             }
-            rt.Say($"코스믹 동맹: {a.Name} · {g.Name}을(를) 준비시킵니다.");
+            rt.Say($"코스믹 동맹: {a.Name} · {Josa.Eul(g.Name)} 준비시킵니다.");
         }
     }
 
@@ -1093,7 +1066,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 : rt.Active;
             if (p == null) p = rt.Active;
             using (rt.Game.As(p)) rt.Game.DrawToHand(1);
-            rt.Say($"어벤져스 맨션: {p.Label}이(가) 카드 1장을 뽑습니다.");
+            rt.Say($"어벤져스 맨션: {Josa.Iga(p.Label)} 카드 1장을 뽑습니다.");
             rt.Refresh();
         }
     }
@@ -1163,7 +1136,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             for (int i = 0; i < 2 && rt.Hand.Count > 0; i++)
             {
                 Card lost = rt.Hand[rt.Game.Rng.Next(rt.Hand.Count)];
-                rt.Say($"  {lost.Name}을(를) 버립니다.");
+                rt.Say($"  {Josa.Eul(lost.Name)} 버립니다.");
                 rt.Game.DiscardFromHand(lost, "가차 없는 안드로이드");
             }
         }
@@ -1207,7 +1180,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 pick.Owner = owner;
                 owner.Play.Add(pick);
                 played++;
-                rt.Say($"힘을 합쳐: {pick.Name}을(를) {owner.Label}의 플레이 영역에 놓습니다.");
+                rt.Say($"힘을 합쳐: {Josa.Eul(pick.Name)} {owner.Label}의 플레이 영역에 놓습니다.");
                 using (rt.Game.As(owner))
                 {
                     rt.Game.EnforceAllyLimitAfterPlay(pick);
@@ -1240,59 +1213,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     }
 
     // ══════════════════════════════════════════════ 공용 도우미
-
-    /// <summary>23020 호출 · 26035 같은 '다른 카드의 판' 재사용용(21056 과 같은 문장).</summary>
-    internal static class Wave4BMakeTheCall
-    {
-        public static void Resolve(CardRuntime rt, string code, string name)
-        {
-            var options = new List<KeyValuePair<PlayerState, Card>>();
-            foreach (PlayerState p in rt.Game.PlayersInPlayerOrder())
-            {
-                if (p.Defeated) continue;
-                foreach (Card c in p.Discard)
-                    // 웨이브4 재검사(23) — 이미 플레이 영역에 있는 고유 동료와 같은 카드는 놓을 수 없다.
-                    if (c.Def != null && c.Def.Kind == CardType.Ally && !rt.Game.DuplicateUniqueInPlay(c))
-                        options.Add(new KeyValuePair<PlayerState, Card>(p, c));
-            }
-            if (options.Count == 0) { rt.Say(name + ": 버린 더미에 동료가 없습니다."); return; }
-            var prompt = new ChoicePrompt { Title = name + " — 동료", PreviewCode = code, CancelLabel = "취소" };
-            foreach (var kv in options)
-                prompt.Add($"{kv.Value.Name} (비용 {Math.Max(0, kv.Value.Def.Cost)}) — {kv.Key.Label}", kv.Value);
-            int i = rt.Choose(prompt);
-            if (i < 0 || i >= prompt.Options.Count) return;
-            Card ally = (Card)prompt.Options[i].Tag;
-            PlayerState owner = options.First(kv => kv.Value == ally).Key;
-            int cost = Math.Max(0, ally.Def.Cost);
-            if (cost > 0)
-            {
-                var req = new PaymentRequest
-                {
-                    Title = name,
-                    CardKo = ally.Def.Ko,
-                    Message = $"기본 비용 {cost}을(를) 지불하세요.",
-                    Card = ally.Def,
-                    Cost = cost
-                };
-                req.Options.AddRange(rt.Game.BuildPaymentOptions(null));
-                PaymentResult p2 = rt.Game.Ui.Pay(req);
-                if (p2 == null || p2.Cancelled || !Game.PaymentMeets(req, p2)) return;
-                rt.Game.ApplyPayment(p2, cost);
-            }
-            owner.Discard.Remove(ally);
-            rt.Game.ResetCard(ally);
-            ally.Zone = Zone.Play;
-            ally.MaxHp = ally.Def.Hp;
-            ally.Owner = rt.Active;
-            rt.Play.Add(ally);
-            rt.Say($"{name}: {ally.Name}을(를) 플레이 영역에 놓습니다.");
-            // v3.15.17 — 동료 한도(RRG p.7): 진입 능력 전에 한도 초과 동료를 먼저 버린다
-            //   (PlayCardCore 동료 분기·메이크 더 콜과 같은 순서. 새로 낸 동료가 버려지면 진입 능력은 해결하지 않는다).
-            rt.Game.EnforceAllyLimitAfterPlay(ally);
-            if (rt.Play.Contains(ally)) rt.Game.OnAllyEnter(ally);
-            rt.Refresh();
-        }
-    }
 
     /// <summary>연합(Alliance): [[어벤져]]·[[가디언]] 캐릭터를 하나씩 고르는 공용 처리.
     /// 본문에 "you control" 제한이 없어 다른 플레이어의 히어로·동료도 대상이다.</summary>

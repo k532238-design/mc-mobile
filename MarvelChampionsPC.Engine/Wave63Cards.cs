@@ -27,7 +27,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = ev.Name,
-                Message = $"{source}: 위협 {threat}을(를) 놓는 대신 제거할까요?",
+                Message = $"{source}: 위협 {Josa.Eul(threat)} 놓는 대신 제거할까요?",
                 PreviewCode = "34017",
                 Mode = ChoiceMode.Interrupt,
                 CancelLabel = "넘어간다"
@@ -35,7 +35,7 @@ namespace MarvelChampionsPC.Engine
             p.Add("사용한다 — 위협 제거", ev);
             if (Choose(p) != 0) return threat;
             using (As(owner)) { if (!MtsPayAndDiscard(ev, "사이킥 조작")) return threat; }
-            Say($"사이킥 조작: 이번 활성화는 위협을 놓는 대신 메인 음모에서 위협 {threat}을(를) 제거합니다.");
+            Say($"사이킥 조작: 이번 활성화는 위협을 놓는 대신 메인 음모에서 위협 {Josa.Eul(threat)} 제거합니다.");
             Ui.Animate(AnimKind.Banner, null, "사이킥 조작!");
             RemoveThreat(MainScheme, threat, "사이킥 조작", ThreatRemovalSource.Direct);
             Ui.Refresh();
@@ -355,7 +355,7 @@ namespace MarvelChampionsPC.Engine
             if (ally == null) return;
             W5FAddPhaseTemp(ally, 2, 2);
             _w63KickerPending.Add(ally);
-            Say($"사이킥 추가타: {ally.Name}이(가) 다음 기본 저지 또는 공격에 저지 +2와 공격 +2를 얻습니다.");
+            Say($"사이킥 추가타: {Josa.Iga(ally.Name)} 다음 기본 저지 또는 공격에 저지 +2와 공격 +2를 얻습니다.");
         }
 
         /// <summary>구간33 E6 — 기본 저지/공격 1회를 마쳤으면 추가타 보정을 거둔다.

@@ -37,7 +37,7 @@ namespace MarvelChampionsPC.Engine
             if (code == "27017" || code == "27048")
             {
                 bool other = Play.Any(c => HasTrait(c, "Web-Warrior")) || SmIsWebWarriorIdentity;
-                if (!other) return $"{card.Def.Ko}은(는) [[웹 워리어]] 카드를 조종하고 있을 때만 플레이할 수 있습니다.";
+                if (!other) return $"{Josa.Eun(card.Def.Ko)} [[웹 워리어]] 카드를 조종하고 있을 때만 플레이할 수 있습니다.";
             }
             // 팀업(어린 사랑) — 그웬 스테이시와 마일스 모랄레스가 모두 플레이에 있어야 한다.
             // 웨이브5 검수 A — 아이덴티티는 Play에 없으므로 전 플레이어 아이덴티티와
@@ -48,7 +48,7 @@ namespace MarvelChampionsPC.Engine
                             || AllPlay.Any(c => c.Def.Code == "27048");
                 bool miles = Players.Any(p => !p.Defeated && p.HeroDef != null && p.HeroDef.Code == "27030a")
                              || AllPlay.Any(c => c.Def.Code == "27011" || c.Def.Code == "13019");
-                if (!gwen || !miles) return $"{card.Def.Ko}은(는) 그웬 스테이시와 마일스 모랄레스가 모두 플레이 영역에 있어야 합니다.";
+                if (!gwen || !miles) return $"{Josa.Eun(card.Def.Ko)} 그웬 스테이시와 마일스 모랄레스가 모두 플레이 영역에 있어야 합니다.";
             }
             return null;
         }
@@ -139,7 +139,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(found);
             found.Zone = Zone.Hand;
             Hand.Add(found);
-            Say($"{reason}: '{found.Name}'을(를) 찾아 손에 넣습니다.");
+            Say($"{reason}: {Josa.QEul(found.Name)} 찾아 손에 넣습니다.");
             Ui.Refresh();
             return found;
         }
@@ -161,7 +161,7 @@ namespace MarvelChampionsPC.Engine
             ev.FaceDown = true;
             ev.Host = gs;
             gs.Attachments.Add(ev);
-            Say($"{reason}: '{ev.Name}'을(를) 조지 스테이시에게 뒷면으로 장착합니다. ({gs.Attachments.Count}/3)");
+            Say($"{reason}: {Josa.QEul(ev.Name)} 조지 스테이시에게 뒷면으로 장착합니다. ({gs.Attachments.Count}/3)");
             Ui.Refresh();
             return true;
         }
@@ -190,7 +190,7 @@ namespace MarvelChampionsPC.Engine
             chosen.FaceDown = false;
             chosen.Zone = Zone.Hand;
             Hand.Add(chosen);
-            Say($"조지 스테이시: 장착된 '{chosen.Name}'을(를) 손에 있는 것처럼 사용합니다.");
+            Say($"조지 스테이시: 장착된 {Josa.QEul(chosen.Name)} 손에 있는 것처럼 사용합니다.");
             bool played = PlayCard(chosen);
             // 구간25 재검수 — 플레이에 성공해 효과로 손에 돌아온 경우는 그대로 손에 두고
             // (블랙 팬서 23012·조캐스타 26013·발키리 25001a와 같은 판정),
@@ -206,14 +206,14 @@ namespace MarvelChampionsPC.Engine
                     chosen.FaceDown = true;
                     chosen.Host = gs;
                     gs.Attachments.Add(chosen);
-                    Say($"조지 스테이시: '{chosen.Name}'을(를) 다시 뒷면으로 장착합니다. ({gs.Attachments.Count}/3)");
+                    Say($"조지 스테이시: {Josa.QEul(chosen.Name)} 다시 뒷면으로 장착합니다. ({gs.Attachments.Count}/3)");
                 }
                 else
                 {
                     chosen.Host = null;
                     chosen.FaceDown = false;
                     DiscardFromHand(chosen);
-                    Say($"조지 스테이시: '{chosen.Name}'은(는) 다시 장착할 수 없어 버립니다.");
+                    Say($"조지 스테이시: {Josa.QEun(chosen.Name)} 다시 장착할 수 없어 버립니다.");
                 }
                 Ui.Refresh();
             }
@@ -409,15 +409,16 @@ namespace MarvelChampionsPC.Engine
             // 보복으로 격파돼도 "공격/저지한 뒤" 반응은 해결된다(사용자 결정 2026-12-12).
             if (ally.Def.Code == "27046")
             {
-                // 웨이브5 검수 A — 선택 반응 창, 준비 상태 서포트도 고를 수 있다.
                 // 구간25 E5 — 다른 플레이어 서포트도, 소진된 것만, TryReady 경유(27170 등 금지 적용).
-                var supports = AllPlay.Where(c => c.Def.Kind == CardType.Support && c.Exhausted && HasTrait(c, "S.H.I.E.L.D.")).ToList();
+                // 정리1A A1 — 준비 금지·추가 비용을 낼 수 없는 서포트는 유효 대상이 아니며,
+                //   후보가 없으면 묻지 않는다(29022와 통일).
+                var supports = AllPlay.Where(c => c.Def.Kind == CardType.Support && c.Exhausted && !c.FaceDown && HasTrait(c, "S.H.I.E.L.D.") && CanBeReadied(c)).ToList();
                 if (supports.Count == 0) return;
                 if (!SmAskUse("에이전트 13", "[[S.H.I.E.L.D.]] 서포트 하나를 골라 준비시킬까요?", "27046", "사용한다")) return;
                 Card pick = supports.Count == 1 ? supports[0] : PickCharacter("에이전트 13 — 준비", supports);
                 if (pick != null && TryReady(pick, "에이전트 13"))
                 {
-                    Say($"에이전트 13: [[S.H.I.E.L.D.]] 서포트 '{pick.Name}'을(를) 준비시킵니다.");
+                    Say($"에이전트 13: [[S.H.I.E.L.D.]] 서포트 {Josa.QEul(pick.Name)} 준비시킵니다.");
                 }
             }
             if (ally.Def.Code == "27049" || ally.Def.Code == "52022")   // Wave 9 — 실크 팩 재판
@@ -437,7 +438,7 @@ namespace MarvelChampionsPC.Engine
                 Card pick = chars.Count == 1 ? chars[0] : PickCharacter("스파이더맨 — 준비", chars);
                 if (pick != null && TryReady(pick, "스파이더맨"))
                 {
-                    Say($"스파이더맨: [[웹 워리어]] '{pick.Name}'을(를) 준비시킵니다.");
+                    Say($"스파이더맨: [[웹 워리어]] {Josa.QEul(pick.Name)} 준비시킵니다.");
                 }
             }
         }
@@ -556,7 +557,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card host in hosts)
                 {
                     if (GameEnded) break;
-                    var askV = new ChoicePrompt { Title = "위대한 거미줄의 전사", Message = $"{host.Name}이(가) 이번 단계가 끝날 때까지 공격 +1을 얻을까요?", PreviewCode = "30029", CancelLabel = "넘어간다" };
+                    var askV = new ChoicePrompt { Title = "위대한 거미줄의 전사", Message = $"{Josa.Iga(host.Name)} 이번 단계가 끝날 때까지 공격 +1을 얻을까요?", PreviewCode = "30029", CancelLabel = "넘어간다" };
                     askV.Add("사용한다 — 공격 +1");
                     if (Choose(askV) == 0)
                     {
@@ -603,7 +604,7 @@ namespace MarvelChampionsPC.Engine
                             Deck.Remove(found);
                             found.Zone = Zone.Hand;
                             Hand.Add(found);
-                            Say($"고스트 스파이더: 덱에서 '{found.Name}'을(를) 찾아 손에 넣습니다.");
+                            Say($"고스트 스파이더: 덱에서 {Josa.QEul(found.Name)} 찾아 손에 넣습니다.");
                         }
                         else Say("고스트 스파이더: 덱에 아이덴티티 전용 이벤트가 없습니다.");
                         Shuffle(Deck);
@@ -614,22 +615,35 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// 27055 스카이 디스트로이어 — [[S.H.I.E.L.D.]] 카드를 플레이한 뒤 선택 반응:
-        /// 소진해 적 하나에게 피해 2. 웨이브5 검수 A: 호출부를 연결하고 사본마다 묻는다.
+        /// 정리2 묶음1 A7 — 스카이 디스트로이어(27055·50057) 공용 처리.
+        /// Response: [[S.H.I.E.L.D.]] 카드를 플레이한 뒤 소진해 적 하나에게 피해 2.
+        /// 공격 라벨이 없는 피해라 경호를 무시하고, 준비 상태 사본마다 각각 반응할 수
+        /// 있으며, 적이 없으면 묻지 않는다. 전에는 50057만 플레이어당 첫 사본 1장·
+        /// 경호 적용·적 없어도 질문이었다. 호출 지점은 이 함수 하나로 통일한다
+        /// (W91AfterCardPlayed의 50057 분기는 제거 — 이중 제시 방지).
+        /// 수락한 뒤 대상 선택을 취소해도 플레이한 카드가 롤백되지 않는다.
         /// </summary>
         public void SmAfterCardPlayed(Card card)
         {
             if (GameEnded || card == null || card.Def == null) return;
             if (!HasTrait(card, "S.H.I.E.L.D.")) return;
-            foreach (Card sd in Play.Where(c => c.Def.Code == "27055" && !c.Exhausted && !IsTextBlanked(c)).ToList())
+            foreach (Card sd in Play.Where(c => c.Def != null &&
+                         (c.Def.Code == "27055" || c.Def.Code == "50057") &&
+                         !c.Exhausted && !IsTextBlanked(c)).ToList())
             {
                 if (GameEnded || Enemies.Count() == 0) return;
-                if (!SmAskUse("스카이 디스트로이어", "소진하고 적 하나에게 피해 2점을 줄까요?", "27055", "소진 → 피해 2")) continue;
-                Card target = PickEnemy("스카이 디스트로이어 — 피해 2", true, true, true);
+                if (!Play.Contains(sd) || sd.Exhausted) continue;
+                if (!SmAskUse("스카이 디스트로이어", "소진하고 적 하나에게 피해 2점을 줄까요?", sd.Def.Code, "소진 → 피해 2")) continue;
+                Card target;
+                SuppressPlayCancelDepth++;
+                try { target = PickEnemy("스카이 디스트로이어 — 피해 2", true, true, true); }
+                finally { SuppressPlayCancelDepth--; }
                 if (target == null) continue;
                 sd.Exhausted = true;
                 Say($"스카이 디스트로이어: {target.Name}에게 피해 2");
-                DealDamage(target, 2, false, "스카이 디스트로이어");
+                // 공격이 아닌 피해라 효과 범위를 스카이 디스트로이어로 열어
+                // 플레이한 [[Attack]] 이벤트의 라벨을 상속하지 않게 한다.
+                using (EffectScope(sd)) DealDamage(target, 2, false, "스카이 디스트로이어");
                 Ui.Refresh();
             }
         }
@@ -905,11 +919,11 @@ namespace MarvelChampionsPC.Engine
                 Card top;
                 int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
                 if (top == null) break;
-                Say($"{kn.Name}: 조우 덱 위 '{top.Name}'을(를) 버립니다. (부스트 {icons})");
+                Say($"{kn.Name}: 조우 덱 위 {Josa.QEul(top.Name)} 버립니다. (부스트 {icons})");
                 int limit = kn.Def.Code == "27187b" ? 1 : 0;
                 if (icons <= limit && target != null && Enemies.Contains(target))
                 {
-                    Say($"{kn.Name}: 부스트 아이콘 {icons}개 → {target.Name}을(를) 기절시킵니다.");
+                    Say($"{kn.Name}: 부스트 아이콘 {icons}개 → {Josa.Eul(target.Name)} 기절시킵니다.");
                     AddStatus(target, Status.Stunned, "기절");
                 }
             }
@@ -1090,8 +1104,8 @@ namespace MarvelChampionsPC.Engine
         {
             string code = c.Def.Code;
             // 웨이브5 재검사 D — 27170은 일상 행동, 27181은 형태 무관 행동이다(전에는 둘 다 히어로 행동으로 막혔다).
-            if (code == "27170" && Form != Form.AlterEgo) { Say($"{c.Name}은(는) 일상 행동입니다."); return true; }
-            if (code != "27170" && code != "27181" && Form != Form.Hero) { Say($"{c.Name}은(는) 히어로 행동입니다."); return true; }
+            if (code == "27170" && Form != Form.AlterEgo) { Say($"{Josa.Eun(c.Name)} 일상 행동입니다."); return true; }
+            if (code != "27170" && code != "27181" && Form != Form.Hero) { Say($"{Josa.Eun(c.Name)} 히어로 행동입니다."); return true; }
             switch (code)
             {
                 case "27089":   // 거대한 환각 — 자원 1 + 조우 덱 위 2장을 내 덱에 섞고 버린다.
@@ -1328,7 +1342,7 @@ namespace MarvelChampionsPC.Engine
                                 var pool = HoodControlledCards(kind).Where(c => !c.Exhausted).ToList();
                                 if (pool.Count == 0) continue;
                                 Card pick = pool.Count == 1 ? pool[0] : PickCharacter(bomb.Name + " — 소진", pool, true);
-                                if (pick != null) { pick.Exhausted = true; Say($"{bomb.Name}: {pick.Name}을(를) 소진합니다."); }
+                                if (pick != null) { pick.Exhausted = true; Say($"{bomb.Name}: {Josa.Eul(pick.Name)} 소진합니다."); }
                             }
                         }
                         break;
@@ -1345,7 +1359,7 @@ namespace MarvelChampionsPC.Engine
                             var lowest = events.Where(c => c.Def.Cost == minCost).ToList();
                             Card low = lowest.Count == 1 ? lowest[0] : PickCharacter(bomb.Name + " — 버릴 이벤트", lowest, true);
                             if (low == null) low = lowest[0];
-                            Say($"연막 폭탄: '{low.Name}'을(를) 버립니다.");
+                            Say($"연막 폭탄: {Josa.QEul(low.Name)} 버립니다.");
                             DiscardFromHand(low, "연막 폭탄");
                         }
                         break;
@@ -1653,7 +1667,7 @@ namespace MarvelChampionsPC.Engine
             {
                 Card top = TopDiscardCandidate();
                 if (top == null) break;
-                Say($"일렉트로 ({reason}): 덱 위 '{top.Name}'을(를) 버립니다.");
+                Say($"일렉트로 ({reason}): 덱 위 {Josa.QEul(top.Name)} 버립니다.");
                 if (top.Def.Res != null && (top.Def.Res.Contains("energy") || top.Def.Res.Contains("wild"))) break;
             }
             Ui.Refresh();
@@ -1702,7 +1716,7 @@ namespace MarvelChampionsPC.Engine
                             (c.Def.Kind == CardType.Upgrade || c.Def.Kind == CardType.Support)).ToList();
                         if (pool.Count == 0) { Say("사냥꾼 크레이븐: 버릴 업그레이드·서포트가 없습니다."); break; }
                         Card pick = pool.Count == 1 ? pool[0] : PickCharacter("사냥꾼 크레이븐 — 버릴 카드", pool, true);
-                        if (pick != null) { Say($"사냥꾼 크레이븐: {pick.Name}을(를) 버립니다."); DiscardFromPlay(pick, "사냥꾼 크레이븐"); }
+                        if (pick != null) { Say($"사냥꾼 크레이븐: {Josa.Eul(pick.Name)} 버립니다."); DiscardFromPlay(pick, "사냥꾼 크레이븐"); }
                     }
                     break;
                 case "27162":   // 스콜피온 — 공격해 피해를 준 캐릭터를 기절(이미 기절이면 피해 2)
@@ -1710,12 +1724,12 @@ namespace MarvelChampionsPC.Engine
                     {
                         if (damagedCharacter.Stunned)
                         {
-                            Say($"스콜피온: {damagedCharacter.Name}은(는) 이미 기절 상태라 피해 2점");
+                            Say($"스콜피온: {Josa.Eun(damagedCharacter.Name)} 이미 기절 상태라 피해 2점");
                             DealDamage(damagedCharacter, 2, false, "스콜피온");
                         }
                         else
                         {
-                            Say($"스콜피온: {damagedCharacter.Name}을(를) 기절시킵니다.");
+                            Say($"스콜피온: {Josa.Eul(damagedCharacter.Name)} 기절시킵니다.");
                             AddStatus(damagedCharacter, Status.Stunned, "기절");
                         }
                     }
@@ -1737,7 +1751,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "베놈",
-                Message = $"조우 카드 '{revealed.Name}'을(를) 공개했습니다. 베놈에게 피해 1점을 주고 적 하나에게 피해 {icons}점을 줄까요?",
+                Message = $"조우 카드 {Josa.QEul(revealed.Name)} 공개했습니다. 베놈에게 피해 1점을 주고 적 하나에게 피해 {icons}점을 줄까요?",
                 PreviewCode = "27190",
                 CancelLabel = "넘어간다"
             };
@@ -1808,7 +1822,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>27136 고급 글라이더 — 손의 [[공격]] 카드를 합계 비용 3 이상 버리고 이 카드를 버린다.</summary>
         private bool SmSuperiorGliderAction(Card c)
         {
-            if (Form != Form.Hero) { Say($"{c.Name}은(는) 히어로 행동입니다."); return true; }
+            if (Form != Form.Hero) { Say($"{Josa.Eun(c.Name)} 히어로 행동입니다."); return true; }
             var attacks = Hand.Where(h => HasTrait(h, "Attack")).ToList();
             if (attacks.Count == 0) { Say("고급 글라이더: 손에 [[공격]] 카드가 없습니다."); return true; }
             var p = new ChoicePrompt { Title = "고급 글라이더", PreviewCode = "27136", AllowMulti = true, CancelLabel = "넘어간다" };

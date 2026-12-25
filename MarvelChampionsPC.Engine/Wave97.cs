@@ -74,7 +74,7 @@ namespace MarvelChampionsPC.Engine
                 Say(source + ": 조우 덱이 비어 버릴 카드가 없습니다.");
                 return null;
             }
-            Say(source + ": 조우 덱 맨 위 '" + top.Name + "'을(를) 버립니다. (부스트 아이콘 " +
+            Say(source + ": 조우 덱 맨 위 '" + Josa.QEul(top.Name) + " 버립니다. (부스트 아이콘 " +
                 W97BoostIcons(top) + "개)");
             Card scheme = SideSchemes.FirstOrDefault(s => s.Def != null && s.Def.Code == "53031" &&
                                                            !IsTextBlanked(s));
@@ -86,13 +86,12 @@ namespace MarvelChampionsPC.Engine
                 {
                     top.Zone = Zone.SetAside;
                     first.FacedownEncounters.Add(top);
-                    Say("서펜트 솔루션스: 버려진 " + top.Name + "을(를) 선 플레이어(" + first.Label +
+                    Say("서펜트 솔루션스: 버려진 " + Josa.Eul(top.Name) + " 선 플레이어(" + first.Label +
                         ")에게 뒷면 조우 카드로 줍니다.");
                     Ui.Refresh();
                     return top;
                 }
-                Say("서펜트 솔루션스: 공중 정찰로 뒷면 조우 카드를 받지 않아 " + top.Name +
-                    "은(는) 버린 더미로 갑니다.");
+                Say("서펜트 솔루션스: 공중 정찰로 뒷면 조우 카드를 받지 않아 " + Josa.Eun(top.Name) + " 버린 더미로 갑니다.");
             }
             ToEncounterDiscard(top);
             Ui.Refresh();
@@ -217,7 +216,7 @@ namespace MarvelChampionsPC.Engine
                     Card t = chars.Count == 1 ? chars[0]
                         : PickCharacter("발톱 와이어 — 준비시킬 캐릭터", chars);
                     if (t != null && TryReady(t, "발톱 와이어", owner))
-                        Say("발톱 와이어: " + t.Name + "을(를) 준비시킵니다.");
+                        Say("발톱 와이어: " + Josa.Eul(t.Name) + " 준비시킵니다.");
                 }
                 else
                 {
@@ -226,7 +225,7 @@ namespace MarvelChampionsPC.Engine
                     if (t != null)
                     {
                         AddStatus(t, Status.Stunned, "기절");
-                        Say("발톱 와이어: " + t.Name + "을(를) 기절시킵니다.");
+                        Say("발톱 와이어: " + Josa.Eul(t.Name) + " 기절시킵니다.");
                     }
                 }
             }
@@ -271,7 +270,7 @@ namespace MarvelChampionsPC.Engine
             if (t == null) return;
             squadron.Exhausted = true;
             if (TryReady(t, "비행 편대", owner))
-                Say("비행 편대: " + t.Name + "을(를) 준비시킵니다.");
+                Say("비행 편대: " + Josa.Eul(t.Name) + " 준비시킵니다.");
             Ui.Refresh();
         }
 
@@ -325,7 +324,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(found);
                 found.Zone = Zone.Hand;
                 Hand.Add(found);
-                Say("같은 깃털의 새들: " + found.Name + "을(를) 손에 넣습니다. (덱을 섞습니다)");
+                Say("같은 깃털의 새들: " + Josa.Eul(found.Name) + " 손에 넣습니다. (덱을 섞습니다)");
             }
             Shuffle(Deck);
             Ui.Refresh();
@@ -412,7 +411,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(c);
                 c.Zone = Zone.Discard;
                 if (owner != null && !owner.Discard.Contains(c)) owner.Discard.Add(c);
-                Say("자원 비축: 끼워 넣었던 " + c.Name + "을(를) 자원으로 소비합니다.");
+                Say("자원 비축: 끼워 넣었던 " + Josa.Eul(c.Name) + " 자원으로 소비합니다.");
                 Ui.Refresh();
             }
         }
@@ -460,7 +459,7 @@ namespace MarvelChampionsPC.Engine
                     target.Attachments.Remove(jet);
                     jet.Host = null;
                     ToEncounterDiscard(jet);
-                    Say("제트 팩: " + target.Name + "이(가) 받을 피해 " + amount +
+                    Say("제트 팩: " + Josa.Iga(target.Name) + " 받을 피해 " + amount +
                         "점을 모두 방지하고 제트 팩을 버립니다.");
                     Ui.Refresh();
                     return 0;
@@ -487,7 +486,7 @@ namespace MarvelChampionsPC.Engine
                         var p = new ChoicePrompt
                         {
                             Title = "공중 대피",
-                            Message = target.Name + "이(가) 피해 " + amount +
+                            Message = Josa.Iga(target.Name) + " 피해 " + amount +
                                       "점을 받으려 합니다. 공중 대피를 버려 모두 방지하고 일상 형태로 전환할까요?",
                             PreviewCode = "53008",
                             Mode = ChoiceMode.Interrupt,
@@ -558,7 +557,7 @@ namespace MarvelChampionsPC.Engine
                         var p = new ChoicePrompt
                         {
                             Title = "작전 통제실",
-                            Message = target.Name + "이(가) 방어 중 피해 " + amount +
+                            Message = Josa.Iga(target.Name) + " 방어 중 피해 " + amount +
                                       "점을 받으려 합니다. 경보 카운터 1개를 제거해 1점을 방지하고 위협 1을 제거할까요?",
                             PreviewCode = "53037",
                             Mode = ChoiceMode.Interrupt,
@@ -601,8 +600,8 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "윙맨",
-                        Message = ally.Name + "이(가) 결과 피해 " + amount + "점을 받으려 합니다. " +
-                                  host.Name + "을(를) 소진해 1점을 방지할까요?",
+                        Message = Josa.Iga(ally.Name) + " 결과 피해 " + amount + "점을 받으려 합니다. " +
+                                  Josa.Eul(host.Name) + " 소진해 1점을 방지할까요?",
                         PreviewCode = "53024",
                         Mode = ChoiceMode.Interrupt,
                         CancelLabel = "넘어간다"
@@ -613,7 +612,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         host.Exhausted = true;
                         amount = Math.Max(0, amount - 1);
-                        Say("윙맨: " + host.Name + "을(를) 소진해 " + ally.Name +
+                        Say("윙맨: " + Josa.Eul(host.Name) + " 소진해 " + ally.Name +
                             "의 결과 피해 1점을 방지합니다. (남은 피해 " + amount + ")");
                         break;
                     }
@@ -675,7 +674,7 @@ namespace MarvelChampionsPC.Engine
                 EncounterDeck.Insert(0, c);
             }
             int icons = CountBoostAreaIcons(discard);   // 구간14 재검수 A
-            Say("미스티 나이트: 조우 덱 맨 위에서 '" + discard.Name + "'을(를) 버립니다. (아이콘 " +
+            Say("미스티 나이트: 조우 덱 맨 위에서 '" + Josa.QEul(discard.Name) + " 버립니다. (아이콘 " +
                 icons + "개 → 이번 저지 +" + icons + ")");
             Card scheme = SideSchemes.FirstOrDefault(s => s.Def != null && s.Def.Code == "53031" &&
                                                            !IsTextBlanked(s));
@@ -687,8 +686,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     discard.Zone = Zone.SetAside;
                     first.FacedownEncounters.Add(discard);
-                    Say("서펜트 솔루션스: 버려진 " + discard.Name +
-                        "을(를) 선 플레이어에게 뒷면 조우 카드로 줍니다.");
+                    Say("서펜트 솔루션스: 버려진 " + Josa.Eul(discard.Name) + " 선 플레이어에게 뒷면 조우 카드로 줍니다.");
                     Ui.Refresh();
                     return icons;
                 }
@@ -710,8 +708,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "윈터 솔저",
-                Message = "윈터 솔저가 공격해 " + target.Name +
-                          "을(를) 격파했습니다. 음모 하나에서 위협 2를 제거할까요?",
+                Message = "윈터 솔저가 공격해 " + Josa.Eul(target.Name) + " 격파했습니다. 음모 하나에서 위협 2를 제거할까요?",
                 PreviewCode = "53035",
                 CancelLabel = "넘어간다"
             };
@@ -752,14 +749,22 @@ namespace MarvelChampionsPC.Engine
         /// <summary>
         /// 하늘 높이(53005) — 공격하는 적에게 뒷면 부스트 카드가 주어진 뒤의 히어로 반응(방어).
         /// 부스트 카드와 조우 덱 맨 위를 보고 교환할 수 있고, 현재 부스트 아이콘마다 1장 뽑는다.
+        /// 정리 3단계 항목12 — 주어진 부스트 카드마다 제시한다. 교환 대상은 인자로 받은
+        /// 그 카드이며, 보관 목록(container) 안에서 제자리 교체한다. 초기·추가 부스트는
+        /// BoostCards, 하푼처럼 지연 공개 중인 추가 부스트는 나눠 둔 목록(PreDealt)이
+        /// container다. 교환 뒤 현재 부스트 카드를 돌려준다(미사용·불가면 대상 그대로).
         /// </summary>
-        public void W97OfferUpUpAway(BoostKind kind)
+        public Card W97OfferUpUpAway(BoostKind kind, Card targetBoost = null,
+            List<Card> container = null, Card attacker = null)
         {
-            if (kind != BoostKind.Attack || GameEnded || BoostCards.Count == 0) return;
+            if (container == null) container = BoostCards;
+            if (targetBoost == null && container.Count > 0) targetBoost = container[0];
+            if (kind != BoostKind.Attack || GameEnded || targetBoost == null ||
+                !container.Contains(targetBoost)) return targetBoost;
             PlayerState falcon = W97FalconPlayer();
-            if (falcon == null || falcon.Form != Form.Hero) return;
+            if (falcon == null || falcon.Form != Form.Hero) return targetBoost;
             Card card = falcon.Hand.FirstOrDefault(c => c.Def != null && c.Def.Code == "53005");
-            if (card == null) return;
+            if (card == null) return targetBoost;
             using (As(falcon))
             {
                 var p = new ChoicePrompt
@@ -772,16 +777,17 @@ namespace MarvelChampionsPC.Engine
                 };
                 p.Add("사용한다");
                 p.Add("넘어간다");
-                if (Choose(p) != 0) return;
+                if (Choose(p) != 0) return targetBoost;
                 falcon.Hand.Remove(card);
                 ResetCard(card);
                 card.Zone = Zone.Discard;
                 falcon.Discard.Add(card);
                 // 결정5 — (방어) 라벨: 팔콘 플레이어가 방어한 것으로 기록한다
                 // (공격 대상이 다른 플레이어여도 소유자 스코프로 반응을 연다).
-                MarkDefenseLabelDefended(falcon, BoostActivatingEnemy ?? Villain,
+                // 지연 공개 중 추가 부스트(하푼)는 공격 선언 시점이라 attacker를 직접 받는다.
+                MarkDefenseLabelDefended(falcon, attacker ?? BoostActivatingEnemy ?? Villain,
                     DefenseLabelTiming.CurrentOrUpcomingAttack);
-                Card boost = BoostCards[0];
+                Card boost = targetBoost;
                 Card top = EncounterDeck.Count > 0 ? EncounterDeck[0] : null;
                 Say("하늘 높이: 부스트 카드 '" + boost.Name + "' (아이콘 " + W97BoostIcons(boost) +
                     "개)" + (top != null
@@ -792,8 +798,7 @@ namespace MarvelChampionsPC.Engine
                     var q = new ChoicePrompt
                     {
                         Title = "하늘 높이 — 교환",
-                        Message = "부스트 카드 '" + boost.Name + "'과 조우 덱 맨 위 '" + top.Name +
-                                  "'을(를) 교환할까요?",
+                        Message = "부스트 카드 '" + boost.Name + "'과 조우 덱 맨 위 '" + Josa.QEul(top.Name) + " 교환할까요?",
                         PreviewCode = "53005",
                         CancelLabel = "교환하지 않는다"
                     };
@@ -801,11 +806,16 @@ namespace MarvelChampionsPC.Engine
                     q.Add("교환하지 않는다");
                     if (Choose(q) == 0)
                     {
-                        EncounterDeck.RemoveAt(0);
-                        BoostCards[0] = top;
-                        EncounterDeck.Insert(0, boost);
-                        boost = top;
-                        Say("하늘 높이: 두 카드를 교환합니다. 현재 부스트 카드는 '" + boost.Name + "'입니다.");
+                        // 보관 목록 안 제자리 교체 — BoostCards든 지연 공개 목록이든
+                        // 공개·아이콘 합산이 교체된 카드를 보게 한다.
+                        int idx = container.IndexOf(boost);
+                        if (idx >= 0)
+                        {
+                            container[idx] = top;
+                            EncounterDeck[0] = boost;
+                            boost = top;
+                            Say("하늘 높이: 두 카드를 교환합니다. 현재 부스트 카드는 '" + boost.Name + "'입니다.");
+                        }
                     }
                 }
                 int draw = CountBoostAreaIcons(boost);   // 구간14 재검수 A
@@ -818,6 +828,7 @@ namespace MarvelChampionsPC.Engine
                 // [[비행]] 카드를 플레이한 것이므로 매의 눈·비행 편대 반응도 열린다.
                 W97AfterCardPlayed(card, null, falcon);
                 Ui.Refresh();
+                return boost;
             }
         }
 
@@ -887,7 +898,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "공중 정찰",
-                        Message = target.Label + "이(가) 조우 카드를 받으려 합니다. 공중 정찰에서 정찰 카운터 1개를 제거해 대신 막을까요?",
+                        Message = Josa.Iga(target.Label) + " 조우 카드를 받으려 합니다. 공중 정찰에서 정찰 카운터 1개를 제거해 대신 막을까요?",
                         PreviewCode = "53009",
                         Mode = ChoiceMode.Interrupt,
                         CancelLabel = "넘어간다"
@@ -897,8 +908,7 @@ namespace MarvelChampionsPC.Engine
                     if (Choose(p) == 0)
                     {
                         recon.Counters--;
-                        Say("공중 정찰: 정찰 카운터 1개를 제거해 " + target.Label +
-                            "이(가) 조우 카드를 받지 않습니다. (남은 카운터 " + recon.Counters + ")");
+                        Say("공중 정찰: 정찰 카운터 1개를 제거해 " + Josa.Iga(target.Label) + " 조우 카드를 받지 않습니다. (남은 카운터 " + recon.Counters + ")");
                         Ui.Refresh();
                         return true;
                     }
@@ -936,7 +946,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.Play;
             c.Host = fixer;
             fixer.Attachments.Add(c);
-            Say("픽서: " + c.Name + "은(는) 빌런 대신 픽서에게 장착됩니다.");
+            Say("픽서: " + Josa.Eun(c.Name) + " 빌런 대신 픽서에게 장착됩니다.");
             Ui.Animate(AnimKind.Attach, fixer.Uid, c.Def.Code);
             Ui.Refresh();
             return true;
@@ -1005,8 +1015,7 @@ namespace MarvelChampionsPC.Engine
                 return true;
             }
             foreach (Card c in chosen) c.Exhausted = true;
-            Say("테크 팩: " + string.Join(", ", chosen.Select(c => c.Name)) +
-                "을(를) 소진해 테크 팩을 버립니다.");
+            Say("테크 팩: " + Josa.Eul(string.Join(", ", chosen.Select(c => c.Name))) + " 소진해 테크 팩을 버립니다.");
             host.Attachments.Remove(pac);
             pac.Host = null;
             ToEncounterDiscard(pac);

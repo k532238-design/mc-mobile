@@ -72,7 +72,7 @@ namespace MarvelChampionsPC.Engine
                         p.Discard.Remove(pick);
                         pick.Zone = Zone.Hand;
                         p.Hand.Add(pick);
-                        Say($"오래된 라이벌: {pick.Name}을(를) 손에 넣습니다.");
+                        Say($"오래된 라이벌: {Josa.Eul(pick.Name)} 손에 넣습니다.");
                     }
                     foreach (PlayerState pp in Players)
                     {
@@ -139,13 +139,13 @@ namespace MarvelChampionsPC.Engine
                         DiscardFromPlay(card, "신병 모집");
                         PlayerState target = W91PickPlayer("신병 모집 — 동료 비용을 0으로 만들 플레이어");
                         W106SetRecruitDiscount(target);
-                        Say($"신병 모집: {target.Label}이(가) 이번 단계에 플레이하는 다음 동료의 비용이 0이 됩니다.");
+                        Say($"신병 모집: {Josa.Iga(target.Label)} 이번 단계에 플레이하는 다음 동료의 비용이 0이 됩니다.");
                         break;
                     }
                     case "59024":
                         break;
-                    case "59032":   // 어벤져스 본부 — 동료 끼우기/플레이
-                        W106AvengersHQ(card, p);
+                    case "59032":   // 어벤져스 본부 — 정리 3단계 항목9 B2: 58034와 공용 처리
+                        ResolveAvengersCompound(card, p);
                         break;
                     case "59033":   // 헬리캐리어 — 소진 → 플레이어 선택, 다음 카드 비용 -1
                     {
@@ -154,10 +154,13 @@ namespace MarvelChampionsPC.Engine
                             Say("헬리캐리어가 이미 소진되었습니다.");
                             break;
                         }
+                        // 정리1B B3 — 대상 먼저 고르고 취소하면 소진도 보너스도 없음(29026 기준).
+                        PlayerState target = ChooseOnePlayer("헬리캐리어 — 비용을 감소시킬 플레이어",
+                            "그 플레이어가 이번 단계에 다음으로 플레이하는 카드의 비용이 1 감소합니다.", null, true);
+                        if (target == null) break;
                         card.Exhausted = true;
-                        PlayerState target = W91PickPlayer("헬리캐리어 — 비용을 감소시킬 플레이어");
                         target.HelicarrierBonus++;
-                        Say($"헬리캐리어: {target.Label}이(가) 이번 단계에 플레이하는 다음 카드의 비용이 1 감소합니다.");
+                        Say($"헬리캐리어: {Josa.Iga(target.Label)} 이번 단계에 플레이하는 다음 카드의 비용이 1 감소합니다.");
                         break;
                     }
                     case "59034":
@@ -172,64 +175,96 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        private void W106AvengersHQ(Card hq, PlayerState p)
+        /// <summary>
+        /// 어벤져스 본부(58034·59032 공용) — 정리 3단계 항목9 B2 통일.
+        /// 행동: 본부 소진 → 끼운 동료가 없으면 손패 동료 1장을 본부 아래에 끼우고,
+        /// 있으면 끼운 동료를 손에 있는 것처럼 플레이한다.
+        ///  · 끼운 카드는 플레이 영역이 아닌 별도 보관 존(Zone.SetAside, 본부
+        ///    Attachments에 보관)에 둔다(종전 58034는 Zone.Play였다).
+        ///  · 비용(본부 소진·동료 비용)을 내기 전에 취소할 수 있다: 끼우기는
+        ///    후보가 1장이어도 고르기 창에서 취소 가능하고(종전 58034 자동 선택),
+        ///    플레이는 비용 0이어도 사전 질문에서 취소 가능하며(종전 59032는
+        ///    질문 없이 결제부터), 결제 취소 시 본부 소진도 되돌리고 동료는
+        ///    다시 끼워진 상태로 돌아간다.
+        ///  · 끼운 동료 플레이는 '놓기'가 아니라 정식 PlayCard를 태운다(비용
+        ///    보정·플레이 차단·손패 플레이 반응이 공용 경로를 거친다).
+        ///  · 소유자는 끼울 때·플레이할 때 모두 원래 소유자를 유지하고 조종만
+        ///    본부 조종자에게 있다(항목9 소유/조종 분리).
+        /// 호출부는 As(본부 조종자) 맥락이어야 한다.
+        /// </summary>
+        public void ResolveAvengersCompound(Card hq, PlayerState p)
         {
+            if (hq == null || p == null) return;
             if (hq.Exhausted)
             {
                 Say("어벤져스 본부가 이미 소진되었습니다.");
+                Ui.Sound(SoundKind.Deny);
                 return;
             }
-            Card tucked = hq.Attachments.FirstOrDefault(c => c.Def != null &&
+            Card tucked = hq.Attachments.FirstOrDefault(c => c != null && c.Def != null &&
                 c.Def.Kind == CardType.Ally);
             if (tucked == null)
             {
-                var allies = p.Hand.Where(c => c.Def != null &&
+                var allies = p.Hand.Where(c => c != null && c.Def != null &&
                     c.Def.Kind == CardType.Ally).ToList();
                 if (allies.Count == 0)
                 {
                     Say("어벤져스 본부: 손패에 끼워 넣을 동료가 없습니다.");
+                    Ui.Sound(SoundKind.Deny);
                     return;
                 }
+                // 후보 1장이어도 취소할 수 있게 항상 고르기 창을 띄운다(비용 전 취소).
                 Card pick = W106PickCard("어벤져스 본부 — 끼워 넣을 동료", allies,
-                                         "59032", optional: true);
+                                         hq.Def.Code, optional: true);
                 if (pick == null) return;
                 hq.Exhausted = true;
                 p.Hand.Remove(pick);
+                ResetCard(pick);
                 pick.Host = hq;
-                pick.Zone = Zone.SetAside;
+                pick.Zone = Zone.SetAside;   // 별도 보관 존(플레이 영역 아님)
                 hq.Attachments.Add(pick);
-                Say($"어벤져스 본부: {pick.Name}을(를) 끼워 넣습니다.");
+                Say($"어벤져스 본부: {Josa.Eul(pick.Name)} 어벤져스 본부 아래에 끼워 넣습니다.");
                 return;
             }
 
-            // 근사: 끼워진 동료를 손에 있는 것처럼 플레이 — 결제 창 + 진입 처리로 재현한다.
-            int cost = ComputeCost(tucked.Def);
-            if (cost > 0)
+            // 끼운 동료 플레이 — 비용을 내기 전에 먼저 묻는다(비용 0이어도 취소 가능).
+            var ask = new ChoicePrompt
             {
-                var req = new PaymentRequest
-                {
-                    Title = "어벤져스 본부",
-                    Message = $"{tucked.Name}을(를) 플레이하는 비용을 지불하세요.",
-                    CardKo = tucked.Name,
-                    Card = tucked.Def,
-                    Cost = cost,
-                    CancelLabel = "취소"
-                };
-                req.Options.AddRange(BuildPaymentOptions(tucked));
-                PaymentResult pay = Ui.Pay(req);
-                if (pay == null || pay.Cancelled || !PaymentMeets(req, pay))
-                {
-                    Say("어벤져스 본부: 비용을 지불하지 않아 동료를 플레이하지 않습니다.");
-                    return;
-                }
-                ApplyPayment(pay, cost);
-            }
-            hq.Exhausted = true;
+                Title = "어벤져스 본부",
+                Message = "어벤져스 본부를 소진해 끼워진 " + Josa.Eul(tucked.Name) + " 손에 있는 것처럼 플레이할까요? (비용 지불)",
+                PreviewCode = hq.Def.Code,
+                CancelLabel = "넘어간다"
+            };
+            ask.Add("플레이한다");
+            if (Choose(ask) != 0) return;
+
+            PlayerState owner0 = tucked.Owner;
             hq.Attachments.Remove(tucked);
             tucked.Host = null;
+            ResetCard(tucked);
             tucked.Zone = Zone.Hand;
-            Say($"어벤져스 본부: 끼워 넣은 {tucked.Name}을(를) 플레이합니다.");
-            W71PutCardIntoPlay(tucked, "어벤져스 본부");
+            if (!p.Hand.Contains(tucked)) p.Hand.Add(tucked);
+            hq.Exhausted = true;   // 행동 비용 — 플레이가 취소되면 아래에서 되돌린다
+            Say($"어벤져스 본부: 끼워 넣은 {Josa.Eul(tucked.Name)} 플레이합니다.");
+            bool played = PlayCard(tucked);
+            if (played)
+            {
+                // 조종은 본부 조종자, 소유자는 원래 소유자 유지(PlayCard가
+                // 소유자를 조종자로 덮으므로 되돌린다).
+                if (owner0 != null && p.Play.Contains(tucked)) tucked.Owner = owner0;
+                return;
+            }
+            // 결제 취소·플레이 차단 — 본부 소진을 되돌리고 동료를 다시 끼운다.
+            hq.Exhausted = false;
+            if (p.Hand.Contains(tucked))
+            {
+                p.Hand.Remove(tucked);
+                ResetCard(tucked);
+                tucked.Host = hq;
+                tucked.Zone = Zone.SetAside;
+                if (!hq.Attachments.Contains(tucked)) hq.Attachments.Add(tucked);
+                Say($"어벤져스 본부: {Josa.Eul(tucked.Name)} 플레이하지 않아 다시 끼워 둡니다.");
+            }
         }
 
         private void W106AppealToAthena(Card obligation, PlayerState p)
@@ -292,7 +327,7 @@ namespace MarvelChampionsPC.Engine
                 c => c.Def.Kind == CardType.Minion, "전쟁의 신");
             if (top != null)
             {
-                Say($"전쟁의 신: 활성화한 하수인이 없어 {top.Name}을(를) 공개합니다.");
+                Say($"전쟁의 신: 활성화한 하수인이 없어 {Josa.Eul(top.Name)} 공개합니다.");
                 PutMinion(top, true);
             }
             Ui.Refresh();

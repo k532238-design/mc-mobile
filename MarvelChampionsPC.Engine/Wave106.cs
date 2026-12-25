@@ -640,9 +640,10 @@ namespace MarvelChampionsPC.Engine
                     Source = "w106olympus"
                 });
             }
-            Card quin = p.Play.FirstOrDefault(c => W106Code(c, "59034") &&
-                                                   !c.Exhausted && !IsTextBlanked(c));
-            if (quin != null)
+            // 정리1A C18 — 퀀캐리어(59034)도 다른 재판처럼 사본마다 자원 선택지에 오르고,
+            //   뒷면·본문 무효 카드는 능력이 없다.
+            foreach (Card quin in p.Play.Where(c => W106Code(c, "59034") &&
+                                                   !c.Exhausted && !c.FaceDown && !IsTextBlanked(c)))
             {
                 opts.Add(new ResourceOption
                 {
@@ -675,7 +676,7 @@ namespace MarvelChampionsPC.Engine
                 case "59010":
                 case "59011":
                     if (Form != Form.Hero)
-                        return card.Name + "은(는) 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
+                        return Josa.Eun(card.Name) + " 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
                     return null;
                 case "59021":
                     return "팀워크는 기본 저지/공격 시 난입으로만 사용할 수 있습니다.";
@@ -711,7 +712,7 @@ namespace MarvelChampionsPC.Engine
                 case "59032":
                 case "59034":
                     if (p.Identity == null || !HasTrait(p.Identity, "Avenger"))
-                        return card.Name + "은(는) 아이덴티티가 [[어벤져]]일 때만 플레이할 수 있습니다.";
+                        return Josa.Eun(card.Name) + " 아이덴티티가 [[어벤져]]일 때만 플레이할 수 있습니다.";
                     return null;
                 default:
                     return null;
@@ -760,7 +761,7 @@ namespace MarvelChampionsPC.Engine
             Card pick = allies.Count == 1 ? allies[0]
                 : PickCharacter("인류를 보호하라 — 대신 공격받을 동료", allies);
             if (pick != null)
-                Say($"인류를 보호하라: 빌런이 대신 {pick.Name}을(를) 공격합니다.");
+                Say($"인류를 보호하라: 빌런이 대신 {Josa.Eul(pick.Name)} 공격합니다.");
             return pick ?? targetedAlly;
         }
 
@@ -773,7 +774,7 @@ namespace MarvelChampionsPC.Engine
             Card cho = p.Play.FirstOrDefault(c => W106Code(c, "59008") &&
                                                   !IsTextBlanked(c));
             if (cho == null) return targetedAlly;
-            Say($"아마데우스 조: {minion.Name}이(가) 대신 아마데우스 조를 공격합니다.");
+            Say($"아마데우스 조: {Josa.Iga(minion.Name)} 대신 아마데우스 조를 공격합니다.");
             return cho;
         }
 
@@ -853,7 +854,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     int ret = W106HeroRetaliateBonus();
                     if (ret > 0 && !GameEnded)
-                        DealDamage(attacker, ret, false, "보복");
+                        DealDamage(attacker, ret, false, "보복", sourceCard: Identity);
                 }
             }
             if (p != null)
@@ -943,7 +944,7 @@ namespace MarvelChampionsPC.Engine
                     c => c.Def.Kind == CardType.Minion, "토르");
                 if (top != null)
                 {
-                    Say($"토르: {top.Name}을(를) 교전 상태로 플레이 영역에 놓습니다.");
+                    Say($"토르: {Josa.Eul(top.Name)} 교전 상태로 플레이 영역에 놓습니다.");
                     PutMinion(top, true);
                 }
             }
@@ -1096,7 +1097,7 @@ namespace MarvelChampionsPC.Engine
                                     _w106ThreatCodes[p] = set;
                                 }
                                 set.Add(pick.Def.Code);
-                                Say($"위협 평가: {pick.Name}을(를) 손에 넣습니다. 단계 종료까지 비용 -2.");
+                                Say($"위협 평가: {Josa.Eul(pick.Name)} 손에 넣습니다. 단계 종료까지 비용 -2.");
                             }
                             Shuffle(p.Deck);
                         }

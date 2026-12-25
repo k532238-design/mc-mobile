@@ -301,6 +301,21 @@ namespace MarvelChampionsPC.Engine
         /// <summary>임무 팀 서포트(선 플레이어 통제).</summary>
         public Card W83MissionTeam { get; private set; }
         public bool W83MissionInPlay => W83MissionScheme != null;
+
+        /// <summary>
+        /// 임무 부가 음모에 위협을 놓는다 — 실제로 놓인 양을 돌려준다.
+        /// 결정(2026-12-25): 임무 부가 음모 위협(익스퍼트 캠페인 재합류 3·그림자 왕
+        /// 45180a)도 큰 힘에는 큰 책임이 따른다(30015) 등 위협 배치 난입 창을 연다
+        /// (PlaceThreat 경유). 임무 음모 시작 위협(셋업 직접 대입)은 대상이 아니다.
+        /// 재합류 위협은 손패를 뽑기 전 셋업 선택이라 실제로는 후보가 없어 창이
+        /// 뜨지 않으며(셋업 중 30015 발동 불가 확정과 일치), 경로만 연결해 둔다.
+        /// </summary>
+        public int W83PlaceMissionThreat(Card scheme, int n, string source)
+        {
+            if (scheme == null || n <= 0) return 0;
+            PlaceThreat(scheme, n, source);
+            return LastPlacedThreatAmount;
+        }
         private bool _w83MissionRemoving;
         private bool _w83ConsequentialDefeat;
         private readonly List<string> _w83MissionResultsThisGame = new List<string>();
@@ -449,7 +464,7 @@ namespace MarvelChampionsPC.Engine
                 ov.MaxHp = ov.Def.Hp * PlayerCount;
                 if (ov.Def.ToughOnEntry) ov.Status |= Status.Tough;
                 W83MissionMinions.Add(ov);
-                Say($"캠페인: 감독관 '{ov.Name}'을(를) 임무 지역에 놓습니다. (HP {ov.MaxHp})");
+                Say($"캠페인: 감독관 {Josa.QEul(ov.Name)} 임무 지역에 놓습니다. (HP {ov.MaxHp})");
             }
             // 6) 임무 팀 — 선 플레이어가 조종한다. 버릴 수 없다.
             PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
@@ -458,7 +473,7 @@ namespace MarvelChampionsPC.Engine
             team.Owner = first;
             first.Play.Add(team);
             W83MissionTeam = team;
-            Say($"캠페인: {first.Label}이(가) '임무 팀'을 받습니다.");
+            Say($"캠페인: {Josa.Iga(first.Label)} '임무 팀'을 받습니다.");
             // 7) 익스퍼트 캠페인: 지난 판 남은 체력으로 시작하고, 임무 음모에 위협 3을 놓아
             //    전회복할 수 있다(탈락했던 플레이어의 재합류도 같은 방법).
             if (expertCampaign && order > 1 && camp.PartyHp.Count > 0)
@@ -474,7 +489,7 @@ namespace MarvelChampionsPC.Engine
                         var q = new ChoicePrompt
                         {
                             Title = "익스퍼트 캠페인",
-                            Message = $"{p.Label}은(는) 지난 시나리오에서 탈락했습니다. 임무 부가 음모에 위협 3을 놓고 전회복해 재합류할까요?",
+                            Message = $"{Josa.Eun(p.Label)} 지난 시나리오에서 탈락했습니다. 임무 부가 음모에 위협 3을 놓고 전회복해 재합류할까요?",
                             Cancelable = false, PlayerIndex = p.Index, PlayerLabel = p.Label
                         };
                         q.Add("위협 3을 놓고 전회복한다");
@@ -483,8 +498,8 @@ namespace MarvelChampionsPC.Engine
                         {
                             p.Defeated = false;
                             p.Identity.Damage = 0;
-                            ms.Threat += 3;
-                            Say($"익스퍼트 캠페인: {p.Label}이(가) 임무 음모에 위협 3을 놓고 전회복해 재합류합니다. (임무 위협 {ms.Threat})");
+                            int placedRejoin = W83PlaceMissionThreat(ms, 3, "익스퍼트 캠페인 재합류");
+                            Say($"익스퍼트 캠페인: {Josa.Iga(p.Label)} 임무 음모에 위협 {placedRejoin}을 놓고 전회복해 재합류합니다. (임무 위협 {ms.Threat})");
                         }
                         else p.Defeated = true;
                     }
@@ -502,10 +517,10 @@ namespace MarvelChampionsPC.Engine
                         if (Choose(q) == 0)
                         {
                             p.Identity.Damage = 0;
-                            ms.Threat += 3;
-                            Say($"익스퍼트 캠페인: {p.Label}이(가) 임무 음모에 위협 3을 놓고 전회복합니다. (임무 위협 {ms.Threat})");
+                            int placedHeal = W83PlaceMissionThreat(ms, 3, "익스퍼트 캠페인 전회복");
+                            Say($"익스퍼트 캠페인: {Josa.Iga(p.Label)} 임무 음모에 위협 {placedHeal}을 놓고 전회복합니다. (임무 위협 {ms.Threat})");
                         }
-                        else Say($"익스퍼트 캠페인: {p.Label}은(는) 체력 {remain}으로 시작합니다.");
+                        else Say($"익스퍼트 캠페인: {Josa.Eun(p.Label)} 체력 {remain}으로 시작합니다.");
                     }
                 }
             }
@@ -530,7 +545,7 @@ namespace MarvelChampionsPC.Engine
                     Hand.Add(ally);
                     ally.Zone = Zone.Hand;
                     Shuffle(Deck);
-                    Say($"{p.Label}: 덱에서 동료 '{ally.Name}'을(를) 찾아 손에 넣습니다.");
+                    Say($"{p.Label}: 덱에서 동료 {Josa.QEul(ally.Name)} 찾아 손에 넣습니다.");
                     W83AfterCardEntersHand(p, ally);
                 }
             }
@@ -672,14 +687,13 @@ namespace MarvelChampionsPC.Engine
                     c.Zone = Zone.Play;
                     c.Owner = Active;
                     Play.Add(c);
-                    Say($"의무 카드 '{c.Name}'이(가) 플레이 영역에 놓입니다. (일상 행동으로 해제)");
+                    Say($"의무 카드 {Josa.QIga(c.Name)} 플레이 영역에 놓입니다. (일상 행동으로 해제)");
                     return true;
-                case "45178":   // 겁에 질린 난민 — 조우로 공개돼도 손에 들어온 것으로 보고 공개+드로우
-                    c.Zone = Zone.Play;
+                case "45178":   // 겁에 질린 난민 — 손에 들어온 뒤 공개+드로우(원문 순서대로 손 경유)
+                    c.Zone = Zone.Hand;
                     c.Owner = Active;
-                    Play.Add(c);
-                    Say("겁에 질린 난민: 공개하고 카드 1장을 뽑습니다.");
-                    DrawToHand(1);
+                    Hand.Add(c);
+                    W83AfterCardEntersHand(Active, c);   // 구간45 A7 — 손 진입 강제 반응 공용 경로
                     return true;
             }
             return false;
@@ -717,7 +731,7 @@ namespace MarvelChampionsPC.Engine
                     if (idx >= 0 && idx < Players.Count) target = Players[idx];
                 }
                 team.Exhausted = true;
-                Say($"임무 팀: {target.Label}이(가) 카드 1장을 뽑습니다.");
+                Say($"임무 팀: {Josa.Iga(target.Label)} 카드 1장을 뽑습니다.");
                 using (As(target)) DrawToHand(1);
                 Ui.Refresh();
                 return;
@@ -804,8 +818,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (card == null || card.Def == null) return;
             if (card.Owner != null && Players.Contains(card.Owner) && Active != card.Owner)
-            { Say($"{card.Name}은(는) 조종자인 {card.Owner.Label}만 해제할 수 있습니다."); Ui.Sound(SoundKind.Deny); return; }
-            if (Form != Form.AlterEgo) { Say($"{card.Name}은(는) 일상 행동입니다."); Ui.Sound(SoundKind.Deny); return; }
+            { Say($"{Josa.Eun(card.Name)} 조종자인 {card.Owner.Label}만 해제할 수 있습니다."); Ui.Sound(SoundKind.Deny); return; }
+            if (Form != Form.AlterEgo) { Say($"{Josa.Eun(card.Name)} 일상 행동입니다."); Ui.Sound(SoundKind.Deny); return; }
             switch (card.Def.Code)
             {
                 case "45178":
@@ -848,7 +862,7 @@ namespace MarvelChampionsPC.Engine
             var q = new ChoicePrompt
             {
                 Title = ally.Name,
-                Message = $"반응: {ally.Name}이(가) 손에 들어왔습니다. {effect}",
+                Message = $"반응: {Josa.Iga(ally.Name)} 손에 들어왔습니다. {effect}",
                 Cancelable = true, CancelLabel = "사용하지 않음",
                 PlayerIndex = Active.Index, PlayerLabel = Active.Label
             };
@@ -890,7 +904,7 @@ namespace MarvelChampionsPC.Engine
             InitEntryCounters(card);
             if (card.Def != null && card.Def.ToughOnEntry) card.Status |= Status.Tough;
             W83ConsumeMissionDiscount(Active);
-            Say($"{card.Name}을(를) 임무 지역에 냅니다. (텍스트 상자는 특성만 남기고 없는 것으로 취급)");
+            Say($"{Josa.Eul(card.Name)} 임무 지역에 냅니다. (텍스트 상자는 특성만 남기고 없는 것으로 취급)");
             Ui.Sound(SoundKind.PlayCard);
             Ui.Refresh();
         }
@@ -952,7 +966,7 @@ namespace MarvelChampionsPC.Engine
                         // 감독관은 승리 5 — 격파되면 승리 영역으로 간다.
                         m.Zone = Zone.Victory;
                         if (!VictoryDisplay.Contains(m)) VictoryDisplay.Add(m);
-                        Say($"감독관 '{m.Name}'을(를) 승리 영역에 넣습니다. (승리 5)");
+                        Say($"감독관 {Josa.QEul(m.Name)} 승리 영역에 넣습니다. (승리 5)");
                     }
                     else ToEncounterDiscard(m);
                 }
@@ -967,6 +981,7 @@ namespace MarvelChampionsPC.Engine
         public void W83RemoveFromMission(Card c)
         {
             if (c == null) return;
+            if (W83MissionMinions.Contains(c) && W65PsionicShieldSave(c)) return;   // 항목10 — 임무 이탈 대신 치료
             bool wasAlly = W83MissionAllies.Remove(c);
             W83MissionMinions.Remove(c);
             foreach (Card att in c.Attachments.ToList())
@@ -993,7 +1008,7 @@ namespace MarvelChampionsPC.Engine
                 c.Zone = Zone.Discard;
                 Discard.Add(c);
             }
-            if (wasAlly) Say($"{c.Name}이(가) 임무 지역을 떠나 소유자의 버린 더미로 갑니다.");
+            if (wasAlly) Say($"{Josa.Iga(c.Name)} 임무 지역을 떠나 소유자의 버린 더미로 갑니다.");
         }
 
         /// <summary>임무 음모 위협 0 + 임무 지역 하수인 없음이면 격파된다.</summary>
@@ -1125,21 +1140,33 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 버린 카드→동료 배정에서 참가자 수를 최대화한다.
+        /// 구간45 A4 — 참가자가 많을수록 피해 풀·위협 제거가 늘고 참가 자체에
+        /// 불이익이 없어 최대 참가가 지배적이지만, 같은 인원수에서 공격/저지
+        /// 합이 갈리는 배정은 플레이어가 고른다(후보 최대 8개 제시).
         /// 시니스터 제한: 같은 자원 아이콘을 가진 카드는 동료 한 명에게만 배정할 수 있다
         /// (아이콘 종류마다 배정 1장까지 — 와일드 카드도 와일드 아이콘으로 센다).
         /// </summary>
         private List<Card> W83AssignMissionCards(List<Card> cards, List<Card> allies, bool sinister)
         {
             var best = new List<Card>();
+            var candidates = new List<List<Card>>();
             var usedAlly = new bool[allies.Count];
             var usedIcons = new HashSet<string>();
             var current = new List<Card>();
             void Search(int idx)
             {
-                if (current.Count > best.Count) best = new List<Card>(current);
+                if (current.Count > best.Count)
+                {
+                    best = new List<Card>(current);
+                    candidates.Clear();
+                    candidates.Add(new List<Card>(current));
+                }
+                else if (current.Count == best.Count && current.Count > 0 && candidates.Count < 8 &&
+                         !candidates.Any(c => c.Count == current.Count && current.All(c.Contains)))
+                    candidates.Add(new List<Card>(current));
                 if (idx >= cards.Count) return;
-                // 남은 카드로도 최고 기록을 못 넘으면 가지치기.
-                if (current.Count + (cards.Count - idx) <= best.Count) return;
+                // 남은 카드로도 최고 기록에 못 닿으면 가지치기(동률은 후보 수집).
+                if (current.Count + (cards.Count - idx) < best.Count) return;
                 Card card = cards[idx];
                 var icons = card.Def != null && card.Def.Res != null
                     ? card.Def.Res.Distinct().ToList() : new List<string>();
@@ -1161,6 +1188,30 @@ namespace MarvelChampionsPC.Engine
                 Search(idx + 1);   // 이 카드는 참가에 쓰지 않는다
             }
             Search(0);
+            // 공격/저지 합이 실제로 갈리는 후보만 추려 선택 창을 연다.
+            var distinct = new List<List<Card>>();
+            foreach (var c in candidates)
+            {
+                int atk = c.Sum(a => W83MissionAllyStat(a, true));
+                int thw = c.Sum(a => W83MissionAllyStat(a, false));
+                if (!distinct.Any(d => d.Sum(a => W83MissionAllyStat(a, true)) == atk &&
+                                       d.Sum(a => W83MissionAllyStat(a, false)) == thw))
+                    distinct.Add(c);
+            }
+            if (distinct.Count > 1)
+            {
+                var q = new ChoicePrompt
+                {
+                    Title = "임무 수행 — 참가 동료 배정",
+                    Message = "버린 카드를 배정할 참가 동료를 고릅니다. (참가 인원은 모두 같습니다)",
+                    Cancelable = false, PlayerIndex = Active.Index, PlayerLabel = Active.Label
+                };
+                foreach (var c in distinct)
+                    q.Add(string.Join(", ", c.Select(a => a.Name)) +
+                          $" (공격 합 {c.Sum(a => W83MissionAllyStat(a, true))} · 저지 합 {c.Sum(a => W83MissionAllyStat(a, false))})");
+                int pick = Choose(q);
+                if (pick >= 0 && pick < distinct.Count) return distinct[pick];
+            }
             return best;
         }
 
@@ -1219,12 +1270,12 @@ namespace MarvelChampionsPC.Engine
                                 ? c.Def.Res.Count(r => r == "mental") : 0);
                             if (mental > 0 && W83MissionScheme != null)
                             {
-                                W83MissionScheme.Threat += mental * 2;
-                                Say($"그림자 왕 (임무 반응): 정신 자원 {mental} → 임무 음모에 위협 {mental * 2} (총 {W83MissionScheme.Threat}).");
+                                int placedShadow = W83PlaceMissionThreat(W83MissionScheme, mental * 2, "그림자 왕 (임무 반응)");
+                                Say($"그림자 왕 (임무 반응): 정신 자원 {mental} → 임무 음모에 위협 {placedShadow} (총 {W83MissionScheme.Threat}).");
                             }
                             break;
                         }
-                    case "45181a": // 어비스 — 버린 와일드 자원 카드를 뒷면으로 장착(수행에 못 씀), 장착당 체력 +2
+                    case "45181a": // 어비스 감독관 — 버린 와일드 자원 카드를 뒷면으로 장착(수행에 못 씀). 체력 +2는 프렐레이트(b)만
                         {
                             var wilds = discarded.Where(c => c.Def != null && c.Def.Res != null &&
                                 c.Def.Res.Contains("wild")).ToList();
@@ -1233,13 +1284,13 @@ namespace MarvelChampionsPC.Engine
                                 Discard.Remove(w);
                                 usable.Remove(w);
                                 w.Zone = Zone.SetAside;
+                                w.FaceDown = true;   // 구간45 E7 — "attach ... facedown"
                                 w.Host = m;
                                 m.Attachments.Add(w);
                             }
                             if (wilds.Count > 0)
                             {
-                                m.MaxHp += 2 * wilds.Count;
-                                Say($"어비스 (임무 반응): 와일드 자원 카드 {wilds.Count}장을 뒷면으로 장착합니다. (체력 +{2 * wilds.Count}, 그 카드는 임무 수행에 쓸 수 없습니다)");
+                                Say($"어비스 (임무 반응): 와일드 자원 카드 {wilds.Count}장을 뒷면으로 장착합니다. (그 카드는 임무 수행에 쓸 수 없습니다)");
                             }
                             break;
                         }
@@ -1342,7 +1393,7 @@ namespace MarvelChampionsPC.Engine
                 pick.Owner = p;
                 Hand.Add(pick);
                 Shuffle(Deck);
-                Say($"{p.Label}: '{pick.Name}'을(를) 찾아 손에 넣습니다.");
+                Say($"{p.Label}: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
                 W83AfterCardEntersHand(p, pick);
             }
         }
@@ -1357,6 +1408,8 @@ namespace MarvelChampionsPC.Engine
         {
             Card scheme = W83MissionScheme;
             if (scheme == null) return;
+            // 구간45 8절 — 완료 면으로 바꾼 뒤 이름을 읽으면 실패해도 "(완료)"로 찍힌다.
+            string missionName = scheme.Name;
             string code = scheme.Def.Code;
             if (code.EndsWith("b")) code = code.Substring(0, code.Length - 1) + "a";
             string done = code.Substring(0, code.Length - 1) + "b";
@@ -1393,7 +1446,7 @@ namespace MarvelChampionsPC.Engine
             }
             W83MissionMinions.Clear();
             W83RemoveMissionScheme();
-            Say(defeated ? $"임무 완료: '{scheme.Name}'" : $"임무 실패: '{scheme.Name}'");
+            Say(defeated ? $"임무 완료: '{missionName}'" : $"임무 실패: '{missionName}'");
             switch (code)
             {
                 case "45166a": // 시애틀 코어 해방
@@ -1429,11 +1482,10 @@ namespace MarvelChampionsPC.Engine
                     {
                         foreach (PlayerState p in PlayersInPlayerOrder())
                         {
-                            if (p.Defeated) continue;
-                            Card c = TopEncounter();
-                            if (c == null) c = NewCard("45165");
-                            c.Zone = Zone.SetAside;
-                            p.FacedownEncounters.Add(c);
+                            if (p.Defeated || GameEnded) continue;
+                            // 구간45 P4 — 조우 덱·버린 더미가 모두 비면 지급 없음.
+                            // 특정 카드(45165)를 복제 생성하지 않고 공용 뒷면 지급 경로를 쓴다.
+                            W6DealFacedownEncounter(p, "임무 실패 (생존자 대피)");
                         }
                         Say("임무 실패: 각 플레이어에게 뒷면 조우 카드 1장.");
                     }
@@ -1483,7 +1535,7 @@ namespace MarvelChampionsPC.Engine
                             pick.Zone = Zone.Hand;
                             pick.Owner = p;
                             p.Hand.Add(pick);
-                            Say($"{p.Label}: 캠페인 동료 '{pick.Name}'을(를) 손에 넣습니다.");
+                            Say($"{p.Label}: 캠페인 동료 {Josa.QEul(pick.Name)} 손에 넣습니다.");
                             W83AfterCardEntersHand(p, pick);
                             if (GameEnded) return;
                         }
@@ -1602,7 +1654,7 @@ namespace MarvelChampionsPC.Engine
                             {
                                 W83EarnDeckCard(p, pick);
                                 CardDef d = CardDatabase.Get(pick);
-                                Say($"{p.Label}: 보상 업그레이드 '{(d != null ? d.Ko : pick)}'을(를) 골랐습니다.");
+                                Say($"{p.Label}: 보상 업그레이드 {Josa.QEul((d != null ? d.Ko : pick))} 골랐습니다.");
                             }
                         }
                     }
@@ -1629,7 +1681,7 @@ namespace MarvelChampionsPC.Engine
                             {
                                 W83EarnDeckCard(p, pick);
                                 CardDef d = CardDatabase.Get(pick);
-                                Say($"{p.Label}: 보상 서포트 '{(d != null ? d.Ko : pick)}'을(를) 골랐습니다.");
+                                Say($"{p.Label}: 보상 서포트 {Josa.QEul((d != null ? d.Ko : pick))} 골랐습니다.");
                             }
                         }
                     }
@@ -1667,7 +1719,7 @@ namespace MarvelChampionsPC.Engine
                             taken.Add(choices[idx]);
                             W83EarnAlly(p, choices[idx]);
                             CardDef picked = CardDatabase.Get(choices[idx]);
-                            Say($"{p.Label}: 캠페인 동료 '{(picked != null ? picked.Ko : choices[idx])}'을(를) 골랐습니다.");
+                            Say($"{p.Label}: 캠페인 동료 {Josa.QEul((picked != null ? picked.Ko : choices[idx]))} 골랐습니다.");
                         }
                     }
                     else Say("캠페인 로그: 캠페인 동료를 캠페인에서 제거합니다.");

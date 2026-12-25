@@ -66,7 +66,7 @@ namespace MarvelChampionsPC.EngineTests
                 "셋업 안내의 멀리건은 카드 태그 없음");
             Check(LogResolve(g4, "멀리건 없이 시작합니다.", "멀리건") == null,
                 "멀리건 없이 시작 — 태그 없음");
-            Check(LogResolve(g4, "멀리건: 천재을(를) 버립니다", "멀리건") == null,
+            Check(LogResolve(g4, "멀리건: 천재를 버립니다", "멀리건") == null,
                 "셋업 멀리건으로 다른 카드를 버리는 줄 — 머리글 멀리건은 태그 없음");
             Check(LogResolve(g4, "평판 5: 추가 멀리건을 합니다.", "멀리건") == null,
                 "추가 멀리건(셋업) — 태그 없음");
@@ -74,10 +74,10 @@ namespace MarvelChampionsPC.EngineTests
                 "실제 멀리건 카드 효과 줄은 44048 태그");
             Check(LogResolve(g4, "멀리건: 이번 단계에 다른 카드를 플레이했다면 쓸 수 없습니다.", "멀리건") == "44048",
                 "멀리건 카드 플레이 불가 줄은 44048 태그");
-            Check(LogResolve(g4, "멀리건을(를) 자원을 지불해 버렸습니다.", "멀리건") == "44048",
+            Check(LogResolve(g4, "멀리건을 자원을 지불해 버렸습니다.", "멀리건") == "44048",
                 "자원으로 버린 멀리건 카드는 44048 태그");
             // 셋업 멀리건으로 멀리건 카드 자체를 버린 줄 — 앞은 용어, 뒤만 카드.
-            string both = "멀리건: 멀리건을(를) 버립니다";
+            string both = "멀리건: 멀리건을 버립니다";
             CardDef first = LogCardNames.Resolve(g4, both, "멀리건", 0);
             CardDef second = LogCardNames.Resolve(g4, both, "멀리건", both.IndexOf("멀리건", 1));
             Check(first == null && second != null && second.Code == "44048",

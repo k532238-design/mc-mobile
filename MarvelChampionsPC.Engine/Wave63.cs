@@ -427,7 +427,7 @@ namespace MarvelChampionsPC.Engine
             Shuffle(Deck);
             LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("33001b", "constant-training"), Identity, Active);
             W63TrainingUsed = true;
-            Say($"끊임없는 훈련: 덱에서 '{found.Name}'을(를) 찾아 손에 넣습니다.");
+            Say($"끊임없는 훈련: 덱에서 {Josa.QEul(found.Name)} 찾아 손에 넣습니다.");
             Ui.Refresh();
             return true;
         }
@@ -467,7 +467,7 @@ namespace MarvelChampionsPC.Engine
                     if (fieldCommander && enemy.Def != null && enemy.Def.Kind == CardType.Minion &&
                         a.Def.Set == "cyclops")   // 웨이브6 검수 — 사이클롭스 업그레이드만 임시를 잃는다
                     {
-                        Say($"야전 사령관: {enemy.Name}에게 장착된 '{a.Name}'은(는) 임시를 잃어 남습니다.");
+                        Say($"야전 사령관: {enemy.Name}에게 장착된 {Josa.QEun(a.Name)} 임시를 잃어 남습니다.");
                         continue;
                     }
                     enemy.Attachments.Remove(a);
@@ -477,7 +477,7 @@ namespace MarvelChampionsPC.Engine
                     a.Zone = Zone.Discard;
                     var owner = a.Owner ?? Active;
                     owner.Discard.Add(a);
-                    Say($"임시: '{orig.Ko}'을(를) 버립니다.");
+                    Say($"임시: {Josa.QEul(orig.Ko)} 버립니다.");
                 }
             }
             Ui.Refresh();
@@ -534,7 +534,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             utopia.Exhausted = true;
                             TryReady(t, "유토피아");
-                            Say($"유토피아: {t.Name}을(를) 준비시킵니다.");
+                            Say($"유토피아: {Josa.Eul(t.Name)} 준비시킵니다.");
                             Ui.Refresh();
                         }
                     }
@@ -575,7 +575,7 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "33021",
                     CancelLabel = "넘어간다"
                 };
-                foreach (PlayerState pl in canTrigger) pw.Add($"{pl.Label} {pl.AlterDef.Ko}이(가) 발동한다", pl);
+                foreach (PlayerState pl in canTrigger) pw.Add($"{pl.Label} {Josa.Iga(pl.AlterDef.Ko)} 발동한다", pl);
                 int wi = Choose(pw);
                 if (wi < 0 || wi >= pw.Options.Count) return;
                 trigger = pw.Options[wi].Tag as PlayerState ?? trigger;
@@ -584,7 +584,7 @@ namespace MarvelChampionsPC.Engine
             var pr = new ChoicePrompt
             {
                 Title = room.Name,
-                Message = $"[[엑스맨]] 동료가 등장했습니다. {trigger.Label}이(가) 데인저 룸을 소진해 [[훈련]] 업그레이드를 그 동료에게 장착할까요?",
+                Message = $"[[엑스맨]] 동료가 등장했습니다. {Josa.Iga(trigger.Label)} 데인저 룸을 소진해 [[훈련]] 업그레이드를 그 동료에게 장착할까요?",
                 PreviewCode = "33021",
                 CancelLabel = "넘어간다"
             };
@@ -599,7 +599,7 @@ namespace MarvelChampionsPC.Engine
             up.Zone = Zone.Play;
             up.Host = ally;
             ally.Attachments.Add(up);
-            Say($"데인저 룸: '{up.Name}'을(를) {ally.Name}에게 장착합니다.");
+            Say($"데인저 룸: {Josa.QEul(up.Name)} {ally.Name}에게 장착합니다.");
             Shuffle(trigger.Deck);
             RefreshGrantedTraits();
             Ui.Refresh();
@@ -834,7 +834,7 @@ namespace MarvelChampionsPC.Engine
             string names = DeckRules.TeamUpNames(def.Code);
             if (string.IsNullOrEmpty(names)) return null;
             if (!W63TeamUpCharactersInPlay(def.Code))
-                return $"{def.Ko}: 팀업 — {names}이(가) 모두 플레이 영역에 있어야 합니다.";
+                return $"{def.Ko}: 팀업 — {Josa.Iga(names)} 모두 플레이 영역에 있어야 합니다.";
             return null;
         }
 
@@ -931,7 +931,7 @@ namespace MarvelChampionsPC.Engine
                 int n = f.Counters;
                 if (n > 0) W63RemovePower(n);
             }
-            Say($"잿더미에서의 부활: 패배 대신 {HeroName}이(가) 인쇄된 체력으로 돌아옵니다. ({orig.Ko})");
+            Say($"잿더미에서의 부활: 패배 대신 {Josa.Iga(HeroName)} 인쇄된 체력으로 돌아옵니다. ({orig.Ko})");
             Ui.Animate(AnimKind.BigBanner, null, "잿더미에서의 부활!");
             Ui.Sound(SoundKind.Transform);
             RecalcIdentity();
@@ -979,7 +979,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(mp);
                 mp.Zone = Zone.Discard;
                 owner.Discard.Add(mp);
-                Say($"정신 마비: 일상 형태로 전환해 '{orig.Ko}'을(를) 버립니다.");
+                Say($"정신 마비: 일상 형태로 전환해 {Josa.QEul(orig.Ko)} 버립니다.");
             }
         }
 
@@ -1074,7 +1074,7 @@ namespace MarvelChampionsPC.Engine
             host.Owner = null;
             host.EngagedWith = controller != null && !controller.Defeated ? controller : Active;
             if (!Minions.Contains(host)) Minions.Add(host);
-            Say($"정신 지배가 플레이를 떠나 {host.Name}은(는) 하수인으로 돌아갑니다.");
+            Say($"정신 지배가 플레이를 떠나 {Josa.Eun(host.Name)} 하수인으로 돌아갑니다.");
             RefreshGrantedTraits();
             Ui.Refresh();
         }
@@ -1092,7 +1092,7 @@ namespace MarvelChampionsPC.Engine
             ally.FaceDown = false;
             ally.Zone = Zone.EncounterDiscard;
             EncounterDiscard.Add(ally);
-            Say($"'{orig.Ko}'은(는) 조우 버린 카드 더미로 갑니다.");
+            Say($"{Josa.QEun(orig.Ko)} 조우 버린 카드 더미로 갑니다.");
         }
     }
 }

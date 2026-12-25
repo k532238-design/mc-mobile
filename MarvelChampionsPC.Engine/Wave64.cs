@@ -131,7 +131,7 @@ namespace MarvelChampionsPC.Engine
                 chosen.FaceDown = false;
                 chosen.MaxHp = 0;
                 Play.Add(chosen);
-                Say($"셋업: 날씨 서포트 '{chosen.Name}'을(를) 플레이 영역에 놓습니다. (남은 날씨 덱 {Active.W64WeatherDeck.Count}장)");
+                Say($"셋업: 날씨 서포트 {Josa.QEul(chosen.Name)} 플레이 영역에 놓습니다. (남은 날씨 덱 {Active.W64WeatherDeck.Count}장)");
                 W64AfterWeatherEntered(chosen);
                 RecalcIdentity();
                 Ui.Refresh();
@@ -272,7 +272,7 @@ namespace MarvelChampionsPC.Engine
             Card w = W64WeatherCardsInPlay().FirstOrDefault(c => c.Def.Code == code);
             if (w == null)
             {
-                Say($"{W64WeatherName(code)}이(가) 플레이 영역에 없습니다.");
+                Say($"{Josa.Iga(W64WeatherName(code))} 플레이 영역에 없습니다.");
                 return;
             }
             W64ResolveWeatherSpecial(w);
@@ -550,7 +550,7 @@ namespace MarvelChampionsPC.Engine
             pick.Zone = Zone.Deck;
             Deck.Add(pick);
             Shuffle(Deck);
-            Say($"로건의 오두막: '{pick.Name}'을(를) 덱에 섞어 넣습니다.");
+            Say($"로건의 오두막: {Josa.QEul(pick.Name)} 덱에 섞어 넣습니다.");
             Ui.Refresh();
             return true;
         }
@@ -718,7 +718,7 @@ namespace MarvelChampionsPC.Engine
             if (sunPay == null || sunPay.Cancelled || !sunPay.HasType("energy")) return;
             ApplyPayment(sunPay, 1);
             DiscardEnemyAttachment(pick);
-            Say($"선파이어: '{pick.Name}'을(를) 버립니다.");
+            Say($"선파이어: {Josa.QEul(pick.Name)} 버립니다.");
             Ui.Refresh();
         }
 
@@ -756,7 +756,7 @@ namespace MarvelChampionsPC.Engine
             var req = new PaymentRequest
             {
                 Title = title,
-                Message = $"비용 {cost}을(를) 지불하세요.",
+                Message = $"비용 {Josa.Eul(cost)} 지불하세요.",
                 Cost = cost,
                 CancelLabel = "취소"
             };
@@ -839,14 +839,14 @@ namespace MarvelChampionsPC.Engine
                 }
                 top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기
                 if (top == null) break;
-                Say($"무기 X: '{top.Name}'을(를) 버립니다.");
+                Say($"무기 X: {Josa.QEul(top.Name)} 버립니다.");
             }
             if (found != null)
             {
                 ResetCard(found);
                 found.Zone = Zone.Hand;
                 Hand.Add(found);
-                Say($"무기 X: '{found.Name}'을(를) 손에 넣습니다.");
+                Say($"무기 X: {Josa.QEul(found.Name)} 손에 넣습니다.");
             }
             else Say("무기 X: 고유 카드를 찾지 못했습니다.");
             // 웨이브6 검수 — 탐색이 아니라 나올 때까지 버리는 것이라 덱을 섞지 않는다.
@@ -1108,7 +1108,7 @@ namespace MarvelChampionsPC.Engine
             if (!W64AskResponse(ally, "36015", "미라지가 플레이 영역에 들어왔습니다. 반응으로 적 하나를 기절시킬까요?")) return;
             Card t = pool.Count == 1 ? pool[0] : PickCharacter("미라지 — 기절시킬 적", pool);
             if (t == null) return;
-            Say($"미라지: {t.Name}을(를) 기절 상태로 만듭니다. (암약 {EnemySchemeValue(t)} < 저지 {thw})");
+            Say($"미라지: {Josa.Eul(t.Name)} 기절 상태로 만듭니다. (암약 {EnemySchemeValue(t)} < 저지 {thw})");
             AddStatus(t, Status.Stunned, "기절");
             Ui.Refresh();
         }
@@ -1130,7 +1130,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(pick);
             pick.Zone = Zone.Hand;
             Hand.Add(pick);
-            Say($"픽시: 버린 카드 더미에서 '{pick.Name}'을(를) 손에 넣습니다.");
+            Say($"픽시: 버린 카드 더미에서 {Josa.QEul(pick.Name)} 손에 넣습니다.");
             Ui.Refresh();
         }
 
@@ -1150,7 +1150,7 @@ namespace MarvelChampionsPC.Engine
             Play.Add(found);
             found.MaxHp = found.Def.Hp + W64AllyHpBonus(found);
             InitEntryCounters(found);
-            Say($"내게로, 나의 엑스맨!: 덱에서 '{found.Name}'을(를) 찾아 플레이 영역에 놓습니다.");
+            Say($"내게로, 나의 엑스맨!: 덱에서 {Josa.QEul(found.Name)} 찾아 플레이 영역에 놓습니다.");
             // 웨이브6 검수 — 동료 한도는 진입 능력보다 먼저 적용한다.
             EnforceAllyLimitAfterPlay(found);
             if (!Play.Contains(found)) { Ui.Refresh(); return; }
@@ -1176,7 +1176,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(ally);
                 ally.Zone = Zone.Hand;
                 Hand.Add(ally);
-                Say($"내게로, 나의 엑스맨!: '{ally.Name}'이(가) 아직 플레이 영역에 있어 손으로 돌아갑니다.");
+                Say($"내게로, 나의 엑스맨!: {Josa.QIga(ally.Name)} 아직 플레이 영역에 있어 손으로 돌아갑니다.");
             }
             Ui.Refresh();
         }
@@ -1205,7 +1205,7 @@ namespace MarvelChampionsPC.Engine
             pick.Zone = Zone.Hand;
             Hand.Add(pick);
             Shuffle(Deck);
-            Say($"포지: '{pick.Name}'을(를) 찾아 손에 넣습니다.");
+            Say($"포지: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
             Ui.Refresh();
         }
 
@@ -1281,7 +1281,7 @@ namespace MarvelChampionsPC.Engine
                 PreviewCode = c.Def.Code,
                 Cancelable = false
             };
-            p.Add($"{AlterName}을(를) 소진 → {c.Name}을(를) 게임에서 제거", "remove",
+            p.Add($"{Josa.Eul(AlterName)} 소진 → {Josa.Eul(c.Name)} 게임에서 제거", "remove",
                 canExhaust ? null : "일상 형태가 아니거나 이미 소진되어 고를 수 없습니다", canExhaust);
             p.Add("당신은 기절 및 혼란 상태가 된다. 이 카드를 버린다", "second");
             int i = Choose(p);
@@ -1452,7 +1452,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(lost);
             lost.Zone = Zone.Discard;
             owner.Discard.Add(lost);
-            Say($"레이디 데스스트라이크: {owner.Label}이(가) 손에서 '{lost.Name}'을(를) 무작위로 버립니다.");
+            Say($"레이디 데스스트라이크: {Josa.Iga(owner.Label)} 손에서 {Josa.QEul(lost.Name)} 무작위로 버립니다.");
             Ui.Refresh();
         }
 
@@ -1532,7 +1532,7 @@ namespace MarvelChampionsPC.Engine
             Card lost = Hand[Rng.Next(Hand.Count)];
             int cost = lost.Def.Res != null ? lost.Def.Res.Count : 0;
             DiscardFromHand(lost, "베고 가르기");
-            Say($"베고 가르기: '{lost.Name}'을(를) 무작위로 버립니다. 인쇄 자원 {cost}개만큼 피해.");
+            Say($"베고 가르기: {Josa.QEul(lost.Name)} 무작위로 버립니다. 인쇄 자원 {cost}개만큼 피해.");
             if (cost > 0) DealDamage(Identity, cost, false, "베고 가르기");
             Ui.Refresh();
         }
@@ -1697,11 +1697,11 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(minion);
                 minion.Zone = Zone.Discard;
                 own.Discard.Add(minion);
-                Say($"'{minion.Name}'이(가) 빙의에서 풀려 격파됩니다.");
+                Say($"{Josa.QIga(minion.Name)} 빙의에서 풀려 격파됩니다.");
                 return;
             }
             using (As(own)) { if (!Play.Contains(minion)) Play.Add(minion); }
-            Say($"'{minion.Name}'이(가) 빙의에서 풀려 다시 동료가 됩니다.");
+            Say($"{Josa.QIga(minion.Name)} 빙의에서 풀려 다시 동료가 됩니다.");
             RefreshGrantedTraits();
             Ui.Refresh();
         }
@@ -1753,7 +1753,7 @@ namespace MarvelChampionsPC.Engine
             {
                 if (GameEnded) break;
                 if (!Minions.Contains(m)) continue;
-                Say($"아스트랄 공격: {m.Name}이(가) 당신을 상대로 활성화합니다.");
+                Say($"아스트랄 공격: {Josa.Iga(m.Name)} 당신을 상대로 활성화합니다.");
                 MinionActivation(m);
             }
             Ui.Refresh();
@@ -1832,7 +1832,7 @@ namespace MarvelChampionsPC.Engine
             if (w == null) return atk;
             if (!MtsPayAndDiscard(ev, "묵직한 일격", cost)) return atk;
             w.Exhausted = true;
-            Say($"묵직한 일격: '{w.Name}'을(를) 소진해 공격 +3 (공격력 {atk} → {atk + 3})");
+            Say($"묵직한 일격: {Josa.QEul(w.Name)} 소진해 공격 +3 (공격력 {atk} → {atk + 3})");
             return atk + 3;
         }
 
@@ -1906,7 +1906,7 @@ namespace MarvelChampionsPC.Engine
             Card top;
             int icons = V192DiscardTopBoost(out top);   // 구간14 재검수 A
             if (top == null) return atk;
-            Say($"하복: '{top.Name}'을(를) 버립니다. (부스트 아이콘 {icons})");
+            Say($"하복: {Josa.QEul(top.Name)} 버립니다. (부스트 아이콘 {icons})");
             if (icons > 0)
             {
                 atk += icons;
@@ -1924,7 +1924,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = ally.Name,
-                Message = $"사이오닉 카운터 1개를 제거해 {target.Name}을(를) 혼란 상태로 만들고 피해 1점을 더 줄까요? (남은 {ally.Counters})",
+                Message = $"사이오닉 카운터 1개를 제거해 {Josa.Eul(target.Name)} 혼란 상태로 만들고 피해 1점을 더 줄까요? (남은 {ally.Counters})",
                 PreviewCode = "35013",
                 Mode = ChoiceMode.Interrupt,
                 CancelLabel = "넘어간다"
@@ -1958,7 +1958,7 @@ namespace MarvelChampionsPC.Engine
             var lp = new ChoicePrompt
             {
                 Title = ally.Name,
-                Message = $"{target.Name}을(를) 공격했습니다. 조우 덱 맨 위 카드를 버려 ★ 부스트면 격파할까요?",
+                Message = $"{Josa.Eul(target.Name)} 공격했습니다. 조우 덱 맨 위 카드를 버려 ★ 부스트면 격파할까요?",
                 PreviewCode = "35033",
                 CancelLabel = "넘어간다"
             };
@@ -1968,10 +1968,10 @@ namespace MarvelChampionsPC.Engine
             if (top == null) return;
             bool star = HasStarBoostIcon(top.Def);   // 구간14 재검수 A ★ 판정
             ToEncounterDiscard(top);
-            Say($"롱샷: '{top.Name}'을(를) 버립니다. (★ 부스트 {(star ? "있음" : "없음")})");
+            Say($"롱샷: {Josa.QEul(top.Name)} 버립니다. (★ 부스트 {(star ? "있음" : "없음")})");
             if (star && Minions.Contains(target))
             {
-                Say($"롱샷: ★ 부스트 — {target.Name}을(를) 격파합니다.");
+                Say($"롱샷: ★ 부스트 — {Josa.Eul(target.Name)} 격파합니다.");
                 DefeatMinion(target);   // 구간34 A1 — 피해가 아니라 격파 자체
             }
         }
@@ -2027,7 +2027,7 @@ namespace MarvelChampionsPC.Engine
                     var prompt = new ChoicePrompt
                     {
                         Title = bay.Name,
-                        Message = $"{ally.Name}이(가) 공격을 방어하고 살아남았습니다. 격납고를 소진해 그 동료를 준비시킬까요?",
+                        Message = $"{Josa.Iga(ally.Name)} 공격을 방어하고 살아남았습니다. 격납고를 소진해 그 동료를 준비시킬까요?",
                         PreviewCode = "36035",
                         CancelLabel = "넘어간다"
                     };
@@ -2035,7 +2035,7 @@ namespace MarvelChampionsPC.Engine
                     if (Choose(prompt) != 0) continue;
                     bay.Exhausted = true;
                     TryReady(ally, "격납고");
-                    Say($"격납고: {ally.Name}을(를) 준비시킵니다.");
+                    Say($"격납고: {Josa.Eul(ally.Name)} 준비시킵니다.");
                     Ui.Refresh();
                     return;   // 준비가 해결됐으면 다른 사본은 더 제시하지 않는다
                 }

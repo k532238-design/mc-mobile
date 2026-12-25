@@ -1604,6 +1604,16 @@ namespace MarvelChampionsPC.Ui
                         });
                         break;
                     case "25001a": list.Add(new AbilityButton { Label = "죽음의 감지", Action = () => Do(() => _game.ValkyrieSenseDeath()), Accent = Theme.Sky }); break;
+                    // 구간48 E10 — 마리아 힐 재배치(50001a, 라운드당 1회). 버튼이 없어 PC에서 쓸 수 없었다.
+                    case "50001a":
+                        list.Add(new AbilityButton
+                        {
+                            Label = "재배치",
+                            Action = () => Do(() => _game.HeroSpecial()),
+                            Accent = Theme.Sky,
+                            Used = _game.W91ReassignmentRound.TryGetValue(_game.Active, out int rr) && rr == _game.Round
+                        });
+                        break;
                     // v3.3 — 스파이더맨(마일즈)의 베놈 블라스트·스파이더 위장은 '특수' 능력이다.
                     //  v3.7 (5-1) — 다른 카드의 지시로만 발동하므로 직접 쓰는 버튼을 두지 않는다.
                     case "27030a":
@@ -1683,6 +1693,9 @@ namespace MarvelChampionsPC.Ui
                 case "33001b": list.Add(new AbilityButton { Label = "끊임없는 훈련", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky, Used = _game.W63TrainingUsed }); break;
                 // v3.14 — 갬빗 레미 르보 '뛰어난 도둑'
                 case "37001b": list.Add(new AbilityButton { Label = "뛰어난 도둑", Action = () => Do(() => _game.W65ThiefExtraordinaire()), Accent = Theme.Sky, Used = _game.Identity != null && _game.Identity.Exhausted }); break;
+                // 구간48 E10 — 마리아 힐 일상 탐색(50001b, 소진) · 닉 퓨리 잠입(50034b).
+                case "50001b": list.Add(new AbilityButton { Label = "탐색", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky, Used = _game.Identity != null && _game.Identity.Exhausted }); break;
+                case "50034b": list.Add(new AbilityButton { Label = "잠입", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky, Used = _game.W91InStealth(_game.Active) }); break;
             }
             return list;
         }
@@ -1787,8 +1800,9 @@ namespace MarvelChampionsPC.Ui
             // ── 빌런 체력바는 빌런 카드 아래에 살짝 걸치게 붙는다(v1.8.2).
 
 
-            // ── 빌런 카드 (맨 오른쪽) — 렉킹 크루는 4명, 타워 디펜스는 빌런 2명 + 메인 음모 2장을 한 줄로
-            if (_game.IsWreckingCrew || _game.IsTowerDefense || _game.IsSinisterSix)
+            // ── 빌런 카드 (맨 오른쪽) — 렉킹 크루·네 기사는 4명, 타워 디펜스는 빌런 2명 + 메인 음모 2장을 한 줄로
+            //   네 기사(four_horsemen)는 기사별 연결 음모가 없어 체력바·장착물·활성 표시만 같은 칸에 그린다.
+            if (_game.IsWreckingCrew || _game.IsTowerDefense || _game.IsSinisterSix || _game.IsFourHorsemen)
             {
                 // v1.9.11 — 렉킹 크루 전용 배치.
                 //   빌런 4명을 한 줄로 세우고, 각 빌런 '바로 아래'에 자기 체력바 · 자기 장착 카드 ·
@@ -1806,16 +1820,19 @@ namespace MarvelChampionsPC.Ui
                 var crewRow = new Grid { HorizontalAlignment = HorizontalAlignment.Right };
                 int crewCells = _game.IsTowerDefense
                     ? Math.Max(_game.CrewVillains.Count, _game.TdSchemes.Count)
-                    : Math.Max(_game.CrewVillains.Count, _game.CrewSchemes.Count);
+                    : _game.IsWreckingCrew
+                        ? Math.Max(_game.CrewVillains.Count, _game.CrewSchemes.Count)
+                        : _game.CrewVillains.Count;
                 for (int i = 0; i < crewCells; i++)
                     crewRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(crewCell) });
 
                 for (int i = 0; i < _game.CrewVillains.Count; i++)
                 {
                     Card v = _game.CrewVillains[i];
+                    // 연결 음모는 렉킹 크루(CrewSchemes)·타워 디펜스(TdSchemes)만 — 시니스터 식스·네 기사는 없음.
                     Card scheme = _game.IsTowerDefense
                         ? (i < _game.TdSchemes.Count ? _game.TdSchemes[i] : null)
-                        : (i < _game.CrewSchemes.Count ? _game.CrewSchemes[i] : null);
+                        : _game.IsWreckingCrew && i < _game.CrewSchemes.Count ? _game.CrewSchemes[i] : null;
                     bool active = v == _game.ActiveCrewVillain;
                     double inner = CrewInner;
 
@@ -2501,11 +2518,40 @@ namespace MarvelChampionsPC.Ui
                 AttachHover(v);
                 line.Children.Add(v);
             }
+            // 3) 캠페인 임무 지역(구간45 8절) — 임무 지역 동료·감독관·아포칼립스의 요원은
+            //    Play/Minions 밖에 따로 있어 전에는 화면에 안 보였다. 수집품과 같은
+            //    이름표 + 카드 한 줄로, 체력바와 붙은 카드까지 함께 그린다.
+            //    임무 동료는 플레이어 통제 밖이라 클릭해도 조준이 시작되지 않고
+            //    (Play에 없음), 임무 하수인도 Enemies 밖이라 공격 대상으로 잡히지 않는다.
+            var missionCards = _game.W83MissionAllies.Concat(_game.W83MissionMinions).ToList();
+            if (missionCards.Count > 0)
+                line.Children.Add(ExtraAreaLabel("임무 지역", line.Children.Count > 0));
+            foreach (Card c in missionCards)
+            {
+                var v = new CardView(c, 96, false, true, CardCrop.Hand)
+                {
+                    Margin = new Thickness(0, 0, 6, 6),
+                    ShowHpBar = true
+                };
+                v.RefreshVisual();
+                v.Clicked += OnCardClicked;
+                AttachHover(v);
+                line.Children.Add(v);
+                _views[c.Uid] = v;
+                foreach (Card a in c.Attachments)
+                {
+                    var av = new CardView(a, 70, false, true, CardCrop.Tight) { Margin = new Thickness(0, 0, 6, 6) };
+                    av.Clicked += OnCardClicked;
+                    AttachHover(av);
+                    line.Children.Add(av);
+                    _views[a.Uid] = av;
+                }
+            }
             if (line.Children.Count == 0) return null;
             return line;
         }
 
-        /// <summary>추가 영역 줄의 구역 이름표(수집품). 앞 묶음이 있으면 간격을 벌려 가른다.</summary>
+        /// <summary>추가 영역 줄의 구역 이름표(수집품·임무 지역). 앞 묶음이 있으면 간격을 벌려 가른다.</summary>
         private static Border ExtraAreaLabel(string text, bool separated)
         {
             var pill = Theme.Pill(text, Theme.Gold, 11.5);
@@ -3189,7 +3235,7 @@ namespace MarvelChampionsPC.Ui
             {
                 if (_game.Form != Form.Hero)
                 {
-                    _statusText.Text = $"{c.Name}을(를) 버리려면 히어로 형태여야 합니다.";
+                    _statusText.Text = $"{Josa.Eul(c.Name)} 버리려면 히어로 형태여야 합니다.";
                     Audio.Play(SoundKind.Deny);
                     return;
                 }
@@ -3291,7 +3337,7 @@ namespace MarvelChampionsPC.Ui
             if (view.Card.Exhausted)
             {
                 Audio.Play(SoundKind.Deny);
-                _statusText.Text = view.Card.Name + "은(는) 이미 소진되었습니다.";
+                _statusText.Text = Josa.Eun(view.Card.Name) + " 이미 소진되었습니다.";
                 return;
             }
             DisarmAlly();
@@ -3315,7 +3361,7 @@ namespace MarvelChampionsPC.Ui
                 if (_game.Identity.Exhausted)
                 {
                     Audio.Play(SoundKind.Deny);
-                    _statusText.Text = $"{_game.AlterName}이(가) 이미 소진되었습니다.";
+                    _statusText.Text = $"{Josa.Iga(_game.AlterName)} 이미 소진되었습니다.";
                 }
                 else
                 {
@@ -3328,7 +3374,7 @@ namespace MarvelChampionsPC.Ui
             if (_game.Identity.Exhausted)
             {
                 Audio.Play(SoundKind.Deny);
-                _statusText.Text = $"{_game.HeroName}이(가) 이미 소진되었습니다.";
+                _statusText.Text = $"{Josa.Iga(_game.HeroName)} 이미 소진되었습니다.";
                 return;
             }
             DisarmAlly();
@@ -5505,16 +5551,20 @@ namespace MarvelChampionsPC.Ui
             if (!string.IsNullOrEmpty(_pay.Mix))
             {
                 int score = MixScore();
+                bool mixOk = MixSatisfied() &&
+                    MarvelChampionsPC.Engine.Game.W91OrgSelectionValid(SelectedOptions());
                 _payRemain.Text = "자원 " + score + "/" + _pay.Mix.Length;
-                _payRemain.Foreground = MixSatisfied() ? Theme.Green : Theme.Gold;
-                Theme.Enable(_btnPay, MixSatisfied());
+                _payRemain.Foreground = mixOk ? Theme.Green : Theme.Gold;
+                Theme.Enable(_btnPay, mixOk);
                 return;
             }
             int have = _pay.Physical ? PaymentPhysical() : PaymentTotal();
             int need = EffectiveNeed();
+            // 구간48 A1 — 조직 지원 소진은 본체 동반·최대 3장 제한을 지켜야 확정된다.
+            bool orgOk = MarvelChampionsPC.Engine.Game.W91OrgSelectionValid(SelectedOptions());
             _payRemain.Text = _pay.Open ? ("에너지 " + have + "개") : ("비용 " + Math.Min(have, need) + "/" + need);
-            _payRemain.Foreground = have >= need ? Theme.Green : Theme.Gold;
-            Theme.Enable(_btnPay, have >= need);
+            _payRemain.Foreground = have >= need && orgOk ? Theme.Green : Theme.Gold;
+            Theme.Enable(_btnPay, have >= need && orgOk);
         }
 
         private void PaymentConfirm()
@@ -5523,6 +5573,7 @@ namespace MarvelChampionsPC.Ui
             if (!string.IsNullOrEmpty(_pay.Mix))
             {
                 if (!MixSatisfied()) return;
+                if (!MarvelChampionsPC.Engine.Game.W91OrgSelectionValid(SelectedOptions())) return;
                 var mixRes = new PaymentResult();
                 mixRes.Used.AddRange(SelectedOptions());
                 _pay.Result = mixRes;
@@ -5532,6 +5583,7 @@ namespace MarvelChampionsPC.Ui
             }
             int have = _pay.Physical ? PaymentPhysical() : PaymentTotal();
             if (have < EffectiveNeed()) return;
+            if (!MarvelChampionsPC.Engine.Game.W91OrgSelectionValid(SelectedOptions())) return;
             var res = new PaymentResult();
             res.Used.AddRange(SelectedOptions());
             _pay.Result = res;

@@ -31,7 +31,7 @@ namespace MarvelChampionsPC.Engine
                         Card pick = cands.Count == 1 ? cands[0]
                             : PickCharacter("할렘의 영웅 — 준비시킬 캐릭터 (" + (i + 1) + "/" + n + ")", cands);
                         if (pick == null) break;
-                        Say("할렘의 영웅: " + pick.Name + "을(를) 준비시킵니다.");
+                        Say("할렘의 영웅: " + Josa.Eul(pick.Name) + " 준비시킵니다.");
                         TryReady(pick, "할렘의 영웅", Active);
                     }
                     break;
@@ -112,7 +112,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(teamUp);
                     teamUp.Zone = Zone.Hand;
                     Hand.Add(teamUp);
-                    Say("다이나믹 듀오: " + teamUp.Name + "을(를) 손에 넣습니다.");
+                    Say("다이나믹 듀오: " + Josa.Eul(teamUp.Name) + " 손에 넣습니다.");
                     if (allies.Count > 0)
                     {
                         Card ally = allies.Count == 1 ? allies[0]
@@ -124,7 +124,7 @@ namespace MarvelChampionsPC.Engine
                             ResetCard(ally);
                             ally.Zone = Zone.Hand;
                             Hand.Add(ally);
-                            Say("다이나믹 듀오: " + ally.Name + "을(를) 손에 넣습니다.");
+                            Say("다이나믹 듀오: " + Josa.Eul(ally.Name) + " 손에 넣습니다.");
                         }
                     }
                     else Say("다이나믹 듀오: 팀업 키워드가 지명한 동료가 덱과 버린 더미에 없습니다.");
@@ -236,7 +236,7 @@ namespace MarvelChampionsPC.Engine
                 case "62034":
                 case "62035":
                     if (Form != Form.Hero)
-                        return card.Name + "은(는) 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
+                        return Josa.Eun(card.Name) + " 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
                     if (card.Def.Code == "62023" || card.Def.Code == "62024")
                     {
                         string names = W115TeamUpNames(card.Def);
@@ -425,11 +425,11 @@ namespace MarvelChampionsPC.Engine
                 // 반응 — 플레이한 뒤 장착된 하수인과 교전한다.
                 if (host.EngagedWith != Active &&
                     W115Ask("매를 벌다",
-                        host.Name + "과(와) 교전할까요?",
+                        Josa.Wa(host.Name) + " 교전할까요?",
                         "62009", "교전한다"))
                 {
                     host.EngagedWith = Active;
-                    Say("매를 벌다: " + host.Name + "과(와) 교전합니다.");
+                    Say("매를 벌다: " + Josa.Wa(host.Name) + " 교전합니다.");
                 }
                 Ui.Refresh();
                 return true;
@@ -502,11 +502,11 @@ namespace MarvelChampionsPC.Engine
                     if (top.Def != null && top.Def.Kind == CardType.Minion &&
                         TraitsContain(top.Def.Traits ?? "", "Serpent Society"))
                     {
-                        Say("독기 어린 속삭임: " + top.Name + "을(를) 공개합니다.");
+                        Say("독기 어린 속삭임: " + Josa.Eul(top.Name) + " 공개합니다.");
                         PutMinion(top, true);
                         break;
                     }
-                    Say("독기 어린 속삭임: " + top.Name + "을(를) 버립니다.");
+                    Say("독기 어린 속삭임: " + Josa.Eul(top.Name) + " 버립니다.");
                     ToEncounterDiscard(top);
                 }
                 if (!anySerpent)

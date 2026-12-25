@@ -74,7 +74,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (rt.Hand.Count == 0) { rt.Say("아웃라이더(부스트): 손패가 없습니다."); return; }
             Card lost = rt.Hand[rt.Game.Rng.Next(rt.Hand.Count)];
-            rt.Say($"아웃라이더(부스트): 손에서 {lost.Name}을(를) 무작위로 버립니다.");
+            rt.Say($"아웃라이더(부스트): 손에서 {Josa.Eul(lost.Name)} 무작위로 버립니다.");
             rt.Game.DiscardFromHand(lost, "아웃라이더 (부스트)");
         }
     }
@@ -186,7 +186,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (cands.Count == 0) { rt.Say("코버스 글레이브(부스트): 버릴 동료·서포트가 없습니다."); return; }
             Card drop = cands.Count == 1 ? cands[0] : rt.PickCharacter("코버스 글레이브(부스트) — 버릴 카드", cands, true);
             if (drop == null) drop = cands[0];
-            rt.Say($"코버스 글레이브(부스트): {drop.Name}을(를) 버립니다.");
+            rt.Say($"코버스 글레이브(부스트): {Josa.Eul(drop.Name)} 버립니다.");
             rt.Game.DiscardFromPlay(drop, "코버스 글레이브 (부스트)");
         }
     }
@@ -203,7 +203,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (cands.Count == 0) { rt.Say("프록시마 미드나이트(부스트): 버릴 동료·업그레이드가 없습니다."); return; }
             Card drop = cands.Count == 1 ? cands[0] : rt.PickCharacter("프록시마 미드나이트(부스트) — 버릴 카드", cands, true);
             if (drop == null) drop = cands[0];
-            rt.Say($"프록시마 미드나이트(부스트): {drop.Name}을(를) 버립니다.");
+            rt.Say($"프록시마 미드나이트(부스트): {Josa.Eul(drop.Name)} 버립니다.");
             rt.Game.DiscardFromPlay(drop, "프록시마 미드나이트 (부스트)");
         }
     }
@@ -285,7 +285,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             foreach (Card victim in victims)
             {
                 rt.AddStatus(victim, Status.Stunned, "기절");
-                rt.Say($"서리 거인(부스트): {victim.Name}을(를) 기절시킵니다.");
+                rt.Say($"서리 거인(부스트): {Josa.Eul(victim.Name)} 기절시킵니다.");
             }
         }
     }

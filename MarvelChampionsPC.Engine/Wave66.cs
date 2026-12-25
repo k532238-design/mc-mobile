@@ -168,7 +168,7 @@ namespace MarvelChampionsPC.Engine
             Card c = NewCard(code);
             c.Zone = Zone.Play;
             Play.Add(c);
-            Say($"환경 카드 '{c.Name}'이(가) 플레이에 들어옵니다.");
+            Say($"환경 카드 {Josa.QIga(c.Name)} 플레이에 들어옵니다.");
             return c;
         }
 
@@ -401,7 +401,7 @@ namespace MarvelChampionsPC.Engine
                     Card top = TopEncounter();
                     if (top == null) break;
                     ToEncounterDiscard(top);
-                    Say($"메이저 도모: 조우 덱 맨 위 {top.Name}을(를) 버립니다.");
+                    Say($"메이저 도모: 조우 덱 맨 위 {Josa.Eul(top.Name)} 버립니다.");
                 }
                 ResetEncounterDeckIfEmpty();
             }
@@ -523,7 +523,7 @@ namespace MarvelChampionsPC.Engine
             if (Villain.Confused)
             {
                 Villain.Status &= ~Status.Confused;
-                Say($"{vname}이(가) 혼란 상태라 암약하지 못합니다. (혼란 제거)");
+                Say($"{Josa.Iga(vname)} 혼란 상태라 암약하지 못합니다. (혼란 제거)");
                 Ui.Animate(AnimKind.Status, Villain.Uid, "혼란!");
                 W66SpiralAfterActivation();
                 Ui.Refresh();
@@ -654,7 +654,7 @@ namespace MarvelChampionsPC.Engine
             }
             c.Zone = Zone.Play;
             if (!Play.Contains(c)) Play.Add(c);
-            Say($"[[쇼]] 환경 '{c.Name}'이(가) 무대에 오릅니다. ({why})");
+            Say($"[[쇼]] 환경 {Josa.QIga(c.Name)} 무대에 오릅니다. ({why})");
             Ui.Animate(AnimKind.Banner, null, c.Name + "!");
             Ui.Sound(SoundKind.Bad);
             W66GrantSettingTough();
@@ -671,12 +671,12 @@ namespace MarvelChampionsPC.Engine
                 c.Zone = Zone.SetAside;
                 c.FaceDown = true;
                 if (!W66ShowDeck.Contains(c)) W66ShowDeck.Add(c);
-                Say($"'{c.Name}'을(를) 버리는 대신 쇼 덱 맨 아래에 놓습니다. (1B 강제 난입)");
+                Say($"{Josa.QEul(c.Name)} 버리는 대신 쇼 덱 맨 아래에 놓습니다. (1B 강제 난입)");
                 return;
             }
             c.Zone = Zone.EncounterDiscard;
             EncounterDiscard.Add(c);
-            Say($"'{c.Name}'을(를) 버립니다.");
+            Say($"{Josa.QEul(c.Name)} 버립니다.");
         }
 
         /// <summary>'스파이럴 추적'의 마지막 위협이 제거되면 쇼 덱 맨 위를 공개하고 위협을 다시 놓는다.</summary>
@@ -803,7 +803,7 @@ namespace MarvelChampionsPC.Engine
                 if (top == null) break;
                 ToEncounterDiscard(top);
                 if (top.Def != null && top.Def.Set != "mojo") placed++;
-                Say($"모조: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다. (모조 세트 아님 → 위협 +{(top.Def != null && top.Def.Set != "mojo" ? 1 : 0)})");
+                Say($"모조: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (모조 세트 아님 → 위협 +{(top.Def != null && top.Def.Set != "mojo" ? 1 : 0)})");
             }
             ResetEncounterDeckIfEmpty();
             if (placed > 0 && Identity != null)
@@ -840,7 +840,7 @@ namespace MarvelChampionsPC.Engine
             int n = character.Threat;
             character.Threat = 0;
             W66MoveThreatToMainScheme(n,
-                $"'{character.Name}'의 위협 {n}을(를) 메인 음모로 옮깁니다. (모조 1B) → {Threat + n}/{MainSchemeMax}");
+                $"'{character.Name}'의 위협 {Josa.Eul(n)} 메인 음모로 옮깁니다. (모조 1B) → {Threat + n}/{MainSchemeMax}");
         }
 
         // ══════════════════════════════════════════════════════ 장르 [[배경]] 환경 상시 효과

@@ -175,7 +175,7 @@ namespace MarvelChampionsPC.Engine
             PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
             m.Zone = Zone.Play;
             using (As(first)) PutMinion(m, isRevealed);
-            Say($"{m.Name}은(는) 첫 번째 플레이어({first.Label})와(와) 교전합니다.");
+            Say($"{Josa.Eun(m.Name)} 첫 번째 플레이어({first.Label})와(와) 교전합니다.");
         }
 
         /// <summary>"각 플레이어"(4.3 A) — 플레이어 순서로 한 번씩, 그 플레이어를 Active 로 두고 실행한다.
@@ -425,11 +425,11 @@ namespace MarvelChampionsPC.Engine
             string teamUpName = teamUpDef != null ? teamUpDef.Ko : teamUp;
             // 반응 창(ShowReactionChoice)은 Message를 그리지 않고 제목·버튼·미리보기 카드만 보여 주므로,
             // 바꾸는 카드가 무엇인지는 제목에 직접 넣는다(로그는 NewGameDuo의 Log.Clear() 뒤에 남지 않는다).
-            Say($"{p.Label} 팀업 교체: 덱의 '{targetName}'이(가) 상대({other.HeroName})와 같은 인물이라 팀업 카드 '{teamUpName}'(으)로 바꿀 수 있습니다.");
+            Say($"{p.Label} 팀업 교체: 덱의 {Josa.QIga(targetName)} 상대({other.HeroName})와 같은 인물이라 팀업 카드 {Josa.QEuro(teamUpName)} 바꿀 수 있습니다.");
             var prompt = new ChoicePrompt
             {
-                Title = $"팀업 교체 — '{targetName}'을(를) '{teamUpName}'(으)로 바꿀까요?",
-                Message = $"{p.Label}({p.HeroName}): 덱의 '{targetName}'이(가) 상대({other.HeroName})와 같은 인물이라 팀업 카드 '{teamUpName}'(으)로 바꿀 수 있습니다. 바꿀까요?",
+                Title = $"팀업 교체 — {Josa.QEul(targetName)} {Josa.QEuro(teamUpName)} 바꿀까요?",
+                Message = $"{p.Label}({p.HeroName}): 덱의 {Josa.QIga(targetName)} 상대({other.HeroName})와 같은 인물이라 팀업 카드 {Josa.QEuro(teamUpName)} 바꿀 수 있습니다. 바꿀까요?",
                 Mode = ChoiceMode.Dialog,
                 Cancelable = false,
                 CancelLabel = "그대로 둔다",
@@ -444,7 +444,7 @@ namespace MarvelChampionsPC.Engine
             int at = codes.IndexOf(target);
             if (at < 0) return;
             codes[at] = teamUp;
-            Say($"{p.Label} 팀업 교체: '{targetName}' 대신 '{teamUpName}'을(를) 덱에 넣습니다.");
+            Say($"{p.Label} 팀업 교체: '{targetName}' 대신 {Josa.QEul(teamUpName)} 덱에 넣습니다.");
         }
 
         // ══════════════════════════════════════════════════════════ 2인 셋업 (3.10 · 3.11)
@@ -695,7 +695,7 @@ namespace MarvelChampionsPC.Engine
                 p.TurnDoneThisRound = true;
                 // 구간36 A1 — 모조 1B: 아이덴티티가 플레이를 떠나면 그 위협을 메인 음모로 옮긴다.
                 if (p.Identity != null) W66MoveCharacterThreat(p.Identity);
-                Say($"☠ {p.Label}({p.HeroName})이(가) 쓰러졌습니다. — {reason}");
+                Say($"☠ {p.Label}({p.HeroName}){Josa.IgaP(p.Label)} 쓰러졌습니다. — {reason}");
                 Ui.Animate(AnimKind.BigBanner, null, p.Label + " 탈락!");
                 Ui.Sound(SoundKind.Lose);
                 // v2.0 P5 (D-3) — 캉 시간대 분리 중이면 그 플레이어의 시간대도 정리한다.
@@ -715,7 +715,7 @@ namespace MarvelChampionsPC.Engine
                 // ① 플레이 영역(동료·업그레이드·서포트·의무) 정리
                 foreach (Card c in p.Play.ToList())
                 {
-                    Say($"{p.Label}의 {c.Name}이(가) 게임에서 제거됩니다.");
+                    Say($"{p.Label}의 {Josa.Iga(c.Name)} 게임에서 제거됩니다.");
                     DiscardFromPlay(c, "탈락");
                 }
                 p.Play.Clear();
@@ -752,7 +752,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card m in Minions.Where(x => x.EngagedWith == p).ToList())
                 {
                     m.EngagedWith = heir;
-                    if (heir != null) Say($"{m.Name}이(가) {heir.Label}과(와) 교전합니다.");
+                    if (heir != null) Say($"{Josa.Iga(m.Name)} {Josa.Wa(heir.Label)} 교전합니다.");
                 }
 
                 // ⑤ 선 플레이어·Active 정리

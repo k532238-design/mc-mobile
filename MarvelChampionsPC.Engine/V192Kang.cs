@@ -378,7 +378,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             if (VillainStage < 2 || Villain != villain) return;
-            Win("캉 (III)을(를) 쓰러뜨렸습니다!");
+            Win("캉 (III)을 쓰러뜨렸습니다!");
         }
 
         // ══════════════════════════════════════════════ 캉의 전투 규칙

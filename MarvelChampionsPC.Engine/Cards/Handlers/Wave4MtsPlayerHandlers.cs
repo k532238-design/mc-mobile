@@ -182,7 +182,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Deck.Remove(ev);
                 ev.Zone = Zone.Hand;
                 rt.Hand.Add(ev);
-                rt.Say($"칼루: 덱 맨 위 5장에서 '{ev.Name}'을(를) 손에 넣습니다.");
+                rt.Say($"칼루: 덱 맨 위 5장에서 {Josa.QEul(ev.Name)} 손에 넣습니다.");
             }
             else rt.Say("칼루: 이벤트 카드를 손에 넣지 않았습니다.");
             rt.Refresh();
@@ -278,7 +278,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 PlayerState t = rt.ChooseOnePlayer("어벤져스 맨션", "카드 1장을 뽑을 플레이어를 고르세요.");
                 if (t == null) t = rt.Active;
-                rt.Say($"어벤져스 맨션: {t.Label}이(가) 카드 1장을 뽑습니다.");
+                rt.Say($"어벤져스 맨션: {Josa.Iga(t.Label)} 카드 1장을 뽑습니다.");
                 rt.DrawFor(t, 1);
             }
             else
@@ -350,7 +350,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
             Card t = rt.PickEnemy("어퍼컷 — 피해 5", true, true, false);
-            if (t == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간19 재검수 — 대상 취소는 플레이 롤백
+            if (t == null)
+            {
+                // 정리1B D2 — 대상이 아예 없으면 안내하고 효과만 사라진다(01054 앞군 기준,
+                //   롤백 아님). 후보가 있는데 취소한 경우와 구분한다.
+                if (rt.Game.PickEnemyCandidates(true, true, false, null).Count == 0)
+                {
+                    rt.Say("대상이 없어 효과가 사라집니다.");
+                    return;
+                }
+                rt.Game.AbortPlayIfCanceled(-1); return;   // 구간19 재검수 — 대상 취소는 플레이 롤백
+            }
             rt.Animate(AnimKind.HeroStrike, t.Uid, "5");
             rt.Pause(280);
             rt.StrikeAndRetaliate(rt.Identity, t, 5, "어퍼컷", true);
@@ -437,7 +447,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (ally == null) { rt.Say("소환 주문: 동료가 나오지 않았습니다."); return; }
             if (rt.Game.DuplicateUniqueInPlay(ally))
             {
-                rt.Say($"소환 주문: {ally.Name}은(는) 고유 카드라 이미 플레이 영역에 있어 버립니다.");
+                rt.Say($"소환 주문: {Josa.Eun(ally.Name)} 고유 카드라 이미 플레이 영역에 있어 버립니다.");
                 rt.Game.ResetCard(ally);
                 ally.Zone = Zone.Discard;
                 rt.Discard.Add(ally);
@@ -448,7 +458,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             ally.MaxHp = ally.Def.Hp;
             ally.Owner = rt.Active;
             rt.Play.Add(ally);
-            rt.Say($"소환 주문: {ally.Name}을(를) 플레이 영역에 놓습니다.");
+            rt.Say($"소환 주문: {Josa.Eul(ally.Name)} 플레이 영역에 놓습니다.");
             // 동료 한도는 진입 능력 전에 적용한다(호출과 같은 순서).
             rt.Game.EnforceAllyLimitAfterPlay(ally);
             if (rt.Play.Contains(ally)) rt.Game.OnAllyEnter(ally);
@@ -567,7 +577,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Game.ResetCard(pick);
             pick.Zone = Zone.Hand;
             rt.Hand.Add(pick);
-            rt.Say($"양자 마법: {pick.Name}을(를) 손에 넣습니다.");
+            rt.Say($"양자 마법: {Josa.Eul(pick.Name)} 손에 넣습니다.");
             rt.Refresh();
         }
     }

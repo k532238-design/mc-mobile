@@ -180,7 +180,7 @@ namespace MarvelChampionsPC.Engine
         public void W102RevealFound(Card c, string source)
         {
             if (c == null) return;
-            Say($"{source}: '{c.Name}'을(를) 찾아 공개합니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 찾아 공개합니다.");
             c.Zone = Zone.EncounterDeck;
             EncounterDeck.Insert(0, c);
             RevealEncounterCard(source, Active);
@@ -194,23 +194,23 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
             p.FacedownEncounters.Add(c);
-            Say($"{source}: '{c.Name}'을(를) {p.Label}에게 뒷면 조우 카드로 줍니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} {p.Label}에게 뒷면 조우 카드로 줍니다.");
             Ui.Refresh();
         }
 
-        /// <summary>조우 덱 맨 위 N장에서 카드 1장을 찾아 뒷면 조우 카드로 준다(섞는다).</summary>
+        /// <summary>조우 덱 맨 위 카드를 뒷면 조우 카드로 나눠준다.
+        /// 묶음3 B10 결정(2026-12-25) — "적 팀이 맨 위 5장에서 찾는다"는 협동에서
+        /// 새 선택 로직 없이 맨 위부터 한 장씩 나눠주는 것으로 적응한다
+        /// (적 유리 판정도, 플레이어 선택도, 섞기도 없음). n은 원문 장수 표기용.</summary>
         public void W102DealFromTop(int n, PlayerState p, string source)
         {
-            var top = EncounterDeck.Take(Math.Min(n, EncounterDeck.Count)).ToList();
-            if (top.Count == 0)
+            Card pick = TopEncounter();
+            if (pick == null)
             {
                 Say($"{source}: 조우 덱에 카드가 없습니다.");
                 return;
             }
-            // 협동 모드 "적 팀이 찾는다" — 엄격한 규칙으로 적에게 유리한 카드(부스트 아이콘 많은 쪽)를 고른다.
-            Card pick = top.OrderByDescending(c => c.Def.Boost).First();
             EncounterDeck.Remove(pick);
-            Shuffle(EncounterDeck);
             W102GiveFacedown(pick, p, source);
         }
 
@@ -227,7 +227,7 @@ namespace MarvelChampionsPC.Engine
             c.Host = null;
             ResetCard(c);
             ToEncounterDiscard(c);
-            Say($"{source}: '{c.Name}'을(를) 버립니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 버립니다.");
             Ui.Refresh();
         }
 
@@ -291,7 +291,7 @@ namespace MarvelChampionsPC.Engine
                     if (Villain.Stunned)
                     {
                         Villain.Status &= ~Status.Stunned;
-                        Say($"{Villain.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                        Say($"{Josa.Iga(Villain.Name)} 기절 상태라 공격하지 못합니다. (기절 제거)");
                         Ui.Animate(AnimKind.Status, Villain.Uid, "기절!");
                         Ui.Refresh();
                         Ui.Pause(320);
@@ -384,7 +384,7 @@ namespace MarvelChampionsPC.Engine
             Card scheme = W102FindEncounter(c => W102Code(c, leaderScheme));
             if (scheme != null)
             {
-                Say($"셋업(협동): 리더의 부가 음모 '{scheme.Name}'을(를) 찾아 공개합니다.");
+                Say($"셋업(협동): 리더의 부가 음모 {Josa.QEul(scheme.Name)} 찾아 공개합니다.");
                 PutSideScheme(scheme, "셋업", true);
                 Shuffle(EncounterDeck);
             }
@@ -487,7 +487,7 @@ namespace MarvelChampionsPC.Engine
             Card decoy = target.Attachments.FirstOrDefault(a => W102Code(a, "56084") && !IsTextBlanked(a));
             if (decoy != null)
             {
-                Say($"라이프 모델 디코이: '{target.Name}'이(가) 공격으로 받을 피해 {amount}점을 방지하고 이 카드를 버립니다.");
+                Say($"라이프 모델 디코이: {Josa.QIga(target.Name)} 공격으로 받을 피해 {amount}점을 방지하고 이 카드를 버립니다.");
                 W102DiscardAttachment(decoy, "라이프 모델 디코이");
                 return 0;
             }
@@ -600,7 +600,7 @@ namespace MarvelChampionsPC.Engine
             PlayerState p = revealer ?? Active;
             if (p == null || W102CutOffSupportUsed.Contains(p)) return;
             W102CutOffSupportUsed.Add(p);
-            Say($"지원 차단: {p.Label}이(가) 배반 카드를 공개해 메인 음모에 위협 1개를 놓습니다.");
+            Say($"지원 차단: {Josa.Iga(p.Label)} 배반 카드를 공개해 메인 음모에 위협 1개를 놓습니다.");
             PlaceThreat(MainScheme, 1, "지원 차단");
             Ui.Refresh();
         }
@@ -648,13 +648,13 @@ namespace MarvelChampionsPC.Engine
             if (minion == null || GameEnded) return;
             if (W102AvengerKeywordShare(minion, m => m.Def.ToughOnEntry) && !minion.Tough)
             {
-                Say($"지구 최강의 히어로들: '{minion.Name}'은(는) 다른 [[어벤져]] 하수인의 강인함 키워드를 얻어 강인함 상태 카드를 받습니다.");
+                Say($"지구 최강의 히어로들: {Josa.QEun(minion.Name)} 다른 [[어벤져]] 하수인의 강인함 키워드를 얻어 강인함 상태 카드를 받습니다.");
                 AddStatus(minion, Status.Tough, "지구 최강의 히어로들");
             }
             if (isRevealed && !minion.Def.Quickstrike &&
                 W102AvengerKeywordShare(minion, m => m.Def.Quickstrike))
             {
-                Say($"지구 최강의 히어로들: '{minion.Name}'은(는) 신속 키워드를 얻어 곧바로 활성화합니다.");
+                Say($"지구 최강의 히어로들: {Josa.QEun(minion.Name)} 신속 키워드를 얻어 곧바로 활성화합니다.");
                 MinionActivation(minion);
             }
         }
@@ -720,7 +720,7 @@ namespace MarvelChampionsPC.Engine
                 ally.FaceDown = true;
                 ally.Host = MainScheme;
                 W102NegativeZonePrisoners.Add(ally);
-                Say($"네거티브 존 감옥: 적의 공격으로 격파된 '{ally.Name}'을(를) 메인 음모 아래에 뒷면으로 놓습니다. (목표 위협 -{W102NegativeZonePrisoners.Count})");
+                Say($"네거티브 존 감옥: 적의 공격으로 격파된 {Josa.QEul(ally.Name)} 메인 음모 아래에 뒷면으로 놓습니다. (목표 위협 -{W102NegativeZonePrisoners.Count})");
                 Ui.Refresh();
             }
         }
@@ -743,7 +743,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (!W102Code(scheme, "56128a")) return false;
             SideSchemes.Remove(scheme);
-            Say("편 가르기: 마지막 위협이 제거되어 조우 덱 맨 위 카드 5장에서 조우 카드를 찾아 각 플레이어에게 뒷면으로 나눠줍니다.");
+            Say("편 가르기: 마지막 위협이 제거되어 조우 덱 맨 위부터 각 플레이어에게 뒷면 조우 카드를 1장씩 나눠줍니다.");
             foreach (PlayerState p in LivingPlayersFromFirst())
                 W102DealFromTop(5, p, "편 가르기");
             scheme.Def = CardDatabase.Get("56128b");

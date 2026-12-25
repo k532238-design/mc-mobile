@@ -72,7 +72,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 top.FaceDown = true;   // 봇 검수(2026-12-15) — 뒷면으로 놓는 카드
                 top.Host = s;
                 s.Attachments.Add(top);
-                g.Say($"어둠의 차원을 열다: 인보케이션 '{top.Name}'을(를) 이 음모 아래에 뒷면으로 놓습니다.");
+                g.Say($"어둠의 차원을 열다: 인보케이션 {Josa.QEul(top.Name)} 이 음모 아래에 뒷면으로 놓습니다.");
                 // v3.16.39 — 이 카드가 마지막 한 장이었으면 버린 더미를 즉시 섞어 다시 만든다.
                 using (g.As(owner)) g.EnsureInvocationDeck();
             }

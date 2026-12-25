@@ -224,7 +224,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             DiscardFromPlay(upgrade, "키모요 구슬");
                             AddStatus(t, Status.Confused, "혼란");
-                            Say("키모요 구슬: " + t.Name + "이(가) 혼란 상태가 됩니다.");
+                            Say("키모요 구슬: " + Josa.Iga(t.Name) + " 혼란 상태가 됩니다.");
                         }
                     }
                     break;
@@ -329,7 +329,7 @@ namespace MarvelChampionsPC.Engine
                 if (ret > 0)
                 {
                     Say("보복 " + ret + ": " + IdentityName + "에게 피해 " + ret + "점");
-                    DealDamage(Identity, ret, false, "보복");
+                    DealDamage(Identity, ret, false, "보복", sourceCard: retaliator);
                 }
             }
             bool minionDefeated = target.Def != null && target.Def.Kind == CardType.Minion &&
@@ -431,7 +431,7 @@ namespace MarvelChampionsPC.Engine
                             : PickCharacter("오코예 — 저지·공격 +1을 받을 캐릭터", cands);
                         if (pick == null) break;
                         W95OkoyeBonus[pick] = (W95OkoyeBonus.TryGetValue(pick, out int cur) ? cur : 0) + 1;
-                        Say("오코예: " + pick.Name + "은(는) 단계 끝까지 저지 +1, 공격 +1을 얻습니다.");
+                        Say("오코예: " + Josa.Eun(pick.Name) + " 단계 끝까지 저지 +1, 공격 +1을 얻습니다.");
                         break;
                     }
                     default:
@@ -625,7 +625,7 @@ namespace MarvelChampionsPC.Engine
             minion.Owner = controller;
             if (!controller.Play.Contains(minion)) controller.Play.Add(minion);
             if (!minion.GrantedTraits.Contains("Redeemed")) minion.GrantedTraits.Add("Redeemed");
-            Say("구원: " + orig.Ko + "은(는) 텍스트 없는 [[구원받음]] 동료가 됩니다. (저지 " + orig.Sch + ")");
+            Say("구원: " + Josa.Eun(orig.Ko) + " 텍스트 없는 [[구원받음]] 동료가 됩니다. (저지 " + orig.Sch + ")");
             using (As(controller)) EnforceAllyLimitAfterPlay(minion);
             RefreshGrantedTraits();
             Ui.Refresh();
@@ -651,7 +651,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(ally);   // OriginalDef 복원 포함
             ally.Zone = Zone.EncounterDiscard;
             EncounterDiscard.Add(ally);
-            Say(name + "이(가) 격파되었습니다. 구원은 승리 영역으로, 하수인은 조우 버린 더미로 갑니다.");
+            Say(Josa.Iga(name) + " 격파되었습니다. 구원은 승리 영역으로, 하수인은 조우 버린 더미로 갑니다.");
             RefreshGrantedTraits();
             Ui.Refresh();
             return true;
@@ -676,7 +676,7 @@ namespace MarvelChampionsPC.Engine
             host.Owner = null;
             host.EngagedWith = controller != null && !controller.Defeated ? controller : Active;
             if (!Minions.Contains(host)) Minions.Add(host);
-            Say("구원이 플레이를 떠나 " + host.Name + "은(는) 하수인으로 돌아갑니다.");
+            Say("구원이 플레이를 떠나 " + Josa.Eun(host.Name) + " 하수인으로 돌아갑니다.");
             RefreshGrantedTraits();
             Ui.Refresh();
         }
@@ -696,7 +696,7 @@ namespace MarvelChampionsPC.Engine
                 using (As(controller))
                 {
                     if (!W95Ask("더 래프트",
-                            minion.Name + "이(가) 플레이를 떠났습니다. 조우 버린 더미에서 더 래프트 아래에 끼워 넣고 " +
+                            Josa.Iga(minion.Name) + " 플레이를 떠났습니다. 조우 버린 더미에서 더 래프트 아래에 끼워 넣고 " +
                             "인쇄 암약(" + Math.Max(0, minion.Def.Sch) + ")만큼 위협을 제거할까요?",
                             "51018", "끼워 넣고 위협을 제거한다"))
                         continue;
@@ -705,7 +705,7 @@ namespace MarvelChampionsPC.Engine
                     minion.Zone = Zone.Play;
                     minion.Host = raft;
                     if (!raft.Attachments.Contains(minion)) raft.Attachments.Add(minion);
-                    Say("더 래프트: " + minion.Name + "을(를) 아래에 끼워 넣습니다.");
+                    Say("더 래프트: " + Josa.Eul(minion.Name) + " 아래에 끼워 넣습니다.");
                     int sch = Math.Max(0, minion.Def.Sch);
                     if (sch > 0)
                     {
@@ -810,11 +810,11 @@ namespace MarvelChampionsPC.Engine
             Card gear = Active.Play.FirstOrDefault(c => W95Code(c, "51019") && !IsTextBlanked(c));
             if (gear == null) return false;
             if (!W95Ask("투명 장비",
-                    enemy.Name + "이(가) 당신을 공격하려 합니다. 투명 장비를 버려 대신 암약하게 할까요?",
+                    Josa.Iga(enemy.Name) + " 당신을 공격하려 합니다. 투명 장비를 버려 대신 암약하게 할까요?",
                     "51019", "버린다 — 대신 암약"))
                 return false;
             DiscardFromPlay(gear, "투명 장비");
-            Say("투명 장비: " + enemy.Name + "은(는) 공격 대신 암약합니다.");
+            Say("투명 장비: " + Josa.Eun(enemy.Name) + " 공격 대신 암약합니다.");
             Ui.Refresh();
             return true;
         }
@@ -832,11 +832,11 @@ namespace MarvelChampionsPC.Engine
                 using (As(owner))
                 {
                     if (!W95Ask("함정 수사",
-                            minion.Name + "이(가) 암약했습니다. 함정 수사를 버려 그 하수인을 버릴까요?",
+                            Josa.Iga(minion.Name) + " 암약했습니다. 함정 수사를 버려 그 하수인을 버릴까요?",
                             "51021", "버린다 — 하수인 버리기"))
                         continue;
                     DiscardFromPlay(sting, "함정 수사");
-                    Say("함정 수사: " + minion.Name + "을(를) 버립니다.");
+                    Say("함정 수사: " + Josa.Eul(minion.Name) + " 버립니다.");
                     W71DiscardMinionFromPlay(minion);
                     W95AfterMinionLeavesPlay(minion);
                     AfterPreparationTriggered(sting, owner);   // 구간10 근사1
@@ -858,14 +858,14 @@ namespace MarvelChampionsPC.Engine
                 using (As(owner))
                 {
                     if (!W95Ask("표적 관측수",
-                            minion.Name + "이(가) 교전하려 합니다. 표적 카운터 1개를 제거해 " +
+                            Josa.Iga(minion.Name) + " 교전하려 합니다. 표적 카운터 1개를 제거해 " +
                             "단계 끝까지 활성화할 수 없게 하고 당신과 교전하게 할까요? (남은 카운터 " + spotter.Counters + ")",
                             "51038", "카운터를 제거한다"))
                         continue;
                     spotter.Counters--;
                     minion.EngagedWith = owner;
                     W95CannotActivateSet.Add(minion);
-                    Say("표적 관측수: " + minion.Name + "은(는) 단계 끝까지 활성화할 수 없고 " +
+                    Say("표적 관측수: " + Josa.Eun(minion.Name) + " 단계 끝까지 활성화할 수 없고 " +
                         owner.Label + "와 교전합니다. (남은 카운터 " + spotter.Counters + ")");
                 }
                 break;

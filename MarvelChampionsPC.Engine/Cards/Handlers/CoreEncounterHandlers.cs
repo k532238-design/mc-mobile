@@ -27,7 +27,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            g.Say($"전진: {g.Villain.Name}이(가) 암약합니다.");
+            g.Say($"전진: {Josa.Iga(g.Villain.Name)} 암약합니다.");
             g.VillainScheming("전진");
         }
     }
@@ -40,7 +40,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.Form == Form.AlterEgo) { g.Surge("습격 (일상)"); return; }
-            g.Say($"습격: {g.Villain.Name}이(가) 공격합니다.");
+            g.Say($"습격: {Josa.Iga(g.Villain.Name)} 공격합니다.");
             // v1.8.4 — 카드 효과로 인한 빌런 공격도 활성화다. 부스트 카드를 정식으로 뽑는다(RRG 1.7).
             g.VillainAttacks("습격");
         }
@@ -57,7 +57,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (targets.Count == 0) { g.Surge("허를 찔림"); return; }
             // 코어 재검사 — 강제 버리기라 선택 취소로 우회할 수 없다(취소하면 첫 후보를 버린다).
             Card t = g.PickCharacter("버릴 업그레이드/서포트", targets, true) ?? targets[0];
-            g.Say($"허를 찔림: {t.Name}을(를) 버립니다.");
+            g.Say($"허를 찔림: {Josa.Eul(t.Name)} 버립니다.");
             g.DiscardFromPlay(t);
         }
     }
@@ -219,7 +219,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.Form == Form.AlterEgo) { g.Surge("짓밟기 (일상)"); return; }
-            g.Say($"짓밟기: {g.Villain.Name}이(가) 공격하고, 피해를 입은 캐릭터는 기절합니다.");
+            g.Say($"짓밟기: {Josa.Iga(g.Villain.Name)} 공격하고, 피해를 입은 캐릭터는 기절합니다.");
             g.VillainAttacks("짓밟기", true);
         }
     }
@@ -268,7 +268,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     Card lost = g.Hand[g.Rng.Next(g.Hand.Count)];
                     g.DiscardFromHand(lost, "클로의 복수");
-                    g.Say($"클로의 복수: 손에서 {lost.Name}을(를) 무작위로 버립니다.");
+                    g.Say($"클로의 복수: 손에서 {Josa.Eul(lost.Name)} 무작위로 버립니다.");
                 }
             }
             else
@@ -413,13 +413,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     if (g.Form != Form.Hero)
                     {
-                        g.Say($"대혼란의 지배자들: {m.Name}은(는) 일상 형태의 {owner.Label}와(과) 교전 중이라 공격하지 않습니다.");
+                        g.Say($"대혼란의 지배자들: {Josa.Eun(m.Name)} 일상 형태의 {Josa.Wa(owner.Label)} 교전 중이라 공격하지 않습니다.");
                         continue;
                     }
                     if (m.Stunned)
                     {
                         m.Status &= ~Status.Stunned;
-                        g.Say($"{m.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                        g.Say($"{Josa.Iga(m.Name)} 기절 상태라 공격하지 못합니다. (기절 제거)");
                         g.Ui.Animate(AnimKind.Status, m.Uid, "기절!");
                         continue;
                     }
@@ -468,7 +468,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (!fromDeck) g.EncounterDiscard.Remove(chosen);
                 g.ResetCard(chosen);
                 g.PutMinion(chosen, false);   // v3.15.8 — put into play(공개 아님)
-                g.Say($"대혼란의 지배자들: {(fromDeck ? "조우 덱" : "조우 버린 더미")}에서 {chosen.Name}을(를) 찾아 교전 상태로 놓습니다.");
+                g.Say($"대혼란의 지배자들: {(fromDeck ? "조우 덱" : "조우 버린 더미")}에서 {Josa.Eul(chosen.Name)} 찾아 교전 상태로 놓습니다.");
             }
             else
             {
@@ -571,10 +571,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (dr.Stunned)
                 {
                     dr.Status &= ~Status.Stunned;
-                    g.Say($"{dr.Name}이(가) 기절 상태라 공격하지 못합니다. (기절 제거)");
+                    g.Say($"{Josa.Iga(dr.Name)} 기절 상태라 공격하지 못합니다. (기절 제거)");
                     continue;
                 }
-                g.Say($"무리 공격: {dr.Name}이(가) 공격합니다.");
+                g.Say($"무리 공격: {Josa.Iga(dr.Name)} 공격합니다.");
                 g.MinionAttack(dr, false, false);
                 if (g.LastMinionAttackMade) attacked = true;   // 구간3 — 가로채진 공격은 공격 없음
             }
@@ -719,7 +719,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card lost = g.Hand[g.Rng.Next(g.Hand.Count)];
                 g.DiscardFromHand(lost, "무작위 버리기");
                 int kinds = lost.Def.Res.Distinct().Count();
-                g.Say($"벌처의 계획: 손에서 {lost.Name}을(를) 버립니다. 서로 다른 자원 {kinds}종 → 위협 {kinds}");
+                g.Say($"벌처의 계획: 손에서 {Josa.Eul(lost.Name)} 버립니다. 서로 다른 자원 {kinds}종 → 위협 {kinds}");
                 if (kinds > 0) g.PlaceThreat(g.MainScheme, kinds, treachery.Name);
             }
         }

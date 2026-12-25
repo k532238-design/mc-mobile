@@ -123,11 +123,10 @@ namespace MarvelChampionsPC.EngineTests
             // 8) 능숙한 집중 — 비용 0 초능력 카드에서도 소모
             {
                 Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "rocket");
-                g.GmwSuperpowerDiscount = 1;
-                g.GmwSuperpowerDiscountOwner = g.ActiveIndex;
+                g.AddDeftFocusDiscount(g.Active);   // 정리2 묶음2 C12 — 플레이어별 공용 저장소
                 Card free = g.NewCard("01018");   // 비용 0 초능력
                 g.GmwConsumeDiscounts(free);
-                Check(g.GmwSuperpowerDiscount == 0, "능숙한 집중 — 비용 0 카드에서도 소모");
+                Check(g.DeftFocusDiscountFor(g.Active) == 0, "능숙한 집중 — 비용 0 카드에서도 소모");
             }
 
             ui.Chooser = p => p.Cancelable ? -1 : 0;

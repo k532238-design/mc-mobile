@@ -559,7 +559,7 @@ namespace MarvelChampionsPC.Engine
                             zone.Remove(match);
                             ResetCard(match);
                             match.Zone = Zone.Removed;
-                            Say($"캠페인: 수집품에 있던 '{match.Name}'을(를) 게임에서 제거합니다.");
+                            Say($"캠페인: 수집품에 있던 {Josa.QEul(match.Name)} 게임에서 제거합니다.");
                         }
                     }
                     DrawToMaxHand();
@@ -668,7 +668,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(c);
             c.Zone = Zone.Victory;
             VictoryDisplay.Add(c);
-            Say($"'{c.Name}'을(를) 승리 영역에 넣습니다. (승리 {v})");
+            Say($"{Josa.QEul(c.Name)} 승리 영역에 넣습니다. (승리 {v})");
             Ui.Animate(AnimKind.Banner, null, "승리 " + v);
             return true;
         }
@@ -758,7 +758,7 @@ namespace MarvelChampionsPC.Engine
                     if (pick < 0 || pick >= pool.Count) break;
                     string chosen = pool[pick];
                     if (Progress.GmwBuyMarket(Setup.HeroKey, chosen, playerKey))
-                        Say($"마켓: {pl.Label}이(가) {CardDatabase.Get(chosen).Ko}을(를) 구입했습니다. (남은 유닛 {rec.Units})");
+                        Say($"마켓: {Josa.Iga(pl.Label)} {Josa.Eul(CardDatabase.Get(chosen).Ko)} 구입했습니다. (남은 유닛 {rec.Units})");
                     else break;
                 }
                 if (rec.Market.Count > 0)

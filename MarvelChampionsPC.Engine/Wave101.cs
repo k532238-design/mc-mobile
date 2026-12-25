@@ -184,7 +184,7 @@ namespace MarvelChampionsPC.Engine
             Shuffle(EncounterDeck);
             using (As(engaged ?? Active))
             {
-                Say(source + ": " + pick.Name + "을(를) 찾아 교전 중인 상태로 플레이 영역에 놓습니다.");
+                Say(source + ": " + Josa.Eul(pick.Name) + " 찾아 교전 중인 상태로 플레이 영역에 놓습니다.");
                 PutMinion(pick, false);
             }
             return Minions.Contains(pick) ? pick : null;
@@ -230,7 +230,7 @@ namespace MarvelChampionsPC.Engine
                 pick.Owner = owner;
                 Hand.Add(pick);
                 Shuffle(Deck);
-                Say(source + ": " + pick.Name + "을(를) 찾아 손에 넣습니다.");
+                Say(source + ": " + Josa.Eul(pick.Name) + " 찾아 손에 넣습니다.");
                 Ui.Refresh();
                 return pick;
             }
@@ -243,7 +243,7 @@ namespace MarvelChampionsPC.Engine
             if (owner == null) return null;
             using (As(owner))
             {
-                // 2026-12-15 결정 — 덱이 count장보다 적으면 버린 더미를 섞어 모자란 만큼 마저 본다.
+                // 정리1C 근사16 — 덱 확인은 있는 만큼만 본다(재섞어 마저 보지 않음).
                 var top = TakeTopPlayerCards(count);
                 Card pick = null;
                 if (top.Count > 0)
@@ -287,7 +287,7 @@ namespace MarvelChampionsPC.Engine
                     pick.Zone = Zone.Hand;
                     pick.Owner = owner;
                     Hand.Add(pick);
-                    Say(source + ": " + pick.Name + "을(를) 찾아 손에 넣습니다.");
+                    Say(source + ": " + Josa.Eul(pick.Name) + " 찾아 손에 넣습니다.");
                 }
                 else Say(source + ": 덱 맨 위 " + top.Count + "장에서 카드를 찾지 않았습니다.");
                 Shuffle(Deck);
@@ -369,7 +369,7 @@ namespace MarvelChampionsPC.Engine
             int usedRound = tigra ? _w101UndercoverRound : _w101ShapeChangerRound;
             if (usedRound == Round)
             {
-                Say(title + "은(는) 라운드당 1회만 사용할 수 있습니다.");
+                Say(Josa.Eun(title) + " 라운드당 1회만 사용할 수 있습니다.");
                 Ui.Sound(SoundKind.Deny);
                 return true;
             }
@@ -425,7 +425,7 @@ namespace MarvelChampionsPC.Engine
                 case "56038":
                 case "56047":
                 case "56050":
-                    return card.Name + "은(는) 난입 이벤트라 직접 플레이할 수 없습니다.";
+                    return Josa.Eun(card.Name) + " 난입 이벤트라 직접 플레이할 수 없습니다.";
                 case "56008":
                 case "56009":
                 case "56037":
@@ -434,7 +434,7 @@ namespace MarvelChampionsPC.Engine
                 case "56048":
                 case "56049":
                     return Form == Form.Hero ? null
-                        : card.Name + "은(는) 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
+                        : Josa.Eun(card.Name) + " 히어로 행동이라 히어로 형태에서만 플레이할 수 있습니다.";
             }
             return null;
         }
@@ -493,7 +493,7 @@ namespace MarvelChampionsPC.Engine
                 Say("대담함: 빌런에게 피해 1점");
                 DealDamage(Villain, 1, false, "대담함");
             }
-            else if (card.Def.Code == "56051" && Identity != null && Identity.Damage > 0 &&
+            else if (card.Def.Code == "56051" && Identity != null &&   // 정리1B B8 — 피해 0이어도 묻는다
                 W101Ask("보존", "보존을 소비했습니다. 히어로의 피해 1점을 치료할까요?",
                     "56051", "피해 1점 치료"))
             {
@@ -644,7 +644,7 @@ namespace MarvelChampionsPC.Engine
             if (pick == null) return 0;
             pick.Exhausted = true;
             int bonus = kind == "atk" ? AllyAtk(pick) : AllyThw(pick);
-            Say("아이언 래드: " + pick.Name + "을(를) 소진해 " + word + " +" + bonus + "을(를) 더합니다.");
+            Say("아이언 래드: " + Josa.Eul(pick.Name) + " 소진해 " + word + " +" + Josa.Eul(bonus) + " 더합니다.");
             Ui.Refresh();
             return bonus;
         }
@@ -666,8 +666,7 @@ namespace MarvelChampionsPC.Engine
             Card second = others.Count == 1 ? others[0]
                 : PickCharacter("투건 키드 — 두 번째 공격 대상", others);
             if (second != null)
-                Say("투건 키드: " + (firstTarget != null ? firstTarget.Name : "적") +
-                    "와(과) " + second.Name + " 각각에게 이 공격을 해결합니다.");
+                Say("투건 키드: " + Josa.Wa((firstTarget != null ? firstTarget.Name : "적")) + " " + second.Name + " 각각에게 이 공격을 해결합니다.");
             return second;
         }
 
@@ -727,7 +726,7 @@ namespace MarvelChampionsPC.Engine
                     minion.Attachments.Add(card);
                     Say("사냥당함: " + minion.Name + "에게 장착합니다.");
                     AddStatus(minion, Status.Stunned, "기절");
-                    Say("사냥당함: " + minion.Name + "을(를) 기절시킵니다.");
+                    Say("사냥당함: " + Josa.Eul(minion.Name) + " 기절시킵니다.");
                 }
                 Ui.Refresh();
                 return;
@@ -750,7 +749,7 @@ namespace MarvelChampionsPC.Engine
                 c.Def.Kind == CardType.Upgrade && HasTrait(c, "Shapeshift")).ToList();
             foreach (Card other in others)
             {
-                Say("선택한 형태: " + other.Name + "을(를) 버립니다.");
+                Say("선택한 형태: " + Josa.Eul(other.Name) + " 버립니다.");
                 using (As(owner)) DiscardFromPlay(other, "선택한 형태");
             }
             if (owner.Identity != null && owner.Identity.Exhausted)
@@ -783,7 +782,7 @@ namespace MarvelChampionsPC.Engine
             using (As(owner))
             {
                 if (!W101Ask(shape.Name,
-                        "이벤트를 플레이했습니다. " + shape.Name + "을(를) 소진해 " + effect + "까요?",
+                        "이벤트를 플레이했습니다. " + Josa.Eul(shape.Name) + " 소진해 " + effect + "까요?",
                         shape.Def.Code, "소진한다"))
                     return;
                 shape.Exhausted = true;
@@ -836,7 +835,7 @@ namespace MarvelChampionsPC.Engine
                 using (As(p))
                 {
                     if (!W101Ask("항공 엄호",
-                            minion.Name + "이(가) 플레이 영역에 들어왔습니다. 항공 엄호를 소진하고 연료 카운터 1개를 제거해 그 하수인에게 장착할 수 있는 [[전술]] 업그레이드를 찾을까요? (연료 " + cover.Counters + ")",
+                            Josa.Iga(minion.Name) + " 플레이 영역에 들어왔습니다. 항공 엄호를 소진하고 연료 카운터 1개를 제거해 그 하수인에게 장착할 수 있는 [[전술]] 업그레이드를 찾을까요? (연료 " + cover.Counters + ")",
                             "56012", "소진하고 찾는다"))
                         continue;
                     cover.Exhausted = true;
@@ -940,7 +939,7 @@ namespace MarvelChampionsPC.Engine
                         if (m != null)
                         {
                             AddStatus(m, Status.Confused, "혼란");
-                            Say("고양이 같은 반사신경: " + m.Name + "을(를) 혼란에 빠뜨립니다.");
+                            Say("고양이 같은 반사신경: " + Josa.Eul(m.Name) + " 혼란에 빠뜨립니다.");
                         }
                     }
                     Ui.Refresh();
@@ -962,7 +961,7 @@ namespace MarvelChampionsPC.Engine
                 Detail = "중장갑 방어 (손패)",
                 Code = "56038",
                 Title = "중장갑 방어",
-                MessageOf = () => attacker.Name + "이(가) 공격합니다. 중장갑 방어로 그 적에게 방어(" +
+                MessageOf = () => Josa.Iga(attacker.Name) + " 공격합니다. 중장갑 방어로 그 적에게 방어(" +
                     HeroDef_ + ")만큼 피해를 주고 공격 뒤 강인함을 받을까요?",
                 Available = () =>
                 {
@@ -992,7 +991,7 @@ namespace MarvelChampionsPC.Engine
                 Detail = "양날의 검 (손패)",
                 Code = "56050",
                 Title = "양날의 검",
-                MessageOf = () => attacker.Name + "이(가) 공격합니다. 양날의 검으로 이번 단계가 끝날 때까지 보복 1을 얻을까요?",
+                MessageOf = () => Josa.Iga(attacker.Name) + " 공격합니다. 양날의 검으로 이번 단계가 끝날 때까지 보복 1을 얻을까요?",
                 Available = () =>
                 {
                     if (GameEnded || Form != Form.Hero || !Enemies.Contains(attacker)) return false;
@@ -1097,7 +1096,7 @@ namespace MarvelChampionsPC.Engine
             if (target.Form != Form.Hero) return false;
             bool imitation = target.Play.Any(c => W101Code(c, "56035") && !IsTextBlanked(c));
             if (!imitation) return false;
-            Say("모방 형태: " + enemy.Name + "은(는) 공격 대신 암약합니다.");
+            Say("모방 형태: " + Josa.Eun(enemy.Name) + " 공격 대신 암약합니다.");
             return true;
         }
 
@@ -1115,7 +1114,7 @@ namespace MarvelChampionsPC.Engine
                     Say("슈퍼 스크럴: 버릴 덱 카드가 없습니다.");
                     return 0;
                 }
-                Say("슈퍼 스크럴: 덱 맨 위 '" + top.Name + "'을(를) 버립니다.");
+                Say("슈퍼 스크럴: 덱 맨 위 '" + Josa.QEul(top.Name) + " 버립니다.");
                 int bonus = 0;
                 var res = new HashSet<string>(top.Def.Res ?? new List<string>());
                 if (res.Contains("energy"))
@@ -1144,7 +1143,7 @@ namespace MarvelChampionsPC.Engine
                             : PickCharacter("슈퍼 스크럴 — 버릴 업그레이드", ups, true);
                         if (up != null)
                         {
-                            Say("슈퍼 스크럴: [wild] — " + up.Name + "을(를) 버립니다.");
+                            Say("슈퍼 스크럴: [wild] — " + Josa.Eul(up.Name) + " 버립니다.");
                             DiscardFromPlay(up, "슈퍼 스크럴");
                         }
                     }
@@ -1164,7 +1163,7 @@ namespace MarvelChampionsPC.Engine
             if (amount <= 0) return;
             Card scheme = SideSchemes.FirstOrDefault(s => W101Code(s, "56025"));
             if (scheme == null) return;
-            Say(minion.Name + ": 범죄 지하세계에 위협 " + amount + "을(를) 놓습니다.");
+            Say(minion.Name + ": 범죄 지하세계에 위협 " + Josa.Eul(amount) + " 놓습니다.");
             PlaceThreat(scheme, amount, minion.Name);
             Ui.Refresh();
         }
@@ -1184,7 +1183,7 @@ namespace MarvelChampionsPC.Engine
             Card scheme = SideSchemes.FirstOrDefault(s => W101Code(s, "56025"));
             if (scheme != null)
             {
-                Say(source + ": 범죄 지하세계에 위협 " + amount + "을(를) 놓습니다.");
+                Say(source + ": 범죄 지하세계에 위협 " + Josa.Eul(amount) + " 놓습니다.");
                 PlaceThreat(scheme, amount, source);
                 Ui.Refresh();
                 return;

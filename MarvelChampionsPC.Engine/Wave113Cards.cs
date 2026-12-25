@@ -248,7 +248,7 @@ namespace MarvelChampionsPC.Engine
                         : PickCharacter(c.Name + $" — 소진할 캐릭터 (현재 저지력 합 {total})", pool, true) ?? pool[0];
                     pick.Exhausted = true;
                     total += pick == Identity ? HeroThw : AllyThw(pick);
-                    Say($"{c.Name}: '{pick.Name}'을(를) 소진합니다. (저지력 합 {total})");
+                    Say($"{c.Name}: {Josa.QEul(pick.Name)} 소진합니다. (저지력 합 {total})");
                 }
                 if (total < 3)
                 {
@@ -283,7 +283,7 @@ namespace MarvelChampionsPC.Engine
                 : PickCharacter(env.Name + " — 소진할 서포트", supports, true) ?? supports[0];
             pick.Exhausted = true;
             pick.Counters++;
-            Say($"{env.Name}: '{pick.Name}'을(를) 소진하고 체력 카운터 1개를 놓습니다. (체력 카운터 {pick.Counters}개)");
+            Say($"{env.Name}: {Josa.QEul(pick.Name)} 소진하고 체력 카운터 1개를 놓습니다. (체력 카운터 {pick.Counters}개)");
             Ui.Refresh();
             return true;
         }
@@ -318,7 +318,7 @@ namespace MarvelChampionsPC.Engine
                                 : PickCharacter(support.Name + " — 버릴 카드", top, true) ?? top[0];
                             EncounterDeck.Remove(pick);
                             ToEncounterDiscard(pick);
-                            Say($"{support.Name}: '{pick.Name}'을(를) 버립니다.");
+                            Say($"{support.Name}: {Josa.QEul(pick.Name)} 버립니다.");
                         }
                     }
                     break;
@@ -397,7 +397,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (minion != null)
             {
-                Say($"{scheme.Name}: 하수인 '{minion.Name}'을(를) 공개합니다.");
+                Say($"{scheme.Name}: 하수인 {Josa.QEul(minion.Name)} 공개합니다.");
                 PutMinion(minion, true);
             }
             else Say($"{scheme.Name}: 버릴 하수인이 조우 덱에 없습니다.");
@@ -480,7 +480,7 @@ namespace MarvelChampionsPC.Engine
                              (env.Def.Code == "60178" && HasTrait(pick, "Aerial")) ||
                              (env.Def.Code == "60179" && pick.Tough);
                 if (bonus) remove = 2;
-                Say($"{env.Name}: '{pick.Name}'을(를) 소진합니다.");
+                Say($"{env.Name}: {Josa.QEul(pick.Name)} 소진합니다.");
             }
             else if (!W93SpendMix(mix, env.Name, env.Def.Code)) return true;
             env.Counters = Math.Max(0, env.Counters - remove);
@@ -513,7 +513,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (police != null)
             {
-                Say($"{c.Name}: [[경찰]] 하수인 '{police.Name}'을(를) 당신과 교전한 상태로 플레이에 놓습니다.");
+                Say($"{c.Name}: [[경찰]] 하수인 {Josa.QEul(police.Name)} 당신과 교전한 상태로 플레이에 놓습니다.");
                 PutMinion(police, false);
             }
             else
@@ -536,7 +536,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.Play;
             c.Owner = Active;
             if (!Play.Contains(c)) Play.Add(c);
-            Say($"의무 카드 '{c.Name}'을(를) {Active.Label}에게 줍니다. 히어로 행동으로 발동할 수 있습니다.");
+            Say($"의무 카드 {Josa.QEul(c.Name)} {Active.Label}에게 줍니다. 히어로 행동으로 발동할 수 있습니다.");
             Ui.Refresh();
             return true;
         }
@@ -600,7 +600,7 @@ namespace MarvelChampionsPC.Engine
                     if (target != null)
                     {
                         minion.EngagedWith = target;
-                        Say($"미스터 피시: 남은 체력이 가장 적은 {target.Label}과(와) 교전합니다.");
+                        Say($"미스터 피시: 남은 체력이 가장 적은 {Josa.Wa(target.Label)} 교전합니다.");
                     }
                     break;
                 }
@@ -610,7 +610,7 @@ namespace MarvelChampionsPC.Engine
                     if (att != null)
                     {
                         Shuffle(EncounterDeck);
-                        Say($"비틀: 장착물 '{att.Name}'을(를) 찾아 자기에게 장착합니다.");
+                        Say($"비틀: 장착물 {Josa.QEul(att.Name)} 찾아 자기에게 장착합니다.");
                         W113AttachTo(att, minion, minion.Name);
                     }
                     else Say("비틀: 조우 덱과 버린 카드 더미에 장착물이 없습니다.");
@@ -689,7 +689,7 @@ namespace MarvelChampionsPC.Engine
                         Card defeater = W113CurrentAttacker() ?? Identity;
                         if (defeater != null)
                         {
-                            Say($"츄리닝 마피아: 끼울 부가 음모가 없어 격파한 캐릭터 '{defeater.Name}'을(를) 기절시키고 혼란시킵니다.");
+                            Say($"츄리닝 마피아: 끼울 부가 음모가 없어 격파한 캐릭터 {Josa.QEul(defeater.Name)} 기절시키고 혼란시킵니다.");
                             AddStatus(defeater, Status.Stunned, minion.Name);
                             AddStatus(defeater, Status.Confused, minion.Name);
                         }
@@ -720,7 +720,7 @@ namespace MarvelChampionsPC.Engine
                     foreach (Card support in AllPlay.Where(c => HasTrait(c, "Daily Bugle")).ToList())
                     {
                         support.Exhausted = true;
-                        Say($"단독 인터뷰: '{support.Name}'을(를) 소진합니다.");
+                        Say($"단독 인터뷰: {Josa.QEul(support.Name)} 소진합니다.");
                     }
                     break;
                 case "60185": // 경찰 저지선 — 경찰 하수인 찾아 공개
@@ -756,7 +756,7 @@ namespace MarvelChampionsPC.Engine
                         tucked.Zone = Zone.SetAside;
                         tucked.Host = scheme;
                         scheme.Attachments.Add(tucked);
-                        Say($"츄리닝 마피아: [[츄리닝]] 하수인 '{tucked.Name}'을(를) 여기에 끼웁니다.");
+                        Say($"츄리닝 마피아: [[츄리닝]] 하수인 {Josa.QEul(tucked.Name)} 여기에 끼웁니다.");
                     }
                     else Say("츄리닝 마피아: 버릴 [[츄리닝]] 하수인이 조우 덱에 없습니다.");
                     break;
@@ -788,7 +788,7 @@ namespace MarvelChampionsPC.Engine
                         if (found != null)
                         {
                             SetAside.Remove(found);
-                            Say($"킹핀의 영향력: 네메시스 부가 음모 '{found.Name}'을(를) 찾아 공개합니다.");
+                            Say($"킹핀의 영향력: 네메시스 부가 음모 {Josa.QEul(found.Name)} 찾아 공개합니다.");
                             using (As(credit)) PutSideScheme(found, scheme.Name, true);
                         }
                         else Say("킹핀의 영향력: 찾을 네메시스 부가 음모가 없습니다.");
@@ -857,7 +857,7 @@ namespace MarvelChampionsPC.Engine
                     if (nemesis != null && !W113TitleInPlay(nemesis.Def.En))
                     {
                         SetAside.Remove(nemesis);
-                        Say($"최종 국면: {p.Label}의 네메시스 하수인 '{nemesis.Name}'을(를) 찾아 공개합니다.");
+                        Say($"최종 국면: {p.Label}의 네메시스 하수인 {Josa.QEul(nemesis.Name)} 찾아 공개합니다.");
                         using (As(p)) PutMinion(nemesis, true);
                     }
                     else
@@ -867,7 +867,7 @@ namespace MarvelChampionsPC.Engine
                         if (underling != null)
                         {
                             Shuffle(EncounterDeck);
-                            Say($"최종 국면: {p.Label}이(가) [[부하]] 하수인 '{underling.Name}'을(를) 찾아 공개합니다.");
+                            Say($"최종 국면: {Josa.Iga(p.Label)} [[부하]] 하수인 {Josa.QEul(underling.Name)} 찾아 공개합니다.");
                             using (As(p)) PutMinion(underling, true);
                         }
                     }
@@ -947,7 +947,7 @@ namespace MarvelChampionsPC.Engine
                             Card pick = ready.Count == 1 ? ready[0]
                                 : PickCharacter(treachery.Name + " — 소진할 캐릭터", ready, true) ?? ready[0];
                             pick.Exhausted = true;
-                            Say($"{treachery.Name}: '{pick.Name}'을(를) 소진합니다.");
+                            Say($"{treachery.Name}: {Josa.QEul(pick.Name)} 소진합니다.");
                         }
                         else AssignDamage(1, treachery.Name);
                     }
@@ -985,7 +985,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         Card pick = nemesisSet[Rng.Next(nemesisSet.Count)];
                         SetAside.Remove(pick);
-                        Say($"온갖 술수: 네메시스 세트에서 '{pick.Name}'을(를) 공개합니다.");
+                        Say($"온갖 술수: 네메시스 세트에서 {Josa.QEul(pick.Name)} 공개합니다.");
                         pick.Zone = Zone.EncounterDeck;
                         EncounterDeck.Insert(0, pick);
                         RevealEncounterCard(treachery.Name, Active);
@@ -998,7 +998,7 @@ namespace MarvelChampionsPC.Engine
                         Active.HeroDeck != null && m.Def.Code == Active.HeroDeck.NemesisMinion);
                     if (nemesis != null)
                     {
-                        Say($"집요한 증오: 네메시스 하수인 '{nemesis.Name}'이(가) 당신을 상대로 활성화합니다.");
+                        Say($"집요한 증오: 네메시스 하수인 {Josa.QIga(nemesis.Name)} 당신을 상대로 활성화합니다.");
                         MinionActivation(nemesis);
                     }
                     else
@@ -1008,7 +1008,7 @@ namespace MarvelChampionsPC.Engine
                         if (found != null)
                         {
                             SetAside.Remove(found);
-                            Say($"집요한 증오: 네메시스 하수인 '{found.Name}'을(를) 찾아 공개합니다.");
+                            Say($"집요한 증오: 네메시스 하수인 {Josa.QEul(found.Name)} 찾아 공개합니다.");
                             PutMinion(found, true);
                         }
                         else
@@ -1018,7 +1018,7 @@ namespace MarvelChampionsPC.Engine
                             if (underling != null)
                             {
                                 Shuffle(EncounterDeck);
-                                Say($"집요한 증오: [[부하]] 하수인 '{underling.Name}'을(를) 찾아 공개합니다.");
+                                Say($"집요한 증오: [[부하]] 하수인 {Josa.QEul(underling.Name)} 찾아 공개합니다.");
                                 PutMinion(underling, true);
                             }
                             else Say("집요한 증오: 찾을 하수인이 없습니다.");
@@ -1072,13 +1072,13 @@ namespace MarvelChampionsPC.Engine
                         Identity.Attachments.Any(a => HasTrait(a, "Vehicle"));
                     bool pay = !identityHasVehicle &&
                         W113Ask(treachery.Name,
-                            $"같은 종류의 자원 3개를 소비해 '{vehicle.Name}'을(를) 당신의 아이덴티티에게 장착하겠습니까? 넘어가면 공개합니다.",
+                            $"같은 종류의 자원 3개를 소비해 {Josa.QEul(vehicle.Name)} 당신의 아이덴티티에게 장착하겠습니까? 넘어가면 공개합니다.",
                             treachery.Def.Code, "소비한다") &&
                         W113SpendSameType3(treachery.Name, treachery.Def.Code);
                     if (pay) W113AttachTo(vehicle, Identity, treachery.Name);
                     else
                     {
-                        Say($"차량 강탈: '{vehicle.Name}'을(를) 공개합니다.");
+                        Say($"차량 강탈: {Josa.QEul(vehicle.Name)} 공개합니다.");
                         vehicle.Zone = Zone.EncounterDeck;
                         EncounterDeck.Insert(0, vehicle);
                         RevealEncounterCard(treachery.Name, Active);
@@ -1369,7 +1369,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card c in matches)
             {
                 BoostCards.Remove(c);
-                Say($"{source}: 부스트 카드 '{c.Name}'을(를) 뒷면 조우 카드로 나눠줍니다.");
+                Say($"{source}: 부스트 카드 {Josa.QEul(c.Name)} 뒷면 조우 카드로 나눠줍니다.");
                 W113GiveFacedown(c, Active, source);
             }
             if (matches.Count == 0)
@@ -1416,7 +1416,7 @@ namespace MarvelChampionsPC.Engine
                         Card pick = supports.Count == 1 ? supports[0]
                             : PickCharacter(boost.Name + " — 소진할 서포트", supports, true) ?? supports[0];
                         pick.Exhausted = true;
-                        Say($"속보(부스트): '{pick.Name}'을(를) 소진합니다.");
+                        Say($"속보(부스트): {Josa.QEul(pick.Name)} 소진합니다.");
                     }
                     break;
                 }

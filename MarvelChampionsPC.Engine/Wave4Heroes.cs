@@ -189,7 +189,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card t in techs.ToList())
             {
                 if (!Play.Contains(t)) continue;
-                Say($"전투 프로토콜: '{t.Name}'을(를) 버립니다.");
+                Say($"전투 프로토콜: {Josa.QEul(t.Name)} 버립니다.");
                 DiscardFromPlay(t, "전투 프로토콜");
             }
             Ui.Refresh();
@@ -221,14 +221,8 @@ namespace MarvelChampionsPC.Engine
         public void NebulaGlanceTop(int n, string reason)
         {
             // 웨이브4 재검사 — 예전에는 플레이어 덱(Deck)에서 뽑아 조우 덱에 넣고 있었다.
-            // 조우 덱이 모자라면 TopEncounter 가 버린 더미를 섞고 가속 토큰을 놓는다.
-            var top = new List<Card>();
-            for (int i = 0; i < n; i++)
-            {
-                Card c = TopEncounter();
-                if (c == null) break;
-                top.Add(c);
-            }
+            // 정리1C 근사16 — 보기(look)는 모자라도 재섞어 마저 보지 않는다(있는 만큼만).
+            var top = TakeTopEncounterCards(n);
             if (top.Count == 0) { Say($"{reason}: 조우 덱이 비어 있습니다."); return; }
             var p = new ChoicePrompt { Title = reason + " — 버릴 카드", PreviewCode = "22008", Cancelable = false };
             foreach (Card c in top) p.Add(c.Name + " 버리기", c);
@@ -237,7 +231,7 @@ namespace MarvelChampionsPC.Engine
             var rest = top.Where(c => c != drop).ToList();
             drop.Zone = Zone.EncounterDiscard;
             EncounterDiscard.Add(drop);
-            Say($"{reason}: '{drop.Name}'을(를) 버립니다.");
+            Say($"{reason}: {Josa.QEul(drop.Name)} 버립니다.");
             // 남은 카드는 원하는 순서로 되돌린다 — 맨 위에 올 카드를 고르게 한다.
             while (rest.Count > 1)
             {
@@ -362,7 +356,7 @@ namespace MarvelChampionsPC.Engine
             Shuffle(Deck);
             LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("23001b", "action"), Identity, Active);
             WmAlterUsed = true;
-            Say($"제임스 로즈: {pick.Name}을(를) 덱에 섞어 넣습니다.");
+            Say($"제임스 로즈: {Josa.Eul(pick.Name)} 덱에 섞어 넣습니다.");
             Ui.Refresh();
             return true;
         }
@@ -536,7 +530,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(dg);
             dg.Zone = Zone.SetAside;
             if (!SetAside.Contains(dg)) SetAside.Add(dg);
-            Say($"죽음의 빛: {enemy.Name}이(가) 격파되어 게임 밖에 따로 놓습니다.");
+            Say($"죽음의 빛: {Josa.Iga(enemy.Name)} 격파되어 게임 밖에 따로 놓습니다.");
             if (byValkyrie) ValkyrieReadyFromDeathGlow();
             ValkyrieAfterDeathGlowDefeat(enemy, byValkyrieAttack);
             Ui.Refresh();
@@ -757,7 +751,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(pick);
                 pick.Zone = Zone.Hand;
                 Hand.Add(pick);
-                Say($"밀도 제어: {pick.Name}을(를) 손에 넣습니다.");
+                Say($"밀도 제어: {Josa.Eul(pick.Name)} 손에 넣습니다.");
                 Ui.Refresh();
             }
         }
@@ -871,7 +865,7 @@ namespace MarvelChampionsPC.Engine
             if (modes > 0 && IsFriendlyCharacter(target) && (target.Stunned || target.Confused))
             {
                 amount += modes;
-                Say($"야수 모드: 기절·혼란 상태인 {target.Name}이(가) 받는 피해 +{modes} → {amount}");
+                Say($"야수 모드: 기절·혼란 상태인 {Josa.Iga(target.Name)} 받는 피해 +{modes} → {amount}");
             }
             return amount;
         }

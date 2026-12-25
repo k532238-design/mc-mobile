@@ -277,7 +277,7 @@ namespace MarvelChampionsPC.Engine
             ally.FaceDown = true;
             if (!SetAside.Contains(ally)) SetAside.Add(ally);
             ozt.Counters += 1;
-            Say($"무관용 작전: 격파된 {ally.Name}을(를) 뒷면으로 이 음모 아래에 놓습니다. ({ozt.Counters}/{PlayerCount + 3})");
+            Say($"무관용 작전: 격파된 {Josa.Eul(ally.Name)} 뒷면으로 이 음모 아래에 놓습니다. ({ozt.Counters}/{PlayerCount + 3})");
             W6CheckOperationZeroTolerance();
             Ui.Refresh();
             return true;
@@ -555,7 +555,7 @@ namespace MarvelChampionsPC.Engine
             old.Zone = Zone.Victory;
             VictoryDisplay.Add(old);
             W6MansionDefeated++;
-            Say($"{oldName}을(를) 격파해 승리 영역에 넣습니다. ({W6MansionDefeated}/{W6MansionVictoryTarget})");
+            Say($"{Josa.Eul(oldName)} 격파해 승리 영역에 넣습니다. ({W6MansionDefeated}/{W6MansionVictoryTarget})");
             // 학교를 지켜라 — 승리 영역의 빌런이 목표 수만큼이면 승리.
             int villains = VictoryDisplay.Count(c => c.Def != null && c.Def.Kind == CardType.Villain);
             if (villains >= W6MansionVictoryTarget)
@@ -591,7 +591,9 @@ namespace MarvelChampionsPC.Engine
             if (twin != null)
             {
                 PlayerState owner = twin.EngagedWith ?? Active;
-                Say($"{twin.Name} 하수인이 교전 중입니다 — 버리고 {v.Name}이(가) 그 플레이어에게 활성화합니다.");
+                Say($"{twin.Name} 하수인이 교전 중입니다 — 버리고 {Josa.Iga(v.Name)} 그 플레이어에게 활성화합니다.");
+                if (!W65PsionicShieldSave(twin))   // 항목10 — 버림 대신 치료(활성화는 진행)
+                {
                 Minions.Remove(twin);
                 foreach (Card a in twin.Attachments.ToList())
                 {
@@ -602,6 +604,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(twin);
                 twin.Zone = Zone.EncounterDiscard;
                 if (!EncounterDiscard.Contains(twin)) EncounterDiscard.Add(twin);
+                }
                 using (As(owner)) VillainActivation();
             }
             Ui.Refresh();
@@ -687,11 +690,11 @@ namespace MarvelChampionsPC.Engine
                     break;
                 }
                 ToEncounterDiscard(c);
-                Say($"자석 폭주: {c.Name}을(를) 버립니다.");
+                Say($"자석 폭주: {Josa.Eul(c.Name)} 버립니다.");
             }
             if (found != null)
             {
-                Say($"자석 폭주: [[자성]] 카드 '{found.Name}'을(를) 공개합니다.");
+                Say($"자석 폭주: [[자성]] 카드 {Josa.QEul(found.Name)} 공개합니다.");
                 // v3.15.18 — 공개 유사 경로(F, RRG v1.8 p.38 REVEAL): 카드 본문이 "공개"라
                 //   직접 ResolveEncounter()로 여는 공개에도 스코프를 열어, 이 공개의 반응이
                 //   공개 1~4단계가 끝날 때까지 대기하게 한다. 이미 공개 중이면 중첩돼
@@ -803,7 +806,7 @@ namespace MarvelChampionsPC.Engine
                      (trait != "Sentinel" || (c.Def != null && c.Def.Kind == CardType.Minion)),
                 source);
             if (found != null)
-                Say($"{source}: [[{trait}]] 카드 '{found.Name}'을(를) 찾았습니다.");
+                Say($"{source}: [[{trait}]] 카드 {Josa.QEul(found.Name)} 찾았습니다.");
             return found;
         }
 
@@ -828,7 +831,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (PlayerState pp in Players) pp.Play.Remove(c);
                 c.Owner = fp;
                 fp.Play.Add(c);
-                Say($"선 플레이어 변경: {fp.Label}이(가) {c.Name}을(를) 조종합니다.");
+                Say($"선 플레이어 변경: {Josa.Iga(fp.Label)} {Josa.Eul(c.Name)} 조종합니다.");
             }
             Ui.Refresh();
         }
@@ -864,7 +867,7 @@ namespace MarvelChampionsPC.Engine
             // v3.15.18 — RRG v1.8 p.39 SEARCH: 호출처가 모두 '탐색해 공개'라 찾지 못해도 조우 덱을 섞는다.
             Shuffle(EncounterDeck);
             if (c == null) return false;
-            Say($"{source}: '{c.Name}'을(를) 찾아 공개합니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 찾아 공개합니다.");
             // v3.15.18 — 공개 유사 경로(F, RRG v1.8 p.38 REVEAL): 카드 본문이 "공개"라
             //   직접 ResolveEncounter()로 여는 공개에도 스코프를 열어, 이 공개의 반응이
             //   공개 1~4단계가 끝날 때까지 대기하게 한다. 이미 공개 중이면 중첩돼
@@ -896,7 +899,7 @@ namespace MarvelChampionsPC.Engine
             ally.Owner = p;
             ally.MaxHp = ally.Def.Hp;
             if (!p.Play.Contains(ally)) p.Play.Add(ally);
-            Say($"{p.Label}: '{ally.Name}'을(를) 플레이에 놓습니다.");
+            Say($"{p.Label}: {Josa.QEul(ally.Name)} 플레이에 놓습니다.");
             Ui.Refresh();
         }
 

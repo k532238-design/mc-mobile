@@ -116,7 +116,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card c in W91PickSupportsUpToCost("즉시 출동", cands, 6))
             {
                 TryReady(c, "즉시 출동", Active);
-                Say($"즉시 출동: {c.Name}을(를) 준비시킵니다.");
+                Say($"즉시 출동: {Josa.Eul(c.Name)} 준비시킵니다.");
             }
             Ui.Refresh();
         }
@@ -142,7 +142,7 @@ namespace MarvelChampionsPC.Engine
             int x = Math.Max(0, pick.Def.Cost);
             W91AllPurpose.Remove(pick);
             DiscardPlayerCard(pick);
-            Say($"어려운 결단: {pick.Name}(비용 {x})을(를) 버려 각 적에게 피해 {x}점을 줍니다.");
+            Say($"어려운 결단: {pick.Name}(비용 {x}){Josa.EulP(pick.Name)} 버려 각 적에게 피해 {x}점을 줍니다.");
             foreach (Card e in Enemies.ToList())
             {
                 if (GameEnded) break;
@@ -188,7 +188,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (card == null || GameEnded) return false;
             if (IsTextBlanked(card)) { Say(TextBlankBlock(card)); Ui.Sound(SoundKind.Deny); return false; }
-            if (card.Exhausted) { Say($"{card.Name}이(가) 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return false; }
+            if (card.Exhausted) { Say($"{Josa.Iga(card.Name)} 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return false; }
             if (W91UsableCounters(card) <= 0)
             {
                 Say($"{card.Name}: 제거할 카운터가 없습니다.");
@@ -257,19 +257,28 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>50016 지휘 팀 — 소진+지휘 카운터 1 → 동료 준비(타 플레이어 동료 포함).</summary>
+        /// <summary>지휘 팀(23016·50016) — 소진+지휘 카운터 1 → 동료 준비(타 플레이어 동료 포함).
+        /// 정리1A C6 — 두 재판 공용 처리: 준비 금지·추가 비용을 낼 수 없는 동료는 유효 대상이
+        /// 아니고, 카운터는 인쇄+다목적 총량으로 세며 총량 0에서 버린다(W91PaySupportCost·
+        /// W91AfterSupportUsed). 추가 비용은 서포트 비용을 내기 전에 먼저 해결해, 거절했을 때
+        /// 지휘 카운터만 사라지지 않게 한다.</summary>
         public void W91CommandTeam(Card card)
         {
+            if (card == null || GameEnded) return;
+            if (IsTextBlanked(card)) { Say(TextBlankBlock(card)); Ui.Sound(SoundKind.Deny); return; }
+            if (card.Exhausted) { Say("지휘 팀은 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return; }
+            if (W91UsableCounters(card) <= 0) { Say("지휘 팀: 지휘 카운터가 없습니다."); Ui.Sound(SoundKind.Deny); return; }
             var allies = new List<Card>();
             foreach (PlayerState p in PlayersInPlayerOrder())
                 if (p != null && !p.Defeated)
-                    allies.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Exhausted));
+                    allies.AddRange(p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Exhausted && !c.FaceDown && CanBeReadied(c)));
             if (allies.Count == 0) { Say("지휘 팀: 준비시킬 동료가 없습니다."); Ui.Sound(SoundKind.Deny); return; }
             Card ally = allies.Count == 1 ? allies[0] : PickCharacter("지휘 팀 — 준비시킬 동료", allies);
             if (ally == null) return;
+            if (!ReadyExtraCost(ally, "지휘 팀")) return;
             if (!W91PaySupportCost(card)) return;
-            TryReady(ally, "지휘 팀", Active);
-            Say($"지휘 팀: {ally.Name}을(를) 준비시킵니다.");
+            if (TryReady(ally, "지휘 팀", Active, extraCostAlreadyPaid: true))
+                Say($"지휘 팀: {Josa.Eul(ally.Name)} 준비시킵니다.");
             W91AfterSupportUsed(card);
         }
 
@@ -306,7 +315,7 @@ namespace MarvelChampionsPC.Engine
             ally.Zone = Zone.Play;
             ally.MaxHp = ally.Def.Hp;
             controller.Play.Add(ally);
-            Say($"{source}: {ally.Name}을(를) {controller.Label}의 조종으로 플레이 영역에 놓습니다.");
+            Say($"{source}: {Josa.Eul(ally.Name)} {controller.Label}의 조종으로 플레이 영역에 놓습니다.");
             RefreshGrantedTraits();
             using (As(controller)) { OnAllyEnter(ally); }
             Ui.Refresh();
@@ -322,7 +331,8 @@ namespace MarvelChampionsPC.Engine
             targets.AddRange(Minions.Where(m => m.EngagedWith == chosen));
             foreach (Card e in targets)
             {
-                if (e.Tough) { StripTough(e); Say($"벨레로폰: {e.Name}의 강인함 상태 카드를 버립니다."); }
+                // 구간48 E7 — "discarding ALL tough status cards": 1장이 아니라 전부 버린다.
+                if (e.Tough) StripAllTough(e, "벨레로폰");
             }
             foreach (Card e in targets.ToList())
             {
@@ -339,20 +349,22 @@ namespace MarvelChampionsPC.Engine
             var schemes = new List<Card>();
             if (MainScheme != null) schemes.Add(MainScheme);
             schemes.AddRange(VisibleSideSchemes()); // 구간11 재검수 B: 각 음모(3B 중복 제외)
-            foreach (Card s in schemes)
+            // 구간48 E8 — 위기 아이콘 무시는 공용 위기 무시 플래그로 RemoveThreat를
+            // 통과시킨다. 메인 음모 위협은 Card.Threat가 아니라 Game.Threat에 있어
+            // 직접 줄이는 폴백은 실제 위협을 줄이지 못했다.
+            bool prevIgnoreCrisis = MtsIgnoreCrisis;
+            MtsIgnoreCrisis = true;
+            try
             {
-                if (GameEnded) break;
-                // 위기 아이콘 무시 — RemoveThreat의 위기 차단은 부가 음모 위협 제거를 막는
-                // 공용 규칙이라, 여기서는 위협을 직접 줄이고 격파 판정을 공용 경로에 맡긴다.
-                int before = SchemeThreatOf(s);
-                if (before <= 0) continue;
-                RemoveThreat(s, Math.Min(2, before), "더글러스");
-                if (SchemeThreatOf(s) == before && before > 0)
+                foreach (Card s in schemes)
                 {
-                    s.Threat = Math.Max(0, s.Threat - 2);
-                    Say($"더글러스: 위기 아이콘을 무시하고 {s.Name}에서 위협 2를 제거합니다.");
+                    if (GameEnded) break;
+                    int before = SchemeThreatOf(s);
+                    if (before <= 0) continue;
+                    RemoveThreat(s, Math.Min(2, before), "더글러스");
                 }
             }
+            finally { MtsIgnoreCrisis = prevIgnoreCrisis; }
             W91AfterSupportUsed(card);
         }
 
@@ -405,8 +417,13 @@ namespace MarvelChampionsPC.Engine
         /// <summary>50015 S.H.I.E.L.D. 요원들 — 팀 제한 검사(플레이어당 팀 1장).</summary>
         public string W91AgentsPlayBlock(Card card)
         {
-            bool teamInPlay = Play.Any(c => c.Def != null && HasTrait(c, "Team"));
-            return teamInPlay ? "플레이어당 [[팀]] 카드는 최대 1장까지만 조종할 수 있습니다." : null;
+            // 구간48 E11 — "Play under any player's control. Max 1 [[Team]] card per
+            // player." 활성 플레이어가 이미 팀 카드를 조종해도, 팀 카드가 없는 다른
+            // 플레이어의 조종으로는 낼 수 있다(조종자 선택에서 그 플레이어는 제외된다).
+            bool anyWithoutTeam = Players.Any(p => p != null && !p.Defeated &&
+                !p.Play.Any(c => c.Def != null && IsTeamCard(c.Def)));
+            return anyWithoutTeam ? null
+                : "플레이어당 [[팀]] 카드는 최대 1장까지만 조종할 수 있습니다.";
         }
 
         /// <summary>
@@ -414,10 +431,12 @@ namespace MarvelChampionsPC.Engine
         /// 스텝퍼드 쿠쿠스(45049)와 같은 취소 패턴(W91AgentsSuppressed).
         /// </summary>
         public Card W91AgentsSuppressed;
-        public bool W91OfferAgentsCancel(Card revealed)
+        public bool W91OfferAgentsCancel(Card revealed, PlayerState revealer = null)
         {
             if (revealed == null || revealed.Def == null || GameEnded) return false;
-            foreach (PlayerState p in PlayersInPlayerOrder().Where(q => q != null && !q.Defeated).ToList())
+            // 구간48 P2 — "When you reveal"이라 공개한 플레이어의 카드만 발동한다.
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(q => q != null && !q.Defeated &&
+                        (revealer == null || q == revealer)).ToList())
             {
                 Card team = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50015" &&
                                                        !c.Exhausted && !IsTextBlanked(c));
@@ -499,7 +518,7 @@ namespace MarvelChampionsPC.Engine
                 if (target != null)
                 {
                     TryReady(target, "빅토리아 핸드", owner);
-                    Say($"빅토리아 핸드: {target.Name}을(를) 준비시킵니다.");
+                    Say($"빅토리아 핸드: {Josa.Eul(target.Name)} 준비시킵니다.");
                 }
                 Ui.Refresh();
             }
@@ -552,36 +571,52 @@ namespace MarvelChampionsPC.Engine
             return true;
         }
 
-        /// <summary>50047 에이전트 콜슨 — 등장 뒤 덱/버린 더미에서 [[준비]] 카드 탐색.</summary>
+        /// <summary>
+        /// 에이전트 콜슨(08011·50047) 공용 진입 반응 — 정리 3단계 항목8 B1 통일.
+        /// "search your deck and discard pile"의 your는 조종자다(활성 플레이어도
+        /// 소유자도 아님). 선택 반응이라 먼저 묻고, 거절하면 탐색도 셔플도 없다
+        /// (종전 08011은 무조건 탐색·셔플, 50047은 묻기 전에 셔플했다).
+        /// 수락해 탐색했으면 찾지 못하거나 고르지 않아도 덱을 섞는다(RRG SEARCH).
+        /// 공개 과정 연기는 디스패치 공용 큐가 맡는다.
+        /// </summary>
         public void W91CoulsonEnter(Card ally)
         {
             if (ally == null || IsTextBlanked(ally) || GameEnded) return;
-            PlayerState owner = ally.Owner ?? ControllerOf(ally) ?? Active;
-            using (As(owner))
+            PlayerState controller = ControllerOf(ally) ?? Active;
+            using (As(controller))
             {
-                var cands = Deck.Concat(Discard)
-                    .Where(c => c.Def != null && HasTrait(c, "Preparation")).ToList();
-                Shuffle(Deck);
-                if (cands.Count == 0) { Say("에이전트 콜슨: 덱과 버린 더미에 [[준비]] 카드가 없습니다."); return; }
                 var p = new ChoicePrompt
                 {
                     Title = "에이전트 콜슨",
                     Message = "덱과 버린 더미에서 [[준비]] 카드 1장을 찾아 손에 넣으시겠습니까?",
-                    PreviewCode = "50047",
+                    PreviewCode = ally.Def.Code,
                     CancelLabel = "찾지 않음"
                 };
                 p.Add("[[준비]] 카드 찾기", ally, "반응");
                 if (Choose(p) != 0) return;
+                var cands = Deck.Concat(Discard)
+                    .Where(c => c.Def != null && HasTrait(c, "Preparation")).ToList();
+                if (cands.Count == 0)
+                {
+                    Say("에이전트 콜슨: 덱과 버린 더미에 [[준비]] 카드가 없습니다.");
+                    Shuffle(Deck);
+                    return;
+                }
                 Card pick = cands.Count == 1 ? cands[0]
                     : PickCharacter("에이전트 콜슨 — 가져올 [[준비]] 카드", cands);
-                if (pick == null) return;
+                if (pick == null)
+                {
+                    Say("에이전트 콜슨: 카드를 고르지 않아 찾지 않았습니다.");
+                    Shuffle(Deck);
+                    return;
+                }
                 Deck.Remove(pick);
                 Discard.Remove(pick);
                 ResetCard(pick);
                 pick.Zone = Zone.Hand;
                 Hand.Add(pick);
                 Shuffle(Deck);
-                Say($"에이전트 콜슨: '{pick.Name}'을(를) 찾아 손에 넣습니다.");
+                Say($"에이전트 콜슨: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
                 Ui.Refresh();
             }
         }
@@ -656,7 +691,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(pick);
                 pick.Zone = Zone.Hand;
                 Hand.Add(pick);
-                Say($"레오 피츠: '{pick.Name}'을(를) 찾아 손에 넣습니다.");
+                Say($"레오 피츠: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
             }
             Shuffle(Deck);
             Ui.Refresh();
@@ -709,7 +744,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "비밀 감시",
-                        Message = $"제거한 위협 {removed}을(를) 슈트 형태 업그레이드에 놓으시겠습니까?",
+                        Message = $"제거한 위협 {Josa.Eul(removed)} 슈트 형태 업그레이드에 놓으시겠습니까?",
                         PreviewCode = "50038",
                         CancelLabel = "놓지 않음"
                     };
@@ -830,11 +865,12 @@ namespace MarvelChampionsPC.Engine
             PlayerState deckOwner = isEncounter ? null : (PlayerState)prompt.Options[which].Tag;
             var list = isEncounter ? EncounterDeck : deckOwner.Deck;
             pick.Exhausted = true;
-            // 2026-12-15 결정 — 덱이 4장보다 적으면 버린 더미를 섞어 모자란 만큼 마저 본다.
+            // 정리1C 근사16 — 보기(look)는 모자라도 재섞어 마저 보지 않는다(있는 만큼만).
             List<Card> top;
             if (isEncounter) top = TakeTopEncounterCards(4);
             else using (As(deckOwner)) top = TakeTopPlayerCards(4);
-            Say($"전 세계 물류: {string.Join(", ", top.Select(c => c.Name))}");
+            // 구간48 A3 — 재판 27043과 같이 본 카드 이름을 전체 로그에 찍지 않는다.
+            Say($"전 세계 물류: 덱 맨 위 {top.Count}장을 확인합니다.");
             var toTop = new List<Card>();
             var toBottom = new List<Card>();
             foreach (Card c in top)
@@ -854,16 +890,30 @@ namespace MarvelChampionsPC.Engine
             while (toTop.Count > 1)
             {
                 var q = new ChoicePrompt { Title = "전 세계 물류 — 맨 위 순서", PreviewCode = "50049", Cancelable = false };
-                foreach (Card c in toTop) q.Add(c.Name + "을(를) 다음으로 위에", c, "순서");
+                foreach (Card c in toTop) q.Add(Josa.Eul(c.Name) + " 다음으로 위에", c, "순서");
                 int a = Choose(q);
                 Card c2 = a >= 0 && a < q.Options.Count ? (Card)q.Options[a].Tag : toTop[0];
                 toTop.Remove(c2);
                 orderedTop.Add(c2);
             }
             orderedTop.AddRange(toTop);
+            // 구간48 A3 — 맨 아래 순서도 플레이어가 정한다(먼저 고른 카드가 맨 아래,
+            // 재판 27043과 같은 방식이라 뒤집어 붙인다).
+            var orderedBottom = new List<Card>();
+            while (toBottom.Count > 1)
+            {
+                var q = new ChoicePrompt { Title = "전 세계 물류 — 맨 아래 순서", PreviewCode = "50049", Cancelable = false };
+                foreach (Card c in toBottom) q.Add(Josa.Eul(c.Name) + " 다음으로 아래에", c, "순서");
+                int a = Choose(q);
+                Card c2 = a >= 0 && a < q.Options.Count ? (Card)q.Options[a].Tag : toBottom[0];
+                toBottom.Remove(c2);
+                orderedBottom.Add(c2);
+            }
+            orderedBottom.AddRange(toBottom);
+            toBottom = orderedBottom;
             foreach (Card c in orderedTop) c.Zone = isEncounter ? Zone.EncounterDeck : Zone.Deck;
             list.InsertRange(0, orderedTop);
-            foreach (Card c in toBottom)
+            foreach (Card c in Enumerable.Reverse(toBottom))
             {
                 c.Zone = isEncounter ? Zone.EncounterDeck : Zone.Deck;
                 list.Add(c);
@@ -893,7 +943,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = prep.Name,
-                        Message = $"{attacker?.Name}의 공격 피해 {amount}점을 전부 방지하기 위해 {prep.Name}을(를) 버리시겠습니까?",
+                        Message = $"{attacker?.Name}의 공격 피해 {amount}점을 전부 방지하기 위해 {Josa.Eul(prep.Name)} 버리시겠습니까?",
                         PreviewCode = code,
                         CancelLabel = "방지하지 않음"
                     };
@@ -925,12 +975,12 @@ namespace MarvelChampionsPC.Engine
                 var p = new ChoicePrompt
                 {
                     Title = "안대 카메라",
-                    Message = $"메인 음모에 위협 {amount}이(가) 놓입니다. 안대 카메라를 버려 그중 최대 3을 슈트 형태에 대신 놓으시겠습니까?",
+                    Message = $"메인 음모에 위협 {Josa.Iga(amount)} 놓입니다. 안대 카메라를 버려 그중 최대 3을 슈트 형태에 대신 놓으시겠습니까?",
                     PreviewCode = "50043",
                     CancelLabel = "돌리지 않음"
                 };
                 for (int n = 1; n <= Math.Min(3, amount); n++)
-                    p.Add($"위협 {n}을(를) 슈트에 대신 놓기", n, "히어로 난입");
+                    p.Add($"위협 {Josa.Eul(n)} 슈트에 대신 놓기", n, "히어로 난입");
                 int i = Choose(p);
                 if (i < 0 || i >= p.Options.Count) return amount;
                 int moved = (int)p.Options[i].Tag;
@@ -995,7 +1045,9 @@ namespace MarvelChampionsPC.Engine
         {
             if (treachery == null || treachery.Def == null ||
                 treachery.Def.Kind != CardType.Treachery || GameEnded) return false;
-            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
+            // 구간48 P2 — "When you reveal"이라 공개한 플레이어의 카드만 발동한다.
+            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated &&
+                        (revealer == null || x == revealer)).ToList())
             {
                 Card prep = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50045" &&
                                                        !IsTextBlanked(c));
@@ -1071,7 +1123,7 @@ namespace MarvelChampionsPC.Engine
                         var swap2 = new ChoicePrompt
                         {
                             Title = "정보 — 교환 상대",
-                            Message = $"'{first.Name}'과(와) 바꿀 카드를 정하세요.",
+                            Message = $"{Josa.QWa(first.Name)} 바꿀 카드를 정하세요.",
                             PreviewCode = "50051",
                             CancelLabel = "취소"
                         };
@@ -1081,7 +1133,7 @@ namespace MarvelChampionsPC.Engine
                         if (i2 < 0 || i2 >= swap2.Options.Count) break;
                         Card second = (Card)swap2.Options[i2].Tag;
                         W91SwapEncounterCards(first, second, ref top);
-                        Say($"정보: '{first.Name}'과(와) '{second.Name}'을(를) 서로 바꿉니다.");
+                        Say($"정보: {Josa.QWa(first.Name)} {Josa.QEul(second.Name)} 서로 바꿉니다.");
                         pool = new List<Card>();
                         foreach (PlayerState q in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated))
                             pool.AddRange(q.FacedownEncounters);
@@ -1134,7 +1186,7 @@ namespace MarvelChampionsPC.Engine
                     var prompt = new ChoicePrompt
                     {
                         Title = "프리즘 가루",
-                        Message = $"{minion.Name}이(가) 플레이 영역에 들어왔습니다. 프리즘 가루를 버려 그 하수인을 혼란 상태로 만들고 피해 2점을 주시겠습니까?",
+                        Message = $"{Josa.Iga(minion.Name)} 플레이 영역에 들어왔습니다. 프리즘 가루를 버려 그 하수인을 혼란 상태로 만들고 피해 2점을 주시겠습니까?",
                         PreviewCode = "50052",
                         CancelLabel = "주지 않음"
                     };
@@ -1150,7 +1202,7 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// 하수인 암약 뒤 — 퀘이크(50048) 소진→피해 2 · 레비아탄 병사(50062) 강제 반응 ·
+        /// 하수인 암약 뒤 — 레비아탄 병사(50062) 강제 반응 ·
         /// 정보원(50050)은 암약 위협 배치 전 난입이라 W91InformantRedirect로 분리.
         /// </summary>
         public void W91AfterMinionSchemes(Card minion)
@@ -1164,30 +1216,8 @@ namespace MarvelChampionsPC.Engine
                 DealDamage(engaged.Identity, 1, false, "레비아탄 병사");
                 if (GameEnded) return;
             }
-            // 50048 퀘이크
-            foreach (PlayerState p in PlayersInPlayerOrder().Where(x => x != null && !x.Defeated).ToList())
-            {
-                Card quake = p.Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "50048" &&
-                                                        c.Def.Kind == CardType.Ally &&
-                                                        !c.Exhausted && !IsTextBlanked(c));
-                if (quake == null || !Minions.Contains(minion)) continue;
-                using (As(p))
-                {
-                    var prompt = new ChoicePrompt
-                    {
-                        Title = "퀘이크",
-                        Message = $"{minion.Name}이(가) 암약했습니다. 퀘이크를 소진해 그 하수인에게 피해 2점을 주시겠습니까?",
-                        PreviewCode = "50048",
-                        CancelLabel = "주지 않음"
-                    };
-                    prompt.Add("소진하고 피해 2점", quake, "반응");
-                    if (Choose(prompt) != 0) continue;
-                    quake.Exhausted = true;
-                    DealDamage(minion, 2, false, "퀘이크");
-                    Ui.Refresh();
-                    if (GameEnded) return;
-                }
-            }
+            // 정리1A A8 — 퀘이크(50048)는 OfferQuakeAfterMinionSchemes 공용 처리로 이동했다
+            //   (암약 활성화 종료 뒤 시점, 08012와 통일).
         }
 
         /// <summary>
@@ -1207,13 +1237,13 @@ namespace MarvelChampionsPC.Engine
                     var prompt = new ChoicePrompt
                     {
                         Title = "정보원",
-                        Message = $"{minion.Name}이(가) 암약합니다. 정보원을 버려 이 활성화가 위협을 놓는 대신 제거하게 하시겠습니까? (위협 {threatAmount})",
+                        Message = $"{Josa.Iga(minion.Name)} 암약합니다. 정보원을 버려 이 활성화가 위협을 놓는 대신 제거하게 하시겠습니까? (위협 {threatAmount})",
                         PreviewCode = "50050",
                         CancelLabel = "그대로 둠"
                     };
                     prompt.Add("정보원 버리고 위협 제거로 전환", prep, "난입");
                     if (Choose(prompt) != 0) continue;
-                    Say($"정보원: {minion.Name}의 암약이 위협 {threatAmount}을(를) 놓는 대신 제거합니다.");
+                    Say($"정보원: {minion.Name}의 암약이 위협 {Josa.Eul(threatAmount)} 놓는 대신 제거합니다.");
                     W91DiscardPreparation(prep, p);
                     return -threatAmount;
                 }
@@ -1361,7 +1391,7 @@ namespace MarvelChampionsPC.Engine
                 };
                 minion.GrantedTraits.Add("Controlled");
                 Minions.Add(minion);
-                Say($"{source}: 덱 맨 위 카드를 뒷면 [[지배됨]] 하수인으로 {player.Label}와(과) 교전하게 놓습니다. (암약 1·공격 1·체력 1)");
+                Say($"{source}: 덱 맨 위 카드를 뒷면 [[지배됨]] 하수인으로 {Josa.Wa(player.Label)} 교전하게 놓습니다. (암약 1·공격 1·체력 1)");
                 Ui.Refresh();
             }
         }
@@ -1446,6 +1476,7 @@ namespace MarvelChampionsPC.Engine
         public void W91DiscardControlled(Card minion)
         {
             if (minion == null) return;
+            if (Minions.Contains(minion) && W65PsionicShieldSave(minion)) return;   // 항목10 — 버림 대신 치료
             Minions.Remove(minion);
             Card origin = minion.Origin;
             PlayerState owner = minion.Owner ?? Active;
@@ -1570,7 +1601,7 @@ namespace MarvelChampionsPC.Engine
             EncounterDiscard.Remove(pick);
             Shuffle(EncounterDeck);
             pick.EngagedWith = Active;
-            Say($"냉동 창고: {pick.Name}을(를) 찾아 당신과 교전 중인 상태로 플레이 영역에 놓습니다.");
+            Say($"냉동 창고: {Josa.Eul(pick.Name)} 찾아 당신과 교전 중인 상태로 플레이 영역에 놓습니다.");
             PutMinion(pick);
             Ui.Refresh();
         }

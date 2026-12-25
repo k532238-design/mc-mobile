@@ -17,7 +17,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
     {
         // ─────────────────────────────────────────── 카드 하나
 
-        /// <summary>카드 한 장 → 화면용 JSON. role 은 hand / play / ally / upgrade / support / minion / scheme / main / villain / attachment / victory / deck.</summary>
+        /// <summary>카드 한 장 → 화면용 JSON. role 은 hand / play / ally / upgrade / support / minion / scheme / main / villain / attachment / victory / deck / missionAlly / missionMinion.</summary>
         public static JsonObject Card(Card c, Game g, string role, string noteOverride = null)
         {
             if (c == null) return null;
@@ -69,9 +69,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
             // 경호는 인쇄 키워드만이 아니라 동적 부여(방어 프로그래밍 장착·환경·음모 등)와
             // 상실(사냥당함)까지 엔진 단일 판정으로 보낸다(PC판 경호 마크와 동일, 2026-12-18).
             // 플레이 영역 밖 카드(버린 더미 등)는 인쇄 경호만 본다.
-            o["guard"] = g != null && g.Minions.Contains(c)
-                ? g.MinionHasGuard(c)
-                : d != null && d.Guard;
+            // 구간45 — 임무 지역 하수인은 경호가 작동하지 않으므로 인쇄 경호도 보내지 않는다.
+            o["guard"] = role == "missionMinion" ? false
+                : g != null && g.Minions.Contains(c)
+                    ? g.MinionHasGuard(c)
+                    : d != null && d.Guard;
             o["patrol"] = d != null && d.PatrolKeyword;
             o["unique"] = d != null && d.Unique;
             // v3 — 카드에 인쇄된 심볼(위기·가속·증폭·수렁). 화면은 ui/symbols/*.png 를 얹는다.
@@ -160,6 +162,41 @@ namespace MarvelChampionsPC.Mobile.Bridge
         {
             if (c == null || d == null) return null;
             if (d.Kind != CardType.Hero && d.Kind != CardType.AlterEgo) return null;
+            // 구간41 — 엔젤 3면(엔젤·아크엔젤·일상): 현재 면 먼저, 나머지 두 면 뒤에.
+            if (d.Code == "42001a" || d.Code == "42001b" || d.Code == "42001c")
+            {
+                string currentCode = c.Owner != null && c.Owner.Form == Form.AlterEgo ? "42001b"
+                    : c.Owner != null && c.Owner.HeroDef != null ? c.Owner.HeroDef.Code : d.Code;
+                var secs = new List<JsonObject>();
+                foreach (var (code, form, label) in new[]
+                {
+                    ("42001a", "hero", "엔젤"), ("42001c", "hero", "아크엔젤"), ("42001b", "alter", "일상")
+                })
+                {
+                    CardDef fd = null;
+                    try { fd = CardDatabase.Get(code); } catch { }
+                    if (fd == null) continue;
+                    secs.Add(new JsonObject
+                    {
+                        ["form"] = form,
+                        ["label"] = label,
+                        ["code"] = fd.Code,
+                        ["name"] = fd.Ko ?? "",
+                        ["stats"] = form == "hero"
+                            ? $"공격 {fd.Atk} · 저지 {fd.Thw} · 방어 {fd.Def} · 손패 {fd.Hand}"
+                            : $"회복 {fd.Rec} · 손패 {fd.Hand}",
+                        ["text"] = fd.Text ?? "",
+                        ["traits"] = TraitsKo(fd),
+                        ["current"] = fd.Code == currentCode
+                    });
+                }
+                if (secs.Count == 3)
+                {
+                    JsonArray arr = new JsonArray();
+                    foreach (JsonObject sec in secs.OrderByDescending(x => (bool)x["current"])) arr.Add(sec);
+                    return arr;
+                }
+            }
             HeroDeckInfo self = null;
             try { self = CardDatabase.HeroDeckOfCard(d.Code); } catch { }
             if (self == null) return null;
@@ -479,12 +516,17 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["mainAccel"] = g.MainAccel;
 
             // v6 — 뒷면 조우 카드(활성 플레이어 앞, PC판 MainWindow 메인 음모 아래 선반과 같은 원본)와
-            // 다중 빌런(렉킹 크루·타워 디펜스·시니스터 식스). 기존 단일 villain/mainScheme 필드는 그대로 둔다.
+            // 다중 빌런(렉킹 크루·타워 디펜스·시니스터 식스·네 기사). 기존 단일 villain/mainScheme 필드는 그대로 둔다.
             o["facedownEncounters"] = FacedownEncountersOf(g, p);
             o["multiVillain"] = MultiVillainOf(g);
 
             // 조우 영역
             o["minions"] = CardList(g.Minions, g, "minion");
+            // 구간45 8절 — 캠페인 임무 지역 동료·감독관·아포칼립스의 요원.
+            // Play/Minions 밖의 별도 목록이라 전에는 스냅샷에 없어 화면에 안 보였다.
+            // role을 ally/minion과 나눠 탭 조준·공격 대상 판정에 섞이지 않게 한다.
+            o["missionAllies"] = CardList(g.W83MissionAllies, g, "missionAlly");
+            o["missionMinions"] = CardList(g.W83MissionMinions, g, "missionMinion");
             // 구간11 근사6 — 음모 목록에 든 자기 시간대 3B는 메인 음모와 같은 카드라 빼고,
             // 다른 시간대 3B는 부가 음모 칸에 보인다.
             // 결정8 — 캉 2B(중앙 영역 메인 음모)도 메인 음모 옆 음모 더미 맨 앞에
@@ -643,6 +685,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["supports"] = supports;
             o["events"] = events;
             o["deckCount"] = deckCount;
+            // 구간43 모바일 패리티 — 매직(45030a) 덱 맨 위 앞면 표시(PC MainWindow와 동일 조건).
+            o["magikTop"] = p != null && p.Deck != null && p.Deck.Count > 0 && g.W82MagikTopFaceup(p)
+                ? Card(p.Deck[0], g, "magiktop") : null;
             o["discardCount"] = discardCount;
             o["playerLabel"] = p != null ? p.Label : "";
             o["playerDefeated"] = p != null && p.Defeated;
@@ -829,12 +874,14 @@ namespace MarvelChampionsPC.Mobile.Bridge
 
         /// <summary>
         /// 다중 빌런 — 렉킹 크루(<see cref="Game.IsWreckingCrew"/>)/타워 디펜스
-        /// (<see cref="Game.IsTowerDefense"/>)/시니스터 식스(<see cref="Game.IsSinisterSix"/>).
-        /// 빌런 목록은 셋 모두 <see cref="Game.CrewVillains"/>, 활성 빌런은
-        /// <see cref="Game.ActiveCrewIndex"/>/<see cref="Game.ActiveCrewVillain"/>.
+        /// (<see cref="Game.IsTowerDefense"/>)/시니스터 식스(<see cref="Game.IsSinisterSix"/>)
+        /// /네 기사(<see cref="Game.IsFourHorsemen"/>).
+        /// 빌런 목록은 넷 모두 <see cref="Game.CrewVillains"/>, 활성 빌런은
+        /// <see cref="Game.ActiveCrewIndex"/>/<see cref="Game.ActiveCrewVillain"/>
+        /// (네 기사는 활성 카운터가 놓인 기사).
         /// 연결 음모는 같은 인덱스: 렉킹 크루는 CrewSchemes(부가 음모), 타워 디펜스는
-        /// TdSchemes(메인 음모 2장), 시니스터 식스는 빌런별 음모가 없어 null.
-        /// 구조: { enabled, mode, isWreckingCrew, isTowerDefense, isSinisterSix,
+        /// TdSchemes(메인 음모 2장), 시니스터 식스·네 기사는 빌런별 음모가 없어 null.
+        /// 구조: { enabled, mode, isWreckingCrew, isTowerDefense, isSinisterSix, isFourHorsemen,
         ///         activeIndex(-1=없음), activeUid(null=없음), villains[] }
         /// villains[i] 는 Card(role="villain") 전체 + index/active/portraitCode(=code)/
         /// boost/boostText/facedownBoostCount/facedownBoosts[]/scheme(Card 또는 null).
@@ -846,8 +893,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
             bool wrecking = SafeFlag(() => g.IsWreckingCrew);
             bool tower = SafeFlag(() => g.IsTowerDefense);
             bool sinister = SafeFlag(() => g.IsSinisterSix);
-            bool enabled = wrecking || tower || sinister;
-            string mode = wrecking ? "wreckingCrew" : tower ? "towerDefense" : sinister ? "sinisterSix" : "";
+            bool horsemen = SafeFlag(() => g.IsFourHorsemen);
+            bool enabled = wrecking || tower || sinister || horsemen;
+            string mode = wrecking ? "wreckingCrew" : tower ? "towerDefense" : sinister ? "sinisterSix"
+                : horsemen ? "fourHorsemen" : "";
 
             JsonArray villains = new JsonArray();
             int activeIndex = -1;
@@ -857,7 +906,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 ["mode"] = mode,
                 ["isWreckingCrew"] = wrecking,
                 ["isTowerDefense"] = tower,
-                ["isSinisterSix"] = sinister
+                ["isSinisterSix"] = sinister,
+                ["isFourHorsemen"] = horsemen
             };
             if (enabled && g.CrewVillains != null)
             {
@@ -917,7 +967,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             try { return f(); } catch { return false; }
         }
 
-        /// <summary>빌런별 연결 음모(같은 인덱스). 시니스터 식스는 null.</summary>
+        /// <summary>빌런별 연결 음모(같은 인덱스). 시니스터 식스·네 기사는 null.</summary>
         private static JsonObject CrewSchemeOf(Game g, Card villain, int index, bool wrecking, bool tower)
         {
             Card scheme = null;
@@ -1057,6 +1107,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
             if (p == null || p.Identity == null || p.Identity.Def == null) return false;
             CardDef d = p.Identity.Def;
             if (d.Code == "45030a") { name = "덱 맨 위 플레이"; return true; }
+            if (d.Code == "48001b") { name = "밤프! 찾기"; return true; }   // 구간47 E1 — 본문에 능력 이름이 없어 빈 버튼이 되던 것
+            if (d.Code == "50001b") { name = "탐색"; return true; }   // 구간48 E10 — 마리아 힐 일상 행동은 본문에 능력 이름이 없다
             string text = d.Text ?? "";
             int tag = -1;
             foreach (string t in new[] { "<b>행동</b>", "<b>히어로 행동</b>", "<b>일상 행동</b>" })
@@ -1117,6 +1169,12 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 case "36001a": if (p.W64WeatherUsed) return true; break;
                 case "37001a": if (p.W65ChargeUsed) return true; break;
                 case "38001a": if (p.W65SkinContactUsed) return true; break;
+                // 구간48 E10 — 마리아 힐 재배치(라운드당 1회) · 닉 퓨리 잠입(이미 은신이면 완료)
+                case "50001a":
+                    int rr;
+                    if (g.W91ReassignmentRound.TryGetValue(p, out rr) && rr == g.Round) return true;
+                    break;
+                case "50034b": if (g.W91InStealth(p)) return true; break;
             }
             // 주의: 공용 플래그 HeroAbilityUsed 는 일상/히어로 영능이 공유하므로 쓰지 않는다.
             // (사령관을 쓰고 전환하면 재충전까지 꺼져 버린다 — 둘은 별개 능력이라 각각
@@ -1172,10 +1230,12 @@ namespace MarvelChampionsPC.Mobile.Bridge
             {
                 if (g.TiedUpInPlay) return false;                    // 꽁꽁 묶인
                 if (g.W64CannotChangeToHero()) return false;         // 폐소공포증
-                if (g.W6TargetedBlocksFlip()) return false;          // 제거 대상 지정
-                if (g.Form == Form.Hero && g.W113CannotChangeForm()) return false; // 투옥됨·베어 허그
+                // 구간41 — 엔젤 히어로 면에서는 일상 전환만 막혀도 엔젤↔아크엔젤은 가능하다.
+                bool angelHeroFace = p.IsAngelThreeForm && p.Form == Form.Hero;
+                if (!angelHeroFace && g.W6TargetedBlocksFlip()) return false;          // 제거 대상 지정
+                if (!angelHeroFace && g.Form == Form.Hero && g.W113CannotChangeForm()) return false; // 투옥됨·베어 허그
                 // 잠행 모드 복귀 금지 — W114FormChangeBlocked()는 안내 문구를 내므로 직접 본다.
-                if (g.Form == Form.Hero && g.W114NoChangeBack.Contains(p)) return false;
+                if (!angelHeroFace && g.Form == Form.Hero && g.W114NoChangeBack.Contains(p)) return false;
             }
             catch { }
             return true;

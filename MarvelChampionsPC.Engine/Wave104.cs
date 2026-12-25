@@ -154,7 +154,7 @@ namespace MarvelChampionsPC.Engine
         public void W104RevealFound(Card c, string source)
         {
             if (c == null) return;
-            Say($"{source}: '{c.Name}'을(를) 찾아 공개합니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 찾아 공개합니다.");
             c.Zone = Zone.EncounterDeck;
             EncounterDeck.Insert(0, c);
             RevealEncounterCard(source, Active);
@@ -168,7 +168,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
             p.FacedownEncounters.Add(c);
-            Say($"{source}: '{c.Name}'을(를) {p.Label}에게 뒷면 조우 카드로 나눠줍니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} {p.Label}에게 뒷면 조우 카드로 나눠줍니다.");
             Ui.Refresh();
         }
 
@@ -190,16 +190,31 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>조우 덱 맨 위 N장에서 카드 1장을 찾아 뒷면 조우 카드로 나눠준다(섞는다).</summary>
-        public void W104SearchTopDealFacedown(int n, PlayerState target, string source)
+        /// <summary>조우 덱 맨 위 카드를 뒷면 조우 카드로 나눠준다.
+        /// 묶음3 B10 결정(2026-12-25) — 적 팀 탐색은 맨 위부터 한 장씩(선택·섞기 없음).
+        /// playerChooses는 플레이어 본인이 찾는 카드(계산된 위험 57074)만 true로,
+        /// 그쪽은 원문대로 맨 위 N장에서 골라 나머지를 섞는다.</summary>
+        public void W104SearchTopDealFacedown(int n, PlayerState target, string source,
+            bool playerChooses = false)
         {
+            if (!playerChooses)
+            {
+                Card topCard = TopEncounter();
+                if (topCard == null)
+                {
+                    Say($"{source}: 조우 덱에 카드가 없습니다.");
+                    return;
+                }
+                EncounterDeck.Remove(topCard);
+                W104GiveFacedown(topCard, target, source);
+                return;
+            }
             var top = EncounterDeck.Take(Math.Min(n, EncounterDeck.Count)).ToList();
             if (top.Count == 0)
             {
                 Say($"{source}: 조우 덱에 카드가 없습니다.");
                 return;
             }
-            // 근사: 적 팀의 선택을 플레이어가 대신 고른다.
             Card pick = top.Count == 1 ? top[0]
                 : PickCharacter(source + $" — 맨 위 {top.Count}장에서 나눠줄 카드", top, true) ?? top[0];
             EncounterDeck.Remove(pick);
@@ -221,7 +236,7 @@ namespace MarvelChampionsPC.Engine
             c.Host = null;
             ResetCard(c);
             ToEncounterDiscard(c);
-            Say($"{source}: '{c.Name}'을(를) 버립니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 버립니다.");
             Ui.Refresh();
         }
 
@@ -244,7 +259,7 @@ namespace MarvelChampionsPC.Engine
             }
             string next = W104Code(mass, "57046a") ? "57046b" : "57046a";
             mass.Def = CardDatabase.Get(next);
-            Say($"{source}: 비전의 질량 형태가 '{mass.Name}'(으)로 뒤집힙니다.");
+            Say($"{source}: 비전의 질량 형태가 {Josa.QEuro(mass.Name)} 뒤집힙니다.");
             Ui.Refresh();
             return true;
         }
@@ -331,7 +346,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"셋업: 리더의 부가 음모({code})를 조우 덱에서 찾지 못했습니다.");
                 return;
             }
-            Say($"셋업(협동 모드): 리더의 부가 음모 '{scheme.Name}'을(를) 찾아 공개합니다.");
+            Say($"셋업(협동 모드): 리더의 부가 음모 {Josa.QEul(scheme.Name)} 찾아 공개합니다.");
             PutSideScheme(scheme, "셋업", true);
         }
 
@@ -379,7 +394,7 @@ namespace MarvelChampionsPC.Engine
             if (!W104IsVisionLeader(target) || !W104IsDense) return false;
             Card mass = target.Attachments.FirstOrDefault(a => W104Code(a, "57049"));
             if (mass == null || IsTextBlanked(mass)) return false;
-            Say($"질량 증가: 밀집 면인 비전을 향한 공격의 피해를 전부 방지하고 '{attacker.Name}'을(를) 기절시킵니다.");
+            Say($"질량 증가: 밀집 면인 비전을 향한 공격의 피해를 전부 방지하고 {Josa.QEul(attacker.Name)} 기절시킵니다.");
             AddStatus(attacker, Status.Stunned, "질량 증가");
             W104DiscardAttachment(mass, "질량 증가");
             Ui.Refresh();
@@ -481,7 +496,7 @@ namespace MarvelChampionsPC.Engine
             if (player == null || GameEnded) return;
             if (toHero && Villain != null && W104IsSheHulkLeader(Villain) && !IsTextBlanked(Villain))
             {
-                Say($"쉬헐크: {player.Label}이(가) 히어로 형태로 전환해 피해 1점을 받습니다.");
+                Say($"쉬헐크: {Josa.Iga(player.Label)} 히어로 형태로 전환해 피해 1점을 받습니다.");
                 DealDamage(player.Identity, 1, false, "쉬헐크");
                 if (GameEnded) return;
             }
@@ -606,7 +621,7 @@ namespace MarvelChampionsPC.Engine
                 W104MakeMeAngryResolving = true;
                 try
                 {
-                    Say($"날 화나게 해 봐: 쉬헐크가 '{attacker.Name}'을(를) 공격합니다.");
+                    Say($"날 화나게 해 봐: 쉬헐크가 {Josa.QEul(attacker.Name)} 공격합니다.");
                     DealDamage(attacker, host.Def.Atk, false, "날 화나게 해 봐");
                     host.Attachments.Remove(angry);
                     angry.Host = null;
@@ -628,7 +643,7 @@ namespace MarvelChampionsPC.Engine
             if (MainScheme != null && W104Code(MainScheme, "57045b") && !IsTextBlanked(MainScheme))
             {
                 ally.Exhausted = true;
-                Say($"월권 폭로: 동료 '{ally.Name}'이(가) 소진한 채로 플레이에 들어옵니다.");
+                Say($"월권 폭로: 동료 {Josa.QIga(ally.Name)} 소진한 채로 플레이에 들어옵니다.");
                 Ui.Refresh();
             }
         }
@@ -659,7 +674,7 @@ namespace MarvelChampionsPC.Engine
             if (!active) return;
             if (W104FirstMinionSurgeRound == Round) return;
             W104FirstMinionSurgeRound = Round;
-            Say($"국토 안보/영 어벤져스: 이번 라운드 처음 공개된 하수인 '{minion.Name}'은(는) 쇄도를 얻습니다.");
+            Say($"국토 안보/영 어벤져스: 이번 라운드 처음 공개된 하수인 {Josa.QEun(minion.Name)} 쇄도를 얻습니다.");
             Surge(minion.Name);
             Ui.Refresh();
         }

@@ -68,7 +68,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 pick.Zone = Zone.Hand;
                 g.Hand.Add(pick);
                 g.Shuffle(g.Deck);
-                rt.Say($"모든 시스템 정상!: '{pick.Name}'을(를) 손에 넣습니다.");
+                rt.Say($"모든 시스템 정상!: {Josa.QEul(pick.Name)} 손에 넣습니다.");
             }
             rt.Refresh();
         }
@@ -140,7 +140,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 }
                 Card top = g.TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
                 if (top == null) break;
-                rt.Say($"메이 숙모 & 벤 삼촌: 덱 맨 위 '{top.Name}'을(를) 버립니다.");
+                rt.Say($"메이 숙모 & 벤 삼촌: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
                 // 웨이브5 재검사 — SP//dr 카드는 시그니처 세트(spdr)만이다. 팩 동봉 보호/기본 카드는 아니다.
                 if (top.Def.Set == "spdr") kept.Add(top);
             }
@@ -149,7 +149,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Discard.Remove(c);
                 c.Zone = Zone.Hand;
                 g.Hand.Add(c);
-                rt.Say($"메이 숙모 & 벤 삼촌: '{c.Name}'을(를) 손에 넣습니다.");
+                rt.Say($"메이 숙모 & 벤 삼촌: {Josa.QEul(c.Name)} 손에 넣습니다.");
             }
             rt.Refresh();
         }
@@ -217,7 +217,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     if (i3 < 0 || i3 >= p3.Options.Count) i3 = 0;
                     Card upc = (Card)p3.Options[i3].Tag;
                     rt.TryReady(upc, "준비");
-                    rt.Say($"SP//dr 지휘: '{upc.Name}'을(를) 준비시킵니다.");
+                    rt.Say($"SP//dr 지휘: {Josa.QEul(upc.Name)} 준비시킵니다.");
                 }
                 card.Exhausted = true;
             }
@@ -411,7 +411,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card t = avail.Count == 1 ? avail[0] : rt.PickCharacter($"트윕 트윕! — 기절 ({i + 1}/2)", avail);   // 구간29 E7 — 후보 목록에서 직접
                 if (t == null) break;
                 rt.AddStatus(t, Status.Stunned, "기절");
-                rt.Say($"트윕 트윕!: {t.Name}을(를) 기절시킵니다.");
+                rt.Say($"트윕 트윕!: {Josa.Eul(t.Name)} 기절시킵니다.");
             }
             rt.Refresh();
         }
@@ -442,7 +442,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (i < 0 || i >= p.Options.Count) return;
             Card up = (Card)p.Options[i].Tag;
             rt.TryReady(up, "준비");
-            rt.Say($"스파이더맨: '{up.Name}'을(를) 준비시킵니다.");
+            rt.Say($"스파이더맨: {Josa.QEul(up.Name)} 준비시킵니다.");
             if (g.HasTrait(up, "Tech")) { rt.Draw(1); rt.Say("스파이더맨: [[기술]] 업그레이드라 카드 1장을 뽑습니다."); }
             rt.Refresh();
         }

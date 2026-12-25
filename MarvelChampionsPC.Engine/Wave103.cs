@@ -155,7 +155,7 @@ namespace MarvelChampionsPC.Engine
         public void W103RevealFound(Card c, string source)
         {
             if (c == null) return;
-            Say($"{source}: '{c.Name}'을(를) 찾아 공개합니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} 찾아 공개합니다.");
             c.Zone = Zone.EncounterDeck;
             EncounterDeck.Insert(0, c);
             RevealEncounterCard(source, Active);
@@ -169,7 +169,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.SetAside;
             c.FaceDown = true;
             p.FacedownEncounters.Add(c);
-            Say($"{source}: '{c.Name}'을(를) {p.Label}에게 뒷면 조우 카드로 나눠줍니다.");
+            Say($"{source}: {Josa.QEul(c.Name)} {p.Label}에게 뒷면 조우 카드로 나눠줍니다.");
             Ui.Refresh();
         }
 
@@ -200,43 +200,39 @@ namespace MarvelChampionsPC.Engine
             c.FaceDown = true;
             c.Zone = Zone.SetAside;
             Villain.FacedownBoosts.Add(c);
-            Say($"{source}: '{c.Name}'을(를) 적 리더에게 뒷면 부스트 카드로 줍니다. (뒷면 부스트 {Villain.FacedownBoosts.Count}장)");
+            Say($"{source}: {Josa.QEul(c.Name)} 적 리더에게 뒷면 부스트 카드로 줍니다. (뒷면 부스트 {Villain.FacedownBoosts.Count}장)");
             Ui.Refresh();
         }
 
-        /// <summary>조우 덱 맨 위 N장에서 카드 1장을 찾아 뒷면 조우 카드로 나눠준다(섞는다).</summary>
+        /// <summary>조우 덱 맨 위 카드를 뒷면 조우 카드로 나눠준다.
+        /// 묶음3 B10 결정(2026-12-25) — 적 팀 탐색은 맨 위부터 한 장씩(선택·섞기 없음).</summary>
         public void W103SearchTopDealFacedown(int n, PlayerState target, string source)
         {
-            var top = EncounterDeck.Take(Math.Min(n, EncounterDeck.Count)).ToList();
-            if (top.Count == 0)
+            Card pick = TopEncounter();
+            if (pick == null)
             {
                 Say($"{source}: 조우 덱에 카드가 없습니다.");
                 return;
             }
-            Card pick = top.Count == 1 ? top[0]
-                : PickCharacter(source + $" — 맨 위 {top.Count}장에서 나눠줄 카드", top, true) ?? top[0];
             EncounterDeck.Remove(pick);
-            Shuffle(EncounterDeck);
             W103GiveFacedown(pick, target, source);
         }
 
-        /// <summary>조우 덱 맨 위 N장에서 카드 1장을 찾아 적 리더의 뒷면 부스트로 준다(섞는다).</summary>
+        /// <summary>조우 덱 맨 위 카드를 적 리더의 뒷면 부스트로 준다.
+        /// 묶음3 B10 결정과 같은 적응 — 적 팀 탐색(시크릿 어벤저스 56159)도 맨 위부터.</summary>
         public void W103SearchTopLeaderBoost(int n, string source)
         {
-            var top = EncounterDeck.Take(Math.Min(n, EncounterDeck.Count)).ToList();
-            if (top.Count == 0 || Villain == null)
+            Card pick = Villain == null ? null : TopEncounter();
+            if (pick == null)
             {
                 Say($"{source}: 조우 덱에 카드가 없습니다.");
                 return;
             }
-            Card pick = top.Count == 1 ? top[0]
-                : PickCharacter(source + $" — 맨 위 {top.Count}장에서 부스트로 줄 카드", top, true) ?? top[0];
             EncounterDeck.Remove(pick);
-            Shuffle(EncounterDeck);
             pick.FaceDown = true;
             pick.Zone = Zone.SetAside;
             Villain.FacedownBoosts.Add(pick);
-            Say($"{source}: '{pick.Name}'을(를) 적 리더에게 뒷면 부스트 카드로 줍니다.");
+            Say($"{source}: {Josa.QEul(pick.Name)} 적 리더에게 뒷면 부스트 카드로 줍니다.");
             Ui.Refresh();
         }
 
@@ -422,7 +418,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"셋업: 리더의 부가 음모({code})를 조우 덱에서 찾지 못했습니다.");
                 return;
             }
-            Say($"셋업(협동 모드): 리더의 부가 음모 '{scheme.Name}'을(를) 찾아 공개합니다.");
+            Say($"셋업(협동 모드): 리더의 부가 음모 {Josa.QEul(scheme.Name)} 찾아 공개합니다.");
             PutSideScheme(scheme, "셋업", true);
         }
 
@@ -664,7 +660,7 @@ namespace MarvelChampionsPC.Engine
             tangled.Host = null;
             ResetCard(tangled);
             ToEncounterDiscard(tangled);
-            Say($"얽혀 버림: '{character.Name}'이(가) 암약/저지/공격하는 대신 이 카드를 버립니다.");
+            Say($"얽혀 버림: {Josa.QIga(character.Name)} 암약/저지/공격하는 대신 이 카드를 버립니다.");
             Ui.Refresh();
             return true;
         }
@@ -680,11 +676,11 @@ namespace MarvelChampionsPC.Engine
                 Card top = TopEncounter();
                 if (top == null) return;
                 EncounterDeck.Remove(top);
-                Say($"슈퍼히어로 탈옥 작전: {p.Label}이(가) 조우 덱 맨 위 '{top.Name}'을(를) 버립니다.");
+                Say($"슈퍼히어로 탈옥 작전: {Josa.Iga(p.Label)} 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
                 if (top.Def != null && top.Def.Kind == CardType.Minion)
                 {
                     using (As(p)) PutMinion(top, false);
-                    Say($"슈퍼히어로 탈옥 작전: '{top.Name}' 하수인이 {p.Label}과(와) 교전한 상태로 플레이에 들어옵니다.");
+                    Say($"슈퍼히어로 탈옥 작전: '{top.Name}' 하수인이 {Josa.Wa(p.Label)} 교전한 상태로 플레이에 들어옵니다.");
                 }
                 else ToEncounterDiscard(top);
             }

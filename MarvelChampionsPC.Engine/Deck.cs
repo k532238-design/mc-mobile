@@ -424,7 +424,7 @@ namespace MarvelChampionsPC.Engine
                 if (e.Code == d.Code) continue;
                 if (!CardDatabase.All.TryGetValue(e.Code, out CardDef other) || !other.Unique) continue;
                 if (UniqueMatches(other.En, other.Subname, "", d.En, d.Subname, ""))
-                    return $"{d.Ko}: {other.Ko}와(과) 매칭되는 고유 카드라 함께 넣을 수 없습니다.";
+                    return $"{d.Ko}: {Josa.Wa(other.Ko)} 매칭되는 고유 카드라 함께 넣을 수 없습니다.";
             }
             foreach (DeckEntry e in deck.Cards)
             {
@@ -432,7 +432,7 @@ namespace MarvelChampionsPC.Engine
                 if (e.Code == d.Code) continue;
                 if (!CardDatabase.All.TryGetValue(e.Code, out CardDef other) || !other.Unique) continue;
                 if (UniqueMatches(other.En, other.Subname, "", d.En, d.Subname, ""))
-                    return $"{d.Ko}: {other.Ko}와(과) 매칭되는 고유 카드라 함께 넣을 수 없습니다.";
+                    return $"{d.Ko}: {Josa.Wa(other.Ko)} 매칭되는 고유 카드라 함께 넣을 수 없습니다.";
             }
             return null;
         }
@@ -987,7 +987,7 @@ namespace MarvelChampionsPC.Engine
                 string ownerKo = oh != null && oh.Key == owner && !string.IsNullOrEmpty(oh.Ko) ? oh.Ko : "다른 영웅";
                 return $"{d.Ko}: {ownerKo} 전용 고유 카드입니다.";
             }
-            if (!IsBuildable(d)) return $"{d.Ko}은(는) 덱에 넣을 수 없는 카드입니다.";
+            if (!IsBuildable(d)) return $"{Josa.Eun(d.Ko)} 덱에 넣을 수 없는 카드입니다.";
             // v3.12 — 팀업 카드는 그 두 캐릭터 중 한 명이 아이덴티티인 영웅만 넣을 수 있다.
             if (!TeamUpHeroMatches(deck.HeroKey, code))
                 return $"{d.Ko}: 팀업({TeamUpNames(code)}) 카드는 이 영웅의 덱에 넣을 수 없습니다.";
@@ -997,8 +997,8 @@ namespace MarvelChampionsPC.Engine
             if (IsAdamWarlock(deck.HeroKey) && !IsAdamSignature(code)) limit = Math.Min(limit, 1);
             if (have >= limit)
                 return d.Unique
-                    ? $"{d.Ko}은(는) 고유 카드라 1장만 넣을 수 있습니다."
-                    : $"{d.Ko}은(는) 덱당 최대 {limit}장입니다.";
+                    ? $"{Josa.Eun(d.Ko)} 고유 카드라 1장만 넣을 수 있습니다."
+                    : $"{Josa.Eun(d.Ko)} 덱당 최대 {limit}장입니다.";
             // v3.15.14 — RRG Unique Icon(p45): 아이덴티티나 이미 담긴 고유 카드와 매칭되면 담을 수 없다.
             if (d.Unique)
             {

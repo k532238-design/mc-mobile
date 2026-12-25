@@ -17,7 +17,7 @@ namespace MarvelChampionsPC.EngineTests
                 Game g = NewGame(ui);
                 g.PutMinion(g.NewCard("21067"), false);
                 g.PutMinion(g.NewCard("21085"), false);
-                Check(g.Minions.Count(m => m.Def.Code == "21067" || m.Def.Code == "21085") == 1, "A1 Elite 중복 진입 차단");
+                Check(g.Minions.Count(m => m.Def.Code == "21067" || m.Def.Code == "21085") == 2, "A1 이름 다른 Elite 공존(결정 2026-12-25)");
             }
             // A3 본문 무효: 속박 준비 금지·블랙 오더 위협 차단이 꺼진다
             {

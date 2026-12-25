@@ -31,7 +31,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             pick.Zone = Zone.Deck;
             rt.Deck.Add(pick);
             rt.Game.Shuffle(rt.Deck);
-            rt.Say($"{label}: '{pick.Name}'을(를) 덱에 섞어 넣습니다. (카운터 {support.Counters})");
+            rt.Say($"{label}: {Josa.QEul(pick.Name)} 덱에 섞어 넣습니다. (카운터 {support.Counters})");
             if (support.Counters <= 0)
             {
                 rt.Say($"{label}: 카운터가 모두 사라져 버립니다.");
@@ -44,7 +44,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         internal static void TrainingActivate(CardRuntime rt, Card card, Faction faction)
         {
             if (rt.Game.IsTextBlanked(card)) { rt.Say($"{card.Name}: 본문이 무효라 사용할 수 없습니다."); return; }
-            if (card.Exhausted) { rt.Say($"{card.Name}은(는) 이미 소진되었습니다."); return; }
+            if (card.Exhausted) { rt.Say($"{Josa.Eun(card.Name)} 이미 소진되었습니다."); return; }
             if (card.Counters <= 0) { rt.Say($"{card.Name}: 훈련 카운터가 없습니다."); return; }
             ReshuffleAspectEvent(rt, card, faction, card.Name);
         }
@@ -88,7 +88,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card m = rt.PickEnemy("에로스 — 혼란 상태로 만들 하수인", false, true, true, done);
                 if (m == null) break;
                 done.Add(m);
-                rt.Say($"에로스: {m.Name}을(를) 혼란 상태로 만듭니다.");
+                rt.Say($"에로스: {Josa.Eul(m.Name)} 혼란 상태로 만듭니다.");
                 rt.AddStatus(m, Status.Confused, "혼란");
             }
             rt.Refresh();
@@ -167,7 +167,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             pick.FaceDown = true;
             pick.Host = ally;
             ally.Attachments.Add(pick);
-            rt.Say($"조캐스타: '{pick.Name}'을(를) 뒷면으로 장착합니다.");
+            rt.Say($"조캐스타: {Josa.QEul(pick.Name)} 뒷면으로 장착합니다.");
             rt.Refresh();
         }
 
@@ -181,7 +181,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attached.FaceDown = false;
             attached.Zone = Zone.Hand;
             rt.Hand.Add(attached);
-            rt.Say($"조캐스타: 장착된 '{attached.Name}'을(를) 손에 있는 것처럼 플레이합니다.");
+            rt.Say($"조캐스타: 장착된 {Josa.QEul(attached.Name)} 손에 있는 것처럼 플레이합니다.");
             rt.Refresh();
             bool played = rt.Game.PlayCard(attached);
             // 구간22 재검수 — 블랙 팬서와 같은 판정: 플레이에 성공해 손으로 돌아온
@@ -195,7 +195,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     attached.FaceDown = true;
                     attached.Host = card;
                     card.Attachments.Add(attached);
-                    rt.Say($"조캐스타: '{attached.Name}'을(를) 플레이하지 않아 다시 뒷면으로 장착합니다.");
+                    rt.Say($"조캐스타: {Josa.QEul(attached.Name)} 플레이하지 않아 다시 뒷면으로 장착합니다.");
                 }
                 else
                 {
@@ -255,31 +255,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         }
     }
 
-    /// <summary>지휘 팀(23016) — 행동: 소진 + 지휘 카운터 1 → 동료 하나를 준비시킨다.</summary>
+    /// <summary>지휘 팀(23016) — 행동: 소진 + 지휘 카운터 1 → 동료 하나를 준비시킨다(50016과 공용 처리).</summary>
     [CardHandler("23016", Trigger = CardTrigger.Activate)]
     public sealed class CommandTeamHandler : IActivateHandler
     {
         public void Activate(CardRuntime rt, Card card)
         {
-            if (rt.Game.IsTextBlanked(card)) { rt.Say("지휘 팀: 본문이 무효라 사용할 수 없습니다."); return; }
-            if (card.Exhausted) { rt.Say("지휘 팀은 이미 소진되었습니다."); return; }
-            if (card.Counters <= 0) { rt.Say("지휘 팀: 지휘 카운터가 없습니다."); return; }
-            // 웨이브4 재검사(23) — "동료 하나"라 다른 플레이어의 동료도 준비시킬 수 있다.
-            var allies = rt.Game.AllPlay.Where(c => c.Def != null && c.Def.Kind == CardType.Ally && c.Exhausted).ToList();
-            if (allies.Count == 0) { rt.Say("지휘 팀: 준비시킬 동료가 없습니다."); return; }
-            Card pick = allies.Count == 1 ? allies[0] : rt.PickCharacter("지휘 팀 — 준비시킬 동료", allies);
-            if (pick == null) return;
-            card.Exhausted = true;
-            card.Counters--;
-            // 구간22 P3 — 준비 표준 절차(TryReady): 준비 차단·추가 비용·대체 난입을 거친다.
-            bool readied = rt.TryReady(pick, "지휘 팀");
-            rt.Say($"지휘 팀: 지휘 카운터 1개 제거(남은 {card.Counters}) → {pick.Name} " + (readied ? "준비" : "준비 불가"));
-            if (card.Counters <= 0)
-            {
-                rt.Say("지휘 팀: 카운터가 모두 사라져 버립니다.");
-                rt.Game.DiscardFromPlay(card, "지휘 팀");
-            }
-            rt.Refresh();
+            rt.Game.W91CommandTeam(card);   // 정리1A C6
         }
     }
 
@@ -381,7 +363,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (pick == null) return;
             bool readied = rt.TryReady(pick, "재부팅", rt.Active);   // 구간24 P3 — 준비 금지·추가 비용·대체 난입 존중
             if (pick.Damage > 0) rt.Heal(pick, 1);
-            rt.Say($"재부팅: {pick.Name}을(를) " + (readied ? "준비시키고" : "준비시키지 못하고") + " 피해 1점을 치료합니다.");
+            rt.Say($"재부팅: {Josa.Eul(pick.Name)} " + (readied ? "준비시키고" : "준비시키지 못하고") + " 피해 1점을 치료합니다.");
             rt.Refresh();
         }
     }

@@ -121,7 +121,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     take.Zone = Zone.Hand;
                     g.Hand.Add(take);
                     g.Shuffle(g.Deck);
-                    rt.Say($"새롭고 개선된: '{take.Name}'을(를) 손에 넣고 덱을 섞습니다.");
+                    rt.Say($"새롭고 개선된: {Josa.QEul(take.Name)} 손에 넣고 덱을 섞습니다.");
                 }
                 else if (label.Contains("강인함"))
                 {
@@ -200,8 +200,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 봇 검수 — 거울의 미로 강제 난입: 덱의 조우 카드를 뽑거나 버리려 하면
                 // 대신 뒷면 조우 카드로 받고 1장 뽑는다.
                 if (g.SmMazeOfMirrorsInterrupt(c)) continue;
-                if (c == take) { c.Zone = Zone.Hand; g.Hand.Add(c); rt.Say($"토니 스타크 A.I.: '{c.Name}'을(를) 손에 넣습니다."); }
-                else { g.ResetCard(c); c.Zone = Zone.Discard; g.Discard.Add(c); rt.Say($"토니 스타크 A.I.: '{c.Name}'을(를) 버립니다."); }
+                if (c == take) { c.Zone = Zone.Hand; g.Hand.Add(c); rt.Say($"토니 스타크 A.I.: {Josa.QEul(c.Name)} 손에 넣습니다."); }
+                else { g.ResetCard(c); c.Zone = Zone.Discard; g.Discard.Add(c); rt.Say($"토니 스타크 A.I.: {Josa.QEul(c.Name)} 버립니다."); }
             }
             rt.Refresh();
         }
@@ -380,7 +380,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card t = chars.Count == 1 ? chars[0] : rt.PickCharacter("패트리어트 — [[챔피언]] 캐릭터", chars);
             if (t == null) return;
             t.TempAtk += 1; t.TempThw += 1; t.TempDef += 1;
-            rt.Say($"패트리어트: {t.Name}이(가) 이번 라운드 기본 능력 각각 +1");
+            rt.Say($"패트리어트: {Josa.Iga(t.Name)} 이번 라운드 기본 능력 각각 +1");
             rt.Refresh();
         }
     }
@@ -431,15 +431,17 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             PlayerState t = heroes.FirstOrDefault(q => q == g.Active) ?? heroes.FirstOrDefault() ?? g.Active;
             if (heroes.Count > 1)
             {
-                var p = new ChoicePrompt { Title = "사기 진작", Message = "히어로 1명을 정합니다.", CancelLabel = null };
+                // 정리1B B4 — 해결 전 취소는 플레이 전체 롤백(05032 앞군 기준 통일).
+                var p = new ChoicePrompt { Title = "사기 진작", Message = "히어로 1명을 정합니다.", CancelLabel = "취소" };
                 foreach (PlayerState q in heroes) p.Add(q.Label + " " + q.HeroName, q);
                 int i = rt.Choose(p);
-                if (i >= 0 && i < p.Options.Count) t = (PlayerState)p.Options[i].Tag;
+                if (i < 0 || i >= p.Options.Count) { g.AbortPlayIfCanceled(-1); return; }
+                t = (PlayerState)p.Options[i].Tag;
             }
             using (g.As(t))
             {
                 g.Identity.TempAtk += 1; g.Identity.TempThw += 1; g.Identity.TempDef += 1;
-                rt.Say($"사기 진작: {t.HeroName}이(가) 이번 라운드 저지·공격·방어 +1");
+                rt.Say($"사기 진작: {Josa.Iga(t.HeroName)} 이번 라운드 저지·공격·방어 +1");
             }
             rt.Refresh();
         }
@@ -468,7 +470,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             card.Exhausted = true;
             card.Counters--;
             g.W5FAddPhaseTemp(t, 1, 1);
-            rt.Say($"연구 개발 시설: {t.Name}이(가) 이번 페이즈 저지·공격 +1 (연구 카운터 {card.Counters})");
+            rt.Say($"연구 개발 시설: {Josa.Iga(t.Name)} 이번 페이즈 저지·공격 +1 (연구 카운터 {card.Counters})");
             if (card.Counters <= 0) { rt.Say("연구 개발 시설: 연구 카운터가 모두 소모되어 버립니다."); g.DiscardFromPlay(card, "연구 개발 시설"); }
             rt.Refresh();
         }

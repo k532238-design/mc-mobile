@@ -134,7 +134,7 @@ namespace MarvelChampionsPC.Engine
                         Hand.Remove(lost);
                         ResetCard(lost);
                         lost.Zone = Zone.Removed;
-                        Say($"해적 사령관: 손에서 '{lost.Name}'을(를) 무작위로 게임에서 제거합니다.");
+                        Say($"해적 사령관: 손에서 {Josa.QEul(lost.Name)} 무작위로 게임에서 제거합니다.");
                     }
                     break;
                 case "16139":   // 해적 졸개 — 덱 맨 위를 게임에서 제거
@@ -145,7 +145,7 @@ namespace MarvelChampionsPC.Engine
                         Deck.RemoveAt(0);
                         ResetCard(top);
                         top.Zone = Zone.Removed;
-                        Say($"해적 졸개: 덱 맨 위 '{top.Name}'을(를) 게임에서 제거합니다.");
+                        Say($"해적 졸개: 덱 맨 위 {Josa.QEul(top.Name)} 게임에서 제거합니다.");
                     }
                     break;
                 case "22028":   // 가모라 — 업그레이드 1장 버리기
@@ -172,7 +172,7 @@ namespace MarvelChampionsPC.Engine
                         Card top;
                         int icons = V192DiscardTopBoost(out top);
                         if (top == null) return;
-                        Say($"루미너스: 조우 덱 맨 위 '{top.Name}'을(를) 버립니다. (부스트 {icons})");
+                        Say($"루미너스: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (부스트 {icons})");
                         if (icons >= 2 && !GameEnded)
                         {
                             Say("루미너스: 부스트 아이콘 2개 이상 → 뒷면 조우 카드 1장을 받습니다.");
@@ -223,7 +223,7 @@ namespace MarvelChampionsPC.Engine
             Card pick = PickCharacter(source + " — 버릴 업그레이드", ups, true);
             if (pick == null) pick = ups[0];
             DiscardFromPlay(pick, source);
-            Say($"{source}: 업그레이드 '{pick.Name}'을(를) 버립니다.");
+            Say($"{source}: 업그레이드 {Josa.QEul(pick.Name)} 버립니다.");
         }
 
         /// <summary>자신이 조종하는 서포트 1장을 골라 버린다.</summary>
@@ -234,7 +234,7 @@ namespace MarvelChampionsPC.Engine
             Card pick = PickCharacter(source + " — 버릴 서포트", sups, true);
             if (pick == null) pick = sups[0];
             DiscardFromPlay(pick, source);
-            Say($"{source}: 서포트 '{pick.Name}'을(를) 버립니다.");
+            Say($"{source}: 서포트 {Josa.QEul(pick.Name)} 버립니다.");
         }
 
         /// <summary>방어되지 않은 공격 뒤 — 04145 하이드라 화염 병사.</summary>

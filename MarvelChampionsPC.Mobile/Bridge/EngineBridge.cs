@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using MarvelChampionsPC.Engine;
@@ -169,7 +170,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     case "thwart": g.HeroBasicThwart(); break;
                     case "thwartTarget": { Card c = FindCard(g, uid); if (c != null) g.HeroThwartTarget(c); break; }
                     case "recover": g.Recover(); break;
-                    case "flip": g.FlipForm(); break;
+                    case "flip": if (g.IsAngelThreeForm) g.ChooseAngelFormVoluntary(); else g.FlipForm(); break;   // 구간41 — 엔젤 3면 선택
                     case "heroAbility": g.HeroSpecial(); break;
                     case "alterAbility": g.AlterEgoSpecial(); break;
                     case "endTurn": g.EndPlayerPhase(); break;
@@ -415,7 +416,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 DeckCheck chk = null;
                 try { chk = DeckRules.Check(sd.Deck, p); } catch { }
                 if (chk == null || !chk.Valid)
-                    return (duo ? (i + 1) + "P " : "") + "'" + sd.Name + "'은(는) 지금 플레이할 수 없는 덱입니다.\n" +
+                    return (duo ? (i + 1) + "P " : "") + Josa.QEun(sd.Name) + " 지금 플레이할 수 없는 덱입니다.\n" +
                            (chk != null ? chk.Summary : "");
                 string deckHero = sd.Deck.HeroKey;
                 string expect = i == 0 ? hero : hero2;
@@ -1340,12 +1341,25 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 left[o] = left[o] - 1;
                 if (!res.Used.Contains(o)) res.Used.Add(o);
             };
+            // 구간48 A1 — 조직 지원 소진 옵션은 본체(50014)를 이미 골랐고
+            // 소진 카드가 3장 미만일 때만 자동 지불이 집는다.
+            Func<ResourceOption, bool> orgOkToTake = o =>
+            {
+                if (o.Source != "w91org") return true;
+                bool hasOrg = res.Used.Any(u => u.Source == "hand" && u.Card != null &&
+                                                u.Card.Def != null && u.Card.Def.Code == "50014");
+                if (!hasOrg) return false;
+                var cards = new HashSet<Card>();
+                foreach (ResourceOption u in res.Used)
+                    if (u.Source == "w91org" && u.Card != null) cards.Add(u.Card);
+                return cards.Contains(o.Card) || cards.Count < 3;
+            };
             Func<string, ResourceOption> pickType = type =>
             {
                 foreach (ResourceOption o in pool)
-                    if (o.Type == type && left[o] > 0) return o;
+                    if (o.Type == type && left[o] > 0 && orgOkToTake(o)) return o;
                 foreach (ResourceOption o in pool)
-                    if (o.Type == "wild" && left[o] > 0) return o;
+                    if (o.Type == "wild" && left[o] > 0 && orgOkToTake(o)) return o;
                 return null;
             };
 
@@ -1367,7 +1381,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 foreach (ResourceOption o in pool)
                 {
                     if (have >= need) break;
-                    if (left[o] <= 0) continue;
+                    if (left[o] <= 0 || !orgOkToTake(o)) continue;
                     if (o.Type != "physical" && o.Type != "wild") continue;
                     int can = Math.Min(left[o], need - have);
                     for (int i = 0; i < can; i++) take(o);
@@ -1393,7 +1407,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             foreach (ResourceOption o in pool)
             {
                 if (paid >= need2) break;
-                if (left[o] <= 0) continue;
+                if (left[o] <= 0 || !orgOkToTake(o)) continue;
                 int can = Math.Min(left[o], need2 - paid);
                 for (int i = 0; i < can; i++) take(o);
                 paid += can;

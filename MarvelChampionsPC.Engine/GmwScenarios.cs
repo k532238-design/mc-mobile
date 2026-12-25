@@ -35,7 +35,7 @@ namespace MarvelChampionsPC.Engine
             Card c = NewCard(code);
             c.Zone = Zone.Play;
             Play.Add(c);
-            Say($"{note}: 환경 카드 '{c.Name}'이(가) 플레이에 들어옵니다.");
+            Say($"{note}: 환경 카드 {Josa.QIga(c.Name)} 플레이에 들어옵니다.");
             Ui.Animate(AnimKind.Banner, null, c.Name + "!");
             return c;
         }
@@ -61,7 +61,7 @@ namespace MarvelChampionsPC.Engine
             InitEntryCounters(c);
             c.Host = Villain;
             if (Villain != null) Villain.Attachments.Add(c);
-            Say($"{note}: '{c.Name}'을(를) {(Villain != null ? Villain.Name : "빌런")}에게 장착합니다.");
+            Say($"{note}: {Josa.QEul(c.Name)} {(Villain != null ? Villain.Name : "빌런")}에게 장착합니다.");
             return c;
         }
 
@@ -223,7 +223,7 @@ namespace MarvelChampionsPC.Engine
                 InitEntryCounters(t);
                 t.Host = Villain;
                 Villain.Attachments.Add(t);
-                Say($"[[테크닉]] '{t.Name}'을(를) 네뷸라에게 장착합니다.");
+                Say($"[[테크닉]] {Josa.QEul(t.Name)} 네뷸라에게 장착합니다.");
             }
         }
 
@@ -304,7 +304,7 @@ namespace MarvelChampionsPC.Engine
                             if (GameEnded) break;
                             Card c = TopEncounter();
                             if (c == null) break;
-                            Say($"드랭 (III): 조우 덱 맨 위 '{c.Name}'을(를) 버립니다.");
+                            Say($"드랭 (III): 조우 덱 맨 위 {Josa.QEul(c.Name)} 버립니다.");
                             if (c.Def.Kind != CardType.Minion) { ToEncounterDiscard(c); continue; }
                             var living = LivingPlayersFromFirst();
                             int minEngaged = living.Count > 0 ? living.Min(p => Minions.Count(x => x.EngagedWith == p)) : 0;
@@ -316,7 +316,7 @@ namespace MarvelChampionsPC.Engine
                                 var tp = new ChoicePrompt
                                 {
                                     Title = "드랭 (III)",
-                                    Message = $"'{c.Name}'을(를) 누구와 교전 상태로 놓을까요? (교전 중인 하수인이 가장 적은 플레이어)",
+                                    Message = $"{Josa.QEul(c.Name)} 누구와 교전 상태로 놓을까요? (교전 중인 하수인이 가장 적은 플레이어)",
                                     PreviewCode = "16060",
                                     Cancelable = false
                                 };
@@ -324,7 +324,7 @@ namespace MarvelChampionsPC.Engine
                                 int pick = Choose(tp);
                                 if (pick >= 0 && pick < tied.Count) fewest = tied[pick];
                             }
-                            Say($"드랭 (III): 버린 하수인 '{c.Name}'을(를) {fewest?.Label ?? "첫 번째 플레이어"}과(와) 교전 상태로 놓습니다.");
+                            Say($"드랭 (III): 버린 하수인 {Josa.QEul(c.Name)} {Josa.Wa(fewest?.Label ?? "첫 번째 플레이어")} 교전 상태로 놓습니다.");
                             using (As(fewest ?? FirstPlayer)) PutMinion(c, false);   // v3.15.8 — 버린 하수인을 놓는다
                         }
                         break;
@@ -413,7 +413,7 @@ namespace MarvelChampionsPC.Engine
             {
                 int remove = 3 * PlayerCount;
                 string flipTo = Villain.Def.Code == "16080a" ? "16080b" : "16081b";
-                Say($"컬렉터: 격파되는 대신, 메인 음모에서 위협 {remove}을(를) 제거하고 카드를 뒤집습니다.");
+                Say($"컬렉터: 격파되는 대신, 메인 음모에서 위협 {Josa.Eul(remove)} 제거하고 카드를 뒤집습니다.");
                 RemoveThreat(MainScheme, remove, "컬렉터", ThreatRemovalSource.Encounter);
                 if (!GameEnded) GmwFlipCollector(flipTo);
                 return true;
@@ -514,7 +514,7 @@ namespace MarvelChampionsPC.Engine
                     var p = new ChoicePrompt
                     {
                         Title = "돌격",
-                        Message = $"'{revealed.Name}'이(가) 공개되었습니다. {holder.Label}이(가) 카드를 내서 효과를 취소할까요?",
+                        Message = $"{Josa.QIga(revealed.Name)} 공개되었습니다. {Josa.Iga(holder.Label)} 카드를 내서 효과를 취소할까요?",
                         PreviewCode = "16167",
                         CancelLabel = "넘어간다"
                     };
@@ -592,7 +592,7 @@ namespace MarvelChampionsPC.Engine
             var p = new ChoicePrompt
             {
                 Title = "크리 지휘함",
-                Message = $"'{treachery.Name}'이(가) 공개되었습니다. 밀라노를 소진하고 자원 1개를 소비해 '공개될 때' 효과를 취소할까요?",
+                Message = $"{Josa.QIga(treachery.Name)} 공개되었습니다. 밀라노를 소진하고 자원 1개를 소비해 '공개될 때' 효과를 취소할까요?",
                 PreviewCode = "16108",
                 CancelLabel = "넘어간다"
             };

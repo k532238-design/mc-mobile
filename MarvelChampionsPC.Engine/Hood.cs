@@ -89,7 +89,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"따로 놓기: {mod.Ko} ({n}장)");
             }
             ModuleInfo inDeck = CardDatabase.Module(Setup.ModuleKey);
-            Say($"모듈러 조우 세트 7종을 정해 그중 '{inDeck?.Ko}'을(를) 조우 덱에 섞었습니다.");
+            Say($"모듈러 조우 세트 7종을 정해 그중 {Josa.QEul(inDeck?.Ko)} 조우 덱에 섞었습니다.");
             // 1B '공개될 때': 각 플레이어가 플레이어 순서로 반칙.
             // 전문가 모드는 더 후드 (II)로 시작하므로 반칙도 (II) 기준(2장 버려 후드 세트가 아닌 첫 장)이다.
             Say($"{MainScheme.Name} 공개: 각 플레이어는 플레이어 순서로 더 후드의 '반칙'을 처리합니다.");
@@ -129,7 +129,7 @@ namespace MarvelChampionsPC.Engine
                 moved++;
             }
             Shuffle(EncounterDeck);
-            Say($"따로 놓은 모듈러 세트 중 '{mod.Ko}'을(를) 무작위로 골라 조우 덱에 섞습니다. ({moved}장)");
+            Say($"따로 놓은 모듈러 세트 중 {Josa.QEul(mod.Ko)} 무작위로 골라 조우 덱에 섞습니다. ({moved}장)");
             Ui.Animate(AnimKind.Banner, null, mod.Ko + "!");
             Ui.Sound(SoundKind.Bad);
             Ui.Refresh();
@@ -391,7 +391,7 @@ namespace MarvelChampionsPC.Engine
             var tied = cands.Where(c => c.MaxHp - c.Damage == low).ToList();
             Card victim = tied.Count == 1 ? tied[0]
                 : PickCharacter("크로스파이어 — 공격받을 캐릭터", tied, true) ?? tied[0];
-            Say($"크로스파이어: 남은 체력이 가장 적은 {victim.Name}을(를) 공격합니다. (압살·원거리)");
+            Say($"크로스파이어: 남은 체력이 가장 적은 {Josa.Eul(victim.Name)} 공격합니다. (압살·원거리)");
             PlayerState owner = PlayerOf(victim)
                 ?? Players.FirstOrDefault(p => p != null && p.Play.Contains(victim))
                 ?? Active;
@@ -427,7 +427,7 @@ namespace MarvelChampionsPC.Engine
                             if (Hand.Count > 0)
                             {
                                 Card lost = Hand[Rng.Next(Hand.Count)];
-                                Say($"블랙버드 펠릿: 손에서 {lost.Name}을(를) 무작위로 버립니다.");
+                                Say($"블랙버드 펠릿: 손에서 {Josa.Eul(lost.Name)} 무작위로 버립니다.");
                                 DiscardFromHand(lost, "블랙버드 펠릿");
                             }
                             HoodDealFacedown("블랙버드 펠릿");
@@ -454,7 +454,7 @@ namespace MarvelChampionsPC.Engine
                                     foreach (Card c in own) p.Add(c.Name + " 버리기", c);
                                     int i = Choose(p);
                                     Card drop = i >= 0 && i < p.Options.Count ? (Card)p.Options[i].Tag : own[0];
-                                    Say($"끊을 수 없는 실: {drop.Name}을(를) 버립니다.");
+                                    Say($"끊을 수 없는 실: {Josa.Eul(drop.Name)} 버립니다.");
                                     DiscardFromPlay(drop, "끊을 수 없는 실");
                                 }
                                 if (!GameEnded) HoodDealFacedown("끊을 수 없는 실");
@@ -474,7 +474,7 @@ namespace MarvelChampionsPC.Engine
                      AllPlay.Contains(victim));
                 if (victimInPlay)
                 {
-                    Say($"그리핀: 피해를 준 {victim.Name}을(를) 기절시킵니다.");
+                    Say($"그리핀: 피해를 준 {Josa.Eul(victim.Name)} 기절시킵니다.");
                     AddStatus(victim, Status.Stunned, "기절");
                 }
             }
@@ -492,7 +492,7 @@ namespace MarvelChampionsPC.Engine
             if (enemy.Def.Code != "24047" || IsTextBlanked(enemy) || Hand.Count == 0) return;
             Card lost = Hand[Rng.Next(Hand.Count)];
             DiscardFromHand(lost, "화이트 래빗");
-            Say($"화이트 래빗: 손에서 {lost.Name}을(를) 무작위로 버립니다.");
+            Say($"화이트 래빗: 손에서 {Josa.Eul(lost.Name)} 무작위로 버립니다.");
             Ui.Refresh();
         }
 
@@ -512,7 +512,7 @@ namespace MarvelChampionsPC.Engine
                     int low = ups.Min(c => c.Def.Cost);
                     var tied = ups.Where(c => c.Def.Cost == low).ToList();
                     Card drop = tied.Count == 1 ? tied[0] : (PickCharacter("비틀 — 버릴 업그레이드", tied, true) ?? tied[0]);
-                    Say($"비틀: 비용이 가장 낮은 업그레이드 {drop.Name}을(를) 버립니다.");
+                    Say($"비틀: 비용이 가장 낮은 업그레이드 {Josa.Eul(drop.Name)} 버립니다.");
                     DiscardFromPlay(drop, "비틀");
                 }
             }
@@ -657,7 +657,7 @@ namespace MarvelChampionsPC.Engine
             if (scheme == null || scheme.Threat <= 0) return false;
             // 구간23 P1 결정 — 위협이 피해보다 적으면 위협만큼만 대체되고 초과 피해는 적이 그대로 받는다.
             int redirected = Math.Min(amount, scheme.Threat);
-            Say($"자가 실험: {target.Name}이(가) 받을 피해 {amount}점 중 {redirected}점 대신 이 음모에서 위협 {redirected}를 제거합니다.");
+            Say($"자가 실험: {Josa.Iga(target.Name)} 받을 피해 {amount}점 중 {redirected}점 대신 이 음모에서 위협 {redirected}를 제거합니다.");
             // 재검사 — RemoveThreat를 거쳐야 위협이 0이 됐을 때 음모가 격파된다.
             //  전에는 Threat만 줄여 위협 0인 음모가 플레이 영역에 남았다.
             RemoveThreat(scheme, redirected, "자가 실험", ThreatRemovalSource.Encounter);
@@ -721,7 +721,7 @@ namespace MarvelChampionsPC.Engine
             // 공격자는 호출부가 넘긴 값을 쓴다 — Wave4LastAttacker는 중첩 공격으로 바뀔 수 있다.
             Card atk = attacker ?? Wave4LastAttacker;
             if (atk == null) return;
-            Say($"쇼커: 공격한 {atk.Name}을(를) 기절시킵니다.");
+            Say($"쇼커: 공격한 {Josa.Eul(atk.Name)} 기절시킵니다.");
             AddStatus(atk, Status.Stunned, "기절");
         }
 
@@ -807,7 +807,7 @@ namespace MarvelChampionsPC.Engine
                 placed = true;
                 c.Zone = Zone.Play;
                 Play.Add(c);
-                Say($"셋업: '{c.Name}'을(를) 플레이 영역에 놓습니다.");
+                Say($"셋업: {Josa.QEul(c.Name)} 플레이 영역에 놓습니다.");
             }
             // 카드를 옮겼을 때만 섞는다 — 옮기지 않았으면 조우 덱 순서를 건드리지 않는다(기존 동작 보존).
             if (moved && EncounterDeck.Count > 0) Shuffle(EncounterDeck);

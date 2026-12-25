@@ -765,9 +765,14 @@ namespace MarvelChampionsPC.Ui
             // v1.9.9 — 경호는 상단 목록이 아니라 카드 정중앙에 크게 따로 그린다(AddGuardToken).
             // 인쇄 경호뿐 아니라 동적 부여(방어 프로그래밍 장착·환경·음모 등)도 엔진 단일 판정으로 표시하고,
             // 경호 상실(사냥당함) 시에는 마크를 지운다. 게임 밖 미리보기는 인쇄 경호만 본다.
-            bool hasGuard = CardHover.LiveGame != null && CardHover.LiveGame.Minions.Contains(Card)
-                ? CardHover.LiveGame.MinionHasGuard(Card)
-                : Card.Def != null && Card.Def.Guard;
+            // 구간45 — 임무 지역 하수인(아포칼립스의 요원 등)은 경호가 작동하지 않으므로
+            // 인쇄 경호 마크를 띄우지 않는다.
+            bool inMissionArea = CardHover.LiveGame != null &&
+                CardHover.LiveGame.W83MissionMinions.Contains(Card);
+            bool hasGuard = !inMissionArea &&
+                (CardHover.LiveGame != null && CardHover.LiveGame.Minions.Contains(Card)
+                    ? CardHover.LiveGame.MinionHasGuard(Card)
+                    : Card.Def != null && Card.Def.Guard);
             if (hasGuard)
                 SafeToken(AddGuardToken);
 
@@ -1027,7 +1032,11 @@ namespace MarvelChampionsPC.Ui
             }
         }
 
-        /// <summary>v3.8 — 공용 카드 뒷면 그림(Assets/Cards/back_player.png · back_encounter.png).</summary>
+        /// <summary>
+        /// 공용 카드 뒷면 그림. 정리1D — 뒷면 2종도 card_image_sources.json 의
+        /// back_player/back_encounter 항목으로 기기 캐시에서 받는다(HoH 갤러리).
+        /// 아직 안 받았으면 어두운 판 폴백이 보이고, 다운로드가 끝나면 갱신된다.
+        /// </summary>
         public static BitmapSource LoadBackImage(bool encounter)
         {
             return LoadImage(encounter ? "back_encounter" : "back_player");

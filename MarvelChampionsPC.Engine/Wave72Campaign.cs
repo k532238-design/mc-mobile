@@ -182,7 +182,7 @@ namespace MarvelChampionsPC.Engine
                     e.Zone = Zone.Play;
                     e.Counters = 1;
                     if (!Play.Contains(e)) Play.Add(e);
-                    Say($"캠페인 환경 '{e.Name}'이(가) 플레이에 있습니다.");
+                    Say($"캠페인 환경 {Josa.QIga(e.Name)} 플레이에 있습니다.");
                 }
             }
             // 2) 이전에 고른 부가 음모의 조우 카드를 조우 덱에 섞는다.
@@ -191,7 +191,7 @@ namespace MarvelChampionsPC.Engine
                 Card c = NewCard(code);
                 c.Zone = Zone.EncounterDeck;
                 EncounterDeck.Add(c);
-                Say($"캠페인 조우 카드 '{c.Name}'을(를) 조우 덱에 섞습니다.");
+                Say($"캠페인 조우 카드 {Josa.QEul(c.Name)} 조우 덱에 섞습니다.");
             }
             if (camp.EncounterCards.Count > 0) Shuffle(EncounterDeck);
 
@@ -219,7 +219,7 @@ namespace MarvelChampionsPC.Engine
             pss.Owner = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
             pss.Threat = pss.Def.BaseThreat * PlayerCount;   // 웨이브7 검수 — 캠페인 부가 음모 시작 위협은 인당 4(카드 이미지·MarvelCDB base_threat_fixed=false)
             SideSchemes.Add(pss);
-            Say($"캠페인 부가 음모 '{pss.Name}'을(를) 플레이에 놓습니다. (한도 제외 · 위협 {pss.Threat})");
+            Say($"캠페인 부가 음모 {Josa.QEul(pss.Name)} 플레이에 놓습니다. (한도 제외 · 위협 {pss.Threat})");
             if (!camp.EncounterCards.Contains(pair[2]))
             {
                 camp.EncounterCards.Add(pair[2]);
@@ -227,7 +227,7 @@ namespace MarvelChampionsPC.Engine
                 enc.Zone = Zone.EncounterDeck;
                 EncounterDeck.Add(enc);
                 Shuffle(EncounterDeck);
-                Say($"'{CardDatabase.Get(pair[2]).Ko}'을(를) 조우 덱에 섞습니다. (캠페인 내내)");
+                Say($"{Josa.QEul(CardDatabase.Get(pair[2]).Ko)} 조우 덱에 섞습니다. (캠페인 내내)");
             }
 
             // 4) 시나리오별 지시.
@@ -240,7 +240,7 @@ namespace MarvelChampionsPC.Engine
                         PlayerState p = Players[i % Players.Count];
                         if (p == null || p.Defeated || GameEnded) continue;
                         using (As(p)) { DrawToHand(1); }
-                        Say($"구한 몰록: {p.Label}이(가) 카드 1장을 찾아 손에 넣습니다.");
+                        Say($"구한 몰록: {Josa.Iga(p.Label)} 카드 1장을 찾아 손에 넣습니다.");
                     }
                     if (camp.Earned.Count > 0)
                     {
@@ -298,7 +298,7 @@ namespace MarvelChampionsPC.Engine
                                 if (found != null)
                                 {
                                     EncounterDiscard.Remove(found);
-                                    Say($"캠페인 셋업: {p.Label} — '{found.Name}'을(를) 공개합니다.");
+                                    Say($"캠페인 셋업: {p.Label} — {Josa.QEul(found.Name)} 공개합니다.");
                                     ResolveEncounter(found);
                                 }
                             }
@@ -341,7 +341,7 @@ namespace MarvelChampionsPC.Engine
                 Card c = NewCard(code);
                 c.Zone = Zone.SetAside;
                 p.FacedownEncounters.Add(c);
-                Say($"{p.Label}: 뒷면 조우 카드 '{c.Name}'을(를) 받습니다. (블랙 톰 캐시디 셋업)");
+                Say($"{p.Label}: 뒷면 조우 카드 {Josa.QEul(c.Name)} 받습니다. (블랙 톰 캐시디 셋업)");
             }
             foreach (string code in cards)
             {
@@ -407,7 +407,7 @@ namespace MarvelChampionsPC.Engine
             env.Zone = Zone.Play;
             env.Counters = 1;
             if (!Play.Contains(env)) Play.Add(env);
-            Say($"'{scheme.Name}' 격파 — 뒤집어 환경 '{env.Name}'을(를) 플레이에 놓습니다. (다음 시나리오까지 이어집니다)");
+            Say($"'{scheme.Name}' 격파 — 뒤집어 환경 {Josa.QEul(env.Name)} 플레이에 놓습니다. (다음 시나리오까지 이어집니다)");
             Ui.Animate(AnimKind.Banner, null, env.Name + " 획득!");
             if (W72InCampaign && Progress != null && !_w72EarnedThisGame.Contains(pair[1]))
                 _w72EarnedThisGame.Add(pair[1]);
@@ -477,7 +477,7 @@ namespace MarvelChampionsPC.Engine
             safe.Zone = Zone.Play;
             safe.Owner = first;
             first.Play.Add(safe);
-            Say($"은신처 확보: {first.Label}이(가) 은신처를 자기 조종으로 플레이에 놓습니다.");
+            Say($"은신처 확보: {Josa.Iga(first.Label)} 은신처를 자기 조종으로 플레이에 놓습니다.");
             Ui.Animate(AnimKind.Banner, null, "은신처 확보!");
             Ui.Refresh();
             return true;
@@ -495,7 +495,7 @@ namespace MarvelChampionsPC.Engine
                 pouch.Owner = p;
                 p.Deck.Add(pouch);
                 Shuffle(p.Deck);
-                Say($"장비 완료: {p.Label}이(가) 파우치 1장을 덱에 섞습니다.");
+                Say($"장비 완료: {Josa.Iga(p.Label)} 파우치 1장을 덱에 섞습니다.");
             }
             Ui.Refresh();
             return true;
@@ -552,7 +552,7 @@ namespace MarvelChampionsPC.Engine
             else
             {
                 DrawToHand(1);
-                Say($"은신처: {p.Label}이(가) 카드 1장을 뽑습니다.");
+                Say($"은신처: {Josa.Iga(p.Label)} 카드 1장을 뽑습니다.");
             }
             Ui.Refresh();
             return true;

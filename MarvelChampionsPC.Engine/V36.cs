@@ -174,7 +174,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(c);
             c.Zone = Zone.Discard;
             owner.Discard.Add(c);
-            Say($"{owner.Label} 대납: {c.Name}을(를) 자원으로 사용 (버린 더미)");
+            Say($"{owner.Label} 대납: {Josa.Eul(c.Name)} 자원으로 사용 (버린 더미)");
         }
 
         /// <summary>
@@ -265,7 +265,7 @@ namespace MarvelChampionsPC.Engine
                     var confirm = new ChoicePrompt
                     {
                         Title = title + " — 자원 요청",
-                        Message = payer.Label + "이(가) 자원 지불을 요청합니다. " + message +
+                        Message = Josa.Iga(payer.Label) + " 자원 지불을 요청합니다. " + message +
                                   " 자기 손패 자원 카드로 대신 지불할까요?",
                         PreviewCode = previewCode,
                         PlayerIndex = requested.Index,
@@ -278,7 +278,7 @@ namespace MarvelChampionsPC.Engine
                     if (answer != 0)
                     {
                         declined.Add(requested);
-                        Say($"{requested.Label}이(가) 자원 요청을 거절합니다.");
+                        Say($"{Josa.Iga(requested.Label)} 자원 요청을 거절합니다.");
                         continue;
                     }
                     var req = new PaymentRequest
@@ -293,12 +293,12 @@ namespace MarvelChampionsPC.Engine
                     if (pay != null && !pay.Cancelled && PaymentMeets(req, pay))
                     {
                         using (As(requested)) ApplyPayment(pay, cost);
-                        Say($"{requested.Label}이(가) 자원 요청을 받아 대신 지불합니다.");
+                        Say($"{Josa.Iga(requested.Label)} 자원 요청을 받아 대신 지불합니다.");
                         return true;
                     }
                     // 수락 뒤 결제 취소도 거절로 보고 payer 선택으로 돌아간다.
                     declined.Add(requested);
-                    Say($"{requested.Label}이(가) 자원 지불을 취소합니다.");
+                    Say($"{Josa.Iga(requested.Label)} 자원 지불을 취소합니다.");
                     continue;
                 }
 
@@ -338,12 +338,12 @@ namespace MarvelChampionsPC.Engine
             if (c == null) return;
             if (!CanHelpActivate(c))
             {
-                Say($"{c.Name}은(는) 지금 다른 플레이어의 도움으로 발동할 수 없습니다.");
+                Say($"{Josa.Eun(c.Name)} 지금 다른 플레이어의 도움으로 발동할 수 없습니다.");
                 Ui.Sound(SoundKind.Deny);
                 return;
             }
             PlayerState owner = ControllerOf(c);
-            Say($"{owner.Label}의 {c.Name}을(를) 내 턴에 발동합니다.");
+            Say($"{owner.Label}의 {Josa.Eul(c.Name)} 내 턴에 발동합니다.");
             ActivateCard(c);
         }
 

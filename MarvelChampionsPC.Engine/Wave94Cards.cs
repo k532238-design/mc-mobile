@@ -138,7 +138,7 @@ namespace MarvelChampionsPC.Engine
             foe.Zone = Zone.Play;
             foe.Host = hero;
             hero.Attachments.Add(foe);
-            Say($"마지못한 적: {hero.Name}이(가) 엘리트 하수인으로 취급되어 {Active.Label}와(과) 교전합니다. " +
+            Say($"마지못한 적: {Josa.Iga(hero.Name)} 엘리트 하수인으로 취급되어 {Josa.Wa(Active.Label)} 교전합니다. " +
                 $"(HP {hero.MaxHp}, 공격 {hero.Def.Atk}, 암약 {hero.Def.Thw}, 악당)");
             Ui.Animate(AnimKind.Banner, null, hero.Name + " 등장!");
             Ui.Sound(SoundKind.Bad);
@@ -210,7 +210,7 @@ namespace MarvelChampionsPC.Engine
                     Card pick = pool.Count == 1 ? pool[0]
                         : PickCharacter("S.H.I.E.L.D. 병사 — 버릴 S.H.I.E.L.D. 동료나 서포트", pool, true);
                     if (pick == null) pick = pool[0];
-                    Say($"S.H.I.E.L.D. 병사: {engaged.Label}이(가) {pick.Name}을(를) 버립니다.");
+                    Say($"S.H.I.E.L.D. 병사: {Josa.Iga(engaged.Label)} {Josa.Eul(pick.Name)} 버립니다.");
                     DiscardFromPlay(pick, "S.H.I.E.L.D. 병사");
                 }
             }
@@ -227,6 +227,7 @@ namespace MarvelChampionsPC.Engine
             if (target.Def.Code != "50172" && target.Def.Code != "50178") return;
             if (IsTextBlanked(target)) return;
             if (!Minions.Contains(target)) return;
+            if (W65PsionicShieldSave(target)) return;   // 항목10 — 버림 대신 치료
             Minions.Remove(target);
             Say($"{target.Name}: 취약 — {(st == Status.Stunned ? "기절" : "혼란")} 상태가 되어 버려집니다.");
             foreach (Card a in target.Attachments.ToList())
@@ -382,7 +383,7 @@ namespace MarvelChampionsPC.Engine
                 Card victim = ties.Count == 1 ? ties[0]
                     : PickCharacter("목적이 수단을 정당화한다 — 격파될 하수인", ties, true);
                 if (victim == null) victim = ties[0];
-                Say($"목적이 수단을 정당화한다: 바론 제모가 {victim.Name}을(를) 격파합니다.");
+                Say($"목적이 수단을 정당화한다: 바론 제모가 {Josa.Eul(victim.Name)} 격파합니다.");
                 using (AsEncounterEffect()) DefeatMinion(victim);
                 if (!GameEnded) VillainScheming("목적이 수단을 정당화한다");
             }
@@ -392,7 +393,7 @@ namespace MarvelChampionsPC.Engine
                     : PickCharacter("목적이 수단을 정당화한다 — 버릴 동료나 서포트", discardable);
                 if (pick2 == null) return;
                 int cost = Math.Max(0, pick2.Def.Cost);
-                Say($"목적이 수단을 정당화한다: {pick2.Name}을(를) 버립니다. (인쇄 비용 {cost})");
+                Say($"목적이 수단을 정당화한다: {Josa.Eul(pick2.Name)} 버립니다. (인쇄 비용 {cost})");
                 DiscardFromPlay(pick2, "목적이 수단을 정당화한다");
                 if (cost > 0) W94RemoveSecretCountersFromEnvironments(cost, "목적이 수단을 정당화한다");
             }
@@ -407,7 +408,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.Play;
             c.Owner = Active;
             Play.Add(c);
-            Say($"의무 카드 '{c.Name}'이(가) 플레이 영역에 놓입니다. (일상 행동으로 해제)");
+            Say($"의무 카드 {Josa.QIga(c.Name)} 플레이 영역에 놓입니다. (일상 행동으로 해제)");
             Ui.Refresh();
             return true;
         }
@@ -635,7 +636,7 @@ namespace MarvelChampionsPC.Engine
             EncounterDeck.Remove(found);
             EncounterDiscard.Remove(found);
             Shuffle(EncounterDeck);
-            Say($"체포 영장: {pick.Name}을(를) 소진하고 {found.Name}을(를) 찾아 공개합니다.");
+            Say($"체포 영장: {Josa.Eul(pick.Name)} 소진하고 {Josa.Eul(found.Name)} 찾아 공개합니다.");
             BeginRevealScope();
             try { ResolveEncounter(found); }
             finally { EndRevealScope(); }
@@ -710,7 +711,7 @@ namespace MarvelChampionsPC.Engine
                                 found.Owner = p;
                                 p.Deck.Add(found);
                                 Shuffle(p.Deck);
-                                Say($"{label}: {p.Label}이(가) {found.Name}을(를) 덱에 섞어 넣습니다.");
+                                Say($"{label}: {Josa.Iga(p.Label)} {Josa.Eul(found.Name)} 덱에 섞어 넣습니다.");
                             }
                         }
                     }
@@ -739,7 +740,7 @@ namespace MarvelChampionsPC.Engine
                                 p.Deck.Remove(found);
                                 found.Zone = Zone.Hand;
                                 p.Hand.Add(found);
-                                Say($"{label}: {p.Label}이(가) 덱에서 {found.Name}을(를) 찾아 손에 넣습니다.");
+                                Say($"{label}: {Josa.Iga(p.Label)} 덱에서 {Josa.Eul(found.Name)} 찾아 손에 넣습니다.");
                             }
                             Shuffle(p.Deck);
                         }

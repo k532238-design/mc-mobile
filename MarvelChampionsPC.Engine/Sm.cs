@@ -34,7 +34,7 @@ namespace MarvelChampionsPC.Engine
             if (d.Code == "39041") d.Amplify = Math.Max(d.Amplify, 1);
             if (d.Code == "39064") d.Hazard = Math.Max(d.Hazard, 1);
             // 웨이브9 검수 — 의무 카드의 승리 X(53029 승리 0)도 읽는다(다른 키워드는 건드리지 않음).
-            if (d.Kind == CardType.Obligation && !string.IsNullOrEmpty(d.Text))
+            if ((d.Kind == CardType.Obligation || d.Kind == CardType.PlayerSideScheme) && !string.IsNullOrEmpty(d.Text))   // 구간46 P4 — 플레이어 부가 음모 승리 0
             {
                 var vm = System.Text.RegularExpressions.Regex.Match(d.Text, @"승리\s*(-?\d+)");
                 if (vm.Success) { d.VictoryValue = int.Parse(vm.Groups[1].Value); d.HasVictory = true; }
@@ -362,7 +362,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(c);
             c.Zone = Zone.Victory;
             VictoryDisplay.Add(c);
-            Say($"'{c.Name}'을(를) 승리 영역에 넣습니다. (승리 {v})");
+            Say($"{Josa.QEul(c.Name)} 승리 영역에 넣습니다. (승리 {v})");
             Ui.Animate(AnimKind.Banner, null, "승리 " + v);
             Ui.Refresh();
             return true;
@@ -632,7 +632,7 @@ namespace MarvelChampionsPC.Engine
             chosen.Zone = Zone.Deck;
             Deck.Add(chosen);
             Shuffle(Deck);
-            Say($"마일스 모랄레스: '{chosen.Name}'을(를) 덱에 섞어 넣습니다.");
+            Say($"마일스 모랄레스: {Josa.QEul(chosen.Name)} 덱에 섞어 넣습니다.");
             Ui.Refresh();
         }
 
@@ -696,7 +696,7 @@ namespace MarvelChampionsPC.Engine
                 FirstPlayer.Play.Add(c);
             }
             if (counters > 0) c.Counters = counters;
-            if (!string.IsNullOrEmpty(reason)) Say($"{reason}: 환경 '{c.Name}'이(가) 플레이 영역에 있습니다.");
+            if (!string.IsNullOrEmpty(reason)) Say($"{reason}: 환경 {Josa.QIga(c.Name)} 플레이 영역에 있습니다.");
             return c;
         }
 
@@ -890,11 +890,16 @@ namespace MarvelChampionsPC.Engine
                 Active.SmIdentityBoosts.Remove(c);
                 c.FaceDown = false;
                 BoostCards.Add(c);
-                moved.Add(c);
-                icons += c.Def.Boost + SmBoostIconBonusPerCard;
-                Say($"우리 좀 내버려 둬!: 아이덴티티의 뒷면 부스트 카드 '{c.Name}' (아이콘 +{c.Def.Boost + SmBoostIconBonusPerCard})을 베놈에게 옮깁니다.");
+                // 정리 3단계 항목12 — 베놈에게 옮겨 주어진 부스트에도 하늘 높이 제시
+                // (암약 활성화면 LastBoostKind가 걸러 낸다). 아이콘은 교환 후 카드로 센다.
+                Card current = W97OfferUpUpAway(LastBoostKind, c, BoostCards, Villain);
+                moved.Add(current);
+                icons += current.Def.Boost + SmBoostIconBonusPerCard;
+                Say($"우리 좀 내버려 둬!: 아이덴티티의 뒷면 부스트 카드 '{current.Name}' (아이콘 +{current.Def.Boost + SmBoostIconBonusPerCard})을 베놈에게 옮깁니다.");
             }
             Ui.Refresh();
+            // 구간41 E2 — 공중 민첩성으로 부스트를 무시하면 옮긴 카드 아이콘도 0이다.
+            if (CancelBoostAbility) return 0;
             // 구간14 재검수 A — 옮긴 카드 아이콘 세기도 보정 경유(카드당 보너스는 고정분).
             return moved.Count == 0 ? 0 : CountBoostIcons(icons, moved);
         }
@@ -985,7 +990,7 @@ namespace MarvelChampionsPC.Engine
             string code = Villain != null ? Villain.Def.Code : "";
             int mode = code == "27084" ? 0 : code == "27085" ? 1 : 2;
             string label = mode == 0 ? "당신의 버린 카드 더미" : mode == 1 ? "당신의 덱 맨 아래" : "당신의 덱 맨 위";
-            Say($"{reason}: [[환영]] 부스트 '{boost.Name}'을(를) {label}에 놓습니다.");
+            Say($"{reason}: [[환영]] 부스트 {Josa.QEul(boost.Name)} {label}에 놓습니다.");
             EncounterDeck.Remove(boost);
             EncounterDiscard.Remove(boost);
             SetAside.Remove(boost);
@@ -1136,7 +1141,7 @@ namespace MarvelChampionsPC.Engine
                 CrewVillains.Add(v);
                 ActiveCrewIndex = CrewVillains.Count - 1;
                 Villain = v;
-                Say($"{reason}: 매복! — 따로 놓인 빌런 {v.Name}이(가) 등장하고 활성 카운터를 받습니다.");
+                Say($"{reason}: 매복! — 따로 놓인 빌런 {Josa.Iga(v.Name)} 등장하고 활성 카운터를 받습니다.");
                 Ui.Animate(AnimKind.BigBanner, null, v.Def.Ko + " 매복!");
                 Ui.Sound(SoundKind.Bad);
                 Ui.Refresh();
@@ -1192,7 +1197,7 @@ namespace MarvelChampionsPC.Engine
             villain.Damage = 0;
             villain.Zone = Zone.SetAside;
             SetAside.Add(villain);
-            Say($"{villain.Name}을(를) 따로 놓습니다.");
+            Say($"{Josa.Eul(villain.Name)} 따로 놓습니다.");
             if (!others)
             {
                 // 탈출하지 않는 한 승리할 수 없다 — 빌런이 없어도 게임은 계속된다(끝의 빛을 해결해야 승리).
@@ -1872,7 +1877,7 @@ namespace MarvelChampionsPC.Engine
             if (Hand.Count == 0) { Say($"{source}: 손이 비어 있습니다."); return null; }
             Card lost = Hand[Rng.Next(Hand.Count)];
             DiscardFromHand(lost, source);
-            Say($"{source}: 손에서 '{lost.Name}'을(를) 무작위로 버립니다.");
+            Say($"{source}: 손에서 {Josa.QEul(lost.Name)} 무작위로 버립니다.");
             return lost;
         }
 
@@ -1902,7 +1907,7 @@ namespace MarvelChampionsPC.Engine
             Card pick = tied.Count == 1 ? tied[0]
                 : PickCharacter(source + (highest ? " — 비용이 가장 높은 카드" : " — 비용이 가장 낮은 카드"), tied, true);
             if (pick == null) pick = tied[0];
-            Say($"{source}: '{pick.Name}'(비용 {pick.Def.Cost})을(를) 버립니다.");
+            Say($"{source}: '{pick.Name}'(비용 {pick.Def.Cost}){Josa.EulP(pick.Name)} 버립니다.");
             DiscardFromPlay(pick, source);
         }
 
@@ -1919,7 +1924,7 @@ namespace MarvelChampionsPC.Engine
             if (v.Def.ToughOnEntry) v.Status |= Status.Tough;
             CrewVillains.Add(v);
             if (ActiveCrewVillain == null) { ActiveCrewIndex = CrewVillains.Count - 1; Villain = v; }
-            Say($"{reason}: 따로 놓인 빌런 {v.Name}이(가) 플레이 영역에 들어옵니다.");
+            Say($"{reason}: 따로 놓인 빌런 {Josa.Iga(v.Name)} 플레이 영역에 들어옵니다.");
             Ui.Animate(AnimKind.Banner, null, v.Def.Ko + " 등장!");
             Ui.Sound(SoundKind.Bad);
             Ui.Refresh();
@@ -1942,7 +1947,7 @@ namespace MarvelChampionsPC.Engine
             var top = pool.Where(c => c.Def.Cost == max).ToList();
             Card pick = top.Count == 1 ? top[0] : PickCharacter(reason + " — 버릴 업그레이드", top);
             if (pick == null) return false;
-            Say($"{reason}: '{pick.Name}'을(를) 버립니다.");
+            Say($"{reason}: {Josa.QEul(pick.Name)} 버립니다.");
             DiscardFromPlay(pick, reason);
             return true;
         }

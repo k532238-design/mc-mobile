@@ -136,11 +136,12 @@ namespace MarvelChampionsPC.EngineTests
                 Card storm = g.NewCard("21159"); storm.Zone = Zone.Play; storm.Threat = 2; g.SideSchemes.Add(storm);
                 ui.Chooser = p => 0;
                 g.ActivateCard(team);
-                Check(ally.Exhausted && team.Counters == 2, "P3 지휘 팀 — 준비 차단이면 준비되지 않음");
+                // 정리1A C6 — 준비 금지 동료는 유효 대상이 아니라 후보에서 빠지고 카운터도 잃지 않는다
+                Check(ally.Exhausted && team.Counters == 3, "P3 지휘 팀 — 준비 차단이면 준비되지 않음");
                 g.SideSchemes.Remove(storm);
                 team.Exhausted = false;
                 g.ActivateCard(team);
-                Check(!ally.Exhausted && team.Counters == 1, "P3 지휘 팀 — 차단 없으면 준비");
+                Check(!ally.Exhausted && team.Counters == 2, "P3 지휘 팀 — 차단 없으면 준비");
             }
 
             // P4 — 전투 프로토콜은 네뷸라 자기 턴 시작에

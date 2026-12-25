@@ -210,7 +210,7 @@ namespace MarvelChampionsPC.Engine
                 // 무술의 달인 — 히어로 형태에서 카드를 플레이한 뒤 기 카운터 1개.
                 if (W117IsIronFist(controller) && controller.Form == Form.Hero &&
                     W117Ask("무술의 달인",
-                        card.Name + "을(를) 플레이했습니다. 아이언 피스트에게 기 카운터 1개를 놓을까요?",
+                        Josa.Eul(card.Name) + " 플레이했습니다. 아이언 피스트에게 기 카운터 1개를 놓을까요?",
                         "64001a", "기 카운터를 놓는다"))
                     W117PlaceChi(controller, 1, "무술의 달인");
 
@@ -220,7 +220,7 @@ namespace MarvelChampionsPC.Engine
                     if (GameEnded) return;
                     if (controller.Identity == null || controller.Identity.Damage <= 0) break;
                     if (!W117Ask("피 흘릴 시간은 없다",
-                            card.Name + "을(를) 플레이했습니다. 아이덴티티의 피해 1점을 치료할까요?",
+                            Josa.Eul(card.Name) + " 플레이했습니다. 아이덴티티의 피해 1점을 치료할까요?",
                             "64019", "치료한다"))
                         continue;
                     Heal(controller.Identity, 1);
@@ -232,7 +232,7 @@ namespace MarvelChampionsPC.Engine
                     if (GameEnded || Enemies.Count() == 0) return;
                     // 원문은 Hero Response가 아니라 Response (attack)라 일상 형태에서도 발동한다.
                     if (!W117Ask("천 번 베여 죽기",
-                            card.Name + "을(를) 플레이했습니다. 적 하나에게 피해 1점을 줄까요? (공격)",
+                            Josa.Eul(card.Name) + " 플레이했습니다. 적 하나에게 피해 1점을 줄까요? (공격)",
                             "64030", "피해를 준다"))
                         continue;
                     // 기절 상태의 공격 능력은 기절 카드 제거로 대체된다(RRG Status Cards).
@@ -289,11 +289,11 @@ namespace MarvelChampionsPC.Engine
                     if (W117IsIronFist(player) && player.Form == Form.AlterEgo &&
                         TraitsContain(c.Def.Traits, "Technique"))
                     {
-                        Say("대니 랜드: " + c.Name + "은(는) [[테크닉]]이라 임시를 잃어 남습니다.");
+                        Say("대니 랜드: " + Josa.Eun(c.Name) + " [[테크닉]]이라 임시를 잃어 남습니다.");
                         continue;
                     }
                     using (As(player)) DiscardFromPlay(c, "임시");
-                    Say("임시: " + c.Name + "을(를) 버립니다.");
+                    Say("임시: " + Josa.Eul(c.Name) + " 버립니다.");
                 }
             }
             Ui.Refresh();
@@ -418,7 +418,7 @@ namespace MarvelChampionsPC.Engine
             Discard.Remove(pick);
             Shuffle(Deck);
             ResetCard(pick);
-            Say("명상: " + pick.Name + "을(를) 찾아 플레이 영역에 놓습니다.");
+            Say("명상: " + Josa.Eul(pick.Name) + " 찾아 플레이 영역에 놓습니다.");
             W71PutCardIntoPlay(pick, "명상");
             Ui.Refresh();
             return true;
@@ -493,8 +493,7 @@ namespace MarvelChampionsPC.Engine
                 for (int i = 0; i < copies && W117Chi(owner) >= 1; i++)
                 {
                     if (!W117Ask("아이언 피스트 집중",
-                            target.Name + "을(를) 공격합니다. 기 카운터 1개를 제거해 피해 +" + perCopy +
-                            "을(를) 줄까요? (기 " + W117Chi(owner) + "개)",
+                            Josa.Eul(target.Name) + " 공격합니다. 기 카운터 1개를 제거해 피해 +" + Josa.Eul(perCopy) + " 줄까요? (기 " + W117Chi(owner) + "개)",
                             "64008", "기 카운터를 제거한다"))
                         continue;
                     if (!W117RemoveChi(owner, 1, "아이언 피스트 집중")) break;
@@ -531,10 +530,10 @@ namespace MarvelChampionsPC.Engine
             using (As(owner))
             {
                 if (!W117Ask("아이언 피스트 (린 리)",
-                        target.Name + "은(는) 이번 단계에 히어로에게 공격받았습니다. 기절 상태로 만들까요?",
+                        Josa.Eun(target.Name) + " 이번 단계에 히어로에게 공격받았습니다. 기절 상태로 만들까요?",
                         "64014", "기절시킨다"))
                     return;
-                Say("아이언 피스트 (린 리): " + target.Name + "을(를) 기절 상태로 만듭니다.");
+                Say("아이언 피스트 (린 리): " + Josa.Eul(target.Name) + " 기절 상태로 만듭니다.");
                 AddStatus(target, Status.Stunned, "기절");
             }
             Ui.Refresh();
@@ -592,7 +591,7 @@ namespace MarvelChampionsPC.Engine
                 owner.Play.Any(c => W117Code(c, "64032") && !IsTextBlanked(c)))
             {
                 reduction += 2;
-                Say("스승: " + ally.Name + "이(가) 정확히 격파해 결과 피해가 2점 줄어듭니다.");
+                Say("스승: " + Josa.Iga(ally.Name) + " 정확히 격파해 결과 피해가 2점 줄어듭니다.");
             }
             return reduction;
         }
@@ -632,7 +631,7 @@ namespace MarvelChampionsPC.Engine
                     var req = new PaymentRequest
                     {
                         Title = "반항", CardKo = def.Def.Ko,
-                        Message = "비용 " + cost + "을(를) 지불하세요.",
+                        Message = "비용 " + Josa.Eul(cost) + " 지불하세요.",
                         Card = def.Def, PlayingCard = def, Cost = cost
                     };
                     req.Options.AddRange(BuildPaymentOptions(def));
@@ -740,6 +739,7 @@ namespace MarvelChampionsPC.Engine
             if (W117Code(target, "64028"))
             {
                 if (!Minions.Contains(target)) return;
+                if (W65PsionicShieldSave(target)) { Ui.Refresh(); return; }   // 항목10
                 Minions.Remove(target);
                 Say(target.Name + ": 취약 — " + statusKo + " 상태가 되어 버려집니다.");
                 foreach (Card a in target.Attachments.ToList())

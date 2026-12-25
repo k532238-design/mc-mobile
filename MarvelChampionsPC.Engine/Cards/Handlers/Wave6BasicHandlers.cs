@@ -104,7 +104,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.IsTextBlanked(card)) { rt.Say($"{card.Name}: 본문이 무효입니다."); return; }
             if (card.Exhausted)
             {
-                rt.Say($"{card.Name}이(가) 이미 소진되었습니다.");
+                rt.Say($"{Josa.Iga(card.Name)} 이미 소진되었습니다.");
                 rt.Sound(SoundKind.Deny);
                 return;
             }
@@ -113,7 +113,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                            Game.TraitsContain(g.AlterDef.Traits ?? "", "Mutant");
             if (!allowed)
             {
-                rt.Say($"{card.Name}은(는) 일상 형태가 [[뮤턴트]] 특성을 가진 플레이어만 발동할 수 있습니다.");
+                rt.Say($"{Josa.Eun(card.Name)} 일상 형태가 [[뮤턴트]] 특성을 가진 플레이어만 발동할 수 있습니다.");
                 rt.Sound(SoundKind.Deny);
                 return;
             }

@@ -118,7 +118,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     Card m = g.Wave2SearchEncounter("졸라 (III) — 하수인 찾기", d => d.Kind == CardType.Minion);
                     if (m == null) { g.Say($"{p.Label}: 찾을 하수인이 없습니다."); return; }
-                    g.Say($"{p.Label}: '{m.Name}'을(를) 찾아 공개합니다.");
+                    g.Say($"{p.Label}: {Josa.QEul(m.Name)} 찾아 공개합니다.");
                     // 웨이브2 재검사 — 원문이 "reveals it"이라 놓기(PutMinion)가 아니라 공개 경로로
                     // 해결한다(쇄도·공개 취소 난입 포함, 2인 경로와 동일).
                     g.BeginRevealScope();
@@ -256,7 +256,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card m = g.TakeFromEncounter(code) ?? g.SetAside.FirstOrDefault(x => x.Def.Code == code);
                 if (m == null) continue;
                 g.SetAside.Remove(m);
-                g.Say($"캉의 분노: {p.Label}의 네메시스 하수인 '{m.Name}'을(를) 소환합니다.");
+                g.Say($"캉의 분노: {p.Label}의 네메시스 하수인 {Josa.QEul(m.Name)} 소환합니다.");
                 using (g.As(p)) g.PutMinion(m, false);   // v3.15.8 — puts it into play, engaged with them
             }
             g.Shuffle(g.EncounterDeck);   // v3.15.18 — 11013 탐색(RRG p.39)
