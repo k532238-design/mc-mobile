@@ -129,7 +129,7 @@ def build_card(c):
     if code in ("32006",):
         entry["defaultCounters"] = 2
         entry["counterName"] = "강철"
-    if code in ("32051", "32022", "32023", "32024", "32052", "32053", "32054"):
+    if code in ("32051",):  # 기본덱 전수조사 구간6~7: 에너지/천재/힘 재판은 Max 1 per deck뿐이라 maxOne 아님
         entry["maxOne"] = True
     # 질량 형태 업그레이드(32031a/b)는 덱에 넣지 않고 셋업으로 놓인다 — 인쇄 비용이 없어 0 으로 둔다(비전 26002 와 같다).
     if code in ("32031a", "32031b"):

@@ -1099,6 +1099,50 @@ namespace MarvelChampionsPC.Engine
             return true;
         }
 
+        // ── 대기 3번 — 동료 이탈 공용 훅 (2026-12-26) ─────────────────────
+        // 동료가 플레이를 실제로 떠나는 모든 경로는 목적지 이동 전에
+        // AllyLeavesPlay를 거친다. 끼워 넣었으면 true — 호출자는 목적지
+        // 이동을 중단해야 한다(카드 효과의 나머지 해결은 호출자 몫).
+        // 조종권 이동·스냅샷/롤백 복원·하수인 변신·임무 영역 이동처럼
+        // 플레이에 남거나 실제 이탈이 아닌 임시 제거는 SuppressAbduction
+        // 스코프 안에서 처리하거나 이 훅을 부르지 않는다.
+
+        private int _abductSuppressDepth;
+
+        private sealed class AbductSuppressScope : IDisposable
+        {
+            private readonly Game _g;
+            public AbductSuppressScope(Game g) { _g = g; _g._abductSuppressDepth++; }
+            public void Dispose() { _g._abductSuppressDepth--; }
+        }
+
+        /// <summary>임시 제거 구간 — 이 안에서는 초인 유괴가 끼워 넣지 않는다.</summary>
+        public IDisposable SuppressAbduction() => new AbductSuppressScope(this);
+
+        public bool AbductionSuppressed => _abductSuppressDepth > 0;
+
+        /// <summary>
+        /// 동료 이탈 공용 훅 — 목적지(버린 더미·손·덱·제거·승리·따로 빼 둠 등)와
+        /// 무관하게, 플레이 중인 동료가 떠나려 하면 초인 유괴가 먼저 끼워 넣는다.
+        /// 이미 목적지로 옮겨진 직후에 불러도 잔재를 걷어내고 끼워 넣는다.
+        /// </summary>
+        public bool AllyLeavesPlay(Card ally, string destination = null)
+        {
+            if (_abductSuppressDepth > 0) return false;
+            if (ally == null || ally.Def == null || ally.Def.Kind != CardType.Ally) return false;
+            if (ally.AsMinion) return false;   // 하수인으로 취급 중이면 동료 이탈이 아니다
+            if (AllPlay.Contains(ally)) return W92TryAbductAlly(ally);
+            // 이미 버린 더미·승리·제거 영역에 정착한 카드는 이탈이 끝난 것이라 대상 아님
+            // (중복 호출로 버려진 동료를 뒤늦게 끼워 넣지 않는다).
+            if (ally.Zone == Zone.Discard || ally.Zone == Zone.Victory ||
+                ally.Zone == Zone.Removed || ally.Zone == Zone.EncounterDiscard ||
+                ally.Zone == Zone.Collection) return false;
+            // 이미 플레이 영역을 벗어난 직후(손행·덱 섞기 등 후행 호출)
+            if (ally.Zone == Zone.Play && ally.Host != null &&
+                W92AbductScheme != null && ally.Host == W92AbductScheme) return false;
+            return W92TryAbductReturnedAlly(ally);
+        }
+
         // ────────────────────────────────────────── 바트록의 여단 히어로 난입 · 용병들 부스트
 
         /// <summary>

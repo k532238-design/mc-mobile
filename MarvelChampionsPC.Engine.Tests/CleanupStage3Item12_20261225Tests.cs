@@ -100,7 +100,7 @@ namespace MarvelChampionsPC.EngineTests
                 Check(g.EncounterDeck.Count > 0 && g.EncounterDeck[0] == stacked[1],
                     "항목12 하늘 높이 — 추가 부스트 카드가 조우 덱 맨 위와 교환됨",
                     g.EncounterDeck.Count > 0 ? g.EncounterDeck[0].Def.Code : "empty");
-                int icons = g.RevealPendingAttackBoostAmount(g.Villain);
+                int icons = g.RevealPendingAttackBoostAmount(g.Villain, 2);
                 Check(icons == 1,
                     "항목12 하늘 높이 — 공개 아이콘은 초기1+교환된 추가0=1",
                     icons.ToString());

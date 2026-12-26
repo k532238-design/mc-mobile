@@ -996,7 +996,10 @@ namespace MarvelChampionsPC.Engine
         /// <summary>주문 카운터 1개 제거 — 0이 되면 카드를 버리고 그 효과를 처리한다.</summary>
         public void MtsRemoveInvocationCounter(Card env, string reason)
         {
-            if (env == null) return;
+            // 듀오 봇 65판 이상 — 활성화 시작 때 모아 둔 주문 목록을 도는 도중
+            // 대상 플레이어가 탈락하면 그 주문은 이미 버려진 상태다. 버려진 주문의
+            // 카운터를 또 제거하면 만료 효과가 다시 터지고 조우 버린 더미에 중복으로 쌓인다.
+            if (env == null || env.Zone != Zone.Play) return;
             env.Counters = Math.Max(0, env.Counters - 1);
             Say($"{reason}: '{env.Name}'의 주문 카운터 -1 → {env.Counters}");
             Ui.Animate(AnimKind.Flash, env.Uid, null);
@@ -1006,7 +1009,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>주문 환경의 마지막 카운터가 제거된 뒤 — 카드를 버리고 효과.</summary>
         public void MtsExpireSpell(Card env)
         {
-            if (env == null) return;
+            if (env == null || env.Zone != Zone.Play) return;   // 이미 떠난 주문은 다시 만료되지 않는다
             // 웨이브4 재검사 — 주문 효과는 그 주문이 놓인 플레이어를 기준으로 해결한다.
             //   에보니 모 강제 난입처럼 다른 플레이어 문맥에서 만료될 수 있어 소유자로 맞춘다.
             // 구간20 재검수 A7 — 본문이 무효면 강제 반응이 발동하지 않아 버리지도, 효과도 없다.

@@ -616,6 +616,20 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
+        /// <summary>특성 하나의 검색어들 — 영문 원표기·한글 표시명·옛 표기 별칭(기술→테크 등).</summary>
+        public static IEnumerable<string> TraitSearchTerms(string trait)
+        {
+            if (string.IsNullOrEmpty(trait)) yield break;
+            string canon;
+            string key = TraitAliases.TryGetValue(trait.Trim(), out canon) ? canon : trait.Trim();
+            yield return key;
+            string ko = TraitNameKo(key);
+            if (!string.IsNullOrEmpty(ko) && ko != key) yield return ko;
+            foreach (var kv in TraitAliases)
+                if (string.Equals(kv.Value, key, StringComparison.OrdinalIgnoreCase))
+                    yield return kv.Key;
+        }
+
         /// <summary>
         /// 카드의 특성(Traits)을 한글 목록으로 — "어벤져", "신비". 데이터는 "Avenger. Mystic." 처럼
         /// 마침표로 구분하며, S.H.I.E.L.D. 처럼 마침표가 든 이름은 한 덩어리로 묶어 읽는다(v1.8.6).
@@ -2667,6 +2681,9 @@ namespace MarvelChampionsPC.Engine
             // v3.14.1 — 38011 카르마가 플레이를 떠나면 조종한 동료를 하수인으로 되돌린다.
             if (c != null && c.Def != null && c.Def.Code == "38011") W65KarmaLeavesPlay();
             if (c == null) return;
+            // 대기 3번 — 초인 유괴 강제 난입이 구출 동료 구금실행·오딘 패배·코스모
+            // 게임 제거보다 먼저다(이탈 자체가 끼워 넣기로 대체되므로 그 효과들은 안 일어난다).
+            if (AllyLeavesPlay(c, "버린 더미")) { Ui.Refresh(); return; }
             if (W93RescuedLeavesPlay(c)) return;   // v3.16.14 — 구출 동료 이탈은 구금실 덱으로
             // 스파이럴 1B 강제 난입 — [[쇼]] 환경이 버려질 상황이면 쇼 덱 맨 아래로.
             if (IsSpiralScenario && c.Def != null && W66IsShowEnvironment(c.Def.Code) &&
@@ -3033,10 +3050,20 @@ namespace MarvelChampionsPC.Engine
         public int DealDamage(Card target, int amount, bool overkill = false, string source = null,
                               bool heavy = false, Card sourceCard = null)
         {
-            if (sourceCard == null || ReferenceEquals(sourceCard, CurrentEffectSourceCard))
-                return DealDamageWithW92(target, amount, overkill, source, heavy);
-            using (EffectScope(sourceCard))
-                return DealDamageWithW92(target, amount, overkill, source, heavy);
+            if (sourceCard != null && !ReferenceEquals(sourceCard, CurrentEffectSourceCard))
+                using (EffectScope(sourceCard))
+                    return DealDamageWithW92(target, amount, overkill, source, heavy);
+            // 큰 작업 1번 — 출처 카드 인자가 없어도 이름이 실물 하나로 확정되면
+            // 그 카드를 출처로 실어 하위 판정이 추정 없이 확정되게 한다.
+            if (sourceCard == null && CurrentEffectSourceCard == null && ResolvingEventCard == null &&
+                GmwCurrentStrikeAttacker == null && CurrentResolvedSourceCard == null)
+            {
+                Card resolved = ResolveSourceCardUnique(source);
+                if (resolved != null)
+                    using (PushResolvedSource(resolved))
+                        return DealDamageWithW92(target, amount, overkill, source, heavy);
+            }
+            return DealDamageWithW92(target, amount, overkill, source, heavy);
         }
 
         /// <summary>
@@ -4042,10 +4069,24 @@ namespace MarvelChampionsPC.Engine
         public void PlaceThreat(Card scheme, int amount, string source = null, bool allowInterrupt = true,
                                 bool activationThreat = false, Card sourceCharacter = null, Card sourceCard = null)
         {
-            if (sourceCard == null || ReferenceEquals(sourceCard, CurrentEffectSourceCard))
-            { PlaceThreatCore(scheme, amount, source, allowInterrupt, activationThreat, sourceCharacter); return; }
-            using (EffectScope(sourceCard))
-                PlaceThreatCore(scheme, amount, source, allowInterrupt, activationThreat, sourceCharacter);
+            if (sourceCard != null && !ReferenceEquals(sourceCard, CurrentEffectSourceCard))
+            {
+                using (EffectScope(sourceCard))
+                    PlaceThreatCore(scheme, amount, source, allowInterrupt, activationThreat, sourceCharacter);
+                return;
+            }
+            if (sourceCard == null && CurrentEffectSourceCard == null && ResolvingEventCard == null &&
+                CurrentResolvedSourceCard == null)
+            {
+                Card resolved = ResolveSourceCardUnique(source);
+                if (resolved != null)
+                {
+                    using (PushResolvedSource(resolved))
+                        PlaceThreatCore(scheme, amount, source, allowInterrupt, activationThreat, sourceCharacter);
+                    return;
+                }
+            }
+            PlaceThreatCore(scheme, amount, source, allowInterrupt, activationThreat, sourceCharacter);
         }
 
         private void PlaceThreatCore(Card scheme, int amount, string source = null, bool allowInterrupt = true, bool activationThreat = false, Card sourceCharacter = null)
@@ -4503,10 +4544,24 @@ namespace MarvelChampionsPC.Engine
                                  ThreatRemovalSource via = ThreatRemovalSource.Direct,
                                  Card sourceCharacter = null, Card sourceCard = null)
         {
-            if (sourceCard == null || ReferenceEquals(sourceCard, CurrentEffectSourceCard))
-            { RemoveThreatCore(scheme, amount, source, via, sourceCharacter); return; }
-            using (EffectScope(sourceCard))
-                RemoveThreatCore(scheme, amount, source, via, sourceCharacter);
+            if (sourceCard != null && !ReferenceEquals(sourceCard, CurrentEffectSourceCard))
+            {
+                using (EffectScope(sourceCard))
+                    RemoveThreatCore(scheme, amount, source, via, sourceCharacter);
+                return;
+            }
+            if (sourceCard == null && CurrentEffectSourceCard == null && ResolvingEventCard == null &&
+                CurrentResolvedSourceCard == null)
+            {
+                Card resolved = ResolveSourceCardUnique(source);
+                if (resolved != null)
+                {
+                    using (PushResolvedSource(resolved))
+                        RemoveThreatCore(scheme, amount, source, via, sourceCharacter);
+                    return;
+                }
+            }
+            RemoveThreatCore(scheme, amount, source, via, sourceCharacter);
         }
 
         private void RemoveThreatCore(Card scheme, int amount, string source = null, ThreatRemovalSource via = ThreatRemovalSource.Direct, Card sourceCharacter = null)
@@ -4553,7 +4608,7 @@ namespace MarvelChampionsPC.Engine
             }
             // Wave 10 — 위협 제거 차단(헬스키친을 지켜라·법률 실무·썬더볼츠·파토스를 구현하라).
             if (W103ThreatRemovalBlocked(scheme) || W104ThreatRemovalBlocked(scheme, via) ||
-                W106BlocksThreatRemoval(scheme, via) || W111ThreatRemovalBlocked(scheme, via))   // Wave 11 — 감각 집중: 데어데블/맷 머독만 제거 가능
+                W106BlocksThreatRemoval(scheme, via) || W111ThreatRemovalBlocked(scheme, via, sourceCharacter))   // Wave 11 — 감각 집중: 데어데블/맷 머독만 제거 가능
             {
                 Say($"{scheme.Name}: 지금은 이 음모의 위협을 제거할 수 없습니다.");
                 Ui.Sound(SoundKind.Deny);
@@ -4833,7 +4888,7 @@ namespace MarvelChampionsPC.Engine
                 // 구간64 A2 — 저지한 캐릭터(동료 저지면 그 동료)를 넘긴다.
                 // (저지) 라벨 능력은 RRG상 아이덴티티가 한 저지라 Identity가 맞다.
                 W114AfterCharacterThwarts(sourceCharacter ?? Identity);
-            if (!GameEnded && removedNow > 0) W111AfterThreatRemoved(scheme, removedNow, via);   // Wave 11 — 킹핀 밑에서 자람 반응
+            if (!GameEnded && removedNow > 0) W111AfterThreatRemoved(scheme, removedNow, via, sourceCharacter);   // Wave 11 — 킹핀 밑에서 자람 반응
             if (!GameEnded && removedNow > 0) W113AfterThreatRemoved(scheme, removedNow);   // Wave 11 — 붕괴하는 다리(60180) 위협 1개 되놓기
             if (W102AfterThreatRemoved(scheme, cleared)) { Ui.Refresh(); return; }   // Wave 10 — 편 가르기(56128a) 마지막 위협 제거 뒤 뒤집기
             bool w95EmpathyDone = W95AfterThreatRemoved(scheme, removedNow);   // Wave 9 — 공감의 표시(51017)
@@ -4890,6 +4945,9 @@ namespace MarvelChampionsPC.Engine
             //  중첩 격파에 흔들리지 않게 지역 변수 사본을 쓴다.
             PlayerState schemeDefeatCredit = CurrentDefeatCredit();
             LastSchemeDefeatCredit = schemeDefeatCredit;
+            // 큰 작업 1번 — 격파 출처 카드/캐릭터도 함께 확정한다.
+            LastSchemeDefeatSourceCard = ResolvingEventCard ?? CurrentEffectSourceCard ?? CurrentResolvedSourceCard;
+            LastSchemeDefeatSourceCharacter = ThreatSourceCharacter();
             // 구간13 — 와스프(13001a)용 격파 주체: 히어로 저지(기본 저지·저지 능력/이벤트)
             // 또는 해결 중인 이벤트일 때만. 동료 저지·직접 제거 서포트 효과는 제외된다.
             LastSchemeDefeatByIdentityOrEvent = schemeDefeatCredit != null &&
@@ -5156,10 +5214,11 @@ namespace MarvelChampionsPC.Engine
             // 구간60 E11 — "내 복수를 해줘!"(59024)·만인 대 만인(59041)은 격파 확정 뒤에만.
             int w106AvengeCount = ally.Attachments.Count(a => a.Def != null &&
                 a.Def.Code == "59024" && !IsTextBlanked(a));
-            if (W93RescuedLeavesPlay(ally)) return;   // v3.16.14 — 구출 동료는 구금실 덱 맨 아래로
-            // v3.16.14 — 경계 수준 강제 반응(결과 피해 제외) · 초인 유괴 끼워 넣기.
+            // v3.16.14 — 경계 수준 강제 반응(결과 피해 제외)은 종전대로 먼저.
             if (!_w83ConsequentialDefeat && ally != null) W92OnCharacterDefeated(ally.Name);
-            if (W92TryAbductAlly(ally)) { _w83ConsequentialDefeat = false; Ui.Refresh(); return; }
+            // 대기 3번 — 격파 경로에서도 초인 유괴가 구출 동료 구금실행보다 먼저다.
+            if (AllyLeavesPlay(ally, "격파")) { _w83ConsequentialDefeat = false; Ui.Refresh(); return; }
+            if (W93RescuedLeavesPlay(ally)) return;   // v3.16.14 — 구출 동료는 구금실 덱 맨 아래로
             if (ally != null && ally.Def != null && ally.Def.Code == "50091")
             {
                 // 구출된 포로 — 승리 -1이라 격파되면 승리 영역으로 간다.

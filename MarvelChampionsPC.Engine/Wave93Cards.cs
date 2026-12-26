@@ -226,6 +226,8 @@ namespace MarvelChampionsPC.Engine
                     Card pick = rescued.Count == 1 ? rescued[0]
                         : PickCharacter("인질극 — 장착할 구출된 동료", rescued, true);
                     if (pick == null) return;
+                    // 대기 3번 — 구출된 동료가 인질극에 장착되는 것도 이탈이라 유괴가 먼저다.
+                    if (AllyLeavesPlay(pick, "인질극 장착")) break;
                     foreach (PlayerState p in Players) p.Play.Remove(pick);
                     pick.Host = scheme;
                     scheme.Attachments.Add(pick);

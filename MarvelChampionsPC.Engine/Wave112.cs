@@ -234,6 +234,8 @@ namespace MarvelChampionsPC.Engine
         public void W112RemoveFromGame(Card c, string source)
         {
             if (c == null) return;
+            // 대기 3번 — 플레이 중인 동료의 게임 제거도 이탈이라 초인 유괴가 먼저 끼워 넣는다.
+            if (AllPlay.Contains(c) && AllyLeavesPlay(c, "게임에서 제거")) return;
             if (Minions.Contains(c) && W65PsionicShieldSave(c)) return;   // 항목10 — 제거 대신 치료
             EncounterDeck.Remove(c);
             EncounterDiscard.Remove(c);

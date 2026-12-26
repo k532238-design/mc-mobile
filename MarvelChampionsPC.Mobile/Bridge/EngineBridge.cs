@@ -619,16 +619,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 Faction target = DeckDefinition.AspectFromKey(aspectKey);
                 if (target == Faction.Basic) { PostDeckInternal(new MenuState.DeckFilter { Aspect = "basic" }); return; }
                 var filter = new MenuState.DeckFilter { Aspect = AspectKeyOf(target) };
-                // PC판 — 성향을 바꾸면 기존 성향 카드는 덱에서 빠진다(공용 카드는 남는다).
-                List<string> sig = new List<string>();
-                try { foreach (DeckEntry e in DeckRules.Signature(_deck.HeroKey)) sig.Add(e.Code); } catch { }
-                List<DeckEntry> others = DeckRules.CardsOfOtherAspects(_deck, target);
-                foreach (DeckEntry e in new List<DeckEntry>(others))
-                {
-                    if (sig.Contains(e.Code)) continue;
-                    _deck.Set(e.Code, 0);
-                }
-                _deck.AspectKey = AspectKeyOf(target);
+                // PC판 — 성향을 바꾸면 기존 성향 카드는 덱에서 빠진다(공용·고유·예외 카드는 남는다).
+                DeckRules.SwitchAspect(_deck, target);
                 PostDeckInternal(filter);
             }
         }
@@ -665,7 +657,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     o["factionKey"] = AspectKeyOf(d.Faction);
                     o["canSwitch"] = block.Contains("성향을 바꿔야");
                     Post(o);
-                    PostDeckInternal(FilterOf(req));
+                    // 덱 상태를 뒤이어 보내면 화면 재렌더가 방금 띄운 확인창을 지운다
+                    // (성향 변경 확인창이 뜨자마자 사라져 바꿀 수 없던 원인, 2026-12-26).
+                    // 차단 시 덱은 변하지 않았으므로 다시 보낼 필요가 없다.
                     return;
                 }
                 int limit = 99;

@@ -595,6 +595,23 @@ namespace MarvelChampionsPC.Ui
                 tab.MouseLeftButtonUp += (s, e) =>
                 {
                     Audio.Play(SoundKind.Click);
+                    // 2026-12-26 — 다른 성향 탭을 누르면 확인창을 띄우고, 수락하면
+                    // 기존 성향 카드를 빼고 성향을 바꾼다. 취소하면 탭도 덱도 그대로다.
+                    int removes = DeckRules.AspectSwitchRemoveCount(_deck, fac);
+                    if (removes > 0)
+                    {
+                        ShowConfirm("성향 변경",
+                            $"성향을 {DeckRules.FactionKo(fac)}으로 변경하시겠습니까?\n기존 성향 카드 {removes}장이 제거됩니다.",
+                            "변경한다", () =>
+                            {
+                                DeckRules.SwitchAspect(_deck, fac);
+                                _deckAspectTab = fac;
+                                _showSignature = false;
+                                _showNemesis = false;
+                                ShowDeckBuilder();
+                            });
+                        return;
+                    }
                     _deckAspectTab = fac;
                     _showSignature = false;
             _showNemesis = false;
@@ -845,12 +862,8 @@ namespace MarvelChampionsPC.Ui
                     if (int.TryParse(_deckWaveFilter.Substring(4), out wantWave) &&
                         DeckRules.WaveOf(d) != wantWave) continue;
                 }
-                if (q.Length > 0)
-                {
-                    if (d.Ko.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 &&
-                        d.Text.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 &&
-                        d.En.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                }
+                // 검색은 이름·본문뿐 아니라 특성(테크/Tech)·키워드까지 본다(2026-12-26).
+                if (q.Length > 0 && !DeckRules.SearchMatches(d, q)) continue;
                 _poolPanel.Children.Add(PoolTile(d, false));
             }
             if (_poolPanel.Children.Count == 0)
@@ -1484,10 +1497,8 @@ namespace MarvelChampionsPC.Ui
                     ShowConfirm("성향 변경", $"성향을 {DeckRules.FactionKo(target)}으로 변경하시겠습니까?\n기존 성향 카드가 제거됩니다.",
                         "변경한다", () =>
                         {
-                            foreach (DeckEntry e in DeckRules.CardsOfOtherAspects(_deck, target).ToList())
-                                _deck.Set(e.Code, 0);
+                            DeckRules.SwitchAspect(_deck, target);
                             _deck.Set(code, _deck.CountOf(code) + 1);
-                            _deck.AspectKey = DeckDefinition.AspectKeyOf(target);
                             _deckAspectTab = target;
                             ShowDeckBuilder();
                         });

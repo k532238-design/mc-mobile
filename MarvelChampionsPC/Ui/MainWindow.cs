@@ -57,6 +57,9 @@ namespace MarvelChampionsPC.Ui
         // 결제 바 / 선택 바
         private Border _payBar;
         private TextBlock _payRemain, _paySub;
+        // 조직 지원(50014) 결제 — 가운데 창에 본체·소진 후보를 카드 모습으로 나열(2026-12-26).
+        private WrapPanel _payOrgCards;
+        private readonly List<CardView> _payOrgViews = new List<CardView>();
         private Border _btnPay, _btnPayCancel;
         private Border _choiceBar;
         private TextBlock _choiceTitle, _choiceHint, _choiceDefense, _choiceKeywords;
@@ -545,6 +548,13 @@ namespace MarvelChampionsPC.Ui
             _paySub.HorizontalAlignment = HorizontalAlignment.Center;
             _paySub.Margin = new Thickness(0, 2, 0, 0);
             sp.Children.Add(_paySub);
+            _payOrgCards = new WrapPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 8, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+            sp.Children.Add(_payOrgCards);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
             _btnPay = Theme.Button("지불하기", PaymentConfirm, Theme.Green, 13);
             _btnPayCancel = Theme.Button("취소", () => PaymentCancel(), Theme.Line, 13);
@@ -3669,6 +3679,7 @@ namespace MarvelChampionsPC.Ui
                 Need = request.RequirePhysical ? request.PhysicalNeeded : request.Cost
             };
             _pay = session;
+            BuildPayOrgCards(request);
             _payBar.Visibility = Visibility.Visible;
             SetButtonText(_btnPay, string.IsNullOrEmpty(request.ConfirmLabel) ? "지불하기" : request.ConfirmLabel);
             // 취소 불가 결제(음파 폭발 등)는 취소 버튼 자체를 숨긴다(2026-12-18).
@@ -5512,6 +5523,48 @@ namespace MarvelChampionsPC.Ui
 
         // ◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀◀ 결제
 
+        /// <summary>조직 지원(50014) 결제면 창을 화면 가운데로 옮기고 본체·소진 후보를
+        /// 카드 모습으로 나열한다(2026-12-26 사용자 요청). 후보는 본체를 먼저 골라야
+        /// 선택 가능해지는 기존 규칙(PaymentToggle·W91OrgOptionSelectable) 그대로다.</summary>
+        private void BuildPayOrgCards(PaymentRequest request)
+        {
+            _payOrgViews.Clear();
+            if (_payOrgCards != null) _payOrgCards.Children.Clear();
+            var orgOpts = request != null && request.Options != null
+                ? request.Options.Where(o => o != null && o.Source == "w91org" && o.Card != null && o.Value > 0).ToList()
+                : new List<ResourceOption>();
+            bool orgPay = orgOpts.Count > 0;
+            _payBar.VerticalAlignment = orgPay ? VerticalAlignment.Center : VerticalAlignment.Top;
+            _payBar.Margin = orgPay ? new Thickness(0) : new Thickness(0, 70, 0, 0);
+            if (_payOrgCards == null) return;
+            _payOrgCards.Visibility = orgPay ? Visibility.Visible : Visibility.Collapsed;
+            if (!orgPay) return;
+            var cards = new List<Card>();
+            ResourceOption body = request.Options.FirstOrDefault(o => o != null && o.Source == "hand" &&
+                o.Card != null && o.Card.Def != null && o.Card.Def.Code == "50014" && o.Value > 0);
+            if (body != null) cards.Add(body.Card);
+            foreach (ResourceOption o in orgOpts)
+                if (!cards.Contains(o.Card)) cards.Add(o.Card);
+            foreach (Card c in cards)
+            {
+                var view = new CardView(c, 96, false, true, CardCrop.Hand);
+                view.Clicked += v => PaymentToggle(v.Card);
+                _payOrgViews.Add(view);
+                // 본체·후보 모두 카드 아래에 생성 자원(인쇄 자원)을 같은 방식으로 표시한다.
+                var cell = new StackPanel { Margin = new Thickness(4, 0, 4, 0) };
+                cell.Children.Add(view);
+                var tag = new TextBlock { TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 2, 0, 0) };
+                var resOpts = request.Options.Where(o => o != null && o.Card != null &&
+                    o.Card.Uid == c.Uid && o.Value > 0 &&
+                    (o.Source == "w91org" || o.Source == "hand")).ToList();
+                string markup = string.Join(" ", resOpts.SelectMany(o =>
+                    Enumerable.Repeat("[" + o.Type + "]", Math.Max(1, o.Value))));
+                if (markup.Length > 0) RichText.Fill(tag, markup, 13, Theme.Dim);
+                cell.Children.Add(tag);
+                _payOrgCards.Children.Add(cell);
+            }
+        }
+
         private int EffectiveNeed()
         {
             if (_pay == null) return 0;
@@ -5572,6 +5625,19 @@ namespace MarvelChampionsPC.Ui
                 if (byCard.ContainsKey(o.Card.Uid)) v.SetHighlight(HighlightKind.Selected);
                 else if (doubleCard.ContainsKey(o.Card.Uid)) v.SetHighlight(HighlightKind.Double);
                 else v.SetHighlight(HighlightKind.Payable);
+            }
+
+            // 조직 지원 후보 카드 줄 — 선택/선택 가능 표시를 보드 하이라이트와 맞춘다.
+            foreach (CardView ov in _payOrgViews)
+            {
+                if (ov.Card == null) continue;
+                var cardOpts = _pay.Req.Options.Where(o => o.Card != null && o.Card.Uid == ov.Card.Uid && o.Value > 0).ToList();
+                bool sel = cardOpts.Any(o => _pay.Selected.Contains(o.Id));
+                bool selectable = cardOpts.Any(o =>
+                    MarvelChampionsPC.Engine.Game.W91OrgOptionSelectable(selectedOpts, o));
+                ov.SetHighlight(sel ? HighlightKind.Selected
+                    : selectable ? HighlightKind.Payable : HighlightKind.None);
+                ov.Opacity = sel || selectable ? 1.0 : 0.38;
             }
 
             // v2.0.1 — 헬리캐리어는 결제 창에서 클릭해 쓰지 않는다. 카드의 [행동]으로만 발동한다.

@@ -1052,7 +1052,9 @@ namespace MarvelChampionsPC.Engine
             {
                 Card ally = W112PursuitAlly;
                 W112PursuitAlly = null;
-                if (!AllPlay.Contains(ally) && !GameEnded)
+                // 대기 3번 — 초인 유괴 아래 끼워진 동료는 격파된 게 아니다.
+                bool allyAbducted = ally.Host != null && ally.Host.Def != null && ally.Host.Def.Code == "50081";
+                if (!allyAbducted && !AllPlay.Contains(ally) && !GameEnded)
                     W112RemoveFromGame(ally, "끈질긴 추격");
             }
             Ui.Refresh();
@@ -1072,7 +1074,9 @@ namespace MarvelChampionsPC.Engine
                 W112RaiseStakesCard = null;
                 Card defeated = W112RaiseSnapshot.FirstOrDefault(ch =>
                     ch != null && ch.Def != null &&
-                    ((ch.Def.Kind == CardType.Ally && !AllPlay.Contains(ch)) ||
+                    // 대기 3번 — 초인 유괴 아래 끼워진 동료는 격파된 게 아니다.
+                    ((ch.Def.Kind == CardType.Ally && !AllPlay.Contains(ch) &&
+                      !(ch.Host != null && ch.Host.Def != null && ch.Host.Def.Code == "50081")) ||
                      Players.Any(p => p != null && p.Defeated && p.Identity == ch)));
                 W112RaiseSnapshot.Clear();
                 if (raise.Host == Villain)

@@ -1647,7 +1647,9 @@ namespace MarvelChampionsPC.Engine
             using (As(owner))
                 AttackPlayer(amount, overkill, stunOnDamage, source + " → 베놈", allowBackflip, attacker, venom);
             // 그 공격으로 베놈이 격파됐으면 베놈과 이 카드를 승리 영역에 넣는다.
-            if (!AllPlay.Contains(venom) && !VictoryDisplay.Contains(venom))
+            // 대기 3번 — 초인 유괴 아래 끼워진 베놈은 격파된 게 아니므로 승리 영역으로 뜯어가지 않는다.
+            bool venomAbducted = venom.Host != null && venom.Host.Def != null && venom.Host.Def.Code == "50081";
+            if (!venomAbducted && !AllPlay.Contains(venom) && !VictoryDisplay.Contains(venom))
             {
                 foreach (PlayerState pl in Players)
                 {

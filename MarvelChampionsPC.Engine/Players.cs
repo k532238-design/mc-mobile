@@ -1050,6 +1050,79 @@ namespace MarvelChampionsPC.Engine
         public PlayerState CurrentEffectController =>
             _effectStack.Count > 0 ? _effectStack[_effectStack.Count - 1].Controller : null;
 
+        // ══════════════ 큰 작업 1번 — 출처·행위자 추적 구조 변경 (2026-12-26)
+        // DealDamage/RemoveThreat/PlaceThreat 진입점에서 출처 이름이 실물 카드
+        // 하나로 유일하게 확정되면 그 카드를 이 스택에 실어, 하위 판정
+        // (인쇄 자원·행위자·출처 캐릭터)이 이름 재탐색·활성 플레이어 추정 없이
+        // 출처 카드와 조종자를 그대로 쓴다. 라벨·창 표시는 건드리지 않는다
+        // (EffectScope와 분리 — 공격 라벨 판정 변화 방지).
+        private readonly List<Card> _resolvedSourceStack = new List<Card>();
+
+        /// <summary>진입점에서 확정된 출처 카드(없으면 null).</summary>
+        public Card CurrentResolvedSourceCard =>
+            _resolvedSourceStack.Count > 0 ? _resolvedSourceStack[_resolvedSourceStack.Count - 1] : null;
+
+        public ResolvedSourceScope PushResolvedSource(Card source)
+        {
+            _resolvedSourceStack.Add(source);
+            return new ResolvedSourceScope(this);
+        }
+
+        public struct ResolvedSourceScope : IDisposable
+        {
+            private readonly Game _g;
+            internal ResolvedSourceScope(Game g) { _g = g; }
+            public void Dispose()
+            {
+                if (_g != null && _g._resolvedSourceStack.Count > 0)
+                    _g._resolvedSourceStack.RemoveAt(_g._resolvedSourceStack.Count - 1);
+            }
+        }
+
+        /// <summary>출처를 확정하지 못해 폴백(활성 플레이어 추정·이름 모호 등)을 쓴 지점 기록.
+        /// 같은 항목은 한 번만 남긴다. 남은 폴백 목록 보고·회귀 확인용.</summary>
+        public readonly List<string> SourceFallbackLog = new List<string>();
+
+        public void RecordSourceFallback(string kind, string sourceName)
+        {
+            string entry = kind + ": " + (string.IsNullOrEmpty(sourceName) ? "(이름 없음)" : sourceName);
+            if (SourceFallbackLog.Count < 200 && !SourceFallbackLog.Contains(entry))
+                SourceFallbackLog.Add(entry);
+        }
+
+        /// <summary>출처 이름이 실물 카드 하나로 유일하게 확정되는가.
+        /// 같은 이름 실물이 여럿이어도 카드 코드와 조종자가 전부 같으면 하나로 본다.
+        /// 코드나 조종자가 갈리면 추정하지 않고 null + 폴백 기록.</summary>
+        public Card ResolveSourceCardUnique(string sourceName)
+        {
+            string name = NormalizeSourceCardName(sourceName);
+            if (string.IsNullOrEmpty(name)) return null;
+            foreach (IEnumerable<Card> zone in new[] { InPlayCards(), OffPlayCards() })
+            {
+                Card found = null;
+                string foundCode = null;
+                PlayerState foundCtl = null;
+                bool any = false, ambiguous = false;
+                foreach (Card c in zone)
+                {
+                    if (c == null || c.Def == null || c.Name != name) continue;
+                    any = true;
+                    PlayerState ctl = EffectSourceControllerOf(c) ?? c.Owner;
+                    if (found == null) { found = c; foundCode = c.Def.Code; foundCtl = ctl; }
+                    else if (c.Def.Code != foundCode || !ReferenceEquals(ctl, foundCtl))
+                        ambiguous = true;
+                }
+                if (!any) continue;
+                if (ambiguous)
+                {
+                    RecordSourceFallback("동명 이종/조종자 갈림", sourceName);
+                    return null;
+                }
+                return found;
+            }
+            return null;
+        }
+
         /// <summary>
         /// 정리2 묶음2 근사7·10 공용 — 이번 피해의 출처 카드가 그 인쇄 자원을 가졌는가.
         /// 해결 중 이벤트 → 타격 중인 공격자 → 효과 출처 범위 카드 순으로 확정하고,
@@ -1066,7 +1139,7 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public bool SourceHasPrintedResource(string type, string sourceName = null)
         {
-            Card src = ResolvingEventCard ?? GmwCurrentStrikeAttacker ?? CurrentEffectSourceCard;
+            Card src = ResolvingEventCard ?? GmwCurrentStrikeAttacker ?? CurrentEffectSourceCard ?? CurrentResolvedSourceCard;
             if (src != null && src.Def != null)
                 return src.Def.Res != null && src.Def.Res.Contains(type);
             if (sourceName == "기본 공격" && Active != null && Active.Identity != null &&
@@ -1110,16 +1183,26 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>같은 이름 실물이 있으면 인쇄 자원 보유 여부. 동명 실물의 답이 갈리면
         /// 종전 판정(하나라도 있으면 보유)을 유지하고, 없으면 null.</summary>
-        private static bool? PrintedResourceOfNamed(IEnumerable<Card> cards, string name, string type)
+        private bool? PrintedResourceOfNamed(IEnumerable<Card> cards, string name, string type)
         {
-            bool found = false;
+            // 큰 작업 1번 — 동명 실물의 답이 갈리면 "하나라도 있으면 보유"로 추정하지
+            // 않는다. 확정할 수 없으면 폴백 기록을 남기고 null(미확정)로 돌려준다.
+            bool found = false, any = false, all = true;
             foreach (Card c in cards)
             {
                 if (c == null || c.Def == null || c.Name != name) continue;
                 found = true;
-                if (c.Def.Res != null && c.Def.Res.Contains(type)) return true;
+                bool has = c.Def.Res != null && c.Def.Res.Contains(type);
+                any |= has;
+                all &= has;
             }
-            return found ? (bool?)false : null;
+            if (!found) return null;
+            if (any && !all)
+            {
+                RecordSourceFallback("동명 이종 인쇄 자원 갈림", name);
+                return null;
+            }
+            return any;
         }
 
         /// <summary>정리4 묶음A — 판에 있는 카드 전부(장착물 포함).</summary>
@@ -1190,6 +1273,8 @@ namespace MarvelChampionsPC.Engine
                 return EffectSourceControllerOf(ResolvingEventCard);
             if (CurrentEffectSourceCard != null)
                 return CurrentEffectController;
+            if (CurrentResolvedSourceCard != null)
+                return EffectSourceControllerOf(CurrentResolvedSourceCard) ?? CurrentResolvedSourceCard.Owner;
             // 정리4 묶음A 근사8 — 범위 카드가 없어도 범위 코드가 조우 카드면 조우 측이다
             // (종전에는 범위를 연 시점의 활성 플레이어로 추정됐다).
             if (CurrentEffectIsEncounter) return null;
@@ -1232,7 +1317,11 @@ namespace MarvelChampionsPC.Engine
                     if (found == null) found = ctl;
                     else if (!ReferenceEquals(found, ctl)) ambiguous = true;
                 }
-                if (any) return ambiguous ? null : found;
+                if (any)
+                {
+                    if (ambiguous) RecordSourceFallback("동명 조종자 갈림", sourceName);
+                    return ambiguous ? null : found;
+                }
             }
             return null;
         }
@@ -1267,6 +1356,9 @@ namespace MarvelChampionsPC.Engine
                         return null;
                 }
             }
+            // 큰 작업 1번 — 여기까지 오면 출처를 확정할 수 없어 활성 플레이어로
+            // 추정하는 잔여 폴백이다. 지점을 기록해 목록으로 남긴다.
+            if (Players.Count > 0) RecordSourceFallback("행위자 활성 플레이어 추정", sourceName);
             return Players.Count > 0 ? Active : null;
         }
 
@@ -1280,7 +1372,7 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public Card ThreatSourceCharacter(string sourceName = null)
         {
-            Card src = CurrentEffectSourceCard;
+            Card src = CurrentEffectSourceCard ?? CurrentResolvedSourceCard;
             if (src != null && src.Def != null)
             {
                 if (IsCharacterCard(src)) return src;
@@ -1344,9 +1436,30 @@ namespace MarvelChampionsPC.Engine
         /// <paramref name="abilityLabel"/>을 명시한 경우에만 싣는다(플레이 범위 상속 방지).</summary>
         public EffectSourceScope EffectScope(string name, string code, string summary = null, Card source = null,
                                              bool abilityLabel = false,
-                                             bool? attackLabel = null, bool? thwartLabel = null)
+                                             bool? attackLabel = null, bool? thwartLabel = null,
+                                             PlayerState controllerOverride = null)
         {
-            PlayerState controller = source != null ? EffectSourceControllerOf(source) : Active;
+            // 큰 작업 1번 — 조종자를 아는 호출부(반응 offer 소유자 등)는 명시로 넘긴다.
+            // 카드 객체가 없어도 코드가 조우 카드면 조종자가 없고, 이름이 실물 하나로
+            // 확정되면 그 조종자를 쓴다. 그래도 모르면 활성 플레이어 추정 + 기록.
+            PlayerState controller;
+            if (controllerOverride != null) controller = controllerOverride;
+            else if (source != null) controller = EffectSourceControllerOf(source);
+            else
+            {
+                CardDef codeDef = !string.IsNullOrEmpty(code) ? CardDatabase.CanonicalDef(code) : null;
+                if (codeDef != null && codeDef.Faction == Faction.Encounter) controller = null;
+                else
+                {
+                    Card named = ResolveSourceCardUnique(name);
+                    if (named != null) controller = EffectSourceControllerOf(named) ?? named.Owner;
+                    else
+                    {
+                        controller = Active;
+                        RecordSourceFallback("효과 범위 조종자 활성 플레이어 추정", name);
+                    }
+                }
+            }
             CardDef def = source != null ? source.Def
                 : (!string.IsNullOrEmpty(code) ? CardDatabase.CanonicalDef(code) : null);
             bool label = def != null && (abilityLabel || def.Kind != CardType.Event);
@@ -1418,6 +1531,12 @@ namespace MarvelChampionsPC.Engine
         /// 포로 수용소 04141·히드라 증원 04143 등) 판정에 쓴다. CompleteSideScheme 진입 시 확정한다.
         /// </summary>
         public PlayerState LastSchemeDefeatCredit;
+
+        /// <summary>큰 작업 1번 — 가장 최근 부가 음모 격파의 출처 카드/캐릭터.
+        /// 넬슨 앤 머독(60015)처럼 격파한 카드 자체가 조건인 판정에 쓴다.
+        /// CompleteSideScheme 진입 시 확정한다(모르면 null).</summary>
+        public Card LastSchemeDefeatSourceCard;
+        public Card LastSchemeDefeatSourceCharacter;
 
         /// <summary>
         /// 구간13 — 가장 최근 하수인 격파가 "아이덴티티 본인 또는 플레이한 이벤트"에

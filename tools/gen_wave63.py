@@ -137,7 +137,7 @@ def build_card(c):
         entry["boostText"] = ko["boostText"]
     if code in TEMPORARY:
         entry["temporary"] = True
-    if code in ("33024", "33025", "33026", "34025", "34026", "34027"):
+    if code in ("34024",):  # 기본덱 전수조사 구간6~7: 휴식 시간만 Max 1 per player, 에너지/천재/힘 재판은 아님
         entry["maxOne"] = True
     # 피닉스 포스는 덱에 넣지 않고 셋업으로 놓인다 — 인쇄 비용이 없어 0 으로 둔다(섀도우캣 질량 형태와 같다).
     if code in ("34002a", "34002b"):

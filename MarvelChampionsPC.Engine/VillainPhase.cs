@@ -1096,6 +1096,10 @@ namespace MarvelChampionsPC.Engine
         /// <summary>★부스트(27122)로 이번 공격이 간접 피해가 됐는가 — StrikeTarget에서 전환한다.</summary>
         private bool _attackBecameIndirect;
         private int _indirectAttackAmount;
+        /// <summary>2026-12-26 — 부스트 결과창 표시 기준 override. 지연 부스트 등록 시점의
+        /// 기본 공격력으로 표시하면, 방어 선언 전에 에너지 배리어 등으로 방지·감소된
+        /// 피해가 결과창에 차감 전 숫자로 뜬다. 공개 시점의 실제 부스트 전 총량을 쓴다.</summary>
+        private int? _boostMathBaseOverride;
         /// <summary>구간48 E2 — 공격자별 마지막으로 공개된 공격 부스트 아이콘 합(취소 차감 후).
         /// 직접 공격 경로는 부스트가 방어 해결 중 공개돼 지역 atk에 반영되지 않으므로,
         /// 엑소더스(49028) "총 공격력"처럼 공격 뒤 총량이 필요한 곳이 여기서 가져가 소비한다.</summary>
@@ -1233,7 +1237,7 @@ namespace MarvelChampionsPC.Engine
         /// 피해 전에 해결하고, 부스트로 바뀐 빌런 공격력·압살을 반영한다.
         /// </summary>
         public void RevealPendingAttackBoost(ref int amount, ref bool overkill, Card src,
-            bool allowIndirectConvert = true)
+            bool allowIndirectConvert = true, int? mathBaseOverride = null)
         {
             if (!HasPendingAttackBoostFor(src)) return;
             // 큰 변경 — 부스트 공개가 시작되면 방어 소모 기록을 닫는다. ★ 해결 중
@@ -1247,8 +1251,11 @@ namespace MarvelChampionsPC.Engine
             int atkBefore = src != null && src == Villain ? VillainAtk : 0;
             Card villainBefore = Villain;
             int icons;
+            // 표시 기준은 공개 시점의 부스트 전 총량(amount)이다 — 방어 선언 전
+            // 방지·감소(에너지 배리어·고도 우위 등)와 개시 뒤 공격 보정이 모두 반영된 값.
+            _boostMathBaseOverride = Math.Max(0, mathBaseOverride ?? amount);
             try { icons = draw(); }
-            finally { _preDealtBoostCards = null; }
+            finally { _preDealtBoostCards = null; _boostMathBaseOverride = null; }
             if (src != null) _lastRevealedAttackBoostIcons[src] = icons;   // 구간48 E2 — 총 공격력 계산용
             amount = Math.Max(0, amount + icons);
             // 구간35 E3 — 선제 공격(05014·38015)은 부스트 카드가 공개될 때의 난입이라
@@ -1331,12 +1338,14 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        /// <summary>간접 공격 등 방어 선언이 없는 경로에서 지연 부스트를 공개해 아이콘 합을 받는다.</summary>
-        public int RevealPendingAttackBoostAmount(Card src)
+        /// <summary>간접 공격 등 방어 선언이 없는 경로에서 지연 부스트를 공개해 아이콘 합을 받는다.
+        /// preBoostTotal은 호출 쪽이 아이콘을 더할 부스트 전 총량 — 결과창 표시 기준으로 쓴다.</summary>
+        public int RevealPendingAttackBoostAmount(Card src, int preBoostTotal)
         {
             int amount = 0;
             bool overkill = false;
-            RevealPendingAttackBoost(ref amount, ref overkill, src, allowIndirectConvert: false);
+            RevealPendingAttackBoost(ref amount, ref overkill, src, allowIndirectConvert: false,
+                mathBaseOverride: preBoostTotal);
             return amount;
         }
 
@@ -1819,6 +1828,10 @@ namespace MarvelChampionsPC.Engine
         /// <summary>부스트 카드를 뽑아 공개하고 아이콘 합을 돌려준다.</summary>
         /// <remarks>총 결과(=기본값+부스트 합)를 함께 보여 주기 위해 전부 뽑은 뒤 한 장씩 공개한다.</remarks>
         public int DrawBoostCards(int count, string label, BoostKind kind = BoostKind.Attack, int baseValue = 0, Card activatingEnemy = null, bool activation = true, bool boostForbidden = false)        {   // 구간51 E5 — 목숨을 건 승부는 활성화일 때만
+            // 2026-12-26 — 지연 공개면 등록 시점 기본값 대신 공개 시점 총량으로 표시한다.
+            // 중첩 DrawBoostCards가 가로채지 않게 첫 호출에서 소비한다.
+            int displayBase = _boostMathBaseOverride ?? baseValue;
+            _boostMathBaseOverride = null;
             BoostActivatingEnemy = activatingEnemy;   // 웨이브2 재검사 — ★부스트 "this enemy" 판정용
             // 구간62 E12 — 간접 공격처럼 AttackPlayer를 거치지 않는 활성화도
             // 부스트 뽑기 시점에 초과 피해 기록을 비운다(피해 적용 전이다).
@@ -1913,7 +1926,7 @@ namespace MarvelChampionsPC.Engine
                 }
             W95DrawExtraBoostCards(count, kind, activatingEnemy, activation);   // Wave 9 — 클로·조이스틱·목숨을 건 승부
             // v3.15.12 — 뒷면 부스트 카드는 위에서 이미 더했다(뽑은 장수만큼 조우 덱에서 꺼냈다).
-            BoostMathBase = baseValue;
+            BoostMathBase = displayBase;
             // Wave 9 — 하늘 높이(53005): 부스트 카드가 주어진 직후, 아이콘 계산 전에 교환 제시.
             // 정리 3단계 항목12 — 초기·추가(W95)·뒷면 부스트를 포함해 주어진 카드마다 제시하고
             // 교환 대상도 그 카드로 특정한다(종전에는 첫 장에만 제시·교환).
@@ -2257,13 +2270,13 @@ namespace MarvelChampionsPC.Engine
             if (!ignoreBoost) icons = W71OfferLuckyAndGood(icons, kind);   // v3.16 운도 실력(40047) — 공격 활성화에서만
             if (BoostCards.Count > 1 && Ui is IBatchBoostUi batch)
             {
-                batch.ShowBoosts(new List<Card>(BoostCards), kind, baseValue, icons);
+                batch.ShowBoosts(new List<Card>(BoostCards), kind, displayBase, icons);
             }
             else
             {
                 foreach (Card boost in BoostCards)
                 {
-                    Ui.ShowBoost(boost, ignoreBoost ? 0 : boost.Def.Boost, kind, baseValue, icons);
+                    Ui.ShowBoost(boost, ignoreBoost ? 0 : boost.Def.Boost, kind, displayBase, icons);
                     Ui.Pause(380);
                 }
             }
@@ -3354,7 +3367,7 @@ namespace MarvelChampionsPC.Engine
             {
                 // 모킹버드 예약은 부스트 공개 전에 확정한다(중첩 공격 가로채기 방지).
                 bool mockingbirdPrevent = ConsumeMockingbirdPendingForIndirect(Villain);
-                dmg += RevealPendingAttackBoostAmount(Villain);   // 구간5B — 간접 공격은 여기서 공개
+                dmg += RevealPendingAttackBoostAmount(Villain, dmg);   // 구간5B — 간접 공격은 여기서 공개
                 ClearPendingDefenseLabelPreAttack(Villain);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
                 SmSandmanAttack(dmg, vname, mockingbirdPrevent);
             }
@@ -3365,7 +3378,7 @@ namespace MarvelChampionsPC.Engine
                 SmBoostIndirectAttack = false;
                 // 모킹버드 예약은 부스트 공개 전에 확정한다(중첩 공격 가로채기 방지).
                 bool mockingbirdPrevent = ConsumeMockingbirdPendingForIndirect(Villain);
-                dmg += RevealPendingAttackBoostAmount(Villain);
+                dmg += RevealPendingAttackBoostAmount(Villain, dmg);
                 ClearPendingDefenseLabelPreAttack(Villain);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
                 Say($"{vname}: 공격이 간접 피해 {dmg}점을 줍니다. (심비오트 괴수 부스트)");
                 var indirectSnapshot = SnapshotFriendlyCharacterDamage();
@@ -3922,7 +3935,7 @@ namespace MarvelChampionsPC.Engine
                 LastDefender = null;
                 LastDefenderPlayer = Active;
                 LastAttackUndefended = true;
-                amount += RevealPendingAttackBoostAmount(attacker);   // 구간5B — 간접 공격은 방어 선언이 없어 여기서 공개
+                amount += RevealPendingAttackBoostAmount(attacker, amount);   // 구간5B — 간접 공격은 방어 선언이 없어 여기서 공개
                 Say($"{attacker.Name}: 공격이 간접 피해 {amount}점을 줍니다.");
                 LastAttackPlayerMade = true;   // 구간4
                 LastAttackTargetedYou = true;   // 구간11 판단2 — 간접도 당신을 공격한 것
@@ -4195,7 +4208,7 @@ namespace MarvelChampionsPC.Engine
             // Wave 8 — 파이로(46025)의 공격은 간접 피해를 준다(방어 선언 없음).
             if (src != null && src.Def != null && src.Def.Code == "46025" && !IsTextBlanked(src) && targetedAlly == null)
             {
-                amount += RevealPendingAttackBoostAmount(src);   // 구간5B
+                amount += RevealPendingAttackBoostAmount(src, amount);   // 구간5B
                 Say($"파이로: 간접 피해 {amount}점");
                 AssignIndirectAttackDamage(amount, "파이로", src);   // 구간22 재검수 E7
                 LastAttackUndefended = true;
@@ -6245,7 +6258,7 @@ namespace MarvelChampionsPC.Engine
                     if (minion.Def.Code == "24065" && !IsTextBlanked(minion)) { atk += 2; Say("레커: 방어되지 않은 공격 → 공격력 +2"); }
                     SmBoostIndirectAttack = false;
                     LastAttackUndefended = true;   // 구간61 P6 — 간접 공격은 방어자 선언이 없다
-                    atk += RevealPendingAttackBoostAmount(minion);   // 구간5B — 간접 공격은 여기서 공개
+                    atk += RevealPendingAttackBoostAmount(minion, atk);   // 구간5B — 간접 공격은 여기서 공개
                     ClearPendingDefenseLabelPreAttack(minion);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
                     int indirectBefore = Identity != null ? Identity.Damage : 0;
                     Say($"{(minion.Def.Code == "16137" ? "스타샤크" : minion.Name)}: 공격이 간접 피해 {atk}점을 줍니다.");

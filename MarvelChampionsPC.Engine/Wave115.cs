@@ -484,12 +484,16 @@ namespace MarvelChampionsPC.Engine
                             Josa.Iga(ally.Name) + " 격파되려 합니다. 발키리를 버려 대신 그 동료의 체력이 1 남을 때까지 치료할까요?",
                             "62014", "발키리를 버린다"))
                         continue;
-                    owner.Play.Remove(valkyrie);
-                    foreach (Card a in valkyrie.Attachments.ToList()) DiscardFromPlay(a, "발키리");
-                    valkyrie.Attachments.Clear();
-                    ResetCard(valkyrie);
-                    valkyrie.Zone = Zone.Discard;
-                    owner.Discard.Add(valkyrie);
+                    // 대기 3번 — 발키리 버리기도 동료 이탈이라 초인 유괴가 먼저 끼워 넣는다.
+                    if (!AllyLeavesPlay(valkyrie, "버린 더미"))
+                    {
+                        owner.Play.Remove(valkyrie);
+                        foreach (Card a in valkyrie.Attachments.ToList()) DiscardFromPlay(a, "발키리");
+                        valkyrie.Attachments.Clear();
+                        ResetCard(valkyrie);
+                        valkyrie.Zone = Zone.Discard;
+                        owner.Discard.Add(valkyrie);
+                    }
                     ally.Damage = Math.Max(0, ally.MaxHp - 1);
                     Say("발키리: 발키리를 버려 " + ally.Name + "의 체력이 1 남을 때까지 치료합니다.");
                     Ui.Refresh();

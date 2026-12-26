@@ -623,7 +623,7 @@ namespace MarvelChampionsPC.Engine
                 { "47022", new[] { "jubilee", "wolverine" } },   // 주빌리 팩 검수 — 뜻밖의 콤비 팀업(주빌리·울버린)
                 { "50024", new[] { "maria-hill", "nick-fury" } },   // v3.16.14 — 슈퍼 스파이들 팀업(마리아 힐·닉 퓨리)
                 { "54022", new[] { "captain-america", "winter-soldier" } },   // Wave 9 — 슈퍼 솔저스 팀업
-                { "54023", new[] { "black-widow", "winter-soldier" } },   // Wave 9 — 겨울, 과부, 병사, 스파이 팀업
+                { "54023", new[] { "bwid", "winter-soldier" } },   // Wave 9 — 겨울, 과부, 병사, 스파이 팀업(블랙 위도우 영웅 키는 bwid)
                 { "52024", new[] { "silk", "spider-man" } },   // Wave 9 — 탐사 보도 팀업(신디 문·피터 파커)
                 { "51025", new[] { "black-panther", "black-panther-shuri" } },   // Wave 9 — 팬서의 심장 팀업(티찰라·슈리)
                 { "59026", new[] { "hercules", "thor" } },   // Wave 10 — 오래된 라이벌 팀업(헤라클레스·토르)
@@ -1017,10 +1017,16 @@ namespace MarvelChampionsPC.Engine
         {
             var list = new List<DeckEntry>();
             if (deck == null) return list;
+            var sig = new HashSet<string>(StringComparer.Ordinal);
+            try { foreach (DeckEntry e in Signature(deck.HeroKey)) sig.Add(e.Code); } catch { }
             foreach (DeckEntry e in deck.Cards)
             {
+                if (sig.Contains(e.Code)) continue;
                 if (!CardDatabase.All.TryGetValue(e.Code, out CardDef d)) continue;
-                if (d.Faction == Faction.Basic) continue;
+                if (d.Faction == Faction.Basic || d.Faction == Faction.Hero ||
+                    d.Faction == Faction.Encounter) continue;
+                // 가모라의 타 성향 공격/저지 이벤트는 성향을 바꿔도 남는다.
+                if (IsGamora(deck.HeroKey) && IsGamoraAllowedOffAspect(d)) continue;
                 // v3.12 — 사이클롭스의 [[엑스맨]] 동료는 성향을 바꿔도 남는다.
                 if (IsCyclops(deck.HeroKey) && IsAnyAspectXMenAlly(d)) continue;
                 // 웨이브7 검수(40001b) — 케이블의 플레이어 부가 음모는 성향을 바꿔도 남는다.
@@ -1032,6 +1038,54 @@ namespace MarvelChampionsPC.Engine
                 if (newAspect == Faction.Basic || d.Faction != newAspect) list.Add(e);
             }
             return list;
+        }
+
+        /// <summary>다른 성향 탭을 눌렀을 때 확인창이 필요한가 — 바꿀 때 빠지는 카드 장수.
+        /// 스파이더우먼(2성향)·아담 워록(4성향)은 탭이 풀 보기일 뿐이라 0이다.</summary>
+        public static int AspectSwitchRemoveCount(DeckDefinition deck, Faction newAspect)
+        {
+            if (deck == null || newAspect == Faction.Basic || newAspect == Faction.Hero ||
+                newAspect == Faction.Encounter) return 0;
+            if (IsDoubleAgent(deck.HeroKey) || IsAdamWarlock(deck.HeroKey)) return 0;
+            if (deck.Aspect == Faction.Basic || deck.Aspect == newAspect) return 0;
+            int n = 0;
+            foreach (DeckEntry e in CardsOfOtherAspects(deck, newAspect)) n += e.Count;
+            return n;
+        }
+
+        /// <summary>성향 변경 실행 — 기존 성향 카드를 빼고 새 성향으로 고정한다.
+        /// 공용·고유·예외 허용 카드는 남는다. 빠진 장수를 돌려준다.</summary>
+        public static int SwitchAspect(DeckDefinition deck, Faction newAspect)
+        {
+            if (deck == null || newAspect == Faction.Basic || newAspect == Faction.Hero ||
+                newAspect == Faction.Encounter) return 0;
+            if (IsDoubleAgent(deck.HeroKey) || IsAdamWarlock(deck.HeroKey)) return 0;
+            int removed = 0;
+            foreach (DeckEntry e in CardsOfOtherAspects(deck, newAspect).ToList())
+            {
+                removed += e.Count;
+                deck.Set(e.Code, 0);
+            }
+            deck.AspectKey = DeckDefinition.AspectKeyOf(newAspect);
+            return removed;
+        }
+
+        /// <summary>덱 편집 검색 — 이름(한/영)·본문(한/영)·부스트 본문·특성(한/영/옛 표기)·종류·성향.
+        /// 특성 데이터는 영문("Item. Tech.")이라 이름·본문만 보면 "테크"가 걸리지 않았다(2026-12-26).</summary>
+        public static bool SearchMatches(CardDef d, string query)
+        {
+            if (d == null) return false;
+            string q = (query ?? "").Trim().Trim('[', ']');
+            if (q.Length == 0) return true;
+            bool Hit(string v) => !string.IsNullOrEmpty(v) &&
+                v.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+            if (Hit(d.Ko) || Hit(d.En) || Hit(d.Text) || Hit(d.TextEn) ||
+                Hit(d.BoostText) || Hit(d.BoostTextEn) || Hit(d.Traits) ||
+                Hit(d.TypeName) || Hit(d.FactionName) || Hit(d.Code)) return true;
+            foreach (string t in Game.TraitList(d.Traits))
+                foreach (string term in Game.TraitSearchTerms(t))
+                    if (Hit(term)) return true;
+            return false;
         }
 
         public static DeckCheck Check(DeckDefinition deck)

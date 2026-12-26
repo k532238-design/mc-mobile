@@ -181,6 +181,13 @@ namespace MarvelChampionsPC.EngineTests
                 Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
                 return _fail == 0 ? 0 : 1;
             }
+            if (args.Length > 0 && args[0] == "--source-tracking-big1")
+            {
+                var onlyUi = new StubUi();
+                SourceTrackingBig1_20261226(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
             if (args.Length > 0 && args[0] == "--residual18222528")
             {
                 var onlyUi = new StubUi();
@@ -4692,6 +4699,7 @@ namespace MarvelChampionsPC.EngineTests
             Audit63(ui);       // 구간63
             Audit64(ui);       // 구간64
             Audit65(ui);       // 구간65
+            SourceTrackingBig1_20261226(ui);   // 큰 작업 1번 출처·행위자 추적(2026-12-26)
             V316Wave114(ui);              // Wave 11 — 제시카 존스 영웅 팩(코드 61)
             V316Wave115(ui);              // Wave 11 — 루크 케이지 영웅 팩(코드 62)
             V316Wave116(ui);              // Wave 11 — 엘렉트라 영웅 팩(코드 63)
@@ -4842,6 +4850,8 @@ namespace MarvelChampionsPC.EngineTests
             CrewTaunt(ui);         // 렉킹 크루 도발(07035) 반응 제시 — 난투·기본 공격·자원 부족(2026-12-19)
             ResidualApprox20261226(ui); // 잔존 근사 6·11·12 킵(2026-12-26)
             ResidualApprox2930(ui); // 잔존 근사 29·30 킵(2026-12-26)
+            EnemyStarHooks20261226(ui); // 대기 2번 헤드풀 ★ 통일(2026-12-26)
+            AbductLeaveHook20261226(ui); // 대기 3번 초인 유괴 이탈 전 경로 통일(2026-12-26)
             CrewAllyThwart(ui);    // 렉킹 크루 동료 빌런별 음모 직접 저지·비활성 빌런 공격(2026-12-19)
             CrewTieBreakPrompt(ui); // 렉킹 크루 동률 선택 창 "첫 번째" 취소 버튼 제거(2026-12-19)
             CrewSchemeCompletionConfirm(ui); // 음모 완성 효과 확인 창 — 효과·패배 전에 음모 카드 표시(2026-12-19)
@@ -4933,6 +4943,20 @@ namespace MarvelChampionsPC.EngineTests
             UiButtonAudit20261226(ui); // UI 버튼 전수 점검(2026-12-26)
             BotSimResidual20261226(ui); // 봇 잔여 이상 2건 원인 확정·수정(2026-12-26)
             Residual18222528(ui); // 잔존 항목 18·22·25·28 수정(2026-12-26)
+            BotInteraction20261226(ui); // 봇 상호 영향 카드: 팀업 교체·교차 방어·팀업 보호/형태(2026-12-26)
+            DuoPlan20261226(ui); // 듀오 봇 65판: 팀업 표 블랙 위도우 키 수정(2026-12-26)
+            PreconAudit1_20261226(ui); // 기본 덱 전수조사 구간1~3: 코어 스타터·그루트 프리콘(2026-12-26)
+            BugFix20261226(ui); // 버그 3건 방지 후 결과창·성향 변경·특성 검색(2026-12-26)
+            PeekPile20261226(ui); // 플레이매트 보기 중 버린 더미 열람(2026-12-26)
+            PepperPotts20261226(ui); // 페퍼 포츠 맨 위 자원·메이크 더 콜 해결 중(2026-12-26)
+            PreconAudit45_20261226(ui); // 기본 덱 전수조사 구간4~5: 로켓·가모라·네뷸라 프리콘(2026-12-26)
+            PreconAudit12_20261226(ui); // 기본 덱 전수조사 구간12: 아이언 피스트 성향 표기·엘렉트라 팩 부제(2026-12-26)
+            PreconAudit11_20261226(ui); // 기본 덱 전수조사 구간11: 윈터 솔저~데어데블 프리콘 실물 일치 확인(2026-12-26)
+            PreconAudit10_20261226(ui); // 기본 덱 전수조사 구간10: 매그니토~팔콘 프리콘·maxOne 필드 누락 수정(2026-12-26)
+            PreconAudit9_20261226(ui); // 기본 덱 전수조사 구간9: 데드풀~나이트크롤러 프리콘·maxOne 필드 누락 수정(2026-12-26)
+            PreconAudit8_20261226(ui); // 기본 덱 전수조사 구간8: 로그~X-23 프리콘·maxOne 필드 누락/근거 없음 수정(2026-12-26)
+            RepulsorBlastWild20261226(ui); // 리펄서 블래스트 만능 자원: 인쇄 [energy]만 셈, 만능 제외 판정 고정(2026-12-26)
+            PreconAudit67_20261226(ui); // 기본 덱 전수조사 구간6~7: 마일스 모랄레스~갬빗 프리콘·maxOne 필드 수정(2026-12-26)
 
             // ────────────────────────────── 결과
             Console.WriteLine();

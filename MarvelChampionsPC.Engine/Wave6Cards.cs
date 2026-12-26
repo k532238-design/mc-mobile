@@ -381,6 +381,8 @@ namespace MarvelChampionsPC.Engine
                     PaymentResult pay = Ui.Pay(req);
                     if (pay == null || pay.Cancelled || !pay.HasType("energy")) return false;
                     ApplyPayment(pay, 1);
+                    // 대기 3번 — 손행도 이탈이라 초인 유괴가 먼저 끼워 넣는다(피해 방지는 그대로).
+                    if (AllyLeavesPlay(nc, "손")) { box[0] = 0; Ui.Refresh(); return true; }
                     Play.Remove(nc);
                     // 웨이브6 검수 A — 붙어 있던 업그레이드는 소유자 버린 더미로 간다(사라지지 않는다).
                     foreach (Card a in nc.Attachments.ToList())

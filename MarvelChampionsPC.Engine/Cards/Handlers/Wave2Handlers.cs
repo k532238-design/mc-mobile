@@ -1699,6 +1699,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 Card mb = g.Deck.Concat(g.Discard).Concat(g.Hand).Concat(g.Play)
                     .FirstOrDefault(x => x.Def.Code == "04004");
+                // 대기 3번 — 플레이 중이던 모킹버드가 음모 아래로 가는 것도 이탈이라
+                // 초인 유괴가 먼저 끼워 넣는다(덱·손·버린 더미에서 찾은 경우는 대상 아님).
+                if (mb != null && g.AllPlay.Contains(mb) && g.AllyLeavesPlay(mb, "음모 아래")) mb = null;
                 if (mb != null)
                 {
                     // 플레이 중이던 모킹버드의 장착물은 함께 떠나 버려진다(카드 소실 방지).

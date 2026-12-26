@@ -268,11 +268,15 @@ namespace MarvelChampionsPC.Engine
             int n = ally.Counters;
             var targets = Enemies.ToList();
             PlayerState boomOwner = ControllerOf(ally) ?? Active;
-            foreach (Card a in ally.Attachments.ToList()) { ally.Attachments.Remove(a); a.Host = null; DiscardFromPlay(a); }
-            RemoveCardFromAllZones(ally);   // 봇 검수 — 옛 구역 잔재 제거
-            ally.Zone = Zone.Discard;
-            boomOwner.Discard.Add(ally);
-            ResetCard(ally);
+            // 대기 3번 — 붐붐 자기 버리기도 이탈이라 초인 유괴가 먼저 끼워 넣는다(폭발 피해는 그대로).
+            if (!AllyLeavesPlay(ally, "버린 더미"))
+            {
+                foreach (Card a in ally.Attachments.ToList()) { ally.Attachments.Remove(a); a.Host = null; DiscardFromPlay(a); }
+                RemoveCardFromAllZones(ally);   // 봇 검수 — 옛 구역 잔재 제거
+                ally.Zone = Zone.Discard;
+                boomOwner.Discard.Add(ally);
+                ResetCard(ally);
+            }
             Say($"붐붐: 폭발! 각 적에게 피해 {n}점");
             foreach (Card e in targets)
             {
@@ -755,10 +759,22 @@ namespace MarvelChampionsPC.Engine
                 return false;
             }
             int atk = MinionAtk(attacker);
+            // 큰 작업 대기 2번 — 공격자 본인의 인쇄 ★ 강제 난입(슬랩·그렌델·컨트롤러·
+            // 레커·하푼). 크로스파이어는 대상 자체를 아군으로 바꾸므로 여기서 끝난다.
+            atk += EnemyStarBeforeAttack(attacker, target, atk, out bool starHandled);
+            if (starHandled) { Ui.Refresh(); return true; }
+            if (GameEnded || !Minions.Contains(attacker) || !Enemies.Contains(target)) return false;
             Say($"{Josa.Iga(attacker.Name)} {Josa.Eul(target.Name)} 공격합니다. (공격력 {atk})");
-            StrikeAndRetaliate(attacker, target, atk, source, false,
+            int targetHpBefore = Math.Max(0, target.MaxHp - target.Damage);
+            bool targetWasMinion = Minions.Contains(target);
+            W65BeginMinionAttack(attacker);
+            int dealt = StrikeAndRetaliate(attacker, target, atk, source, false,
                 EnemyAttackHasOverkill(attacker), EnemyAttackHasPiercing(attacker),
-                AttackHasRanged(attacker));
+                AttackHasRanged(attacker), out int postPrevention);
+            bool defeated = targetWasMinion && !Minions.Contains(target);
+            int excess = defeated ? Math.Max(0, postPrevention - targetHpBefore) : 0;
+            // 큰 작업 대기 2번 — 공격 뒤 ★ 강제 반응 통일 디스패처(EnemyStarHooks).
+            EnemyStarAfterAttack(attacker, target, dealt, defeated, excess);
             Ui.Refresh();
             return true;
         }

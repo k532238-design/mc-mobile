@@ -685,10 +685,18 @@ namespace MarvelChampionsPC.EngineTests
                 Card ally = PutPlayFor(g, g.Players[0], "01020");
                 if (ally.Def.Kind != CardType.Ally) ally = PutPlayFor(g, g.Players[0], "03003");
                 ally.Damage = Math.Max(0, ally.MaxHp - 1);   // 남은 체력 1
-                ui.Chooser = PickTag("ally");
+                g.Villain.TempAtk = 5;   // 부스트 셔플과 무관하게 초과 피해가 반드시 생기게 고정
+                g.Players[1].Form = Form.AlterEgo;   // 빌런 공격은 플레이어 1에게만 가게 고정
+                // 압살이 있어야 초과 피해가 아이덴티티로 넘어간다 — 광신(16110)으로 부여.
+                Card fan = g.NewCard("16110"); fan.Zone = Zone.Play; fan.Host = g.Villain; fan.Counters = 2;
+                g.Villain.Attachments.Add(fan);
+                // 난입(피해 방지 등)은 거절하고 방어 창에서만 동료를 고른다 — 손패 구성에 기대지 않게.
+                var pickAlly = PickTag("ally");
+                ui.Chooser = p => p.Mode == ChoiceMode.Interrupt && p.Cancelable ? -1 : pickAlly(p);
                 g.RunVillainPhase();
                 Check(g.Players[0].Identity.Damage > 0 && g.Players[1].Identity.Damage >= 0,
-                    "T43 압살 초과 피해는 그 플레이어 영웅에게", "p1dmg=" + g.Players[0].Identity.Damage);
+                    "T43 압살 초과 피해는 그 플레이어 영웅에게",
+"p1dmg=" + g.Players[0].Identity.Damage);
             }
 
             // T44 — 보복 발동 대상

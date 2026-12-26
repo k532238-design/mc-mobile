@@ -440,6 +440,14 @@ TYPE_FOR = {
 OVERRIDE = {
     # 컷러스는 제한 2장, 꼬리는 제한 +1
     '48004': {'restricted': True},
+    # 기본 덱 전수조사 구간10(2026-12-26) — 본문 Max 1 per player인데 maxOne 필드 누락
+    '49016': {'maxOne': True},
+    '49023': {'maxOne': True},
+    '49037': {'maxOne': True},
+    # 기본 덱 전수조사 구간9(2026-12-26) — 본문 Max 1 per player인데 maxOne 필드 누락
+    '47013': {'maxOne': True},
+    '47020': {'maxOne': True},
+    '48014': {'maxOne': True},
     # 전투 슈트는 장착된 하수인 체력 +3 (핸들러가 적용)
     '47026': {'attachBonusHp': 3},
     # 승리 0 플레이어 부가 음모

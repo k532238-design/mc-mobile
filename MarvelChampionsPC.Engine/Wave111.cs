@@ -1080,15 +1080,24 @@ namespace MarvelChampionsPC.Engine
                 W111SenseHostDefeated(scheme);
             if (GameEnded) return;
             // 넬슨 앤 머독(60015): [[변호사]] 캐릭터/서포트가 부가 음모를 격파한 뒤 혼란.
-            // 격파 출처가 변호사인지 정확히 알 수 없어, 격파한 플레이어의 아이덴티티/서포트에
-            // [[변호사]]가 있으면 제시한다(근사).
+            // 큰 작업 1번 — 격파 출처 카드/캐릭터가 확정됐으면 그 카드가 변호사인지로
+            // 판정한다. 출처를 모를 때만 종전 격파자 기준 근사로 떨어지고 기록한다.
+            Card defeatSrc = LastSchemeDefeatSourceCard;
+            Card defeatChar = LastSchemeDefeatSourceCharacter;
+            bool? attorneyExact = null;
+            if (defeatChar != null) attorneyExact = HasTrait(defeatChar, "Attorney");
+            else if (defeatSrc != null)
+                attorneyExact = HasTrait(defeatSrc, "Attorney") &&
+                    (IsCharacterCard(defeatSrc) || defeatSrc.Def.Kind == CardType.Support ||
+                     defeatSrc.Def.Kind == CardType.Event);
+            if (attorneyExact == null) RecordSourceFallback("넬슨 앤 머독 격파 출처 미확정", scheme != null ? scheme.Name : null);
             foreach (PlayerState p in LivingPlayersFromFirst())
             {
                 Card office = p.Play.FirstOrDefault(c => W111Code(c, "60015") && !IsTextBlanked(c));
                 if (office == null) continue;
-                bool attorney = (credit != null && credit.Identity != null &&
+                bool attorney = attorneyExact ?? ((credit != null && credit.Identity != null &&
                                  HasTrait(credit.Identity, "Attorney")) ||
-                                p.Play.Any(c => c != office && HasTrait(c, "Attorney"));
+                                p.Play.Any(c => c != office && HasTrait(c, "Attorney")));
                 if (!attorney || !Enemies.Any()) continue;
                 using (As(p))
                 {
@@ -1232,12 +1241,24 @@ namespace MarvelChampionsPC.Engine
             return false;
         }
 
-        /// <summary>감각 집중(60012) — 데어데블/맷 머독으로만 위협 제거 가능.</summary>
-        public bool W111ThreatRemovalBlocked(Card scheme, ThreatRemovalSource via)
+        /// <summary>감각 집중(60012) — 데어데블/맷 머독으로만 위협 제거 가능.
+        /// 큰 작업 1번 — 출처 캐릭터가 확정되면 그 캐릭터가 데어데블/맷 머독
+        /// 아이덴티티인지로 판정한다(동료·서포트 저지는 데어데블 플레이어의
+        /// 동료여도 막힌다). 이벤트는 낸 플레이어의 아이덴티티 기준이다.
+        /// 출처를 모르는 후보 필터 단계에서는 고르는 플레이어(Active) 기준이다.</summary>
+        public bool W111ThreatRemovalBlocked(Card scheme, ThreatRemovalSource via, Card sourceCharacter = null)
         {
             if (!W111Code(scheme, "60012") || IsTextBlanked(scheme)) return false;
-            // 활성 플레이어가 데어데블이면 허용. 동료/카드 효과로 제거하는 경우까지는
-            // 출처를 가릴 수 없어 활성 플레이어 기준으로 근사한다.
+            if (via == ThreatRemovalSource.Encounter || InEncounterEffect) return false;
+            Card character = sourceCharacter ?? ThreatSourceCharacter();
+            if (character != null)
+            {
+                PlayerState owner = Players.FirstOrDefault(pl => pl != null && pl.Identity == character);
+                return owner == null || !W111IsDaredevil(owner);
+            }
+            PlayerState actor = ActingPlayer();
+            if (actor != null) return !W111IsDaredevil(actor);
+            RecordSourceFallback("감각 집중 행위자 미확정", scheme.Name);
             return !W111IsDaredevil(Active);
         }
 
@@ -1255,7 +1276,7 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>위협 제거 뒤 — 뛰어난 미각(60006) · 킹핀 밑에서 자람(60060) 반응.</summary>
-        public void W111AfterThreatRemoved(Card scheme, int amount, ThreatRemovalSource via)
+        public void W111AfterThreatRemoved(Card scheme, int amount, ThreatRemovalSource via, Card sourceCharacter = null)
         {
             if (amount <= 0 || GameEnded || scheme == null) return;
             int threatLeft = scheme == MainScheme ? Threat : scheme.Threat;
@@ -1286,7 +1307,13 @@ namespace MarvelChampionsPC.Engine
             }
 
             PlayerState echo = W111EchoPlayer();
-            if (echo == null || Active != echo) return;
+            // 큰 작업 1번 — "당신이 저지한 뒤"는 활성 플레이어가 아니라 실제로
+            // 저지한 캐릭터/행위 플레이어 기준이다(다른 플레이어 턴 에코 반응 포함).
+            PlayerState thwarter = sourceCharacter != null
+                ? (Players.FirstOrDefault(pl => pl != null && pl.Identity == sourceCharacter)
+                   ?? ControllerOf(sourceCharacter) ?? ActingPlayer())
+                : ActingPlayer();
+            if (echo == null || thwarter != echo) return;
             Card obligation = echo.Play.FirstOrDefault(c => W111Code(c, "60060") && !IsTextBlanked(c));
             if (obligation == null) return;
             using (As(echo))

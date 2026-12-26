@@ -719,6 +719,32 @@ namespace MarvelChampionsPC.Engine
                 {
                     Say($"{p.Label}의 {Josa.Iga(c.Name)} 게임에서 제거됩니다.");
                     DiscardFromPlay(c, "탈락");
+                    // 듀오 봇 65판 이상 — 영속 카드(발톱·피닉스 포스·고체 상태 등)는
+                    // DiscardFromPlay가 "플레이를 떠날 수 없습니다"로 거부해 Zone=Play인 채
+                    // 남고, 아래 p.Play.Clear() 뒤에는 어느 구역에도 없는 유실 상태가 됐다.
+                    // 탈락 정리는 카드 효과로 버리는 게 아니므로 영속이어도 게임에서 제거한다.
+                    // 단 조우·캠페인 카드(과거의 추격 같은 영속 환경)는 탈락한 플레이어의
+                    // 카드가 아니므로 남은 플레이어 영역으로 옮겨 플레이에 남긴다.
+                    if (c.Zone == Zone.Play)
+                    {
+                        PlayerState heirPlay = NextLivingPlayer(p);
+                        if (heirPlay != null && c.Def != null &&
+                            (c.Def.Faction == Faction.Encounter || c.Def.Faction == Faction.Campaign))
+                        {
+                            p.Play.Remove(c);
+                            if (!heirPlay.Play.Contains(c)) heirPlay.Play.Add(c);
+                            Say($"{Josa.Iga(c.Name)} {heirPlay.Label}의 플레이 영역에 남습니다.");
+                        }
+                        else
+                        {
+                            DiscardAttachmentsOf(c, "탈락");
+                            foreach (PlayerState pp in Players) pp.Play.Remove(c);
+                            if (c.Host != null) { c.Host.Attachments.Remove(c); c.Host = null; }
+                            ResetCard(c);
+                            c.Zone = Zone.SetAside;
+                            if (!RemovedFromGame.Contains(c)) RemovedFromGame.Add(c);
+                        }
+                    }
                 }
                 p.Play.Clear();
 

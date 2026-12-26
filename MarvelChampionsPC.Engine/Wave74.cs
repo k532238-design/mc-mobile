@@ -663,6 +663,8 @@ namespace MarvelChampionsPC.Engine
                           ?? Discard.FirstOrDefault(x => x.Def != null && x.Def.Code == "43003")
                           ?? Play.FirstOrDefault(x => x.Def != null && x.Def.Code == "43003");
             if (searchedDeck) Shuffle(Deck);   // 덱을 탐색했으면 섞는다(RRG SEARCH)
+            // 대기 3번 — 플레이 중이던 허니 배저가 의무 아래로 가는 것도 이탈이다.
+            if (badger != null && AllPlay.Contains(badger) && AllyLeavesPlay(badger, "의무 아래")) badger = null;
             if (badger != null)
             {
                 Hand.Remove(badger); Deck.Remove(badger); Discard.Remove(badger); Play.Remove(badger);
@@ -719,6 +721,9 @@ namespace MarvelChampionsPC.Engine
             PlayerState mercOwner = Players.FirstOrDefault(p => p != null && !p.Defeated &&
                 p.Play.Any(c => c.Def != null && c.Def.Code == "44032" && !IsTextBlanked(c)));
             if (mercOwner == null || Active != mercOwner) return false;
+            // 큰 작업 1번 — 반응을 해결하는 플레이어가 명시돼 있으면 그 기준이
+            // 코드 보유 여부 추정보다 우선한다.
+            if (offer.Owner != null) return offer.Owner != mercOwner;
             if (offer.Card != null) return W74MercBlocks(offer.Card);
             if (string.IsNullOrEmpty(offer.Code)) return false;
             bool mercHas = HandLikeCards(mercOwner).Any(c => c.Def != null && c.Def.Code == offer.Code) ||

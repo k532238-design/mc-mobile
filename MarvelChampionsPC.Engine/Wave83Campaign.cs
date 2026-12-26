@@ -973,6 +973,8 @@ namespace MarvelChampionsPC.Engine
         {
             if (c == null) return;
             if (W83MissionMinions.Contains(c) && W65PsionicShieldSave(c)) return;   // 항목10 — 임무 이탈 대신 치료
+            // 대기 3번 — 임무 지역 동료 이탈도 플레이 이탈이라 초인 유괴가 먼저 끼워 넣는다.
+            if (W83MissionAllies.Contains(c) && AllyLeavesPlay(c, "버린 더미")) { W83MissionAllies.Remove(c); return; }
             bool wasAlly = W83MissionAllies.Remove(c);
             W83MissionMinions.Remove(c);
             foreach (Card att in c.Attachments.ToList())
@@ -1324,6 +1326,8 @@ namespace MarvelChampionsPC.Engine
             var owners = new HashSet<PlayerState>();
             foreach (Card a in W83MissionAllies.ToList())
             {
+                // 대기 3번 — 덱에 섞이는 것도 플레이 이탈이라 초인 유괴가 먼저 끼워 넣는다.
+                if (AllyLeavesPlay(a, "덱")) continue;
                 foreach (Card att in a.Attachments.ToList())
                 {
                     a.Attachments.Remove(att);
@@ -1414,6 +1418,8 @@ namespace MarvelChampionsPC.Engine
             // 임무 지역의 각 카드를 게임에서 제거한다.
             foreach (Card c in W83MissionAllies.ToList())
             {
+                // 대기 3번 — 게임에서 제거되는 것도 플레이 이탈이라 초인 유괴가 먼저 끼워 넣는다.
+                if (AllyLeavesPlay(c, "게임에서 제거")) continue;
                 foreach (Card att in c.Attachments.ToList())
                 {
                     c.Attachments.Remove(att);

@@ -1469,7 +1469,7 @@ namespace MarvelChampionsPC.Engine
                 // 샌드맨 (I)(II) 모래 폭격 — 카드 효과 공격도 간접 피해 + 밀려드는 모래.
                 // 모킹버드 예약은 부스트 공개 전에 확정한다(중첩 공격 가로채기 방지).
                 bool mockingbirdPrevent = ConsumeMockingbirdPendingForIndirect(Villain);
-                totalAtk += RevealPendingAttackBoostAmount(Villain);   // 구간5B
+                totalAtk += RevealPendingAttackBoostAmount(Villain, totalAtk);   // 구간5B
                 ClearPendingDefenseLabelPreAttack(Villain);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
                 SmSandmanAttack(totalAtk, source, mockingbirdPrevent);
             }
@@ -1486,7 +1486,7 @@ namespace MarvelChampionsPC.Engine
                 SmBoostIndirectAttack = false;
                 // 모킹버드 예약은 부스트 공개 전에 확정한다(중첩 공격 가로채기 방지).
                 bool mockingbirdPrevent = ConsumeMockingbirdPendingForIndirect(Villain);
-                totalAtk += RevealPendingAttackBoostAmount(Villain);   // 구간5B
+                totalAtk += RevealPendingAttackBoostAmount(Villain, totalAtk);   // 구간5B
                 ClearPendingDefenseLabelPreAttack(Villain);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
                 Say($"{Villain.Name}: 공격이 간접 피해 {totalAtk}점을 줍니다. (심비오트 괴수 부스트)");
                 var indirectSnapshot = SnapshotFriendlyCharacterDamage();

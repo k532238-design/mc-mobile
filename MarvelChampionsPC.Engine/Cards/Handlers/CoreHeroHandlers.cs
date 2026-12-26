@@ -886,6 +886,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card top = g.TopDiscardCandidate();
                 if (top == null) break;
                 dropped.Add(top);
+                // 원문 "printed [energy] resource" — 인쇄된 [energy] 아이콘만 센다.
+                // RRG v1.8 Wild Resource(p.48): 지불 중이 아닌 만능은 만능 특성만
+                // 가지므로 [wild]는 [energy]로 세지 않는다(2026-12-26 보고 확인).
                 energy += top.Def.Res.Count(r => r == "energy");
             }
             if (dropped.Count > 0 && g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();

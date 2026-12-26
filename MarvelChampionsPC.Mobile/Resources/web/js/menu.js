@@ -1913,10 +1913,28 @@
         if (nm) send({ cmd: "deckName", name: nm.value });
         send({ cmd: "deckSave" });
         break;
-      case "aspect":
-        M.filter.aspect = el.getAttribute("data-key");
+      case "aspect": {
+        var aspectKey = el.getAttribute("data-key");
+        var deckNow = M.deckState && M.deckState.deck;
+        var removes = deckNow && deckNow.aspectSwitchRemoves
+          ? num(deckNow.aspectSwitchRemoves[aspectKey]) : 0;
+        if (removes > 0) {
+          // 다른 성향 탭 — 확인창을 띄우고, 수락하면 기존 성향 카드를 빼고 바꾼다.
+          // 취소하면 탭도 덱도 그대로다(2026-12-26).
+          var aspectKo = { justice: "정의", leadership: "지휘", aggression: "공격",
+            protection: "보호", pool: "Pool" }[aspectKey] || aspectKey;
+          M.pendingAspect = aspectKey;
+          M.pendingAddCode = "";
+          M.modal = "confirm";
+          renderConfirm("성향 변경",
+            "성향을 " + josaEuro(aspectKo) + " 변경하시겠습니까?\n기존 성향 카드 " + removes + "장이 제거됩니다.",
+            "변경", "switchaspect");
+          break;
+        }
+        M.filter.aspect = aspectKey;
         deckCommand({ cmd: "deck" });
         break;
+      }
       case "switchaspect": break;   // 아래(확인창 처리)에서 따로 다룬다
       case "filter":
         M.filter[el.getAttribute("data-kind")] = el.getAttribute("data-val");

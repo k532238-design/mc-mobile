@@ -655,7 +655,8 @@ namespace MarvelChampionsPC.Engine
                 // 정리2 묶음2 근사9 — 공격 대상은 방금 피해를 준 플레이어다.
                 // 출처 조종자(타격자·해결 중 이벤트·효과 범위)를 우선 쓰고,
                 // 이름 탐색은 폴백, 그래도 못 찾으면 활성 플레이어.
-                PlayerState dealer = DamageSourcePlayer(source) ?? Active;
+                PlayerState dealer = DamageSourcePlayer(source);
+                if (dealer == null) { RecordSourceFallback("잡동사니 속에 숨은 피해자 미확정", source); dealer = Active; }
                 if (dealer != null && dealer.Defeated && Active != null && !Active.Defeated)
                     dealer = Active;
                 using (As(dealer))
@@ -804,7 +805,8 @@ namespace MarvelChampionsPC.Engine
                     ToEncounterDiscard(disguise);
                     // 정리2 묶음2 근사11 — [mental][mental]을 낼 수 있는 쪽은
                     // 피해를 준 플레이어(that player)다. 출처 조종자 기준으로 묻고 낸다.
-                    PlayerState dealer = DamageSourcePlayer(source) ?? Active;
+                    PlayerState dealer = DamageSourcePlayer(source);
+                    if (dealer == null) { RecordSourceFallback("시니스터의 변장 피해자 미확정", source); dealer = Active; }
                     using (As(dealer))
                     {
                         var ask = new ChoicePrompt

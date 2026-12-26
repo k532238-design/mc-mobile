@@ -1892,6 +1892,15 @@
     }
   }
   function closeAllSheets() {
+    // 플레이매트 보기 중 겹친 버린 더미 목록을 닫을 때는 목록·상세만 닫고
+    // 숨겨 둔 선택·지불·조준은 건드리지 않는다(닫으면 보기 상태로 복귀).
+    if (typeof boardPeek !== "undefined" && boardPeek && peekPileOpen) {
+      peekPileOpen = false;
+      ["#listSheet", "#modal"].forEach(function (s2) { var el2 = $(s2); if (el2) el2.classList.remove("on"); });
+      $("#scrim").classList.remove("on", "clear");
+      syncBoardPeek();
+      return;
+    }
     if ($("#fanOverlay").classList.contains("on")) { closeFan(); return; }
     if (payReq) { cancelPay(); return; }
     if (targeting && targeting.mandatory) return;   // 의무 선택 유지
@@ -2002,6 +2011,7 @@
     { sel: "#listSheet", box: null }
   ];
   var boardPeek = false;       // 지금 창을 숨기고 보드를 보고 있는가
+  var peekPileOpen = false;    // 플레이매트 보기 중 버린 더미 목록을 겹쳐 보고 있는가
   var boardPeekSig = "";       // 숨길 때 떠 있던 창 목록(새 창 감지용)
   var boardPeekLastSig = null; // 마지막으로 본 창 목록(열림 애니메이션 뒤 재배치용)
   var peekBtn = document.createElement("button");
@@ -2075,19 +2085,27 @@
   function syncBoardPeek() {
     var wins = peekWindowsOn();
     var sig = wins.map(function (x) { return x.w.sel; }).join(",");
-    if (boardPeek && sig !== boardPeekSig) {
+    // 플레이매트 보기 중 버린 더미 목록을 여는 것은 새 선택 창이 아니다 —
+    // 목록 창은 구성 변화에서 빼고, 목록을 닫으면 보기 상태로 그대로 돌아온다.
+    if (peekPileOpen && !$("#listSheet").classList.contains("on")) peekPileOpen = false;
+    var coreSig = peekPileOpen
+      ? wins.filter(function (x) { return x.w.sel !== "#listSheet"; }).map(function (x) { return x.w.sel; }).join(",")
+      : sig;
+    if (boardPeek && coreSig !== boardPeekSig) {
       // 숨긴 사이 창 구성이 바뀌었다(새 선택이 떴거나 창이 닫혔다) —
       // 새 창을 못 보고 지나치지 않게 보기를 풀고 창을 되돌린다.
       boardPeek = false;
+      peekPileOpen = false;
       peekBtn.setAttribute("aria-pressed", "false");
     }
     // 숨김 클래스는 지금 상태에 맞게 전부 다시 맞춘다(잔류 방지).
     PEEK_WINDOWS.forEach(function (w) {
       var el = $(w.sel);
-      if (el) el.classList.toggle("peek-hidden", boardPeek && sig.split(",").indexOf(w.sel) >= 0);
+      if (el) el.classList.toggle("peek-hidden",
+        boardPeek && !(peekPileOpen && w.sel === "#listSheet") && sig.split(",").indexOf(w.sel) >= 0);
     });
     var scrim = $("#scrim");
-    if (scrim) scrim.classList.toggle("peek-hidden", boardPeek);
+    if (scrim) scrim.classList.toggle("peek-hidden", boardPeek && !peekPileOpen);
     if (!wins.length) {
       peekBtn.classList.remove("on");
       boardPeekLastSig = sig;
@@ -2113,7 +2131,9 @@
     var wins = peekWindowsOn();
     if (!wins.length) return;
     boardPeek = !boardPeek;
-    if (boardPeek) boardPeekSig = wins.map(function (x) { return x.w.sel; }).join(",");
+    if (!boardPeek) peekPileOpen = false;
+    if (boardPeek) boardPeekSig = wins.filter(function (x) { return !(peekPileOpen && x.w.sel === "#listSheet"); })
+      .map(function (x) { return x.w.sel; }).join(",");
     peekBtn.setAttribute("aria-pressed", boardPeek ? "true" : "false");
     syncBoardPeek();
   });
@@ -2122,6 +2142,10 @@
   document.addEventListener("click", function (e) {
     if (!boardPeek) return;
     if (e.target.closest && e.target.closest("#boardPeekBtn")) return;
+    // 플레이매트 보기 중에도 버린 더미(내 것·조우)는 눌러 목록을 볼 수 있다.
+    if (e.target.closest && e.target.closest("#discardChip,#encounterChip")) return;
+    // 목록이 겹쳐 떠 있는 동안에는 목록·상세·배경 탭(닫기)만 허용한다.
+    if (peekPileOpen && e.target.closest && e.target.closest("#listSheet,#modal,#scrim")) return;
     e.preventDefault();
     e.stopPropagation();
   }, true);
@@ -2232,12 +2256,13 @@
     b.setAttribute("aria-label", c.name + (c.playableFromDiscard ? " — 탭하면 비용을 지불하고 플레이합니다" : ""));
     b.innerHTML = art(c, { cls: "art", name: false, crop: "hand" });
     b.addEventListener("click", function () {
-      if (c.playableFromDiscard) { clearAimState(); refreshPickDim(); closeAllSheets(); API.playFromDiscard(c.uid); return; }
+      if (c.playableFromDiscard && !(typeof boardPeek !== "undefined" && boardPeek)) { clearAimState(); refreshPickDim(); closeAllSheets(); API.playFromDiscard(c.uid); return; }
       openCardModal(c);
     });
     return b;
   }
   function openDiscardList() {
+    if (boardPeek) peekPileOpen = true;
     $("#listTitle").textContent = "버린 카드 " + num(ST.discardCount) + "장";
     $("#listDesc").textContent = "";
     var body = $("#listBody");
@@ -2267,8 +2292,12 @@
   $("#encounterChip").addEventListener("click", function () {
     // 구간28 근사5 — 구역 스캔(29008) 중이면 조우 덱 맨 위 카드를 보여 준다.
     var top = ST.sectorScanTop || [];
+    if (boardPeek) peekPileOpen = true;
     if (top.length) { openPileList("조우 덱 맨 위 (앞면 공개)", top); return; }
-    openList("조우 덱", "남은 조우 카드 " + num(ST.encounterCount) + "장 · 버린 조우 " + num(ST.encounterDiscard || 0) + "장", []);
+    // 버린 조우 카드는 공개 정보라 버린 더미처럼 카드 나열로 보여 준다.
+    // 남은 조우 덱은 장수만 제목에 적고 목록은 보이지 않는다.
+    var enc = ST.encounterDiscardCards || [];
+    openPileList("버린 조우 카드 " + enc.length + "장 · 조우 덱 " + num(ST.encounterCount) + "장", enc);
   });
   // 승리 영역도 버린 더미처럼 손패 모양 카드 나열로 보여 준다(2026-12-18).
   // 이름·종류 목록이 아니라 카드만, 꾹 누르면 상세(data-uid), 탭하면 확대 상세.
@@ -3351,7 +3380,7 @@
   function closePayUi() {
     closeSheet("#paySheet");
     var bar = $("#payBar");
-    if (bar) bar.classList.remove("on");
+    if (bar) { bar.classList.remove("on"); bar.classList.remove("org-pay"); }
     document.body.classList.remove("paying");
     markPayCards();
   }
@@ -3406,7 +3435,7 @@
     affected.forEach(function (o) {
       var b = document.querySelector('#payOpts .mcopt[data-i="' + o.i + '"]');
       if (b) b.setAttribute("aria-pressed", next ? "true" : "false");
-      var eb = document.querySelector('#pbExtras .pb-extra[data-i="' + o.i + '"]');
+      var eb = document.querySelector('#pbExtras .pb-extra[data-i="' + o.i + '"], #pbExtras .pb-orgcard[data-i="' + o.i + '"]');
       if (eb) eb.classList.toggle("on", next);
     });
     updatePayTotal();
@@ -3520,7 +3549,42 @@
       // 닫힌 로그·펼침 창의 잔재를 보드 카드로 오판하면 버튼이 사라진다(아미르 칸과 같은 경로).
       return !o.uid || o.source === "help" || !boardElForUid(o.uid);
     });
-    $("#pbExtras").innerHTML = extras.map(function (o) {
+    // 조직 지원(50014) 결제 — 창을 화면 가운데로 옮기고, 본체와 소진 후보를
+    // 텍스트 목록이 아니라 카드 모습으로 나열한다(2026-12-26 사용자 요청).
+    // 후보는 보드에 있어도 창 안에서 바로 고를 수 있게 카드 버튼으로 낸다.
+    var orgOpts = (r.options || []).filter(function (o) { return o && o.source === "w91org" && num(o.value) > 0; });
+    var orgPay = orgOpts.length > 0;
+    bar.classList.toggle("org-pay", orgPay);
+    var orgCardsHtml = "";
+    if (orgPay) {
+      var seenUid = {}, orgCards = [];
+      var bodyOpt = (r.options || []).filter(function (o) {
+        return o && o.source === "hand" && o.code === "50014" && num(o.value) > 0;
+      })[0];
+      if (bodyOpt) orgCards.push({ opt: bodyOpt, body: true });
+      orgOpts.forEach(function (o) {
+        if (seenUid[o.uid]) return;
+        seenUid[o.uid] = true;
+        orgCards.push({ opt: o, body: false });
+      });
+      orgCardsHtml = orgCards.map(function (entry) {
+        var o = entry.opt;
+        // 본체도 후보와 같은 방식으로 생성 자원(인쇄 자원)을 카드 아래에 표시한다.
+        var res = (r.options || []).filter(function (x) {
+            return x && x.uid === o.uid && num(x.value) > 0 &&
+              (entry.body ? x.source === "hand" : x.source === "w91org");
+          })
+          .map(function (x) { return resIcon(x.type) + (num(x.value) > 1 ? "×" + num(x.value) : ""); }).join("");
+        var tag = res;
+        return '<button type="button" class="pb-orgcard' + (entry.body ? " body" : "") +
+          '" data-i="' + o.i + '"' + (o.code ? ' data-paypeek="' + o.i + '"' : "") +
+          ' aria-label="' + esc(o.name || "") + '">' +
+          art({ code: o.code, name: o.name }, { crop: "hand" }) +
+          '<span class="pb-orgtag">' + tag + "</span></button>";
+      }).join("");
+      extras = extras.filter(function (o) { return o.source !== "w91org"; });
+    }
+    $("#pbExtras").innerHTML = orgCardsHtml + extras.map(function (o) {
       // 대납·보드 밖 자원은 플레이어와 자원 종류까지 적어 동명 카드를 구분한다.
       // 엔진 라벨에는 이미 "카드명 (자원) — P2 대납"이 들어 있다.
       var text = o.source === "help"
@@ -3536,7 +3600,7 @@
     // 그대로라 창 아래쪽이 서포트 위에서 끝난다.
     bar.classList.toggle("wide",
       pbReqText.length > 26 || pbTitleText.length > 14 || extras.length >= 2);
-    $$("#pbExtras .pb-extra").forEach(function (eb) {
+    $$("#pbExtras .pb-extra, #pbExtras .pb-orgcard").forEach(function (eb) {
       eb.addEventListener("click", function () {
         // 같은 카드의 양수 옵션은 함께 토글된다(대납 다중 자원 카드 포함).
         togglePayOption(payOptionByIndex(parseInt(eb.dataset.i, 10)));
@@ -3710,7 +3774,7 @@
       var selectable = payOrgSelectable(o, opts);
       var b = document.querySelector('#payOpts .mcopt[data-i="' + o.i + '"]');
       if (b) b.disabled = !selectable;
-      var eb = document.querySelector('#pbExtras .pb-extra[data-i="' + o.i + '"]');
+      var eb = document.querySelector('#pbExtras .pb-extra[data-i="' + o.i + '"], #pbExtras .pb-orgcard[data-i="' + o.i + '"]');
       if (eb) eb.disabled = !selectable;
     });
   }

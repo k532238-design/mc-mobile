@@ -568,6 +568,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["sectorScanTop"] = sectorScan && g.EncounterDeck != null && g.EncounterDeck.Count > 0
                 ? CardList(new List<Card> { g.EncounterDeck[0] }, g, "sector") : new JsonArray();
             o["encounterDiscard"] = g.EncounterDiscard != null ? g.EncounterDiscard.Count : 0;
+            // 버린 조우 카드 목록(공개 정보) — 조우 칩을 누르면 버린 더미처럼 나열한다.
+            o["encounterDiscardCards"] = CardList(g.EncounterDiscard, g, "encdiscard");
             o["victory"] = CardList(g.VictoryDisplay, g, "victory");
             o["victoryCount"] = g.VictoryDisplay != null ? g.VictoryDisplay.Count : 0;
             // 컬렉터 수집품 — 전에는 스냅샷에 없어 화면에서 볼 방법이 없었다.

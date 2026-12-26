@@ -1040,9 +1040,12 @@ namespace MarvelChampionsPC.Engine
                         continue;
                     }
                     int atk = AllyAtk(ward);
-                    p.Play.Remove(ward);
-                    ResetCard(ward);
-                    ward.Zone = Zone.Removed;
+                    if (!AllyLeavesPlay(ward, "게임에서 제거"))
+                    {
+                        p.Play.Remove(ward);
+                        ResetCard(ward);
+                        ward.Zone = Zone.Removed;
+                    }
                     Say($"그랜트 워드: 피해 {atk}점을 받고 그랜트 워드를 게임에서 제거합니다.");
                     DealDamage(p.Identity, atk, false, "그랜트 워드");
                     Ui.Refresh();

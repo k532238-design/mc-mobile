@@ -16,6 +16,17 @@ namespace MarvelChampionsPC.EngineTests
         public readonly List<string> PhaseChanges = new List<string>();
         public readonly List<SoundKind> Sounds = new List<SoundKind>();
         public Func<ChoicePrompt, int> Chooser = p => 0;
+        /// <summary>
+        /// 봇 결제 보호 — 팀업 카드를 만능 자원 결제 재료로 먼저 버리지 않는다.
+        /// 팀업 카드는 대부분 만능 자원이라 종류 지정 결제에 먼저 집히기 쉽다.
+        /// 켜면 결제 후보 순서에서 팀업 카드를 맨 뒤로 밀어, 다른 카드로 낼 수
+        /// 있으면 그쪽을 쓰고 팀업은 그걸로만 낼 수 있을 때만 재료가 된다.
+        /// 기본 꺼짐 — 기존 테스트의 결제 순서는 그대로다. 봇(BotSim)만 켠다.
+        /// </summary>
+        public bool ProtectTeamUpCards;
+        private bool IsProtectedTeamUp(ResourceOption o) =>
+            ProtectTeamUpCards && o != null && o.Source == "hand" &&
+            o.Card != null && o.Card.Def != null && DeckRules.IsTeamUpCard(o.Card.Def.Code);
         /// <summary>턴 종료 선택 손패 버림 전용 응답. null이면 버리지 않는다(기존 테스트의 Chooser=0이 손패를 비우지 않게).</summary>
         public Func<ChoicePrompt, int> OptionalDiscardChooser;
         /// <summary>
@@ -76,7 +87,7 @@ namespace MarvelChampionsPC.EngineTests
             {
                 int have = 0;
                 int picks = 0;
-                foreach (var o in r.Options.OrderByDescending(o => o.Value))
+                foreach (var o in r.Options.OrderBy(o => IsProtectedTeamUp(o)).ThenByDescending(o => o.Value))
                 {
                     if (picks >= OpenPicks) break;
                     if (o.Value <= 0 || !orgOk(o)) continue;
@@ -99,7 +110,7 @@ namespace MarvelChampionsPC.EngineTests
                 if (r.RequirePhysical)
                 {
                     int have = 0;
-                    foreach (var o in r.Options.Where(o => o.Type == "physical" || o.Type == "wild").OrderByDescending(o => o.Value))
+                    foreach (var o in r.Options.Where(o => o.Type == "physical" || o.Type == "wild").OrderBy(o => IsProtectedTeamUp(o)).ThenByDescending(o => o.Value))
                     {
                         if (have >= need) break;
                         if (o.Value <= 0 || !orgOk(o)) continue;
@@ -112,7 +123,7 @@ namespace MarvelChampionsPC.EngineTests
                 else
                 {
                     // v1.8.5 — 요구 칸을 하나씩 채운다. 같은 카드의 여유 자원(값 2 등)을 다음 칸에 다시 쓸 수 있다.
-                    var pool = new List<ResourceOption>(r.Options.Where(o => o.Value > 0));
+                    var pool = new List<ResourceOption>(r.Options.Where(o => o.Value > 0).OrderBy(o => IsProtectedTeamUp(o)));
                     var left = new Dictionary<ResourceOption, int>();
                     foreach (var o in pool) left[o] = o.Value;
                     var taken = new HashSet<ResourceOption>();
@@ -137,7 +148,7 @@ namespace MarvelChampionsPC.EngineTests
             }
             int need2 = r.Cost;
             int have2 = 0;
-            foreach (var o in r.Options.OrderByDescending(o => o.Value))
+            foreach (var o in r.Options.OrderBy(o => IsProtectedTeamUp(o)).ThenByDescending(o => o.Value))
             {
                 if (have2 >= need2) break;
                 if (o.Value <= 0 || !orgOk(o)) continue;

@@ -142,7 +142,7 @@ namespace MarvelChampionsPC.EngineTests
                 Check(ui.Prompts.Count(p => p.Title == "하늘 높이") == 1 &&
                       g.Active.Discard.Contains(sky),
                     "하늘 높이는 부스트가 주어진 직후 제시·사용됨");
-                int icons = g.RevealPendingAttackBoostAmount(g.Villain);
+                int icons = g.RevealPendingAttackBoostAmount(g.Villain, 2);
                 Check(ui.Prompts.Count(p => p.Title == "하늘 높이") == 1 && icons == 1,
                     "공개 시점에 하늘 높이를 다시 묻지 않음",
                     "prompts=" + ui.Prompts.Count(p => p.Title == "하늘 높이") + " icons=" + icons);

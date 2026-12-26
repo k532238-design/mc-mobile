@@ -1672,7 +1672,15 @@ namespace MarvelChampionsPC.Engine
             Card pepper = Play.FirstOrDefault(c => c.Def.Code == "01033" && !c.Exhausted && !IsTextBlanked(c));   // 구간1 재검수 — 본문 무효면 자원 생성 없음
             if (pepper != null && Discard.Count > 0)
             {
-                Card top = Discard[Discard.Count - 1];
+                // 해결 중인 이벤트 카드는 효과가 끝난 뒤 버린 더미로 가는 것이 원작 순서인데
+                // 엔진은 해결 전에 버린 더미 맨 위에 올려 둔다. 메이크 더 콜(01071)처럼
+                // 효과 안에서 비용을 지불할 때 그 카드(정신 1)가 맨 위를 덮어, 원래 맨 위의
+                // 2자원 카드 대신 1개만 생성되던 문제(2026-12-26 보고) — 해결 중인 이벤트는
+                // 건너뛰고 그 아래 카드를 맨 위로 본다.
+                int topIdx = Discard.Count - 1;
+                if (ResolvingEventCard != null && Discard[topIdx] == ResolvingEventCard) topIdx--;
+                Card top = topIdx >= 0 ? Discard[topIdx] : null;
+                if (top != null) {
                 var counts = new Dictionary<string, int>();
                 foreach (string r in top.Def.Res)
                 {
@@ -1690,6 +1698,7 @@ namespace MarvelChampionsPC.Engine
                         Card = pepper,
                         Source = "pepper"
                     });
+                }
                 }
             }
 

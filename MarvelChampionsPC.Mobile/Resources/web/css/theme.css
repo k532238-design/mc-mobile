@@ -2933,3 +2933,33 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
    한 줄이 생긴다. 이름표는 왼쪽 위에 겹쳐 두고 카드는 가운데 정렬. */
 #missionField{position:relative}
 #missionField .field-tag{pointer-events:none}
+
+/* ── 조직 지원(50014) 결제 창(2026-12-26 사용자 요청) ───────────────────
+   오른쪽 텍스트 목록 대신 화면 가운데 창에 본체·소진 후보를 카드 모습으로
+   나열한다. 후보는 본체를 먼저 골라야 선택 가능(비활성=흐리게). */
+#payBar.org-pay{
+  left:50%!important;right:auto!important;top:50%!important;
+  transform:translate(-50%,-50%);
+  width:auto;max-width:min(calc(var(--u)*640),94vw);
+}
+#payBar.org-pay .pb-extras{
+  flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:flex-start;
+  gap:calc(var(--u)*8);
+}
+#payBar .pb-orgcard{
+  position:relative;flex:none;width:calc(var(--u)*88);height:auto;
+  aspect-ratio:300/324;padding:0;overflow:hidden;
+  border-radius:calc(var(--u)*8);border:2px solid #4dabf780;background:#171A23;
+  cursor:pointer;
+}
+#payBar .pb-orgcard .art{position:absolute;inset:0}
+#payBar .pb-orgcard.body{border-color:#F2C14E}
+#payBar .pb-orgcard.on{border-color:#51CF66;box-shadow:0 0 0 2px #51CF66,0 6px 18px #000a}
+#payBar .pb-orgcard:disabled{opacity:.38;filter:grayscale(.7);cursor:default}
+#payBar .pb-orgtag{
+  position:absolute;left:0;right:0;bottom:0;z-index:3;
+  display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*2);
+  padding:calc(var(--u)*2) 0;background:rgba(10,13,20,.82);
+  color:#E9EDF5;font-size:calc(var(--u)*9.5);font-weight:800;line-height:1.2;
+}
+#payBar .pb-orgtag .res{width:calc(var(--u)*13);height:calc(var(--u)*13)}

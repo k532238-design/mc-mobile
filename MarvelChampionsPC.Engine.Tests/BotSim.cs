@@ -45,10 +45,14 @@ namespace MarvelChampionsPC.EngineTests
     ///                    프로세스를 죽이는 판을 빼고 나머지를 마저 돌릴 때
     ///   --logdir DIR     실패 로그 폴더 (기본 ./botsim-logs)
     ///   --list           영웅/시나리오 키 목록만 출력하고 종료
+    ///   --duo-plan       상호 영향 영웅 쌍 36쌍·시나리오 배정 65판(2026-12-26 문서)을
+    ///                    덱 추가(기본 40장에 더 넣기)까지 적용해 2인으로 돌린다.
+    ///                    --duo-game N 이면 배정표 N판만, --duo-out FILE 이면 TSV 결과 파일.
+    ///                    팀업 사용·교차 방어·상호 영향 카드 사용 횟수를 판마다 집계한다
     ///
     /// 종료 코드: 0 = 문제 없음, 1 = 크래시/멈춤/이상 발견.
     /// </summary>
-    public static class BotSim
+    public static partial class BotSim
     {
         private sealed class Opts
         {
@@ -69,6 +73,9 @@ namespace MarvelChampionsPC.EngineTests
             public int Offset;
             public HashSet<int> SkipIndexes = new HashSet<int>();
             public bool List;
+            public bool DuoPlan;
+            public int DuoGame;
+            public string DuoOut;
         }
 
         private sealed class Result
@@ -83,12 +90,20 @@ namespace MarvelChampionsPC.EngineTests
             public int MaxVillainStage, MaxMainStage;   // 도달한 최대 단계 index (후반 커버리지 지표)
             public long Ms;
             public string LogFile = "";
+            // 듀오 플랜(--duo-plan) 전용 집계
+            public int PairNo;
+            public int GameNo;
+            public string PairLabel = "", DeckAddLabel = "", DeckSizes = "", DeckCheckLabel = "";
+            public int TeamUpUses, CrossDefenses;
+            public List<string> MutualUses = new List<string>();
+            public List<string> AddedUsed = new List<string>();
         }
 
         public static int Run(string[] args)
         {
             Opts o = Parse(args.Skip(1).ToArray());
             if (o == null) return 2;
+            if (o.DuoPlan) return RunDuoPlan(o);
 
             var heroes = CardDatabase.HeroDecks.Select(h => h.Key).ToList();
             var scenarios = CardDatabase.Scenarios.Select(s => s.Key).ToList();
@@ -206,12 +221,12 @@ namespace MarvelChampionsPC.EngineTests
         /// 엔진 내부 무한 루프면 Task 가 안 끝나므로 그 판만 timeout 으로 기록하고 계속 간다
         /// (좀비 스레드는 프로세스 종료 시 함께 죽는다). 걸린 조합은 --isolate 로 좁혀 확인.
         /// </summary>
-        private static Result PlayOneTimed(Opts o, string hero, string hero2, string scenario, string diff, int seed)
+        private static Result PlayOneTimed(Opts o, string hero, string hero2, string scenario, string diff, int seed, DuoSpec duo = null)
         {
             if (o.TimeoutSec <= 0)
-                return PlayOne(hero, hero2, scenario, diff, seed, o.Rounds, o.LogDir, o.Strong);
+                return PlayOne(hero, hero2, scenario, diff, seed, o.Rounds, o.LogDir, o.Strong, duo);
             var task = System.Threading.Tasks.Task.Run(
-                () => PlayOne(hero, hero2, scenario, diff, seed, o.Rounds, o.LogDir, o.Strong));
+                () => PlayOne(hero, hero2, scenario, diff, seed, o.Rounds, o.LogDir, o.Strong, duo));
             if (task.Wait(o.TimeoutSec * 1000)) return task.Result;
             var r = new Result
             {
@@ -220,6 +235,7 @@ namespace MarvelChampionsPC.EngineTests
                 Detail = o.TimeoutSec + "초 안에 안 끝남 (엔진 내부 무한 루프 의심 — --isolate 로 확인)",
                 Ms = o.TimeoutSec * 1000L,
             };
+            if (duo != null) FillDuoResult(r, duo);
             r.LogFile = WriteLog(o.LogDir, r, null, r.Detail);
             return r;
         }
@@ -280,11 +296,14 @@ namespace MarvelChampionsPC.EngineTests
         }
 
         private static Result PlayOne(string hero, string hero2, string scenario, string diff,
-                                      int seed, int maxRounds, string logDir, bool strong = false)
+                                      int seed, int maxRounds, string logDir, bool strong = false,
+                                      DuoSpec duo = null)
         {
             var r = new Result { Hero = hero, Hero2 = hero2, Scenario = scenario, Difficulty = diff, Strong = strong, Seed = seed, RoundsLimit = maxRounds };
+            if (duo != null) FillDuoResult(r, duo);
             var sw = Stopwatch.StartNew();
-            var ui = new StubUi();
+            // 봇 결제에서는 팀업 카드를 만능 자원 재료로 먼저 버리지 않는다(StubUi 보호).
+            var ui = new StubUi { ProtectTeamUpCards = true };
             var rng = new Random(seed ^ 0x5eed);
             var promptCounts = new Dictionary<string, int>();
             int promptTotal = 0;
@@ -298,8 +317,70 @@ namespace MarvelChampionsPC.EngineTests
                 // Progress 를 비워 두면 해금·캠페인 순서 잠금 검사를 건너뛴다
                 // (엔진의 잠금 자체는 그대로 — 봇이 전 조합을 돌리기 위한 우회).
 
+                // ── 듀오 플랜 집계 — 감시 카드(팀업·추가·상호 영향)의 구역 전이로 사용을 센다.
+                // 선택 창·결제·턴 경계마다 체크포인트를 찍어, 손패에서 플레이 영역으로
+                // 들어가거나(업그레이드·동료·서포트) 결제 대상 카드로 버려지면(이벤트) 사용으로 본다.
+                // 결제 재료로 버려진 카드는 사용으로 세지 않되, 자원 카드는 재료로 쓰는 것 자체가 사용이다.
+                var watchPrev = new Dictionary<Card, Zone>();
+                var watchUses = new Dictionary<string, int>();
+                Card lastPlayingCard = null;
+                bool paymentSinceCheckpoint = false;
+                string pendingPromptTitle = null;
+                void DuoCheckpoint()
+                {
+                    if (duo == null || g == null) return;
+                    foreach (var (card, zone) in CollectAllCards(g))
+                    {
+                        if (card.Def == null || !duo.Watch.Contains(card.Def.Code)) continue;
+                        if (!watchPrev.TryGetValue(card, out Zone prev))
+                        {
+                            watchPrev[card] = card.Zone;
+                            continue;
+                        }
+                        Zone now = card.Zone;
+                        if (now != prev)
+                        {
+                            bool used = false;
+                            if (now == Zone.Play && prev != Zone.Play) used = true;
+                            else if (prev == Zone.Hand && now == Zone.Discard)
+                            {
+                                if (card == lastPlayingCard) used = true;
+                                else if (card.Def.Kind == CardType.Resource && paymentSinceCheckpoint) used = true;
+                                else if (card.Def.Cost <= 0 && !paymentSinceCheckpoint) used = true;
+                                else if (pendingPromptTitle != null && pendingPromptTitle == card.Name) used = true;
+                            }
+                            else if (prev == Zone.Hand && now == Zone.Removed) used = true;
+                            if (used)
+                            {
+                                watchUses.TryGetValue(card.Def.Code, out int u);
+                                watchUses[card.Def.Code] = u + 1;
+                            }
+                            watchPrev[card] = now;
+                        }
+                    }
+                    lastPlayingCard = null;
+                    paymentSinceCheckpoint = false;
+                    pendingPromptTitle = null;
+                    r.TeamUpUses = watchUses.Where(kv => DeckRules.IsTeamUpCard(kv.Key)).Sum(kv => kv.Value);
+                    r.MutualUses = watchUses.OrderBy(kv => kv.Key)
+                        .Select(kv => kv.Key + "×" + kv.Value).ToList();
+                    r.AddedUsed = duo.AddedCodes.Distinct()
+                        .Where(c => watchUses.ContainsKey(c)).ToList();
+                }
+                if (duo != null)
+                {
+                    ui.PayOverride = req =>
+                    {
+                        DuoCheckpoint();
+                        lastPlayingCard = req.PlayingCard;
+                        paymentSinceCheckpoint = true;
+                        return null;   // 기본 자동 결제로 넘긴다
+                    };
+                }
+
                 ui.Chooser = p =>
                 {
+                    DuoCheckpoint();
                     // 선택 창 폭주 = 무한 루프 신호. 같은 창이 비정상적으로 반복되면 멈춤으로 판정.
                     promptTotal++;
                     string sig = p.Title + "|" + p.Options.Count;
@@ -323,7 +404,16 @@ namespace MarvelChampionsPC.EngineTests
                                 " logtail=" + string.Join(" / ", g.Log.Skip(Math.Max(0, g.Log.Count - 8))));
                         if (an != lastAnomaly) { lastAnomaly = an; lastAnomalyPrompt = p.Title; }
                     }
-                    return Choose(ui, g, rng, p, strong);
+                    int picked = Choose(ui, g, rng, p, strong);
+                    if (duo != null)
+                    {
+                        pendingPromptTitle = p.Title;
+                        if ((p.Title == "방어 선택" || p.Mode == ChoiceMode.Defense) &&
+                            picked >= 0 && picked < p.Options.Count &&
+                            (p.Options[picked].Tag as string ?? "").StartsWith("cross", StringComparison.Ordinal))
+                            r.CrossDefenses++;
+                    }
+                    return picked;
                 };
                 ui.MultiChooser = p =>
                 {
@@ -338,7 +428,15 @@ namespace MarvelChampionsPC.EngineTests
                 var setup = new GameSetup(scenario,
                     diff == "expert" ? Difficulty.Expert : Difficulty.Normal, module, hero);
                 if (!string.IsNullOrEmpty(hero2)) { setup.PlayerCount = 2; setup.HeroKey2 = hero2; }
+                if (duo != null)
+                {
+                    setup.CustomDeck = duo.Deck1;
+                    setup.CustomDeckName = "듀오 플랜 " + duo.PairNo + "번 쌍";
+                    setup.CustomDeck2 = duo.Deck2;
+                    setup.CustomDeck2Name = "듀오 플랜 " + duo.PairNo + "번 쌍";
+                }
                 g.NewGame(setup);
+                DuoCheckpoint();
                 // 카드 총량 보존 검사용 기준선 — 셋업 직후 존재하는 카드 인스턴스 전부
                 var baseline = new HashSet<Card>(CollectAllCards(g).Select(x => x.card));
                 auditBaseline = baseline;
@@ -355,11 +453,13 @@ namespace MarvelChampionsPC.EngineTests
                     int roundBefore = g.Round, activeBefore = g.ActiveIndex;
                     if (strong) ApplyStrongAssist(g, strongState, preVillainPhase: false);
                     RunTurn(g, rng, strong);
+                    DuoCheckpoint();
                     // 빌런 페이즈 직전 보조 — 체력 하한으로 한 페이즈 버스트에 죽지 않게 하고,
                     // 메인 음모 위협은 최종 단계면 상한, 오래 머문 단계면 하한을 건다.
                     if (strong && !g.GameEnded && g.Phase == Phase.Player)
                         ApplyStrongAssist(g, strongState, preVillainPhase: true);
                     if (!g.GameEnded && g.Phase == Phase.Player) g.EndPlayerPhase();
+                    DuoCheckpoint();
                     // 2인은 한 명 턴 종료 시 라운드가 아니라 다음 플레이어로 넘어간다
                     if (!g.GameEnded && g.Round == roundBefore && g.ActiveIndex == activeBefore &&
                         g.Phase == Phase.Player)
@@ -376,6 +476,7 @@ namespace MarvelChampionsPC.EngineTests
                     }
                 }
 
+                DuoCheckpoint();
                 r.Rounds = g.Round;
                 r.Ended = g.GameEnded;
                 r.Won = g.PlayerWon;
@@ -487,8 +588,9 @@ namespace MarvelChampionsPC.EngineTests
             }
         }
 
-        /// <summary>선택 창 자동 응답 — 방어만 조금 똑똑하게, 나머지는 시드 무작위(경로 다양화).</summary>
-        private static int Choose(StubUi ui, Game g, Random rng, ChoicePrompt p, bool strong = false)
+        /// <summary>선택 창 자동 응답 — 방어만 조금 똑똑하게, 나머지는 시드 무작위(경로 다양화).
+        /// 테스트가 봇 선택을 직접 검증할 수 있게 internal 로 둔다.</summary>
+        internal static int Choose(StubUi ui, Game g, Random rng, ChoicePrompt p, bool strong = false)
         {
             var enabled = new List<int>();
             for (int i = 0; i < p.Options.Count; i++)
@@ -501,32 +603,88 @@ namespace MarvelChampionsPC.EngineTests
                 return p.Options.Any(o => o.Enabled) ? -1 : (p.Options.Count > 0 ? 0 : -1);
             if (p.Title == "손패 버림") return -1;   // 선택 버림은 봇이 하지 않는다(손패 유지)
 
+            // 팀업 교체(셋업) — 상호 영향 카드를 실제로 쓰게 항상 교체한다.
+            // 예전에는 무작위라 절반은 '그대로 둔다'를 골라 팀업 카드가 덱에 안 들어갔다.
+            if (p.Title != null && p.Title.StartsWith("팀업 교체"))
+            {
+                foreach (int i in enabled)
+                    if ((p.Options[i].Tag as string) == "swap") return i;
+            }
+            // 탐사 보도(52024) 일상 난입 — 형태를 맞춰 기다린 카드라 무작위 거절 없이 쓴다.
+            if (p.Title == "탐사 보도") return enabled[0];
+
             if (p.Title == "방어 선택" || p.Mode == ChoiceMode.Defense)
             {
                 int dmg = p.Amount;
+                string Tag(int i) => p.Options[i].Tag as string ?? "";
+                int Find(string tag)
+                {
+                    foreach (int i in enabled) if (Tag(i) == tag) return i;
+                    return -1;
+                }
+                int FindPrefix(string prefix)
+                {
+                    foreach (int i in enabled)
+                        if (Tag(i).StartsWith(prefix, StringComparison.Ordinal)) return i;
+                    return -1;
+                }
+
+                // ── 교차 방어 — 다른 플레이어가 대신 막는 선택지(crosshero/crossally 등).
+                // 예전에는 태그가 "hero"/"ally"와 정확히 같은 것만 찾아 교차 방어를
+                // 한 번도 고르지 않았다. 맞는 쪽이 스스로 못 막거나(소진·일상 형태)
+                // 막아도 죽는 상황이고, 대신 막는 쪽이 살아남을 때만 고른다
+                // (상대까지 같이 위험하면 그냥 맞는 기존 판단으로 떨어진다).
+                PlayerState target = p.PlayerIndex >= 0 && p.PlayerIndex < g.Players.Count
+                    ? g.Players[p.PlayerIndex] : g.Active;
+                int targetHp = target != null && target.Identity != null
+                    ? target.Identity.MaxHp - target.Identity.Damage : 99;
+                int ownHero = Find("hero"), ownAlly = Find("ally");
+                bool ownHeroSaves = ownHero >= 0 && target != null &&
+                                    dmg - target.HeroDef_ < targetHp;
+                bool needCross = ownAlly < 0 && !ownHeroSaves && (dmg >= 3 || dmg >= targetHp);
+                // 맞는 쪽 체력이 낮고 상대가 훨씬 건강하면, 스스로 막을 수 있어도
+                // 상대가 대신 막아 맞는 쪽을 살려 둔다(강화 봇은 기준을 조금 낮춘다).
+                if (!needCross && ownAlly < 0 && dmg >= 3 && targetHp <= (strong ? 4 : 3))
+                    needCross = true;
+                if (needCross)
+                {
+                    // 소진 없이 막는 교차 방어(밤프!·하루 종일 할 수도 있어)가 있으면 먼저.
+                    int crossFree = FindPrefix("crossbamf:");
+                    if (crossFree < 0) crossFree = FindPrefix("crossallday:");
+                    if (crossFree >= 0) return crossFree;
+                    // 큰 피해는 상대 동료 희생이 상대 히어로 소진보다 싸다.
+                    if (dmg >= 5)
+                    {
+                        int crossAllyBig = FindPrefix("crossally:");
+                        if (crossAllyBig >= 0) return crossAllyBig;
+                    }
+                    int crossHero = FindPrefix("crosshero:");
+                    if (crossHero >= 0)
+                    {
+                        int hi = p.Options[crossHero].PlayerIndex;
+                        PlayerState helper = hi >= 0 && hi < g.Players.Count ? g.Players[hi] : null;
+                        int helperHp = helper != null && helper.Identity != null
+                            ? helper.Identity.MaxHp - helper.Identity.Damage : 0;
+                        int helperTakes = helper != null ? Math.Max(0, dmg - helper.HeroDef_) : dmg;
+                        // 대신 막고도 살아남고, 맞는 쪽보다 건강할 때만 대신 막는다.
+                        if (helperHp > helperTakes && helperHp > targetHp) return crossHero;
+                    }
+                    int crossAlly = FindPrefix("crossally:");
+                    if (crossAlly >= 0 && dmg >= targetHp) return crossAlly;   // 죽을 위기면 동료 희생
+                }
+
                 if (strong)
                 {
                     // 강화 봇: 큰 피해는 동료 희생, 중간은 히어로 방어, 1점도 히어로 체력이
                     // 낮으면 막는다. 그냥 맞기(첫 선택지)는 마지막 수단.
-                    if (dmg >= 5)
-                        foreach (int i in enabled)
-                            if ((p.Options[i].Tag as string) == "ally") return i;
-                    int hpLeft = g.Active != null && g.Active.Identity != null
-                        ? g.Active.Identity.MaxHp - g.Active.Identity.Damage : 99;
-                    if (dmg >= 2 || hpLeft <= 5)
-                        foreach (int i in enabled)
-                            if ((p.Options[i].Tag as string) == "hero") return i;
-                    foreach (int i in enabled)
-                        if ((p.Options[i].Tag as string) == "ally") return i;
+                    if (dmg >= 5 && ownAlly >= 0) return ownAlly;
+                    if ((dmg >= 2 || targetHp <= 5) && ownHero >= 0) return ownHero;
+                    if (ownAlly >= 0) return ownAlly;
                     return enabled[0];
                 }
                 // 큰 피해는 히어로가 막고, 중간은 동료, 작으면 그냥 맞는다
-                if (dmg >= 3)
-                    foreach (int i in enabled)
-                        if ((p.Options[i].Tag as string) == "hero") return i;
-                if (dmg >= 2)
-                    foreach (int i in enabled)
-                        if ((p.Options[i].Tag as string) == "ally") return i;
+                if (dmg >= 3 && ownHero >= 0) return ownHero;
+                if (dmg >= 2 && ownAlly >= 0) return ownAlly;
                 return enabled[0];
             }
             if (strong && p.Mode == ChoiceMode.TargetEnemy)
@@ -569,8 +727,52 @@ namespace MarvelChampionsPC.EngineTests
             return enabled[rng.Next(enabled.Count)];
         }
 
-        /// <summary>플레이어 턴 하나 — 형태·카드 플레이·동료·지원 활성화·기본 행동.</summary>
-        private static void RunTurn(Game g, Random rng, bool strong = false)
+        /// <summary>일상 형태여야 쓰는 팀업(어린 사랑·탐사 보도)을 어느 한쪽이 들고 있고
+        /// 두 캐릭터가 플레이에 있어, 이 플레이어가 일상 형태로 맞춰야 하는가.
+        /// 어린 사랑은 일상 행동, 탐사 보도는 일상 난입이라 둘 다 일상 형태가 전제다.
+        /// 상대 손패까지 보는 건 봇 하네스의 협동 판단이다(사람 플레이어 정보 은닉과 무관).</summary>
+        internal static bool WantsAlterEgoTeamUp(Game g, PlayerState p)
+        {
+            if (g == null || p == null || p.HeroDeck == null) return false;
+            foreach (PlayerState q in g.Players)
+            {
+                if (q == null || q.Defeated) continue;
+                foreach (Card c in q.Hand)
+                {
+                    if (c == null || c.Def == null) continue;
+                    string code = c.Def.Code;
+                    if (code != "27019" && code != "27050" && code != "52024") continue;
+                    // 이 플레이어가 지명된 두 캐릭터 중 한쪽 아이덴티티일 때만 형태를 맞춘다
+                    // (동료판으로 조건을 채우는 경우 아이덴티티 형태는 무관하다).
+                    if (!DeckRules.TeamUpHeroMatches(p.HeroDeck.Key, code)) continue;
+                    if (g.W63TeamUpCharactersInPlay(code)) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>상대가 빌런 페이즈에 교차 방어가 필요할 만큼 위험한가.
+        /// 체력이 낮거나, 일상 형태라 스스로 막을 수 없는데 체력도 넉넉하지 않은 경우.
+        /// 이럴 때 봇은 기본 행동으로 소진하지 않고 히어로를 세워 둬야
+        /// 방어 창에 교차 방어 선택지가 실제로 생긴다(둘 다 소진하면 선택지 자체가 없다).</summary>
+        internal static bool PartnerNeedsCrossDefense(Game g, PlayerState p)
+        {
+            if (g == null || p == null || g.Players.Count < 2) return false;
+            int myHp = p.Identity != null ? p.Identity.MaxHp - p.Identity.Damage : 0;
+            foreach (PlayerState q in g.Players)
+            {
+                if (q == null || q == p || q.Defeated || q.Identity == null) continue;
+                int qHp = q.Identity.MaxHp - q.Identity.Damage;
+                if (myHp <= qHp) continue;   // 내가 더 위험하면 내 행동을 아끼지 않는다
+                if (qHp <= 4) return true;
+                if (q.Form == Form.AlterEgo && qHp <= 6) return true;
+            }
+            return false;
+        }
+
+        /// <summary>플레이어 턴 하나 — 형태·카드 플레이·동료·지원 활성화·기본 행동.
+        /// 테스트가 봇 턴을 직접 검증할 수 있게 internal 로 둔다.</summary>
+        internal static void RunTurn(Game g, Random rng, bool strong = false)
         {
             PlayerState p = g.Active;
             int saved = g.ActiveIndex;
@@ -584,9 +786,18 @@ namespace MarvelChampionsPC.EngineTests
 
                 // 형태: 체력 여유 있으면 히어로, 위험하면 일상으로 내려가 회복
                 // (강화 봇은 더 오래 히어로로 버틴다 — 생존 보조가 뒤를 받친다)
+                // 단, 어린 사랑·탐사 보도처럼 둘 다 일상 형태여야 쓰는 팀업을
+                // 어느 한쪽이 들고 있으면 히어로로 뒤집지 않고 일상 형태로 맞춘다.
+                // 들고 있는 쪽은 그 턴에 쓰고, 상대는 자기 턴에 일상으로 남아
+                // 다음 라운드/빌런 페이즈(탐사 보도 난입)까지 형태가 이어진다.
                 int hpLeft = p.Identity.MaxHp - p.Identity.Damage;
                 int flipAt = strong ? 2 : 3;
-                if (g.Form == Form.AlterEgo && !p.FormChangedThisRound && hpLeft > flipAt) g.FlipForm();
+                bool wantAlterTeamUp = WantsAlterEgoTeamUp(g, p);
+                if (wantAlterTeamUp)
+                {
+                    if (g.Form == Form.Hero && !p.FormChangedThisRound) g.FlipForm();
+                }
+                else if (g.Form == Form.AlterEgo && !p.FormChangedThisRound && hpLeft > flipAt) g.FlipForm();
                 else if (g.Form == Form.Hero && !p.FormChangedThisRound && hpLeft <= flipAt) g.FlipForm();
                 if (g.Form == Form.AlterEgo && !p.Identity.Exhausted && p.Identity.Damage > 0) g.Recover();
 
@@ -598,13 +809,17 @@ namespace MarvelChampionsPC.EngineTests
                     if (g.GameEnded || g.Phase != Phase.Player) break;
                     // 강화 봇: 보드에 남는 카드(동료·업그레이드·서포트)를 먼저 깔아
                     // 후반까지 전력을 쌓고, 이벤트는 그다음. 기본 봇은 비용 비싼 순.
+                    // 팀업 카드는 다른 카드 결제에 재료로 버려지기 전에 먼저 시도한다
+                    // (결제 쪽 보호와 짝 — 조건이 안 맞아 못 내면 손에 남는다).
                     var candidates = strong
                         ? p.Hand.Where(c => c.Def.Kind != CardType.Resource)
-                            .OrderBy(c => c.Def.Kind == CardType.Event ? 1 : 0)
+                            .OrderBy(c => DeckRules.IsTeamUpCard(c.Def.Code) ? 0 : 1)
+                            .ThenBy(c => c.Def.Kind == CardType.Event ? 1 : 0)
                             .ThenBy(c => c.Def.Cost)
                             .ToList()
                         : p.Hand.Where(c => c.Def.Kind != CardType.Resource)
-                            .OrderByDescending(c => c.Def.Cost)
+                            .OrderBy(c => DeckRules.IsTeamUpCard(c.Def.Code) ? 0 : 1)
+                            .ThenByDescending(c => c.Def.Cost)
                             .ToList();
                     bool progressed = false;
                     foreach (Card c in candidates)
@@ -638,23 +853,33 @@ namespace MarvelChampionsPC.EngineTests
                     : g.Threat >= 4 || g.SideSchemes.Count > 0;
                 bool threatHigh = g.MainSchemeMax > 0 && g.MainSchemeMax < 999 &&
                                   g.Threat * 2 >= g.MainSchemeMax;
+                // 상대가 위험하면 교차 방어용으로 세워 둘 자원을 남긴다.
+                // 내 히어로가 서 있으면 그걸로 대신 막고, 히어로가 소진/일상이면
+                // 동료 한 명을 남겨 crossally 선택지가 생기게 한다.
+                bool partnerNeedsCross = PartnerNeedsCrossDefense(g, p);
+                bool reserveAlly = partnerNeedsCross &&
+                                   (p.Form != Form.Hero || p.Identity.Exhausted);
                 int allyActed = 0;
-                foreach (Card a in p.Play.Where(x => x.Def.Kind == CardType.Ally && !x.Exhausted).ToList())
+                var readyAllies = p.Play.Where(x => x.Def.Kind == CardType.Ally && !x.Exhausted).ToList();
+                foreach (Card a in readyAllies)
                 {
                     if (g.GameEnded || g.Phase != Phase.Player) break;
                     if (!p.Play.Contains(a) || a.Exhausted) continue;
+                    if (reserveAlly && a == readyAllies[readyAllies.Count - 1]) continue;
                     // 강화 봇: 부가 음모 저지는 첫 동료만 맡고 나머지는 적을 때린다
                     bool thwart = strong ? (threatHigh || (wantThwart && allyActed == 0)) : wantThwart;
                     allyActed++;
                     if (thwart) g.AllyThwart(a); else g.AllyAttack(a);
                 }
 
-                // 기본 행동
+                // 기본 행동 — 상대가 위험하고 내가 히어로로 서 있으면 소진하지 않고
+                // 빌런 페이즈 교차 방어를 위해 준비 상태를 유지한다.
                 if (!g.GameEnded && g.Phase == Phase.Player && !p.Identity.Exhausted)
                 {
                     if (g.Form == Form.Hero)
                     {
-                        if (strong ? wantThwart : g.Threat >= 5 || g.SideSchemes.Count > 0) g.HeroBasicThwart();
+                        if (partnerNeedsCross) { /* 교차 방어 대기 — 기본 행동 생략 */ }
+                        else if (strong ? wantThwart : g.Threat >= 5 || g.SideSchemes.Count > 0) g.HeroBasicThwart();
                         else g.HeroBasicAttack();
                     }
                     else if (p.Identity.Damage > 0) g.Recover();
@@ -765,7 +990,10 @@ namespace MarvelChampionsPC.EngineTests
             if (!g.GameEnded && g.MainSchemeMax > 0 && g.Threat > g.MainSchemeMax)
                 return $"위협 임계치 초과 {g.Threat}/{g.MainSchemeMax}";
             foreach (PlayerState p in g.Players)
-                if (p.Identity != null && p.Identity.Damage > p.Identity.MaxHp)
+                // 탈락한 플레이어는 최대 체력 보정 카드가 정리되며 MaxHp가 줄어
+                // 피해가 최대치를 넘는 표시가 될 수 있다(듀오 봇 65판 43판 데드풀 10/9).
+                // 살아 있는 히어로의 피해 초과만 이상으로 본다.
+                if (!p.Defeated && p.Identity != null && p.Identity.Damage > p.Identity.MaxHp)
                     return $"히어로 피해 초과 {p.Identity.Name} {p.Identity.Damage}/{p.Identity.MaxHp}";
             if (g.Villain != null && !g.Villain.NoHitPoints && g.Villain.MaxHp > 0 && g.Villain.Damage > g.Villain.MaxHp && !g.GameEnded)
                 return $"빌런 피해 초과 {g.Villain.Name} {g.Villain.Damage}/{g.Villain.MaxHp}";
@@ -891,6 +1119,12 @@ namespace MarvelChampionsPC.EngineTests
                 var sb = new StringBuilder();
                 sb.AppendLine($"botsim 실패 로그 — {r.Hero}{(string.IsNullOrEmpty(r.Hero2) ? "" : "+" + r.Hero2)} vs {r.Scenario} ({r.Difficulty}, seed {r.Seed})");
                 sb.AppendLine($"상태: {r.Status} / 라운드: {r.Rounds}");
+                if (r.PairNo > 0)
+                    sb.AppendLine("재현: --botsim --duo-plan --duo-game " + DuoGameNoOf(r) +
+                                  " --difficulty " + r.Difficulty + " --games 1" +
+                                  (r.Strong ? " --strong" : "") +
+                                  " --exact-seed " + r.Seed +
+                                  (r.RoundsLimit > 0 ? " --rounds " + r.RoundsLimit : ""));
                 sb.AppendLine("재현: --botsim --heroes " + r.Hero +
                               (string.IsNullOrEmpty(r.Hero2) ? " --players 1"
                                   : " --players 2 --hero2 " + r.Hero2) +
@@ -973,11 +1207,14 @@ namespace MarvelChampionsPC.EngineTests
                             if (int.TryParse(part.Trim(), out int si)) o.SkipIndexes.Add(si);
                         break;
                     case "--list": o.List = true; break;
+                    case "--duo-plan": o.DuoPlan = true; o.Players = 2; break;
+                    case "--duo-game": if (int.TryParse(Next(), out int dg)) o.DuoGame = dg; break;
+                    case "--duo-out": o.DuoOut = Next(); break;
                     case "--help": case "-h":
                         Console.WriteLine("사용법: --botsim [--games N|--all] [--seed S] [--exact-seed S] [--rounds R] " +
                                           "[--heroes a,b] [--hero2 KEY] [--scenarios x,y] [--difficulty normal|expert|both] " +
                                           "[--players 1|2] [--strong] [--isolate] [--timeout SEC] [--logdir DIR] " +
-                                          "[--offset N] [--skip-index I,J] [--list]");
+                                          "[--offset N] [--skip-index I,J] [--list] [--duo-plan [--duo-game N] [--duo-out FILE]]");
                         return null;
                     default:
                         Console.WriteLine("모르는 옵션: " + a[i] + " (--help 참고)");

@@ -198,6 +198,10 @@ OVERRIDE = {
     '45027': {'accel': 1},          # 실물 카드 가속 아이콘 1개
     '45055': {'amplify': 1},        # 실물 카드 증폭 아이콘 1개
     '45049': {'defaultCounters': 3, 'counterName': '사이'},   # Uses (3 psi counters)
+    # 기본 덱 전수조사 구간9(2026-12-26) — 본문 Max 1 per player인데 maxOne 필드 누락
+    '45013': {'maxOne': True},
+    '45043': {'maxOne': True},
+    '45044': {'maxOne': True},
 }
 
 # 네메시스·의무 세트

@@ -518,7 +518,8 @@ namespace MarvelChampionsPC.Engine
             try
             {
                 // 구간14 재검수 C — 출처 카드까지 실어 피해 귀속 판정에 쓴다.
-                using (EffectScope(a.Name, code, summary, a.Offer != null ? a.Offer.Card : null))
+                using (EffectScope(a.Name, code, summary, a.Offer != null ? a.Offer.Card : null,
+                                       controllerOverride: a.Offer != null ? a.Offer.Owner : null))
                     if (a.IsAvailable() && a.Resolve != null) a.Resolve();
             }
             catch { /* RunReactions와 같은 방침: 한 능력의 실패가 나머지를 막지 않는다 */ }
@@ -623,7 +624,8 @@ namespace MarvelChampionsPC.Engine
             // (동료 반응 피해와 조종 업그레이드 반응 피해를 가른다).
             // 정리2 묶음1 — offer 실행은 그 능력 자체의 해결이라 이벤트 카드여도 라벨을 싣는다.
             using (EffectScope(offer.Name, code, offer.Label, offer.Card, abilityLabel: true,
-                               attackLabel: offer.AbilityAttackLabel, thwartLabel: offer.AbilityThwartLabel))
+                               attackLabel: offer.AbilityAttackLabel, thwartLabel: offer.AbilityThwartLabel,
+                               controllerOverride: offer.Owner))
                 return offer.Use();
         }
 

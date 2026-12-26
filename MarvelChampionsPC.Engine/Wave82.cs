@@ -963,10 +963,13 @@ namespace MarvelChampionsPC.Engine
                     prompt.Add("취소한다");
                     if (Choose(prompt) != 0) continue;
                     Card t = p.Play.First(c => c.Def != null && c.Def.Code == "45042");
-                    p.Play.Remove(t);
-                    ResetCard(t);
-                    t.Zone = Zone.Discard;
-                    p.Discard.Add(t);
+                    if (!AllyLeavesPlay(t, "버린 더미"))
+                    {
+                        p.Play.Remove(t);
+                        ResetCard(t);
+                        t.Zone = Zone.Discard;
+                        p.Discard.Add(t);
+                    }
                     Say("템퍼스: 빌런의 암약 활성화를 취소합니다.");
                     Wave3GiveFacedownEncounter(p, "템퍼스");
                     Ui.Refresh();

@@ -896,6 +896,9 @@ namespace MarvelChampionsPC.Engine
         public void GmwPutIntoCollection(Card c)
         {
             if (c == null) return;
+            // 대기 3번 — 플레이 중인 동료가 수집품으로 가는 것도 이탈이라
+            // 초인 유괴가 먼저 끼워 넣는다(손패·덱에서 오는 카드는 대상 아님).
+            if (AllPlay.Contains(c) && AllyLeavesPlay(c, "수집품")) return;
             DiscardAttachmentsOf(c);
             RemoveCardFromAllZones(c);
             ResetCard(c);

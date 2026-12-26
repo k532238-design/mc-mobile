@@ -855,6 +855,7 @@ namespace MarvelChampionsPC.Engine
                 if (idx < 0 || idx >= cands.Count) return;
                 Card pick = cands[idx];
                 PlayerState owner = pick.Owner != null && Players.Contains(pick.Owner) ? pick.Owner : controller;
+                if (AllyLeavesPlay(pick, "손")) { Ui.Refresh(); return; }
                 foreach (PlayerState p in Players) p.Play.Remove(pick);
                 foreach (Card a in pick.Attachments.ToList())
                 {

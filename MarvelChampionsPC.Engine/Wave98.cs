@@ -753,6 +753,7 @@ namespace MarvelChampionsPC.Engine
             {
                 foreach (Card c in p.Play.Where(x => x.Def != null && x.Def.Code == "54021").ToList())
                 {
+                    if (AllyLeavesPlay(c, "버린 더미")) continue;
                     p.Play.Remove(c);
                     DiscardPlayerCard(c);
                     Say("닉 퓨리 시니어: 라운드가 끝나 버립니다.");

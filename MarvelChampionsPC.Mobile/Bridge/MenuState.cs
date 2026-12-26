@@ -692,6 +692,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["heroChosen"] = !string.IsNullOrEmpty(deck.HeroKey) && SafeHero(deck.HeroKey) != null;
             o["aspect"] = SafeAspect(deck);
             o["aspectKey"] = deck.AspectKey ?? "";
+            // 다른 성향 탭을 눌렀을 때 확인창이 필요한지(빠지는 장수) — PC판과 같은 판정.
+            var switchRemoves = new JsonObject();
+            foreach (Faction f in DeckRules.Aspects)
+                switchRemoves[DeckDefinition.AspectKeyOf(f)] = DeckRules.AspectSwitchRemoveCount(deck, f);
+            o["aspectSwitchRemoves"] = switchRemoves;
             o["total"] = deck.Total;
             o["entries"] = deck.EntryTotal;
 
@@ -859,13 +864,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         try { wave = DeckRules.WaveOf(d); } catch { }
                         if (int.TryParse(f.Wave.Substring(4), out wantWave) && wave != wantWave) continue;
                     }
-                    if (q.Length > 0)
-                    {
-                        bool hit = (d.Ko ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
-                            || (d.Text ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
-                            || (d.En ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
-                        if (!hit) continue;
-                    }
+                    // 검색은 이름·본문뿐 아니라 특성(테크/Tech)·키워드까지 본다(2026-12-26).
+                    if (q.Length > 0 && !DeckRules.SearchMatches(d, q)) continue;
                     a.Add(PoolCard(deck, d, deck.CountOf(d.Code), false));
                 }
             }

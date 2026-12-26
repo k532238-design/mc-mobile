@@ -597,7 +597,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (ResourceOption o in opts)
                     if (o.Source == "hand" && o.Card != null && o.Card.Def != null &&
                         o.Card.Def.Code == "50014")
-                        o.Label = "조직 지원 ([mental] 1 · 먼저 고르면 소진 후보 선택 가능)";
+                        o.Label = "조직 지원 ([mental] 1)";
                 foreach (Card cand in W91OrgCandidates())
                 {
                     var byType = new Dictionary<string, int>();
@@ -861,12 +861,13 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card c in p.Play.Where(x => x.Def != null && x.Def.Code == "50013" &&
                                                      W91SlingshotReturn.Contains(x)).ToList())
                 {
+                    W91SlingshotReturn.Remove(c);
+                    if (AllyLeavesPlay(c, "손")) continue;
                     p.Play.Remove(c);
                     ResetCard(c);
                     c.Zone = Zone.Hand;
                     PlayerState owner = c.Owner ?? p;
                     EnterHand(owner, c);
-                    W91SlingshotReturn.Remove(c);
                     Say("슬링샷: 단계가 끝나 손으로 돌아갑니다.");
                 }
             }
@@ -898,6 +899,7 @@ namespace MarvelChampionsPC.Engine
             {
                 foreach (Card c in p.Play.Where(x => x.Def != null && x.Def.Code == "50054").ToList())
                 {
+                    if (AllyLeavesPlay(c, "버린 더미")) continue;
                     p.Play.Remove(c);
                     DiscardPlayerCard(c);
                     Say("닉 퓨리 시니어: 라운드가 끝나 버립니다.");

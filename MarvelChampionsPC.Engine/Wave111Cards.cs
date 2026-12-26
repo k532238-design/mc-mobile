@@ -698,7 +698,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Card pick = removable.Count == 1 ? removable[0]
                         : PickCharacter("표적을 노리다 — 게임에서 제거할 카드", removable, true);
-                    if (pick != null)
+                    if (pick != null && !AllyLeavesPlay(pick, "게임에서 제거"))
                     {
                         Play.Remove(pick);
                         ResetCard(pick);

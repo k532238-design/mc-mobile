@@ -1,5 +1,11 @@
 {
  "_dataFixes": [
+  "2026-12-26 기본덱 전수조사 구간6~7: 32022~32024·32052~32054·33024~33026·34025~34027 에너지/천재/힘 재판 12장 maxOne:true 제거(본문은 Max 1 per deck뿐, 플레이어당 1장 문구 없음 — 자원 카드는 플레이 영역에 놓지 않음). 34024 휴식 시간·36026 인내력 maxOne:true 추가(본문 Max 1 per player, 필드 누락 — 엔진은 본문에서 파생해 플레이 판정은 정상이었으나 재판본과 표기 통일). 범위 밖 기록분 04016 팀 훈련·05023 인내력도 같은 패턴이라 함께 maxOne:true 추가. 생성 스크립트 tools/gen_wave6.py·gen_wave63.py·gen_wave64.py MAX_ONE, tools/wave2_ko.py·wave1_msm.py 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
+  "2026-12-26 기본덱 전수조사 구간8: 38013 침착함·43019 \"이제 화났어\"·43027 인내력 maxOne:true 추가(본문 Max 1 per player, 필드 누락 — 엔진은 본문에서 파생해 플레이 판정은 정상이었으나 재판본 09020 침착함 등 다른 카드와 필드 표기 통일). 40022 언캐니 엑스포스·40023 임무 지휘관 maxOne:true 제거(40022 본문은 Max 1 [[TEAM]] card per player라 팀 카드 제한이 따로 검사되고 다른 팀 카드 22033·36018 등과 표기 통일, 40023은 고유 카드일 뿐 플레이어당 1장 문구가 없음). 생성 스크립트 tools/gen_wave65.py MAX_ONE·tools/ko_wave74.py MAX_ONE·tools/ko_wave71.py MAX_ONE 동기화(ko_wave73.py MAX_ONE의 42032도 구간41 기수정과 맞춰 제거). 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
+  "2026-12-26 기본덱 전수조사 구간9: 44029 치유 인자·45013 팀 훈련·45043 피의 분노·45044 방어 시험·47013 변장·47020 X-유전자·48014 운명의 전환 maxOne:true 추가(본문 Max 1 per player, 필드 누락 — 엔진은 본문에서 파생해 플레이 판정은 정상이었으나 재판본 38019 X-유전자 등 다른 카드와 필드 표기 통일). 생성 스크립트 tools/ko_wave74.py MAX_ONE·tools/wave82_data.py OVERRIDE·tools/wave84_data.py OVERRIDE 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
+  "2026-12-26 기본덱 전수조사 구간10: 49016 포기하지 않아·49023 능숙한 집중·49037 원자의 아이들 maxOne:true 추가(본문 Max 1 per player, 필드 누락 — 엔진은 본문에서 파생해 플레이 판정은 정상이었으나 재판본 16024 능숙한 집중 등 다른 카드와 필드 표기 통일). 생성 스크립트 tools/wave84_data.py OVERRIDE 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
+  "2026-12-26 기본덱 전수조사 구간12: 아이언 피스트 herodecks faction 수호->보호, 덱 이름 아이언 피스트 — 수호->보호(다른 보호 영웅 표기와 통일, AspectFromKey가 수호를 인식 못 함). 엘렉트라 팩 동료 5장 subname 한글->영문(63005 Matt Murdock·63015 Zheng Shang-Chi·63016 Felicia Hardy·63038 Heather Douglas·63039 Marc Spector, 고유 매칭 UniqueMatches가 영문 부제 기준이라 한글 부제면 데어데블 아이덴티티와 매칭 실패). 조각 파일 tools/wave11_63_fragment.json 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
+  "2026-12-26 기본덱 전수조사 구간1~3: 코어 스타터 5명(스파이더맨·캡틴 마블·쉬헐크·아이언맨·블랙 팬서) 실물 Learn to Play 프리콘(고유15+성향14+공용11)으로 entries 수정, 그루트 16024 능숙한 집중 2->3·16052 부스터 부츠 제거(GMW 룰북 프리콘).",
   "2026-12-26 구간64 번역·데이터: 62031 강화된 턱 비용 [physical][physical]->[mental][mental](실물·MarvelCDB, 핸들러 RequireMix pp->mm), 62029 코튼마우스 한글 본문에 ★부스트 문장 추가·영문 본문에 네메시스 하수인 이탤릭 줄 추가, 62030 독기 어린 속삭임 한글 본문에 ★부스트 라벨 추가, 61026 삶의 기쁨 키워드 동맹.->연합.(다른 Alliance 카드와 통일), 61027·62024 영문 (thwart) 라벨 콜론 위치 수정. 조각 파일 tools/wave11_61_fragment.json·wave11_62_fragment.json 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
   "2026-12-26 구간63 데이터: 60150 투옥됨 본문(한/영)에서 위험./Peril. 제거(실물·MarvelCDB에 없음, 2026-12-14 추가분이 오류), 60184 지명 수배 accel 1->0(실물에 가속 아이콘 없음). 조각 파일 tools/wave11_60c_fragment.json 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
   "2026-12-25 구간55 묶음4 번역·데이터: 56069 한글 본문 강제 난입->강제 반응(영문 Forced Response), 56064a 이야기 문단을 text에서 flavor로 이동해 text/textEn 모두 빈 값으로 대칭화(실물·CDB는 규칙 문단 없이 이야기만), 56063b flavor 인용문 한글 번역. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
@@ -10303,7 +10309,8 @@
     "physical"
    ],
    "flavor": "\"우린 주로 캡이 '어벤져스 집결' 하고 외칠 때까지 기다렸다가 캡이 가는 방향으로 같이 공격해\" —클린트 바튼",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "04017": {
    "code": "04017",
@@ -16208,7 +16215,8 @@
     "energy"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "05024": {
    "code": "05024",
@@ -47096,7 +47104,7 @@
    "hand": 0,
    "hazard": 0,
    "accel": 0,
-   "qty": 1,
+   "qty": 2,
    "text": "덱당 최대 2장.\n정의 카드의 비용을 지불할 때 이 카드가 생성하는 자원 수를 2배로 합니다.",
    "textEn": "Max 2 per deck.\nDouble the number of resources this card generates while paying for a Justice <i>(yellow)</i> card.",
    "traits": "",
@@ -65761,8 +65769,7 @@
     "energy"
    ],
    "flavor": "",
-   "deckLimit": 1,
-   "maxOne": true
+   "deckLimit": 1
   },
   "32023": {
    "code": "32023",
@@ -65795,8 +65802,7 @@
     "mental"
    ],
    "flavor": "",
-   "deckLimit": 1,
-   "maxOne": true
+   "deckLimit": 1
   },
   "32024": {
    "code": "32024",
@@ -65829,8 +65835,7 @@
     "physical"
    ],
    "flavor": "",
-   "deckLimit": 1,
-   "maxOne": true
+   "deckLimit": 1
   },
   "32025": {
    "code": "32025",
@@ -66796,8 +66801,7 @@
     "energy"
    ],
    "flavor": "",
-   "deckLimit": 1,
-   "maxOne": true
+   "deckLimit": 1
   },
   "32053": {
    "code": "32053",
@@ -66830,8 +66834,7 @@
     "mental"
    ],
    "flavor": "",
-   "deckLimit": 1,
-   "maxOne": true
+   "deckLimit": 1
   },
   "32054": {
    "code": "32054",
@@ -66864,8 +66867,7 @@
     "physical"
    ],
    "flavor": "",
-   "deckLimit": 1,
-   "maxOne": true
+   "deckLimit": 1
   },
   "32055": {
    "code": "32055",
@@ -73159,8 +73161,7 @@
     "energy"
    ],
    "flavor": "",
-   "deckLimit": 1,
-   "maxOne": true
+   "deckLimit": 1
   },
   "33025": {
    "code": "33025",
@@ -73193,8 +73194,7 @@
     "mental"
    ],
    "flavor": "",
-   "deckLimit": 1,
-   "maxOne": true
+   "deckLimit": 1
   },
   "33026": {
    "code": "33026",
@@ -73227,8 +73227,7 @@
     "physical"
    ],
    "flavor": "",
-   "deckLimit": 1,
-   "maxOne": true
+   "deckLimit": 1
   },
   "33027": {
    "code": "33027",
@@ -74350,7 +74349,8 @@
     "physical"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "34025": {
    "code": "34025",
@@ -74383,8 +74383,7 @@
     "energy"
    ],
    "flavor": "",
-   "deckLimit": 1,
-   "maxOne": true
+   "deckLimit": 1
   },
   "34026": {
    "code": "34026",
@@ -74417,8 +74416,7 @@
     "mental"
    ],
    "flavor": "",
-   "deckLimit": 1,
-   "maxOne": true
+   "deckLimit": 1
   },
   "34027": {
    "code": "34027",
@@ -74451,8 +74449,7 @@
     "physical"
    ],
    "flavor": "",
-   "deckLimit": 1,
-   "maxOne": true
+   "deckLimit": 1
   },
   "34028": {
    "code": "34028",
@@ -76815,7 +76812,8 @@
     "energy"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "36027": {
    "code": "36027",
@@ -78836,7 +78834,8 @@
     "mental"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "38014": {
    "code": "38014",
@@ -82698,8 +82697,7 @@
     "energy"
    ],
    "flavor": "",
-   "deckLimit": 3,
-   "maxOne": true
+   "deckLimit": 3
   },
   "40023": {
    "code": "40023",
@@ -82732,8 +82730,7 @@
    ],
    "flavor": "",
    "deckLimit": 1,
-   "unique": true,
-   "maxOne": true
+   "unique": true
   },
   "40024": {
    "code": "40024",
@@ -92455,7 +92452,8 @@
     "physical"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "43020": {
    "code": "43020",
@@ -92717,7 +92715,8 @@
     "energy"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "43028": {
    "code": "43028",
@@ -94106,7 +94105,8 @@
     "energy"
    ],
    "flavor": "\"이제 울버린이 하는 그거라면 뭐든 내가 최고야.\" —데드풀",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "44030": {
    "code": "44030",
@@ -96546,7 +96546,8 @@
     "physical"
    ],
    "flavor": "\"우린 대개 캡틴이 '어벤져스 집결!'을 외치길 기다렸다가 그가 가는 쪽으로 같이 공격할 뿐이야.\" —클린트 바튼",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "45014": {
    "code": "45014",
@@ -97390,7 +97391,8 @@
     "energy"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "45044": {
    "code": "45044",
@@ -97422,7 +97424,8 @@
     "mental"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "45045": {
    "code": "45045",
@@ -103632,7 +103635,8 @@
     "mental"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "47014": {
    "code": "47014",
@@ -103861,7 +103865,8 @@
     "wild"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "47021": {
    "code": "47021",
@@ -104780,7 +104785,8 @@
     "mental"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "48015": {
    "code": "48015",
@@ -106094,7 +106100,8 @@
     "physical"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "49017": {
    "code": "49017",
@@ -106321,7 +106328,8 @@
     "energy"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "49024": {
    "code": "49024",
@@ -106774,7 +106782,8 @@
     "energy"
    ],
    "flavor": "",
-   "deckLimit": 3
+   "deckLimit": 3,
+   "maxOne": true
   },
   "49038": {
    "code": "49038",
@@ -144102,7 +144111,7 @@
    ],
    "flavor": "\"We're two of a kind. Drawn to the edge—and past it!\" —Elektra",
    "deckLimit": 1,
-   "subname": "맷 머독",
+   "subname": "Matt Murdock",
    "unique": true,
    "atkConseq": 1,
    "thwConseq": 1
@@ -144430,7 +144439,7 @@
    ],
    "flavor": "",
    "deckLimit": 1,
-   "subname": "정 샹치",
+   "subname": "Zheng Shang-Chi",
    "unique": true,
    "atkConseq": 1,
    "thwConseq": 1,
@@ -144468,7 +144477,7 @@
    ],
    "flavor": "\"Personally, darling, I'll take larceny over virtue every time!\"",
    "deckLimit": 1,
-   "subname": "펠리시아 하디",
+   "subname": "Felicia Hardy",
    "unique": true,
    "atkConseq": 1,
    "thwConseq": 1,
@@ -145185,7 +145194,7 @@
    ],
    "flavor": "",
    "deckLimit": 1,
-   "subname": "헤더 더글러스",
+   "subname": "Heather Douglas",
    "unique": true,
    "atkConseq": 1,
    "thwConseq": 1
@@ -145221,7 +145230,7 @@
    ],
    "flavor": "",
    "deckLimit": 1,
-   "subname": "마크 스펙터",
+   "subname": "Marc Spector",
    "unique": true,
    "atkConseq": 2,
    "thwConseq": 2
@@ -146577,12 +146586,20 @@
      "n": 2
     },
     {
+     "code": "01058",
+     "n": 1
+    },
+    {
+     "code": "01059",
+     "n": 1
+    },
+    {
      "code": "01060",
-     "n": 3
+     "n": 2
     },
     {
      "code": "01061",
-     "n": 3
+     "n": 2
     },
     {
      "code": "01062",
@@ -146590,7 +146607,7 @@
     },
     {
      "code": "01063",
-     "n": 1
+     "n": 2
     },
     {
      "code": "01064",
@@ -146601,11 +146618,7 @@
      "n": 2
     },
     {
-     "code": "01058",
-     "n": 1
-    },
-    {
-     "code": "01059",
+     "code": "01083",
      "n": 1
     },
     {
@@ -146613,15 +146626,15 @@
      "n": 1
     },
     {
-     "code": "01083",
+     "code": "01085",
      "n": 1
     },
     {
-     "code": "01091",
+     "code": "01086",
      "n": 1
     },
     {
-     "code": "01092",
+     "code": "01087",
      "n": 1
     },
     {
@@ -146637,11 +146650,15 @@
      "n": 1
     },
     {
-     "code": "01085",
-     "n": 2
+     "code": "01091",
+     "n": 1
     },
     {
-     "code": "01086",
+     "code": "01092",
+     "n": 1
+    },
+    {
+     "code": "01093",
      "n": 1
     }
    ]
@@ -146695,15 +146712,15 @@
     },
     {
      "code": "01069",
-     "n": 3
+     "n": 2
     },
     {
      "code": "01070",
-     "n": 3
+     "n": 2
     },
     {
      "code": "01071",
-     "n": 3
+     "n": 2
     },
     {
      "code": "01072",
@@ -146715,7 +146732,7 @@
     },
     {
      "code": "01074",
-     "n": 3
+     "n": 2
     },
     {
      "code": "01083",
@@ -146723,6 +146740,18 @@
     },
     {
      "code": "01084",
+     "n": 1
+    },
+    {
+     "code": "01085",
+     "n": 1
+    },
+    {
+     "code": "01086",
+     "n": 1
+    },
+    {
+     "code": "01087",
      "n": 1
     },
     {
@@ -146743,6 +146772,10 @@
     },
     {
      "code": "01092",
+     "n": 1
+    },
+    {
+     "code": "01093",
      "n": 1
     }
    ]
@@ -146791,8 +146824,16 @@
      "n": 2
     },
     {
+     "code": "01050",
+     "n": 1
+    },
+    {
+     "code": "01051",
+     "n": 1
+    },
+    {
      "code": "01052",
-     "n": 3
+     "n": 2
     },
     {
      "code": "01053",
@@ -146807,16 +146848,12 @@
      "n": 2
     },
     {
-     "code": "01057",
+     "code": "01056",
      "n": 2
     },
     {
-     "code": "01050",
-     "n": 1
-    },
-    {
-     "code": "01051",
-     "n": 1
+     "code": "01057",
+     "n": 2
     },
     {
      "code": "01083",
@@ -146828,15 +146865,15 @@
     },
     {
      "code": "01085",
-     "n": 2
+     "n": 1
     },
     {
      "code": "01086",
-     "n": 2
+     "n": 1
     },
     {
      "code": "01087",
-     "n": 2
+     "n": 1
     },
     {
      "code": "01088",
@@ -146852,6 +146889,14 @@
     },
     {
      "code": "01091",
+     "n": 1
+    },
+    {
+     "code": "01092",
+     "n": 1
+    },
+    {
+     "code": "01093",
      "n": 1
     }
    ]
@@ -146896,12 +146941,20 @@
      "n": 2
     },
     {
+     "code": "01050",
+     "n": 1
+    },
+    {
+     "code": "01051",
+     "n": 1
+    },
+    {
      "code": "01052",
      "n": 2
     },
     {
      "code": "01053",
-     "n": 3
+     "n": 2
     },
     {
      "code": "01054",
@@ -146913,15 +146966,11 @@
     },
     {
      "code": "01056",
-     "n": 1
+     "n": 2
     },
     {
      "code": "01057",
      "n": 2
-    },
-    {
-     "code": "01051",
-     "n": 1
     },
     {
      "code": "01083",
@@ -146933,15 +146982,15 @@
     },
     {
      "code": "01085",
-     "n": 2
+     "n": 1
     },
     {
      "code": "01086",
-     "n": 2
+     "n": 1
     },
     {
      "code": "01087",
-     "n": 2
+     "n": 1
     },
     {
      "code": "01088",
@@ -146956,7 +147005,15 @@
      "n": 1
     },
     {
+     "code": "01091",
+     "n": 1
+    },
+    {
      "code": "01092",
+     "n": 1
+    },
+    {
+     "code": "01093",
      "n": 1
     }
    ]
@@ -147042,7 +147099,7 @@
     },
     {
      "code": "01082",
-     "n": 1
+     "n": 2
     },
     {
      "code": "01083",
@@ -147054,15 +147111,15 @@
     },
     {
      "code": "01085",
-     "n": 2
+     "n": 1
     },
     {
      "code": "01086",
-     "n": 2
+     "n": 1
     },
     {
      "code": "01087",
-     "n": 2
+     "n": 1
     },
     {
      "code": "01088",
@@ -147074,6 +147131,14 @@
     },
     {
      "code": "01090",
+     "n": 1
+    },
+    {
+     "code": "01091",
+     "n": 1
+    },
+    {
+     "code": "01092",
      "n": 1
     },
     {
@@ -148322,10 +148387,6 @@
      "n": 2
     },
     {
-     "code": "16024",
-     "n": 2
-    },
-    {
      "code": "16019",
      "n": 1
     },
@@ -148346,8 +148407,8 @@
      "n": 1
     },
     {
-     "code": "16052",
-     "n": 1
+     "code": "16024",
+     "n": 3
     }
    ]
   },
@@ -148443,12 +148504,8 @@
      "n": 1
     },
     {
-     "code": "16024",
-     "n": 2
-    },
-    {
      "code": "16052",
-     "n": 1
+     "n": 3
     }
    ]
   },
@@ -148629,11 +148686,11 @@
      "n": 1
     },
     {
-     "code": "18032",
+     "code": "18015",
      "n": 3
     },
     {
-     "code": "01052",
+     "code": "18016",
      "n": 3
     }
    ]
@@ -149119,7 +149176,7 @@
     },
     {
      "code": "22017",
-     "n": 1
+     "n": 2
     },
     {
      "code": "22018",
@@ -149139,7 +149196,7 @@
     },
     {
      "code": "22022",
-     "n": 2
+     "n": 1
     },
     {
      "code": "22023",
@@ -153672,7 +153729,7 @@
    ]
   },
   "iron-fist-protection": {
-   "ko": "아이언 피스트 — 수호",
+   "ko": "아이언 피스트 — 보호",
    "entries": [
     {
      "code": "64002",
@@ -154828,7 +154885,7 @@
    "key": "iron-fist",
    "ko": "아이언 피스트",
    "sub": "대니 랜드",
-   "faction": "수호",
+   "faction": "보호",
    "hero": "64001a",
    "alter": "64001b",
    "deck": "iron-fist-protection",
