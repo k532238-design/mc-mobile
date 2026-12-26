@@ -170,6 +170,7 @@ namespace MarvelChampionsPC.Ui
                     CustomDeck = _setup.CustomDeck,
                     CustomDeckName = _setup.CustomDeckName
                 };
+                _setup.CopySelectionTo(again);
                 if (!string.IsNullOrEmpty(_setup.HeroKey2))
                 {
                     again.HeroKey2 = _setup.HeroKey2;
@@ -570,7 +571,9 @@ namespace MarvelChampionsPC.Ui
                     kv.Value.BorderBrush = on ? Theme.Gold : Brushes.Transparent;
                     kv.Value.Background = on ? Theme.Alpha(Theme.Gold, 0.14) : Brushes.Transparent;
                     Border check;
-                    if (checks.TryGetValue(kv.Key, out check)) check.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                    // 역할 빌딩(탭 카드 선택)은 체크 배지 없이 테두리·배경 색으로만 표기한다.
+                    if (checks.TryGetValue(kv.Key, out check))
+                        check.Visibility = on && !prompt.TabbedCards ? Visibility.Visible : Visibility.Collapsed;
                 }
                 // v3.15.5 — 안내 문구 제거(UI 원칙: 제목만). 고른 장수만 보여 준다.
                 countText.Text = picked.Count == 0 ? "" : picked.Count + "장";
@@ -828,7 +831,7 @@ namespace MarvelChampionsPC.Ui
                 sum.Margin = new Thickness(0, 8, 0, 0);
                 col.Children.Add(sum);
             }
-            if ((IsForcedReactionPrompt(prompt) || prompt.HandCards) && !string.IsNullOrEmpty(prompt.Message))
+            if ((IsForcedReactionPrompt(prompt) || prompt.HandCards || prompt.TabbedCards) && !string.IsNullOrEmpty(prompt.Message))
             {
                 var effect = Theme.Txt(prompt.Message, 15, Theme.Text);
                 effect.HorizontalAlignment = HorizontalAlignment.Center;
@@ -865,6 +868,34 @@ namespace MarvelChampionsPC.Ui
             var picked = new List<int>();
             var cells = new Dictionary<int, Border>();
             var checks = new Dictionary<int, Border>();
+            // 탭 카드 선택(역할 빌딩) — 탭 이름 순서와 지금 탭, 칸별 탭.
+            var tabGroups = new List<string>();
+            if (prompt.TabbedCards)
+                foreach (Choice o in prompt.Options)
+                    if (!string.IsNullOrEmpty(o.Group) && !tabGroups.Contains(o.Group)) tabGroups.Add(o.Group);
+            string activeTab = tabGroups.Count > 0 ? tabGroups[0] : "";
+            // 탭 아래 성향 필터 탭(역할 빌딩 — 브롤러면 공격·보호).
+            var subGroups = new List<string>();
+            if (prompt.TabbedCards)
+                foreach (Choice o in prompt.Options)
+                    if (!string.IsNullOrEmpty(o.SubGroup) && !subGroups.Contains(o.SubGroup)) subGroups.Add(o.SubGroup);
+            string activeSub = subGroups.Count > 0 ? subGroups[0] : "";
+            var cellGroup = new Dictionary<int, string>();
+            var cellSub = new Dictionary<int, string>();
+            var tabButtons = new Dictionary<string, Border>();
+            var subButtons = new Dictionary<string, Border>();
+            Action applyTabFilter = () =>
+            {
+                foreach (KeyValuePair<int, Border> kv in cells)
+                {
+                    bool show = true;
+                    if (tabGroups.Count > 0)
+                        show = cellGroup.TryGetValue(kv.Key, out string cg) && cg == activeTab;
+                    if (show && subGroups.Count > 1)
+                        show = cellSub.TryGetValue(kv.Key, out string cs) && cs == activeSub;
+                    kv.Value.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                }
+            };
             Border confirmBtn = null;
             Action refreshPicked = () =>
             {
@@ -874,7 +905,9 @@ namespace MarvelChampionsPC.Ui
                     kv.Value.BorderBrush = on ? Theme.Gold : Brushes.Transparent;
                     kv.Value.Background = on ? Theme.Alpha(Theme.Gold, 0.14) : Brushes.Transparent;
                     Border check;
-                    if (checks.TryGetValue(kv.Key, out check)) check.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                    // 역할 빌딩(탭 카드 선택)은 체크 배지 없이 테두리·배경 색으로만 표기한다.
+                    if (checks.TryGetValue(kv.Key, out check))
+                        check.Visibility = on && !prompt.TabbedCards ? Visibility.Visible : Visibility.Collapsed;
                 }
                 if (confirmBtn != null)
                 {
@@ -887,7 +920,83 @@ namespace MarvelChampionsPC.Ui
                                 : prompt.EmptyConfirmLabel);
                     Theme.Enable(confirmBtn, picked.Count >= prompt.MultiMinPick);
                 }
+                foreach (KeyValuePair<string, Border> kv in tabButtons)
+                {
+                    var tabLabel = kv.Value.Child as TextBlock;
+                    if (tabLabel == null) continue;
+                    bool hasPick = picked.Any(idx => idx >= 0 && idx < prompt.Options.Count &&
+                                                     prompt.Options[idx].Group == kv.Key);
+                    tabLabel.Text = kv.Key;
+                    tabLabel.Foreground = hasPick ? Theme.Gold : Theme.Text;
+                    kv.Value.Background = kv.Key == activeTab
+                        ? Theme.Alpha(Theme.Gold, 0.28)
+                        : hasPick ? Theme.Alpha(Theme.Gold, 0.14) : Theme.Alpha(Theme.PanelBg, 0.6);
+                    kv.Value.BorderBrush = kv.Key == activeTab || hasPick ? Theme.Gold : Theme.Line;
+                }
+                foreach (KeyValuePair<string, Border> kv in subButtons)
+                {
+                    var subLabel = kv.Value.Child as TextBlock;
+                    if (subLabel == null) continue;
+                    bool hasPick = picked.Any(idx => idx >= 0 && idx < prompt.Options.Count &&
+                                                     prompt.Options[idx].Group == activeTab &&
+                                                     prompt.Options[idx].SubGroup == kv.Key);
+                    subLabel.Text = kv.Key;
+                    subLabel.Foreground = hasPick ? Theme.Gold : Theme.Text;
+                    kv.Value.Background = kv.Key == activeSub
+                        ? Theme.Alpha(Theme.Gold, 0.28)
+                        : hasPick ? Theme.Alpha(Theme.Gold, 0.14) : Theme.Alpha(Theme.PanelBg, 0.6);
+                    kv.Value.BorderBrush = kv.Key == activeSub || hasPick ? Theme.Gold : Theme.Line;
+                }
             };
+
+            if (tabGroups.Count > 1)
+            {
+                var tabRow = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Margin = new Thickness(0, 14, 0, 0)
+                };
+                foreach (string group in tabGroups)
+                {
+                    string g = group;
+                    Border tab = Theme.BigButton(g, () =>
+                    {
+                        activeTab = g;
+                        applyTabFilter();
+                        refreshPicked();
+                    }, Theme.Line);
+                    tab.MinWidth = 150;
+                    tab.Margin = new Thickness(4, 0, 4, 0);
+                    tabButtons[g] = tab;
+                    tabRow.Children.Add(tab);
+                }
+                col.Children.Add(tabRow);
+            }
+            if (subGroups.Count > 1)
+            {
+                var subRow = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Margin = new Thickness(0, 8, 0, 0)
+                };
+                foreach (string subGroup in subGroups)
+                {
+                    string sg = subGroup;
+                    Border subTab = Theme.BigButton(sg, () =>
+                    {
+                        activeSub = sg;
+                        applyTabFilter();
+                        refreshPicked();
+                    }, Theme.Line);
+                    subTab.MinWidth = 110;
+                    subTab.Margin = new Thickness(4, 0, 4, 0);
+                    subButtons[sg] = subTab;
+                    subRow.Children.Add(subTab);
+                }
+                col.Children.Add(subRow);
+            }
 
             var wrap = new WrapPanel { Margin = new Thickness(0, 16, 0, 0), MaxWidth = 1440, HorizontalAlignment = HorizontalAlignment.Center };
             for (int i = 0; i < prompt.Options.Count; i++)
@@ -901,8 +1010,10 @@ namespace MarvelChampionsPC.Ui
                 // 손패 버림은 손패에 있는 카드 모양 그대로 — 손패와 같은 폭(150)·같은 잘라내기(Hand)로
                 // 통일한다. 예전에는 동료(체력 있음)만 Hand 라 길고, 나머지 카드는 Tight 라 짧아
                 // 같은 창 안에서 카드 크기가 서로 달랐다.
-                var cv = new CardView(new Card(def), prompt.HandCards ? 150 : 168, false, true,
-                    prompt.HandCards ? CardCrop.Hand
+                // 탭 카드 선택(역할 빌딩)은 덱빌딩 풀 타일과 같은 폭 126·Hand 크롭.
+                var cv = new CardView(new Card(def),
+                    prompt.TabbedCards ? 126 : prompt.HandCards ? 150 : 168, false, true,
+                    prompt.TabbedCards || prompt.HandCards ? CardCrop.Hand
                     : def.Hp > 0 || def.Kind == CardType.Minion ? CardCrop.Hand : CardCrop.Tight)
                 {
                     Margin = new Thickness(5),
@@ -923,7 +1034,21 @@ namespace MarvelChampionsPC.Ui
                     {
                         Audio.Play(SoundKind.Click);
                         if (picked.Contains(idx)) picked.Remove(idx);
-                        else picked.Add(idx);
+                        else
+                        {
+                            // 탭마다 최대 장수(역할 빌딩 1장) — 같은 탭에서 새로 고르면 교체된다.
+                            if (prompt.GroupPickLimit > 0 && !string.IsNullOrEmpty(opt.Group))
+                            {
+                                var sameGroup = picked.Where(k => k >= 0 && k < prompt.Options.Count &&
+                                                                  prompt.Options[k].Group == opt.Group).ToList();
+                                while (sameGroup.Count >= prompt.GroupPickLimit)
+                                {
+                                    picked.Remove(sameGroup[0]);
+                                    sameGroup.RemoveAt(0);
+                                }
+                            }
+                            picked.Add(idx);
+                        }
                         refreshPicked();
                         return;
                     }
@@ -967,6 +1092,11 @@ namespace MarvelChampionsPC.Ui
                     };
                     cells[idx] = cell;
                     checks[idx] = check;
+                    cellGroup[idx] = opt.Group ?? "";
+                    cellSub[idx] = opt.SubGroup ?? "";
+                    if ((tabGroups.Count > 0 && cellGroup[idx] != activeTab) ||
+                        (subGroups.Count > 1 && cellSub[idx] != activeSub))
+                        cell.Visibility = Visibility.Collapsed;
                     wrap.Children.Add(cell);
                 }
                 else
@@ -990,12 +1120,15 @@ namespace MarvelChampionsPC.Ui
                     if (picked.Count < prompt.MultiMinPick) return;
                     prompt.MultiPicked.Clear();
                     foreach (int idx in picked) prompt.MultiPicked.Add(idx);
+                    prompt.MultiAnswered = true;
                     result = picked.Count > 0 ? picked[0] : -1;
                     _choiceResult = result;
                     CloseModal((Grid)dim.Parent);
                     Release();
                 }, Theme.Gold);
-                confirmBtn.HorizontalAlignment = HorizontalAlignment.Right;
+                // 탭 카드 선택(역할 빌딩)은 아래 가운데 선택완료 버튼.
+                confirmBtn.HorizontalAlignment = prompt.TabbedCards
+                    ? HorizontalAlignment.Center : HorizontalAlignment.Right;
                 confirmBtn.Margin = new Thickness(0, 14, 0, 0);
                 confirmBtn.MinWidth = 180;
                 col.Children.Add(confirmBtn);

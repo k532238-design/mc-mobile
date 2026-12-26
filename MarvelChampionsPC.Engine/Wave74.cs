@@ -51,7 +51,8 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>메인 음모 위 가속 토큰 수. 케이블·몽타주·기 빨리는 성격이 읽는다.
         /// 구간11 재검수 B — 캉 2B 토큰은 메인 음모 위 토큰이 아니다.</summary>
-        public int W74AccelTokens => Kang2BInPlay ? 0 : Math.Max(0, MainAccel);
+        public int W74AccelTokens => Kang2BInPlay ? 0
+            : IsTowerDefense ? TdAccelTotal : Math.Max(0, MainAccel);
 
         // ══════════════════════════════════════════════ 셋업
 

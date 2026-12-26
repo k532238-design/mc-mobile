@@ -141,6 +141,10 @@
 }
 .diffrow button.on{border-color:var(--gold); color:#FFF3D6; background:rgba(242,193,78,.2)}
 .diffrow button:disabled{opacity:.35}
+/* 난이도 3~4개(렉킹 크루·맨션 어택·로키) — 버튼을 좁히고 고정 안내는 다음 줄로 */
+.diffrow.many{flex-wrap:wrap}
+.diffrow.many button{padding:0 calc(var(--u)*8); font-size:calc(var(--u)*9.5)}
+.diffrow.many .lock{flex-basis:100%}
 .diffrow .lock{font-size:calc(var(--u)*9); color:var(--gold); font-weight:800}
 .packlabel{
   display:flex; align-items:center; gap:calc(var(--u)*5); margin:calc(var(--u)*8) 0 calc(var(--u)*4);
@@ -157,6 +161,9 @@
 .scen .st i{font-style:normal; font-size:calc(var(--u)*8.5); font-weight:900; padding:0 calc(var(--u)*4);
   border-radius:calc(var(--u)*4); border:1px solid var(--green); color:var(--green)}
 .scen .st i.e{border-color:var(--red2); color:var(--red2)}
+.scen .st i.l{border-color:#7FD8FF; color:#7FD8FF}
+.scen .st i.h{border-color:var(--gold); color:var(--gold)}
+.scen .st i.x{border-color:#A57BE0; color:#A57BE0}
 .scen.on{border-color:var(--gold); background:rgba(242,193,78,.14)}
 .scen.on b{color:var(--gold)}
 .scen.locked{opacity:.55;filter:grayscale(1)}

@@ -9,34 +9,73 @@ namespace MarvelChampionsPC.Engine
     /// <summary>영웅 한 명 × 시나리오 하나의 클리어 기록.</summary>
     public sealed class ScenarioClearRecord
     {
-        /// <summary>일반 난이도로 깼는가. 전문가 클리어는 일반 클리어도 함께 달성한다.</summary>
+        /// <summary>스커미시(맨션 어택)/루키(로키)로 깼는가 — 결정 사안 5·6.</summary>
+        public bool Low { get; set; }
+        /// <summary>일반 난이도로 깼는가. 난이도별 기록은 따로 남긴다.</summary>
         public bool Normal { get; set; }
         /// <summary>전문가(익스) 난이도로 깼는가.</summary>
         public bool Expert { get; set; }
-        /// <summary>일반 최단 클리어 턴수(0 = 기록 없음).</summary>
+        /// <summary>히로익(맨션 어택·로키)으로 깼는가 — 결정 사안 5·6.</summary>
+        public bool Heroic { get; set; }
+        /// <summary>난이도별 최단 클리어 턴수(0 = 기록 없음).</summary>
+        public int LowBestTurns { get; set; }
         public int NormalBestTurns { get; set; }
-        /// <summary>전문가 최단 클리어 턴수(0 = 기록 없음).</summary>
         public int ExpertBestTurns { get; set; }
+        public int HeroicBestTurns { get; set; }
         /// <summary>최단 기록을 세운 덱 이름(표시용).</summary>
+        public string LowBestDeck { get; set; } = "";
         public string NormalBestDeck { get; set; } = "";
         public string ExpertBestDeck { get; set; } = "";
+        public string HeroicBestDeck { get; set; } = "";
         /// <summary>향후 캠페인 진행도 — 이 영웅으로 이 시나리오까지 진행한 캠페인 단계.</summary>
         public int CampaignStage { get; set; }
         /// <summary>향후 캠페인 클리어 횟수.</summary>
         public int CampaignWins { get; set; }
 
-        // 익스트림 클리어는 기록에서 제외한다(스탠·익스 어느 쪽도 아님).
-        public bool IsCleared(Difficulty d) => d == Difficulty.Expert ? Expert : d == Difficulty.Extreme ? false : Normal;
+        // 익스트림 클리어는 기록에서 제외한다(기존 결정 유지).
+        public bool IsCleared(Difficulty d) =>
+            d == Difficulty.Low ? Low :
+            d == Difficulty.Expert ? Expert :
+            d == Difficulty.Heroic ? Heroic :
+            d == Difficulty.Extreme ? false : Normal;
 
-        public int BestTurns(Difficulty d) => d == Difficulty.Expert ? ExpertBestTurns : d == Difficulty.Extreme ? 0 : NormalBestTurns;
+        public int BestTurns(Difficulty d) =>
+            d == Difficulty.Low ? LowBestTurns :
+            d == Difficulty.Expert ? ExpertBestTurns :
+            d == Difficulty.Heroic ? HeroicBestTurns :
+            d == Difficulty.Extreme ? 0 : NormalBestTurns;
+
+        /// <summary>어느 난이도로든 깼는가(해금 조건용).</summary>
+        public bool AnyClear => Low || Normal || Expert || Heroic;
+
+        /// <summary>전문가 이상으로 깼는가 — 히로익 클리어도 전문가 보상·해금에 포함한다.</summary>
+        public bool ExpertOrHeroic => Expert || Heroic;
+
+        /// <summary>
+        /// 화면에 보여 줄 클리어 기록 — 상위 2개 난이도만(결정 사안 5·6 공통).
+        /// 난이도가 3개(렉킹 크루)·4개(맨션 어택·로키)인 시나리오도 마찬가지다.
+        /// 표시 순서는 낮은 난이도부터다.
+        /// </summary>
+        public List<(Difficulty Difficulty, int BestTurns)> TopTwoRecords()
+        {
+            var all = new List<(Difficulty, int)>();
+            foreach (Difficulty d in new[] { Difficulty.Low, Difficulty.Normal, Difficulty.Expert, Difficulty.Heroic, Difficulty.Extreme })
+                if (IsCleared(d)) all.Add((d, BestTurns(d)));
+            return all.OrderByDescending(x => DifficultyRules.Rank(x.Item1))
+                      .Take(2)
+                      .OrderBy(x => DifficultyRules.Rank(x.Item1))
+                      .ToList();
+        }
 
         public ScenarioClearRecord Clone()
         {
             return new ScenarioClearRecord
             {
-                Normal = Normal, Expert = Expert,
-                NormalBestTurns = NormalBestTurns, ExpertBestTurns = ExpertBestTurns,
-                NormalBestDeck = NormalBestDeck, ExpertBestDeck = ExpertBestDeck,
+                Low = Low, Normal = Normal, Expert = Expert, Heroic = Heroic,
+                LowBestTurns = LowBestTurns, NormalBestTurns = NormalBestTurns,
+                ExpertBestTurns = ExpertBestTurns, HeroicBestTurns = HeroicBestTurns,
+                LowBestDeck = LowBestDeck, NormalBestDeck = NormalBestDeck,
+                ExpertBestDeck = ExpertBestDeck, HeroicBestDeck = HeroicBestDeck,
                 CampaignStage = CampaignStage, CampaignWins = CampaignWins
             };
         }
@@ -333,13 +372,19 @@ namespace MarvelChampionsPC.Engine
         public Difficulty Difficulty { get; set; }
         public int Turns { get; set; }
 
+        public bool FirstLowClear { get; set; }
         public bool FirstNormalClear { get; set; }
         public bool FirstExpertClear { get; set; }
+        public bool FirstHeroicClear { get; set; }
+        public bool NewBestLow { get; set; }
         public bool NewBestNormal { get; set; }
         public bool NewBestExpert { get; set; }
+        public bool NewBestHeroic { get; set; }
 
+        public int LowBestTurns { get; set; }
         public int NormalBestTurns { get; set; }
         public int ExpertBestTurns { get; set; }
+        public int HeroicBestTurns { get; set; }
 
         /// <summary>이번 승리로 새로 열린 시나리오 키.</summary>
         public List<string> UnlockedScenarios { get; } = new List<string>();
@@ -353,7 +398,8 @@ namespace MarvelChampionsPC.Engine
         public bool HasUnlock => UnlockedScenarios.Count > 0;
 
         public bool Any =>
-            FirstNormalClear || FirstExpertClear || NewBestNormal || NewBestExpert || HasUnlock ||
+            FirstLowClear || FirstNormalClear || FirstExpertClear || FirstHeroicClear ||
+            NewBestLow || NewBestNormal || NewBestExpert || NewBestHeroic || HasUnlock ||
             UnlockedHeroes.Count > 0 || HeroChoicePending;
 
         /// <summary>해금된 영웅 이름을 이어 붙인다.</summary>
@@ -389,18 +435,23 @@ namespace MarvelChampionsPC.Engine
         /// <summary>해금 알림 문구(없으면 빈 문자열).</summary>
         public string UnlockText => HasUnlock ? "새 시나리오 해금: " + UnlockNames : "";
 
-        /// <summary>난이도 이름 — 화면 표기는 스탠 / 익스로 고정한다.</summary>
-        public string DifficultyName => Difficulty == Difficulty.Expert ? "익스" : Difficulty == Difficulty.Extreme ? "익스트림" : "스탠";
+        /// <summary>난이도 이름 — 기록 배지 표기(스커미시/루키·스탠·익스·히로익).</summary>
+        public string DifficultyName => DifficultyRules.BadgeKo(ScenarioKey, Difficulty);
 
-        /// <summary>이번 판 기록 요약 — "스탠 6턴 · 익스 8턴".</summary>
+        /// <summary>이번 판 기록 요약 — 상위 2개 난이도만 "익스 8턴 · 히로익 9턴"처럼.</summary>
         public string RecordText
         {
             get
             {
-                var parts = new List<string>();
-                if (NormalBestTurns > 0) parts.Add($"스탠 {NormalBestTurns}턴");
-                if (ExpertBestTurns > 0) parts.Add($"익스 {ExpertBestTurns}턴");
-                return string.Join(" · ", parts);
+                var rec = new ScenarioClearRecord
+                {
+                    Low = LowBestTurns > 0, Normal = NormalBestTurns > 0,
+                    Expert = ExpertBestTurns > 0, Heroic = HeroicBestTurns > 0,
+                    LowBestTurns = LowBestTurns, NormalBestTurns = NormalBestTurns,
+                    ExpertBestTurns = ExpertBestTurns, HeroicBestTurns = HeroicBestTurns
+                };
+                return string.Join(" · ", rec.TopTwoRecords()
+                    .Select(x => $"{DifficultyRules.BadgeKo(ScenarioKey, x.Difficulty)} {x.BestTurns}턴"));
             }
         }
     }
@@ -824,7 +875,7 @@ namespace MarvelChampionsPC.Engine
         public bool IsScenarioClearedAnyHero(string scenarioKey)
         {
             foreach (HeroProgress hp in Data.Heroes.Values)
-                if (hp.Scenarios.TryGetValue(scenarioKey, out ScenarioClearRecord rec) && (rec.Normal || rec.Expert)) return true;
+                if (hp.Scenarios.TryGetValue(scenarioKey, out ScenarioClearRecord rec) && rec.AnyClear) return true;
             return false;
         }
 
@@ -910,15 +961,15 @@ namespace MarvelChampionsPC.Engine
             return rec == null ? 0 : rec.BestTurns(d);
         }
 
-        /// <summary>그 영웅으로 그 시나리오를 깬 기록 배지 — "스탠 6턴 · 익스 8턴".</summary>
+        /// <summary>그 영웅으로 그 시나리오를 깬 기록 배지 — 상위 2개 난이도만 "익스 8턴 · 히로익 9턴".</summary>
         public string ClearBadge(string heroKey, string scenarioKey)
         {
             ScenarioClearRecord rec = FindRecord(heroKey, scenarioKey);
             if (rec == null) return "";
-            var parts = new List<string>();
-            if (rec.Normal) parts.Add(rec.NormalBestTurns > 0 ? $"스탠 {rec.NormalBestTurns}턴" : "스탠 클리어");
-            if (rec.Expert) parts.Add(rec.ExpertBestTurns > 0 ? $"익스 {rec.ExpertBestTurns}턴" : "익스 클리어");
-            return string.Join(" · ", parts);
+            return string.Join(" · ", rec.TopTwoRecords().Select(x =>
+                x.BestTurns > 0
+                    ? $"{DifficultyRules.BadgeKo(scenarioKey, x.Difficulty)} {x.BestTurns}턴"
+                    : $"{DifficultyRules.BadgeKo(scenarioKey, x.Difficulty)} 클리어"));
         }
 
         /// <summary>이 영웅이 아무 시나리오든 깬 적이 있는가(영웅 카드 표시용).</summary>
@@ -928,7 +979,7 @@ namespace MarvelChampionsPC.Engine
             if (hp == null) return 0;
             int n = 0;
             foreach (ScenarioClearRecord rec in hp.Scenarios.Values)
-                if (expertOnly ? rec.Expert : rec.Normal) n++;
+                if (expertOnly ? rec.ExpertOrHeroic : rec.AnyClear) n++;
             return n;
         }
 
@@ -957,18 +1008,37 @@ namespace MarvelChampionsPC.Engine
             // 익스트림(렉킹 크루 전용) 클리어는 클리어 기록·해금·보상에서 제외한다.
             if (difficulty == Difficulty.Extreme)
             {
+                rep.LowBestTurns = rec.LowBestTurns;
                 rep.NormalBestTurns = rec.NormalBestTurns;
                 rep.ExpertBestTurns = rec.ExpertBestTurns;
+                rep.HeroicBestTurns = rec.HeroicBestTurns;
                 return rep;
             }
 
-            // v1.8.1 — 스탠다드는 스탠다드, 익스퍼트는 익스퍼트로 따로 기록한다(익스 클리어가 스탠 기록을 겸하지 않는다).
-            if (difficulty == Difficulty.Expert)
+            // v1.8.1 — 난이도마다 따로 기록한다(히로익 클리어가 익스 기록을 겸하지 않는다.
+            // 다만 전문가 보상·해금 판정은 ExpertOrHeroic로 히로익도 포함한다).
+            if (difficulty == Difficulty.Low)
+            {
+                if (!rec.Low) { rec.Low = true; rep.FirstLowClear = true; }
+                if (turns > 0 && (rec.LowBestTurns == 0 || turns < rec.LowBestTurns))
+                {
+                    rec.LowBestTurns = turns; rep.NewBestLow = true;
+                }
+            }
+            else if (difficulty == Difficulty.Expert)
             {
                 if (!rec.Expert) { rec.Expert = true; rep.FirstExpertClear = true; }
                 if (turns > 0 && (rec.ExpertBestTurns == 0 || turns < rec.ExpertBestTurns))
                 {
                     rec.ExpertBestTurns = turns; rep.NewBestExpert = true;
+                }
+            }
+            else if (difficulty == Difficulty.Heroic)
+            {
+                if (!rec.Heroic) { rec.Heroic = true; rep.FirstHeroicClear = true; }
+                if (turns > 0 && (rec.HeroicBestTurns == 0 || turns < rec.HeroicBestTurns))
+                {
+                    rec.HeroicBestTurns = turns; rep.NewBestHeroic = true;
                 }
             }
             else
@@ -980,8 +1050,10 @@ namespace MarvelChampionsPC.Engine
                 }
             }
 
+            rep.LowBestTurns = rec.LowBestTurns;
             rep.NormalBestTurns = rec.NormalBestTurns;
             rep.ExpertBestTurns = rec.ExpertBestTurns;
+            rep.HeroicBestTurns = rec.HeroicBestTurns;
 
             // 해금 — 조건을 충족한 시나리오를 모두 연다(연쇄도 함께).
             bool changed = true;
@@ -1044,10 +1116,20 @@ namespace MarvelChampionsPC.Engine
             ScenarioInfo sc = FindScenario(scenarioKey);
             if (sc == null || string.IsNullOrEmpty(heroKey)) return;
             ScenarioClearRecord rec = Record(heroKey, sc.Key);
-            if (difficulty == Difficulty.Expert)
+            if (difficulty == Difficulty.Low)
+            {
+                rec.Low = true;
+                if (turns > 0 && (rec.LowBestTurns == 0 || turns < rec.LowBestTurns)) rec.LowBestTurns = turns;
+            }
+            else if (difficulty == Difficulty.Expert)
             {
                 rec.Expert = true;
                 if (turns > 0 && (rec.ExpertBestTurns == 0 || turns < rec.ExpertBestTurns)) rec.ExpertBestTurns = turns;
+            }
+            else if (difficulty == Difficulty.Heroic)
+            {
+                rec.Heroic = true;
+                if (turns > 0 && (rec.HeroicBestTurns == 0 || turns < rec.HeroicBestTurns)) rec.HeroicBestTurns = turns;
             }
             else
             {
@@ -1115,7 +1197,7 @@ namespace MarvelChampionsPC.Engine
                 if (kv.Value == null) continue;
                 foreach (KeyValuePair<string, ScenarioClearRecord> sc in kv.Value.Scenarios)
                 {
-                    if (sc.Value != null && sc.Value.Expert && keys.Contains(sc.Key)) { heroes.Add(kv.Key); break; }
+                    if (sc.Value != null && sc.Value.ExpertOrHeroic && keys.Contains(sc.Key)) { heroes.Add(kv.Key); break; }
                 }
             }
             return heroes.Count;
@@ -1133,7 +1215,7 @@ namespace MarvelChampionsPC.Engine
             {
                 if (kv.Value == null) continue;
                 foreach (KeyValuePair<string, ScenarioClearRecord> sc in kv.Value.Scenarios)
-                    if (sc.Value != null && sc.Value.Expert && keys.Contains(sc.Key)) n++;
+                    if (sc.Value != null && sc.Value.ExpertOrHeroic && keys.Contains(sc.Key)) n++;
             }
             return n;
         }
@@ -1147,7 +1229,7 @@ namespace MarvelChampionsPC.Engine
                 bool any = false;
                 foreach (HeroProgress hp in Data.Heroes.Values)
                 {
-                    if (hp.Scenarios.TryGetValue(key, out ScenarioClearRecord rec) && rec.Expert) { any = true; break; }
+                    if (hp.Scenarios.TryGetValue(key, out ScenarioClearRecord rec) && rec.ExpertOrHeroic) { any = true; break; }
                 }
                 if (any) n++;
             }
@@ -1230,7 +1312,7 @@ namespace MarvelChampionsPC.Engine
         public bool IsScenarioClearedExpertAnyHero(string scenarioKey)
         {
             foreach (HeroProgress hp in Data.Heroes.Values)
-                if (hp.Scenarios.TryGetValue(scenarioKey, out ScenarioClearRecord rec) && rec.Expert) return true;
+                if (hp.Scenarios.TryGetValue(scenarioKey, out ScenarioClearRecord rec) && rec.ExpertOrHeroic) return true;
             return false;
         }
 
@@ -1707,6 +1789,7 @@ namespace MarvelChampionsPC.Engine
             if (s.CampaignKey == AoACampaignKey) return IsAoAScenarioOpen(heroKey, s);   // v3.16.10
             if (s.CampaignKey == AoSCampaignKey) return IsAoSScenarioOpen(heroKey, s);   // v3.16.14
             if (s.CampaignKey == FneCampaignKey) return IsFneScenarioOpen(heroKey, s);   // Wave 11
+            if (s.CampaignKey == MojoCampaignKey) return IsMojoScenarioOpen(heroKey, s);   // 모조매니아 미니 캠페인
             // v3.11 — 익스퍼트 캠페인 패배는 이어서 할 수 없다(초기화 후 다시 시작).
             CampaignSave rs = FindCampaign(heroKey);
             // v3.16.11 — 패배해도 그 시나리오부터 다시 도전할 수 있다(Failed 는 잠금 조건이 아니다).
@@ -1754,6 +1837,7 @@ namespace MarvelChampionsPC.Engine
             if (campaignKey == AoACampaignKey) { AoACampaign a = FindAoA(heroKey); return a != null ? a.ExpertCampaign : null; }   // v3.16.10
             if (campaignKey == AoSCampaignKey) { AoSCampaign a = FindAoS(heroKey); return a != null ? a.ExpertCampaign : null; }   // v3.16.14
             if (campaignKey == FneCampaignKey) { FneCampaign a = FindFne(heroKey); return a != null ? a.ExpertCampaign : null; }   // Wave 11
+            if (campaignKey == MojoCampaignKey) { MojoCampaign a = FindMojo(heroKey); return a != null ? a.ExpertCampaign : null; }
             CampaignSave c = FindCampaign(heroKey);
             return c != null ? c.ExpertCampaign : null;
         }
@@ -1770,6 +1854,7 @@ namespace MarvelChampionsPC.Engine
             if (campaignKey == AoACampaignKey) { AoAOf(heroKey).ExpertCampaign = expert; return; }   // v3.16.10
             if (campaignKey == AoSCampaignKey) { AoSOf(heroKey).ExpertCampaign = expert; return; }   // v3.16.14
             if (campaignKey == FneCampaignKey) { FneOf(heroKey).ExpertCampaign = expert; return; }   // Wave 11
+            if (campaignKey == MojoCampaignKey) { MojoOf(heroKey).ExpertCampaign = expert; return; }
             CampaignOf(heroKey).ExpertCampaign = expert;
         }
 
@@ -1789,6 +1874,7 @@ namespace MarvelChampionsPC.Engine
             if (campaignKey == AoACampaignKey) { AoACampaign a = FindAoA(heroKey); return a != null ? a.VillainExpert : null; }
             if (campaignKey == AoSCampaignKey) { AoSCampaign a = FindAoS(heroKey); return a != null ? a.VillainExpert : null; }
             if (campaignKey == FneCampaignKey) { FneCampaign a = FindFne(heroKey); return a != null ? a.VillainExpert : null; }
+            if (campaignKey == MojoCampaignKey) { MojoCampaign a = FindMojo(heroKey); return a != null ? a.VillainExpert : null; }
             CampaignSave c = FindCampaign(heroKey);
             return c != null ? c.VillainExpert : null;
         }
@@ -1804,6 +1890,7 @@ namespace MarvelChampionsPC.Engine
             if (campaignKey == AoACampaignKey) { AoAOf(heroKey).VillainExpert = expert; return; }
             if (campaignKey == AoSCampaignKey) { AoSOf(heroKey).VillainExpert = expert; return; }
             if (campaignKey == FneCampaignKey) { FneOf(heroKey).VillainExpert = expert; return; }
+            if (campaignKey == MojoCampaignKey) { MojoOf(heroKey).VillainExpert = expert; return; }
             CampaignOf(heroKey).VillainExpert = expert;
         }
 
@@ -1816,8 +1903,15 @@ namespace MarvelChampionsPC.Engine
         {
             if (string.IsNullOrEmpty(campaignKey)) return requested;
             bool? locked = CampaignVillainExpert(heroKey, campaignKey);
-            if (locked.HasValue) return locked.Value ? Difficulty.Expert : Difficulty.Normal;
-            SetCampaignVillainExpert(heroKey, campaignKey, requested == Difficulty.Expert);
+            if (locked.HasValue)
+            {
+                // 결정 사안 5·6 — 맨션 어택·로키의 스커미시/루키(표준 구성)·히로익(전문가 구성)은
+                // 캠페인 고정 구성과 같은 쪽일 때만 그대로 쓰고, 반대쪽이면 고정 난이도로 되돌린다.
+                if (locked.Value && DifficultyRules.IsExpertBase(requested)) return requested;
+                if (!locked.Value && DifficultyRules.IsNormalBase(requested)) return requested;
+                return locked.Value ? Difficulty.Expert : Difficulty.Normal;
+            }
+            SetCampaignVillainExpert(heroKey, campaignKey, DifficultyRules.IsExpertBase(requested));
             return requested;
         }
 
@@ -1831,7 +1925,7 @@ namespace MarvelChampionsPC.Engine
         public bool IsNextCampaignStage(string heroKey, ScenarioInfo s)
         {
             if (s == null || !s.IsCampaign) return false;
-            return CampaignStageOf(heroKey) + 1 == s.CampaignOrder;
+            return CampaignStageFor(heroKey, s.CampaignKey) + 1 == s.CampaignOrder;
         }
 
         // ────────────────────────────────────────── v3.7 — 캠페인 슬롯 공용 접근
@@ -1851,6 +1945,7 @@ namespace MarvelChampionsPC.Engine
             if (campaignKey == AoACampaignKey) return AoAStageOf(heroKey);   // v3.16.10
             if (campaignKey == AoSCampaignKey) return AoSStageOf(heroKey);   // v3.16.14
             if (campaignKey == FneCampaignKey) return FneStageOf(heroKey);   // Wave 11
+            if (campaignKey == MojoCampaignKey) return MojoStageOf(heroKey);
             return CampaignStageOf(heroKey);
         }
 
@@ -1882,6 +1977,11 @@ namespace MarvelChampionsPC.Engine
             if (campaignKey == AoACampaignKey) return IsAoACampaignCompleted(heroKey);   // v3.16.10
             if (campaignKey == AoSCampaignKey) return IsAoSCampaignCompleted(heroKey);   // v3.16.14
             if (campaignKey == FneCampaignKey) return IsFneCampaignCompleted(heroKey);   // Wave 11
+            if (campaignKey == MojoCampaignKey)
+            {
+                MojoCampaign a = FindMojo(heroKey);
+                return a != null && a.Completed;
+            }
             CampaignSave c = FindCampaign(heroKey);
             return c != null && c.Completed;
         }
@@ -1921,6 +2021,7 @@ namespace MarvelChampionsPC.Engine
             if (Want(AoACampaignKey)) reset += ResetCompletedSlots(Data.AoACampaigns, c => c.Completed, () => new AoACampaign(), Hero);
             if (Want(AoSCampaignKey)) reset += ResetCompletedSlots(Data.AoSCampaigns, c => c.Completed, () => new AoSCampaign(), Hero);
             if (Want(FneCampaignKey)) reset += ResetCompletedSlots(Data.FneCampaigns, c => c.Completed, () => new FneCampaign(), Hero);
+            if (Want(MojoCampaignKey)) reset += ResetCompletedSlots(Data.MojoCampaigns, c => c.Completed, () => new MojoCampaign(), Hero);
             return reset;
         }
 
@@ -1977,6 +2078,11 @@ namespace MarvelChampionsPC.Engine
             if (campaignKey == FneCampaignKey)   // Wave 11
             {
                 FneCampaign a = FindFne(heroKey);
+                return a != null && a.Duo;
+            }
+            if (campaignKey == MojoCampaignKey)
+            {
+                MojoCampaign a = FindMojo(heroKey);
                 return a != null && a.Duo;
             }
             CampaignSave c = FindCampaign(heroKey);
@@ -2151,7 +2257,7 @@ namespace MarvelChampionsPC.Engine
                 if (!s.IsCampaign) continue;
                 foreach (HeroProgress hp in Data.Heroes.Values)
                 {
-                    if (hp.Scenarios.TryGetValue(s.Key, out ScenarioClearRecord rec) && rec.Expert)
+                    if (hp.Scenarios.TryGetValue(s.Key, out ScenarioClearRecord rec) && rec.ExpertOrHeroic)
                     {
                         seen.Add(s.Key);
                         break;
@@ -3250,6 +3356,63 @@ namespace MarvelChampionsPC.Engine
                     w.WriteEndObject();
                 }
                 w.WriteEndObject();
+
+                // 모조매니아 미니 캠페인(롱샷·장르 체크·기록 카드).
+                w.WriteStartObject("mojoCampaigns");
+                foreach (KeyValuePair<string, MojoCampaign> mv in d.MojoCampaigns)
+                {
+                    MojoCampaign mc = mv.Value;
+                    if (mc == null) continue;
+                    w.WriteStartObject(mv.Key);
+                    w.WriteNumber("stage", mc.Stage);
+                    w.WriteBoolean("completed", mc.Completed);
+                    w.WriteBoolean("duo", mc.Duo);
+                    w.WriteBoolean("failed", mc.Failed);
+                    w.WriteBoolean("longshotInPlay", mc.LongshotInPlay);
+                    if (mc.ExpertCampaign.HasValue) w.WriteBoolean("expertCampaign", mc.ExpertCampaign.Value);
+                    if (mc.VillainExpert.HasValue) w.WriteBoolean("villainExpert", mc.VillainExpert.Value);
+                    w.WriteStartArray("checkedModules");
+                    foreach (string m in mc.CheckedModules) w.WriteStringValue(m);
+                    w.WriteEndArray();
+                    w.WriteStartObject("recordedCards");
+                    foreach (KeyValuePair<int, List<string>> rk in mc.RecordedCards)
+                    {
+                        w.WriteStartArray(rk.Key.ToString());
+                        foreach (string code in rk.Value) w.WriteStringValue(code);
+                        w.WriteEndArray();
+                    }
+                    w.WriteEndObject();
+                    w.WriteStartArray("partyHp");
+                    foreach (int hpv in mc.PartyHp) w.WriteNumberValue(hpv);
+                    w.WriteEndArray();
+                    w.WriteStartObject("snapshots");
+                    foreach (KeyValuePair<int, MojoSnapshot> skv in mc.Snapshots)
+                    {
+                        MojoSnapshot sn = skv.Value;
+                        if (sn == null) continue;
+                        w.WriteStartObject(skv.Key.ToString());
+                        w.WriteNumber("stage", sn.Stage);
+                        w.WriteBoolean("longshotInPlay", sn.LongshotInPlay);
+                        w.WriteStartArray("checkedModules");
+                        foreach (string m in sn.CheckedModules) w.WriteStringValue(m);
+                        w.WriteEndArray();
+                        w.WriteStartObject("recordedCards");
+                        foreach (KeyValuePair<int, List<string>> rk in sn.RecordedCards)
+                        {
+                            w.WriteStartArray(rk.Key.ToString());
+                            foreach (string code in rk.Value) w.WriteStringValue(code);
+                            w.WriteEndArray();
+                        }
+                        w.WriteEndObject();
+                        w.WriteStartArray("partyHp");
+                        foreach (int hpv in sn.PartyHp) w.WriteNumberValue(hpv);
+                        w.WriteEndArray();
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndObject();
+                    w.WriteEndObject();
+                }
+                w.WriteEndObject();
                 w.WriteNumber("wave1Choices", d.Wave1ChoiceGrants);
                 w.WriteNumber("wave1bChoices", d.Wave1bChoiceGrants);
                 w.WriteNumber("wave2Choices", d.Wave2ChoiceGrants);
@@ -3376,12 +3539,18 @@ namespace MarvelChampionsPC.Engine
                     {
                         ScenarioClearRecord r = sc.Value;
                         w.WriteStartObject(sc.Key);
+                        w.WriteBoolean("low", r.Low);
                         w.WriteBoolean("normal", r.Normal);
                         w.WriteBoolean("expert", r.Expert);
+                        w.WriteBoolean("heroic", r.Heroic);
+                        w.WriteNumber("lowBestTurns", r.LowBestTurns);
                         w.WriteNumber("normalBestTurns", r.NormalBestTurns);
                         w.WriteNumber("expertBestTurns", r.ExpertBestTurns);
+                        w.WriteNumber("heroicBestTurns", r.HeroicBestTurns);
+                        if (!string.IsNullOrEmpty(r.LowBestDeck)) w.WriteString("lowBestDeck", r.LowBestDeck);
                         if (!string.IsNullOrEmpty(r.NormalBestDeck)) w.WriteString("normalBestDeck", r.NormalBestDeck);
                         if (!string.IsNullOrEmpty(r.ExpertBestDeck)) w.WriteString("expertBestDeck", r.ExpertBestDeck);
+                        if (!string.IsNullOrEmpty(r.HeroicBestDeck)) w.WriteString("heroicBestDeck", r.HeroicBestDeck);
                         w.WriteNumber("campaignStage", r.CampaignStage);
                         w.WriteNumber("campaignWins", r.CampaignWins);
                         w.WriteEndObject();
@@ -3834,6 +4003,70 @@ namespace MarvelChampionsPC.Engine
                 }
             }
 
+
+            // 모조매니아 미니 캠페인 저장.
+            if (root.TryGetProperty("mojoCampaigns", out JsonElement mjp) && mjp.ValueKind == JsonValueKind.Object)
+            {
+                foreach (JsonProperty g in mjp.EnumerateObject())
+                {
+                    if (g.Value.ValueKind != JsonValueKind.Object) continue;
+                    var mc = new MojoCampaign
+                    {
+                        Stage = Int(g.Value, "stage"),
+                        Completed = Bool(g.Value, "completed"),
+                        Duo = Bool(g.Value, "duo"),
+                        Failed = Bool(g.Value, "failed"),
+                        LongshotInPlay = Bool(g.Value, "longshotInPlay"),
+                        ExpertCampaign = BoolOrNull(g.Value, "expertCampaign"),
+                        VillainExpert = BoolOrNull(g.Value, "villainExpert")
+                    };
+                    if (g.Value.TryGetProperty("checkedModules", out JsonElement cm) && cm.ValueKind == JsonValueKind.Array)
+                        foreach (JsonElement e in cm.EnumerateArray())
+                            if (e.ValueKind == JsonValueKind.String) mc.CheckedModules.Add(e.GetString());
+                    if (g.Value.TryGetProperty("recordedCards", out JsonElement rc) && rc.ValueKind == JsonValueKind.Object)
+                        foreach (JsonProperty rp in rc.EnumerateObject())
+                            if (int.TryParse(rp.Name, out int ri) && rp.Value.ValueKind == JsonValueKind.Array)
+                            {
+                                var list = new List<string>();
+                                foreach (JsonElement e in rp.Value.EnumerateArray())
+                                    if (e.ValueKind == JsonValueKind.String) list.Add(e.GetString());
+                                mc.RecordedCards[ri] = list;
+                            }
+                    if (g.Value.TryGetProperty("partyHp", out JsonElement mph) && mph.ValueKind == JsonValueKind.Array)
+                        foreach (JsonElement e in mph.EnumerateArray())
+                            if (e.ValueKind == JsonValueKind.Number) mc.PartyHp.Add(e.GetInt32());
+                    if (g.Value.TryGetProperty("snapshots", out JsonElement msnp) && msnp.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (JsonProperty sp in msnp.EnumerateObject())
+                        {
+                            if (sp.Value.ValueKind != JsonValueKind.Object || !int.TryParse(sp.Name, out int sk)) continue;
+                            var sn = new MojoSnapshot
+                            {
+                                Stage = Int(sp.Value, "stage"),
+                                LongshotInPlay = Bool(sp.Value, "longshotInPlay")
+                            };
+                            if (sp.Value.TryGetProperty("checkedModules", out JsonElement s1) && s1.ValueKind == JsonValueKind.Array)
+                                foreach (JsonElement e in s1.EnumerateArray())
+                                    if (e.ValueKind == JsonValueKind.String) sn.CheckedModules.Add(e.GetString());
+                            if (sp.Value.TryGetProperty("recordedCards", out JsonElement s2) && s2.ValueKind == JsonValueKind.Object)
+                                foreach (JsonProperty rp in s2.EnumerateObject())
+                                    if (int.TryParse(rp.Name, out int ri2) && rp.Value.ValueKind == JsonValueKind.Array)
+                                    {
+                                        var list = new List<string>();
+                                        foreach (JsonElement e in rp.Value.EnumerateArray())
+                                            if (e.ValueKind == JsonValueKind.String) list.Add(e.GetString());
+                                        sn.RecordedCards[ri2] = list;
+                                    }
+                            if (sp.Value.TryGetProperty("partyHp", out JsonElement s3) && s3.ValueKind == JsonValueKind.Array)
+                                foreach (JsonElement e in s3.EnumerateArray())
+                                    if (e.ValueKind == JsonValueKind.Number) sn.PartyHp.Add(e.GetInt32());
+                            mc.Snapshots[sk] = sn;
+                        }
+                    }
+                    d.MojoCampaigns[g.Name] = mc;
+                }
+            }
+
             if (root.TryGetProperty("wave1Choices", out JsonElement w1) && w1.ValueKind == JsonValueKind.Number)
                 d.Wave1ChoiceGrants = w1.GetInt32();
             if (root.TryGetProperty("wave1bChoices", out JsonElement w1b) && w1b.ValueKind == JsonValueKind.Number)
@@ -3981,12 +4214,18 @@ namespace MarvelChampionsPC.Engine
                                 if (sc.Value.ValueKind != JsonValueKind.Object) continue;
                                 var r = new ScenarioClearRecord
                                 {
+                                    Low = Bool(sc.Value, "low"),
                                     Normal = Bool(sc.Value, "normal"),
                                     Expert = Bool(sc.Value, "expert"),
+                                    Heroic = Bool(sc.Value, "heroic"),
+                                    LowBestTurns = Int(sc.Value, "lowBestTurns"),
                                     NormalBestTurns = Int(sc.Value, "normalBestTurns"),
                                     ExpertBestTurns = Int(sc.Value, "expertBestTurns"),
+                                    HeroicBestTurns = Int(sc.Value, "heroicBestTurns"),
+                                    LowBestDeck = Str(sc.Value, "lowBestDeck"),
                                     NormalBestDeck = Str(sc.Value, "normalBestDeck"),
                                     ExpertBestDeck = Str(sc.Value, "expertBestDeck"),
+                                    HeroicBestDeck = Str(sc.Value, "heroicBestDeck"),
                                     CampaignStage = Int(sc.Value, "campaignStage"),
                                     CampaignWins = Int(sc.Value, "campaignWins")
                                 };

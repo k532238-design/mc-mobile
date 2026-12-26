@@ -89,6 +89,7 @@ namespace MarvelChampionsPC.Engine
             public string LoadedCrewSetSnap;
             public List<(Card Attacker, Func<int> Draw, List<Card> PreDealt, bool Forbidden)> PendingBoostsSnap;
             public int Threat, Round, MainStageIndex, VillainStage, MainAccel, Kang2BAccel, VillainExtraBoostCards;
+            public int TdAccel0, TdAccel1;   // 타워 디펜스 음모별 가속 토큰
             public bool Kang2BInPlay;
             public Phase Phase;
             public Card Villain, MainScheme;
@@ -103,6 +104,7 @@ namespace MarvelChampionsPC.Engine
                 EncounterDeck = new List<Card>(EncounterDeck), EncounterDiscard = new List<Card>(EncounterDiscard),
                 Threat = Threat, Round = Round, MainStageIndex = MainStageIndex, VillainStage = VillainStage,
                 MainAccel = MainAccel, Kang2BAccel = Kang2BAccel, Kang2BInPlay = Kang2BInPlay, VillainExtraBoostCards = VillainExtraBoostCards,
+                TdAccel0 = TdAccel[0], TdAccel1 = TdAccel[1],
                 Phase = Phase, Villain = Villain, MainScheme = MainScheme,
                 LogCount = Log.Count,
                 CollectionSnap = new List<Card>(Collection),
@@ -304,6 +306,7 @@ namespace MarvelChampionsPC.Engine
             }
             Threat = t.Threat; Round = t.Round; MainStageIndex = t.MainStageIndex; VillainStage = t.VillainStage;
             MainAccel = t.MainAccel; Kang2BAccel = t.Kang2BAccel; Kang2BInPlay = t.Kang2BInPlay; VillainExtraBoostCards = t.VillainExtraBoostCards;
+            TdAccel[0] = t.TdAccel0; TdAccel[1] = t.TdAccel1;
             Phase = t.Phase; Villain = t.Villain; MainScheme = t.MainScheme;
             while (Log.Count > t.LogCount && Log.Count > 0) Log.RemoveAt(Log.Count - 1);
         }

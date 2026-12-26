@@ -1158,8 +1158,8 @@ namespace MarvelChampionsPC.Engine
                 placed = v;
             }
             else Say($"{reason}: 매복! — 따로 놓인 빌런이 없습니다.");
-            // 전문가: 빌런이 배치됐는지와 무관하게 끝의 빛에 위협 2(메인 음모 괄호 문구).
-            if (SmIsExpert)
+            // 결정 사안 9 — 전문가 매복 위협 2는 빌런이 실제로 배치된 경우에만 놓는다.
+            if (SmIsExpert && placed != null)
             {
                 Card light = SmFindInPlay("27102a") ?? SmFindInPlay("27102b");
                 // 웨이브5 구간 D — 직접 대입 우회 수정: 위협 방지 난입 창을 거친다.

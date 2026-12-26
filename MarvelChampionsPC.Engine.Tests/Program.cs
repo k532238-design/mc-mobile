@@ -181,6 +181,13 @@ namespace MarvelChampionsPC.EngineTests
                 Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
                 return _fail == 0 ? 0 : 1;
             }
+            if (args.Length > 0 && args[0] == "--role-building")
+            {
+                var onlyUi = new StubUi();
+                RoleBuilding20261226(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
             if (args.Length > 0 && args[0] == "--prison-camp-moon")
             {
                 var onlyUi = new StubUi();
@@ -3254,16 +3261,16 @@ namespace MarvelChampionsPC.EngineTests
             Section("v1.6.0 — 모듈러 정렬·랜덤");
             List<ModuleInfo> mods = CardDatabase.Modules.ToList();
             List<ModuleOrderEntry> rhinoMods = ModuleCatalog.Order(CardDatabase.Scenario("rhino"), mods);
-            Check(rhinoMods.Count == mods.Count, "모든 모듈러가 목록에 포함", rhinoMods.Count.ToString());
+            Check(rhinoMods.Count == mods.Count - 7, "캠페인 전용 3종+추가 세트 2종+대체 세트 2종을 뺀 모듈러가 목록에 포함(결정 사안 18·4·13)", rhinoMods.Count.ToString());
             Check(rhinoMods[0].Module.Key == "bomb_scare" && rhinoMods[0].Tier == ModuleTier.Recommended, "라이노 ★ 추천이 최상단", rhinoMods[0].Module.Key);
             Check(rhinoMods[0].TierName == "★ 추천", "추천 표기");
             var synth = new ScenarioInfo { Key = "synth", Ko = "실험", Recommend = "masters_of_evil" };
             synth.Modules.Add("the_doomsday_chair");
             List<ModuleOrderEntry> ordered = ModuleCatalog.Order(synth, mods);
             Check(ordered[0].Module.Key == "masters_of_evil" && ordered[0].Tier == ModuleTier.Recommended, "① 추천 모듈러 먼저");
-            Check(ordered[1].Module.Key == "the_doomsday_chair" && ordered[1].Tier == ModuleTier.Scenario, "② 시나리오 전용 모듈러 다음");
+            Check(ordered[1].Module.Key == "the_doomsday_chair" && ordered[1].Tier == ModuleTier.Scenario, "② 팩 동봉 모듈러 다음");
             Check(ordered.Skip(2).All(e => e.Tier == ModuleTier.Other), "③ 나머지 모듈러");
-            Check(ordered.Count == mods.Count && ordered.Select(e => e.Module.Key).Distinct().Count() == mods.Count, "정렬에서 모듈러 누락·중복 없음");
+            Check(ordered.Count == mods.Count - 7 && ordered.Select(e => e.Module.Key).Distinct().Count() == mods.Count - 7, "정렬에서 모듈러 누락·중복 없음(캠페인 전용 3종+추가 세트 2종+대체 세트 2종 제외)");
             var rrng = new Random(7);
             bool neverSame = true;
             for (int i = 0; i < 30; i++)
@@ -3311,12 +3318,12 @@ namespace MarvelChampionsPC.EngineTests
                   "신규 카드 130장 모두 한국어 이름·효과문");
 
             // ── 모듈러 정렬 2순위
-            Section("v1.7.0 — 시나리오 전용 모듈러 정렬");
+            Section("v1.7.0 — 팩 동봉 모듈러 정렬");
             var riskyMods = ModuleCatalog.Order(CardDatabase.Scenario("risky_business"), CardDatabase.Modules.ToList());
             Check(riskyMods[0].Module.Key == "goblin_gimmicks" && riskyMods[0].Tier == ModuleTier.Recommended, "위험한 사업 ★ 추천 = 고블린 대소동");
             Check(riskyMods.Skip(1).Take(3).All(e => e.Tier == ModuleTier.Scenario), "시나리오 신규 모듈러가 2순위",
                   string.Join(",", riskyMods.Take(4).Select(e => e.Module.Key)));
-            Check(riskyMods.Count == CardDatabase.Modules.Count, "모듈러 누락 없음");
+            Check(riskyMods.Count == CardDatabase.Modules.Count - 7, "모듈러 누락 없음(캠페인 전용 3종+추가 세트 2종+대체 세트 2종 제외)");
 
             // ── 셋업
             Section("v1.7.0 — 새 시나리오 셋업");
@@ -4958,6 +4965,8 @@ namespace MarvelChampionsPC.EngineTests
             PepperPotts20261226(ui); // 페퍼 포츠 맨 위 자원·메이크 더 콜 해결 중(2026-12-26)
             PreconAudit45_20261226(ui); // 기본 덱 전수조사 구간4~5: 로켓·가모라·네뷸라 프리콘(2026-12-26)
             PreconAudit12_20261226(ui); // 기본 덱 전수조사 구간12: 아이언 피스트 성향 표기·엘렉트라 팩 부제(2026-12-26)
+            MojoCampaign20261226(ui); // 결정 사안 3 모조매니아 미니 캠페인(2026-12-26)
+            TowerDefenseAccel20261226(ui); // 결정 사안 12 타워 디펜스 가속 토큰 음모별 추적(2026-12-26)
             PreconAudit11_20261226(ui); // 기본 덱 전수조사 구간11: 윈터 솔저~데어데블 프리콘 실물 일치 확인(2026-12-26)
             PreconAudit10_20261226(ui); // 기본 덱 전수조사 구간10: 매그니토~팔콘 프리콘·maxOne 필드 누락 수정(2026-12-26)
             PreconAudit9_20261226(ui); // 기본 덱 전수조사 구간9: 데드풀~나이트크롤러 프리콘·maxOne 필드 누락 수정(2026-12-26)
@@ -4974,6 +4983,12 @@ namespace MarvelChampionsPC.EngineTests
             PrisonCampMoonKnight20261226(ui); // 포로 수용소→문 나이트 강제 반응·개량 저지 순서(2026-12-26)
             CampaignAutoReset20261226(ui); // 캠페인 완료 자동 초기화·기록 유지·완료 세이브 불러오기(2026-12-26)
             ScenarioAudit23_20261226(ui); // 시나리오 구성 전수조사 구간2·3 피클 보고서 검수(2026-12-26)
+            ScenarioAudit1_20261226(ui); // 시나리오 구성 전수조사 구간1 피클 보고서 검수(2026-12-26)
+            Decision20261226(ui); // 결정 사안 15·16·17·18·20·21 처리(2026-12-26)
+            DecisionGameplay20261226(ui); // 결정 사안 게임플레이 4·7·9·10·11·19 처리(2026-12-26)
+            DecisionDifficulty20261226(ui); // 결정 사안 난이도 5·6 맨션 스커미시/히로익·로키 루키/히로익(2026-12-26)
+            DecisionReplacement20261226(ui); // 결정 사안 13 표준 II·전문가 II 대체 세트 토글(2026-12-26)
+            RoleBuilding20261226(ui); // 뮤턴트 제네시스 역할 선택·역할 빌딩(2026-12-26)
 
             // ────────────────────────────── 결과
             Console.WriteLine();

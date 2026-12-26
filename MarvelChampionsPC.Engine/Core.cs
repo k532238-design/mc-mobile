@@ -530,7 +530,78 @@ namespace MarvelChampionsPC.Engine
         public override string ToString() => $"{Def.Ko}({Def.Code})";
     }
 
-    public enum Difficulty { Normal, Expert, Extreme }   // Extreme = 렉킹 크루 전용(A 아래 B)
+    // Extreme = 렉킹 크루 전용(A 아래 B). Low/Heroic = 맨션 어택(스커미시/히로익)·
+    // 로키(루키/히로익) 전용 — 빌런 격파 목표 수만 표준/전문가에서 한 단계씩 넓힌다.
+    // 기존 값의 숫자(저장·전송 호환)를 바꾸지 않게 새 값은 뒤에 붙인다.
+    public enum Difficulty { Normal, Expert, Extreme, Low, Heroic }
+
+    /// <summary>결정 사안 5·6 — 시나리오별 난이도 구성·표기·순위의 공용 판정.</summary>
+    public static class DifficultyRules
+    {
+        /// <summary>스커미시/루키·히로익 버튼이 있는 시나리오인가.</summary>
+        public static bool HasLowHeroic(string scenarioKey) =>
+            scenarioKey == "mansion_attack" || scenarioKey == "loki";
+
+        /// <summary>전문가 구성(전문가 조우 세트·B면 빌런)을 쓰는 난이도인가.</summary>
+        public static bool IsExpertBase(Difficulty d) => d == Difficulty.Expert || d == Difficulty.Heroic;
+
+        /// <summary>표준 구성(표준 조우 세트·A면 빌런)을 쓰는 난이도인가.</summary>
+        public static bool IsNormalBase(Difficulty d) => d == Difficulty.Normal || d == Difficulty.Low;
+
+        /// <summary>클리어 기록 순위 — 높을수록 상위 난이도다(익스트림은 히로익과 같은 최상위).</summary>
+        public static int Rank(Difficulty d) =>
+            d == Difficulty.Low ? 0 :
+            d == Difficulty.Normal ? 1 :
+            d == Difficulty.Expert ? 2 : 3;
+
+        /// <summary>그 시나리오에서 고를 수 있는 난이도(버튼 순서).</summary>
+        public static List<Difficulty> Available(string scenarioKey)
+        {
+            if (HasLowHeroic(scenarioKey))
+                return new List<Difficulty> { Difficulty.Low, Difficulty.Normal, Difficulty.Expert, Difficulty.Heroic };
+            if (scenarioKey == "wrecking_crew")
+                return new List<Difficulty> { Difficulty.Normal, Difficulty.Expert, Difficulty.Extreme };
+            return new List<Difficulty> { Difficulty.Normal, Difficulty.Expert };
+        }
+
+        /// <summary>그 시나리오에서 쓸 수 없는 난이도면 표준으로 되돌린다.</summary>
+        public static Difficulty Normalize(string scenarioKey, Difficulty d) =>
+            Available(scenarioKey).Contains(d) ? d : Difficulty.Normal;
+
+        /// <summary>맨션 어택·로키의 빌런 격파 목표 수(스커미시/루키 1·표준 2·전문가 3·히로익 4).</summary>
+        public static int VillainTarget(Difficulty d) =>
+            d == Difficulty.Low ? 1 :
+            d == Difficulty.Expert ? 3 :
+            d == Difficulty.Heroic ? 4 : 2;
+
+        /// <summary>난이도 버튼 영문 표기 — Low는 시나리오마다 이름이 다르다.</summary>
+        public static string LabelEn(string scenarioKey, Difficulty d) =>
+            d == Difficulty.Low ? (scenarioKey == "loki" ? "ROOKIE" : "SKIRMISH") :
+            d == Difficulty.Expert ? "EXPERT" :
+            d == Difficulty.Heroic ? "HEROIC" :
+            d == Difficulty.Extreme ? "EXTREME" : "STANDARD";
+
+        /// <summary>난이도 한글 표기(로그·기록용).</summary>
+        public static string LabelKo(string scenarioKey, Difficulty d) =>
+            d == Difficulty.Low ? (scenarioKey == "loki" ? "루키" : "스커미시") :
+            d == Difficulty.Expert ? "전문가" :
+            d == Difficulty.Heroic ? "히로익" :
+            d == Difficulty.Extreme ? "익스트림" : "일반";
+
+        /// <summary>클리어 기록 배지 짧은 표기.</summary>
+        public static string BadgeKo(string scenarioKey, Difficulty d) =>
+            d == Difficulty.Low ? (scenarioKey == "loki" ? "루키" : "스커미시") :
+            d == Difficulty.Expert ? "익스" :
+            d == Difficulty.Heroic ? "히로익" :
+            d == Difficulty.Extreme ? "익스트림" : "스탠";
+
+        /// <summary>모바일 전송용 난이도 키.</summary>
+        public static string Key(Difficulty d) =>
+            d == Difficulty.Low ? "low" :
+            d == Difficulty.Expert ? "expert" :
+            d == Difficulty.Heroic ? "heroic" :
+            d == Difficulty.Extreme ? "extreme" : "normal";
+    }
 
     /// <summary>메인 음모 단계 하나.</summary>
     public sealed class MainStageInfo
@@ -568,7 +639,7 @@ namespace MarvelChampionsPC.Engine
         public List<string> Expert { get; } = new List<string>();
         public List<MainStageInfo> Main { get; } = new List<MainStageInfo>();
         public List<string> Encounter { get; } = new List<string>();
-        /// <summary>이 시나리오 전용/추가 모듈러 키(추천 모듈러와 별도로 정렬 2순위).</summary>
+        /// <summary>이 시나리오 팩 동봉 모듈러 키(추천 모듈러와 별도로 정렬 2순위, 선택 제한 아님).</summary>
         public List<string> Modules { get; } = new List<string>();
 
         /// <summary>
@@ -598,7 +669,7 @@ namespace MarvelChampionsPC.Engine
         public bool Standard3 { get; set; }
 
         // 익스트림은 A(Normal) 빌런으로 시작하고 B(Expert)가 그 아래 놓인다.
-        public List<string> Villains(Difficulty d) => d == Difficulty.Expert && Expert.Count > 0 ? Expert : Normal;
+        public List<string> Villains(Difficulty d) => DifficultyRules.IsExpertBase(d) && Expert.Count > 0 ? Expert : Normal;
     }
 
     /// <summary>모듈 조우 세트.</summary>
@@ -642,8 +713,8 @@ namespace MarvelChampionsPC.Engine
         public string CustomDeckName { get; set; } = "";
 
         /// <summary>
-        /// v3.7 (4-5) — 더 후드 시나리오의 모듈러 다중 선택(7종 또는 9종). 비어 있으면 무작위 7종.
-        /// 첫 번째 세트를 조우 덱에 넣고 나머지는 따로 놓는다.
+        /// 결정 사안 10 — 더 후드 시나리오의 모듈러 선택(전체 풀에서 정확히 7종).
+        /// 비어 있거나 7종이 아니면 무작위로 채우고, 그중 무작위 1종이 조우 덱에 들어간다.
         /// </summary>
         public List<string> HoodModules { get; set; } = new List<string>();
 
@@ -652,6 +723,39 @@ namespace MarvelChampionsPC.Engine
         /// 비어 있으면 셋업이 무작위로 채운다.
         /// </summary>
         public List<string> MultiModules { get; set; } = new List<string>();
+
+        /// <summary>
+        /// 결정 사안 4 — 요구 모듈러 개수를 채운 뒤 개수 밖으로 따로 추가하는 세트
+        /// (호프 서머스·롱샷만). 요구 선택에 이미 들어 있으면 엔진이 중복을 뺀다.
+        /// </summary>
+        public List<string> ExtraModules { get; set; } = new List<string>();
+
+        /// <summary>
+        /// 결정 사안 13 — 표준 II 대체 세트. 켜면 조우 덱의 표준 세트 카드가
+        /// 표준 II 카드로 교체돼 들어간다(모듈러 요구 개수를 차지하지 않는다).
+        /// 스탠다드 III를 쓰는 시나리오에서는 III가 우선해 적용되지 않는다.
+        /// </summary>
+        public bool StandardII { get; set; }
+
+        /// <summary>
+        /// 결정 사안 13 — 전문가 II 대체 세트. 켜면 전문가 난이도에서 전문가 세트
+        /// 카드가 전문가 II 카드로 교체돼 들어간다(모듈러 요구 개수를 차지하지 않는다).
+        /// 전문가 세트가 들어가지 않는 표준 난이도에서는 적용되지 않는다.
+        /// </summary>
+        public bool ExpertII { get; set; }
+
+        /// <summary>모듈러·메인 음모 선택을 다른 셋업으로 복사한다(시작·재시작 경로 공용).</summary>
+        public void CopySelectionTo(GameSetup other)
+        {
+            if (other == null) return;
+            other.HoodModules = HoodModules != null ? new List<string>(HoodModules) : new List<string>();
+            other.MultiModules = MultiModules != null ? new List<string>(MultiModules) : new List<string>();
+            other.ExtraModules = ExtraModules != null ? new List<string>(ExtraModules) : new List<string>();
+            other.StandardII = StandardII;
+            other.ExpertII = ExpertII;
+            other.MainSchemeStage1 = MainSchemeStage1 ?? "";
+            other.MainSchemeStage2 = MainSchemeStage2 ?? "";
+        }
 
         /// <summary>
         /// 시빌 워 메인 음모 선택 — 1단계 메인 음모 카드 코드(예: "56121b").
@@ -1104,16 +1208,40 @@ namespace MarvelChampionsPC.Engine
             return _decks.TryGetValue(key, out List<string> list) ? new List<string>(list) : new List<string>();
         }
 
+        /// <summary>결정 사안 13 — 표준 세트 카드 목록(표준 II 켜짐이면 교체, 스탠다드 III 시나리오는 III 우선).</summary>
+        private static List<string> StandardCards(ScenarioInfo scenario, bool standardII)
+        {
+            if (scenario != null && scenario.Standard3) return _standard3;
+            if (standardII)
+            {
+                ModuleInfo m = Module("standard_ii");
+                if (m != null && m.Key == "standard_ii" && m.Cards.Count > 0) return m.Cards;
+            }
+            return _standard;
+        }
+
+        /// <summary>결정 사안 13 — 전문가 세트 카드 목록(전문가 II 켜짐이면 교체).</summary>
+        private static List<string> ExpertCards(bool expertII)
+        {
+            if (expertII)
+            {
+                ModuleInfo m = Module("expert_ii");
+                if (m != null && m.Key == "expert_ii" && m.Cards.Count > 0) return m.Cards;
+            }
+            return _expert;
+        }
+
         /// <summary>시나리오 세트 + 표준 세트 + 모듈 세트 + 선택한 영웅의 의무 카드로 조우 덱을 구성한다.</summary>
-        public static List<string> BuildEncounter(ScenarioInfo scenario, ModuleInfo module, HeroDeckInfo hero = null, Difficulty difficulty = Difficulty.Normal)
+        public static List<string> BuildEncounter(ScenarioInfo scenario, ModuleInfo module, HeroDeckInfo hero = null, Difficulty difficulty = Difficulty.Normal,
+            bool standardII = false, bool expertII = false)
         {
             Ensure();
             var list = new List<string>();
             if (scenario != null) list.AddRange(scenario.Encounter);
             if (scenario == null || !scenario.NoModules)
             {
-                list.AddRange(scenario != null && scenario.Standard3 ? _standard3 : _standard);
-                if (difficulty == Difficulty.Expert) list.AddRange(_expert);
+                list.AddRange(StandardCards(scenario, standardII));
+                if (DifficultyRules.IsExpertBase(difficulty)) list.AddRange(ExpertCards(expertII));
                 // v1.9.0 — 원작 조우 덱 구성이 정해진 시나리오(레드 스컬의 부상)는 고정 모듈러를 모두 넣는다.
                 if (scenario != null && scenario.HasFixedModules)
                 {
@@ -1135,15 +1263,16 @@ namespace MarvelChampionsPC.Engine
         /// 3.10: 조우 덱에는 영웅마다 의무 카드 1장이 들어간다(2인 = 2장).
         /// 영웅이 하나면 <see cref="BuildEncounter(ScenarioInfo, ModuleInfo, HeroDeckInfo, Difficulty)"/> 와 같은 결과다.
         /// </summary>
-        public static List<string> BuildEncounter(ScenarioInfo scenario, ModuleInfo module, IList<HeroDeckInfo> heroes, Difficulty difficulty = Difficulty.Normal)
+        public static List<string> BuildEncounter(ScenarioInfo scenario, ModuleInfo module, IList<HeroDeckInfo> heroes, Difficulty difficulty = Difficulty.Normal,
+            bool standardII = false, bool expertII = false)
         {
             Ensure();
             var list = new List<string>();
             if (scenario != null) list.AddRange(scenario.Encounter);
             if (scenario == null || !scenario.NoModules)
             {
-                list.AddRange(scenario != null && scenario.Standard3 ? _standard3 : _standard);
-                if (difficulty == Difficulty.Expert) list.AddRange(_expert);
+                list.AddRange(StandardCards(scenario, standardII));
+                if (DifficultyRules.IsExpertBase(difficulty)) list.AddRange(ExpertCards(expertII));
                 if (scenario != null && scenario.HasFixedModules)
                 {
                     foreach (string key in scenario.FixedModules)

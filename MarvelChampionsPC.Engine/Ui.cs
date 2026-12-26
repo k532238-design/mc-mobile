@@ -11,6 +11,11 @@ namespace MarvelChampionsPC.Engine
         public bool Enabled { get; set; } = true;
         public object Tag { get; set; }
         public string CardCode { get; set; }
+        /// <summary>탭 카드 선택 창에서 이 선택지가 속한 탭 이름(예: 이벤트/업그레이드). 비면 탭 없음.</summary>
+        public string Group { get; set; } = "";
+
+        /// <summary>탭 아래 성향 필터 탭 이름(예: 공격/보호). 비면 필터 없음(역할 빌딩).</summary>
+        public string SubGroup { get; set; } = "";
 
         /// <summary>
         /// v2.0.1 — 선택지에 딸린 엔진 쪽 객체(ReactionOffer 등).
@@ -207,6 +212,23 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>다중 선택에서 확정하려면 최소 몇 장을 골라야 하는가(손패 초과 버림의 초과분). 0이면 제한 없음.</summary>
         public int MultiMinPick { get; set; }
+
+        /// <summary>
+        /// 탭으로 나뉜 카드 선택 창(뮤턴트 제네시스 역할 빌딩) — 선택지의
+        /// <see cref="Choice.Group"/> 별로 탭을 만들고, 카드는 덱빌딩 풀과 같은
+        /// 크기(PC 폭 126 · 모바일 60×84)로 쭉 나열한다. 확정 버튼은 아래 가운데.
+        /// </summary>
+        public bool TabbedCards { get; set; }
+
+        /// <summary>탭(그룹)마다 고를 수 있는 최대 장수. 0이면 제한 없음. 역할 빌딩은 탭마다 1장.</summary>
+        public int GroupPickLimit { get; set; }
+
+        /// <summary>
+        /// 다중 선택 확정 버튼으로 답했는가 — 아무것도 고르지 않고 확정하면
+        /// MultiPicked 가 비어 있어, 단일 선택 폴백(봇·테스트 기본 응답)과
+        /// 구분하려고 UI가 켠다.
+        /// </summary>
+        public bool MultiAnswered { get; set; }
 
         /// <summary>
         /// 잔존 근사 14(2026-12-26) — 쉬는 시간(44046) 타이머 창인가.

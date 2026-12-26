@@ -484,6 +484,7 @@ namespace MarvelChampionsPC.Engine
             if (Scenario.Pack == "mojo") W66SelectModules();
             if (Scenario.Key == "thunderbolts") W93SelectModules();   // v3.16.14 — 썬더볼트 모듈러 1+인원 세트
             if (string.IsNullOrEmpty(Setup.ModuleKey)) Setup.ModuleKey = Scenario.Recommend;
+            NormalizeReplacementModuleChoice();   // 결정 사안 13 — 예전 모듈러 선택을 교체 토글로
             ModuleInfo module = CardDatabase.Module(Setup.ModuleKey);
             if (Scenario.Pack == "mojo" || Scenario.Key == "thunderbolts") module = null;   // 셋업이 직접 배치한다
 
@@ -539,6 +540,7 @@ namespace MarvelChampionsPC.Engine
             Villain = null; VillainStage = 0; BoostCard = null; BoostIcons = 0; BoostCards.Clear();
             Round = 1;
             MainAccel = 0;
+            TdAccel[0] = 0; TdAccel[1] = 0;
             GameEnded = false; PlayerWon = false; EndReason = "";
             _noEncounterNotified = false;
             LastVictory = null;
@@ -570,12 +572,13 @@ namespace MarvelChampionsPC.Engine
             // ── 조우 덱 — 두 영웅의 의무 카드 2장 포함(3.10 H11)
             var heroes = new List<HeroDeckInfo>();
             foreach (PlayerState p in Players) heroes.Add(p.HeroDeck);
-            foreach (string code in CardDatabase.BuildEncounter(Scenario, module, heroes, Setup.Difficulty))
+            foreach (string code in CardDatabase.BuildEncounter(Scenario, module, heroes, Setup.Difficulty, Setup.StandardII, Setup.ExpertII))
             {
                 Card c = NewCard(code);
                 c.Zone = Zone.EncounterDeck;
                 EncounterDeck.Add(c);
             }
+            AddExtraModuleCards();   // 결정 사안 4 — 호프·롱샷 개수 밖 추가
             Shuffle(EncounterDeck);
 
             // ── 네메시스 세트 — 영웅별로 두 벌(3.10)
@@ -626,7 +629,7 @@ namespace MarvelChampionsPC.Engine
             // ── 로그
             Log.Clear();
             Say("═══ 마블 챔피언스 — 듀오 ═══");
-            string diff = Setup.Difficulty == Difficulty.Expert ? "전문가" : Setup.Difficulty == Difficulty.Extreme ? "익스트림" : "일반";
+            string diff = DifficultyRules.LabelKo(Scenario.Key, Setup.Difficulty);
             Say($"{Players[0].HeroName} + {Players[1].HeroName} vs {Scenario.Ko} — {(module != null ? module.Ko : "")} ({diff})");
             for (int i = 0; i < PlayerCount; i++)
             {
@@ -658,8 +661,9 @@ namespace MarvelChampionsPC.Engine
 
             RunScenarioSetup();
             if (GameEnded) return;
-            // v2.0 Phase 4 — 1B 메인 음모의 "각 플레이어" 공개는 RunScenarioSetup 첫 줄의
-            // DuoEachPlayerMainSchemeRevealed 가 처리한다(울트론 01137b 드론 = 플레이어당 1장).
+            // v2.0 Phase 4 — 1B 메인 음모의 "각 플레이어" 공개는 RunScenarioSetup 안의
+            // DuoEachPlayerMainSchemeRevealed 가 처리한다(울트론 01137b 드론 = 플레이어당 1장.
+            // 클로·울트론은 1A 셋업 뒤인 각 Setup 안에서 부른다 — 구간1 검수).
 
             // ── 시작 손패 (RRG Appendix II 14단계 — 시나리오 셋업(12·13단계) 뒤에 각자 뽑는다.
             //   플레이어 셋업 능력(16단계)은 각자 멀리건(15단계)을 마친 뒤 Menu.cs가

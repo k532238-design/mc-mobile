@@ -9,7 +9,7 @@ namespace MarvelChampionsPC.Engine
     {
         /// <summary>① 그 시나리오의 ★ 추천 모듈러 — 목록 최상단.</summary>
         Recommended = 0,
-        /// <summary>② 그 시나리오 전용/추가 모듈러.</summary>
+        /// <summary>② 그 시나리오 팩에 동봉된 모듈러(선택 제한 아님, 정렬 2순위).</summary>
         Scenario = 1,
         /// <summary>③ 역대 나머지 모듈러.</summary>
         Other = 2
@@ -35,7 +35,7 @@ namespace MarvelChampionsPC.Engine
                 switch (Tier)
                 {
                     case ModuleTier.Recommended: return "★ 추천";
-                    case ModuleTier.Scenario: return "시나리오 전용";
+                    case ModuleTier.Scenario: return "팩 동봉";
                     default: return "";
                 }
             }
@@ -43,16 +43,63 @@ namespace MarvelChampionsPC.Engine
     }
 
     /// <summary>
-    /// 모듈러 세트 정렬 — ① 추천(★) → ② 시나리오 전용/추가 → ③ 역대 나머지.
+    /// 모듈러 세트 정렬 — ① 추천(★) → ② 팩 동봉 → ③ 역대 나머지.
     /// 같은 순위 안에서는 데이터 순서를 지킨다.
+    /// 캠페인 전용 모듈러(결정 사안 18), 개수 밖 추가 세트 호프·롱샷(결정 사안 4),
+    /// 대체 세트 표준 II·전문가 II(결정 사안 13)는 일반 시나리오 선택 풀에서
+    /// 제외한다(추가·대체 세트는 모듈러 목록 맨 밑 별도 토글로 넣는다).
+    /// 캠페인 셋업이 직접 섞는 경로는 이 목록을 거치지 않으므로 그대로 동작한다.
     /// </summary>
     public static class ModuleCatalog
     {
+        /// <summary>캠페인 안에서만 쓰는 모듈러 — 일반 시나리오 선택 풀에서 제외(결정 사안 18).</summary>
+        public static readonly HashSet<string> CampaignOnlyKeys = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "age_of_apocalypse",   // 아포칼립스의 시대 — AoA 캠페인 셋업에서만 섞는다
+            "prelates",            // 프렐레이트 — AoA 캠페인 셋업 카드
+            "overseer"             // 감독관 — AoA 캠페인 셋업 카드
+        };
+
+        public static bool IsCampaignOnly(string key) =>
+            !string.IsNullOrEmpty(key) && CampaignOnlyKeys.Contains(key);
+
+        /// <summary>요구 모듈러 개수 밖으로 따로 추가할 수 있는 세트(결정 사안 4).</summary>
+        public static readonly HashSet<string> ExtraKeys = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "hope_summers",   // 호프 서머스 — 요구 개수에 세지 않는다
+            "longshot"        // 롱샷 — 요구 개수에 세지 않는다(마고그에서도 추가 가능)
+        };
+
+        public static bool IsExtra(string key) =>
+            !string.IsNullOrEmpty(key) && ExtraKeys.Contains(key);
+
+        /// <summary>표준·전문가 세트를 대신하는 대체 세트 — 더 후드 7종 풀에서 제외(결정 사안 10).</summary>
+        public static bool IsReplacementSet(string key) =>
+            key == "standard_ii" || key == "expert_ii" ||
+            (!string.IsNullOrEmpty(key) && key.StartsWith("standard_pvp", StringComparison.Ordinal));
+
+        /// <summary>
+        /// 결정 사안 13 — 모듈러 목록 맨 밑 토글로 따로 고르는 대체 세트(표준 II·전문가 II).
+        /// 일반 모듈러로 골라 얹는 방식은 없앴다.
+        /// </summary>
+        public static bool IsReplacementToggle(string key) =>
+            key == "standard_ii" || key == "expert_ii";
+
+        /// <summary>더 후드 7종으로 고를 수 있는 모듈러인가(결정 사안 10) —
+        /// 전체 모듈러 중 캠페인 전용 3종·대체 세트·개수 밖 추가 세트(호프·롱샷)를 뺀 것.</summary>
+        public static bool IsHoodEligible(string key) =>
+            !string.IsNullOrEmpty(key) && !IsCampaignOnly(key) && !IsExtra(key) && !IsReplacementSet(key);
+
+        /// <summary>더 후드 선택 풀(데이터 순서 유지).</summary>
+        public static List<ModuleInfo> HoodPool(IEnumerable<ModuleInfo> modules) =>
+            modules == null ? new List<ModuleInfo>()
+                : modules.Where(m => m != null && IsHoodEligible(m.Key)).ToList();
+
         public static List<ModuleOrderEntry> Order(ScenarioInfo scenario, IEnumerable<ModuleInfo> modules)
         {
             var list = new List<ModuleOrderEntry>();
             if (modules == null) return list;
-            List<ModuleInfo> all = modules.Where(m => m != null).ToList();
+            List<ModuleInfo> all = modules.Where(m => m != null && !IsCampaignOnly(m.Key) && !IsExtra(m.Key) && !IsReplacementToggle(m.Key)).ToList();
             HashSet<string> extra = new HashSet<string>(StringComparer.Ordinal);
             if (scenario != null && scenario.Modules != null)
                 foreach (string k in scenario.Modules) if (!string.IsNullOrEmpty(k)) extra.Add(k);

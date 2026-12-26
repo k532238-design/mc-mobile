@@ -79,8 +79,9 @@ namespace MarvelChampionsPC.Engine
             find.Attachments.Add(kelly);
             Play.Add(kelly);
             W6RobertKelly = kelly;
-            Say("셋업: '의원 찾기' 부가 음모를 플레이에 놓고 로버트 켈리를 붙입니다. (켈리 체력 9, 조종자 없음)");
-            // 웨이브6 검수 B — 셋업(32063a)에 켈리 시작 피해가 없어 표준1/전문가2 시작 피해를 제거했다.
+            // 결정 사안 7 — 난이도 권고 자동 적용: 켈리 시작 피해 표준 1·전문가 2.
+            kelly.Damage = Setup != null && Setup.Difficulty == Difficulty.Expert ? 2 : 1;
+            Say($"셋업: '의원 찾기' 부가 음모를 플레이에 놓고 로버트 켈리를 붙입니다. (켈리 체력 9, 시작 피해 {kelly.Damage}, 조종자 없음)");
             Ui.Animate(AnimKind.BigBanner, null, "세이버투스!");
             Ui.Sound(SoundKind.Bad);
         }
@@ -240,8 +241,19 @@ namespace MarvelChampionsPC.Engine
             Card mall = TakeFromEncounter("32088a");
             if (mall == null) mall = NewCard("32088a");
             PutSideScheme(mall, "셋업");
-            // 웨이브6 검수 B — 셋업(32087a)에 무관용 작전 아래 뒷면 카드를 미리 놓는 내용이 없어 제거했다.
-            Say("셋업: '무관용 작전'과 '쇼핑몰의 뮤턴트들' 부가 음모를 공개합니다.");
+            // 결정 사안 7 — 난이도 권고 자동 적용: 무관용 작전 아래 뒷면 카드 표준 1장·전문가 2장.
+            // 조우 덱 맨 위 카드를 뒷면으로 음모 아래에 놓는다(카운터 = 아래 카드 수).
+            int facedown = Setup != null && Setup.Difficulty == Difficulty.Expert ? 2 : 1;
+            for (int i = 0; i < facedown && EncounterDeck.Count > 0; i++)
+            {
+                Card under = EncounterDeck[0];
+                EncounterDeck.RemoveAt(0);
+                under.Zone = Zone.SetAside;
+                under.FaceDown = true;
+                if (!SetAside.Contains(under)) SetAside.Add(under);
+                ozt.Counters += 1;
+            }
+            Say($"셋업: '무관용 작전'과 '쇼핑몰의 뮤턴트들' 부가 음모를 공개하고, 무관용 작전 아래에 뒷면 카드 {ozt.Counters}장을 놓습니다.");
             // 웨이브6 검수 B — 센티넬 I(32084) 공개될 때(납치 프로토콜 탐색)는 표준 난이도에서도 일어난다.
             // 전문가에서는 셋업 공개 훅이 이미 돌리므로 여기서 또 하지 않는다.
             if ((Setup == null || Setup.Difficulty != Difficulty.Expert) && Villain != null) OnVillainRevealed(Villain);
@@ -418,8 +430,9 @@ namespace MarvelChampionsPC.Engine
         public List<string> W6MansionOrder { get; } = new List<string>();
         public List<string> W6MansionMains { get; } = new List<string>();
         public int W6MansionDefeated { get; private set; }
+        /// <summary>결정 사안 5 — 스커미시 1명·표준 2명·전문가 3명·히로익 4명.</summary>
         public int W6MansionVictoryTarget =>
-            Setup != null && Setup.Difficulty == Difficulty.Expert ? 3 : 2;
+            DifficultyRules.VillainTarget(Setup != null ? Setup.Difficulty : Difficulty.Normal);
 
         private void W6SetupMansion()
         {

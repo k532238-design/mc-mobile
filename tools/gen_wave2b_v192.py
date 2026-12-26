@@ -108,6 +108,8 @@ def build_entry(c, tr):
     e["ko"] = tr.get("ko") or c["name"]
     e["en"] = c["name"]
     stage = c.get("stage") or ""
+    # 2026-12-26 결정 사안 15 — 캉 메인 음모 B면 stage 숫자 표기를 1B 형식으로 통일.
+    stage = {"11008": "2B", "11010": "3B", "11011": "3B", "11012": "3B"}.get(c["code"], stage)
     e["stage"] = "" if stage == "" else stage
     e["type"] = TYPE_MAP[c["type_code"]]
     e["set"] = c.get("card_set_code") or ""

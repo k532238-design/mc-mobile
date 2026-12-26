@@ -394,6 +394,7 @@
   var promptTapIndex = null;   // 확인만 있는 알람/조우: 화면 터치로 답할 선택지 번호
   var promptPeekCard = null;   // 조우·반응 이미지 롱프레스 상세용 카드
   var promptImmediate = false; // 다중 난입 창: 토글+확인이 아니라 고른 선택지를 즉시 실행
+  var promptTab = null;        // 탭 카드 선택(역할 빌딩)의 지금 탭 {group, sub}
   var payReq = null;
   var paySelOrder = [];   // 선택 순서 보존 — 마지막으로 고른 카드가 버린 더미 맨 위
   var aim = null;            // "hero" | "ally" — 기본 공격/저지 대상 대기
@@ -2944,6 +2945,72 @@
     }
     return t;
   }
+  // 탭 카드 선택(뮤턴트 제네시스 역할 빌딩) — 위 탭은 이벤트/업그레이드,
+  // 그 아래 성향 필터 탭(브롤러면 공격·보호). 고른 카드는 탭을 옮겨도
+  // 유지되고, 같은 카드를 한 번 더 누르면 선택이 풀린다(안 골라도 됨).
+  function promptTabsEl() {
+    var el = $("#prTabs");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "prTabs";
+      el.className = "pr-tabs";
+      var opts = $("#prOpts");
+      opts.parentNode.insertBefore(el, opts);
+    }
+    return el;
+  }
+  function refreshPromptTabs() {
+    if (!promptTab) return;
+    var pressed = $$("#prOpts .mcopt[aria-pressed='true']");
+    $$("#prTabs .pr-tab").forEach(function (b) {
+      var has = pressed.some(function (x) { return x.dataset.group === b.dataset.group; });
+      b.textContent = b.dataset.group;
+      b.classList.toggle("has-pick", has);
+      b.classList.toggle("on", b.dataset.group === promptTab.group);
+    });
+    $$("#prTabs .pr-subtab").forEach(function (b) {
+      var has = pressed.some(function (x) {
+        return x.dataset.group === promptTab.group && x.dataset.subgroup === b.dataset.subgroup;
+      });
+      b.textContent = b.dataset.subgroup;
+      b.classList.toggle("has-pick", has);
+      b.classList.toggle("on", b.dataset.subgroup === promptTab.sub);
+    });
+    $$("#prOpts .mcopt").forEach(function (b) {
+      var show = b.dataset.group === promptTab.group &&
+        (!promptTab.sub || b.dataset.subgroup === promptTab.sub);
+      b.style.display = show ? "" : "none";
+    });
+  }
+  function renderPromptTabs(p) {
+    var el = promptTabsEl();
+    if (!p.tabbedCards) { el.innerHTML = ""; el.style.display = "none"; promptTab = null; return; }
+    var groups = [], subs = [];
+    (p.options || []).forEach(function (o) {
+      if (o.group && groups.indexOf(o.group) < 0) groups.push(o.group);
+      if (o.subGroup && subs.indexOf(o.subGroup) < 0) subs.push(o.subGroup);
+    });
+    promptTab = { group: groups[0] || "", sub: subs.length > 1 ? subs[0] : "" };
+    el.style.display = "";
+    el.innerHTML =
+      '<div class="pr-tabrow">' + groups.map(function (g) {
+        return '<button type="button" class="pr-tab" data-group="' + esc(g) + '">' + esc(g) + "</button>";
+      }).join("") + "</div>" +
+      (subs.length > 1
+        ? '<div class="pr-tabrow sub">' + subs.map(function (s) {
+            return '<button type="button" class="pr-subtab" data-subgroup="' + esc(s) + '">' + esc(s) + "</button>";
+          }).join("") + "</div>"
+        : "");
+    el.onclick = function (e) {
+      var t = e.target.closest ? e.target.closest(".pr-tab,.pr-subtab") : null;
+      if (!t || !promptTab) return;
+      e.stopPropagation();
+      if (t.classList.contains("pr-tab")) promptTab.group = t.dataset.group;
+      else promptTab.sub = t.dataset.subgroup;
+      refreshPromptTabs();
+    };
+    refreshPromptTabs();
+  }
   function renderPromptSheet(p) {
     var isEncounter = p.mode === "EncounterReveal";
     promptTapIndex = null;
@@ -2977,7 +3044,8 @@
       badge.style.display = "none";
     }
     // 출처가 있는 효과 창은 설명 문장을 지우지 않고 그대로 보여 준다.
-    var msg = isEncounter ? "" : (p.effectSource ? effectMsg(p) : cleanPromptMsg(p));
+    var msg = isEncounter ? "" : (p.tabbedCards ? stripTags(String(p.message || ""))
+      : (p.effectSource ? effectMsg(p) : cleanPromptMsg(p)));
     if (p.mode === "Defense" && num(p.amount) > 0) {
       var line = (p.attackWord || "공격") + " " + num(p.baseAmount) + "\n부스터 " + num(p.boostCardCount) + "장";
       msg = (msg ? msg + "\n" : "") + line;
@@ -3075,6 +3143,7 @@
         p.mode === "TargetScheme" || p.mode === "TargetHand");
     opts.classList.toggle("cardchoice", cardChoice);
     $("#promptSheet").classList.toggle("cardchoice", cardChoice);
+    $("#promptSheet").classList.toggle("tabbedcards", !!p.tabbedCards);
     // 창 폭은 카드 장수에 맞게 늘어난다(theme.css --cc-n, 최대 화면 가로 76%).
     if (cardChoice) $("#promptSheet .mcbox").style.setProperty("--cc-n", cardOpts.length);
     else $("#promptSheet .mcbox").style.removeProperty("--cc-n");
@@ -3105,6 +3174,7 @@
       if (cardChoice) {
         // 카드만 보여 준다 — 이름·HP·종류 글자는 붙이지 않는다(꾹 누르면 상세).
         return '<button class="mcopt pr-card" data-i="' + o.i + '" data-optpeek="' + o.i + '"' +
+          ' data-group="' + esc(o.group || "") + '" data-subgroup="' + esc(o.subGroup || "") + '"' +
           (o.uid ? ' data-uid="' + esc(o.uid) + '"' : "") +
           (o.enabled ? "" : " disabled") +
           (p.allowMulti ? ' aria-pressed="false"' : "") +
@@ -3144,7 +3214,8 @@
     var tapAdvance = promptTapIndex != null;
     $("#promptSheet").classList.toggle("tap-advance", tapAdvance);
     $("#prOk").style.display = (!tapAdvance && (p.allowMulti || noOpts)) ? "" : "none";
-    $("#prOk").textContent = handMulti ? (p.emptyConfirmLabel || "넘기기") : "확인";
+    $("#prOk").textContent = p.tabbedCards ? (p.confirmLabel || "선택완료")
+      : handMulti ? (p.emptyConfirmLabel || "넘기기") : "확인";
     $("#prOk").disabled = handMulti && num(p.multiMinPick) > 0;
     // 선택지에 이미 '넘어간다' 같은 거절 선택지가 있으면 같은 뜻의 취소 버튼을
     // 중복으로 두지 않는다(PC판 ChoiceUi.ShowCancel과 같은 기준).
@@ -3273,6 +3344,7 @@
     }
     if (tapAdvance && !isEncounter && !$("#promptSheet").classList.contains("notice-card"))
       opts.innerHTML = "";
+    renderPromptTabs(p);
     openSheet("#promptSheet");
   }
 
@@ -3290,7 +3362,19 @@
     var i = parseInt(b.dataset.i, 10);
     if (prompt.allowMulti && !promptImmediate) {
       var on = b.getAttribute("aria-pressed") === "true";
+      if (!on && prompt.tabbedCards && num(prompt.groupPickLimit) > 0) {
+        // 탭(이벤트/업그레이드)마다 최대 1장 — 같은 탭에서 새로 고르면 교체된다.
+        var same = $$("#prOpts .mcopt[aria-pressed='true']").filter(function (x) {
+          return x.dataset.group === b.dataset.group;
+        });
+        while (same.length >= num(prompt.groupPickLimit)) {
+          same[0].setAttribute("aria-pressed", "false");
+          same.shift();
+        }
+      }
+      // 고른 카드를 한 번 더 누르면 선택이 풀린다 — 안 고르고 넘어갈 수도 있다.
       b.setAttribute("aria-pressed", on ? "false" : "true");
+      if (prompt.tabbedCards) refreshPromptTabs();
       if (prompt.handCards) {
         var selCount = $$("#prOpts .mcopt[aria-pressed='true']").length;
         $("#prOk").textContent = selCount > 0 ? (prompt.confirmLabel || "버린다") : (prompt.emptyConfirmLabel || "넘기기");

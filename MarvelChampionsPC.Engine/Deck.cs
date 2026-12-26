@@ -1012,6 +1012,50 @@ namespace MarvelChampionsPC.Engine
             return null;
         }
 
+        /// <summary>
+        /// 뮤턴트 제네시스 역할 빌딩 후보 — 역할의 두 성향에서 이벤트·업그레이드를
+        /// 각각 최대 1장 골라 덱에 얹는다(원작 Role-Building). 덱빌딩 풀과 같은
+        /// 기준이라 해금된 팩 카드만, 영웅 전용(고유) 성향 카드는 빼고, 팀업은
+        /// 그 영웅이 낄 수 있을 때만, 이미 덱에 든 카드와 고유 매칭으로 막히는
+        /// 카드는 후보에서 뺀다. 얹은 카드는 덱 장수 계산 밖에 있어 최대 장수
+        /// 제한은 보지 않는다.
+        /// </summary>
+        public static List<CardDef> RoleBuildCandidates(string heroKey, IEnumerable<Faction> aspects,
+                                                        IEnumerable<string> deckCodes, Progress progress)
+        {
+            var aspectSet = new HashSet<Faction>(aspects ?? Enumerable.Empty<Faction>());
+            var inDeck = new HashSet<string>(StringComparer.Ordinal);
+            var probe = new DeckDefinition { HeroKey = heroKey ?? "" };
+            foreach (string code in deckCodes ?? Enumerable.Empty<string>())
+            {
+                string canon = CardDatabase.Canonical(code);
+                inDeck.Add(canon);
+                DeckEntry e = probe.Cards.FirstOrDefault(x => x.Code == canon);
+                if (e == null) probe.Cards.Add(new DeckEntry(canon, 1));
+                else e.Count++;
+            }
+            var list = new List<CardDef>();
+            foreach (CardDef d in Pool(progress))
+            {
+                if (!aspectSet.Contains(d.Faction)) continue;
+                if (d.Kind != CardType.Event && d.Kind != CardType.Upgrade) continue;
+                // 스파이더우먼 고유 이벤트처럼 성향으로 인쇄된 영웅 전용 카드는 제외.
+                if (IsIdentitySpecific(d)) continue;
+                if (!TeamUpHeroMatches(heroKey, d.Code)) continue;
+                // 원작: 덱에 이미 든 카드는 얹지 않는다.
+                if (inDeck.Contains(d.Code)) continue;
+                if (d.Unique && UniqueMatchBlockReason(probe, d) != null) continue;
+                list.Add(d);
+            }
+            list.Sort((a, b) =>
+            {
+                int ca = a.Cost < 0 ? 99 : a.Cost, cb = b.Cost < 0 ? 99 : b.Cost;
+                if (ca != cb) return ca.CompareTo(cb);
+                return string.CompareOrdinal(a.Ko ?? "", b.Ko ?? "");
+            });
+            return list;
+        }
+
         /// <summary>성향을 바꾸면 제거되는 카드(지금 성향과 다른 성향 카드) 목록.</summary>
         public static List<DeckEntry> CardsOfOtherAspects(DeckDefinition deck, Faction newAspect)
         {

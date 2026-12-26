@@ -86,6 +86,66 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>타워 디펜스의 두 메인 음모(1B 프록시마 · 2B 코버스).</summary>
         public readonly List<Card> TdSchemes = new List<Card>();
+        /// <summary>음모별 가속 토큰 수(TdSchemes와 같은 인덱스). 토큰이 놓인 음모에만
+        /// 빌런 페이즈 1단계 위협이 더해진다(전역 MainAccel로 합치지 않는다).</summary>
+        public readonly int[] TdAccel = new int[2];
+
+        public int TdAccelOf(Card scheme)
+        {
+            int i = scheme != null ? TdSchemes.IndexOf(scheme) : -1;
+            return i >= 0 && i < TdAccel.Length ? Math.Max(0, TdAccel[i]) : 0;
+        }
+
+        public int TdAccelTotal => Math.Max(0, TdAccel[0]) + Math.Max(0, TdAccel[1]);
+
+        /// <summary>가속 토큰 1개를 두 메인 음모 중 고른 쪽에 놓는다.</summary>
+        public void TdPlaceAccelToken(string reason)
+        {
+            if (TdSchemes.Count < 2) { MainAccel++; return; }
+            var pr = new ChoicePrompt
+            {
+                Title = "가속 토큰",
+                Message = "가속 토큰 1개를 놓을 메인 음모를 고르세요. 토큰이 놓인 음모에만 빌런 페이즈마다 위협이 더해집니다." +
+                          (string.IsNullOrEmpty(reason) ? "" : $" ({reason})"),
+                Cancelable = false
+            };
+            for (int i = 0; i < 2; i++)
+            {
+                Card s = TdSchemes[i];
+                int threat = i == 0 ? Threat : s.Threat;
+                pr.Add($"{s.Name} (위협 {threat}/{TdSchemeCap} · 가속 {TdAccel[i]})");
+            }
+            int pick = Choose(pr);
+            if (pick < 0 || pick > 1) pick = 0;
+            TdAccel[pick]++;
+            Say($"{reason}: '{TdSchemes[pick].Name}'에 가속 토큰 1개 (이 음모 가속 {TdAccel[pick]} · 합계 {TdAccelTotal})");
+            Ui.Refresh();
+        }
+
+        /// <summary>가속 토큰 1개를 고른 음모에서 제거한다. 제거했으면 true.</summary>
+        public bool TdRemoveAccelToken(string reason)
+        {
+            if (TdAccelTotal <= 0) return false;
+            int pick;
+            if (TdAccel[0] > 0 && TdAccel[1] > 0)
+            {
+                var pr = new ChoicePrompt
+                {
+                    Title = "가속 토큰 제거",
+                    Message = "가속 토큰 1개를 제거할 메인 음모를 고르세요.",
+                    Cancelable = false
+                };
+                for (int i = 0; i < 2; i++)
+                    pr.Add($"{TdSchemes[i].Name} (가속 {TdAccel[i]})");
+                pick = Choose(pr);
+                if (pick < 0 || pick > 1) pick = 0;
+            }
+            else pick = TdAccel[0] > 0 ? 0 : 1;
+            TdAccel[pick]--;
+            Say($"{reason}: '{TdSchemes[pick].Name}'의 가속 토큰 1개를 제거합니다. (이 음모 가속 {TdAccel[pick]} · 합계 {TdAccelTotal})");
+            Ui.Refresh();
+            return true;
+        }
         public Card TdTower;
         public Card TdFocusedDefense;
 
@@ -104,12 +164,18 @@ namespace MarvelChampionsPC.Engine
         public int TdSchemeCap => 6 * PlayerCount;
         public int TdTowerCap => 9 * PlayerCount;
 
+        /// <summary>결정 사안 11 — 셋업 때 어벤져스 타워에 놓는 영웅당 피해(표준 1·전문가 2·히로익 3).
+        /// 히로익 난이도 모드가 따로 없어 Extreme 값으로 받는다(현재 도달 경로는 표준·전문가).</summary>
+        public static int TdSetupDamagePerHero(Difficulty d) =>
+            d == Difficulty.Expert ? 2 : d == Difficulty.Extreme ? 3 : 1;
+
         private void SetupTowerDefense()
         {
             bool expert = Setup.Difficulty == Difficulty.Expert;
             CrewVillains.Clear();
             CrewUnderVillains.Clear();
             TdSchemes.Clear();
+            TdAccel[0] = 0; TdAccel[1] = 0;
             // 프록시마 (I / II), 코버스 (I / II) — 전문가는 (II / III)
             string prox = expert ? "21093" : "21092";
             string corvus = expert ? "21096" : "21095";
@@ -137,6 +203,8 @@ namespace MarvelChampionsPC.Engine
             TdTower.Zone = Zone.Play;
             TdTower.MaxHp = 0;
             Play.Add(TdTower);
+            // 결정 사안 11 — 셋업 피해: 영웅당 표준 1·전문가 2·히로익 3.
+            TdDamageTower(TdSetupDamagePerHero(Setup.Difficulty) * PlayerCount, "셋업");
             // 집중 방어 — 2B에 장착(코버스가 처음 활성 빌런)
             TdFocusedDefense = MtsTakeFromEncounter("21101") ?? NewCard("21101");
             TdFocusedDefense.Zone = Zone.Play;
@@ -470,6 +538,30 @@ namespace MarvelChampionsPC.Engine
             Say("집중 방어가 다른 메인 음모로 옮겨집니다.");
         }
 
+        /// <summary>
+        /// 빌런 페이즈 1단계 — 두 메인 음모 각각에 위험 증가 + 가속 아이콘 등 공통분,
+        /// 그리고 그 음모에 놓인 가속 토큰만큼만 더한다.
+        /// </summary>
+        public void TdVillainPhaseStepOne()
+        {
+            PhaseBanner("위험 단계");
+            StageLabel = "위험 증가 단계";
+            SayStage(StageLabel);
+            int esc = CurrentMainStage != null ? CurrentMainStage.Esc : 1;
+            int accel = AccelTotal();   // 가속 아이콘·시나리오 보정(음모별 토큰 제외)
+            int baseAmount = esc * PlayerCount + accel;
+            for (int i = 0; i < TdSchemes.Count && i < 2; i++)
+            {
+                int amount = baseAmount + TdAccel[i];
+                Say($"1) '{TdSchemes[i].Name}'에 위협 {amount}" +
+                    $" (위험 증가 {esc * PlayerCount}" +
+                    (accel > 0 ? $" + 가속 아이콘 등 {accel}" : "") +
+                    (TdAccel[i] > 0 ? $" + 이 음모 가속 토큰 {TdAccel[i]}" : "") + ")");
+                TdAddThreat(i, amount, "빌런 페이즈");
+                if (GameEnded) return;
+            }
+        }
+
         /// <summary>타워 디펜스 전용 빌런 페이즈.</summary>
         public void RunTowerDefenseVillainPhase()
         {
@@ -481,15 +573,8 @@ namespace MarvelChampionsPC.Engine
             PhaseTransitionBanner();
             PhaseBanner("적군 턴!", true);
 
-            // 1) 두 메인 음모에 위협(에스컬레이션 ×플레이어 + 가속)
-            PhaseBanner("위험 단계");
-            StageLabel = "위험 증가 단계";
-            SayStage(StageLabel);
-            int esc = CurrentMainStage != null ? CurrentMainStage.Esc : 1;
-            int accel = AccelTotal();   // v3.8.3 — 플레이 영역 전체의 가속 아이콘 + 가속 토큰
-            int amount = esc * PlayerCount + accel;
-            Say($"1) 메인 음모 2장에 위협 {amount}" + (accel > 0 ? $" (위험 증가 {esc * PlayerCount} + 가속 {accel})" : ""));
-            TdAddThreatBoth(amount, "빌런 페이즈");
+            TdVillainPhaseStepOne();
+            if (GameEnded) return;
             if (GameEnded) return;
             DuoVillainPhaseStepOne();
             if (GameEnded) return;
@@ -827,10 +912,11 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════════════ 5. 로키
 
-        /// <summary>이번 판에서 무작위로 고른 로키 5종. 승리 조건(스탠다드 2 · 전문가 3).</summary>
+        /// <summary>이번 판에서 무작위로 고른 로키 5종. 승리 조건(루키 1·스탠다드 2·전문가 3·히로익 4).</summary>
         public readonly List<Card> MtsLokiSetAside = new List<Card>();
 
-        public int MtsLokiWinTarget => Setup != null && Setup.Difficulty == Difficulty.Expert ? 3 : 2;
+        public int MtsLokiWinTarget =>
+            DifficultyRules.VillainTarget(Setup != null ? Setup.Difficulty : Difficulty.Normal);
 
         private void SetupLoki()
         {

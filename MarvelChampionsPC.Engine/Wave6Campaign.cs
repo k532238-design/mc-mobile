@@ -107,6 +107,27 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
+        /// <summary>역할의 두 성향(원작 CAMPAIGN ROLES).</summary>
+        public static Faction[] W6RoleAspects(string key)
+        {
+            switch (key)
+            {
+                case "brawler": return new[] { Faction.Aggression, Faction.Protection };
+                case "commander": return new[] { Faction.Aggression, Faction.Leadership };
+                case "defender": return new[] { Faction.Justice, Faction.Protection };
+                case "peacekeeper": return new[] { Faction.Justice, Faction.Leadership };
+                default: return new Faction[0];
+            }
+        }
+
+        public static string W6RoleAspectText(string key)
+        {
+            Faction[] a = W6RoleAspects(key);
+            return a.Length == 2
+                ? DeckRules.FactionKo(a[0]) + " + " + DeckRules.FactionKo(a[1])
+                : "";
+        }
+
         /// <summary>역할별 업그레이드 5장(카드 코드).</summary>
         public static List<string> W6RoleUpgrades(string role)
         {
@@ -278,18 +299,29 @@ namespace MarvelChampionsPC.Engine
             if (!W6CampaignModeActive) return;
 
             W6Campaign save = Progress.W6Of(Setup.HeroKey);
-            // 역할 — 세이버투스(1번)에서 정하고 캠페인 내내 유지한다. 없으면 성향으로 기본값을 정한다.
+            // 역할 — 캠페인 시작(세이버투스 셋업)에서 각 플레이어가 서로 다른 역할을
+            // 고르고 캠페인 끝까지 고정한다(원작 CAMPAIGN ROLES, 덱 성향과 무관).
+            // 이미 기록된 역할은 다시 묻지 않는다. 기록이 없는 옛 세이브가 중간
+            // 시나리오에서 시작하면 그때 한 번 고르게 한다.
             for (int i = 0; i < Math.Max(1, PlayerCount); i++)
             {
                 string role;
-                if (!save.Roles.TryGetValue(i, out role) || string.IsNullOrEmpty(role))
+                if (!save.Roles.TryGetValue(i, out role) || string.IsNullOrEmpty(role) ||
+                    !Progress.W6RoleKeys.Contains(role) || W6Roles.Contains(role))
                 {
-                    role = i == 0 ? W6DefaultRole(Setup.HeroKey) : W6NextRole(W6Roles);
+                    role = W6AskRole(i);
                     save.Roles[i] = role;
                 }
                 W6Roles.Add(role);
+                PlayerState rp = Players[Math.Min(i, Players.Count - 1)];
+                Say($"{rp.Label}: 역할 {Progress.W6RoleName(role)} ({Progress.W6RoleAspectText(role)})");
             }
             SaveProgressQuietly();
+
+            // 역할 빌딩 — 매 시나리오 셋업 때 역할의 두 성향에서 이벤트 1장과
+            // 업그레이드 1장을 골라 덱에 얹을 수 있다(원작 Role-Building).
+            for (int i = 0; i < Math.Max(1, PlayerCount); i++)
+                W6RoleBuilding(i);
 
             // 미래의 과거 — 기록된 카드는 조우 덱에 섞고, 나머지는 따로 놓는다.
             ModuleInfo fp = CardDatabase.CampaignDeck("future_past");
@@ -414,6 +446,106 @@ namespace MarvelChampionsPC.Engine
             }
             W6ApplyExpertCarry(save);
             Ui.Refresh();
+        }
+
+        /// <summary>역할 선택 창 — 아직 안 고른 역할만 보여 주고 반드시 하나 고르게 한다.</summary>
+        private string W6AskRole(int index)
+        {
+            PlayerState p = Players[Math.Min(index, Players.Count - 1)];
+            var left = Progress.W6RoleKeys.Where(r => !W6Roles.Contains(r)).ToList();
+            if (left.Count == 0) left = Progress.W6RoleKeys.ToList();
+            var prompt = new ChoicePrompt
+            {
+                Title = "역할 선택",
+                Message = $"{p.Label}의 역할을 고르세요. 캠페인 끝까지 고정됩니다.",
+                CancelLabel = null,
+                PlayerIndex = index,
+                PlayerLabel = p.Label
+            };
+            foreach (string role in left)
+            {
+                prompt.Options.Add(new Choice(
+                    Progress.W6RoleName(role), Progress.W6RoleAspectText(role), role)
+                { PlayerIndex = index });
+            }
+            int pick = Choose(prompt);
+            if (pick >= 0 && pick < left.Count) return left[pick];
+            // 봇·테스트 기본 응답이나 창을 닫은 경우 — 예전처럼 성향 기반 기본값.
+            string fallback = index == 0
+                ? W6DefaultRole(Setup.HeroKey)
+                : W6NextRole(W6Roles);
+            return left.Contains(fallback) ? fallback : left[0];
+        }
+
+        /// <summary>
+        /// 역할 빌딩 창 — 이벤트/업그레이드 탭에서 각각 최대 1장을 골라 덱에
+        /// 얹는다. 후보는 해금된 카드만, 영웅 전용 성향 카드와 이미 덱에 든
+        /// 카드는 뺀다(DeckRules.RoleBuildCandidates).
+        /// </summary>
+        private void W6RoleBuilding(int index)
+        {
+            PlayerState p = Players[Math.Min(index, Players.Count - 1)];
+            if (p.Defeated) return;
+            string role = W6RoleOfPlayer(index);
+            Faction[] aspects = Progress.W6RoleAspects(role);
+            if (aspects.Length == 0) return;
+            string heroKey = p.HeroDeck != null ? p.HeroDeck.Key : Setup.HeroKey;
+            var deckCodes = p.Deck.Concat(p.Hand).Concat(p.Discard).Concat(p.Play)
+                                 .Where(c => c.Def != null).Select(c => c.Def.Code).ToList();
+            List<CardDef> cands = DeckRules.RoleBuildCandidates(heroKey, aspects, deckCodes, Progress);
+            if (cands.Count == 0) return;
+            var prompt = new ChoicePrompt
+            {
+                Title = "역할 빌딩",
+                Message = $"{p.Label} · {Progress.W6RoleName(role)} ({Progress.W6RoleAspectText(role)}) — " +
+                          "이벤트 1장과 업그레이드 1장을 골라 덱에 넣을 수 있습니다.",
+                CancelLabel = null,
+                AllowMulti = true,
+                TabbedCards = true,
+                GroupPickLimit = 1,
+                ForceCardChoice = true,
+                ConfirmLabel = "선택완료",
+                EmptyConfirmLabel = "선택완료",
+                PlayerIndex = index,
+                PlayerLabel = p.Label
+            };
+            cands = cands
+                .OrderBy(d => d.Kind == CardType.Event ? 0 : 1)
+                .ThenBy(d => Array.IndexOf(aspects, d.Faction))
+                .ThenBy(d => d.Cost < 0 ? 99 : d.Cost)
+                .ThenBy(d => d.Ko ?? "", StringComparer.Ordinal)
+                .ToList();
+            foreach (CardDef d in cands)
+            {
+                prompt.Options.Add(new Choice(d.Ko, "", d.Code)
+                {
+                    CardCode = d.Code,
+                    Group = d.Kind == CardType.Event ? "이벤트" : "업그레이드",
+                    SubGroup = DeckRules.FactionKo(d.Faction),
+                    PlayerIndex = index
+                });
+            }
+            Choose(prompt);
+            // 확정 버튼으로 답했을 때만 얹는다 — 봇·테스트 기본 응답(단일 선택)은
+            // 덱을 바꾸지 않는다.
+            if (!prompt.MultiAnswered) return;
+            var takenGroups = new HashSet<string>(StringComparer.Ordinal);
+            bool added = false;
+            foreach (int idx in prompt.MultiPicked)
+            {
+                if (idx < 0 || idx >= prompt.Options.Count) continue;
+                Choice opt = prompt.Options[idx];
+                if (!takenGroups.Add(opt.Group)) continue;   // 탭마다 1장
+                string code = opt.Tag as string;
+                if (string.IsNullOrEmpty(code) || !CardDatabase.All.ContainsKey(code)) continue;
+                Card c = NewCard(code);
+                c.Zone = Zone.Deck;
+                c.Owner = p;
+                p.Deck.Add(c);
+                added = true;
+                Say($"{p.Label}: 역할 빌딩으로 {Josa.QEul(c.Name)} 덱에 넣습니다.");
+            }
+            if (added) Shuffle(p.Deck);
         }
 
         private string W6DefaultRole(string heroKey)

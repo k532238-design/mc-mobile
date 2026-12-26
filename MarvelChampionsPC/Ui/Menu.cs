@@ -840,18 +840,19 @@ namespace MarvelChampionsPC.Ui
             // v3.16.40 — 캠페인 빌런 난이도는 처음 정한 값으로 고정한다.
             //   이미 고정된 캠페인을 고른 상태면 선택 난이도를 고정값으로 맞추고 버튼을 잠근다.
             Difficulty? lockedDiff = LockedCampaignVillainDifficulty(current);
-            if (lockedDiff.HasValue) _setup.Difficulty = lockedDiff.Value;
-            // 익스트림은 렉킹 크루 전용 — 다른 시나리오를 고르면 스탠다드로 돌아간다.
-            if (_setup.Difficulty == Difficulty.Extreme && (current == null || current.Key != "wrecking_crew"))
-                _setup.Difficulty = Difficulty.Normal;
+            // 캠페인 고정 구성과 반대쪽 난이도만 고정값으로 맞춘다.
+            // 맨션 어택·로키의 스커미시/루키(표준 구성)·히로익(전문가 구성)은 같은 쪽이면 유지한다.
+            if (lockedDiff.HasValue &&
+                DifficultyRules.IsExpertBase(_setup.Difficulty) != (lockedDiff.Value == Difficulty.Expert))
+                _setup.Difficulty = lockedDiff.Value;
+            // 시나리오 전용 난이도는 해당 시나리오를 고를 때만 남는다.
+            _setup.Difficulty = DifficultyRules.Normalize(current != null ? current.Key : "", _setup.Difficulty);
 
             // v1.9.7 — 난이도 버튼 줄은 스크롤 영역 밖에 두어 아래로 내려도 위에 고정된다.
+            // 결정 사안 5·6 — 맨션 어택·로키는 스탠/익스 양옆에 스커미시·루키/히로익 버튼이 붙는다.
             var diffRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
-            diffRow.Children.Add(DifficultyButton(Difficulty.Normal, "STANDARD"));
-            diffRow.Children.Add(DifficultyButton(Difficulty.Expert, "EXPERT"));
-            // 렉킹 크루를 고르면 익스퍼트 옆에 익스트림 버튼이 생긴다.
-            if (current != null && current.Key == "wrecking_crew")
-                diffRow.Children.Add(DifficultyButton(Difficulty.Extreme, "EXTREME"));
+            foreach (Difficulty d in DifficultyRules.Available(current != null ? current.Key : ""))
+                diffRow.Children.Add(DifficultyButton(d, DifficultyRules.LabelEn(current != null ? current.Key : "", d)));
             if (current != null && current.IsCampaign)
             {
                 var diffNote = Theme.Txt(lockedDiff.HasValue
@@ -944,7 +945,7 @@ namespace MarvelChampionsPC.Ui
             }
             else if (current != null && current.Pack == "hood")
             {
-                // v3.7 (4-5) — 더 후드: 모듈러 9종 중 7종(또는 9종)을 **여러 개 골라** 둔다.
+                // 결정 사안 10 — 더 후드: 전체 모듈러 풀에서 정확히 7종을 고른다.
                 modInner.Children.Add(HoodModulePicker(current));
             }
             else if (current != null && current.ModulesPick > 0)
@@ -973,6 +974,12 @@ namespace MarvelChampionsPC.Ui
                 }
                 modInner.Children.Add(modWrap);
             }
+            // 결정 사안 4 — 요구 개수를 채운 뒤 호프·롱샷을 개수 밖으로 추가(모듈러 사용 X 제외).
+            if (current != null && !current.NoModules)
+                modInner.Children.Add(ExtraModulePicker(current));
+            // 결정 사안 13 — 모듈러 목록 맨 밑 대체 세트 토글(표준 II·전문가 II, 개수 차지 없음).
+            if (current != null && !current.NoModules)
+                modInner.Children.Add(ReplacementModulePicker(current));
             var modScroll = new ScrollViewer
             {
                 // v1.9.7 — 스크롤바는 보이지 않게(휠 스크롤 유지).
@@ -1097,6 +1104,13 @@ namespace MarvelChampionsPC.Ui
             }
             if (string.IsNullOrEmpty(_setup.ModuleKey)) _setup.ModuleKey = CardDatabase.Scenario(_setup.ScenarioKey).Recommend;
             ModuleInfo mod = CardDatabase.Module(_setup.ModuleKey);
+            // 결정 사안 18·4·13 — 캠페인 전용/개수 밖 추가/대체 세트 모듈러가 예전 단일 선택으로 남아 있으면 추천으로 되돌린다.
+            if (mod != null && (ModuleCatalog.IsCampaignOnly(mod.Key) || ModuleCatalog.IsExtra(mod.Key) || ModuleCatalog.IsReplacementToggle(mod.Key)))
+            {
+                ScenarioInfo sc3 = CardDatabase.Scenario(_setup.ScenarioKey);
+                _setup.ModuleKey = sc3 != null ? sc3.Recommend : _setup.ModuleKey;
+                mod = CardDatabase.Module(_setup.ModuleKey);
+            }
             if (mod != null && !ModuleCatalog.Unlocked(mod, _progress))
             {
                 ScenarioInfo sc2 = CardDatabase.Scenario(_setup.ScenarioKey);
@@ -1333,11 +1347,20 @@ namespace MarvelChampionsPC.Ui
             if (unlocked)
             {
                 ScenarioClearRecord rec = _progress.FindRecord(_setup.HeroKey, sc.Key);
-                if (rec != null && (rec.Normal || rec.Expert))
+                if (rec != null && rec.AnyClear)
                 {
+                    // 결정 사안 5·6 공통 — 클리어 기록은 상위 2개 난이도만 표시한다.
                     recordBadges = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-                    if (rec.Normal) recordBadges.Children.Add(RecordBadge(rec.NormalBestTurns > 0 ? "스탠 " + rec.NormalBestTurns + "턴" : "스탠", Theme.Green));
-                    if (rec.Expert) recordBadges.Children.Add(RecordBadge(rec.ExpertBestTurns > 0 ? "익스 " + rec.ExpertBestTurns + "턴" : "익스", Theme.Red));
+                    foreach (var top in rec.TopTwoRecords())
+                    {
+                        string label = DifficultyRules.BadgeKo(sc.Key, top.Difficulty) +
+                                       (top.BestTurns > 0 ? " " + top.BestTurns + "턴" : "");
+                        Brush color = top.Difficulty == Difficulty.Low ? Theme.Sky :
+                                      top.Difficulty == Difficulty.Expert ? Theme.Red :
+                                      top.Difficulty == Difficulty.Heroic ? Theme.Gold :
+                                      top.Difficulty == Difficulty.Extreme ? Theme.Purple : Theme.Green;
+                        recordBadges.Children.Add(RecordBadge(label, color));
+                    }
                 }
             }
 
@@ -1427,6 +1450,7 @@ namespace MarvelChampionsPC.Ui
                         else if (campKey == Progress.AoACampaignKey) _progress.AoARollback(heroKey, order);   // v3.16.10
                         else if (campKey == Progress.AoSCampaignKey) _progress.AoSRollback(heroKey, order);   // v3.16.14
                         else if (campKey == Progress.FneCampaignKey) _progress.FneRollback(heroKey, order);   // Wave 11
+                        else if (campKey == Progress.MojoCampaignKey) _progress.RollbackMojo(heroKey, order);   // 모조매니아
                         else _progress.RollbackCampaign(heroKey, order);
                         try { ProgressStore.Save(_progress); } catch (Exception) { }
                         // 이 빌런(order번)을 다시 고르게 맞춘다.
@@ -1508,9 +1532,8 @@ namespace MarvelChampionsPC.Ui
                     _setup.ModuleKey = sc.Recommend;
                     _setup.MainSchemeStage1 = "";
                     _setup.MainSchemeStage2 = "";
-                    // 다른 시나리오로 옮기면 익스트림 버튼이 사라지고 선택은 스탠다드로 이동한다.
-                    if (sc.Key != "wrecking_crew" && _setup.Difficulty == Difficulty.Extreme)
-                        _setup.Difficulty = Difficulty.Normal;
+                    // 다른 시나리오로 옮기면 전용 난이도 버튼이 사라지고 선택은 스탠다드로 이동한다.
+                    _setup.Difficulty = DifficultyRules.Normalize(sc.Key, _setup.Difficulty);
                 }
                 Audio.Play(SoundKind.Click);
                 ShowGameSetup();
@@ -1625,12 +1648,14 @@ namespace MarvelChampionsPC.Ui
             return locked.Value ? Difficulty.Expert : Difficulty.Normal;
         }
 
-        /// <summary>난이도 버튼 — Normal / Expert 두 개만. 캠페인 고정 난이도와 다른 쪽은 잠긴다(v3.16.40).</summary>
+        /// <summary>난이도 버튼 — 캠페인 고정 구성과 반대쪽은 잠긴다(v3.16.40).
+        /// 스커미시/루키는 표준 쪽, 히로익은 전문가 쪽이라 같은 쪽 버튼은 함께 열린다.</summary>
         private Border DifficultyButton(Difficulty d, string label)
         {
             bool sel = _setup.Difficulty == d;
             Difficulty? lockedDiff = LockedCampaignVillainDifficulty(CardDatabase.Scenario(_setup.ScenarioKey));
-            bool blocked = lockedDiff.HasValue && lockedDiff.Value != d;
+            bool blocked = lockedDiff.HasValue &&
+                           DifficultyRules.IsExpertBase(d) != (lockedDiff.Value == Difficulty.Expert);
             var b = Theme.BigButton(label, () =>
             {
                 if (blocked)
@@ -1647,7 +1672,8 @@ namespace MarvelChampionsPC.Ui
                 Audio.Play(SoundKind.Click);
                 ShowGameSetup();
             }, sel ? Theme.Gold : Theme.Line);
-            b.MinWidth = 150;
+            // 난이도 4개(맨션 어택·로키)일 때는 캠페인 고정 안내까지 한 줄에 들어가게 좁힌다.
+            b.MinWidth = DifficultyRules.HasLowHeroic(_setup.ScenarioKey) ? 118 : 150;
             b.Margin = new Thickness(0, 0, 8, 0);
             b.Background = sel ? Theme.Alpha(Theme.Gold, 0.22) : Theme.Alpha(Theme.PanelBg, 0.9);
             if (blocked) b.Opacity = 0.35;
@@ -1678,6 +1704,12 @@ namespace MarvelChampionsPC.Ui
                 ShowInfo("캠페인", _duoSetup
                     ? "이 영웅은 1인 캠페인을 진행 중입니다. 듀오 모드로는 이어서 할 수 없습니다."
                     : "이 영웅은 듀오 캠페인을 진행 중입니다. 1인 모드로는 이어서 할 수 없습니다.");
+                return;
+            }
+            if (sc != null && sc.Pack == "hood" &&
+                (_setup.HoodModules == null || _setup.HoodModules.Count != 7))
+            {
+                ShowInfo("모듈러", "더 후드는 전체 모듈러 중 정확히 7종을 골라야 합니다.");
                 return;
             }
             _nav.Go(MenuScreen.DeckSetup);
@@ -1719,6 +1751,11 @@ namespace MarvelChampionsPC.Ui
             if (campaignKey == Progress.FneCampaignKey)   // Wave 11
             {
                 FneCampaign a = _progress.FindFne(heroKey);
+                return a != null && a.Snapshots.ContainsKey(stage);
+            }
+            if (campaignKey == Progress.MojoCampaignKey)
+            {
+                MojoCampaign a = _progress.FindMojo(heroKey);
                 return a != null && a.Snapshots.ContainsKey(stage);
             }
             CampaignSave c = _progress.FindCampaign(heroKey);
@@ -1894,18 +1931,20 @@ namespace MarvelChampionsPC.Ui
         }
 
         /// <summary>
-        /// v3.7 (4-5) — 더 후드 모듈러 선택 — 9종 중 7종(또는 9종)을 여러 개 고른다.
-        /// 첫 번째로 고른 세트가 조우 덱에 들어가고 나머지는 따로 놓인다. '무작위'는 7종을 새로 뽑는다.
+        /// 결정 사안 10 — 더 후드 모듈러 선택 — 전체 모듈러 풀에서 정확히 7종을 고른다.
+        /// 그중 무작위 1종이 조우 덱에 들어가고 나머지 6종은 따로 놓인다. '무작위'는 7종을 새로 뽑는다.
         /// </summary>
         private UIElement HoodModulePicker(ScenarioInfo scen)
         {
             var wrapRoot = new StackPanel { Margin = new Thickness(2, 4, 2, 4) };
             if (_setup.HoodModules == null) _setup.HoodModules = new List<string>();
-            // 처음 열 때(비어 있음)는 무작위 7종으로 채운다.
+            _setup.HoodModules = _setup.HoodModules
+                .Where(k => ModuleCatalog.IsHoodEligible(k)).Distinct().Take(7).ToList();
+            // 처음 열 때(비어 있음)는 무작위 7종으로 채운다. 6종 이하로 빼 둔 상태는 그대로 둔다(교체 중).
             if (_setup.HoodModules.Count == 0) _setup.HoodModules = RandomHoodModules();
 
             var head = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-            var note = Theme.Txt($"{_setup.HoodModules.Count}/9 선택 — 7종 또는 9종", 12.5, Theme.Gold);
+            var note = Theme.Txt($"{_setup.HoodModules.Count}/7 선택 — 전체 모듈러 중 7종", 12.5, Theme.Gold);
             head.Children.Add(note);
             var rnd = Theme.Button("무작위", () =>
             {
@@ -1924,9 +1963,9 @@ namespace MarvelChampionsPC.Ui
                 Columns = 2,
                 HorizontalAlignment = HorizontalAlignment.Center
             };
-            foreach (string key in Game.HoodModularSets)
+            foreach (ModuleInfo m in HoodModulePool())
             {
-                ModuleInfo m = CardDatabase.Module(key);
+                string key = m.Key;
                 if (m == null) continue;
                 bool sel = _setup.HoodModules.Contains(key);
                 string code = RepresentativeCardCode(m);
@@ -1972,18 +2011,14 @@ namespace MarvelChampionsPC.Ui
                 b.MouseLeftButtonUp += (o, e) =>
                 {
                     var list = new List<string>(_setup.HoodModules);
-                    if (list.Contains(pick))
-                    {
-                        if (list.Count <= 7)
-                        {
-                            ShowInfo("모듈러", "더 후드는 7종 또는 9종을 골라야 합니다. 7종일 때는 빼려면 다른 세트를 먼저 넣으세요.");
-                            return;
-                        }
-                        list.Remove(pick);
-                    }
+                    if (list.Contains(pick)) list.Remove(pick);
                     else
                     {
-                        if (list.Count >= 9) return;
+                        if (list.Count >= 7)
+                        {
+                            ShowInfo("모듈러", "더 후드는 정확히 7종을 골라야 합니다. 고른 세트를 먼저 빼세요.");
+                            return;
+                        }
                         list.Add(pick);
                     }
                     _setup.HoodModules = list;
@@ -2017,6 +2052,28 @@ namespace MarvelChampionsPC.Ui
         private List<string> RandomMultiModules(ScenarioInfo scen, int need)
         {
             var pool = MultiModulePool(scen);
+            // 모조매니아 캠페인 — 체크된 장르는 남은 세트가 모자랄 때만 뒤에서 채운다.
+            if (scen != null && scen.Pack == "mojo" && _progress != null)
+            {
+                MojoCampaign save = _progress.FindMojo(_setup.HeroKey);
+                if (save != null && save.CheckedModules.Count > 0)
+                {
+                    var fresh = pool.Where(k => !save.CheckedModules.Contains(k)).ToList();
+                    var used = pool.Where(k => save.CheckedModules.Contains(k)).ToList();
+                    for (int i = fresh.Count - 1; i > 0; i--)
+                    {
+                        int j = _moduleRng.Next(i + 1);
+                        string t = fresh[i]; fresh[i] = fresh[j]; fresh[j] = t;
+                    }
+                    for (int i = used.Count - 1; i > 0; i--)
+                    {
+                        int j = _moduleRng.Next(i + 1);
+                        string t = used[i]; used[i] = used[j]; used[j] = t;
+                    }
+                    fresh.AddRange(used);
+                    return fresh.Take(Math.Min(need, fresh.Count)).ToList();
+                }
+            }
             for (int i = pool.Count - 1; i > 0; i--)
             {
                 int j = _moduleRng.Next(i + 1);
@@ -2035,6 +2092,20 @@ namespace MarvelChampionsPC.Ui
             var wrapRoot = new StackPanel { Margin = new Thickness(2, 4, 2, 4) };
             if (_setup.MultiModules == null) _setup.MultiModules = new List<string>();
             if (_setup.MultiModules.Count != need || _setup.MultiModules.Any(k => !MultiModulePool(scen).Contains(k))) _setup.MultiModules = RandomMultiModules(scen, need);
+            // 모조매니아 캠페인 — 체크된 장르가 골라져 있으면(남은 세트 부족 허용분 제외) 다시 고른다.
+            List<string> mojoChecked = new List<string>();
+            bool mojoAllowChecked = false;
+            if (scen != null && scen.Pack == "mojo" && _progress != null)
+            {
+                MojoCampaign save = _progress.FindMojo(_setup.HeroKey);
+                if (save != null) mojoChecked = save.CheckedModules
+                    .Where(k => Game.W66ModularKeys.Contains(k)).ToList();
+                mojoAllowChecked = need > Game.W66ModularKeys.Count(k => !mojoChecked.Contains(k));
+                int checkedPicked = _setup.MultiModules.Count(k => mojoChecked.Contains(k));
+                int allowedPicked = mojoAllowChecked
+                    ? need - Game.W66ModularKeys.Count(k => !mojoChecked.Contains(k)) : 0;
+                if (checkedPicked > allowedPicked) _setup.MultiModules = RandomMultiModules(scen, need);
+            }
 
             var head = new Grid { Margin = new Thickness(0, 0, 0, 6) };
             var note = Theme.Txt($"{_setup.MultiModules.Count}/{need} 선택 — {(scen != null && scen.Key == "thunderbolts" ? "썬더볼트 모듈러" : "장르 모듈러")}", 12.5, Theme.Gold);
@@ -2081,7 +2152,9 @@ namespace MarvelChampionsPC.Ui
                     });
                     sp.Children.Add(box);
                 }
-                var name = Theme.Txt(m.Ko, 12.5, sel ? Theme.Gold : Theme.Text, true);
+                bool genreChecked = mojoChecked.Contains(key);
+                var name = Theme.Txt(m.Ko + (genreChecked ? " (사용함)" : ""), 12.5,
+                    sel ? Theme.Gold : genreChecked ? Theme.Dim : Theme.Text, true);
                 name.HorizontalAlignment = HorizontalAlignment.Center;
                 name.TextAlignment = TextAlignment.Center;
                 name.TextWrapping = TextWrapping.Wrap;
@@ -2103,6 +2176,11 @@ namespace MarvelChampionsPC.Ui
                 };
                 b.MouseLeftButtonUp += (o, e) =>
                 {
+                    if (genreChecked && !sel && !mojoAllowChecked)
+                    {
+                        ShowInfo("장르 모듈러", "캠페인 로그에서 체크된 장르 세트는 고를 수 없습니다.");
+                        return;
+                    }
                     var list = new List<string>(_setup.MultiModules);
                     if (list.Contains(pick))
                     {
@@ -2132,16 +2210,211 @@ namespace MarvelChampionsPC.Ui
             return wrapRoot;
         }
 
-        /// <summary>더 후드 모듈러 7종을 무작위로 고른다.</summary>
+        /// <summary>더 후드 선택 풀 — 전체 모듈러 중 해금된 것(캠페인 전용·대체·추가 세트 제외).</summary>
+        private List<ModuleInfo> HoodModulePool()
+        {
+            return ModuleCatalog.HoodPool(CardDatabase.Modules)
+                .Where(m => ModuleCatalog.Unlocked(m, _progress)).ToList();
+        }
+
+        /// <summary>더 후드 모듈러 7종을 전체 풀에서 무작위로 고른다.</summary>
         private List<string> RandomHoodModules()
         {
-            var pool = new List<string>(Game.HoodModularSets);
+            var pool = HoodModulePool().Select(m => m.Key).ToList();
             for (int i = pool.Count - 1; i > 0; i--)
             {
                 int j = _moduleRng.Next(i + 1);
                 string t = pool[i]; pool[i] = pool[j]; pool[j] = t;
             }
             return pool.Take(7).ToList();
+        }
+
+        /// <summary>
+        /// 결정 사안 4 — 개수 밖 추가 세트(호프 서머스·롱샷) 토글.
+        /// 요구 모듈러 선택 아래에 따로 두고, 이미 고정 구성에 든 세트는 보여 주지 않는다.
+        /// 넥스트 에볼루션 박스 시나리오는 호프가 전용 셋업으로 이미 나오므로 호프 토글을 숨긴다.
+        /// </summary>
+        private UIElement ExtraModulePicker(ScenarioInfo scen)
+        {
+            if (_setup.ExtraModules == null) _setup.ExtraModules = new List<string>();
+            _setup.ExtraModules = _setup.ExtraModules
+                .Where(k => ModuleCatalog.IsExtra(k)).Distinct().ToList();
+            var keys = new List<string>();
+            foreach (string key in new[] { "hope_summers", "longshot" })
+            {
+                if (scen != null && scen.FixedModules.Contains(key)) continue;
+                if (key == "hope_summers" && scen != null && scen.Pack == "next_evol") continue;
+                // 모조매니아 미니 캠페인 — 롱샷은 캠페인 지시가 결정하므로 토글을 숨긴다.
+                if (key == "longshot" && scen != null && scen.Pack == "mojo") continue;
+                ModuleInfo m = CardDatabase.Module(key);
+                if (m == null || !ModuleCatalog.Unlocked(m, _progress)) continue;
+                keys.Add(key);
+            }
+            var root = new StackPanel { Margin = new Thickness(2, 14, 2, 4) };
+            if (keys.Count == 0) return root;
+            var head = Theme.Txt("개수 밖 추가", 13.5, Theme.Blue, true);
+            head.Margin = new Thickness(0, 0, 0, 6);
+            root.Children.Add(head);
+            var wrap = new System.Windows.Controls.Primitives.UniformGrid
+            {
+                Columns = 2,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            foreach (string key in keys)
+            {
+                ModuleInfo m = CardDatabase.Module(key);
+                bool sel = _setup.ExtraModules.Contains(key);
+                string code = RepresentativeCardCode(m);
+                var sp = new StackPanel { Width = ModuleCardW };
+                if (!string.IsNullOrEmpty(code))
+                {
+                    var box = new Grid
+                    {
+                        Width = ModuleCardW,
+                        Height = ModuleCardH,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        ClipToBounds = true,
+                        Background = Brushes.Transparent
+                    };
+                    var cv = new CardView(new Card(CardDatabase.Get(code)), ModuleCardW, false, true, CardCrop.Full)
+                    {
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        OverlayZoom = true
+                    };
+                    cv.Hovered += v =>
+                    {
+                        CardHover.CurrentForm = null;
+                        if (CardHover.Host != null) CardHover.Host.Show(new Card(CardDatabase.Get(code)), cv);
+                    };
+                    cv.Unhovered += v => { if (CardHover.Host != null) CardHover.Host.Hide(); };
+                    box.Children.Add(cv);
+                    sp.Children.Add(box);
+                }
+                var name = Theme.Txt(m.Ko, 12.5, sel ? Theme.Gold : Theme.Text, true);
+                name.HorizontalAlignment = HorizontalAlignment.Center;
+                name.TextAlignment = TextAlignment.Center;
+                name.TextWrapping = TextWrapping.Wrap;
+                name.Margin = new Thickness(0, 6, 0, 0);
+                sp.Children.Add(name);
+                string pick = key;
+                var b = new Border
+                {
+                    Background = sel ? Theme.Alpha(Theme.Gold, 0.16) : Theme.Alpha(Theme.PanelBg2, 0.85),
+                    BorderBrush = sel ? Theme.Gold : Theme.Line,
+                    BorderThickness = new Thickness(sel ? 2.5 : 1),
+                    CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(6),
+                    Margin = new Thickness(3),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Cursor = Cursors.Hand,
+                    Child = sp
+                };
+                b.MouseLeftButtonUp += (o, e) =>
+                {
+                    var list = new List<string>(_setup.ExtraModules);
+                    if (list.Contains(pick)) list.Remove(pick); else list.Add(pick);
+                    _setup.ExtraModules = list;
+                    Audio.Play(SoundKind.Click);
+                    ShowGameSetup();
+                };
+                wrap.Children.Add(b);
+            }
+            root.Children.Add(wrap);
+            return root;
+        }
+
+        /// <summary>
+        /// 결정 사안 13 — 대체 세트 토글(표준 II·전문가 II). 모듈러 목록 맨 밑에 따로 두고,
+        /// 켜면 조우 덱의 표준/전문가 세트 카드가 교체돼 들어간다(요구 개수 차지 없음).
+        /// 스탠다드 III 시나리오는 III가 우선이라 표준 II 토글을 보여 주지 않는다.
+        /// </summary>
+        private UIElement ReplacementModulePicker(ScenarioInfo scen)
+        {
+            var keys = new List<string>();
+            foreach (string key in new[] { "standard_ii", "expert_ii" })
+            {
+                if (key == "standard_ii" && scen != null && scen.Standard3) continue;
+                ModuleInfo m = CardDatabase.Module(key);
+                if (m == null || m.Key != key || !ModuleCatalog.Unlocked(m, _progress)) continue;
+                keys.Add(key);
+            }
+            var root = new StackPanel { Margin = new Thickness(2, 14, 2, 4) };
+            if (keys.Count == 0) return root;
+            var head = Theme.Txt("대체 세트", 13.5, Theme.Blue, true);
+            head.Margin = new Thickness(0, 0, 0, 6);
+            root.Children.Add(head);
+            var wrap = new System.Windows.Controls.Primitives.UniformGrid
+            {
+                Columns = 2,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            foreach (string key in keys)
+            {
+                ModuleInfo m = CardDatabase.Module(key);
+                bool sel = key == "standard_ii" ? _setup.StandardII : _setup.ExpertII;
+                string code = RepresentativeCardCode(m);
+                var sp = new StackPanel { Width = ModuleCardW };
+                if (!string.IsNullOrEmpty(code))
+                {
+                    var box = new Grid
+                    {
+                        Width = ModuleCardW,
+                        Height = ModuleCardH,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        ClipToBounds = true,
+                        Background = Brushes.Transparent
+                    };
+                    var cv = new CardView(new Card(CardDatabase.Get(code)), ModuleCardW, false, true, CardCrop.Full)
+                    {
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        OverlayZoom = true
+                    };
+                    cv.Hovered += v =>
+                    {
+                        CardHover.CurrentForm = null;
+                        if (CardHover.Host != null) CardHover.Host.Show(new Card(CardDatabase.Get(code)), cv);
+                    };
+                    cv.Unhovered += v => { if (CardHover.Host != null) CardHover.Host.Hide(); };
+                    box.Children.Add(cv);
+                    sp.Children.Add(box);
+                }
+                var name = Theme.Txt(m.Ko, 12.5, sel ? Theme.Gold : Theme.Text, true);
+                name.HorizontalAlignment = HorizontalAlignment.Center;
+                name.TextAlignment = TextAlignment.Center;
+                name.TextWrapping = TextWrapping.Wrap;
+                name.Margin = new Thickness(0, 6, 0, 0);
+                sp.Children.Add(name);
+                var sub = Theme.Txt(key == "standard_ii" ? "표준 교체" : "전문가 교체", 11, Theme.Dim);
+                sub.HorizontalAlignment = HorizontalAlignment.Center;
+                sub.TextAlignment = TextAlignment.Center;
+                sub.Margin = new Thickness(0, 2, 0, 0);
+                sp.Children.Add(sub);
+                string pick = key;
+                var b = new Border
+                {
+                    Background = sel ? Theme.Alpha(Theme.Gold, 0.16) : Theme.Alpha(Theme.PanelBg2, 0.85),
+                    BorderBrush = sel ? Theme.Gold : Theme.Line,
+                    BorderThickness = new Thickness(sel ? 2.5 : 1),
+                    CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(6),
+                    Margin = new Thickness(3),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Cursor = Cursors.Hand,
+                    Child = sp
+                };
+                b.MouseLeftButtonUp += (o, e) =>
+                {
+                    if (pick == "standard_ii") _setup.StandardII = !_setup.StandardII;
+                    else _setup.ExpertII = !_setup.ExpertII;
+                    Audio.Play(SoundKind.Click);
+                    ShowGameSetup();
+                };
+                wrap.Children.Add(b);
+            }
+            root.Children.Add(wrap);
+            return root;
         }
 
         private void RandomModule()
@@ -2574,6 +2847,7 @@ namespace MarvelChampionsPC.Ui
                     return;
                 }
                 var duo = new GameSetup(_setup.ScenarioKey, _setup.Difficulty, _setup.ModuleKey, _setup.HeroKey, _setup.HeroKey2);
+                _setup.CopySelectionTo(duo);
                 for (int i = 0; i < 2; i++)
                 {
                     SavedDeck sd = _duoSaved[i];
@@ -2598,6 +2872,7 @@ namespace MarvelChampionsPC.Ui
             }
             // v1.9.13 — 캠페인 진행 중에도 다른 영웅으로 플레이할 수 있다(영웅별 캠페인 슬롯).
             var setup = new GameSetup(_setup.ScenarioKey, _setup.Difficulty, _setup.ModuleKey, _setup.HeroKey);
+            _setup.CopySelectionTo(setup);
             if (!_useRecommendedDeck)
             {
                 if (_savedDeck == null)
@@ -3295,6 +3570,36 @@ namespace MarvelChampionsPC.Ui
                         pool.Margin = new Thickness(0, 8, 0, 0);
                         pool.TextWrapping = TextWrapping.Wrap;
                         body.Children.Add(pool);
+                    }
+                }
+            }
+            else if (sc.CampaignKey == Progress.MojoCampaignKey)
+            {
+                MojoCampaign mc = _progress.FindMojo(_setup.HeroKey);
+                if (mc == null) body.Children.Add(Theme.Txt("진행 기록 없음", 13, Theme.Dim));
+                else
+                {
+                    body.Children.Add(Theme.Txt($"{mc.Stage}/3 단계" + (mc.Completed ? " · 완료" : ""), 18, Theme.Text, true));
+                    var lines = new List<string>();
+                    lines.Add("롱샷: " + (mc.Stage == 0 ? "마고그 셋업 때 조우 덱에 섞습니다"
+                        : mc.LongshotInPlay ? "지난 시나리오 끝에 플레이 영역에 있었습니다 (공개 가능)"
+                        : "지난 시나리오 끝에 플레이 영역에 없었습니다 (조우 덱에 섞음)"));
+                    lines.Add("체크된 장르: " + (mc.CheckedModules.Count > 0
+                        ? string.Join(", ", mc.CheckedModules.Select(k =>
+                            CardDatabase.Module(k) != null ? CardDatabase.Module(k).Ko : k))
+                        : "없음"));
+                    foreach (var kv in mc.RecordedCards.OrderBy(kv => kv.Key))
+                        if (kv.Value.Count > 0)
+                            lines.Add($"{kv.Key + 1}P 기록: " + string.Join(", ", kv.Value.Select(code =>
+                                CardDatabase.All.ContainsKey(code) ? CardDatabase.Get(code).Ko : code)));
+                    if (mc.PartyHp.Count > 0)
+                        lines.Add("이월 체력: " + string.Join(" · ", mc.PartyHp));
+                    foreach (string line in lines)
+                    {
+                        var t = Theme.Txt(line, 12.5, Theme.Gold);
+                        t.Margin = new Thickness(0, 8, 0, 0);
+                        t.TextWrapping = TextWrapping.Wrap;
+                        body.Children.Add(t);
                     }
                 }
             }

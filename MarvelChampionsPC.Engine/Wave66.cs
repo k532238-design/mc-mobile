@@ -110,24 +110,10 @@ namespace MarvelChampionsPC.Engine
             W66MagogDefeated = false;
             W66LastSetAsideKey = null;
             int need = MojoScenKey == "spiral" ? 3 : MojoScenKey == "mojo" ? 1 + PlayerCount : 1;
-            var chosen = new List<string>();
-            if (Setup != null && Setup.MultiModules != null)
-            {
-                foreach (string k in Setup.MultiModules)
-                    if (W66ModularKeys.Contains(k) && !chosen.Contains(k)) chosen.Add(k);
-            }
-            var pool = W66ModularKeys.Where(k => !chosen.Contains(k)).ToList();
-            for (int i = pool.Count - 1; i > 0; i--)
-            {
-                int j = Rng.Next(i + 1);
-                string t = pool[i]; pool[i] = pool[j]; pool[j] = t;
-            }
-            foreach (string k in pool)
-            {
-                if (chosen.Count >= need) break;
-                chosen.Add(k);
-            }
-            W66Modules.AddRange(chosen.Take(need));
+            // 미니 캠페인 — 캠페인 로그에서 체크한 장르 세트는 고를 수 없다
+            // (모조에서 남은 세트가 모자랄 때만 나머지를 다 고른 뒤 허용).
+            W66Modules.AddRange(W66PickModules(need,
+                Setup != null ? Setup.MultiModules : null));
             // 이 팩은 일반 '모듈러 1종' 경로를 쓰지 않는다(모듈러는 셋업이 직접 배치한다).
             if (Setup != null) Setup.ModuleKey = "";
         }
@@ -141,6 +127,7 @@ namespace MarvelChampionsPC.Engine
                 case "spiral": W66SetupSpiral(); break;
                 case "mojo": W66SetupMojo(); break;
             }
+            W66CampaignSetup();   // 미니 캠페인 셋업 지시(롱샷·기록 카드·지속 피해)
             Ui.Refresh();
         }
 

@@ -1986,13 +1986,13 @@ namespace MarvelChampionsPC.Ui
                         var sv = new CardView(scheme, inner, false, true, CardCrop.Scheme);
                         sv.Clicked += OnCardClicked;
                         AttachHover(sv);
-                        // v3.7 — 타워 디펜스의 메인 음모 카드에도 가속 토큰 배지를 붙인다.
-                        if (_game.IsTowerDefense && _game.MainAccel > 0)
+                        // 타워 디펜스 — 가속 토큰 배지는 토큰이 놓인 음모 카드에만 붙인다.
+                        if (_game.IsTowerDefense && _game.TdAccelOf(scheme) > 0)
                         {
                             var hostGrid = new Grid();
                             hostGrid.Children.Add(sv);
                             // v3.13.3 — 카드 위쪽 가운데 큰 금색 배지(가시성 보강).
-                            var accelPill = Theme.Pill("가속 +" + _game.MainAccel, Theme.Gold, 15);
+                            var accelPill = Theme.Pill("가속 +" + _game.TdAccelOf(scheme), Theme.Gold, 15);
                             accelPill.Background = Theme.Hex("#FA10121A");
                             accelPill.BorderBrush = Theme.Gold;
                             accelPill.BorderThickness = new Thickness(2);

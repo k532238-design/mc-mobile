@@ -307,19 +307,19 @@ namespace MarvelChampionsPC.EngineTests
             Check(cosmoCount2 == 1, "착륙장 사수를 격파하면 코스모가 1장 들어온다", cosmoCount2.ToString());
 
             // ══════════════════════════════════════════ 8. 더 후드 모듈러 다중 선택 (4-5)
-            Section("v3.7 — 더 후드 모듈러 7/9종 다중 선택 (4-5) (3)");
+            Section("v3.7 — 더 후드 모듈러 7종 다중 선택 (결정 사안 10) (3)");
             var hoodSetup = new GameSetup("the_hood", Difficulty.Normal, "", "iron-man");
             hoodSetup.HoodModules = new List<string>(Game.HoodModularSets.Take(9));
             g = new Game(ui, 77);
             g.NewGame(hoodSetup);
-            Check(g.HoodSetAsideSets.Count == 8, "9종을 고르면 1종은 조우 덱, 8종은 따로 놓는다",
+            Check(g.HoodSetAsideSets.Count == 6, "9종을 넣어도 7종만 써서 1종은 조우 덱, 6종은 따로 놓는다",
                 g.HoodSetAsideSets.Count.ToString());
             var hood7 = new GameSetup("the_hood", Difficulty.Normal, "", "iron-man");
             hood7.HoodModules = new List<string>(Game.HoodModularSets.Take(7));
             g = new Game(ui, 77);
             g.NewGame(hood7);
             Check(g.HoodSetAsideSets.Count == 6, "7종을 고르면 6종을 따로 놓는다", g.HoodSetAsideSets.Count.ToString());
-            Check(g.HoodSetAsideSets.All(k => Game.HoodModularSets.Contains(k)), "따로 놓은 세트는 모두 더 후드 모듈러다");
+            Check(g.HoodSetAsideSets.All(k => ModuleCatalog.IsHoodEligible(k)), "따로 놓은 세트는 모두 후드 풀 모듈러다");
 
             // ══════════════════════════════════════════ 9. 비전 밀도 (4-7)
             Section("v3.7 — 비전 밀도 형태는 현재 면 1장 (4-7) (3)");

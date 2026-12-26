@@ -310,6 +310,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         ["open"] = open,
                         ["recommend"] = sc.Recommend ?? "",
                         ["noMods"] = sc.NoModules,
+                        ["standard3"] = sc.Standard3,
                         ["pick"] = sc.ModulesPick,
                         ["hood"] = sc.Pack == "hood",
                         ["why"] = open ? "" : Why(p, heroKey, sc)
@@ -317,14 +318,29 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     JsonArray mods = new JsonArray();
                     foreach (string mk in sc.Modules) mods.Add(mk);
                     so["mods"] = mods;
+                    // 모조매니아 캠페인 — 체크된 장르 세트(선택 화면에서 막는다).
+                    if (sc.Pack == "mojo")
+                    {
+                        JsonArray checkedMods = new JsonArray();
+                        try
+                        {
+                            MojoCampaign mc0 = p.FindMojo(heroKey);
+                            if (mc0 != null) foreach (string mk in mc0.CheckedModules) checkedMods.Add(mk);
+                        }
+                        catch { }
+                        so["mojoChecked"] = checkedMods;
+                    }
                     JsonArray fixedMods = new JsonArray();
+                    JsonArray fixedKeys = new JsonArray();
                     foreach (string mk in sc.FixedModules)
                     {
                         ModuleInfo m = null;
                         try { m = CardDatabase.Module(mk); } catch { }
                         fixedMods.Add(m != null ? m.Ko : mk);
+                        fixedKeys.Add(mk);
                     }
                     so["fixed"] = fixedMods;
+                    so["fixedKeys"] = fixedKeys;
 
                     // 시빌 워 리더 — 메인 음모 1단계/2단계 선택 목록(사전 구성 항목에 rec 표시).
                     if (CivilWarMainSchemes.IsLeaderScenario(sc.Key))
@@ -354,13 +370,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         };
                     }
 
-                    // v3 — 다중 모듈러 선택에 쓸 모듈러 키 목록(더 후드 9종 · 장르 6종/썬더볼트 10종).
-                    if (sc.Pack == "hood")
-                    {
-                        JsonArray hoodMods = new JsonArray();
-                        foreach (string mk in Game.HoodModularSets) hoodMods.Add(mk);
-                        so["hoodMods"] = hoodMods;
-                    }
+                    // 결정 사안 10 — 더 후드는 전체 모듈러 풀에서 7종(목록은 모듈러 플래그로 거른다).
+                    // 장르 6종/썬더볼트 10종은 pickMods 로 내려준다.
                     if (sc.ModulesPick > 0)
                     {
                         JsonArray pickMods = new JsonArray();
@@ -371,7 +382,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         so["pickMods"] = pickMods;
                     }
 
-                    // 클리어 기록(영웅별) — PC판 시나리오 카드의 '스탠 N턴 · 익스 N턴' 배지.
+                    // 클리어 기록(영웅별) — 상위 2개 난이도만 내려준다(결정 사안 5·6 공통).
                     try
                     {
                         ScenarioClearRecord rec = p.FindRecord(heroKey, sc.Key);
@@ -381,6 +392,14 @@ namespace MarvelChampionsPC.Mobile.Bridge
                             so["recE"] = rec.Expert;
                             so["recNT"] = rec.NormalBestTurns;
                             so["recET"] = rec.ExpertBestTurns;
+                            var recTop = new JsonArray();
+                            foreach (var top in rec.TopTwoRecords())
+                                recTop.Add(new JsonObject
+                                {
+                                    ["d"] = DifficultyRules.Key(top.Difficulty),
+                                    ["t"] = top.BestTurns
+                                });
+                            so["recTop"] = recTop;
                         }
                     }
                     catch { }
@@ -477,7 +496,15 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         ["en"] = m.En,
                         ["pack"] = pack,
                         ["rep"] = rep,
-                        ["unlocked"] = unlocked
+                        ["unlocked"] = unlocked,
+                        // 결정 사안 18 — 캠페인 전용 모듈러는 일반 선택 풀에서 제외한다.
+                        ["campaignOnly"] = ModuleCatalog.IsCampaignOnly(m.Key),
+                        // 결정 사안 4 — 호프·롱샷은 개수 밖 추가 토글 전용.
+                        ["extra"] = ModuleCatalog.IsExtra(m.Key),
+                        // 결정 사안 13 — 표준 II·전문가 II는 모듈러 목록 맨 밑 대체 세트 토글 전용.
+                        ["replacement"] = ModuleCatalog.IsReplacementToggle(m.Key),
+                        // 결정 사안 10 — 더 후드 7종 풀에 들어가는가.
+                        ["hoodEligible"] = ModuleCatalog.IsHoodEligible(m.Key)
                     });
                 }
             }
@@ -1076,6 +1103,34 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 try { foreach (string key in w6.SideSchemesDefeated) { ScenarioInfo sk = CardDatabase.Scenario(key); log.Add((sk != null ? sk.Ko : key) + " 격파"); } } catch { }
                 try { if (w6.Jubilee) log.Add("쥬빌리"); } catch { }
                 try { if (w6.Captives.Count > 0) { var names = new List<string>(); foreach (string c in w6.Captives) names.Add(CardName(c)); log.Add("포로: " + string.Join(", ", names)); } } catch { }
+                o["log"] = log;
+            }
+            else if (ck == Progress.MojoCampaignKey)
+            {
+                MojoCampaign mc = p.FindMojo(heroKey);
+                if (mc == null) { o["note"] = "진행 기록 없음"; return; }
+                o["summaryStage"] = mc.Stage;
+                o["summaryDone"] = mc.Completed;
+                JsonArray log = new JsonArray();
+                log.Add("롱샷: " + (mc.Stage == 0 ? "마고그 셋업 때 조우 덱에 섞습니다"
+                    : mc.LongshotInPlay ? "지난 시나리오 끝에 플레이 영역에 있었습니다 (공개 가능)"
+                    : "지난 시나리오 끝에 플레이 영역에 없었습니다 (조우 덱에 섞음)"));
+                var genreNames = new List<string>();
+                foreach (string k in mc.CheckedModules)
+                {
+                    ModuleInfo mi = null;
+                    try { mi = CardDatabase.Module(k); } catch { }
+                    genreNames.Add(mi != null ? mi.Ko : k);
+                }
+                log.Add("체크된 장르: " + (genreNames.Count > 0 ? string.Join(", ", genreNames) : "없음"));
+                foreach (var kv in mc.RecordedCards)
+                    if (kv.Value != null && kv.Value.Count > 0)
+                    {
+                        var names = new List<string>();
+                        foreach (string code in kv.Value) names.Add(CardName(code));
+                        log.Add((kv.Key + 1) + "P 기록: " + string.Join(", ", names));
+                    }
+                if (mc.PartyHp.Count > 0) log.Add("이월 체력: " + string.Join(" · ", mc.PartyHp));
                 o["log"] = log;
             }
             else

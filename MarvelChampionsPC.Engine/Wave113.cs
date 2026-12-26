@@ -982,7 +982,8 @@ namespace MarvelChampionsPC.Engine
         private void W113KingpinSetup()
         {
             // 스탠다드 세트를 쓰지 않는다(전문가 세트는 전문가 모드에서 유지).
-            int removed = EncounterDeck.RemoveAll(c => c != null && c.Def != null && c.Def.Set == "standard");
+            int removed = EncounterDeck.RemoveAll(c => c != null && c.Def != null &&
+                (c.Def.Set == "standard" || c.Def.Set == "standard_ii"));   // 결정 사안 13 — 표준 II로 교체했어도 같은 처리
             if (removed > 0)
             {
                 Shuffle(EncounterDeck);

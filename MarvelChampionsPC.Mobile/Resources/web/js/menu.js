@@ -47,7 +47,10 @@
     scenario: "", difficulty: "normal", module: "",
     mainScheme1: "", mainScheme2: "",   // 시빌 워 메인 음모 선택(빈 값 = 사전 구성 추천)
     deckPick: [null, null],   // null = 아직 안 고름(가장 왼쪽 덱이 초기 선택), "" = 추천 기본 덱을 직접 고름
-    mods: [],            // 다중 모듈러 선택(더 후드 7/9 · 모조매니아 등)
+    mods: [],            // 다중 모듈러 선택(더 후드 7 · 모조매니아 등)
+    extraMods: [],       // 개수 밖 추가 세트(호프 서머스·롱샷, 결정 사안 4)
+    standardII: false,   // 대체 세트 토글(표준 II, 결정 사안 13)
+    expertII: false,     // 대체 세트 토글(전문가 II, 결정 사안 13)
     modMode: "single",   // single / hood / pick
     deckState: null,
     deckReturn: "deckList",
@@ -311,10 +314,14 @@
     return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
   }
 
-  // 모듈러 정렬 — PC판 ModuleCatalog.Order(추천 → 시나리오 전용 → 나머지)
+  // 모듈러 정렬 — PC판 ModuleCatalog.Order(추천 → 팩 동봉 → 나머지).
+  // 캠페인 전용(결정 18), 개수 밖 추가 세트 호프·롱샷(결정 4),
+  // 대체 세트 표준 II·전문가 II(결정 13)는 일반 풀에서 제외.
+  function isExtraMod(m) { return m && (m.extra || m.key === "hope_summers" || m.key === "longshot"); }
+  function isReplacementMod(m) { return m && (m.replacement || m.key === "standard_ii" || m.key === "expert_ii"); }
   function modulesFor(sc) {
     if (!M.data || !sc) return [];
-    var list = M.data.modules.filter(function (m) { return m.unlocked; });
+    var list = M.data.modules.filter(function (m) { return m.unlocked && !m.campaignOnly && !isExtraMod(m) && !isReplacementMod(m); });
     var rec = sc.recommend || "";
     var extra = sc.mods || [];
     return list.map(function (m, i) {
@@ -450,7 +457,7 @@
     parts.push((heroOf(M.hero) || {}).ko || "");
     if (M.mode === 2) parts.push("+ " + ((heroOf(M.hero2) || {}).ko || ""));
     parts.push("vs " + sc.ko);
-    parts.push(M.difficulty === "expert" ? "EXPERT" : M.difficulty === "extreme" ? "EXTREME" : "STANDARD");
+    parts.push(diffLabel(sc.key, M.difficulty));
     if (M.modMode !== "single") {
       parts.push("모듈러 " + M.mods.length + "종: " + M.mods.map(function (k) {
         var m = moduleOf(k); return m ? m.ko : k;
@@ -507,23 +514,39 @@
   function lockedDifficulty(sc) {
     return sc && sc.camp && sc.camp.villainExpert ? sc.camp.villainExpert : "";
   }
+  // 결정 사안 5·6 — 맨션 어택(스커미시/히로익)·로키(루키/히로익)는 스탠/익스 양옆 버튼.
+  function diffOptions(key) {
+    if (key === "mansion_attack" || key === "loki") return ["low", "normal", "expert", "heroic"];
+    if (key === "wrecking_crew") return ["normal", "expert", "extreme"];
+    return ["normal", "expert"];
+  }
+  function diffLabel(key, d) {
+    if (d === "low") return key === "loki" ? "ROOKIE" : "SKIRMISH";
+    if (d === "expert") return "EXPERT";
+    if (d === "heroic") return "HEROIC";
+    if (d === "extreme") return "EXTREME";
+    return "STANDARD";
+  }
+  function diffExpertBase(d) { return d === "expert" || d === "heroic"; }
+  function normalizeDifficulty(key) {
+    if (diffOptions(key).indexOf(M.difficulty) < 0) M.difficulty = "normal";
+  }
   function applyLockedDifficulty(sc) {
     var locked = lockedDifficulty(sc);
-    if (locked) M.difficulty = locked;
+    // 캠페인 고정 구성과 반대쪽일 때만 고정값으로 맞춘다(스커미시/루키·히로익은 같은 쪽이면 유지).
+    if (locked && diffExpertBase(M.difficulty) !== (locked === "expert")) M.difficulty = locked;
     return locked;
   }
 
   function diffRow(sc) {
     var locked = applyLockedDifficulty(sc);
-    var disS = locked === "expert" ? " disabled" : "";
-    var disE = locked === "normal" ? " disabled" : "";
-    return '<div class="diffrow">' +
-      '<button data-act="diff" data-d="normal" class="' + (M.difficulty === "normal" ? "on" : "") + '"' + disS + '>STANDARD</button>' +
-      '<button data-act="diff" data-d="expert" class="' + (M.difficulty === "expert" ? "on" : "") + '"' + disE + '>EXPERT</button>' +
-      // 렉킹 크루를 고르면 익스퍼트 옆에 익스트림 버튼이 생긴다.
-      (sc && sc.key === "wrecking_crew"
-        ? '<button data-act="diff" data-d="extreme" class="' + (M.difficulty === "extreme" ? "on" : "") + '"' + (locked ? " disabled" : "") + '>EXTREME</button>'
-        : "") +
+    var opts = diffOptions(sc && sc.key);
+    var btns = opts.map(function (d) {
+      var dis = locked && diffExpertBase(d) !== (locked === "expert") ? " disabled" : "";
+      return '<button data-act="diff" data-d="' + d + '" class="' +
+        (M.difficulty === d ? "on" : "") + '"' + dis + '>' + diffLabel(sc && sc.key, d) + '</button>';
+    }).join("");
+    return '<div class="diffrow' + (opts.length > 2 ? " many" : "") + '">' + btns +
       (locked ? '<span class="lock">🔒 캠페인 빌런 난이도 고정: ' + (locked === "expert" ? "EXPERT" : "STANDARD") + '</span>' : "") +
       '</div>';
   }
@@ -539,12 +562,16 @@
       list.forEach(function (s) {
         var sel = s.key === M.scenario;
         var cls = "scen" + (sel ? " on" : "") + (s.open ? "" : " locked");
-        // 클리어 기록: 스탠/익스 글자 없이 턴수만, 색으로 구분(초록=스탠다드, 빨강=익스퍼트).
+        // 클리어 기록: 글자 없이 턴수만, 색으로 구분. 상위 2개 난이도만 표시한다(결정 사안 5·6).
         // 기록이 없어도 빈 칸을 남겨 타일 높이가 늘어나지 않게 한다.
-        var st = '<span class="st">' +
-          (s.recN ? '<i>' + (s.recNT ? s.recNT + "턴" : "✓") + '</i>' : "") +
-          (s.recE ? '<i class="e">' + (s.recET ? s.recET + "턴" : "✓") + '</i>' : "") +
-          '</span>';
+        var recTop = s.recTop || [
+          s.recN ? { d: "normal", t: s.recNT } : null,
+          s.recE ? { d: "expert", t: s.recET } : null
+        ].filter(Boolean);
+        var st = '<span class="st">' + recTop.slice(-2).map(function (r) {
+          var cls = r.d === "low" ? "l" : r.d === "expert" ? "e" : r.d === "heroic" ? "h" : r.d === "extreme" ? "x" : "";
+          return '<i' + (cls ? ' class="' + cls + '"' : "") + '>' + (r.t ? r.t + "턴" : "✓") + '</i>';
+        }).join("") + '</span>';
         var lk = s.open ? "" : '<span class="lk">🔒</span>';
         var camp = s.campaign && s.order ? '<span class="campord">' + s.order + '</span>' : "";
         // GMW 시나리오는 이름 옆 '마켓' 버튼으로 시나리오 사이사이 바로 마켓을 연다.
@@ -560,18 +587,25 @@
     return out;
   }
 
-  // ── 모듈러 — 다중 선택이 필요한 시나리오(더 후드 7/9 · 모조매니아 · 썬더볼츠) ──
+  // ── 모듈러 — 다중 선택이 필요한 시나리오(더 후드 7 · 모조매니아 · 썬더볼츠) ──
   function multiNeed(sc) {
     if (!sc) return 0;
     if (sc.hood) return 7;
     if (sc.key === "mojo" || sc.key === "thunderbolts") return 1 + Math.max(1, M.mode);
     return num(sc.pick);
   }
-  function multiMin(sc) { return sc && sc.hood ? 7 : multiNeed(sc); }
-  function multiMax(sc) { return sc && sc.hood ? 9 : multiNeed(sc); }
+  function multiMin(sc) { return multiNeed(sc); }
+  function multiMax(sc) { return multiNeed(sc); }
+  function hoodEligible(m) {
+    if (!m || !m.unlocked || m.campaignOnly || isExtraMod(m)) return false;
+    if (typeof m.hoodEligible === "boolean") return m.hoodEligible;
+    return m.key !== "standard_ii" && m.key !== "expert_ii" && m.key.indexOf("standard_pvp") !== 0;
+  }
   function multiPool(sc) {
     if (!sc || !M.data) return [];
-    var keys = sc.hood ? (sc.hoodMods || []) : (sc.pickMods || []);
+    // 결정 사안 10 — 더 후드는 전체 모듈러 풀에서 7종.
+    if (sc.hood) return M.data.modules.filter(hoodEligible);
+    var keys = sc.pickMods || [];
     var list = [];
     keys.forEach(function (k) {
       var m = moduleOf(k);
@@ -579,8 +613,32 @@
     });
     return list;
   }
+  function mojoChecked(sc) {
+    return (sc && sc.pack === "mojo" && sc.mojoChecked) ? sc.mojoChecked : [];
+  }
+  function mojoAllowChecked(sc) {
+    var checked = mojoChecked(sc);
+    if (!checked.length) return false;
+    var fresh = multiPool(sc).filter(function (m) { return checked.indexOf(m.key) < 0; }).length;
+    return multiNeed(sc) > fresh;
+  }
   function randomModules(sc, n) {
     var pool = multiPool(sc).slice();
+    // 모조매니아 캠페인 — 체크된 장르는 남은 세트가 모자랄 때만 뒤에서 채운다.
+    var checked = mojoChecked(sc);
+    if (checked.length) {
+      var fresh = pool.filter(function (m) { return checked.indexOf(m.key) < 0; });
+      var used = pool.filter(function (m) { return checked.indexOf(m.key) >= 0; });
+      function sh(a) {
+        for (var i = a.length - 1; i > 0; i--) {
+          var j = Math.floor(Math.random() * (i + 1));
+          var t = a[i]; a[i] = a[j]; a[j] = t;
+        }
+        return a;
+      }
+      pool = sh(fresh).concat(sh(used));
+      return pool.slice(0, Math.min(n, pool.length)).map(function (m) { return m.key; });
+    }
     for (var i = pool.length - 1; i > 0; i--) {
       var j = Math.floor(Math.random() * (i + 1));
       var t = pool[i]; pool[i] = pool[j]; pool[j] = t;
@@ -595,25 +653,84 @@
       var poolKeys = multiPool(sc).map(function (m) { return m.key; });
       var stale = M.mods.some(function (k) { return poolKeys.indexOf(k) < 0; });
       if (sc.hood) {
-        if (stale || M.mods.length < 7 || M.mods.length > 9) M.mods = randomModules(sc, 7);
+        // 6종 이하로 빼 둔 상태는 교체 중이라 그대로 둔다(시작은 7종일 때만).
+        if (stale || M.mods.length === 0 || M.mods.length > 7) M.mods = randomModules(sc, 7);
       } else if (stale || M.mods.length !== need) {
         M.mods = randomModules(sc, need);
+      }
+      // 체크된 장르가 허용분보다 많이 골라져 있으면 다시 고른다.
+      var checked = mojoChecked(sc);
+      if (checked.length) {
+        var freshCount = poolKeys.filter(function (k) { return checked.indexOf(k) < 0; }).length;
+        var allowed = Math.max(0, need - freshCount);
+        var picked = M.mods.filter(function (k) { return checked.indexOf(k) >= 0; }).length;
+        if (picked > allowed) M.mods = randomModules(sc, need);
       }
       M.module = M.mods.length ? M.mods[0] : "";
     } else {
       M.modMode = "single";
       M.mods = [];
+      // 캠페인 전용 모듈러가 예전 선택으로 남아 있으면 추천 모듈러로 되돌린다.
+      var pool = modulesFor(sc);
+      if (M.module && !pool.some(function (m) { return m.key === M.module; }))
+        M.module = sc.recommend || (pool.length ? pool[0].key : "");
     }
+  }
+
+  // 결정 사안 4 — 개수 밖 추가 세트(호프·롱샷) 토글. 고정 구성에 이미 든 세트와
+  // 넥스트 에볼루션 박스의 호프(전용 셋업으로 이미 등장)는 보여 주지 않는다.
+  function extraModulePanel(sc) {
+    if (!sc || sc.noMods || !M.data) return "";
+    var fixedKeys = sc.fixedKeys || [];
+    var keys = ["hope_summers", "longshot"].filter(function (k) {
+      if (fixedKeys.indexOf(k) >= 0) return false;
+      if (k === "hope_summers" && sc.pack === "next_evol") return false;
+      if (k === "longshot" && sc.pack === "mojo") return false;
+      var m = moduleOf(k);
+      return m && m.unlocked;
+    });
+    if (!keys.length) return "";
+    var out = '<div class="modhead" style="margin-top:calc(var(--u)*10)"><span class="mu-gold">개수 밖 추가</span></div><div class="modgrid">';
+    keys.forEach(function (k) {
+      var m = moduleOf(k);
+      var on = M.extraMods.indexOf(k) >= 0;
+      out += '<button class="mod modsel' + (on ? " on" : "") + '" data-act="extratoggle" data-key="' + esc(k) + '">' +
+        '<span class="face">' + cimg(m.rep, "ct") + '</span>' +
+        '<b>' + esc(m.ko) + '</b><span>개수 밖</span></button>';
+    });
+    return out + '</div>';
+  }
+
+  // 결정 사안 13 — 대체 세트 토글(표준 II·전문가 II). 모듈러 목록 맨 밑에 따로 두고,
+  // 켜면 조우 덱의 표준/전문가 세트 카드가 교체돼 들어간다(요구 개수 차지 없음).
+  // 스탠다드 III 시나리오는 III가 우선이라 표준 II 토글을 보여 주지 않는다.
+  function replacementPanel(sc) {
+    if (!sc || sc.noMods || !M.data) return "";
+    var keys = ["standard_ii", "expert_ii"].filter(function (k) {
+      if (k === "standard_ii" && sc.standard3) return false;
+      var m = moduleOf(k);
+      return m && m.unlocked;
+    });
+    if (!keys.length) return "";
+    var out = '<div class="modhead" style="margin-top:calc(var(--u)*10)"><span class="mu-gold">대체 세트</span></div><div class="modgrid">';
+    keys.forEach(function (k) {
+      var m = moduleOf(k);
+      var on = k === "standard_ii" ? M.standardII : M.expertII;
+      out += '<button class="mod modsel' + (on ? " on" : "") + '" data-act="repltoggle" data-key="' + esc(k) + '">' +
+        '<span class="face">' + cimg(m.rep, "ct") + '</span>' +
+        '<b>' + esc(m.ko) + '</b><span>' + (k === "standard_ii" ? "표준 교체" : "전문가 교체") + '</span></button>';
+    });
+    return out + '</div>';
   }
 
   function moduleList(sc) {
     if (!sc) return '<span class="note">시나리오를 먼저 고르세요.</span>';
     if (sc.fixed && sc.fixed.length) {
       var names = sc.fixed.map(function (n) { return "· " + esc(n); }).join("<br>");
-      return '<div class="fixednote">원작 구성대로 고정됩니다<br>' + names + '</div>';
+      return '<div class="fixednote">원작 구성대로 고정됩니다<br>' + names + '</div>' + extraModulePanel(sc) + replacementPanel(sc);
     }
     if (sc.noMods) return '<div class="fixednote">모듈러 사용 X</div>';
-    if (M.modMode !== "single") return multiModulePanel(sc);
+    if (M.modMode !== "single") return multiModulePanel(sc) + extraModulePanel(sc) + replacementPanel(sc);
     var list = modulesFor(sc);
     var head = '<div class="modhead">' +
       '<span class="mu-sm">' + list.length + '</span>' +
@@ -625,9 +742,9 @@
       var star = m._tier === 0 ? '<span class="star">★</span>' : "";
       out += '<button class="mod' + sel + '" data-act="module" data-key="' + esc(m.key) + '">' + star +
         '<span class="face">' + cimg(m.rep, "ct") + '</span>' +
-        '<b>' + esc(m.ko) + '</b><span>' + (m._tier === 0 ? "추천" : m._tier === 1 ? "시나리오 전용" : "") + '</span></button>';
+        '<b>' + esc(m.ko) + '</b><span>' + (m._tier === 0 ? "추천" : m._tier === 1 ? "팩 동봉" : "") + '</span></button>';
     });
-    return head + '<div class="modgrid">' + out + '</div>';
+    return head + '<div class="modgrid">' + out + '</div>' + extraModulePanel(sc) + replacementPanel(sc);
   }
 
   // ── 시빌 워 메인 음모 선택 — 같은 진영 1단계/2단계 각 4종, 사전 구성에 '추천' ──
@@ -667,16 +784,18 @@
     var need = multiNeed(sc);
     var min = multiMin(sc), max = multiMax(sc);
     var note = sc.hood
-      ? M.mods.length + "/9 선택"
+      ? M.mods.length + "/7 선택 — 전체 모듈러 중 7종"
       : M.mods.length + "/" + need + " 선택 — " + (sc.key === "thunderbolts" ? "썬더볼트 모듈러" : "장르 모듈러");
     var head = '<div class="modhead"><span class="mu-gold">' + esc(note) + '</span>' +
       '<button class="barbtn" data-act="randommods">무작위</button></div>';
     var out = "";
+    var checked = mojoChecked(sc);
     pool.forEach(function (m) {
       var on = M.mods.indexOf(m.key) >= 0;
+      var used = checked.indexOf(m.key) >= 0;
       out += '<button class="mod modsel' + (on ? " on" : "") + '" data-act="modtoggle" data-key="' + esc(m.key) + '">' +
         '<span class="face">' + cimg(m.rep, "ct") + '</span>' +
-        '<b>' + esc(m.ko) + '</b><span>' + esc(m.packName || "") + '</span>' +
+        '<b>' + esc(m.ko) + (used ? " (사용함)" : "") + '</b><span>' + esc(used ? "캠페인 체크" : (m.packName || "")) + '</span>' +
         '<span class="ord">' + (on ? (M.mods.indexOf(m.key) + 1) : "") + '</span></button>';
     });
     if (!pool.length) out = '<span class="note">열린 모듈러가 없습니다.</span>';
@@ -691,10 +810,14 @@
     var min = multiMin(sc), max = multiMax(sc);
     var i = M.mods.indexOf(key);
     if (i >= 0) {
-      if (M.mods.length <= min) { toast(sc.hood ? "더 후드는 7종 또는 9종입니다. 빼려면 다른 세트를 먼저 넣으세요." : min + "종을 골라야 합니다. 빼려면 다른 세트를 먼저 넣으세요."); return; }
+      // 더 후드는 교체할 수 있게 7종 아래로 빼는 것을 허용한다(시작은 7종일 때만).
+      if (!sc.hood && M.mods.length <= min) { toast(min + "종을 골라야 합니다. 빼려면 다른 세트를 먼저 넣으세요."); return; }
       M.mods.splice(i, 1);
     } else {
-      if (M.mods.length >= max) { toast(max + "종까지만 고를 수 있습니다. 빼려면 고른 세트를 먼저 누르세요."); return; }
+      if (mojoChecked(sc).indexOf(key) >= 0 && !mojoAllowChecked(sc)) {
+        toast("캠페인 로그에서 체크된 장르 세트는 고를 수 없습니다."); return;
+      }
+      if (M.mods.length >= max) { toast(sc.hood ? "더 후드는 정확히 7종입니다. 고른 세트를 먼저 빼세요." : max + "종까지만 고를 수 있습니다. 빼려면 고른 세트를 먼저 누르세요."); return; }
       M.mods.push(key);
     }
     M.module = M.mods.length ? M.mods[0] : "";
@@ -1737,8 +1860,8 @@
     if (!s.open) { toast(s.why || "잠긴 시나리오입니다."); return; }
     if (s.camp && s.camp.done) { toast("이미 클리어한 캠페인입니다."); return; }
     M.scenario = key;
-    // 다른 시나리오로 옮기면 익스트림 버튼이 사라지고 선택은 스탠다드로 이동한다.
-    if (key !== "wrecking_crew" && M.difficulty === "extreme") M.difficulty = "normal";
+    // 다른 시나리오로 옮기면 전용 난이도 버튼이 사라지고 선택은 스탠다드로 이동한다.
+    normalizeDifficulty(key);
     // 캠페인 고정 난이도가 있으면 선택 표시를 그쪽으로 저절로 이동시킨다.
     applyLockedDifficulty(s);
     M.module = s.recommend || "";
@@ -1785,6 +1908,9 @@
       decks: [deckPickOf(0), deckPickOf(1)]
     };
     if (M.modMode !== "single" && M.mods.length) req.modules = M.mods.slice();
+    if (M.extraMods.length) req.extraModules = M.extraMods.slice();
+    if (M.standardII) req.standardII = true;
+    if (M.expertII) req.expertII = true;
     if (sc && sc.cwMain) { req.mainScheme1 = M.mainScheme1; req.mainScheme2 = M.mainScheme2; }
     if (M.mode === 2) req.hero2 = M.hero2;
     // 새 판 셋업 선택창이 먼저 떠도 직전 판 영웅·손패가 뒤에 남지 않게 보드를 비운다.
@@ -1878,7 +2004,8 @@
       case "hero": pickHero(el.getAttribute("data-key")); break;
       case "diff": {
         var lockedD = lockedDifficulty(scenOf(M.scenario));
-        if (!lockedD || lockedD === el.getAttribute("data-d")) M.difficulty = el.getAttribute("data-d");
+        var wantD = el.getAttribute("data-d");
+        if (!lockedD || diffExpertBase(wantD) === (lockedD === "expert")) M.difficulty = wantD;
         render(); break;
       }
       case "scenario": pickScenario(el.getAttribute("data-key")); break;
@@ -1886,6 +2013,17 @@
       case "mainscheme1": M.mainScheme1 = el.getAttribute("data-key"); render(); break;
       case "mainscheme2": M.mainScheme2 = el.getAttribute("data-key"); render(); break;
       case "modtoggle": toggleMod(el.getAttribute("data-key")); break;
+      case "extratoggle": {
+        var ek = el.getAttribute("data-key");
+        var ei = M.extraMods.indexOf(ek);
+        if (ei >= 0) M.extraMods.splice(ei, 1); else M.extraMods.push(ek);
+        render(); break;
+      }
+      case "repltoggle": {
+        if (el.getAttribute("data-key") === "standard_ii") M.standardII = !M.standardII;
+        else M.expertII = !M.expertII;
+        render(); break;
+      }
       case "randommods": randomModule(); break;
       case "random": randomModule(); break;
       case "campaign":

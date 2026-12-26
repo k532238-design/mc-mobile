@@ -62,7 +62,10 @@ def build_card(c, ko):
         "code": code,
         "ko": ko["ko"],
         "en": c.get("name", ""),
-        "stage": c.get("stage") or "",
+        # 2026-12-26 결정 사안 15 — 메인 음모 B면 stage 숫자 표기를 1B 형식으로 통일.
+        "stage": {"40077": "1B", "40078": "2B", "40103": "1B", "40104": "2B", "40121": "1B",
+                  "40139": "1B", "40140": "2B", "40141": "2B", "40142": "2B", "40143": "3B",
+                  "40166": "1B", "40167": "2B"}.get(code, c.get("stage") or ""),
         "type": typ,
         "set": set_code if set_code in OWN_SETS else "",
         "faction": c.get("faction_code") or "basic",

@@ -51,6 +51,7 @@ namespace MarvelChampionsPC.EngineTests
                 List<int> picks = MultiChooser(p);
                 if (picks != null)
                 {
+                    p.MultiAnswered = true;   // 확정 버튼으로 답한 것으로 본다(빈 목록 = 안 고르고 확정)
                     p.MultiPicked.Clear();
                     foreach (int k in picks)
                         if (k >= 0 && k < p.Options.Count) p.MultiPicked.Add(k);

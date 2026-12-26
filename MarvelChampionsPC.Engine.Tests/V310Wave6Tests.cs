@@ -84,13 +84,13 @@ namespace MarvelChampionsPC.EngineTests
                 "셋업: '의원 찾기' 부가 음모");
             Check(g.W6RobertKelly != null && g.Play.Contains(g.W6RobertKelly) && g.W6KellyAttached &&
                   g.W6RobertKelly.Owner == null, "셋업: 로버트 켈리가 음모에 붙어 있고 조종자 없음");
-            Check(g.W6RobertKelly.MaxHp == 9 && g.W6RobertKelly.Damage == 0, "표준 난이도 — 켈리 피해 없이 시작");
+            Check(g.W6RobertKelly.MaxHp == 9 && g.W6RobertKelly.Damage == 1, "표준 난이도 — 켈리 시작 피해 1(결정 사안 7)");
             g.Threat = 0;
             g.W6AfterVillainPhaseStepOne();
-            Check(g.W6RobertKelly.Damage == 2, "1B 강제 반응 — 빌런 페이즈 1단계 뒤 켈리 피해 2점", g.W6RobertKelly.Damage.ToString());
+            Check(g.W6RobertKelly.Damage == 3, "1B 강제 반응 — 시작 피해 1 + 빌런 페이즈 1단계 뒤 피해 2점", g.W6RobertKelly.Damage.ToString());
             g.Threat = 12;
             g.W6AfterVillainPhaseStepOne();
-            Check(g.W6RobertKelly.Damage == 5, "위협 6[per_hero] 이상이면 피해 3점(누적 5)", g.W6RobertKelly.Damage.ToString());
+            Check(g.W6RobertKelly.Damage == 6, "위협 6[per_hero] 이상이면 피해 3점(누적 6)", g.W6RobertKelly.Damage.ToString());
             // '의원 찾기' 격파 → 켈리 조종 + 메인 2B
             var find = g.W6FindSide("32065a");
             g.W6FindTheSenatorDefeated(find);
@@ -108,11 +108,11 @@ namespace MarvelChampionsPC.EngineTests
             Check(g.W6OperationZeroTolerance != null && g.SideSchemes.Contains(g.W6OperationZeroTolerance) &&
                   g.SideSchemes.Any(s => s.Def.Code == "32088a"), "셋업: 무관용 작전 + 쇼핑몰의 뮤턴트들 공개");
             Check(g.SetAside.Count(c => c.Def.Kind == CardType.Ally) >= 5, "셋업: 포로 동료 4명 + 쥬빌리 따로 놓기");
-            Check(g.W6OperationZeroTolerance.Counters == 0, "표준: 무관용 작전 아래 카드 없음", g.W6OperationZeroTolerance.Counters.ToString());
+            Check(g.W6OperationZeroTolerance.Counters == 1, "표준: 무관용 작전 아래 뒷면 카드 1장(결정 사안 7)", g.W6OperationZeroTolerance.Counters.ToString());
             g.Threat = 0;
             g.PlaceThreat(g.MainScheme, 5, "테스트");
-            Check(g.W6OperationZeroTolerance.Counters == 1 && g.Threat == 0,
-                "센티넬의 밤 1B — 위협 5[per_hero] 도달 시 카드 1장 + 위협 제거", $"{g.W6OperationZeroTolerance.Counters}/{g.Threat}");
+            Check(g.W6OperationZeroTolerance.Counters == 2 && g.Threat == 0,
+                "센티넬의 밤 1B — 위협 5[per_hero] 도달 시 카드 1장 추가 + 위협 제거", $"{g.W6OperationZeroTolerance.Counters}/{g.Threat}");
             g.W6OperationZeroTolerance.Counters = 4;
             g.W6CheckOperationZeroTolerance();
             Check(g.GameEnded && !g.PlayerWon, "무관용 작전 아래 4장(1인 +3)이면 패배");
@@ -123,7 +123,7 @@ namespace MarvelChampionsPC.EngineTests
             g.W6InEnemyAttack = true;
             g.DefeatAlly(ally);
             g.W6InEnemyAttack = false;
-            Check(g.W6OperationZeroTolerance.Counters == 1, "적의 공격으로 동료가 격파되면 무관용 작전 아래에 1장",
+            Check(g.W6OperationZeroTolerance.Counters == 2, "적의 공격으로 동료가 격파되면 무관용 작전 아래에 1장 추가(셋업 1장 포함)",
                 g.W6OperationZeroTolerance.Counters.ToString());
 
             // ══════════════════════════════════════════ 5. 마스터 몰드

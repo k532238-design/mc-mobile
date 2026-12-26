@@ -237,8 +237,8 @@ namespace MarvelChampionsPC.Engine
             // 3-1) 익스퍼트 캠페인 — 지난 시나리오 남은 체력으로 시작하고,
             // 시나리오별 비용을 내면 최대 체력까지 회복할 수 있다(룰북 캠페인 셋업).
             // 시나리오 구성 전수조사 구간8 — 기록만 하고 적용하지 않던 것을 고쳤다.
-            // (5번 스트라이프는 구간9 범위라 여기서 다루지 않는다.)
-            if (order >= 2 && order <= 4) W72ApplyExpertCarry(camp, order);
+            // 결정 사안 19 — 5번 스트라이프도 같은 방식으로 적용한다.
+            if (order >= 2 && order <= 5) W72ApplyExpertCarry(camp, order);
 
             // 4) 시나리오별 지시.
             switch (order)
@@ -374,14 +374,15 @@ namespace MarvelChampionsPC.Engine
         /// <summary>
         /// 익스퍼트 캠페인 지속 피해 — 기록된 남은 체력으로 시작한다.
         /// 회복 비용은 시나리오마다 다르다: 도주 중·미스터 시니스터는 메인 음모에
-        /// 가속 토큰 1개, 저거너트는 뒷면 조우 카드 1장(룰북 캠페인 셋업).
+        /// 가속 토큰 1개, 저거너트·스트라이프는 뒷면 조우 카드 1장(룰북 캠페인 셋업,
+        /// 스트라이프는 Scenario #5 Expert Campaign Only 지시).
         /// 지난 판에 쓰러졌던 플레이어(기록 0)는 비용을 내고 회복해 합류한다.
         /// </summary>
         private void W72ApplyExpertCarry(W72Campaign camp, int order)
         {
             if (!IsExpertCampaignMode) return;
             if (camp.PartyHp == null || camp.PartyHp.Count == 0) return;
-            bool facedownCost = order == 3;
+            bool facedownCost = order == 3 || order == 5;
             string costLabel = facedownCost
                 ? "뒷면 조우 카드 1장을 받고 최대 체력까지 회복한다"
                 : "메인 음모에 가속 토큰 1개를 놓고 최대 체력까지 회복한다";

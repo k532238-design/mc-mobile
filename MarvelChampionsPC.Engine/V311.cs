@@ -110,6 +110,13 @@ namespace MarvelChampionsPC.Engine
                 V311OnAccelerationPlacedOnMain(reason);   // 27064는 캉과 무관해 기존 반응 유지
                 return;
             }
+            // 타워 디펜스 — 가속 토큰은 두 메인 음모 중 고른 쪽에만 놓인다.
+            if (IsTowerDefense && TdSchemes.Count >= 2)
+            {
+                TdPlaceAccelToken(reason);
+                V311OnAccelerationPlacedOnMain(reason);
+                return;
+            }
             MainAccel++;
             if (announce != null) announce();
             V311OnAccelerationPlacedOnMain(reason);

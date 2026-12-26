@@ -46,7 +46,8 @@ def build_entry(c, tr, pack):
     e["code"] = code
     e["ko"] = tr.get("ko") or c["name"]
     e["en"] = c["name"]
-    e["stage"] = c.get("stage") or ""
+    # 2026-12-26 결정 사안 15 — 메인 음모 B면 stage 숫자 표기를 1B 형식으로 통일.
+    e["stage"] = {"02004": "1B", "02005": "2B", "02017": "1B", "02018": "2B"}.get(code, c.get("stage") or "")
     e["type"] = TYPE_MAP[t]
     e["set"] = setcode
     e["faction"] = faction

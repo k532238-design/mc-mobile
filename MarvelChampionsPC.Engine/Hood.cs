@@ -6,7 +6,7 @@ namespace MarvelChampionsPC.Engine
 {
     /// <summary>
     /// v3.1 (Wave 4 3/3) — 더 후드(`hood`) 시나리오 팩의 카드 밖 규칙.
-    ///  · 셋업: 모듈러 세트 9종 중 7종을 골라 1종을 조우 덱에, 6종을 따로 놓는다(원작 1A).
+    ///  · 셋업: 전체 모듈러 풀에서 7종을 골라 무작위 1종을 조우 덱에, 6종을 따로 놓는다(원작 1A, 결정 사안 10).
     ///  · 반칙(Foul Play): 조우 덱 위를 버리고, 더 후드 세트가 아닌 카드를 뒷면 조우 카드로 받는다.
     ///  · 빌런 (II)/(III) · 메인 음모 2B/3B 공개: 따로 놓은 모듈러 세트를 무작위로 조우 덱에 섞는다.
     ///  · 3B: 빌런 페이즈 1단계 뒤 각 플레이어가 반칙.
@@ -27,44 +27,96 @@ namespace MarvelChampionsPC.Engine
         /// <summary>따로 놓은(아직 조우 덱에 섞이지 않은) 모듈러 세트 키.</summary>
         public readonly List<string> HoodSetAsideSets = new List<string>();
 
+        /// <summary>이번 판 더 후드로 고른 7종(조우 덱행 1종 포함).</summary>
+        public readonly List<string> HoodChosenSets = new List<string>();
+
         /// <summary>
-        /// 조우 덱을 만들기 **전에** 부른다 — 9종 중 7종을 무작위로 골라
-        /// 1종을 조우 덱에 넣고(Setup.ModuleKey), 나머지 6종을 따로 놓을 목록에 담는다.
+        /// 조우 덱을 만들기 **전에** 부른다 — 결정 사안 10: 전체 모듈러 풀(캠페인 전용
+        /// 3종·표준 II/전문가 II 같은 대체 세트·개수 밖 추가 세트 호프/롱샷 제외)에서
+        /// 정확히 7종을 정하고, 그중 무작위 1종을 조우 덱에 넣고(Setup.ModuleKey)
+        /// 나머지 6종을 따로 놓을 목록에 담는다. 선택이 모자라거나 잘못된 키가 섞이면
+        /// 유효한 선택은 살리고 나머지를 풀에서 무작위로 채운다(9종 전부 선택은 없다).
         /// </summary>
         public void HoodSelectModules()
         {
             if (!IsHood) return;
             HoodSetAsideSets.Clear();
-            var pool = new List<string>(HoodModularSets);
-            // 이미 플레이어가 고른 모듈러가 있으면 그것을 조우 덱에 넣고, 나머지에서 6종을 따로 놏는다.
-            // v3.7 (4-5) — 플레이어가 7종 또는 9종을 골랐으면 그대로 쓴다.
-            //  첫 번째 세트를 조우 덱에 넣고, 나머지는 따로 놓는다.
+            HoodChosenSets.Clear();
+            var pool = ModuleCatalog.HoodPool(CardDatabase.Modules).Select(m => m.Key).ToList();
+            var chosen = new List<string>();
             if (Setup != null && Setup.HoodModules != null)
+                foreach (string k in Setup.HoodModules)
+                    if (pool.Contains(k) && !chosen.Contains(k) && chosen.Count < 7) chosen.Add(k);
+            var rest = pool.Where(k => !chosen.Contains(k)).ToList();
+            ShuffleKeys(rest);
+            foreach (string k in rest)
             {
-                var chosen = Setup.HoodModules.Where(k => pool.Contains(k)).Distinct().ToList();
-                if (chosen.Count >= 7)
-                {
-                    Setup.ModuleKey = chosen[0];
-                    for (int i = 1; i < chosen.Count; i++) HoodSetAsideSets.Add(chosen[i]);
-                    return;
-                }
+                if (chosen.Count >= 7) break;
+                chosen.Add(k);
             }
-            string picked = !string.IsNullOrEmpty(Setup.ModuleKey) && pool.Contains(Setup.ModuleKey) ? Setup.ModuleKey : null;
-            for (int i = pool.Count - 1; i > 0; i--)
+            HoodChosenSets.AddRange(chosen);
+            if (Setup != null) Setup.HoodModules = new List<string>(chosen);
+            // 조우 덱행 1종도 무작위다(고른 순서와 무관).
+            var order = new List<string>(chosen);
+            ShuffleKeys(order);
+            if (order.Count > 0)
+            {
+                Setup.ModuleKey = order[0];
+                for (int i = 1; i < order.Count; i++) HoodSetAsideSets.Add(order[i]);
+            }
+        }
+
+        private void ShuffleKeys(List<string> list)
+        {
+            for (int i = list.Count - 1; i > 0; i--)
             {
                 int j = Rng.Next(i + 1);
-                string t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+                string t = list[i]; list[i] = list[j]; list[j] = t;
             }
-            if (picked != null)
+        }
+
+        /// <summary>
+        /// 결정 사안 13 — 예전 방식으로 표준 II·전문가 II를 일반 모듈러로 골라 둔
+        /// 선택이 남아 있으면 교체 토글로 바꾸고 모듈러는 추천으로 되돌린다.
+        /// 조우 덱을 만들기 전에 부른다(솔로·듀오 공용).
+        /// </summary>
+        public void NormalizeReplacementModuleChoice()
+        {
+            if (Setup == null || Scenario == null) return;
+            if (Setup.ModuleKey == "standard_ii") Setup.StandardII = true;
+            else if (Setup.ModuleKey == "expert_ii") Setup.ExpertII = true;
+            else return;
+            Setup.ModuleKey = Scenario.Recommend;
+        }
+
+        /// <summary>
+        /// 결정 사안 4 — 요구 모듈러 개수를 채운 뒤 개수 밖으로 추가한 호프 서머스·롱샷
+        /// 세트 카드를 조우 덱에 넣는다. 조우 덱을 섞기 전에 부른다(솔로·듀오 공용).
+        /// 이미 요구 선택·고정 구성으로 덱에 들어 있는 세트는 중복으로 넣지 않는다.
+        /// </summary>
+        public void AddExtraModuleCards()
+        {
+            if (Setup == null || Scenario == null || Scenario.NoModules) return;
+            if (Setup.ExtraModules == null || Setup.ExtraModules.Count == 0) return;
+            var wanted = new List<string>();
+            foreach (string k in Setup.ExtraModules)
+                if (ModuleCatalog.IsExtra(k) && !wanted.Contains(k)) wanted.Add(k);
+            Setup.ExtraModules = wanted;
+            foreach (string key in wanted)
             {
-                pool.Remove(picked);
-                Setup.ModuleKey = picked;
-                for (int i = 0; i < 6 && i < pool.Count; i++) HoodSetAsideSets.Add(pool[i]);
-                return;
+                ModuleInfo mod = CardDatabase.Module(key);
+                if (mod == null || mod.Cards.Count == 0) continue;
+                // 고정 구성·요구 선택으로 이미 들어 있으면 그대로 둔다.
+                if (mod.Cards.Any(code => EncounterDeck.Any(c => c.Def != null && c.Def.Code == code)))
+                    continue;
+                if (Setup.MultiModules != null && Setup.MultiModules.Contains(key)) continue;
+                foreach (string code in mod.Cards)
+                {
+                    Card c = NewCard(code);
+                    c.Zone = Zone.EncounterDeck;
+                    EncounterDeck.Add(c);
+                }
             }
-            int use = Math.Min(7, pool.Count);
-            Setup.ModuleKey = pool[0];
-            for (int i = 1; i < use; i++) HoodSetAsideSets.Add(pool[i]);
         }
 
         // ══════════════════════════════════════════════════════ 셋업 · 공개
@@ -89,7 +141,7 @@ namespace MarvelChampionsPC.Engine
                 Say($"따로 놓기: {mod.Ko} ({n}장)");
             }
             ModuleInfo inDeck = CardDatabase.Module(Setup.ModuleKey);
-            Say($"모듈러 조우 세트 7종을 정해 그중 {Josa.QEul(inDeck?.Ko)} 조우 덱에 섞었습니다.");
+            Say($"모듈러 조우 세트 7종({string.Join(", ", HoodChosenSets.Select(k => CardDatabase.Module(k)?.Ko ?? k))}) 중 무작위로 {Josa.QEul(inDeck?.Ko)} 조우 덱에 섞고 나머지 6종을 따로 놓았습니다.");
             // 1B '공개될 때': 각 플레이어가 플레이어 순서로 반칙.
             // 전문가 모드는 더 후드 (II)로 시작하므로 반칙도 (II) 기준(2장 버려 후드 세트가 아닌 첫 장)이다.
             Say($"{MainScheme.Name} 공개: 각 플레이어는 플레이어 순서로 더 후드의 '반칙'을 처리합니다.");
@@ -794,7 +846,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>스탠다드 II / 전문가 II 환경 카드 셋업 — 조우 덱에 있으면 플레이 영역에 놓는다.</summary>
         public void Wave4StandardIISetup()
         {
-            bool expert = Setup != null && Setup.Difficulty == Difficulty.Expert;
+            bool expert = Setup != null && DifficultyRules.IsExpertBase(Setup.Difficulty);   // 히로익도 전문가 면
             bool moved = false;
             bool placed = false;
             foreach (string code in new[] { "24049", "24049a", "24049b" })

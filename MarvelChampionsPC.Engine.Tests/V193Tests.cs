@@ -329,7 +329,7 @@ namespace MarvelChampionsPC.EngineTests
                 "캉 (I) 격파 → 2B '시간의 지배자' 카드가 화면 중앙에 크게 뜬다",
                 string.Join(",", ui.BigCards));
             Check(g.MainStageIndex == 1, "2B 연출 뒤 지역 3A로 넘어간다", g.MainStageIndex.ToString());
-            Check(CardDatabase.Get("11008").Stage == "2", "11008 은 2B 메인 음모 카드",
+            Check(CardDatabase.Get("11008").Stage == "2B", "11008 은 2B 메인 음모 카드(결정 사안 15 표기 통일)",
                 CardDatabase.Get("11008").Stage);
         }
     }

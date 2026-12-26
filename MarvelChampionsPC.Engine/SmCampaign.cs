@@ -839,7 +839,7 @@ namespace MarvelChampionsPC.Engine
         public int SmAccelTokenCount()
         {
             // 구간11 재검수 B — 캉 2B 토큰도 플레이 영역 토큰이지만 메인 음모 토큰은 아니다.
-            int n = Math.Max(0, MainAccel) + Math.Max(0, Kang2BAccel);
+            int n = (IsTowerDefense ? TdAccelTotal : Math.Max(0, MainAccel)) + Math.Max(0, Kang2BAccel);
             foreach (Card s in SideSchemes)
                 if (s != null && s.Def != null &&
                     (s.Def.Code == "27057" || s.Def.Code == "50081" || s.Def.Code == "50095" ||

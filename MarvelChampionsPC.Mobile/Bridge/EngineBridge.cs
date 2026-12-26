@@ -206,6 +206,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             public PaymentRequest Pay;
             public int ChoiceResult = -1;
             public readonly List<int> Multi = new List<int>();
+            public bool MultiAnswered;   // answerMulti(확정 버튼)로 답했는가 — 빈 선택도 확정이다
             public PaymentResult PayResult;
             public readonly ManualResetEventSlim Answer = new ManualResetEventSlim(false);
             public int PendingBoostId = -1;   // 부스트 화면 확인(탭) 대기 중인 id
@@ -281,16 +282,27 @@ namespace MarvelChampionsPC.Mobile.Bridge
             setup.HeroKey = Str(req, "hero");
             if (string.IsNullOrEmpty(setup.HeroKey)) setup.HeroKey = "spider-man";
             string diffReq = Str(req, "difficulty");
-            // 익스트림은 렉킹 크루 전용 — 다른 시나리오면 스탠다드.
-            setup.Difficulty = diffReq == "expert" ? Difficulty.Expert
-                : diffReq == "extreme" && setup.ScenarioKey == "wrecking_crew" ? Difficulty.Extreme
-                : Difficulty.Normal;
+            // 시나리오 전용 난이도(익스트림·스커미시/루키·히로익)는 해당 시나리오에서만 쓴다.
+            setup.Difficulty = DifficultyRules.Normalize(setup.ScenarioKey,
+                diffReq == "expert" ? Difficulty.Expert
+                : diffReq == "extreme" ? Difficulty.Extreme
+                : diffReq == "low" ? Difficulty.Low
+                : diffReq == "heroic" ? Difficulty.Heroic
+                : Difficulty.Normal);
             setup.ModuleKey = Str(req, "module");
             // 시빌 워 메인 음모 선택(1단계/2단계 코드) — 잘못된 코드는 엔진이 무시한다.
             setup.MainSchemeStage1 = Str(req, "mainScheme1") ?? "";
             setup.MainSchemeStage2 = Str(req, "mainScheme2") ?? "";
 
-            // v3 — 다중 모듈러(더 후드 7/9종 · 모조매니아 장르 모듈러 등). 화면이 여러 개를 보내면 그대로 셋업에 넣는다.
+            // 결정 사안 4 — 개수 밖 추가 세트(호프·롱샷). 엔진이 유효한 것만 남긴다.
+            List<string> extraModules = StrArray(req, "extraModules");
+            if (extraModules != null) setup.ExtraModules = new List<string>(extraModules);
+
+            // 결정 사안 13 — 대체 세트 토글(표준 II·전문가 II, 모듈러 개수 차지 없음).
+            setup.StandardII = Bool(req, "standardII");
+            setup.ExpertII = Bool(req, "expertII");
+
+            // 다중 모듈러(더 후드 7종 · 모조매니아 장르 모듈러 등). 화면이 여러 개를 보내면 그대로 셋업에 넣는다.
             List<string> modules = StrArray(req, "modules");
             ScenarioInfo scen = null;
             try { scen = CardDatabase.Scenario(setup.ScenarioKey); } catch { }
@@ -1089,6 +1101,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             {
                 if (s.PendingKind != "choice" || s.PendingId != id) return;
                 s.Multi.Clear();
+                s.MultiAnswered = true;
                 if (indexes != null) s.Multi.AddRange(indexes);
                 s.ChoiceResult = s.Multi.Count > 0 ? s.Multi[0] : -1;
                 s.Answer.Set();
@@ -1452,6 +1465,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     S.Prompt = p;
                     S.ChoiceResult = -1;
                     S.Multi.Clear();
+                    S.MultiAnswered = false;
                     S.Answer.Reset();
                 }
                 B.Refresh(S);   // 셋업 중 선택창이면 새 판 보드를 먼저 보내 직전 판 잔상을 지운다
@@ -1467,8 +1481,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     S.PendingId = -1;
                     S.PendingKind = "";
                     S.Prompt = null;
-                    if (S.Multi.Count > 0 && p.AllowMulti)
+                    if (p.AllowMulti && S.MultiAnswered)
                     {
+                        // 아무것도 고르지 않고 [선택완료]를 눌러도 확정이다(역할 빌딩).
+                        p.MultiAnswered = true;
                         p.MultiPicked.Clear();
                         foreach (int k in S.Multi) p.MultiPicked.Add(k);
                     }
@@ -1738,6 +1754,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["cancelable"] = p.Cancelable;
             o["cancelLabel"] = Game.Ko(p.CancelLabel ?? "취소");
             o["allowMulti"] = p.AllowMulti;
+            o["tabbedCards"] = p.TabbedCards;
+            o["groupPickLimit"] = p.GroupPickLimit;
             o["handCards"] = p.HandCards;
             o["breakTimer"] = p.BreakTimer;   // 잔존 근사 14 — 쉬는 시간 타이머 창
             // 덱 탐색처럼 본 카드를 확인시켜야 하는 창 — 전 옵션이 비활성이어도
@@ -1823,6 +1841,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     try { def = CardDatabase.Get(code); } catch { }
                 }
                 co["label"] = Game.Ko(ch.Label ?? "");
+                co["group"] = ch.Group ?? "";
+                co["subGroup"] = ch.SubGroup ?? "";
                 co["detail"] = Game.Ko(detail);
                 co["uid"] = optCard != null ? optCard.Uid : "";
                 co["code"] = code ?? "";
@@ -1910,6 +1930,14 @@ namespace MarvelChampionsPC.Mobile.Bridge
             if (n == null) return "";
             try { return n.GetValue<string>() ?? ""; }
             catch { return n.ToString(); }
+        }
+
+        private static bool Bool(JsonObject o, string key)
+        {
+            JsonNode n = o[key];
+            if (n == null) return false;
+            try { return n.GetValue<bool>(); }
+            catch { bool v; return bool.TryParse(n.ToString(), out v) && v; }
         }
 
         private static int Int(JsonObject o, string key)

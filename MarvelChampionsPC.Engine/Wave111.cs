@@ -1205,7 +1205,8 @@ namespace MarvelChampionsPC.Engine
                     return true;
                 }
                 case "60024": // 긴장 완화 — 플레이 영역의 가속 토큰 1개 제거(캉 2B 토큰 포함)
-                    if (MainAccel > 0)
+                    if (IsTowerDefense && TdRemoveAccelToken("긴장 완화")) { }
+                    else if (MainAccel > 0)
                     {
                         MainAccel--;
                         Say("긴장 완화: 가속 토큰 1개를 제거합니다. (가속 토큰 " + MainAccel + ")");

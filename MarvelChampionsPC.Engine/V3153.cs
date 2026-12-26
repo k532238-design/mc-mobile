@@ -25,10 +25,10 @@ namespace MarvelChampionsPC.Engine
             {
                 if (Setup == null || Scenario == null || !Scenario.IsCampaign) return false;
                 // 진행도 저장이 없는 게임(테스트 모드 등)은 예전처럼 빌런 난이도만 본다.
-                if (Progress == null) return Setup.Difficulty == Difficulty.Expert;
+                if (Progress == null) return DifficultyRules.IsExpertBase(Setup.Difficulty);
                 bool? saved = Progress.CampaignExpert(Setup.HeroKey, Scenario.CampaignKey);
                 if (saved.HasValue) return saved.Value;
-                return Setup.Difficulty == Difficulty.Expert;
+                return DifficultyRules.IsExpertBase(Setup.Difficulty);
             }
         }
 
@@ -65,7 +65,7 @@ namespace MarvelChampionsPC.Engine
             // 구버전 세이브 — 이미 진행 중이면 예전처럼 빌런 난이도를 따른다(묻지 않는다).
             if (Progress.CampaignStageFor(Setup.HeroKey, camp) > 0)
             {
-                bool legacy = Setup.Difficulty == Difficulty.Expert;
+                bool legacy = DifficultyRules.IsExpertBase(Setup.Difficulty);
                 Progress.SetCampaignExpert(Setup.HeroKey, camp, legacy);
                 SaveProgressQuietly();
                 return;
@@ -85,7 +85,7 @@ namespace MarvelChampionsPC.Engine
                 Cancelable = false
             };
             // 지금 고른 난이도에 맞는 쪽을 첫 번째에 둔다(예전 동작과 같은 기본값).
-            bool expertFirst = Setup.Difficulty == Difficulty.Expert;
+            bool expertFirst = DifficultyRules.IsExpertBase(Setup.Difficulty);
             var labels = expertFirst
                 ? new List<string> { V3153ExpertLabel, V3153StandardLabel }
                 : new List<string> { V3153StandardLabel, V3153ExpertLabel };

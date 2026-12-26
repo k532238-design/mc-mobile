@@ -46,11 +46,14 @@ namespace MarvelChampionsPC.EngineTests
             Section("v3.1 — 더 후드: 셋업 · 반칙 · 모듈러 (2)");
             g = NewSetup(ui, "the_hood", Difficulty.Normal, null, "spider-man");
             Check(g.IsHood, "더 후드 시나리오로 인식");
-            Check(g.Setup.ModuleKey != null && Game.HoodModularSets.Contains(g.Setup.ModuleKey),
-                "셋업 — 모듈러 9종 중 1종을 조우 덱에", g.Setup.ModuleKey);
+            Check(g.Setup.ModuleKey != null && ModuleCatalog.IsHoodEligible(g.Setup.ModuleKey) &&
+                  g.HoodChosenSets.Count == 7,
+                "셋업 — 전체 풀 7종 중 무작위 1종을 조우 덱에(결정 사안 10)", g.Setup.ModuleKey);
             Check(g.HoodSetAsideSets.Count == 6, "셋업 — 나머지 6종을 따로 놓는다", g.HoodSetAsideSets.Count.ToString());
-            int asideModules = g.SetAside.Count(c => c.Zone == Zone.SetAside && c.Def.Set != null &&
-                Game.HoodModularSets.Contains(c.Def.Set));
+            var asideCodes = new HashSet<string>(g.HoodSetAsideSets
+                .SelectMany(k => CardDatabase.Module(k).Cards));
+            int asideModules = g.SetAside.Count(c => c.Zone == Zone.SetAside &&
+                c.Def != null && asideCodes.Contains(c.Def.Code));
             Check(asideModules > 0, "셋업 — 따로 놓은 모듈러 카드가 따로 놓은 영역에", asideModules.ToString());
             Check(g.Villain != null && g.Villain.Def.Code == "24001", "일반 모드 — 더 후드 (I)", g.Villain?.Def.Code);
 
@@ -80,12 +83,14 @@ namespace MarvelChampionsPC.EngineTests
 
             // 빌런 (II) 공개 — 따로 놓은 모듈러 세트를 무작위로 섞는다.
             g = NewSetup(ui, "the_hood", Difficulty.Normal, null, "spider-man");
-            int asideBefore = g.SetAside.Count(c => c.Def.Set != null && Game.HoodModularSets.Contains(c.Def.Set));
+            var asideCodesBefore = new HashSet<string>(g.HoodSetAsideSets
+                .SelectMany(k => CardDatabase.Module(k).Cards));
+            int asideBefore = g.SetAside.Count(c => c.Def != null && asideCodesBefore.Contains(c.Def.Code));
             int setsBefore = g.HoodSetAsideSets.Count;
             g.HoodOnVillainRevealed(g.NewCard("24002"), new List<string>());
             Check(g.HoodSetAsideSets.Count == setsBefore - 1, "더 후드 (II) — 따로 놓은 세트 1종 소모",
                 g.HoodSetAsideSets.Count.ToString());
-            int asideAfter = g.SetAside.Count(c => c.Def.Set != null && Game.HoodModularSets.Contains(c.Def.Set));
+            int asideAfter = g.SetAside.Count(c => c.Def != null && asideCodesBefore.Contains(c.Def.Code));
             Check(asideAfter < asideBefore, "더 후드 (II) — 그 세트 카드가 조우 덱으로", $"{asideBefore}→{asideAfter}");
 
             // 2B 공개 — 가속 +1, 반칙, 못 받은 플레이어마다 위협 2.

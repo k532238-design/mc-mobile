@@ -51,14 +51,14 @@ namespace MarvelChampionsPC.EngineTests
                 Card captive = g.NewCard("32089"); captive.Zone = Zone.Play; captive.MaxHp = captive.Def.Hp;
                 g.Play.Add(captive);
                 Check(g.W6AllyDefeatedByEnemy(captive), "E3 적 공격 격파 동료가 무관용 작전 아래로");
-                Check(captive.FaceDown && g.W6OperationZeroTolerance.Counters == 1,
-                    "E3 뒷면으로 놓이고 카운터 1");
+                Check(captive.FaceDown && g.W6OperationZeroTolerance.Counters == 2,
+                    "E3 뒷면으로 놓이고 카운터 2(셋업 1장 포함, 결정 사안 7)");
                 // 정상 포로를 전부 치우면 뽑을 포로가 없어야 한다.
                 foreach (Card c in g.SetAside.Where(c => c != captive &&
                              g.W6CaptiveCodes.Contains(c.Def.Code)).ToList())
                     g.SetAside.Remove(c);
                 Check(g.W6TakeCaptive() == null, "E3 무관용 작전 아래 포로는 따로 놓인 포로가 아님");
-                Check(g.W6OperationZeroTolerance.Counters == 1, "E3 카운터 그대로 유지");
+                Check(g.W6OperationZeroTolerance.Counters == 2, "E3 카운터 그대로 유지");
             }
 
             // E4+A3+A4 미스티크 공격력 = 빌런 공격력 (안뜰 이중 가산 없음), 표시값도 동일

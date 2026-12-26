@@ -86,7 +86,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
             // 모인 가속 토큰 수다(다른 음모로 갈 토큰이 강제 난입으로 이곳에 온다).
             o["accel"] = d != null && d.Code == "11008" && g != null && g.Kang2BInPlay
                 ? g.Kang2BAccel
-                : d != null ? d.Accel : 0;
+                : (d != null ? d.Accel : 0) + (g != null && g.IsTowerDefense ? g.TdAccelOf(c) : 0);
+            // 타워 디펜스 — 이 음모에 놓인 가속 토큰 수(인쇄 아이콘과 별도).
+            o["accelTokens"] = g != null && g.IsTowerDefense ? g.TdAccelOf(c) : 0;
             o["hazard"] = d != null ? d.Hazard : 0;
             o["amplify"] = d != null ? d.Amplify : 0;
             o["revealed"] = !c.FaceDown;
@@ -354,7 +356,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     else
                     {
                         s.Add("위협 " + c.Threat + " / " + (g != null ? g.MainSchemeMax : d.BaseThreat));
-                        if (g != null && g.MainAccel > 0) s.Add("가속 " + g.MainAccel);
+                        int accelTokens = g != null && g.IsTowerDefense ? g.TdAccelOf(c)
+                            : g != null ? g.MainAccel : 0;
+                        if (accelTokens > 0) s.Add("가속 " + accelTokens);
                     }
                     break;
                 case CardType.SideScheme:
@@ -503,7 +507,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["playerCount"] = g.PlayerCount;
             o["scenario"] = g.Scenario != null ? g.Scenario.Ko : "";
             o["scenarioKey"] = g.Setup != null ? g.Setup.ScenarioKey : "";
-            o["difficulty"] = g.Setup != null && g.Setup.Difficulty == Difficulty.Expert ? "expert" : "normal";
+            o["difficulty"] = DifficultyRules.Key(g.Setup != null ? g.Setup.Difficulty : Difficulty.Normal);
 
             PlayerState p = g.Players != null && g.Players.Count > 0 ? g.Players[Math.Max(0, Math.Min(g.ActiveIndex, g.Players.Count - 1))] : null;
 
@@ -521,7 +525,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["mainScheme"] = main;
             o["mainThreat"] = g.Threat;
             o["mainMax"] = g.MainSchemeMax;
-            o["mainAccel"] = g.MainAccel;
+            o["mainAccel"] = g.IsTowerDefense ? g.TdAccelOf(g.MainScheme) : g.MainAccel;
+            // 타워 디펜스 음모별 가속 토큰 [1B, 2B].
+            o["tdAccel"] = new JsonArray(g.TdAccel[0], g.TdAccel[1]);
 
             // v6 — 뒷면 조우 카드(활성 플레이어 앞, PC판 MainWindow 메인 음모 아래 선반과 같은 원본)와
             // 다중 빌런(렉킹 크루·타워 디펜스·시니스터 식스·네 기사). 기존 단일 villain/mainScheme 필드는 그대로 둔다.
@@ -1001,13 +1007,14 @@ namespace MarvelChampionsPC.Mobile.Bridge
             so["threat"] = threat;
             so["threatMax"] = threatMax;
             so["baseThreat"] = scheme.Def != null ? scheme.Def.BaseThreat : 0;
-            so["mainAccel"] = tower ? g.MainAccel : 0;
+            so["mainAccel"] = tower ? g.TdAccelOf(scheme) : 0;
+            so["accelTokens"] = tower ? g.TdAccelOf(scheme) : 0;
             so["index"] = index;
             so["villainIndex"] = index;
             so["villainUid"] = villain != null ? villain.Uid : -1;
             JsonArray stats = new JsonArray();
             stats.Add("위협 " + threat + " / " + threatMax);
-            if (tower && g.MainAccel > 0) stats.Add("가속 " + g.MainAccel);
+            if (tower && g.TdAccelOf(scheme) > 0) stats.Add("가속 " + g.TdAccelOf(scheme));
             so["stats"] = stats;
             return so;
         }

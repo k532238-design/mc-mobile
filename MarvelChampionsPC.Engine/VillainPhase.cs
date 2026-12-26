@@ -2424,7 +2424,8 @@ namespace MarvelChampionsPC.Engine
         public int AccelTotal()
         {
             // 구간11: 캉 2B가 있으면 다른 음모에 놓일 가속 토큰은 2B로 가고 3B/4B 위협에 더해지지 않는다.
-            return AccelIconsInPlay() + (Kang2BInPlay ? 0 : MainAccel) + HoodExtraAccel() + SmExtraAccel() + W5FExtraAccel()
+            // 타워 디펜스 가속 토큰은 음모별로 따로 더하므로 공통 합계에서 뺀다.
+            return AccelIconsInPlay() + (Kang2BInPlay || IsTowerDefense ? 0 : MainAccel) + HoodExtraAccel() + SmExtraAccel() + W5FExtraAccel()
                  + W92AccelBonus()   // v3.16.14 — 매드 사이언스 부여·부가 음모 가속 토큰
                  + W93AccelBonus()   // v3.16.14 — 외교 면책 가속 토큰
                  + W103AccelTokenThreat()   // Wave 10 — 아틀란티스의 공격(56167) 가속 토큰

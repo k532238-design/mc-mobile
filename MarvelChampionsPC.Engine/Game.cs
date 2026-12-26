@@ -123,7 +123,7 @@ namespace MarvelChampionsPC.Engine
                 // v3.16.3 — 44011 아직 안 끝났어...: 장착된 음모의 목표 위협은 가속 토큰 1개당 +2.
                 // 구간11 재검수 B — 캉 2B 토큰(Kang2BAccel)은 이 음모 위 토큰이 아니다.
                 if (MainScheme != null && MainScheme.Attachments.Any(c => c.Def != null && c.Def.Code == "44011" && !IsTextBlanked(c)))
-                    v += 2 * (Kang2BInPlay ? 0 : Math.Max(0, MainAccel));
+                    v += 2 * (Kang2BInPlay ? 0 : IsTowerDefense ? TdAccelOf(MainScheme) : Math.Max(0, MainAccel));
                 v += W102MainSchemeMaxDelta();   // Wave 10 — 네거티브 존 감옥(56064b) 아래 뒷면 카드마다 목표 위협 -1
                 return v;
             }
@@ -1448,9 +1448,9 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void NewGame(GameSetup setup, bool deferPlayerSetupAbilities = false)
         {
-            // 익스트림은 렉킹 크루 전용 — 다른 시나리오면 스탠다드로 되돌린다.
-            if (setup != null && setup.Difficulty == Difficulty.Extreme && setup.ScenarioKey != "wrecking_crew")
-                setup.Difficulty = Difficulty.Normal;
+            // 시나리오 전용 난이도(익스트림·스커미시/루키·히로익)는 해당 시나리오에서만 쓴다.
+            if (setup != null)
+                setup.Difficulty = DifficultyRules.Normalize(setup.ScenarioKey, setup.Difficulty);
             _deferPlayerSetupAbilities = deferPlayerSetupAbilities;
             _playerSetupAbilitiesPending = true;
             int want = setup != null ? setup.PlayerCount : 1;
@@ -1511,6 +1511,7 @@ namespace MarvelChampionsPC.Engine
             if (Scenario.Pack == "mojo") W66SelectModules();
             if (Scenario.Key == "thunderbolts") W93SelectModules();   // v3.16.14 — 썬더볼트 모듈러 1+인원 세트
             if (string.IsNullOrEmpty(Setup.ModuleKey)) Setup.ModuleKey = Scenario.Recommend;
+            NormalizeReplacementModuleChoice();   // 결정 사안 13 — 예전 모듈러 선택을 교체 토글로
             ModuleInfo module = CardDatabase.Module(Setup.ModuleKey);
             // v3.15 — 모조매니아는 모듈러를 셋업이 직접 배치한다(일반 경로 제외).
             if (Scenario.Pack == "mojo" || Scenario.Key == "thunderbolts") module = null;
@@ -1538,6 +1539,7 @@ namespace MarvelChampionsPC.Engine
             PlayingPayment = null;
             ResetV192TurnBonuses();
             AerialTemp = false; AerialRoundTemp = false; LeadFromTheFront = 0; HelicarrierBonus = 0; MainAccel = 0;
+            TdAccel[0] = 0; TdAccel[1] = 0;
             GameEnded = false; PlayerWon = false; EndReason = "";
             _noEncounterNotified = false;
             LastVictory = null;
@@ -1554,12 +1556,13 @@ namespace MarvelChampionsPC.Engine
             }
             Shuffle(Deck);
 
-            foreach (string code in CardDatabase.BuildEncounter(Scenario, module, HeroDeck, Setup.Difficulty))
+            foreach (string code in CardDatabase.BuildEncounter(Scenario, module, HeroDeck, Setup.Difficulty, Setup.StandardII, Setup.ExpertII))
             {
                 Card c = NewCard(code);
                 c.Zone = Zone.EncounterDeck;
                 EncounterDeck.Add(c);
             }
+            AddExtraModuleCards();   // 결정 사안 4 — 호프·롱샷 개수 밖 추가
             Shuffle(EncounterDeck);
 
             // v3.15.3 — 익스퍼트 캠페인 모드: 1단계(첫 빌런) 시작 때 한 번만 묻고 캠페인 슬롯에 저장한다.
@@ -1598,7 +1601,7 @@ namespace MarvelChampionsPC.Engine
 
             Log.Clear();
             Say("═══ 마블 챔피언스 ═══");
-            string diff = Setup.Difficulty == Difficulty.Expert ? "전문가" : Setup.Difficulty == Difficulty.Extreme ? "익스트림" : "일반";
+            string diff = DifficultyRules.LabelKo(Scenario.Key, Setup.Difficulty);
             Say($"{HeroName} vs {Scenario.Ko} — {(module != null ? module.Ko : "")} ({diff})");
             if (Setup.CustomDeck != null && Setup.CustomDeck.Count > 0)
                 Say($"커스텀 덱: '{Setup.CustomDeckName}' ({Setup.CustomDeck.Count}장)");
@@ -1655,11 +1658,16 @@ namespace MarvelChampionsPC.Engine
             // 1인에서는 no-op 이므로 기존 셋업 동작은 그대로다.
             //   (울트론 01137b · NORAD 공격 01138a · 종말의 카운트다운 01139a 같은 카드가 여기에 걸린다.
             //    지금까지 울트론은 SetupUltron 이 따로 드론을 놓아 왔으므로 그쪽은 중복되지 않게 정리했다.)
-            DuoEachPlayerMainSchemeRevealed(MainScheme);
+            // 시나리오 구성 전수조사 구간1 — 클로·울트론은 1A 셋업(방어 네트워크 탐색 /
+            // 드론 환경 배치)이 1B 공개보다 먼저다(RRG Appendix II 12a→12b). 여기서
+            // 먼저 해결하면 1B 하수인 탐색이 방어 네트워크가 덱에 있는 상태에서 돌고,
+            // 드론이 환경보다 먼저 놓인다. 두 시나리오는 각 Setup 안에서 1A 뒤에 부른다.
+            if (Scenario.Key != "klaw" && Scenario.Key != "ultron")
+                DuoEachPlayerMainSchemeRevealed(MainScheme);
             if (GameEnded) return;
 
             // 전문가 모드는 두 번째 단계 빌런으로 시작한다 — 그 단계의 공개 효과를 처리한다.
-            if (Setup.Difficulty == Difficulty.Expert && Scenario.Expert.Count > 0 && !IsWreckingCrew && !IsKang)
+            if (DifficultyRules.IsExpertBase(Setup.Difficulty) && Scenario.Expert.Count > 0 && !IsWreckingCrew && !IsKang)
             {
                 Say($"{Villain.Name}로 시작합니다 (전문가).");
                 // 구간39 E8·E9 — 저거너트·시니스터·스트라이프는 메인 음모 1B 공개·
@@ -1667,13 +1675,18 @@ namespace MarvelChampionsPC.Engine
                 if (IsJuggernautScenario || IsSinisterScenario || IsStryfeScenario)
                     W72DeferExpertVillainReveal();
                 else if (Scenario.Key == "taskmaster" || Scenario.Key == "red_skull" ||
-                         Scenario.Key == "collector1")
+                         Scenario.Key == "collector1" ||
+                         Scenario.Key == "rhino" || Scenario.Key == "klaw" ||
+                         Scenario.Key == "mutagen_formula")
                 {
-                    // 시나리오 구성 전수조사 구간2·3 — 전문가 시작 빌런의 '공개될 때'는
-                    // 1A 셋업 뒤에 해결한다(RRG Appendix II 12a→12c). 먼저 해결하면
-                    // 태스크마스터 포로 동료·레드 스컬 부가 음모/잠자는 자가 조우 카드로
-                    // 배분될 수 있고, 박물관 잠입은 수집품에 넣은 카드가 셋업의
-                    // Collection.Clear()에 지워져 어느 구역에도 없게 된다.
+                    // 시나리오 구성 전수조사 구간1·2·3 — 전문가 시작 빌런의 '공개될 때'는
+                    // 1A 셋업·1B 공개 뒤에 해결한다(RRG Appendix II 12a→12b→12c).
+                    // 먼저 해결하면 태스크마스터 포로 동료·레드 스컬 부가 음모/잠자는 자가
+                    // 조우 카드로 배분될 수 있고, 박물관 잠입은 수집품에 넣은 카드가
+                    // 셋업의 Collection.Clear()에 지워져 어느 구역에도 없게 되며,
+                    // 돌연변이 화학식은 고블린 노예가 덱에 남은 채 뒷면 조우 카드가
+                    // 배분돼 뽑힐 수 있는 카드가 달라진다. 라이노 (II)·클로 (II) 탐색도
+                    // 같은 순서로 미룬다.
                     W72DeferExpertVillainReveal();
                 }
                 else if (W92VillainIsBlackWidow)
@@ -1803,6 +1816,7 @@ namespace MarvelChampionsPC.Engine
             W92ResolveExpertVillainReveal();   // 구간49 E1 — 블랙 위도우 (II) 공개 위협이 시작 위협에 덮이지 않게
             // 웨이브5 검수 — 평판 5 노드 셋업 위협 1(시작 위협에 덮이지 않게 지연분 적용, 멱등).
             SmApplyPendingSetupThreat();
+            W66ApplyPendingCampaignThreat();   // 모조매니아 기록 카드 위협(시작 위협 뒤)
             // 시나리오 구성 전수조사 구간13 — 미술관 강도 캠페인 진행 위협(시작 위협 뒤 적용, 멱등).
             W113ApplyPendingCampaignThreat();
             // 시나리오 구성 전수조사 구간4 — 로난 익스퍼트 캠페인 셋업 위협 +1(시작 위협 뒤, 멱등).
@@ -1906,9 +1920,12 @@ namespace MarvelChampionsPC.Engine
             Play.Add(env);
             Say("울트론 드론 환경 카드를 플레이에 놓습니다.");
 
-            // 2인은 RunScenarioSetup 이 부른 DuoEachPlayerMainSchemeRevealed(01137b) 가
-            // 플레이어마다 한 장(2장)을 놓았으므로 여기서 또 놓지 않는다. 1인은 예전과 같다.
-            if (PlayerCount <= 1)
+            // 시나리오 구성 전수조사 구간1 — 1B 공개는 1A 셋업(드론 환경 배치) 뒤다
+            // (RRG Appendix II 12a→12b). 2인은 여기서 각 플레이어 몫을 놓고,
+            // 1인은 예전과 같다.
+            if (PlayerCount > 1)
+                DuoEachPlayerMainSchemeRevealed(MainScheme);
+            else
             {
                 Say($"{MainScheme.Name} 공개: 각 플레이어는 덱 맨 위 카드를 뒷면 드론으로 놓습니다.");
                 PutDroneIntoPlay(MainScheme.Name);
@@ -2137,9 +2154,13 @@ namespace MarvelChampionsPC.Engine
             if (net != null) PutSideScheme(net, "지하 거래 준비");
 
             // 1B 공개: 하수인이 나올 때까지 버리고 그 하수인을 플레이에 놓는다.
-            // v3.15.5 — 2인은 RunScenarioSetup 의 DuoEachPlayerMainSchemeRevealed(01116b) 가 이미
-            //   같은 효과를 처리했으므로 또 놓지 않는다(예전에는 2인 셈업애서 하수인이 2장).
-            if (PlayerCount <= 1)
+            // 시나리오 구성 전수조사 구간1 — 1B 공개는 1A 셋업(방어 네트워크 탐색) 뒤다
+            // (RRG Appendix II 12a→12b). 2인은 여기서 같은 효과를 처리한다
+            // (예전에는 RunScenarioSetup 첫 줄에서 먼저 처리해 방어 네트워크가
+            // 덱에 있는 상태에서 탐색이 돌았다).
+            if (PlayerCount > 1)
+                DuoEachPlayerMainSchemeRevealed(MainScheme);
+            else
             {
                 Say("지하 거래 (1B) 공개: 조우 덱에서 하수인을 찾을 때까지 버립니다.");
                 SetupKlaw1BMinion();
@@ -6260,6 +6281,7 @@ namespace MarvelChampionsPC.Engine
                 W83RecordCampaignVictory();   // v3.16.10 — 에이지 오브 아포칼립스 캠페인 로그
                 W94RecordCampaignVictory();   // v3.16.14 — 에이전트 오브 S.H.I.E.L.D. 캠페인 로그
                 W113RecordCampaignVictory();   // Wave 11 구간 C — Fear No Evil 캠페인 로그
+                W66RecordCampaignVictory();    // 모조매니아 미니 캠페인 로그
                 // 2026-12-26 — 캠페인을 끝까지 깨면 진행 슬롯을 저절로 초기화한다.
                 //  보상 선택·마켓 등 캠페인별 승리 처리가 모두 끝난 뒤에 지우므로
                 //  완료 배너·보상은 그대로이고, 클리어 기록(스탠/익스·턴수)은 남는다.
