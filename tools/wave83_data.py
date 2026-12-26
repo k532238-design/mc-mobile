@@ -568,7 +568,7 @@ OVERRIDE = {
     '45105a': {'baseThreat': 4, 'baseThreatFixed': True, 'accel': 3},
     '45111': {'baseThreat': 3, 'baseThreatFixed': True, 'crisis': 1},
     '45177': {'surge': True, 'baseThreat': 2, 'baseThreatFixed': True},
-    '45163': {'permanent': True},
+    '45163': {'permanent': True, 'baseThreatFixed': True},   # 구간8 판단: 시작 위협 5 고정(실물 이미지 미대조)
     '45071': {'permanent': True},
     '45075a': {'permanent': True},
     '45075b': {'permanent': True},
@@ -818,7 +818,9 @@ def build_scenarios(api):
             collections.OrderedDict([('code', '45147b'), ('threat', 8), ('esc', 1), ('lose', False)]),
             collections.OrderedDict([('code', '45148b'), ('threat', 10), ('esc', 1), ('lose', True)]),
         ]),
-        ('fixedModules', ['celestial_tech', 'clan_akkaba', 'age_of_apocalypse']),
+        # 시나리오 구성 전수조사 구간10 — age_of_apocalypse는 캠페인 셋업에서만 섞는다
+        # (AoA 룰북 Scenario #5 Campaign Instructions). 단독 구성은 모듈러 2세트뿐이다.
+        ('fixedModules', ['celestial_tech', 'clan_akkaba']),
         ('campaign', 'aoa'), ('campaignOrder', 5), ('standard3', True),
         ('entries', entries(['45149', '45149',
                              '45150', '45150', '45151', '45151', '45152', '45152',

@@ -1091,6 +1091,18 @@ namespace MarvelChampionsPC.Engine
                     (IsCharacterCard(defeatSrc) || defeatSrc.Def.Kind == CardType.Support ||
                      defeatSrc.Def.Kind == CardType.Event);
             if (attorneyExact == null) RecordSourceFallback("넬슨 앤 머독 격파 출처 미확정", scheme != null ? scheme.Name : null);
+            // 2026-12-26 — 넬슨 앤 머독·은신 훈련은 선택 반응이라 공개 과정 중이면
+            // 강제 반응 뒤로 연기한다(감각 난입은 난입이라 위에서 즉시 해결).
+            // 변호사 판정은 격파 출처 전역값이 바뀌기 전에 지금 캡처한 값을 쓴다.
+            if (TryDeferRevealResponse("부가 음모 격파 반응", "부가 음모가 격파된 뒤",
+                    () => { W111AfterSideSchemeDefeatedNow(credit, attorneyExact); return true; }))
+                return;
+            W111AfterSideSchemeDefeatedNow(credit, attorneyExact);
+        }
+
+        private void W111AfterSideSchemeDefeatedNow(PlayerState credit, bool? attorneyExact)
+        {
+            if (GameEnded) return;
             foreach (PlayerState p in LivingPlayersFromFirst())
             {
                 Card office = p.Play.FirstOrDefault(c => W111Code(c, "60015") && !IsTextBlanked(c));

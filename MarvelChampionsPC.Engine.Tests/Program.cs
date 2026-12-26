@@ -181,6 +181,13 @@ namespace MarvelChampionsPC.EngineTests
                 Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
                 return _fail == 0 ? 0 : 1;
             }
+            if (args.Length > 0 && args[0] == "--prison-camp-moon")
+            {
+                var onlyUi = new StubUi();
+                PrisonCampMoonKnight20261226(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
             if (args.Length > 0 && args[0] == "--source-tracking-big1")
             {
                 var onlyUi = new StubUi();
@@ -4957,6 +4964,16 @@ namespace MarvelChampionsPC.EngineTests
             PreconAudit8_20261226(ui); // 기본 덱 전수조사 구간8: 로그~X-23 프리콘·maxOne 필드 누락/근거 없음 수정(2026-12-26)
             RepulsorBlastWild20261226(ui); // 리펄서 블래스트 만능 자원: 인쇄 [energy]만 셈, 만능 제외 판정 고정(2026-12-26)
             PreconAudit67_20261226(ui); // 기본 덱 전수조사 구간6~7: 마일스 모랄레스~갬빗 프리콘·maxOne 필드 수정(2026-12-26)
+            ScenarioAudit10_20261226(ui); // 시나리오 구성 전수조사 구간10: 엔 사바 누르~썬더볼츠·모듈러 103~113(2026-12-26)
+            ScenarioAudit9_20261226(ui); // 시나리오 구성 전수조사 구간9: 스트라이프~다크 비스트·모듈러 92~102(2026-12-26)
+            ScenarioAudit8_20261226(ui); // 시나리오 구성 전수조사 구간8: 모조~미스터 시니스터·모듈러 81~91(2026-12-26)
+            ScenarioAudit7_20261226(ui); // 시나리오 구성 전수조사 구간7: 마스터 몰드~스파이럴·모듈러 70~80(2026-12-26)
+            ScenarioAudit6_20261226(ui); // 시나리오 구성 전수조사 구간6: 미스테리오~프로젝트 와이드어웨이크·모듈러 59~69(2026-12-26)
+            ScenarioAudit5_20261226(ui); // 시나리오 구성 전수조사 구간5: 헬라~베놈·모듈러 48~58(2026-12-26)
+            ScenarioAudit4_20261226(ui); // 시나리오 구성 전수조사 구간4: 네뷸라~타노스·모듈러 37~47(2026-12-26)
+            PrisonCampMoonKnight20261226(ui); // 포로 수용소→문 나이트 강제 반응·개량 저지 순서(2026-12-26)
+            CampaignAutoReset20261226(ui); // 캠페인 완료 자동 초기화·기록 유지·완료 세이브 불러오기(2026-12-26)
+            ScenarioAudit23_20261226(ui); // 시나리오 구성 전수조사 구간2·3 피클 보고서 검수(2026-12-26)
 
             // ────────────────────────────── 결과
             Console.WriteLine();

@@ -570,7 +570,11 @@ namespace MarvelChampionsPC.Engine
             // 비방 캠페인 — 조우 덱에 섞는다.
             SmCampaignShuffleIntoEncounter("27175", "캠페인: 비방 캠페인");
             // 사회봉사 — 아직 기록하지 않은 부가 음모 하나를 무작위로.
-            var candidates = SmCommunityCodes.Where(c => !save.CommunityService.Contains(c)).ToList();
+            // 시나리오 구성 전수조사 구간6 — 사회봉사는 시나리오 #1~#4 캠페인 셋업에만 있고
+            // #5 베놈 고블린 셋업에는 없다(룰북 Campaign Instructions – Venom Goblin).
+            var candidates = SmKey == "venom_goblin"
+                ? new List<string>()
+                : SmCommunityCodes.Where(c => !save.CommunityService.Contains(c)).ToList();
             if (candidates.Count > 0)
             {
                 string code = candidates[Rng.Next(candidates.Count)];
@@ -807,6 +811,9 @@ namespace MarvelChampionsPC.Engine
         private void SmCampaignHealthCarry()
         {
             if (!IsSmCampaign || !IsExpertCampaignMode) return;   // v3.15.3
+            // 시나리오 구성 전수조사 구간6 — 체력 이월 지시는 시나리오 #2~#5 캠페인
+            // 셋업에만 있다. 기록이 남아 있어도 #1 샌드맨에는 적용하지 않는다.
+            if (Scenario == null || Scenario.CampaignOrder < 2) return;
             SmCampaign save = SmSlot;
             if (save == null || save.PartyHp.Count == 0) return;
             for (int i = 0; i < PlayerCount; i++)

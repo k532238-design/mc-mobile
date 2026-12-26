@@ -1854,7 +1854,7 @@ namespace MarvelChampionsPC.Engine
             return CampaignStageOf(heroKey);
         }
 
-        /// <summary>v3.7 — 그 영웅이 그 캠페인을 끝까지 깼는가(초기화 전까지 재선택 불가).</summary>
+        /// <summary>그 영웅이 그 캠페인을 끝까지 깼는가(완료 직후 자동 초기화되므로 보통은 false).</summary>
         public bool IsCampaignCompleted(string heroKey, string campaignKey)
         {
             if (string.IsNullOrEmpty(campaignKey)) return false;
@@ -1884,6 +1884,60 @@ namespace MarvelChampionsPC.Engine
             if (campaignKey == FneCampaignKey) return IsFneCampaignCompleted(heroKey);   // Wave 11
             CampaignSave c = FindCampaign(heroKey);
             return c != null && c.Completed;
+        }
+
+        /// <summary>
+        /// 2026-12-26 — 끝까지 깬 캠페인 슬롯만 처음 상태로 자동 초기화한다.
+        /// 완료 상태(Stage=마지막·Completed=true)에서는 다음 차례가 없어
+        /// IsCampaignScenarioOpen 이 전부 닫히고, PC·모바일 선택 화면도
+        /// "이미 클리어한 캠페인입니다"로 막아 다시 시작할 길이 없었다.
+        /// 초기화 대상은 캠페인 진행 슬롯뿐이다 — 시나리오별 클리어 기록
+        /// (스탠/익스·최단 턴·덱 이름)과 해금·영웅 보상은 그대로 남는다.
+        /// 진행 중인 캠페인(Completed=false)은 건드리지 않으므로 순차 잠금은 유지된다.
+        /// heroKey/campaignKey 를 주면 그 슬롯만, 비우면 전체를 본다.
+        /// 초기화한 슬롯 수를 돌려준다(저장 필요 여부 판단용).
+        /// </summary>
+        public int ResetCompletedCampaigns(string heroKey = null, string campaignKey = null)
+        {
+            int reset = 0;
+            bool Want(string key) => string.IsNullOrEmpty(campaignKey) || campaignKey == key;
+            bool Hero(string key) => string.IsNullOrEmpty(heroKey) || heroKey == key;
+
+            if (Want(RedSkullCampaign))
+                foreach (KeyValuePair<string, HeroProgress> kv in Data.Heroes.ToList())
+                {
+                    if (!Hero(kv.Key) || kv.Value == null) continue;
+                    if (kv.Value.Campaign != null && kv.Value.Campaign.Completed)
+                    {
+                        kv.Value.Campaign = new CampaignSave();
+                        reset++;
+                    }
+                }
+            if (Want(GmwCampaignKey)) reset += ResetCompletedSlots(Data.GmwCampaigns, c => c.Completed, () => new GmwCampaign(), Hero);
+            if (Want(MtsCampaignKey)) reset += ResetCompletedSlots(Data.MtsCampaigns, c => c.Completed, () => new MtsCampaign(), Hero);
+            if (Want(SmCampaignKey)) reset += ResetCompletedSlots(Data.SmCampaigns, c => c.Completed, () => new SmCampaign(), Hero);
+            if (Want(W6CampaignKey)) reset += ResetCompletedSlots(Data.W6Campaigns, c => c.Completed, () => new W6Campaign(), Hero);
+            if (Want(NeCampaignKey)) reset += ResetCompletedSlots(Data.W72Campaigns, c => c.Completed, () => new W72Campaign(), Hero);
+            if (Want(AoACampaignKey)) reset += ResetCompletedSlots(Data.AoACampaigns, c => c.Completed, () => new AoACampaign(), Hero);
+            if (Want(AoSCampaignKey)) reset += ResetCompletedSlots(Data.AoSCampaigns, c => c.Completed, () => new AoSCampaign(), Hero);
+            if (Want(FneCampaignKey)) reset += ResetCompletedSlots(Data.FneCampaigns, c => c.Completed, () => new FneCampaign(), Hero);
+            return reset;
+        }
+
+        private static int ResetCompletedSlots<T>(Dictionary<string, T> slots,
+            Func<T, bool> completed, Func<T> fresh, Func<string, bool> hero) where T : class
+        {
+            if (slots == null) return 0;
+            int reset = 0;
+            foreach (string key in slots.Keys.ToList())
+            {
+                if (!hero(key)) continue;
+                T slot = slots[key];
+                if (slot == null || !completed(slot)) continue;
+                slots[key] = fresh();
+                reset++;
+            }
+            return reset;
         }
 
         /// <summary>v3.7 — 그 영웅이 그 캠페인을 2인(듀오)으로 진행 중인가.</summary>
@@ -1949,7 +2003,8 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public CampaignVictory ApplyCampaignVictory(string heroKey, ScenarioInfo s, int hpLeft, int delayCounters,
             bool hydraPrisonInPlay = false, IList<string> experiments = null,
-            IList<int> engaged = null, IList<string> removedAllies = null)
+            IList<int> engaged = null, IList<string> removedAllies = null,
+            IList<string> improvedPlayerKeys = null)
         {
             var result = new CampaignVictory();
             if (s == null || !s.IsCampaign) return result;
@@ -1978,8 +2033,14 @@ namespace MarvelChampionsPC.Engine
                 {
                     // 4번(졸라) 클리어 — **히드라 감옥이 플레이에 없을 때만** 기본 조건 업그레이드를 개량판으로.
                     // 플레이어별 기록 전부에 적용한다.
-                    foreach (CampaignPlayerRecord rec in save.Players.Values)
+                    foreach (var kv in save.Players)
                     {
+                        // 시나리오 구성 전수조사 구간2 — 룰북 p.12: 히어로 형태인
+                        // 플레이어만, 원하면(may) 개량판으로 바꾼다. 호출 쪽이
+                        // 형태·선택을 확인한 플레이어 키만 넘긴다(null이면 기존 동작).
+                        if (improvedPlayerKeys != null && !improvedPlayerKeys.Contains(kv.Key))
+                            continue;
+                        CampaignPlayerRecord rec = kv.Value;
                         for (int i = 0; i < rec.Upgrades.Count; i++)
                         {
                             string code = rec.Upgrades[i];
@@ -2890,6 +2951,10 @@ namespace MarvelChampionsPC.Engine
                     if (p.GrantWave11Rewards().Count > 0) p.ReconciledOnLoad = true;
                     // v1.8.1 — 보상창을 끝까지 확인하지 않고 앱을 껐다면 남은 택1 보상을 첫 번째 후보 영웅으로 자동 해금한다.
                     if (p.AutoPickPendingChoices()) p.ReconciledOnLoad = true;
+                    // 2026-12-26 — 이미 완료 상태로 저장된 캠페인(예전 세이브)은 불러올 때
+                    //  자동 초기화해 시나리오 선택에서 다시 시작할 수 있게 한다.
+                    //  클리어 기록·해금은 남고, 초기화 결과는 ReconciledOnLoad 로 다시 저장된다.
+                    if (p.ResetCompletedCampaigns() > 0) p.ReconciledOnLoad = true;
                     return p;
                 }
             }

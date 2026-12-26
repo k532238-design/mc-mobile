@@ -1393,6 +1393,7 @@ namespace MarvelChampionsPC.Engine
             p.Add("하수인 하나를 기절 상태로");
             p.Add("[[엑스맨]] 캐릭터 하나를 준비");
             int pick = Choose(p);
+            if (pick < 0 || pick > 2) pick = 0;   // 2026-12-26 — 강제 반응 취소 누수 가드(빌런 혼란)
             if (pick == 0 && Villain != null)
             {
                 AddStatus(Villain, Status.Confused, "혼란");

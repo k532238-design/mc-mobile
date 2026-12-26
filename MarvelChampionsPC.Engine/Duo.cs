@@ -676,6 +676,7 @@ namespace MarvelChampionsPC.Engine
                     DrawRefill(startHand, true);   // 의무가 빠지면 그만큼 마저 뽑는다
                 }
             }
+            GmwResolveCollector1ExpertSetup();   // 구간2·3 검수 — 손패 뒤 익스퍼트 캠페인 지시
             SayStage("플레이어 단계");
         }
 

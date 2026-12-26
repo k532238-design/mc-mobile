@@ -275,6 +275,10 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 foreach (Card c in revealed) p.Add(c.Name, c, null, c.Def != null && c.Def.Kind == CardType.Minion);
                 int idx = rt.Choose(p);
                 if (idx >= 0 && idx < p.Options.Count) minion = p.Options[idx].Tag as Card;
+                // 2026-12-26 — 강제 반응이라 취소 누수·비활성 선택이 돌아와도
+                // 첫 하수인을 고른다(안젤라가 버려지는 쪽으로 떨어지지 않게).
+                if (minion == null || minion.Def == null || minion.Def.Kind != CardType.Minion)
+                    minion = revealed.First(c => c.Def != null && c.Def.Kind == CardType.Minion);
             }
             else if (revealed.Count > 0)
             {

@@ -213,9 +213,12 @@ namespace MarvelChampionsPC.Engine
         public Card W6OperationZeroTolerance { get; private set; }
         public Card W6Jubilee { get; private set; }
         public List<string> W6CaptiveCodes { get; } = new List<string> { "32089", "32090", "32091", "32092" };
+        /// <summary>이번 판에 플레이에 들어온 [[포로]] 동료 코드(캠페인 기록용).</summary>
+        public List<string> W6CaptivesEntered { get; } = new List<string>();
 
         private void W6SetupWideawake()
         {
+            W6CaptivesEntered.Clear();
             // [[포로]] 동료 4명과 쥬빌리를 따로 놓는다.
             foreach (string code in W6CaptiveCodes)
             {
@@ -466,7 +469,8 @@ namespace MarvelChampionsPC.Engine
             }
             W6MansionAdvanceMain("형제단의 습격! (1B)");
             if (GameEnded) return;
-            Say($"빌런 순서: {string.Join(" → ", W6MansionOrder.Select(c => CardDatabase.Get(c).Ko))}");
+            // 시나리오 구성 전수조사 구간7 — 빌런 덱은 보지 않고 섞는다(32125a Setup).
+            // 남은 빌런 순서를 로그에 적으면 다음 빌런을 미리 알 수 있어 적지 않는다.
             Ui.Animate(AnimKind.BigBanner, null, "맨션 어택!");
             Ui.Sound(SoundKind.Bad);
             Ui.Refresh();
@@ -893,6 +897,10 @@ namespace MarvelChampionsPC.Engine
             if (list.Count == 0) return null;
             Card pick = list[Rng.Next(list.Count)];
             SetAside.Remove(pick);
+            // 시나리오 구성 전수조사 구간6 — 캠페인 승리 지시는 "플레이에 들어온"
+            // 포로 동료를 기록한다. 종료 시점에 플레이에 남아 있는지만 보면
+            // 들어왔다가 격파·버려진 포로가 기록에서 빠진다.
+            if (!W6CaptivesEntered.Contains(pick.Def.Code)) W6CaptivesEntered.Add(pick.Def.Code);
             return pick;
         }
 

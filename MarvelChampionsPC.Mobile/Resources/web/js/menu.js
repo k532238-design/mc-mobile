@@ -1658,7 +1658,15 @@
     var list = openScenarios();
     var cur = scenOf(M.scenario);
     if (!cur || !cur.open) {
-      var pick = defaultScenarioFor(M.hero) || list[0];
+      // 2026-12-26 — 캠페인 완료 후 자동 초기화됐으면 같은 캠페인의 열린 단계
+      // (1단계)를 먼저 고른다. 진행 중이면 다음 차례가 열린 단계다.
+      var pick = null;
+      if (cur && cur.campaign && cur.campKey) {
+        var sameCamp = list.filter(function (s) { return s.campaign && s.campKey === cur.campKey; });
+        sameCamp.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+        pick = sameCamp[0] || null;
+      }
+      if (!pick) pick = defaultScenarioFor(M.hero) || list[0];
       if (pick) { M.scenario = pick.key; M.module = pick.recommend || ""; M.mainScheme1 = ""; M.mainScheme2 = ""; }
     } else if (!M.module) {
       M.module = cur.recommend || "";

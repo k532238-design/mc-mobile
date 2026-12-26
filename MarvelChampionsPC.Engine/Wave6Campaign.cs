@@ -165,10 +165,16 @@ namespace MarvelChampionsPC.Engine
             return c != null && c.SideSchemesDefeated.Contains(scenarioKey);
         }
 
-        /// <summary>그 시나리오에서 역할 업그레이드를 받을 수 있는가 — 앞 시나리오의 부가 음모를 격파했을 때.</summary>
+        /// <summary>그 시나리오에서 역할 업그레이드를 받을 수 있는가 — 시나리오 #1은
+        /// 캠페인 셋업 지시로 각 플레이어가 역할 업그레이드 1장을 무작위로 받아
+        /// 플레이에 놓고, #2부터는 앞 시나리오의 부가 음모를 격파했을 때 받는다.</summary>
         public bool W6RoleUpgradeEarned(string heroKey, ScenarioInfo s)
         {
-            if (s == null || s.CampaignOrder <= 1) return false;
+            if (s == null) return false;
+            // 시나리오 구성 전수조사 구간6 — #1 세이버투스 셋업의 역할 업그레이드가
+            // 빠져 있었다(룰북 Campaign Instructions – Scenario #1).
+            if (s.CampaignOrder == 1) return true;
+            if (s.CampaignOrder < 1) return false;
             string prev = W6ScenarioKeys[Math.Max(0, Math.Min(W6ScenarioKeys.Length - 1, s.CampaignOrder - 2))];
             return W6SideSchemeRecorded(heroKey, prev);
         }
@@ -370,6 +376,42 @@ namespace MarvelChampionsPC.Engine
                     }
                 }
             }
+            // 시나리오 구성 전수조사 구간7 — 캠페인 지시 시나리오 #3~#5 공통:
+            // 캠페인 로그에 쥬빌리가 있으면 플레이에 놓고, 기록된 [[포로]] 동료는
+            // 어느 플레이어의 덱에나 섞어 넣을 수 있다. 기록만 하고 셋업에서
+            // 적용하지 않아 쥬빌리·포로가 다음 시나리오에 나오지 않았다.
+            if (Scenario.CampaignOrder >= 3)
+            {
+                if (save.Jubilee && !AllPlay.Any(c => c.Def != null && c.Def.Code == "32088b"))
+                {
+                    Card jub = NewCard("32088b");
+                    W6Jubilee = jub;
+                    W6PutAllyUnder(jub, W6FirstPlayer);
+                    Say("캠페인 기록: 쥬빌리가 플레이에 있습니다. (선 플레이어 조종 · 동료 한도 제외)");
+                }
+                foreach (string code in save.Captives.ToList())
+                {
+                    if (!CardDatabase.All.ContainsKey(code)) continue;
+                    var ask = new ChoicePrompt
+                    {
+                        Title = "포로 동료",
+                        Message = $"캠페인 기록의 '{CardDatabase.Get(code).Ko}' 동료를 덱에 섞어 넣을 수 있습니다.",
+                        CancelLabel = "넣지 않는다"
+                    };
+                    foreach (PlayerState p in Players)
+                        if (!p.Defeated) ask.Add($"{p.Label}의 덱에 섞는다");
+                    int pick = Choose(ask);
+                    var targets = Players.Where(p => !p.Defeated).ToList();
+                    if (pick < 0 || pick >= targets.Count) continue;
+                    PlayerState owner = targets[pick];
+                    Card captive = NewCard(code);
+                    captive.Zone = Zone.Deck;
+                    captive.Owner = owner;
+                    owner.Deck.Add(captive);
+                    Shuffle(owner.Deck);
+                    Say($"캠페인 기록: {Josa.QEul(captive.Name)} {owner.Label}의 덱에 섞습니다.");
+                }
+            }
             W6ApplyExpertCarry(save);
             Ui.Refresh();
         }
@@ -408,11 +450,26 @@ namespace MarvelChampionsPC.Engine
         private void W6ApplyExpertCarry(W6Campaign save)
         {
             if (!IsExpertCampaignMode) return;   // v3.15.3 — 캠페인 저장값을 따른다
+            // 체력 이월 지시는 시나리오 #2~#5 캠페인 셋업에만 있다.
+            if (Scenario == null || Scenario.CampaignOrder < 2) return;
             if (save.PartyHp == null || save.PartyHp.Count == 0) return;
             for (int i = 0; i < Players.Count && i < save.PartyHp.Count; i++)
             {
                 PlayerState p = Players[i];
-                if (p.Identity == null || save.PartyHp[i] <= 0) continue;
+                if (p.Identity == null || p.Defeated) continue;
+                // 시나리오 구성 전수조사 구간7 — 지난 판에 쓰러졌던 플레이어(기록 0)는
+                // 메인 음모에 가속 토큰 1개를 놓고 최대 체력으로 재합류한다(룰북
+                // Expert Campaign). 전에는 건너뛰어 비용 없이 최대 체력으로 시작했다.
+                if (save.PartyHp[i] <= 0)
+                {
+                    using (As(p))
+                    {
+                        Identity.Damage = 0;
+                        PlaceAccelerationTokenOnMain("익스퍼트 캠페인 재합류");
+                        Say($"익스퍼트 캠페인: {Josa.Iga(p.Label)} 가속 토큰 1개를 놓고 최대 체력으로 재합류합니다.");
+                    }
+                    continue;
+                }
                 using (As(p))
                 {
                     int max = Identity.MaxHp;
@@ -564,12 +621,30 @@ namespace MarvelChampionsPC.Engine
             var fpVictory = VictoryDisplay.Where(c => c.Def != null && c.Def.Set == "future_past")
                                           .Select(c => c.Def.Code).ToList();
             var fpAll = new List<string>(fpVictory);
-            foreach (Card c in EncounterDeck.Concat(EncounterDiscard).Concat(Play).Concat(Minions).Concat(SideSchemes))
+            foreach (Card c in EncounterDeck.Concat(EncounterDiscard).Concat(AllPlay).Concat(Minions).Concat(SideSchemes))
                 if (c.Def != null && c.Def.Set == "future_past" && !fpAll.Contains(c.Def.Code)) fpAll.Add(c.Def.Code);
-            bool jubilee = W6Jubilee != null && Play.Contains(W6Jubilee);
-            var captives = Play.Where(c => c.Def != null &&
+            // 시나리오 구성 전수조사 구간7 — Play는 활성 플레이어 영역이라, 선 플레이어가
+            // 조종하는 쥬빌리나 다른 플레이어의 포로 동료가 기록에서 빠질 수 있었다.
+            bool jubilee = W6Jubilee != null && AllPlay.Contains(W6Jubilee);
+            var captives = AllPlay.Where(c => c.Def != null &&
                 (c.Def.Code == "32089" || c.Def.Code == "32090" || c.Def.Code == "32091" || c.Def.Code == "32092"))
                 .Select(c => c.Def.Code).ToList();
+            // 시나리오 구성 전수조사 구간6 — 시나리오 #2 승리 지시는 플레이에
+            // "들어온" 포로 동료를 기록하므로, 들어왔다가 떠난 포로도 포함한다.
+            foreach (string code in W6CaptivesEntered)
+                if (!captives.Contains(code)) captives.Add(code);
+            // 시나리오 #3 승리 지시 — '죄수들을 찾아라'/'포로 구출' 아래에 남은 동료는
+            // 남은 캠페인에서 쓸 수 없다. 포로 동료가 그 아래에 있으면 기록에서 뺀다.
+            var bannedCaptives = new List<string>();
+            if (Scenario.CampaignOrder == 3)
+            {
+                foreach (Card host in SideSchemes.Concat(AllPlay)
+                             .Where(c => c.Def != null && (c.Def.Code == "32173a" || c.Def.Code == "32173b")))
+                    foreach (Card under in host.Attachments)
+                        if (under.Def != null && !bannedCaptives.Contains(under.Def.Code))
+                            bannedCaptives.Add(under.Def.Code);
+                captives.RemoveAll(code => bannedCaptives.Contains(code));
+            }
             var removed = W6RoleUpgradesInPlay.Select(c => c.Def.Code).ToList();
             // 이번 판이 끝나면 역할 업그레이드는 캠페인에서 제거된다(use it or lose it).
             var hp = new List<int>();
@@ -579,8 +654,12 @@ namespace MarvelChampionsPC.Engine
             foreach (PlayerState p in Players.Skip(1))
                 if (p.HeroDeck != null) heroes.Add(p.HeroDeck.Key);
             foreach (string hk in heroes)
+            {
                 Progress.ApplyW6Victory(hk, Scenario, side && hk == Setup.HeroKey, fpVictory,
                     fpAll.Where(c => !fpVictory.Contains(c)).ToList(), jubilee, captives, hp, removed);
+                if (bannedCaptives.Count > 0)
+                    Progress.W6Of(hk).Captives.RemoveAll(code => bannedCaptives.Contains(code));
+            }
             SaveProgressQuietly();
         }
 

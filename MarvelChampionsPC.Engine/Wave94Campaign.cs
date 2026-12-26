@@ -409,6 +409,20 @@ namespace MarvelChampionsPC.Engine
 
             W94SetupBoard(camp.BoardCounters, camp.BoardFlipped);
             W94ShuffleAimInterference();
+            // 시나리오 구성 전수조사 구간10 — 캠페인 승계 적용(기록만 하고 쓰지 않던 값).
+            // 바트록: 경계 수준에 시나리오 1 종료 시 하수인+부가 음모 수만큼 위협을 놓는다.
+            if (order == 2 && camp.Scenario1Count > 0 && W92Alert != null)
+                W92PlaceAlertThreat(camp.Scenario1Count, "캠페인 승계 (시나리오 1 기록)");
+            // M.O.D.O.K.: 구금실 맨 위에 잠금 카운터 3개를 더 놓고, 시나리오 2에서
+            // 구출한 포로 수만큼 제거한다.
+            if (order == 3 && W93HoldingCell != null)
+            {
+                W93HoldingCell.Counters += 3;
+                Say($"캠페인 승계: 구금실에 잠금 카운터 3개를 더 놓습니다. (총 {W93HoldingCell.Counters}개)");
+                if (camp.Scenario2Rescued > 0)
+                    W93RemoveLockCounters(W93HoldingCell, camp.Scenario2Rescued,
+                        "캠페인 승계 (구출된 포로)");
+            }
             if (zemoRetry && camp.EvidenceGainScenarios.Count > 0)
                 W94GainEvidence(camp.EvidenceGainScenarios.Count, "캠페인 재도전");
             _w94EvidenceSetupPending = W94GainedEvidence.Count > 0;

@@ -381,6 +381,10 @@ namespace MarvelChampionsPC.Engine
         private void MtsCampaignHealthCarry()
         {
             if (!IsMtsCampaign || !IsExpertCampaignMode) return;   // v3.15.3
+            // 시나리오 구성 전수조사 구간4 — 체력 이월 지시는 시나리오 #2~#5
+            // 캠페인 셋업에만 있다. 기록 체력이 남아 있어도 #1 에보니 모에서는
+            // 적용하지 않는다(구간6 사악한 동기·구간7 뮤턴트 제네시스와 같은 패턴).
+            if (Scenario == null || Scenario.CampaignOrder < 2) return;
             MtsCampaign save = MtsSlot;
             if (save == null || save.PartyHp.Count == 0) return;
             for (int i = 0; i < PlayerCount; i++)

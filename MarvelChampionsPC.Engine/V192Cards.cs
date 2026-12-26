@@ -250,15 +250,30 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        /// <summary>하수인이 격파된 뒤 — 와스프(타이니) · 승리의 순간 · 캠페인 개량 공격.</summary>
+        /// <summary>하수인이 격파된 뒤 — 와스프(타이니) · 승리의 순간 · 캠페인 개량 공격.
+        /// 2026-12-26 — 전부 선택 반응이라 공개 과정 중이면 강제 반응 뒤로 연기한다
+        /// (직접 Choose로 끼어들어 강제 반응보다 먼저 해결되던 문제, 포로 수용소 제보).
+        /// 격파자 판정은 연기 시점에 캡처한다(플러시 때 전역값이 바뀌어 있을 수 있다).</summary>
         public void V192AfterMinionDefeated(Card m)
+        {
+            if (GameEnded) return;
+            PlayerState owner = Active;
+            bool credit = LastMinionDefeatCredit == Active;
+            bool byIdentity = LastMinionDefeatByIdentityOrEvent;
+            if (TryDeferRevealResponse("하수인 격파 반응", "하수인이 격파된 뒤",
+                    () => { using (As(owner)) V192AfterMinionDefeatedNow(credit, byIdentity); return true; }))
+                return;
+            V192AfterMinionDefeatedNow(credit, byIdentity);
+        }
+
+        private void V192AfterMinionDefeatedNow(bool credit, bool byIdentity)
         {
             if (GameEnded) return;
             // 웨이브2 재검사 — 작지만 강하다는 선택 반응이고, 와스프/내 이벤트가 격파했을 때만.
             // 구간13 — 격파자 플레이어뿐 아니라 격파 주체(와스프 본인/플레이한 이벤트)까지
             // 본다. 동료 공격·서포트 효과로 격파하면 발동하지 않는다.
-            if (HeroIs("13001a") && IsTiny && Villain != null && LastMinionDefeatCredit == Active &&
-                LastMinionDefeatByIdentityOrEvent && !IsTextBlanked(Identity))   // 구간13 재검수 — 아이덴티티 본문 무효
+            if (HeroIs("13001a") && IsTiny && Villain != null && credit &&
+                byIdentity && !IsTextBlanked(Identity))   // 구간13 재검수 — 아이덴티티 본문 무효
             {
                 var p = new ChoicePrompt
                 {
@@ -275,17 +290,34 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 웨이브2 재검사 — "After you defeat a minion": 내가 격파했을 때만 제시한다.
-            if (LastMinionDefeatCredit == Active && Form == Form.Hero) OfferCampaignImprovedDraw("04160b", "하수인 격파");
+            if (credit && Form == Form.Hero) OfferCampaignImprovedDraw("04160b", "하수인 격파");
         }
 
-        /// <summary>부가 음모가 격파된 뒤 — 와스프(타이니) · 캠페인 개량 저지.</summary>
+        /// <summary>부가 음모가 격파된 뒤 — 와스프(타이니) · 캠페인 개량 저지.
+        /// 2026-12-26 — 전부 선택 반응이라 공개 과정 중이면 강제 반응(격파될 때·
+        /// 동료 등장 강제 반응) 뒤로 연기한다. 전에는 직접 Choose로 끼어들어
+        /// 포로 수용소(04141) 강제 효과로 나온 문 나이트(56002) 강제 반응보다
+        /// 개량 저지 창이 먼저 떴고, 그 탭이 다음 강제 탐색 창 취소로 새면
+        /// 강제 반응이 사라졌다. 격파자 판정은 연기 시점에 캡처한다.</summary>
         public void V192AfterSideSchemeDefeated(Card scheme)
+        {
+            if (GameEnded) return;
+            PlayerState owner = Active;
+            bool credit = LastSchemeDefeatCredit == Active;
+            bool byIdentity = LastSchemeDefeatByIdentityOrEvent;
+            if (TryDeferRevealResponse("부가 음모 격파 반응", "부가 음모가 격파된 뒤",
+                    () => { using (As(owner)) V192AfterSideSchemeDefeatedNow(credit, byIdentity); return true; }))
+                return;
+            V192AfterSideSchemeDefeatedNow(credit, byIdentity);
+        }
+
+        private void V192AfterSideSchemeDefeatedNow(bool credit, bool byIdentity)
         {
             if (GameEnded) return;
             // 웨이브2 결정 34 — 부가 음모 격파 출처 추적(LastSchemeDefeatCredit)으로
             // 본인이 격파했을 때만 제시한다.
-            if (HeroIs("13001a") && IsTiny && Villain != null && LastSchemeDefeatCredit == Active &&
-                LastSchemeDefeatByIdentityOrEvent && !IsTextBlanked(Identity))   // 구간13 — 동료 저지·서포트 효과 격파 제외 + 재검수 본문 무효
+            if (HeroIs("13001a") && IsTiny && Villain != null && credit &&
+                byIdentity && !IsTextBlanked(Identity))   // 구간13 — 동료 저지·서포트 효과 격파 제외 + 재검수 본문 무효
             {
                 var p = new ChoicePrompt
                 {
@@ -302,7 +334,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 웨이브2 결정 34 — "After you defeat a side scheme": 격파 출처가 본인일 때만.
-            if (LastSchemeDefeatCredit == Active) OfferCampaignImprovedDraw("04159b", "부가 음모 격파");
+            if (credit) OfferCampaignImprovedDraw("04159b", "부가 음모 격파");
         }
 
         // ══════════════════════════════════════════════ 캠페인 개량 업그레이드 (TODO 3)
@@ -312,6 +344,18 @@ namespace MarvelChampionsPC.Engine
         /// 조건이 맞으면 소진하고 1장을 뽑는다.
         /// </summary>
         public void OfferCampaignImprovedDraw(string code, string reason)
+        {
+            if (GameEnded) return;
+            // 2026-12-26 — 선택 반응이라 공개 과정 중이면 강제 반응 뒤로 연기한다
+            // (방어·회복·하수인 격파 경로 포함, 소유자는 연기 시점에 캡처).
+            PlayerState owner = Active;
+            if (TryDeferRevealResponse("개량 업그레이드", reason + " 뒤",
+                    () => { using (As(owner)) OfferCampaignImprovedDrawNow(code, reason); return true; }))
+                return;
+            OfferCampaignImprovedDrawNow(code, reason);
+        }
+
+        private void OfferCampaignImprovedDrawNow(string code, string reason)
         {
             if (GameEnded) return;
             Card up = Play.FirstOrDefault(c => c.Def.Code == code && !c.Exhausted && !IsTextBlanked(c));

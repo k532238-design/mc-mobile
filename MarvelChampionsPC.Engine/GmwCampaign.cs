@@ -519,6 +519,11 @@ namespace MarvelChampionsPC.Engine
             // 4) 익스퍼트 캠페인 체력 이월·유닛 회복은 여기서 부르지 않는다 —
             //    원작 순서상 시나리오/빌런 When Revealed 보다 먼저라 RunScenarioSetup
             //    맨 앞에서 이미 처리했다(Game.cs). 여기서 또 부르면 회복 창이 두 번 뜬다.
+
+            // 5) 시나리오 구성 전수조사 구간4 — 네뷸라·로난의 익스퍼트 캠페인
+            //    셋업 지시(테크닉 장착·메인 음모 위협 +1)는 룰북 Setup 항목이라
+            //    여기서 해결한다. 전에는 승리 기록 때 실행돼 효과가 사라졌다.
+            GmwExpertCampaignSetupSteps();
         }
 
         private void GmwRevealChallenge(string code, bool optional = false)
@@ -704,13 +709,15 @@ namespace MarvelChampionsPC.Engine
                 if (gv.Completed) Ui.Animate(AnimKind.BigBanner, null, "캠페인 완료!");
                 // v3.11 — 익스퍼트 캠페인 승리 지시(시나리오별).
                 GmwV311ExpertVictorySteps(GmwSlot);
+                // 2026-12-26 — 마지막 시나리오를 깨면 캠페인이 자동 초기화되므로
+                //  그 뒤 마켓에서 사도 남지 않는다. 완료 시에는 마켓을 열지 않는다.
                 if (Progress.AutoSave)
                 {
                     try { ProgressStore.Save(Progress); } catch { }
-                    GmwOfferMarket(gv.UnitsTotal);
+                    if (!gv.Completed) GmwOfferMarket(gv.UnitsTotal);
                     try { ProgressStore.Save(Progress); } catch { }
                 }
-                else GmwOfferMarket(gv.UnitsTotal);
+                else if (!gv.Completed) GmwOfferMarket(gv.UnitsTotal);
             }
             catch (Exception ex)
             {

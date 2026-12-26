@@ -41,10 +41,14 @@ namespace MarvelChampionsPC.Engine
         public bool IsW93ThunderboltsScenario => Scenario != null && Scenario.Key == "thunderbolts";
         public bool W93Expert => Setup != null && Setup.Difficulty == Difficulty.Expert;
 
+        // 시나리오 구성 전수조사 구간10 — 50130a 셋업은 정예 썬더볼트 하수인이 든
+        // 모듈러 세트면 자격이 있다. AoS 박스 6종에 영웅 팩 4종(극한의 위험·강하게
+        // 성장·테크노·화이트아웃)까지 총 10종이 선택 풀이다.
         public static readonly string[] W93ThunderboltModuleKeys =
         {
             "gravitational_pull", "hard_sound", "pale_little_spider",
-            "power_of_the_atom", "supersonic", "the_leaper"
+            "power_of_the_atom", "supersonic", "the_leaper",
+            "extreme_risk", "growing_strong", "techno", "whiteout"
         };
 
         /// <summary>모듈러 키 → 정예 썬더볼트 하수인 코드.</summary>
@@ -53,7 +57,9 @@ namespace MarvelChampionsPC.Engine
             {
                 { "gravitational_pull", "50139" }, { "hard_sound", "50143" },
                 { "pale_little_spider", "50148" }, { "power_of_the_atom", "50152" },
-                { "supersonic", "50156" }, { "the_leaper", "50161" }
+                { "supersonic", "50156" }, { "the_leaper", "50161" },
+                { "extreme_risk", "51039" }, { "growing_strong", "52035" },
+                { "techno", "53038" }, { "whiteout", "54034" }
             };
 
         public readonly List<string> W93Modules = new List<string>();

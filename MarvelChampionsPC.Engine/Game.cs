@@ -1629,6 +1629,7 @@ namespace MarvelChampionsPC.Engine
             int startHand = MaxHandSize;
             Say($"{AlterName}으로 시작합니다. 손패 {startHand}장을 뽑고 멀리건을 고르세요.");
             DrawRefill(startHand, true);   // 의무가 빠지면 그만큼 마저 뽑는다
+            GmwResolveCollector1ExpertSetup();   // 구간2·3 검수 — 손패 뒤 익스퍼트 캠페인 지시
             SayStage("플레이어 단계");
         }
 
@@ -1665,13 +1666,39 @@ namespace MarvelChampionsPC.Engine
                 // 시나리오 셋업 뒤에 1회만 공개 효과를 해결한다(RunW72ScenarioSetup).
                 if (IsJuggernautScenario || IsSinisterScenario || IsStryfeScenario)
                     W72DeferExpertVillainReveal();
+                else if (Scenario.Key == "taskmaster" || Scenario.Key == "red_skull" ||
+                         Scenario.Key == "collector1")
+                {
+                    // 시나리오 구성 전수조사 구간2·3 — 전문가 시작 빌런의 '공개될 때'는
+                    // 1A 셋업 뒤에 해결한다(RRG Appendix II 12a→12c). 먼저 해결하면
+                    // 태스크마스터 포로 동료·레드 스컬 부가 음모/잠자는 자가 조우 카드로
+                    // 배분될 수 있고, 박물관 잠입은 수집품에 넣은 카드가 셋업의
+                    // Collection.Clear()에 지워져 어느 구역에도 없게 된다.
+                    W72DeferExpertVillainReveal();
+                }
                 else if (W92VillainIsBlackWidow)
                     W92DeferExpertVillainReveal();   // 구간49 E1 — 시작 위협 뒤에 공개 효과
+                else if (IsSandmanScenario)
+                {
+                    // 시나리오 구성 전수조사 구간5 — 샌드맨 (II) '공개될 때'(밀려드는 모래)는
+                    // 메인 음모 1A 셋업으로 도시의 거리가 놓인 뒤에 해결한다(RRG 셋업 순서:
+                    // 1A Setup → 1B 공개 → 빌런 공개). 여기서 먼저 부르면 SmCityStreets가
+                    // 아직 없어 효과가 사라졌다. SmSetupSandman이 배치 뒤 1회 해결한다.
+                }
                 else if (IsDarkBeastScenario)
                 {
                     // 구간44 E5 — 다크 비스트 (II) 공개 효과는 환경 세트를 따로 뺀 뒤
                     // W83SetupDarkBeast가 1회만 해결한다. 여기서 먼저 부르면 풀이 비어
                     // 각 플레이어에게 뒷면 조우 카드를 주고, 셋업에서 또 줘서 2장이 된다.
+                }
+                else if (IsEbonyMaw || IsThanos)
+                {
+                    // 시나리오 구성 전수조사 구간4 — 에보니 모 (II)·타노스 (II)의
+                    // '공개될 때'는 메인 음모 1B 공개(주문 배분·버린 더미 섞기 /
+                    // 스톤·생크추어리) 뒤에 해결한다(RRG 셋업 순서: 1A Setup →
+                    // 1B 공개 → 빌런 공개). SetupEbonyMaw·SetupThanos가 배치 뒤
+                    // 1회 해결한다. 전에는 OnVillainRevealed가 MTS 공개 효과를
+                    // 부르지 않아 전문가 시작 단계 효과가 아예 사라졌다.
                 }
                 else if (PlayerCount > 1)
                 {
@@ -1727,6 +1754,17 @@ namespace MarvelChampionsPC.Engine
             //   셋업(건틀렛 장착·스톤 덱 분리)이 돼야 한다(타노스·로키는 위에서 이미 했다).
             if (Setup != null && Setup.ModuleKey == "infinity_gauntlet" && MtsGauntlet == null && Villain != null)
                 MtsSetupInfinityGauntlet();
+            // 시나리오 구성 전수조사 구간4 — 함선 지휘 모듈러를 GMW 밖 시나리오에
+            // 넣어도 밀라노(16142, Permanent·Setup)는 첫 번째 플레이어 조종 아래
+            // 플레이 영역에서 시작한다. 전에는 GMW 시나리오 셋업에서만 놓아
+            // 다른 시나리오에서는 밀라노를 소진하는 선택지가 전부 사라졌다.
+            // 조우 덱에 함선 지휘 카드가 실제로 있을 때만 놓는다(고정 모듈러
+            // 시나리오에서 모듈 선택이 무시된 경우·박물관 탈출의 따로 빼 둔
+            // 함선 지휘 세트는 제외 — 그쪽은 덱에 카드가 없다).
+            if (GmwMilano == null && EncounterDeck.Any(c => c.Def != null &&
+                    (c.Def.Code == "16143" || c.Def.Code == "16144" || c.Def.Code == "16145" ||
+                     c.Def.Code == "16146" || c.Def.Code == "16147" || c.Def.Code == "16148")))
+                GmwPlaceMilano("함선 지휘 셋업");
             // v3.1 — 더 후드 시나리오 준비(모듈러 따로 놓기 · 1B 반칙).
             RunHoodScenarioSetup();
             // v3.3 — 사악한 동기 시나리오 5종 준비(모래·종탑·환영·활성 카운터·글라이더).
@@ -1765,6 +1803,10 @@ namespace MarvelChampionsPC.Engine
             W92ResolveExpertVillainReveal();   // 구간49 E1 — 블랙 위도우 (II) 공개 위협이 시작 위협에 덮이지 않게
             // 웨이브5 검수 — 평판 5 노드 셋업 위협 1(시작 위협에 덮이지 않게 지연분 적용, 멱등).
             SmApplyPendingSetupThreat();
+            // 시나리오 구성 전수조사 구간13 — 미술관 강도 캠페인 진행 위협(시작 위협 뒤 적용, 멱등).
+            W113ApplyPendingCampaignThreat();
+            // 시나리오 구성 전수조사 구간4 — 로난 익스퍼트 캠페인 셋업 위협 +1(시작 위협 뒤, 멱등).
+            GmwApplyPendingExpertThreat();
             // v3.15.10 — 캉의 도래 (1B) '공개될 때: 각 플레이어에게 조우 카드 1장' (1인 경로).
             V192KangRevealMainScheme1B();
         }
@@ -5058,6 +5100,9 @@ namespace MarvelChampionsPC.Engine
                 if (scheme.Def.Code == "04107" && a.Def.Kind == CardType.Ally)
                 {
                     RescuedAllies.Add(a.Def.Code);
+                    if (schemeDefeatCredit != null)
+                        RescuedAlliesByPlayer.Add(
+                            new KeyValuePair<int, string>(schemeDefeatCredit.Index, a.Def.Code));
                     Say($"구출: {a.Name} — 캠페인 기록에 남깁니다.");
                 }
                 // 고속도로 강도(01166) — "Return each facedown card here to its owner's hand."
@@ -5151,30 +5196,38 @@ namespace MarvelChampionsPC.Engine
             //  전에는 Active 플레이어의 것만 물었다.
             if (!GameEnded)
             {
-                foreach (PlayerState owner in LivingPlayersFromFirst())
+                // 2026-12-26 — 선택 반응이라 공개 과정 중이면 강제 반응(격파될 때·
+                // 동료 등장 강제 반응) 뒤로 연기한다(개량 저지와 같은 부류).
+                Func<bool> skilledInvestigator = () =>
                 {
-                    if (GameEnded) break;
-                    // 2026-12-24 전수조사 구간6: 히어로 반응이라 히어로 형태에서만 쓸 수 있다.
-                    if (owner.Form != Form.Hero) continue;
-                    using (As(owner))
+                    foreach (PlayerState owner in LivingPlayersFromFirst())
                     {
-                        Card inv = Play.FirstOrDefault(c => c.Def.Code == "04047" && !c.Exhausted && !IsTextBlanked(c));
-                        if (inv == null) continue;
-                        var ip = new ChoicePrompt
+                        if (GameEnded) break;
+                        // 2026-12-24 전수조사 구간6: 히어로 반응이라 히어로 형태에서만 쓸 수 있다.
+                        if (owner.Form != Form.Hero) continue;
+                        using (As(owner))
                         {
-                            Title = "노련한 수사관",
-                            Message = "부가 음모가 격파되었습니다. 노련한 수사관을 소진해 카드 1장을 뽑을까요?",
-                            PreviewCode = "04047",
-                            CancelLabel = "넘어간다"
-                        };
-                        ip.Add("뽑는다");
-                        if (Choose(ip) == 0)
-                        {
-                            inv.Exhausted = true;
-                            DrawToHand(1);
+                            Card inv = Play.FirstOrDefault(c => c.Def.Code == "04047" && !c.Exhausted && !IsTextBlanked(c));
+                            if (inv == null) continue;
+                            var ip = new ChoicePrompt
+                            {
+                                Title = "노련한 수사관",
+                                Message = "부가 음모가 격파되었습니다. 노련한 수사관을 소진해 카드 1장을 뽑을까요?",
+                                PreviewCode = "04047",
+                                CancelLabel = "넘어간다"
+                            };
+                            ip.Add("뽑는다");
+                            if (Choose(ip) == 0)
+                            {
+                                inv.Exhausted = true;
+                                DrawToHand(1);
+                            }
                         }
                     }
-                }
+                    return true;
+                };
+                if (!TryDeferRevealResponse("노련한 수사관", "부가 음모가 격파된 뒤", skilledInvestigator))
+                    skilledInvestigator();
             }
             // 웨이브7 검수 — "격파된 뒤" 반응(강제 기억상실·케이블·그레이몰킨·임무 지휘관).
             W71ForcedAmnesia(scheme);
@@ -6085,7 +6138,6 @@ namespace MarvelChampionsPC.Engine
 
             var extras = new List<string>();
             extras.AddRange(OnVillainRevealed(old));
-            MtsOnVillainRevealed(Villain, extras);   // v3.0 — 매드 타이탄 빌런 단계 공개 효과
             HoodOnVillainRevealed(Villain, extras);  // v3.1 — 더 후드 (II)/(III): 모듈러 세트 섞기
             if (!string.IsNullOrEmpty(caption)) { }
             Ui.Refresh();
@@ -6117,6 +6169,10 @@ namespace MarvelChampionsPC.Engine
             // 웨이브3 재검사 — GMW 빌런(드랭 II·III, 컬렉터 II·III, 로난 II·III)의 공개 효과는
             //  GmwOnVillainRevealed 에만 있는데 위 분기에서 돌아가 한 번도 불리지 않았다.
             GmwOnVillainRevealed(Villain, extras);
+            // 시나리오 구성 전수조사 구간4 — MTS 빌런(에보니 모 II·III, 타노스 II·III)의
+            // 공개 효과도 같은 구조라 단계 진행 때만 불리고 전문가 시작 단계에서는
+            // 사라졌다. 공용 경로에서 1회만 해결한다(중복 가드는 MtsOnVillainRevealed).
+            MtsOnVillainRevealed(Villain, extras);
             W83DarkBeastRevealed(Villain);   // v3.16.10 — 다크 비스트: 환경 세트를 무작위로 꺼낸다
             return extras;
         }
@@ -6204,6 +6260,20 @@ namespace MarvelChampionsPC.Engine
                 W83RecordCampaignVictory();   // v3.16.10 — 에이지 오브 아포칼립스 캠페인 로그
                 W94RecordCampaignVictory();   // v3.16.14 — 에이전트 오브 S.H.I.E.L.D. 캠페인 로그
                 W113RecordCampaignVictory();   // Wave 11 구간 C — Fear No Evil 캠페인 로그
+                // 2026-12-26 — 캠페인을 끝까지 깨면 진행 슬롯을 저절로 초기화한다.
+                //  보상 선택·마켓 등 캠페인별 승리 처리가 모두 끝난 뒤에 지우므로
+                //  완료 배너·보상은 그대로이고, 클리어 기록(스탠/익스·턴수)은 남는다.
+                //  그래야 시나리오 선택에서 1단계부터 다시 고를 수 있다(덱·난이도 변경 포함).
+                if (Scenario.IsCampaign &&
+                    Progress.ResetCompletedCampaigns(Setup.HeroKey, Scenario.CampaignKey) > 0)
+                {
+                    Say("캠페인을 완료해 진행을 초기화했습니다. 처음부터 다시 시작할 수 있습니다.");
+                    if (Progress.AutoSave)
+                    {
+                        try { ProgressStore.Save(Progress); }
+                        catch (Exception ex) { Say("진행도 저장 실패: " + ex.Message); }
+                    }
+                }
             }
             catch (Exception ex)
             {

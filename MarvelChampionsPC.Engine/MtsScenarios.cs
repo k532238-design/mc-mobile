@@ -46,6 +46,10 @@ namespace MarvelChampionsPC.Engine
                 Shuffle(EncounterDeck);
                 Say("조우 덱의 버린 카드 더미를 조우 덱에 섞습니다.");
             }
+            // 시나리오 구성 전수조사 구간4 — 전문가 에보니 모 (II) '공개될 때'
+            // (각 플레이어 주문 1장)는 1B 공개·버린 더미 섞기 뒤에 1회 해결한다.
+            if (Setup != null && Setup.Difficulty == Difficulty.Expert && Villain != null)
+                OnVillainRevealed(Villain);
         }
 
         /// <summary>에보니 모의 강제 난입 — 활성화할 때 내 [[주문]] 카드에서 주문 카운터 1개씩.</summary>
@@ -535,6 +539,10 @@ namespace MarvelChampionsPC.Engine
             Card bio = MtsTakeFromEncounter("21116") ?? NewCard("21116");
             PutSideScheme(bio, "인피니티 스톤 (1B)");
             if (EncounterDeck.Count > 0) Shuffle(EncounterDeck);
+            // 시나리오 구성 전수조사 구간4 — 전문가 타노스 (II) '공개될 때'
+            // (타노스의 투구 탐색)는 건틀렛·1B 공개 뒤에 1회 해결한다.
+            if (Setup != null && Setup.Difficulty == Difficulty.Expert && Villain != null)
+                OnVillainRevealed(Villain);
         }
 
         public void MtsApplyVillainEntryStatus(Card v)
@@ -1069,10 +1077,16 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════════════ 공개 · 격파 훅
 
+        private string _mtsVillainRevealUid;
+
         /// <summary>MTS 빌런 단계의 '공개될 때'.</summary>
         public void MtsOnVillainRevealed(Card villain, List<string> extras)
         {
             if (!IsMts || villain == null) return;
+            // 시나리오 구성 전수조사 구간4 — 전문가 셋업은 OnVillainRevealed를
+            // 플레이어마다 부를 수 있어 같은 빌런 카드의 공개 효과는 1회만 해결한다.
+            if (_mtsVillainRevealUid == villain.Uid) return;
+            _mtsVillainRevealUid = villain.Uid;
             switch (villain.Def.Code)
             {
                 case "21072":   // 에보니 모 (II)

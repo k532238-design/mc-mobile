@@ -364,6 +364,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
         private string ValidateSetup(JsonObject req)
         {
             Progress p = Progress;
+            ResetCompletedCampaignsNow();   // 2026-12-26 — 완료 캠페인은 자동 초기화 후 검사한다
             ScenarioInfo sc = null;
             try { sc = CardDatabase.Scenario(Str(req, "scenario")); } catch { }
             if (sc == null) return "시나리오를 고를 수 없습니다.";
@@ -465,11 +466,26 @@ namespace MarvelChampionsPC.Mobile.Bridge
             try { MobileStore.SaveProgress(_progress); } catch { }
         }
 
+        /// <summary>
+        /// 2026-12-26 — 완료된 캠페인 슬롯을 자동 초기화하고 저장한다.
+        /// 메뉴를 만들거나 시작 검사를 하기 전에 불러, 완료 상태가
+        /// 시나리오 선택을 막지 않게 한다(클리어 기록은 남는다).
+        /// </summary>
+        private void ResetCompletedCampaignsNow()
+        {
+            try
+            {
+                if (Progress.ResetCompletedCampaigns() > 0) SaveProgressNow();
+            }
+            catch { }
+        }
+
         /// <summary>메인 메뉴·새 게임 화면 상태를 보낸다.</summary>
         public void PostMenu(string heroKey)
         {
             lock (_menuLock)
             {
+                ResetCompletedCampaignsNow();
                 Progress p = Progress;
                 JsonObject o;
                 try { o = MenuState.Menu(p, heroKey); }
@@ -496,6 +512,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
         {
             lock (_menuLock)
             {
+                ResetCompletedCampaignsNow();
                 JsonObject o = new JsonObject();
                 o["t"] = "scenarios";
                 try

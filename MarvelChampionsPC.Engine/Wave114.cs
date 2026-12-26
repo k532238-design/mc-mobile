@@ -562,6 +562,17 @@ namespace MarvelChampionsPC.Engine
                 if (owner != null) W114PlaceEvidence(owner, 2, "잠복");
             }
             // 앨리어스 탐정사무소 — 소진해 증거 2개, 그 뒤 증거로 빌런 단계 격파 가능.
+            // 2026-12-26 — 선택 반응이라 공개 과정 중이면 강제 반응 뒤로 연기한다
+            // (잠복 증거는 난입 결과라 위에서 즉시 놓는다).
+            if (TryDeferRevealResponse("앨리어스 탐정사무소", "부가 음모가 격파된 뒤",
+                    () => { W114AliasAfterSideSchemeDefeatedNow(); return true; }))
+                return;
+            W114AliasAfterSideSchemeDefeatedNow();
+        }
+
+        private void W114AliasAfterSideSchemeDefeatedNow()
+        {
+            if (GameEnded) return;
             PlayerState jessica = W114JessicaPlayer();
             if (jessica == null) return;
             Card alias = W114Alias(jessica);

@@ -48,6 +48,9 @@ namespace MarvelChampionsPC.Engine
         /// <summary>
         /// 구간4 — 빌런 페이즈 1단계에 실제로 놓는 에스컬레이션 총량.
         /// 뮤타젠 구름(02018b)의 '+X'는 인당 아이콘이 없는 고정 총량이라 인원을 곱하지 않는다.
+        /// 시나리오 구성 전수조사 구간13 — 미술관 강도(60121b)도 마찬가지다.
+        /// 인쇄 가속은 인당 아이콘이 없는 '+X'(X = 빌런의 [[미술품]] 수 + 1)라
+        /// 2인전에서도 X만 놓는다. 네뷸라·블랙 위도우의 '+X'는 인당이라 곱셈을 유지한다.
         /// 그 외 단계는 기존대로 인원(캉 시간대 분리 시 1인 스케일)을 곱한다.
         /// </summary>
         public int CurrentEscalationTotal
@@ -55,7 +58,9 @@ namespace MarvelChampionsPC.Engine
             get
             {
                 int esc = CurrentEscalation;
-                if (CurrentMainStage != null && CurrentMainStage.Code == "02018b") return esc;
+                if (CurrentMainStage != null &&
+                    (CurrentMainStage.Code == "02018b" || CurrentMainStage.Code == "60121b"))
+                    return esc;
                 return esc * KangSchemeScale;
             }
         }
@@ -74,6 +79,7 @@ namespace MarvelChampionsPC.Engine
                 if (!EscalationDynamic) return "";
                 int x = CurrentEscalation;
                 string why = CurrentMainStage.Code == "02018b" ? "고블린 " + x
+                    : CurrentMainStage.Code == "60121b" ? "미술품+1 = " + x
                     : CurrentMainStage.Code == "50067b" ? "블랙 위도우 단계 " + x : "회피 " + x;
                 return "+X(" + why + ")";
             }

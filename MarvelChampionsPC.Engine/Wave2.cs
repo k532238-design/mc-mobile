@@ -15,6 +15,11 @@ namespace MarvelChampionsPC.Engine
         /// <summary>v1.9.0 — 이 판에서 구출한 [[포로]] 동료(캠페인 3번 보상).</summary>
         public readonly List<string> RescuedAllies = new List<string>();
 
+        /// <summary>시나리오 구성 전수조사 구간2 — 구출한 플레이어 인덱스별 동료 코드.
+        /// 룰북: 구출한 플레이어마다 자기 구출분 전부를 자기 덱에 넣는다.</summary>
+        public readonly List<KeyValuePair<int, string>> RescuedAlliesByPlayer =
+            new List<KeyValuePair<int, string>>();
+
         /// <summary>이 판이 레드 스컬의 부상 캠페인 시나리오인가.</summary>
         public bool IsRedSkullCampaign => Scenario != null && Scenario.CampaignKey == Progress.RedSkullCampaign;
 
@@ -129,8 +134,35 @@ namespace MarvelChampionsPC.Engine
                 // 셋업 회복 의무 기록은 여기서 반영한다(스냅샷에 포함되도록
                 // ApplyCampaignVictory 전에). 버린 판에서는 기록되지 않아 재시작 때 다시 묻는다.
                 CommitPendingRsHealObligations(save);
+                // 졸라(순서 4) 개량판 교체는 히어로 형태 플레이어의 선택이다.
+                List<string> improvedKeys = null;
+                if (Scenario.CampaignOrder == 4 && !prisonInPlay &&
+                    save.Stage + 1 == 4)
+                {
+                    improvedKeys = new List<string>();
+                    foreach (PlayerState pl in Players.ToList())
+                    {
+                        if (pl.Defeated || pl.Form != Form.Hero) continue;
+                        string key = CampaignPlayerKey(pl.Index);
+                        CampaignPlayerRecord rec = save.FindRecord(key);
+                        bool hasBasic = rec != null && rec.Upgrades.Any(c =>
+                            c == "04159a" || c == "04160a" || c == "04161a" || c == "04162a");
+                        if (!hasBasic) continue;
+                        var q = new ChoicePrompt
+                        {
+                            Title = "캠페인 보상",
+                            Message = $"{pl.Label}: 기본 조건 업그레이드를 개량판으로 바꿀까요?",
+                            Cancelable = true,
+                            CancelLabel = "바꾸지 않는다",
+                            AfterGame = true,
+                            PlayerIndex = pl.Index, PlayerLabel = pl.Label
+                        };
+                        q.Add("개량판으로 바꾼다");
+                        if (Choose(q) == 0) improvedKeys.Add(key);
+                    }
+                }
                 CampaignVictory cv = Progress.ApplyCampaignVictory(Setup.HeroKey, Scenario, hpLeft, delay,
-                    prisonInPlay, V311ExperimentsEntered, engaged, removedAllies);
+                    prisonInPlay, V311ExperimentsEntered, engaged, removedAllies, improvedKeys);
                 if (!cv.Applied) return;
                 if (PlayerCount > 1)
                 {
@@ -180,44 +212,28 @@ namespace MarvelChampionsPC.Engine
                     }
                   }
                 }
-                // 3번(태스크마스터) 클리어 — 구출한 동료 중 1명을 골라 다음 시나리오로 데려간다.
+                // 3번(태스크마스터) 클리어 — 룰북 p.10: 구출한 플레이어마다
+                // 자기 구출분 전부를 자기 덱에 넣는다(그룹 1명 선택이 아니다).
                 if (cv.FirstClearOfStage && cv.Order == 3)
                 {
-                    var rescued = RescuedAllies.Distinct().ToList();
-                    if (rescued.Count > 0)
+                    foreach (PlayerState pl in Players.ToList())
                     {
-                        var rp = new ChoicePrompt
+                        var mine = RescuedAlliesByPlayer
+                            .Where(kv => kv.Key == pl.Index).Select(kv => kv.Value)
+                            .Distinct().ToList();
+                        // 격파자 기록이 없는 구출분(조우 효과 격파 등)은 첫 플레이어 몫.
+                        if (pl.Index == 0)
+                            foreach (string code in RescuedAllies.Distinct())
+                                if (!RescuedAlliesByPlayer.Any(kv => kv.Value == code) &&
+                                    !mine.Contains(code))
+                                    mine.Add(code);
+                        foreach (string code in mine)
                         {
-                            Title = "캠페인 보상",
-                            Message = "구출한 동료 중 1명을 골라 다음 시나리오로 데려갑니다.",
-                            Cancelable = false,
-                            AfterGame = true   // v3.5 — 승리 처리 뒤 보상 창
-                        };
-                        foreach (string code in rescued)
-                            rp.Add(CardDatabase.Get(code).Ko, null, "구출한 동료", true);
-                        for (int i = 0; i < rp.Options.Count && i < rescued.Count; i++)
-                            rp.Options[i].CardCode = rescued[i];
-                        int pick = Choose(rp);
-                        string chosen = (pick >= 0 && pick < rescued.Count) ? rescued[pick] : rescued[0];
-                        // 룰북: 구출 동료는 그룹이 1명을 골라 한 플레이어의 덱에 넣는다.
-                        PlayerState recipient = Players.Count > 0 ? Players[0] : null;
-                        if (Players.Count > 1)
-                        {
-                            var wp = new ChoicePrompt
-                            {
-                                Title = "캠페인 보상",
-                                Message = $"구출한 {Josa.Eul(CardDatabase.Get(chosen).Ko)} 어느 플레이어의 덱에 넣을까요?",
-                                Cancelable = false,
-                                AfterGame = true
-                            };
-                            foreach (PlayerState pl in Players) wp.Add(pl.Label);
-                            int wpick = Choose(wp);
-                            if (wpick >= 0 && wpick < Players.Count) recipient = Players[wpick];
+                            Progress.TakeCampaignAlly(Setup.HeroKey, code,
+                                CampaignPlayerKey(pl.Index));
+                            Say($"캠페인 보상: 구출한 {Josa.Eul(CardDatabase.Get(code).Ko)} {pl.Label}의 덱에 넣습니다.");
+                            Ui.Notify("캠페인 보상", "구출한 " + Josa.Eul(CardDatabase.Get(code).Ko) + " 데려갑니다.", code);
                         }
-                        Progress.TakeCampaignAlly(Setup.HeroKey, chosen,
-                            recipient != null ? CampaignPlayerKey(recipient.Index) : null);
-                        Say($"캠페인 보상: 구출한 {Josa.Eul(CardDatabase.Get(chosen).Ko)} {(recipient != null ? recipient.Label + "의 " : "")}덱에 넣습니다.");
-                        Ui.Notify("캠페인 보상", "구출한 " + Josa.Eul(CardDatabase.Get(chosen).Ko) + " 데려갑니다.", chosen);
                     }
                 }
                 foreach (string line in cv.Improved)
@@ -887,7 +903,9 @@ namespace MarvelChampionsPC.Engine
             CampaignSave save = CampaignSlot;
             int n = save != null ? save.DelayCounters : 0;
             if (n <= 0) return;
-            Say($"캠페인 기록: 지연 카운터 {n}개 → 메인 음모에 위협 {n}");
+            // 시나리오 구성 전수조사 구간3 — 룰북 p.15: 전문가 캠페인은 X[per_hero].
+            if (IsExpertCampaignMode) n *= PlayerCount;
+            Say($"캠페인 기록: 지연 카운터 {save.DelayCounters}개 → 메인 음모에 위협 {n}");
             PlaceThreat(MainScheme, n, "캠페인 기록");
         }
 

@@ -91,66 +91,105 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        /// <summary>익스퍼트 승리 지시 — 시나리오별로 원작 룰북에 적힌 지시를 처리한다.</summary>
+        /// <summary>익스퍼트 승리 지시 — GMW 5종 모두 룰북 Setup 항목이라
+        /// GmwExpertCampaignSetupSteps(캠페인 셋업)로 옮겼다(구간4 네뷸라·로난,
+        /// 구간2·3 검수 드랭·콜렉터 1·콜렉터 2). 승리 뒤에 실행하면 효과가 사라진다.</summary>
         public void GmwV311ExpertVictorySteps(GmwCampaign save)
         {
-            if (save == null || !IsExpertCampaignMode || Scenario == null) return;   // v3.15.3
-            switch (Scenario.Key)
+        }
+
+        private bool _gmwCollector1ExpertPending;
+
+        /// <summary>콜렉터 1 익스퍼트 캠페인 셋업 지시 — 손패를 받은 뒤 해결한다.
+        /// 각 플레이어: 손에서 카드 1장을 골라 수집품에 앞면으로 넣는다.</summary>
+        public void GmwResolveCollector1ExpertSetup()
+        {
+            if (!_gmwCollector1ExpertPending) return;
+            _gmwCollector1ExpertPending = false;
+            if (GameEnded) return;
+            foreach (PlayerState p in PlayersInPlayerOrder())
             {
-                case "drang":
-                    // 각 플레이어: 조우 덱에서 하수인이 나올 때까지 버리고, 그 하수인과 교전한 채로 놓는다.
-                    foreach (PlayerState p in PlayersInPlayerOrder())
-                    {
-                        if (GameEnded || p.Defeated) continue;
-                        Card m = V311DiscardEncounterUntil(c => c.Def.Kind == CardType.Minion, "익스퍼트 캠페인");
-                        if (m == null) continue;
-                        Say($"익스퍼트 캠페인: 버린 하수인 {Josa.QEul(m.Name)} {Josa.Wa(p.Label)} 교전 상태로 놓습니다.");
-                        using (As(p)) PutMinion(m, false);   // v3.15.8 — 버린 하수인을 놓는다
-                    }
-                    break;
-                case "collector1":
-                    // 각 플레이어: 손에서 카드 1장을 골라 수집품에 앞면으로 넣는다.
-                    foreach (PlayerState p in PlayersInPlayerOrder())
-                    {
-                        if (p.Defeated) continue;
-                        using (As(p))
-                        {
-                            Card pick = V311PickPrompt("익스퍼트 캠페인 — 수집품",
-                                "손에서 카드 1장을 골라 수집품에 앞면으로 넣습니다.", new List<Card>(Hand));
-                            if (pick == null) continue;
-                            Hand.Remove(pick);
-                            GmwPutIntoCollection(pick);
-                        }
-                    }
-                    break;
-                case "collector2":
-                    // 각 플레이어: 부착물이 나올 때까지 조우 덱 위를 버리고, 그 카드를 공개한다.
-                    foreach (PlayerState p in PlayersInPlayerOrder())
-                    {
-                        if (p.Defeated) continue;
-                        Card att = V311DiscardEncounterUntil(c => c.Def.Kind == CardType.Attachment, "익스퍼트 캠페인");
-                        if (att == null) continue;
-                        Say($"익스퍼트 캠페인: 부착물 {Josa.QEul(att.Name)} 공개합니다.");
-                        AttachToVillain(att);
-                    }
-                    break;
-                case "nebula":
-                    // 조우 덱에서 [[기법]] 부착물이 나올 때까지 버리고, 그 카드를 네뷸라에게 붙인다.
-                    {
-                        Card tech = V311DiscardEncounterUntil(c => c.Def.Kind == CardType.Attachment && GmwIsTechnique(c.Def.Code),
-                            "익스퍼트 캠페인");
-                        if (tech != null)
-                        {
-                            Say($"익스퍼트 캠페인: [[테크닉]] 부착물 {Josa.QEul(tech.Name)} 네뷸라에게 붙입니다.");
-                            AttachToVillain(tech);
-                        }
-                        break;
-                    }
-                case "ronan":
-                    // 메인 음모에 위협 1 추가.
-                    PlaceThreat(MainScheme, 1, "익스퍼트 캠페인");
-                    break;
+                if (p.Defeated) continue;
+                using (As(p))
+                {
+                    Card pick = V311PickPrompt("익스퍼트 캠페인 — 수집품",
+                        "손에서 카드 1장을 골라 수집품에 앞면으로 넣습니다.", new List<Card>(Hand));
+                    if (pick == null) continue;
+                    Hand.Remove(pick);
+                    GmwPutIntoCollection(pick);
+                }
             }
+        }
+
+        private int _gmwPendingExpertThreat;
+
+        /// <summary>
+        /// 시나리오 구성 전수조사 구간4 — 네뷸라·로난 익스퍼트 캠페인 셋업 지시.
+        /// 룰북 Campaign Instructions의 Setup 마지막 항목이다.
+        /// </summary>
+        public void GmwExpertCampaignSetupSteps()
+        {
+            if (!IsExpertCampaignMode || Scenario == null) return;
+            if (Scenario.Key == "drang")
+            {
+                // 각 플레이어: 조우 덱에서 하수인이 나올 때까지 버리고 교전 상태로 놓는다.
+                foreach (PlayerState p in PlayersInPlayerOrder())
+                {
+                    if (GameEnded || p.Defeated) continue;
+                    Card m = V311DiscardEncounterUntil(c => c.Def.Kind == CardType.Minion, "익스퍼트 캠페인");
+                    if (m == null) continue;
+                    Say($"익스퍼트 캠페인: 버린 하수인 {Josa.QEul(m.Name)} {Josa.Wa(p.Label)} 교전 상태로 놓습니다.");
+                    using (As(p)) PutMinion(m, false);
+                }
+            }
+            else if (Scenario.Key == "collector1")
+            {
+                // 손에서 골라 수집품에 넣는 지시라 시작 손패를 받은 뒤 해결한다.
+                _gmwCollector1ExpertPending = true;
+            }
+            else if (Scenario.Key == "collector2")
+            {
+                // 각 플레이어: 부착물이 나올 때까지 조우 덱 위를 버리고 그 카드를 공개한다.
+                foreach (PlayerState p in PlayersInPlayerOrder())
+                {
+                    if (p.Defeated) continue;
+                    Card att = V311DiscardEncounterUntil(c => c.Def.Kind == CardType.Attachment, "익스퍼트 캠페인");
+                    if (att == null) continue;
+                    Say($"익스퍼트 캠페인: 부착물 {Josa.QEul(att.Name)} 공개합니다.");
+                    AttachToVillain(att);
+                }
+            }
+            else if (Scenario.Key == "nebula")
+            {
+                // 조우 덱에서 [[테크닉]] 장착이 나올 때까지 버리고 네뷸라에게 붙인다.
+                // 공개가 아니라 버리고 붙이는 것이라 쇄도는 붙지 않는다(셋업 버리기와 같음).
+                Card tech = V311DiscardEncounterUntil(
+                    c => c.Def.Kind == CardType.Attachment && GmwIsTechnique(c.Def.Code),
+                    "익스퍼트 캠페인");
+                if (tech != null && Villain != null)
+                {
+                    tech.Zone = Zone.Play;
+                    InitEntryCounters(tech);
+                    tech.Host = Villain;
+                    Villain.Attachments.Add(tech);
+                    Say($"익스퍼트 캠페인: [[테크닉]] 장착 {Josa.QEul(tech.Name)} 네뷸라에게 붙입니다.");
+                }
+            }
+            else if (Scenario.Key == "ronan")
+            {
+                // 메인 음모에 위협 1 추가. 시작 위협 배치(V36, 대입)가 덮어쓰므로
+                // 그 뒤에 적용하도록 미룬다(GmwApplyPendingExpertThreat).
+                _gmwPendingExpertThreat += 1;
+            }
+        }
+
+        /// <summary>로난 익스퍼트 캠페인 셋업 위협을 시작 위협 배치 뒤에 적용한다(멱등).</summary>
+        public void GmwApplyPendingExpertThreat()
+        {
+            if (_gmwPendingExpertThreat <= 0 || GameEnded || MainScheme == null) return;
+            int n = _gmwPendingExpertThreat;
+            _gmwPendingExpertThreat = 0;
+            PlaceThreat(MainScheme, n, "익스퍼트 캠페인");
         }
 
         // ══════════════════════════════════════════════════════════════════

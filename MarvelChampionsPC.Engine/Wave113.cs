@@ -473,6 +473,10 @@ namespace MarvelChampionsPC.Engine
         public readonly List<Card> W113CampaignEnvs = new List<Card>();
         // 구간63 A5 — "멀리건 해결 뒤" 캠페인 환경 탐색(60206a·60207a·60208a) 연기 큐.
         public readonly List<Card> W113DeferredCampaignSearch = new List<Card>();
+        // 시나리오 구성 전수조사 구간13 — 미술관 강도 캠페인 진행 마크 위협은
+        // 셋업 중에 바로 놓으면 뒤이어 도는 V36PlaceMainSchemeStartThreat가
+        // 시작 위협(1[per_hero])으로 덮어써 사라진다. 시작 위협 뒤에 놓도록 지연한다.
+        private int _w113PendingCampaignThreat;
 
         /// <summary>이번 판이 캠페인 모드인가(캠페인 기록이 있거나 5개 시나리오 중 하나).</summary>
         public bool W113InCampaign =>
@@ -705,6 +709,7 @@ namespace MarvelChampionsPC.Engine
             W113BodegaUsedThisPhase.Clear();
             W113CampaignEnvs.Clear();
             W113DeferredCampaignSearch.Clear();
+            _w113PendingCampaignThreat = 0;
             W113PawnDiscountUsedThisRound = false;
             W113ManBullExcessThisAttack = -1;
             W113ClearActivationBonuses();
@@ -1142,7 +1147,8 @@ namespace MarvelChampionsPC.Engine
                     W113SyncProtectionThreat();
                     break;
                 case "art_museum_heist":
-                    PlaceThreat(MainScheme, marks * (W113Expert ? 2 : 1), "캠페인 진행");
+                    // 시작 위협(1[per_hero]) 배치 뒤에 더한다 — 지금 놓으면 덮인다.
+                    _w113PendingCampaignThreat += marks * (W113Expert ? 2 : 1);
                     break;
                 case "raft_breakout":
                     foreach (Card minion in Minions.Where(x => HasTrait(x, "Prisoner")).ToList())
@@ -1165,6 +1171,20 @@ namespace MarvelChampionsPC.Engine
                         W113RemoveStamina(support, marks, "캠페인 진행");
                     break;
             }
+        }
+
+        /// <summary>
+        /// 시나리오 구성 전수조사 구간13 — 지연해 둔 미술관 강도 캠페인 진행 위협을
+        /// 메인 음모 시작 위협이 놓인 뒤에 한 번만 더한다(Game.cs 셋업 끝에서 호출).
+        /// 셋업 중 배치라 위협 방지 난입은 열지 않는다(SmApplyPendingSetupThreat와 같은 처리).
+        /// </summary>
+        public void W113ApplyPendingCampaignThreat()
+        {
+            if (_w113PendingCampaignThreat <= 0 || GameEnded || MainScheme == null) return;
+            int n = _w113PendingCampaignThreat;
+            _w113PendingCampaignThreat = 0;
+            PlaceThreat(MainScheme, n, "캠페인 진행", allowInterrupt: false);
+            Ui.Refresh();
         }
 
         /// <summary>캠페인 환경 셋업 효과 해결.</summary>

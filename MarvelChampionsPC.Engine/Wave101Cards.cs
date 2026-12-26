@@ -308,7 +308,7 @@ namespace MarvelChampionsPC.Engine
             {
                 case "56002": // 문 나이트 — 강제: 하수인을 불러 기절·혼란
                 {
-                    Card minion = W101SearchEncounterMinion(owner, "문 나이트", false);
+                    Card minion = W101SearchEncounterMinion(owner, "문 나이트", false, forced: true);
                     if (minion != null)
                     {
                         AddStatus(minion, Status.Stunned, "기절");

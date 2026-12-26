@@ -401,7 +401,8 @@ namespace MarvelChampionsPC.Engine
             // 메인 음모 1B 방해: 팀에 플레이어가 2명 이상이면 방해 2[per_hero].
             if (PlayerCount > 1 && MainScheme != null && MainScheme.Def != null &&
                 (MainScheme.Def.Code == "56141b" || MainScheme.Def.Code == "56172b" ||
-                 MainScheme.Def.Code == "56199b" || MainScheme.Def.Code == "56200b"))
+                 MainScheme.Def.Code == "56199b" || MainScheme.Def.Code == "56200b" ||
+                 MainScheme.Def.Code == "57044b"))
             {
                 int hinder = 2 * PlayerCount;
                 PlaceThreat(MainScheme, hinder, "방해", allowInterrupt: false);

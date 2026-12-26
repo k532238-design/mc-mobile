@@ -203,10 +203,14 @@ namespace MarvelChampionsPC.Engine
                 var prevPair = Progress.NeCampaignPairs.FirstOrDefault(p => p[0] == prevPick);
                 if (prevPair != null && !camp.Earned.Contains(prevPair[1])) pick = prevPick;
             }
-            // 웨이브7 검수(40191~40204) — 완료하지 못한 캠페인 부가 음모는 다음 시나리오에서 다시 고를 수 있다.
-            // (완료해 환경을 얻은 것만 제외한다. 대응 조우 카드는 아래에서 중복 없이 한 번만 섞는다.)
+            // 시나리오 구성 전수조사 구간8 — 룰북 캠페인 셋업: 이전 시나리오에서
+            // 고르지 않은 캠페인 플레이어 부가 음모를 고른다. 격파하지 못한 채
+            // 시나리오를 끝내면 그 부가 음모는 캠페인에서 제거돼 다시 고를 수
+            // 없다(같은 시나리오 재도전 때만 위 prevPick으로 그대로 쓴다).
+            var chosenBefore = new HashSet<string>(
+                camp.Chosen.Where(kv => kv.Key != order).Select(kv => kv.Value));
             var pool = Progress.NeCampaignPairs
-                .Where(p => !camp.Earned.Contains(p[1]))
+                .Where(p => !camp.Earned.Contains(p[1]) && !chosenBefore.Contains(p[0]))
                 .Select(p => p[0]).ToList();
             if (pool.Count == 0) pool = Progress.NeCampaignPairs.Select(p => p[0]).ToList();
             if (string.IsNullOrEmpty(pick))
@@ -230,17 +234,56 @@ namespace MarvelChampionsPC.Engine
                 Say($"{Josa.QEul(CardDatabase.Get(pair[2]).Ko)} 조우 덱에 섞습니다. (캠페인 내내)");
             }
 
+            // 3-1) 익스퍼트 캠페인 — 지난 시나리오 남은 체력으로 시작하고,
+            // 시나리오별 비용을 내면 최대 체력까지 회복할 수 있다(룰북 캠페인 셋업).
+            // 시나리오 구성 전수조사 구간8 — 기록만 하고 적용하지 않던 것을 고쳤다.
+            // (5번 스트라이프는 구간9 범위라 여기서 다루지 않는다.)
+            if (order >= 2 && order <= 4) W72ApplyExpertCarry(camp, order);
+
             // 4) 시나리오별 지시.
             switch (order)
             {
                 case 2:
-                    // 이전에 구한 몰록 1명마다 한 플레이어가 덱에서 카드 1장을 찾아 손에 넣는다.
+                    // 이전에 구한 몰록 1명마다 플레이어 한 명을 골라, 그 플레이어가
+                    // 자기 덱에서 카드 1장을 찾아 손에 넣고 덱을 섞는다(룰북 캠페인 셋업).
+                    // 시나리오 구성 전수조사 구간8 — 전에는 순서대로 덱 맨 위를 뽑게 했다.
                     for (int i = 0; i < camp.MorlocksSaved && Players.Count > 0; i++)
                     {
-                        PlayerState p = Players[i % Players.Count];
-                        if (p == null || p.Defeated || GameEnded) continue;
-                        using (As(p)) { DrawToHand(1); }
-                        Say($"구한 몰록: {Josa.Iga(p.Label)} 카드 1장을 찾아 손에 넣습니다.");
+                        if (GameEnded) break;
+                        var alive = Players.Where(x => x != null && !x.Defeated).ToList();
+                        if (alive.Count == 0) break;
+                        PlayerState p = alive[0];
+                        if (alive.Count > 1)
+                        {
+                            var askP = new ChoicePrompt
+                            {
+                                Title = "구한 몰록",
+                                Message = "덱에서 카드 1장을 찾아 손에 넣을 플레이어를 고르세요.",
+                                Cancelable = false
+                            };
+                            foreach (PlayerState x in alive) askP.Add(x.Label, x);
+                            int pi = Choose(askP);
+                            if (pi >= 0 && pi < alive.Count) p = alive[pi];
+                        }
+                        using (As(p))
+                        {
+                            if (Deck.Count == 0) continue;
+                            var ask = new ChoicePrompt
+                            {
+                                Title = "구한 몰록",
+                                Message = "덱에서 카드 1장을 찾아 손에 넣으세요.",
+                                Cancelable = false
+                            };
+                            foreach (Card c in Deck.ToList()) ask.Add(c.Name, c);
+                            int foundPick = Choose(ask);
+                            Card found = foundPick >= 0 && foundPick < ask.Options.Count
+                                ? (Card)ask.Options[foundPick].Tag : Deck[0];
+                            Deck.Remove(found);
+                            found.Zone = Zone.Hand;
+                            EnterHand(p, found);
+                            Shuffle(Deck);
+                            Say($"구한 몰록: {Josa.Iga(p.Label)} 카드 1장을 찾아 손에 넣습니다.");
+                        }
                     }
                     if (camp.Earned.Count > 0)
                     {
@@ -259,9 +302,16 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case 4:
                     {
-                        Card away = NewCard("40146");
+                        // 시나리오 구성 전수조사 구간8(구간9 넘김) — 순간이동으로
+                        // 사라짐(40146)은 조우 세트에 이미 1장 들어 있다. 새로 만들면
+                        // 덱의 원본이 남아 중복되므로 덱에서 꺼내 플레이에 놓는다.
+                        // 추가 위협은 캠페인 환경 1개당 1(고정) — 인원수를 곱하지 않는다.
+                        Card away = EncounterDeck.FirstOrDefault(
+                            x => x.Def != null && x.Def.Code == "40146");
+                        if (away == null) away = NewCard("40146");
+                        EncounterDeck.Remove(away);
                         PutSideScheme(away, "캠페인", false);
-                        int extra = camp.Earned.Count * PlayerCount;
+                        int extra = camp.Earned.Count;
                         away.Threat += extra;
                         if (extra > 0) Say($"순간이동으로 사라짐: 캠페인 환경 {camp.Earned.Count}개 → 위협 +{extra}");
                         W72HopeDamageChoice(away);
@@ -270,7 +320,9 @@ namespace MarvelChampionsPC.Engine
                 case 5:
                     {
                         Card grasp = W72FindSide("40168a");
-                        int extra = camp.Earned.Count * PlayerCount;
+                        // 시나리오 구성 전수조사 구간9 — 룰북 Campaign Setup은 환경 1개당
+                        // 위협 1(고정)이다. 인원수를 곱하면 2인전에서 두 배가 된다.
+                        int extra = camp.Earned.Count;
                         if (grasp != null && extra > 0)
                         {
                             grasp.Threat += extra;
@@ -303,11 +355,73 @@ namespace MarvelChampionsPC.Engine
                                 }
                             }
                         }
+                        // 시나리오 구성 전수조사 구간9 — 룰북: "Shuffle the encounter
+                        // discard pile into the encounter deck." 버린 카드가 버린 더미에
+                        // 남으면 조우 덱 장수가 그만큼 줄어든다.
+                        foreach (Card c in EncounterDiscard.ToList())
+                        {
+                            EncounterDiscard.Remove(c);
+                            c.Zone = Zone.EncounterDeck;
+                            EncounterDeck.Add(c);
+                        }
                         Shuffle(EncounterDeck);
                         break;
                     }
             }
             Ui.Refresh();
+        }
+
+        /// <summary>
+        /// 익스퍼트 캠페인 지속 피해 — 기록된 남은 체력으로 시작한다.
+        /// 회복 비용은 시나리오마다 다르다: 도주 중·미스터 시니스터는 메인 음모에
+        /// 가속 토큰 1개, 저거너트는 뒷면 조우 카드 1장(룰북 캠페인 셋업).
+        /// 지난 판에 쓰러졌던 플레이어(기록 0)는 비용을 내고 회복해 합류한다.
+        /// </summary>
+        private void W72ApplyExpertCarry(W72Campaign camp, int order)
+        {
+            if (!IsExpertCampaignMode) return;
+            if (camp.PartyHp == null || camp.PartyHp.Count == 0) return;
+            bool facedownCost = order == 3;
+            string costLabel = facedownCost
+                ? "뒷면 조우 카드 1장을 받고 최대 체력까지 회복한다"
+                : "메인 음모에 가속 토큰 1개를 놓고 최대 체력까지 회복한다";
+            for (int i = 0; i < Players.Count; i++)
+            {
+                PlayerState p = Players[i];
+                if (p == null || p.Identity == null || p.Defeated) continue;
+                if (i >= camp.PartyHp.Count) continue;
+                int recorded = camp.PartyHp[i];
+                using (As(p))
+                {
+                    int max = Identity.MaxHp;
+                    if (recorded >= max) continue;
+                    if (recorded <= 0)
+                    {
+                        // 쓰러졌던 플레이어는 비용을 내고 회복해야 합류할 수 있다.
+                        Identity.Damage = 0;
+                        if (facedownCost) Wave3GiveFacedownEncounter(p, "익스퍼트 캠페인 합류");
+                        else PlaceAccelerationTokenOnMain("익스퍼트 캠페인 합류");
+                        Say($"익스퍼트 캠페인: {Josa.Iga(p.Label)} 비용을 내고 최대 체력으로 합류합니다.");
+                        continue;
+                    }
+                    Identity.Damage = max - recorded;
+                    Say($"익스퍼트 캠페인: {Josa.Iga(p.Label)} 남은 체력 {recorded}/{max} 로 시작합니다.");
+                    var ask = new ChoicePrompt
+                    {
+                        Title = "체력 회복 선택",
+                        Message = $"남은 체력 {recorded}/{max} 로 시작합니다. 비용을 내고 최대 체력까지 회복할 수 있습니다.",
+                        CancelLabel = "남은 체력으로 계속한다"
+                    };
+                    ask.Add(costLabel);
+                    if (Choose(ask) == 0)
+                    {
+                        Identity.Damage = 0;
+                        if (facedownCost) Wave3GiveFacedownEncounter(p, "익스퍼트 캠페인 회복");
+                        else PlaceAccelerationTokenOnMain("익스퍼트 캠페인 회복");
+                        Say($"{p.Label}: 최대 체력까지 회복합니다.");
+                    }
+                }
+            }
         }
 
         private string W72ChooseCampaignPss(List<string> pool)
@@ -330,22 +444,35 @@ namespace MarvelChampionsPC.Engine
 
         private void W72DealBlackTom()
         {
-            var cards = new List<string> { "40132", "40133" };
-            W72Shuffle(cards);
+            // 시나리오 구성 전수조사 구간8 — 블랙 톰 캐시디(40132)와 기어드는
+            // 버드나무(40133)는 이미 조우 덱에 들어 있다. 새로 만들면 원래
+            // 카드가 덱에 남아 중복되므로, 덱에서 꺼내 섞어 나눠주고 남은
+            // 카드는 조우 덱으로 되돌려 섞는다(룰북 캠페인 셋업).
+            var cards = new List<Card>();
+            foreach (string code in new[] { "40132", "40133" })
+            {
+                Card c = EncounterDeck.FirstOrDefault(x => x.Def != null && x.Def.Code == code);
+                if (c == null) c = NewCard(code);
+                EncounterDeck.Remove(c);
+                cards.Add(c);
+            }
+            for (int i = cards.Count - 1; i > 0; i--)
+            {
+                int j = Rng.Next(i + 1);
+                Card t = cards[i]; cards[i] = cards[j]; cards[j] = t;
+            }
             foreach (PlayerState p in PlayersInPlayerOrder())
             {
                 if (p.Defeated) continue;
                 if (cards.Count == 0) break;
-                string code = cards[0];
+                Card c = cards[0];
                 cards.RemoveAt(0);
-                Card c = NewCard(code);
                 c.Zone = Zone.SetAside;
                 W97DealFacedownEncounter(p, c);
                 Say($"{p.Label}: 뒷면 조우 카드 {Josa.QEul(c.Name)} 받습니다. (블랙 톰 캐시디 셋업)");
             }
-            foreach (string code in cards)
+            foreach (Card c in cards)
             {
-                Card c = NewCard(code);
                 c.Zone = Zone.EncounterDeck;
                 EncounterDeck.Add(c);
             }

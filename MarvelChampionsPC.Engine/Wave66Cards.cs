@@ -762,7 +762,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>부가 음모가 격파되면 플레이 영역의 '사건 구성'에 단서 카운터.</summary>
         public void W66BuildTheCaseInPlay()
         {
-            if (!IsMojoMania) return;
+            // 시나리오 구성 전수조사 구간6 — 장르 모듈러는 일반 시나리오에서도 쓴다.
             foreach (Card ob in W66AllPlay.Where(c => c.Def != null && c.Def.Code == "39036").ToList())
                 W66BuildTheCase(ob);
         }
@@ -1268,7 +1268,7 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public void W66AfterMinionActivation(Card minion, bool activationCancelled = false)
         {
-            if (!IsMojoMania || minion == null || minion.Def == null || GameEnded) return;
+            if (minion == null || minion.Def == null || GameEnded) return;
             if (activationCancelled) return;
             // 암약 활성화 뒤에도 '활성화한 뒤' 강제 반응은 발동한다.
             if (IsTextBlanked(minion)) return;
@@ -1346,7 +1346,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>39059 아이스-테로이드 M — 라운드 끝에 선 플레이어가 하수인을 찾아 교전.</summary>
         public void W66IceTeroidEndOfRound()
         {
-            if (!IsMojoMania || !SideSchemes.Any(s => s.Def != null && s.Def.Code == "39059" && !IsTextBlanked(s))) return;   // 구간37 A4 — 본문 무효면 라운드 끝 소환도 없다
+            if (!SideSchemes.Any(s => s.Def != null && s.Def.Code == "39059" && !IsTextBlanked(s))) return;   // 구간37 A4 — 본문 무효면 라운드 끝 소환도 없다
             PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
             using (As(first))
             {
@@ -1373,7 +1373,7 @@ namespace MarvelChampionsPC.Engine
 
         public bool W66ResolveObligation(Card c)
         {
-            if (!IsMojoMania || c == null || c.Def == null) return false;
+            if (c == null || c.Def == null) return false;
             string code = c.Def.Code;
             if (code != "39030" && code != "39036" && code != "39061" && code != "39062" &&
                 code != "39063" && code != "39064" && code != "39065") return false;
@@ -1802,7 +1802,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>하수인이 공격하기 전 난입 — 파이로 4.0.</summary>
         public void W66BeforeMinionAttack(Card minion)
         {
-            if (!IsMojoMania || minion == null || minion.Def == null) return;
+            if (minion == null || minion.Def == null) return;
             if (minion.Def.Code == "39057" && Form == Form.Hero) W66PyroAttacks(minion);
         }
 
@@ -1811,7 +1811,7 @@ namespace MarvelChampionsPC.Engine
         /// <param name="attacked">이번 활성화가 공격이었는가(암약이면 false).</param>
         public void W66AfterMinionAttack(Card minion, bool dealt, bool activation = true, bool attacked = true)
         {
-            if (!IsMojoMania || minion == null || minion.Def == null || GameEnded) return;
+            if (minion == null || minion.Def == null || GameEnded) return;
             bool damagedCharacter = dealt || LastAttackDamagedCharacters.Count > 0;
             switch (minion.Def.Code)
             {

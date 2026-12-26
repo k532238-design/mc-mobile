@@ -71,6 +71,60 @@ namespace MarvelChampionsPC.EngineTests
             ui.Chooser = p => 0;
             Check(g.Villain != null && g.W113ArtOn(g.Villain).Count == 1, "미술관 셋업: 미술품 1장 빌런 장착");
             Check(g.W113EscalationX() == 2, "미술관 에스컬레이션 X = 미술품 1 + 1");
+            Check(g.CurrentEscalationTotal == 2, "미술관 1인 에스컬레이션 총량 = X 2",
+                "total=" + g.CurrentEscalationTotal);
+
+            // 시나리오 구성 전수조사 구간13 — 60121b 가속 '+X'는 인당 아이콘이 없는
+            // 고정 총량이다. 2인전에서도 미술품 1장 기준 2만 놓아야 한다(4 아님).
+            Game gArtDuo = NewDuo(ui, "art_museum_heist", Difficulty.Normal, "cops",
+                "spider-man", "captain-marvel");
+            Check(gArtDuo.PlayerCount == 2 && gArtDuo.W113ArtOn(gArtDuo.Villain).Count == 1 &&
+                  gArtDuo.CurrentEscalation == 2 && gArtDuo.CurrentEscalationTotal == 2,
+                "미술관 2인 에스컬레이션 총량 = X 2 (인원 곱셈 없음)",
+                "esc=" + gArtDuo.CurrentEscalation + " total=" + gArtDuo.CurrentEscalationTotal);
+            Check(gArtDuo.CurrentEscalationNote.Contains("미술품+1"),
+                "미술관 에스컬레이션 표시 문구", gArtDuo.CurrentEscalationNote);
+
+            // 시나리오 구성 전수조사 구간13 — 캠페인 진행 마크 위협은 시작 위협에
+            // 덮이지 않고 더해진다. 표준 1인: 시작 1 + 마크 2×1 = 3.
+            // 전문가 2인: 시작 1×2 + 마크 2×2 = 6.
+            Game NewArtCampaign(Difficulty diff, int marks, bool duo)
+            {
+                var progress = Progress.CreateNew();
+                progress.AutoSave = false;
+                foreach (string key in Progress.FneScenarioKeys)
+                    if (!progress.Data.UnlockedScenarios.Contains(key))
+                        progress.Data.UnlockedScenarios.Add(key);
+                foreach (string hero in new[] { "spider-man", "captain-marvel" })
+                    if (!progress.Data.UnlockedHeroes.Contains(hero))
+                        progress.Data.UnlockedHeroes.Add(hero);
+                FneCampaign camp = progress.FneOf("spider-man");
+                camp.InitialProgressionDone = true;
+                camp.ProgressMarks["art_museum_heist"] = marks;
+                camp.VillainByScenario["art_museum_heist"] = "hammerhead";
+                var setup = new GameSetup("art_museum_heist", diff, "cops", "spider-man");
+                if (duo) { setup.PlayerCount = 2; setup.HeroKey2 = "captain-marvel"; }
+                ui.Chooser = p => p.Mode == ChoiceMode.Interrupt && p.Cancelable ? -1 : 0;
+                var game = new Game(ui, 13013) { Progress = progress };
+                game.NewGame(setup);
+                return game;
+            }
+            Game gArtCamp = NewArtCampaign(Difficulty.Normal, 2, false);
+            Check(gArtCamp.MainScheme != null && gArtCamp.MainScheme.Threat == 3 &&
+                  gArtCamp.Threat == 3,
+                "미술관 캠페인 표준 1인: 시작 위협 1 + 진행 마크 위협 2 = 3",
+                "scheme=" + (gArtCamp.MainScheme?.Threat.ToString() ?? "null") +
+                " mirror=" + gArtCamp.Threat);
+            Game gArtCampExpert = NewArtCampaign(Difficulty.Expert, 2, true);
+            Check(gArtCampExpert.PlayerCount == 2 && gArtCampExpert.MainScheme != null &&
+                  gArtCampExpert.MainScheme.Threat == 6 && gArtCampExpert.Threat == 6,
+                "미술관 캠페인 전문가 2인: 시작 위협 2 + 진행 마크 위협 4 = 6",
+                "scheme=" + (gArtCampExpert.MainScheme?.Threat.ToString() ?? "null") +
+                " mirror=" + gArtCampExpert.Threat);
+            // 지연분은 한 번만 적용된다(재호출해도 늘지 않음).
+            gArtCampExpert.W113ApplyPendingCampaignThreat();
+            Check(gArtCampExpert.MainScheme.Threat == 6,
+                "미술관 캠페인 진행 위협 지연분 멱등", "threat=" + gArtCampExpert.MainScheme.Threat);
 
             // 도주 셋업: 속도 카운터 1개(일반), 선두 빌런 장착
             Game g2 = NewSetup(ui, "the_getaway", Difficulty.Normal, "drive", "spider-man");
@@ -85,6 +139,42 @@ namespace MarvelChampionsPC.EngineTests
             Check(g3.W113ProtectionSchemes.Count == g3.PlayerCount, "보호비 셋업: 플레이어별 메인 음모");
             Check(g3.W113SetAsideSchemes.Count == 5 - g3.PlayerCount, "보호비 셋업: 남은 음모 따로 빼 둠");
             Check(g3.MainScheme == g3.W113ProtectionSchemes[0], "보호비: MainScheme은 첫 플레이어 음모와 동기화");
+
+            // 시나리오 구성 전수조사 구간12 — 보호비 갈취 캠페인 진행 마크 위협.
+            // 시작 위협 0이라 시작 위협 대입(V36PlaceMainSchemeStartThreat, t<=0이면
+            // 건너뜀)에 덮이지 않고, 룰북대로 각 메인 음모마다 놓인다.
+            // 표준 1인 마크 2개 = 음모에 2, 전문가 2인 마크 2개 = 각 음모에 4.
+            Game NewProtectionCampaign(Difficulty diff, int marks, bool duo)
+            {
+                var progress = Progress.CreateNew();
+                progress.AutoSave = false;
+                foreach (string key in Progress.FneScenarioKeys)
+                    if (!progress.Data.UnlockedScenarios.Contains(key))
+                        progress.Data.UnlockedScenarios.Add(key);
+                foreach (string hero in new[] { "spider-man", "captain-marvel" })
+                    if (!progress.Data.UnlockedHeroes.Contains(hero))
+                        progress.Data.UnlockedHeroes.Add(hero);
+                FneCampaign camp = progress.FneOf("spider-man");
+                camp.InitialProgressionDone = true;
+                camp.ProgressMarks["protection_racket"] = marks;
+                camp.VillainByScenario["protection_racket"] = "hammerhead";
+                var setup = new GameSetup("protection_racket", diff, "disasters", "spider-man");
+                if (duo) { setup.PlayerCount = 2; setup.HeroKey2 = "captain-marvel"; }
+                ui.Chooser = p => p.Mode == ChoiceMode.Interrupt && p.Cancelable ? -1 : 0;
+                var game = new Game(ui, 12060) { Progress = progress };
+                game.NewGame(setup);
+                return game;
+            }
+            Game gProtCamp = NewProtectionCampaign(Difficulty.Normal, 2, false);
+            Check(gProtCamp.W113ProtectionSchemes.Count == 1 &&
+                  gProtCamp.W113ProtectionSchemes[0].Threat == 2,
+                "보호비 캠페인 표준 1인: 진행 마크 위협 2 (시작 위협 0에 덮이지 않음)",
+                "threat=" + gProtCamp.W113ProtectionSchemes[0].Threat);
+            Game gProtCampExpert = NewProtectionCampaign(Difficulty.Expert, 2, true);
+            Check(gProtCampExpert.W113ProtectionSchemes.Count == 2 &&
+                  gProtCampExpert.W113ProtectionSchemes.All(s => s.Threat == 4),
+                "보호비 캠페인 전문가 2인: 각 메인 음모에 진행 마크 위협 4",
+                "threats=" + string.Join(",", gProtCampExpert.W113ProtectionSchemes.Select(s => s.Threat)));
 
             // 래프트 탈옥 셋업: 마스터 키 빌런 장착
             Game g4 = NewSetup(ui, "raft_breakout", Difficulty.Normal, "the_owl", "spider-man");

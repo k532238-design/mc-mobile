@@ -107,6 +107,26 @@ namespace MarvelChampionsPC.EngineTests
             AoSCampaign clone = camp.Clone();
             clone.BoardCounters["50181a"] = 0;
             Check(camp.BoardCounters["50181a"] == 3, "캠페인 슬롯 복제는 원본과 분리");
+
+            // 시나리오 구성 전수조사 구간11 — 캠페인 제모 추가 구성 장수.
+            // 어댑토이드 하수인 50113은 각 복사본 4장, 생존 문스톤의 중력 끌어당기기
+            // 세트는 6장(50141·50142 각 2장), 졸트 50133은 본인 1장만(빌런 세트 제외).
+            Game g2 = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "spider-man");
+            var camp2 = new AoSCampaign();
+            camp2.SurvivingThunderbolts.AddRange(new[] { "50139", "50133" });
+            int added = g2.W94AddCampaignZemoExtras(camp2);
+            Check(added == 11, "캠페인 제모 추가 구성 11장(어댑토이드 4+문스톤 세트 6+졸트 1)",
+                added.ToString());
+            Check(g2.EncounterDeck.Count(c => c.Def.Code == "50113") == 4,
+                "어댑토이드 하수인 4장 모두 조우 덱에");
+            Check(g2.EncounterDeck.Count(c => c.Def.Code == "50141") == 2 &&
+                  g2.EncounterDeck.Count(c => c.Def.Code == "50142") == 2,
+                "생존 썬더볼트 세트 중복 장수 유지");
+            Check(g2.EncounterDeck.Count(c => c.Def.Code == "50133") == 1 &&
+                  !g2.EncounterDeck.Any(c => c.Def.Code == "50134"),
+                "졸트는 1장만, 썬더볼츠 빌런 세트는 제외");
+            Check(g2.W94AddCampaignZemoExtras(camp2) == 0,
+                "캠페인 제모 추가 구성 재호출 멱등");
         }
     }
 }

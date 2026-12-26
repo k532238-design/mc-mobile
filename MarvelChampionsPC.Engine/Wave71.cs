@@ -493,8 +493,20 @@ namespace MarvelChampionsPC.Engine
             ThreatRemovalSource via = ThreatRemovalSource.Direct)
         {
             if (GameEnded || scheme == null) return;
-            // 케이블 — 케이블 본인이 부가 음모를 격파했으면 준비(단계당 1회).
+            // 2026-12-26 — 케이블·그레이몰킨·임무 지휘관은 전부 선택 반응이라
+            // 공개 과정 중이면 강제 반응 뒤로 연기한다(격파자는 지금 확정).
             PlayerState credit = defeatCredit ?? LastSchemeDefeatCredit ?? CurrentDefeatCredit();
+            if (TryDeferRevealResponse("부가 음모 격파 반응", "부가 음모가 격파된 뒤",
+                    () => { W71AfterSideSchemeDefeatedNow(scheme, credit, via); return true; }))
+                return;
+            W71AfterSideSchemeDefeatedNow(scheme, credit, via);
+        }
+
+        private void W71AfterSideSchemeDefeatedNow(Card scheme, PlayerState credit,
+            ThreatRemovalSource via)
+        {
+            if (GameEnded || scheme == null) return;
+            // 케이블 — 케이블 본인이 부가 음모를 격파했으면 준비(단계당 1회).
             // 웨이브7 검수(40001a) — 케이블 면의 반응이라 히어로 형태일 때만, 본문 무효는 그 플레이어 기준.
             // 웨이브7 확인 필요 4 — "After Cable defeats"라 동료 저지로 격파한 것은 케이블이
             // 격파한 게 아니다. 조우 효과 격파도 마찬가지라, 케이블 본인 저지(HeroThwart)와
@@ -596,6 +608,18 @@ namespace MarvelChampionsPC.Engine
         /// 건너뛰었고, 조종자·형태를 보지 않았으며 플레이어 부가 음모는 제외했다.
         /// </summary>
         public void W71ForcedAmnesia(Card scheme)
+        {
+            if (GameEnded || scheme == null || scheme.Def == null) return;
+            if (scheme.Def.Permanent) return;
+            if (scheme.Zone == Zone.Removed) return;
+            // 2026-12-26 — 히어로 선택 반응이라 공개 과정 중이면 강제 반응 뒤로 연기.
+            if (TryDeferRevealResponse("강제 기억상실", "부가 음모가 격파된 뒤",
+                    () => { W71ForcedAmnesiaNow(scheme); return true; }))
+                return;
+            W71ForcedAmnesiaNow(scheme);
+        }
+
+        private void W71ForcedAmnesiaNow(Card scheme)
         {
             if (GameEnded || scheme == null || scheme.Def == null) return;
             if (scheme.Def.Permanent) return;

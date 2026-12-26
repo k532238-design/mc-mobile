@@ -1,5 +1,8 @@
 {
  "_dataFixes": [
+  "2026-12-26 시나리오 구성 전수조사 구간2·3 검수: collector2 villain.normal에서 전문가 전용 16081a(B1) 제거(표준은 16080a A1 한 장), 16080b/16081a 한글명 면 표기 스왑 수정(A2/B1), 메인 음모 B면 stage 표기 13장(07001·04061~04063·04079·04096·04112·04113·04128·04129·11007·11009·11013)을 숫자에서 1B 형식으로, kang modules에 팩 동봉 모듈러 anachronauts·mot 추가(recommend temporal 유지). 재생성 시 유지할 것.",
+  "2026-12-26 시나리오 구성 전수조사 구간7: 마고그 조우 세트 entries 중복 분할(39010이 x1씩 두 번, 총 8장 동일)과 스파이럴 조우 세트 entries 중복 분할(39018·39019가 x1씩 두 번, 총 6장 동일)을 x2 한 항목으로 정규화. 생성 스크립트 tools/gen_wave66.py는 구간8에서 entries 합산으로 동기화돼 있고, 스파이럴 일반 빌런 단계도 (I)(II)=39012a,39013a로 스크립트를 맞췄다(2026-12-12 웨이브7 확인 필요 2 기록 유지). 재생성 시 유지할 것.",
+  "2026-12-26 시나리오 구성 전수조사 구간8: 모조 조우 세트 entries 중복 분할(39029·39032·39033이 x1씩 두 번) → x2 한 항목으로 정규화(총 11장 동일). 고대 의식 45163 baseThreatFixed:true 추가(시작 위협 5 고정 판단 — 임계 10·제거 5 고정 설계와 AoA 영속·셋업 부가 음모 고정 관행 근거, 실물 이미지 미대조). 생성 스크립트 tools/gen_wave66.py entries 합산, tools/wave83_data.py OVERRIDE 동기화. 재생성 시 유지할 것.",
   "2026-12-26 기본덱 전수조사 구간6~7: 32022~32024·32052~32054·33024~33026·34025~34027 에너지/천재/힘 재판 12장 maxOne:true 제거(본문은 Max 1 per deck뿐, 플레이어당 1장 문구 없음 — 자원 카드는 플레이 영역에 놓지 않음). 34024 휴식 시간·36026 인내력 maxOne:true 추가(본문 Max 1 per player, 필드 누락 — 엔진은 본문에서 파생해 플레이 판정은 정상이었으나 재판본과 표기 통일). 범위 밖 기록분 04016 팀 훈련·05023 인내력도 같은 패턴이라 함께 maxOne:true 추가. 생성 스크립트 tools/gen_wave6.py·gen_wave63.py·gen_wave64.py MAX_ONE, tools/wave2_ko.py·wave1_msm.py 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
   "2026-12-26 기본덱 전수조사 구간8: 38013 침착함·43019 \"이제 화났어\"·43027 인내력 maxOne:true 추가(본문 Max 1 per player, 필드 누락 — 엔진은 본문에서 파생해 플레이 판정은 정상이었으나 재판본 09020 침착함 등 다른 카드와 필드 표기 통일). 40022 언캐니 엑스포스·40023 임무 지휘관 maxOne:true 제거(40022 본문은 Max 1 [[TEAM]] card per player라 팀 카드 제한이 따로 검사되고 다른 팀 카드 22033·36018 등과 표기 통일, 40023은 고유 카드일 뿐 플레이어당 1장 문구가 없음). 생성 스크립트 tools/gen_wave65.py MAX_ONE·tools/ko_wave74.py MAX_ONE·tools/ko_wave71.py MAX_ONE 동기화(ko_wave73.py MAX_ONE의 42032도 구간41 기수정과 맞춰 제거). 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
   "2026-12-26 기본덱 전수조사 구간9: 44029 치유 인자·45013 팀 훈련·45043 피의 분노·45044 방어 시험·47013 변장·47020 X-유전자·48014 운명의 전환 maxOne:true 추가(본문 Max 1 per player, 필드 누락 — 엔진은 본문에서 파생해 플레이 판정은 정상이었으나 재판본 38019 X-유전자 등 다른 카드와 필드 표기 통일). 생성 스크립트 tools/ko_wave74.py MAX_ONE·tools/wave82_data.py OVERRIDE·tools/wave84_data.py OVERRIDE 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
@@ -96,7 +99,8 @@
   "구간57: spider_woman_leader fixedModules 4개(스파이더맨·디펜더스·헬스키친·클록 & 대거) 추가",
   "2026-12-25 구간58 P2: she_hulk_leader·vision_leader fixedModules 사전 구성 4종 추가(쉬헐크 shield_ops·thunderbolts·taskmaster·deadly_duo / 비전 young_avengers·scarlet_twins·moon_knight·royal_guard), 프래그먼트 동기화",
   "2026-12-26 구간61 E9: 60001a 데어데블 thw 1->2(실물 2 THW, CDB 오류), 히어로 면 강제 난입 문단 text/textEn 추가, 프래그먼트 동기화",
-  "2026-12-26 구간62 E20: 60093 마지아 부두목 boost 0->1(실물 부스트 아이콘 1개, MarvelCDB boost null 오류), 프래그먼트 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조."
+  "2026-12-26 구간62 E20: 60093 마지아 부두목 boost 0->1(실물 부스트 아이콘 1개, MarvelCDB boost null 오류), 프래그먼트 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
+  "2026-12-26 시나리오 구성 전수조사 구간10: en_sabah_nur fixedModules에서 age_of_apocalypse 제거(단독 구성은 셀레스티얼 기술·아카바 일족 2세트, 아포칼립스의 시대 모듈러는 AoA 캠페인 셋업에서만 섞음 — Wave83Campaign이 캠페인 때 추가), thunderbolts modules에 영웅 팩 썬더볼트 세트 4종(extreme_risk·growing_strong·techno·whiteout) 추가(정예 썬더볼트 하수인 세트는 전부 자격 있음). tools/wave83_data.py 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조."
  ],
  "cards": {
   "01001a": {
@@ -11755,7 +11759,7 @@
    "code": "04061",
    "ko": "아테나 산 공격 (1B)",
    "en": "Attack on Mount Athena",
-   "stage": "1",
+   "stage": "1B",
    "type": "MainScheme",
    "set": "crossbones",
    "faction": "encounter",
@@ -11815,7 +11819,7 @@
    "code": "04062",
    "ko": "인피니티 스톤 (2B)",
    "en": "The Infinity Stone",
-   "stage": "2",
+   "stage": "2B",
    "type": "MainScheme",
    "set": "crossbones",
    "faction": "encounter",
@@ -11875,7 +11879,7 @@
    "code": "04063",
    "ko": "도주 (3B)",
    "en": "The Getaway",
-   "stage": "3",
+   "stage": "3B",
    "type": "MainScheme",
    "set": "crossbones",
    "faction": "encounter",
@@ -12396,7 +12400,7 @@
    "code": "04079",
    "ko": "아무도 지나갈 수 없다 (1B)",
    "en": "None Shall Pass",
-   "stage": "1",
+   "stage": "1B",
    "type": "MainScheme",
    "set": "absorbing_man",
    "faction": "encounter",
@@ -12954,7 +12958,7 @@
    "code": "04096",
    "ko": "히어로 사냥 (1B)",
    "en": "Hunting Down Heroes",
-   "stage": "1",
+   "stage": "1B",
    "type": "MainScheme",
    "set": "taskmaster",
    "faction": "encounter",
@@ -13488,7 +13492,7 @@
    "code": "04112",
    "ko": "졸라 박사의 섬 (1B)",
    "en": "The Island of Dr. Zola",
-   "stage": "1",
+   "stage": "1B",
    "type": "MainScheme",
    "set": "zola",
    "faction": "encounter",
@@ -13549,7 +13553,7 @@
    "code": "04113",
    "ko": "미친 박사 (2B)",
    "en": "The Mad Doctor",
-   "stage": "2",
+   "stage": "2B",
    "type": "MainScheme",
    "set": "zola",
    "faction": "encounter",
@@ -14040,7 +14044,7 @@
    "code": "04128",
    "ko": "레드 스컬의 부상 (1B)",
    "en": "The Rise of Red Skull",
-   "stage": "1",
+   "stage": "1B",
    "type": "MainScheme",
    "set": "red_skull",
    "faction": "encounter",
@@ -14100,7 +14104,7 @@
    "code": "04129",
    "ko": "새로운 세계 하이드라 (2B)",
    "en": "New World Hydra",
-   "stage": "2",
+   "stage": "2B",
    "type": "MainScheme",
    "set": "red_skull",
    "faction": "encounter",
@@ -17665,7 +17669,7 @@
    "code": "07001",
    "ko": "탈옥 (1B)",
    "en": "Breakout",
-   "stage": "1",
+   "stage": "1B",
    "type": "MainScheme",
    "set": "wrecking_crew",
    "faction": "encounter",
@@ -23167,7 +23171,7 @@
    "code": "11007",
    "ko": "캉의 도래 (1B)",
    "en": "Kang's Arrival",
-   "stage": "1",
+   "stage": "1B",
    "type": "MainScheme",
    "set": "kang",
    "faction": "encounter",
@@ -23287,7 +23291,7 @@
    "code": "11009",
    "ko": "크로노폴리스 (3B)",
    "en": "The Chronopolis",
-   "stage": "3",
+   "stage": "3B",
    "type": "MainScheme",
    "set": "kang",
    "faction": "encounter",
@@ -23530,7 +23534,7 @@
    "code": "11013",
    "ko": "캉의 분노 (4B)",
    "en": "Kang's Wrath",
-   "stage": "4",
+   "stage": "4B",
    "type": "MainScheme",
    "set": "kang",
    "faction": "encounter",
@@ -31824,7 +31828,7 @@
   },
   "16080b": {
    "code": "16080b",
-   "ko": "컬렉터 (B1)",
+   "ko": "컬렉터 (A2)",
    "en": "Collector",
    "stage": "A2",
    "type": "Villain",
@@ -31855,7 +31859,7 @@
   },
   "16081a": {
    "code": "16081a",
-   "ko": "컬렉터 (A2)",
+   "ko": "컬렉터 (B1)",
    "en": "Collector",
    "stage": "B1",
    "type": "Villain",
@@ -101680,7 +101684,8 @@
    "res": [],
    "flavor": "\"뭘 하는지는 모르겠지만, 좋은 일은 확실히 아니야.\" —아이스맨",
    "deckLimit": 1,
-   "permanent": true
+   "permanent": true,
+   "baseThreatFixed": true
   },
   "45164": {
    "code": "45164",
@@ -159861,6 +159866,8 @@
     }
    ],
    "modules": [
+    "anachronauts",
+    "mot",
     "temporal"
    ],
    "entries": [
@@ -160080,8 +160087,7 @@
    ],
    "villain": {
     "normal": [
-     "16080a",
-     "16081a"
+     "16080a"
     ],
     "expert": [
      "16081a"
@@ -161711,11 +161717,7 @@
     },
     {
      "code": "39010",
-     "n": 1
-    },
-    {
-     "code": "39010",
-     "n": 1
+     "n": 2
     },
     {
      "code": "39011",
@@ -161763,19 +161765,11 @@
    "entries": [
     {
      "code": "39018",
-     "n": 1
-    },
-    {
-     "code": "39018",
-     "n": 1
+     "n": 2
     },
     {
      "code": "39019",
-     "n": 1
-    },
-    {
-     "code": "39019",
-     "n": 1
+     "n": 2
     },
     {
      "code": "39020",
@@ -161836,11 +161830,7 @@
     },
     {
      "code": "39029",
-     "n": 1
-    },
-    {
-     "code": "39029",
-     "n": 1
+     "n": 2
     },
     {
      "code": "39030",
@@ -161852,19 +161842,11 @@
     },
     {
      "code": "39032",
-     "n": 1
-    },
-    {
-     "code": "39032",
-     "n": 1
+     "n": 2
     },
     {
      "code": "39033",
-     "n": 1
-    },
-    {
-     "code": "39033",
-     "n": 1
+     "n": 2
     },
     {
      "code": "39034",
@@ -162570,8 +162552,7 @@
    ],
    "fixedModules": [
     "celestial_tech",
-    "clan_akkaba",
-    "age_of_apocalypse"
+    "clan_akkaba"
    ],
    "campaign": "aoa",
    "campaignOrder": 5,
@@ -162874,7 +162855,11 @@
     "pale_little_spider",
     "power_of_the_atom",
     "supersonic",
-    "the_leaper"
+    "the_leaper",
+    "extreme_risk",
+    "growing_strong",
+    "techno",
+    "whiteout"
    ],
    "modulesPick": 2,
    "campaign": "aos",

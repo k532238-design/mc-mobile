@@ -41,6 +41,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             p.Add("하수인 하나를 기절시킨다");
             p.Add("[[엑스맨]] 캐릭터 하나를 준비시킨다");
             int pick = rt.Choose(p);
+            if (pick < 0 || pick > 2) pick = 0;   // 2026-12-26 — 강제 반응 취소 누수 가드(빌런 혼란)
             if (pick == 0)
             {
                 if (g.Villain != null) rt.Game.AddStatus(g.Villain, Status.Confused, "혼란");

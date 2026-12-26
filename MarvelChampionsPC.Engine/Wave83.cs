@@ -49,7 +49,15 @@ namespace MarvelChampionsPC.Engine
             W83ResetMissionState();
             foreach (PlayerState p in Players)
                 if (p != null) p.W83IdentityBlank = false;
-            if (!IsW83Box) return;
+            if (!IsW83Box)
+            {
+                // 시나리오 구성 전수조사 구간8(구간9 넘김) — AoA 모듈러를 일반
+                // 시나리오에 넣어도 Setup 카드(유전자 풀·배경 환경·고대 의식)는
+                // 조우 덱에 섞지 않고 셋업으로 플레이에 놓는다.
+                W83GeneralModuleSetup();
+                Ui.Refresh();
+                return;
+            }
             // 스탠다드 III — 표준 세트를 대신한다(과거의 추격은 항상 셋업으로 플레이에).
             W83SetupStandardIII();
             switch (W83Key)
@@ -60,6 +68,9 @@ namespace MarvelChampionsPC.Engine
                 case "dark_beast": W83SetupDarkBeast(); break;
                 case "en_sabah_nur": W83SetupEnSabahNur(); break;
             }
+            // 전용 셋업이 다루지 않은 Setup 카드(선택 모듈러로 들어온 경우)를 마저 놓는다.
+            // 다크 비스트의 배경 환경은 따로 빼 둔 상태라 덱에 없어 건드리지 않는다.
+            W83GeneralModuleSetup();
             W83CampaignSetup();
             Ui.Refresh();
         }
@@ -260,9 +271,54 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
+        /// <summary>
+        /// 시나리오 구성 전수조사 구간8 — AoA 모듈러의 Setup 카드를 일반 셋업으로
+        /// 플레이에 놓는다. 유전자 풀(45071, 인피니트)·배경 환경(45127 세비지 랜드·
+        /// 45133 제노샤·45139 달의 푸른 지대)·고대 의식(45163, 아카바 일족)은
+        /// Setup 키워드라 조우 덱에 섞인 채 시작하면 안 된다. 전용 셋업(우누스·
+        /// 아포칼립스의 유전자 풀, 다크 비스트의 배경 환경, 엔 사바 누르의 고대
+        /// 의식)이 이미 처리한 카드는 덱에 없으므로 여기서 다시 만들지 않는다.
+        /// </summary>
+        private void W83GeneralModuleSetup()
+        {
+            // 시나리오 셋업의 덱 탐색(클로 등)으로 Setup 카드가 먼저 버려졌을 수
+            // 있어 조우 덱·버린 더미 양쪽에서 찾는다.
+            Card FindSetupCard(string code)
+            {
+                Card c = EncounterDeck.FirstOrDefault(x => x.Def != null && x.Def.Code == code)
+                      ?? EncounterDiscard.FirstOrDefault(x => x.Def != null && x.Def.Code == code);
+                if (c != null) { EncounterDeck.Remove(c); EncounterDiscard.Remove(c); }
+                return c;
+            }
+            Card gp = FindSetupCard("45071");
+            if (gp != null)
+            {
+                EncounterDeck.Insert(0, gp);   // W83SetupGenePool이 덱에서 꺼내는 경로 재사용
+                W83SetupGenePool(Setup != null && Setup.Difficulty == Difficulty.Expert ? 2 : 1);
+            }
+            foreach (string code in new[] { "45127", "45133", "45139" })
+            {
+                Card env = FindSetupCard(code);
+                if (env == null) continue;
+                PutEnvironment(env);
+                Say($"셋업: '{env.Name}' 환경이 플레이에 있습니다. (배경)");
+            }
+            Card ritual = FindSetupCard("45163");
+            if (ritual != null)
+            {
+                ritual.Threat = ritual.Def.BaseThreat;   // 시작 위협 5 고정(구간8 판단)
+                ritual.Zone = Zone.Play;
+                SideSchemes.Add(ritual);
+                Say($"셋업: '고대 의식' 부가 음모 (위협 {ritual.Threat}, 영속)");
+            }
+        }
+
         /// <summary>유전자 풀(45071) — 영속·셋업. 인피니트 세트를 쓰는 시나리오는 항상 플레이에 놓는다.</summary>
         public Card W83SetupGenePool(int extra)
         {
+            // 이미 플레이에 있으면 다시 만들지 않는다(일반 셋업과 전용 셋업 중복 방지).
+            Card existing = GenePool;
+            if (existing != null) return existing;
             Card gp = EncounterDeck.FirstOrDefault(c => c.Def != null && c.Def.Code == "45071");
             if (gp == null) gp = NewCard("45071");
             EncounterDeck.Remove(gp);
@@ -600,8 +656,10 @@ namespace MarvelChampionsPC.Engine
             }
             Shuffle(EncounterDeck);
             // 인피니트 세트를 함께 쓰면 유전자 풀도 셋업으로 플레이에 놓는다.
+            // 시나리오 구성 전수조사 구간9 — 룰북 '모듈러 난이도' 권고(표준 +1·전문가 +2)는
+            // 인피니트 세트를 쓰는 시나리오 공통이라 우누스와 같은 값을 적용한다.
             if (EncounterDeck.Any(c => c.Def != null && c.Def.Code == "45071"))
-                W83SetupGenePool(0);
+                W83SetupGenePool(Setup.Difficulty == Difficulty.Expert ? 2 : 1);
             Card throne = NewCard("45105a");
             throne.Zone = Zone.SetAside;
             SetAside.Add(throne);

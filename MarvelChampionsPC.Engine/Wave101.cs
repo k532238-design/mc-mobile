@@ -158,8 +158,11 @@ namespace MarvelChampionsPC.Engine
             return Choose(p) == 0;
         }
 
-        /// <summary>조우 덱·버린 더미에서 하수인 1명을 찾아 교전 상태로 놓는다(찾지 못하면 null).</summary>
-        public Card W101SearchEncounterMinion(PlayerState engaged, string source, bool optional)
+        /// <summary>조우 덱·버린 더미에서 하수인 1명을 찾아 교전 상태로 놓는다(찾지 못하면 null).
+        /// <paramref name="forced"/>면 강제 반응 탐색이라 취소 누수에도 첫 후보를 고르고,
+        /// 아니면(사냥당함 추가 비용) 고르지 않으면 null이라 플레이가 취소된다.</summary>
+        public Card W101SearchEncounterMinion(PlayerState engaged, string source, bool optional,
+            bool forced = false)
         {
             var cands = new List<Card>();
             cands.AddRange(EncounterDeck.Where(c => c != null && c.Def != null &&
@@ -173,6 +176,14 @@ namespace MarvelChampionsPC.Engine
             }
             Card pick;
             if (cands.Count == 1 && !optional) pick = cands[0];
+            else if (!optional && forced)
+            {
+                // 2026-12-26 — 강제 탐색(문 나이트 강제 반응)은 취소 자체가 없다.
+                // 앞 창을 답한 탭이 취소로 새어 들어와도 첫 후보를 골라
+                // 강제 효과가 사라지지 않게 한다(PickSearchCandidate).
+                pick = PickSearchCandidate(source + " — 교전 상태로 놓을 하수인", cands);
+                if (pick == null) return null;
+            }
             else
             {
                 var p = new ChoicePrompt
@@ -216,6 +227,13 @@ namespace MarvelChampionsPC.Engine
                 }
                 Card pick;
                 if (cands.Count == 1 && !optional) pick = cands[0];
+                else if (!optional)
+                {
+                    // 2026-12-26 — 강제 탐색은 취소 누수에도 첫 후보를 고른다
+                    // (형태 변환자·잠복 근무, 문 나이트와 같은 부류).
+                    pick = PickSearchCandidate(source + " — 손에 넣을 카드", cands);
+                    if (pick == null) { Shuffle(Deck); return null; }
+                }
                 else
                 {
                     var p = new ChoicePrompt
@@ -223,8 +241,8 @@ namespace MarvelChampionsPC.Engine
                         Title = source,
                         Message = "덱과 버린 더미에서 카드 1장을 찾아 손에 넣습니다.",
                         PreviewCode = previewCode,
-                        CancelLabel = optional ? "찾지 않는다" : "취소",
-                        Cancelable = optional
+                        CancelLabel = "찾지 않는다",
+                        Cancelable = true
                     };
                     foreach (Card c in cands) p.Add(c.Name, c);
                     int i = Choose(p);
@@ -790,7 +808,7 @@ namespace MarvelChampionsPC.Engine
                               _w101HuntedPendingMinion != null &&
                               Minions.Contains(_w101HuntedPendingMinion)
                     ? _w101HuntedPendingMinion
-                    : W101SearchEncounterMinion(owner, "사냥당함", false);
+                    : W101SearchEncounterMinion(owner, "사냥당함", false, forced: true);   // 이미 플레이된 뒤라 강제
                 _w101HuntedPendingCard = null;
                 _w101HuntedPendingMinion = null;
                 if (minion != null)

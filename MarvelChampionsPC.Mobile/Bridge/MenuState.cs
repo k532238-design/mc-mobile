@@ -57,6 +57,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 Progress p = ProgressStore.Load(ProgressPath);
                 // 모바일 브릿지가 직접 저장한다(엔진의 자동 저장은 앱 번들 경로라 실패한다).
                 p.AutoSave = false;
+                // 2026-12-26 — 불러올 때 보정된 상태(완료 캠페인 자동 초기화 등)를 파일에도 남긴다.
+                if (p.ReconciledOnLoad) SaveProgress(p);
                 return p;
             }
             catch
@@ -352,7 +354,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         };
                     }
 
-                    // v3 — 다중 모듈러 선택에 쓸 모듈러 키 목록(더 후드 9종 · 장르/썬더볼트 6종).
+                    // v3 — 다중 모듈러 선택에 쓸 모듈러 키 목록(더 후드 9종 · 장르 6종/썬더볼트 10종).
                     if (sc.Pack == "hood")
                     {
                         JsonArray hoodMods = new JsonArray();

@@ -37,6 +37,10 @@ namespace MarvelChampionsPC.Engine
             Say("셋업: 도시의 거리를 찾아 플레이 영역에 놓고 모래 카운터 4개를 놓습니다.");
             Ui.Animate(AnimKind.Banner, null, "도시의 거리!");
             Ui.Refresh();
+            // 시나리오 구성 전수조사 구간5 — 전문가 시작 빌런 샌드맨 (II)의 '공개될 때'는
+            // 도시의 거리가 놓인 뒤에 해결한다(Game.RunScenarioSetup에서 미뤄 둔 것).
+            if (Setup != null && Setup.Difficulty == Difficulty.Expert && Villain != null && !GameEnded)
+                OnVillainRevealed(Villain);
         }
 
         /// <summary>샌드맨의 공격 — 간접 피해, 아이덴티티가 피해를 받으면 밀려드는 모래.

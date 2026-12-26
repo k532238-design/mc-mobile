@@ -710,28 +710,33 @@ namespace MarvelChampionsPC.Engine
     }
 
     /// <summary>
-    /// 시빌 워 메인 음모 선택 카탈로그 — 원본 룰은 같은 진영의 1단계 4종 중 1개,
-    /// 2단계 4종 중 1개를 골라 메인 음모 덱을 만든다. 리더별 사전 구성(추천)은
+    /// 시빌 워 메인 음모 선택 카탈로그 — 원본 룰은 같은 진영의 1단계 중 1개,
+    /// 2단계 중 1개를 골라 메인 음모 덱을 만든다. 시빌 워 박스 4종씩에
+    /// 신서조이드 스맥다운의 쉬헐크(등록찬성파)·비전(저항군) 음모 1종씩이 더해져
+    /// 진영마다 5종씩이며, 두 팩의 메인 음모는 서로 섞어 쓸 수 있다
+    /// (시나리오 구성 전수조사 구간12). 리더별 사전 구성(추천)은
     /// 각 시나리오의 Main[0]/Main[1] 이며, UI는 그 항목에 '추천'을 표시한다.
     /// 전부 1단계 위협 7·위험 증가 1, 2단계 위협 9·위험 증가 1·패배 단계다.
     /// </summary>
     public static class CivilWarMainSchemes
     {
-        private static readonly string[] ProRegStage1 = { "56063b", "56096b", "56121b", "56122b" };
-        private static readonly string[] ProRegStage2 = { "56064b", "56097b", "56123b", "56124b" };
-        private static readonly string[] ResistanceStage1 = { "56141b", "56172b", "56199b", "56200b" };
-        private static readonly string[] ResistanceStage2 = { "56142b", "56173b", "56201b", "56202b" };
+        private static readonly string[] ProRegStage1 = { "56063b", "56096b", "56121b", "56122b", "57005b" };
+        private static readonly string[] ProRegStage2 = { "56064b", "56097b", "56123b", "56124b", "57006b" };
+        private static readonly string[] ResistanceStage1 = { "56141b", "56172b", "56199b", "56200b", "57044b" };
+        private static readonly string[] ResistanceStage2 = { "56142b", "56173b", "56201b", "56202b", "57045b" };
 
         /// <summary>메인 음모를 고를 수 있는 시빌 워 리더 시나리오인가.</summary>
         public static bool IsLeaderScenario(string scenarioKey)
         {
             return scenarioKey == "iron_man_leader" || scenarioKey == "captain_marvel_leader"
-                || scenarioKey == "captain_america_leader" || scenarioKey == "spider_woman_leader";
+                || scenarioKey == "captain_america_leader" || scenarioKey == "spider_woman_leader"
+                || scenarioKey == "she_hulk_leader" || scenarioKey == "vision_leader";
         }
 
         private static bool IsProReg(string scenarioKey)
         {
-            return scenarioKey == "iron_man_leader" || scenarioKey == "captain_marvel_leader";
+            return scenarioKey == "iron_man_leader" || scenarioKey == "captain_marvel_leader"
+                || scenarioKey == "she_hulk_leader";
         }
 
         /// <summary>이 리더 진영의 1단계 메인 음모 코드 목록(리더가 아니면 빈 배열).</summary>

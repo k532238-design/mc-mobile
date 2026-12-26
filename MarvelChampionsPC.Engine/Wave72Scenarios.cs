@@ -73,7 +73,13 @@ namespace MarvelChampionsPC.Engine
 
         private void RunW72ScenarioSetup()
         {
-            if (!IsW72Box) return;
+            if (!IsW72Box)
+            {
+                // 시나리오 구성 전수조사 구간7 — NeXt Evolution 모듈러의 Setup 카드는
+                // 박스 밖 일반 시나리오에 넣어도 셋업으로 플레이에 있어야 한다.
+                W72GeneralModuleSetup();
+                return;
+            }
             switch (W72Key)
             {
                 case "morlock_siege": W72SetupMorlockSiege(); break;
@@ -82,10 +88,55 @@ namespace MarvelChampionsPC.Engine
                 case "mister_sinister": W72SetupSinister(); break;
                 case "stryfe": W72SetupStryfe(); break;
             }
+            // 전용 셋업이 다루지 않은 Setup 카드(선택 모듈러로 들어온 경우)를 마저 놓는다.
+            // 호프는 박스 시나리오마다 전용 셋업/붙잡은 자 뒤집기가 담당하므로 여기서
+            // 다시 놓지 않고, 미스터 시니스터의 초능력 세트는 따로 빼 둔 상태라 건드리지 않는다.
+            W72GeneralModuleSetup();
             // 캠페인 지시(환경·캠페인 부가 음모·조우 카드)는 시나리오 셋업 뒤에 — 스트라이프의 손아귀처럼
             //  시나리오 셋업이 만든 카드에 위협을 놓는 지시가 있기 때문(룰북은 '시나리오 셋업을 마친 뒤' 지시대로).
             W72CampaignSetup();
             Ui.Refresh();
+        }
+
+        /// <summary>
+        /// 시나리오 구성 전수조사 구간7 — 호프 서머스(40130, Setup 동료)와
+        /// 비행(40151)·괴력(40155)·텔레파시(40159)(Setup·영속, 빌런에게 장착)는
+        /// Setup 키워드라 조우 덱에 섞인 채 시작하면 안 된다. 구간8 AoA 모듈러
+        /// 일반 셋업(W83GeneralModuleSetup)과 같은 패턴이다. 전용 셋업이 이미
+        /// 처리한 카드는 덱에 없으므로 다시 만들지 않는다.
+        /// </summary>
+        private void W72GeneralModuleSetup()
+        {
+            Card FindSetupCard(string code)
+            {
+                Card c = EncounterDeck.FirstOrDefault(x => x.Def != null && x.Def.Code == code)
+                      ?? EncounterDiscard.FirstOrDefault(x => x.Def != null && x.Def.Code == code);
+                if (c != null) { EncounterDeck.Remove(c); EncounterDiscard.Remove(c); }
+                return c;
+            }
+            // 호프 서머스 모듈러는 어느 시나리오에나 넣을 수 있다(룰북 Hope Summers).
+            // NeXt Evolution 박스 시나리오는 전용 셋업이 호프를 다루므로 제외한다.
+            if (!IsW72Box && !AllPlay.Any(c => c.Def != null && c.Def.Code == "40130"))
+            {
+                Card hope = FindSetupCard("40130");
+                if (hope != null)
+                {
+                    hope.Zone = Zone.SetAside;
+                    SetAside.Add(hope);   // W72PutHopeIntoPlay가 따로 빼 둔 카드를 꺼내는 경로 재사용
+                    W72PutHopeIntoPlay();
+                }
+            }
+            if (IsSinisterScenario || Villain == null) return;
+            foreach (string code in new[] { "40151", "40155", "40159" })
+            {
+                if (Villain.Attachments.Any(a => a.Def != null && a.Def.Code == code)) continue;
+                Card power = FindSetupCard(code);
+                if (power == null) continue;
+                power.Zone = Zone.Play;
+                power.Host = Villain;
+                Villain.Attachments.Add(power);
+                Say($"셋업: '{power.Name}' 장착을 빌런에게 붙입니다. (영속)");
+            }
         }
 
         private void W72Shuffle(List<string> list)
@@ -343,6 +394,20 @@ namespace MarvelChampionsPC.Engine
         private void W72SetupOnTheRun()
         {
             var pool = new List<string>(Setup.Difficulty == Difficulty.Expert ? W72MarauderVillainsB : W72MarauderVillainsA);
+            // 시나리오 구성 전수조사 구간8 — 캠페인 셋업: 모록 공성전에서 격파해
+            // 캠페인 로그에 기록된 약탈자 빌런은 게임에서 제거한다(같은 이름
+            // 하수인은 조우 덱에 남는다). 빌런을 고르기 전에 후보에서 뺀다.
+            if (W72InCampaign && Progress != null)
+            {
+                var defeated = Progress.NeOf(Setup.HeroKey).MaraudersDefeated;
+                if (defeated != null && defeated.Count > 0)
+                {
+                    var kept = pool.Where(code =>
+                        !defeated.Any(t => string.Equals(t, CardDatabase.Get(code).En,
+                            StringComparison.OrdinalIgnoreCase))).ToList();
+                    if (kept.Count > 0) pool = kept;
+                }
+            }
             W72Shuffle(pool);
             string pick = pool[0];
             if (Villain != null) Play.Remove(Villain);

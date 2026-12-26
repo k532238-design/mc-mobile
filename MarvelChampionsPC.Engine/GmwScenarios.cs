@@ -379,23 +379,38 @@ namespace MarvelChampionsPC.Engine
                     }
                     if (Collection.Count > 0) PlaceThreat(MainScheme, Collection.Count, "컬렉터 (III)");
                     break;
-                case "16104":   // 로난 (II)
-                    {
-                        Card drain = GmwTakeFromEncounter("16111");
-                        if (drain == null && CardDatabase.All.ContainsKey("16111")) drain = NewCard("16111");
-                        if (drain != null) { PutSideScheme(drain, "로난 (II) 공개"); extras.Add("16111"); }
-                        Shuffle(EncounterDeck);
-                        break;
-                    }
-                case "16105":   // 로난 (III)
-                    {
-                        Card talent = GmwTakeFromEncounter("16113");
-                        if (talent == null && CardDatabase.All.ContainsKey("16113")) talent = NewCard("16113");
-                        if (talent != null) { PutSideScheme(talent, "로난 (III) 공개"); extras.Add("16113"); }
-                        Shuffle(EncounterDeck);
-                        break;
-                    }
+                case "16104":   // 로난 (II) — '전력 차단' 탐색·공개
+                    GmwRonanSearchSideScheme("16111", "로난 (II) 공개", extras);
+                    break;
+                case "16105":   // 로난 (III) — '우월한 전술' 탐색·공개
+                    GmwRonanSearchSideScheme("16113", "로난 (III) 공개", extras);
+                    break;
             }
+        }
+
+        /// <summary>
+        /// 시나리오 구성 전수조사 구간4 — 로난 (II)/(III) 탐색은 조우 덱과
+        /// 조우 버린 더미만 본다. 유일한 1장이 이미 플레이 중이거나 뒷면
+        /// 부스트/조우 카드로 빠져 있으면 찾지 못한 것으로 끝나며, 새 사본을
+        /// 만들지 않는다(타노스 투구 탐색과 같은 처리).
+        /// </summary>
+        private void GmwRonanSearchSideScheme(string code, string reason, List<string> extras)
+        {
+            Card found = null;
+            int idx = EncounterDeck.FindIndex(c => c.Def.Code == code);
+            if (idx >= 0) { found = EncounterDeck[idx]; EncounterDeck.RemoveAt(idx); }
+            else
+            {
+                idx = EncounterDiscard.FindIndex(c => c.Def.Code == code);
+                if (idx >= 0) { found = EncounterDiscard[idx]; EncounterDiscard.RemoveAt(idx); }
+            }
+            if (found != null)
+            {
+                PutSideScheme(found, reason);
+                if (extras != null) extras.Add(code);
+            }
+            else Say($"{reason}: 조우 덱과 버린 더미에서 해당 부가 음모를 찾지 못했습니다.");
+            Shuffle(EncounterDeck);
         }
 
         // ══════════════════════════════════════════════════════ 컬렉터 (A/B) 면 뒤집기

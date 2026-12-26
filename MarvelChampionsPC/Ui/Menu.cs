@@ -1035,6 +1035,14 @@ namespace MarvelChampionsPC.Ui
         /// <summary>설정이 해금 상태와 어긋나지 않게 맞춘다(첫 실행·초기화·해금 변경 후).</summary>
         private void EnsureSetupValid()
         {
+            // 2026-12-26 — 완료된 캠페인은 선택 화면에 들어올 때 자동 초기화한다.
+            //  (완료 직후·예전 세이브 모두 여기서 1단계가 다시 열린다. 클리어 기록은 남는다.)
+            try
+            {
+                if (_progress.ResetCompletedCampaigns() > 0)
+                    ProgressStore.Save(_progress);
+            }
+            catch { }
             ScenarioInfo sc = CardDatabase.Scenario(_setup.ScenarioKey);
             bool ScenarioOpen(ScenarioInfo x) => x != null && (x.IsCampaign
                 ? _progress.IsCampaignScenarioOpen(_setup.HeroKey, x)
@@ -1043,21 +1051,31 @@ namespace MarvelChampionsPC.Ui
             if (!ok)
             {
                 ScenarioInfo pick = null;
+                // 2026-12-26 — 지금 가리키는 캠페인 시나리오가 닫혔으면 그 캠페인의
+                //  다음 차례(완료 후 초기화됐으면 1단계)를 먼저 고른다.
+                if (sc != null && sc.IsCampaign)
+                {
+                    int curStage = _progress.CampaignStageFor(_setup.HeroKey, sc.CampaignKey);
+                    ScenarioInfo cand = Progress.CampaignScenario(sc.CampaignKey, curStage + 1);
+                    if (ScenarioOpen(cand)) pick = cand;
+                }
                 // v3.15.3 — 진행 중인 캠페인이 있으면 그 영웅이 이어서 할 **다음 단계**를 기본으로 고른다.
                 //   재플레이 잠금으로 클리어한 단계가 닫히므로, 클리어 직후 화면이 그 단계를 가리키면 여기서 넘어간다.
                 //   (레드 스컬·GMW 만 다음 단계로 넘겨 주던 것을 다섯 캠페인 모두로 넓혔다.)
-                foreach (string campKey in new[]
-                {
-                    Progress.RedSkullCampaign, Progress.GmwCampaignKey,
-                    Progress.MtsCampaignKey, Progress.SmCampaignKey, Progress.W6CampaignKey,
-                    Progress.NeCampaignKey, Progress.AoACampaignKey, Progress.AoSCampaignKey
-                })
-                {
-                    int campStage = _progress.CampaignStageFor(_setup.HeroKey, campKey);
-                    if (campStage <= 0 || campStage >= 5) continue;
-                    ScenarioInfo cand = Progress.CampaignScenario(campKey, campStage + 1);
-                    if (ScenarioOpen(cand)) { pick = cand; break; }
-                }
+                if (pick == null)
+                    foreach (string campKey in new[]
+                    {
+                        Progress.RedSkullCampaign, Progress.GmwCampaignKey,
+                        Progress.MtsCampaignKey, Progress.SmCampaignKey, Progress.W6CampaignKey,
+                        Progress.NeCampaignKey, Progress.AoACampaignKey, Progress.AoSCampaignKey,
+                        Progress.FneCampaignKey
+                    })
+                    {
+                        int campStage = _progress.CampaignStageFor(_setup.HeroKey, campKey);
+                        if (campStage <= 0 || campStage >= 5) continue;
+                        ScenarioInfo cand = Progress.CampaignScenario(campKey, campStage + 1);
+                        if (ScenarioOpen(cand)) { pick = cand; break; }
+                    }
                 if (!ScenarioOpen(pick))
                 {
                     pick = null;
@@ -1990,7 +2008,7 @@ namespace MarvelChampionsPC.Ui
         /// <summary>v3.15 — 장르 모듈러 6종 중 필요한 수만큼 무작위로 고른다.</summary>
         private List<string> MultiModulePool(ScenarioInfo scen)
         {
-            // v3.16.14 — 썬더볼츠는 정예 썬더볼트 모듈러 6종에서 고른다.
+            // v3.16.14 — 썬더볼츠는 정예 썬더볼트 모듈러 10종에서 고른다(구간10).
             if (scen != null && scen.Key == "thunderbolts")
                 return new List<string>(Game.W93ThunderboltModuleKeys);
             return new List<string>(Game.W66ModularKeys);

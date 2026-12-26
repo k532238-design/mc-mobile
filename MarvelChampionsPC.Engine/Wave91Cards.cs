@@ -652,6 +652,8 @@ namespace MarvelChampionsPC.Engine
                 {
                     int i = Choose(p);
                     if (i >= 0 && i < p.Options.Count) mode = (string)p.Options[i].Tag;
+                    // 취소 누수는 대체하지 않고 다시 묻는다(구간53 결정) — 강제
+                    // 반응이 사라지지 않는 가드는 이 재질문 루프다.
                 }
                 if (mode == null) { Ui.Refresh(); return; }
                 if (mode == "threat")

@@ -3613,7 +3613,7 @@ namespace MarvelChampionsPC.Engine
             // v3.8 — 인쇄 '강인함' 동료(01076 루크 케이지 · 04020 워 머신 · 21193 볼스태그 · 25013 토르)는
             //  강인함 상태 카드를 가진 채로 들어온다(21011·21032·21059 는 핸들러가 함께 알린다).
             if (ally != null && ally.Def != null && ally.Def.ToughOnEntry) ally.Status |= Status.Tough;
-            if (IsMojoMania) W66SciFiAllyEnter(ally);   // v3.15 모조 러너(SF — 동료도 강인함)
+            W66SciFiAllyEnter(ally);   // v3.15 모조 러너(SF — 동료도 강인함, 구간6 일반 시나리오 포함)
             // 웨이브6 검수 C — 농구장(32128b): 각 동료는 강인함을 얻는다(등장 시 강인함 상태 카드).
             if (ally != null && IsMansionScenario && MainScheme != null && MainScheme.Def.Code == "32128b" && !IsTextBlanked(MainScheme) && !ally.Tough)
                 AddStatus(ally, Status.Tough, "강인함");

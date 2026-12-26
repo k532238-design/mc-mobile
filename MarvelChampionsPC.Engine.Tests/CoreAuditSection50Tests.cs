@@ -14,6 +14,10 @@ namespace MarvelChampionsPC.EngineTests
             {
                 Game g = NewSetup(ui, "thunderbolts", Difficulty.Normal, "gravitational_pull", "spider-man", 50);
                 g.Minions.Clear();
+                // 시나리오 구성 구간10 — 풀 확장으로 셋업에 이미 나온 정예와 같은
+                // 이름이면 고유 중복으로 막히므로, 지원대 장착분까지 비우고 넣는다.
+                if (g.W93Support != null) g.W93Support.Attachments.Clear();
+                g.W93SupportMinion = null;
                 Card a = g.NewCard("50148"); g.PutMinion(a, false);
                 Card b = g.NewCard("50152"); g.PutMinion(b, false);
                 Check(g.Minions.Contains(a) && g.Minions.Contains(b), "E1 썬더볼츠 Elite 복수 공존(일반 규칙)");

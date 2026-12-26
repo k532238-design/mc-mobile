@@ -965,11 +965,25 @@ namespace MarvelChampionsPC.Engine
                         if (!pirouetteSuppressed && W66IsShowEnvironment(c.Def.Code) && !GameEnded)
                             Surge(c.Name);
                     }
-                    else PutEnvironment(c, pirouetteSuppressed); // 구간25 A4 — 공개될 때 취소 반영
+                    else
+                    {
+                        PutEnvironment(c, pirouetteSuppressed); // 구간25 A4 — 공개될 때 취소 반영
+                        // 시나리오 구성 전수조사 구간6 — 장르 모듈러는 어느 시나리오에나
+                        // 쓸 수 있다(모조매니아 룰북 Modular Sets). 일반 시나리오에서
+                        // [[쇼]] 환경이 조우 덱에서 공개되면 쇄도를 얻고, SF 환경이면
+                        // 지금 있는 하수인·동료에게 강인함을 준다. 전에는 둘 다 빠졌다.
+                        if (!pirouetteSuppressed && W66IsShowEnvironment(c.Def.Code) && !GameEnded)
+                        {
+                            W66GrantSettingTough();
+                            Surge(c.Name);
+                        }
+                    }
                     break;
                 // v3.15 — 롱샷: 조우 덱에서 공개되면 조종 아래 플레이에 놓인다.
                 case CardType.Ally:
-                    if (IsMojoMania) W66LongshotReveal(c);
+                    // 시나리오 구성 전수조사 구간6 — 롱샷 모듈러도 어느 시나리오에나
+                    // 넣을 수 있다. 전에는 모조매니아 밖에서 공개되면 그냥 버려졌다.
+                    if (IsMojoMania || c.Def.Code == "39071") W66LongshotReveal(c);
                     // 구간62 E2 — 가게 주인(60139): 공개될 때 조종 아래 플레이에
                     // 놓고 쇄도를 얻는다(취소되면 버려진다).
                     else if (c.Def.Code == "60139" && !pirouetteSuppressed)
@@ -989,7 +1003,9 @@ namespace MarvelChampionsPC.Engine
             }
             // 39035 M은 모조 — 다른 각 조우 카드는 선동 1을 얻는다.
             // 하수인·부가 음모는 등장 경로에서 이미 선동을 적용하므로 그 외 종류만 여기서.
-            if (!pirouetteSuppressed && IsMojoMania && W66CrimeSetting && c.Def.Code != "39035"
+            // 시나리오 구성 전수조사 구간6 — 범죄 환경을 일반 시나리오에 넣어도
+            // 다른 조우 카드의 선동 +1은 적용된다(모조매니아로 막혀 있었다).
+            if (!pirouetteSuppressed && W66CrimeSetting && c.Def.Code != "39035"
                 && c.Def.Kind != CardType.Minion && c.Def.Kind != CardType.SideScheme && !GameEnded)
             {
                 Say($"{c.Name} — 선동 1 (M은 모조): 메인 음모에 위협 1");

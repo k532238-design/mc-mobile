@@ -67,7 +67,8 @@ SCENARIOS = [
          modulesPick=1),
     dict(key="spiral", ko="스파이럴", en="Spiral", set="spiral", pack=PACK,
          recommend="horror", unlockAfter="magog",
-         villain=dict(normal=["39012a", "39013a", "39014a"],
+         # 구간7 동기화 — 일반은 (I)(II), 전문가만 (II)(III) (2026-12-12 웨이브7 확인 필요 2).
+         villain=dict(normal=["39012a", "39013a"],
                       expert=["39013a", "39014a"]),
          main=[dict(code="39015b", threat=15, esc=1, lose=True)],
          setup="spiral",
@@ -194,7 +195,9 @@ def main():
             "visibleBeforeUnlock": False, "unlockAfter": s["unlockAfter"],
             "villain": s["villain"], "main": s["main"],
             "modules": s["modules"], "modulesPick": s["modulesPick"],
-            "entries": [{"code": c, "n": 1} for c in ENCOUNTER_ENTRIES[s["key"]]],
+            # 구간8 — 같은 코드 중복 분할(x1씩 두 번)을 x2 한 항목으로 합산한다.
+            "entries": [{"code": c, "n": ENCOUNTER_ENTRIES[s["key"]].count(c)}
+                        for c in dict.fromkeys(ENCOUNTER_ENTRIES[s["key"]])],
         }
         scenarios.append(entry)
 

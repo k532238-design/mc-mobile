@@ -328,13 +328,24 @@ namespace MarvelChampionsPC.Engine
             }
 
             // 메인 음모 1B 방해: 팀에 플레이어가 2명 이상이면 방해 2[per_hero].
+            // 구간12 — 쉬헐크·비전도 같은 진영 메인 음모를 고를 수 있어
+            // 시빌 워 1단계 8종까지 전부 같은 방해 문구를 가진다.
             if (PlayerCount > 1 && MainScheme != null && MainScheme.Def != null &&
-                (MainScheme.Def.Code == "57005b" || MainScheme.Def.Code == "57044b"))
+                (MainScheme.Def.Code == "56063b" || MainScheme.Def.Code == "56096b" ||
+                 MainScheme.Def.Code == "56121b" || MainScheme.Def.Code == "56122b" ||
+                 MainScheme.Def.Code == "56141b" || MainScheme.Def.Code == "56172b" ||
+                 MainScheme.Def.Code == "56199b" || MainScheme.Def.Code == "56200b" ||
+                 MainScheme.Def.Code == "57005b" || MainScheme.Def.Code == "57044b"))
             {
                 int hinder = 2 * PlayerCount;
                 PlaceThreat(MainScheme, hinder, "방해", allowInterrupt: false);
                 Say($"셋업: 메인 음모가 방해 2[per_hero]를 얻어 위협 {hinder}개를 놓고 시작합니다. (위협 {Threat})");
             }
+            // 구간12 — 고른 1단계의 공개될 때 효과(셋업에서 해결).
+            if (MainScheme != null && W104Code(MainScheme, "56096b"))
+                W102MainSchemeRevealed(MainScheme);
+            if (MainScheme != null && W104Code(MainScheme, "56141b"))
+                W103MainSchemeRevealed(MainScheme);
             Ui.Refresh();
         }
 

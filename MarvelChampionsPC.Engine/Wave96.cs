@@ -244,6 +244,16 @@ namespace MarvelChampionsPC.Engine
         public void W96OfferSilkSense(PlayerState p, Card card, string what)
         {
             if (GameEnded || p == null || card == null) return;
+            // 2026-12-26 — 선택 반응이라 공개 과정 중이면 강제 반응 뒤로 연기한다.
+            if (TryDeferRevealResponse("실크 센스", what + " 뒤",
+                    () => { W96OfferSilkSenseNow(p, card, what); return true; }))
+                return;
+            W96OfferSilkSenseNow(p, card, what);
+        }
+
+        private void W96OfferSilkSenseNow(PlayerState p, Card card, string what)
+        {
+            if (GameEnded || p == null || card == null) return;
             if (!W96IsSilkPlayer(p) || p.Defeated) return;
             if (p.Identity != null && IsTextBlanked(p.Identity)) return;
             if (!EncounterDiscard.Contains(card)) return;   // 승리 영역 등으로 갔으면 대상 아님

@@ -18,6 +18,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (Scenario == null || GameEnded) return;
             if (W94InCampaign) W94CampaignSetup();
+            else W94MaybeSetupBoardModule();
             if (!W94IsZemoScenario) return;
 
             // 바론 제모 체력은 인원수로 늘지 않는다(고정 12/16).
@@ -43,38 +44,8 @@ namespace MarvelChampionsPC.Engine
                         Players[0].Play.Add(env);
                         Say($"캠페인: 어댑토이드 환경 {Josa.QEul(env.Name)} 플레이에 놓습니다.");
                     }
-                    var adaptoidMinions = CardDatabase.All.Values
-                        .Where(d => d.Kind == CardType.Minion && TraitsContain(d.Traits, "Adaptoid"))
-                        .Select(d => d.Code).ToList();
-                    bool shuffled = false;
-                    foreach (string code in adaptoidMinions)
-                    {
-                        if (EncounterDeck.Any(c => c.Def != null && c.Def.Code == code)) continue;
-                        Card m = NewCard(code);
-                        m.Zone = Zone.EncounterDeck;
-                        EncounterDeck.Add(m);
-                        shuffled = true;
-                    }
-                    // 시나리오 4에서 살아남은 썬더볼트와 그 조우 세트(졸트 세트 제외)를 섞는다.
-                    foreach (string code in camp.SurvivingThunderbolts)
-                    {
-                        if (!CardDatabase.All.TryGetValue(code, out CardDef def)) continue;
-                        if (def.Set != null && def.Set.Contains("jolt")) continue;
-                        foreach (CardDef setCard in CardDatabase.All.Values
-                                     .Where(d => d.Set == def.Set && d.Faction == Faction.Encounter))
-                        {
-                            if (EncounterDeck.Any(c => c.Def != null && c.Def.Code == setCard.Code)) continue;
-                            Card c = NewCard(setCard.Code);
-                            c.Zone = Zone.EncounterDeck;
-                            EncounterDeck.Add(c);
-                            shuffled = true;
-                        }
-                    }
-                    if (shuffled)
-                    {
-                        Shuffle(EncounterDeck);
+                    if (W94AddCampaignZemoExtras(camp) > 0)
                         Say("캠페인: 어댑토이드 하수인과 생존 썬더볼트 조우 세트를 조우 덱에 섞습니다.");
-                    }
                 }
             }
             else
@@ -89,6 +60,74 @@ namespace MarvelChampionsPC.Engine
                 Say("셋업: 증거를 준비합니다. 각 이사 환경에 비밀 카운터 2개를 놓습니다.");
             }
             Ui.Refresh();
+        }
+
+        /// <summary>
+        /// 시나리오 구성 전수조사 구간10 — S.H.I.E.L.D. 이사회 모듈러를 캠페인 밖에서
+        /// 쓸 때(AoS 룰북 Modular Set): 이사 환경 3명을 플레이에 놓고 각자 비밀
+        /// 카운터 2개로 시작한다. A.I.M. 방해 3장은 모듈러 entries로 이미 조우
+        /// 덱에 들어 있다. 캠페인·제모 단독 경로는 각자 이사 환경을 놓으므로 제외한다.
+        /// </summary>
+        public void W94MaybeSetupBoardModule()
+        {
+            if (_w94BoardSetupDone || Scenario == null || Setup == null) return;
+            if (W94IsZemoScenario || Scenario.HasFixedModules || Scenario.NoModules) return;
+            if (Scenario.Pack == "hood" || Scenario.Pack == "mojo" ||
+                Scenario.Key == "thunderbolts") return;
+            if (Setup.ModuleKey != "shield_executive_board") return;
+            var counters = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (string front in W94BoardFronts) counters[front] = 2;
+            W94SetupBoard(counters, new List<string>());
+            Say("셋업: S.H.I.E.L.D. 이사회 모듈러 — 이사 환경마다 비밀 카운터 2개를 놓습니다.");
+            Ui.Refresh();
+        }
+
+        private bool _w94CampaignZemoExtrasDone;
+
+        /// <summary>
+        /// 캠페인 바론 제모 셋업 추가 구성 — 어댑토이드 하수인(50113) 각 복사본(4장)과
+        /// 생존 썬더볼트의 조우 세트를 장수까지 포함해 조우 덱에 섞는다.
+        /// 졸트(50133)는 소속이 썬더볼츠 빌런 세트라 그 세트는 넣지 않고 졸트 1장만 넣는다
+        /// (룰북 "except for Jolt's (133)"). 반환값은 넣은 장수, 재호출 시 0(멱등).
+        /// 시나리오 구성 전수조사 구간11에서 코드 중복 제거가 중복 장수를 지우던 것을 고쳤다.
+        /// </summary>
+        public int W94AddCampaignZemoExtras(AoSCampaign camp)
+        {
+            if (camp == null || _w94CampaignZemoExtrasDone) return 0;
+            _w94CampaignZemoExtrasDone = true;
+            int added = 0;
+            void Add(string code)
+            {
+                Card c = NewCard(code);
+                c.Zone = Zone.EncounterDeck;
+                EncounterDeck.Add(c);
+                added++;
+            }
+            foreach (CardDef def in CardDatabase.All.Values
+                         .Where(d => d.Kind == CardType.Minion && TraitsContain(d.Traits, "Adaptoid")))
+                for (int i = 0; i < Math.Max(1, def.Qty); i++) Add(def.Code);
+            var seenSets = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string code in camp.SurvivingThunderbolts.Distinct())
+            {
+                if (!CardDatabase.All.TryGetValue(code, out CardDef def)) continue;
+                if (code == "50133") { Add(code); continue; }
+                if (string.IsNullOrEmpty(def.Set) || !seenSets.Add(def.Set)) continue;
+                // CardDatabase.Module은 못 찾으면 첫 모듈러를 돌려주므로 키 존재를 먼저 본다.
+                ModuleInfo module = CardDatabase.Modules.Any(m => m.Key == def.Set)
+                    ? CardDatabase.Module(def.Set) : null;
+                if (module != null)
+                {
+                    foreach (string setCode in module.Cards) Add(setCode);
+                }
+                else
+                {
+                    foreach (CardDef setCard in CardDatabase.All.Values
+                                 .Where(d => d.Set == def.Set && d.Faction == Faction.Encounter))
+                        for (int i = 0; i < Math.Max(1, setCard.Qty); i++) Add(setCard.Code);
+                }
+            }
+            if (added > 0) Shuffle(EncounterDeck);
+            return added;
         }
 
         // ══════════════════════════════════════════════ 이사 · 비밀 카운터
