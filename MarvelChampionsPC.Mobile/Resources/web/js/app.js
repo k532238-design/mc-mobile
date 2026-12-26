@@ -4417,18 +4417,19 @@
       var tier = damageTier(dmg);
       var hitK = Math.max(0.55, Math.min(0.94, (dist - 46) / dist));
       var hitX = dx * hitK, hitY = dy * hitK;
-      var tiltDeg = Math.max(-28, Math.min(28, nx * 34));
+      var tiltDeg = Math.max(-14, Math.min(14, nx * 17));   // 돌진 속도 A(살짝 묵직): ±28°→±14°
       var curveSign = dx < -10 ? 1 : (dx > 10 ? -1 : 0.6);
-      var arcX = hitX * 0.42 + (-ny) * 34 * curveSign;
-      var arcY = hitY * 0.42 + (nx) * 20 * curveSign;
-      var liftMs = 125, lungeMs = 92, backMs = 280;
+      var arcX = hitX * 0.42 + (-ny) * 16 * curveSign;      // 휘어짐 34/20 → 16/10
+      var arcY = hitY * 0.42 + (nx) * 10 * curveSign;
+      var liftMs = 190, lungeMs = 155, backMs = 360;        // 125/92/280 → 190/155/360
       var hitstopMs = Math.min(78, 26 + dmg * 4.1);   // 가벼운 타격 ~30ms, 12+ ~75ms
       var LIFT = [0, 1.10, 1.16, 1.22, 1.26, 1.30];
       var HIT = [0, 1.06, 1.11, 1.17, 1.22, 1.26];
       var liftScale = LIFT[tier], hitScale = HIT[tier];
       var lk = 0.8 + tier * 0.07;   // 1~2단계는 뒤로 덜 당긴다
-      var lx1 = -nx * 26 * lk, ly1 = -ny * 26 * lk - 18;
-      var lx2 = -nx * 30 * lk, ly2 = -ny * 30 * lk - 20;
+      var pull = 22, liftY = 16;    // 당김 30→22, 들어올림 20→16
+      var lx1 = -nx * (pull * 0.85) * lk, ly1 = -ny * (pull * 0.85) * lk - liftY * 0.85;
+      var lx2 = -nx * pull * lk, ly2 = -ny * pull * lk - liftY;
       var token = { at: Date.now() + liftMs + lungeMs };
       strikeDue[targetUid] = token;
       var finished = false, timers = [];
@@ -4449,7 +4450,7 @@
         }
         atkEl.classList.remove("strike-src-hidden");
       };
-      var hitTransform = "translate3d(" + hitX.toFixed(1) + "px," + hitY.toFixed(1) + "px,0) scale(" + hitScale.toFixed(3) + "," + (hitScale * 0.87).toFixed(3) + ") rotate(" + tiltDeg.toFixed(1) + "deg)";
+      var hitTransform = "translate3d(" + hitX.toFixed(1) + "px," + hitY.toFixed(1) + "px,0) scale(" + hitScale.toFixed(3) + "," + (hitScale * 0.91).toFixed(3) + ") rotate(" + tiltDeg.toFixed(1) + "deg)";
       var impact = function () {
         if (strikeDue[targetUid] === token) delete strikeDue[targetUid];
         impactFx(targetUid, amount, tier >= 3, nx, ny);
@@ -4468,7 +4469,7 @@
             { transform: "translate3d(" + lx2.toFixed(1) + "px," + ly2.toFixed(1) + "px,0) scale(" + liftScale.toFixed(3) + ") rotate(" + (-tiltDeg * 0.65).toFixed(1) + "deg)", offset: 0 },
             { transform: "translate3d(" + arcX.toFixed(1) + "px," + arcY.toFixed(1) + "px,0) scale(" + (liftScale * 0.98).toFixed(3) + ") rotate(" + (tiltDeg * 0.9).toFixed(1) + "deg)", offset: 0.5 },
             { transform: hitTransform, offset: 1 }
-          ], { duration: lungeMs, easing: "cubic-bezier(0.7,0.04,0.95,0.35)", fill: "forwards" });
+          ], { duration: lungeMs, easing: "cubic-bezier(0.62,0.05,0.92,0.32)", fill: "forwards" });
           lungeAnim.onfinish = function () {
             if (finished) return;
             impact();
@@ -4480,7 +4481,7 @@
                 { transform: "translate3d(" + (hitX * 0.65 - nx * 24).toFixed(1) + "px," + (hitY * 0.65 - ny * 24).toFixed(1) + "px,0) scale(" + (hitScale * 0.93).toFixed(3) + ") rotate(" + (-tiltDeg * 0.3).toFixed(1) + "deg)", offset: 0.3 },
                 { transform: "translate3d(" + (-nx * 6).toFixed(1) + "px," + (-ny * 6).toFixed(1) + "px,0) scale(" + (hitScale * 0.76).toFixed(3) + ") rotate(" + (tiltDeg * 0.12).toFixed(1) + "deg)", offset: 0.72 },
                 { transform: "translate3d(0,0,0) scale(1) rotate(0deg)", offset: 1 }
-              ], { duration: backMs, easing: "cubic-bezier(0.2,0.85,0.32,1.15)", fill: "forwards" });
+              ], { duration: backMs, easing: "cubic-bezier(0.22,0.9,0.35,1.06)", fill: "forwards" });
               retAnim.onfinish = function () { done(); };
             }, hitstopMs));
           };

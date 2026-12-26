@@ -6306,9 +6306,9 @@ namespace MarvelChampionsPC.Ui
             // 충돌 직후 오는 Damage 연출이 이 방향으로 대상을 밀어낸다.
             if (target.Card != null) RecordImpactDir(target.Card.Uid, cdx, cdy);
 
-            double liftMs = 125;     // ① 예비동작
-            double lungeMs = 92;     // ② 곡선 돌진
-            double backMs = 280;     // ④ 반동·스프링 복귀
+            double liftMs = 190;     // ① 예비동작 (돌진 속도 A: 125 → 190)
+            double lungeMs = 155;    // ② 곡선 돌진 (92 → 155)
+            double backMs = 360;     // ④ 반동·스프링 복귀 (280 → 360)
             double holdMs = Math.Min(78, 26 + dmg * 4.1);   // ③ 히트스톱 — 가벼운 타격 ~30ms, 12+ ~75ms
             double tImpact = liftMs + lungeMs;
             double tHold = tImpact + holdMs;
@@ -6318,14 +6318,15 @@ namespace MarvelChampionsPC.Ui
             double liftScale = tier == 1 ? 1.10 : tier == 2 ? 1.16 : tier == 3 ? 1.22 : tier == 4 ? 1.26 : 1.30;
             double hitScale = tier == 1 ? 1.06 : tier == 2 ? 1.11 : tier == 3 ? 1.17 : tier == 4 ? 1.22 : 1.26;
             double lk = 0.8 + tier * 0.07;   // 1~2단계는 뒤로 덜 당긴다
-            double lx1 = -nx * 26 * lk, ly1 = -ny * 26 * lk - 18;
-            double lx2 = -nx * 30 * lk, ly2 = -ny * 30 * lk - 20;
-            double tiltDeg = Math.Max(-28, Math.Min(28, nx * 34));
+            double pull = 22, liftY = 16;    // 돌진 속도 A(살짝 묵직): 당김 30→22, 들어올림 20→16
+            double lx1 = -nx * (pull * 0.85) * lk, ly1 = -ny * (pull * 0.85) * lk - liftY * 0.85;
+            double lx2 = -nx * pull * lk, ly2 = -ny * pull * lk - liftY;
+            double tiltDeg = Math.Max(-14, Math.Min(14, nx * 17));   // ±28°(nx*34) → ±14°(nx*17)
             double curveSign = cdx < -10 ? 1.0 : (cdx > 10 ? -1.0 : 0.6);   // 왼쪽 적을 칠 때 살짝 휘어 돈다
             double hitK = Math.Max(0.55, Math.Min(0.94, (dist - 46) / dist));
             double hitX = cdx * hitK, hitY = cdy * hitK;
-            double arcX = hitX * 0.42 + (-ny) * 34 * curveSign;
-            double arcY = hitY * 0.42 + nx * 20 * curveSign;
+            double arcX = hitX * 0.42 + (-ny) * 16 * curveSign;   // 휘어짐 34/20 → 16/10
+            double arcY = hitY * 0.42 + nx * 10 * curveSign;
 
             FrameworkElement aura = null;
             try
@@ -6410,7 +6411,7 @@ namespace MarvelChampionsPC.Ui
                 ra.KeyFrames.Add(new EasingDoubleKeyFrame(angle * 0.25 + tiltDeg * 0.12, Ms(tBack2), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
                 ra.KeyFrames.Add(new EasingDoubleKeyFrame(0, Ms(tEnd), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
 
-                // 확대 — 찍는 순간 살짝 납작해지고(hitScale, hitScale*0.87), 스프링처럼 돌아온다
+                // 확대 — 찍는 순간 살짝 납작해지고(hitScale, hitScale*0.91), 스프링처럼 돌아온다
                 var sx = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
                 sx.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, Ms(0)));
                 sx.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.97, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
@@ -6426,8 +6427,8 @@ namespace MarvelChampionsPC.Ui
                 sy.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.97, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
                 sy.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale, Ms(liftMs), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
                 sy.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.98, Ms(tArc), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
-                sy.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.87, Ms(tImpact), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-                sy.KeyFrames.Add(new LinearDoubleKeyFrame(hitScale * 0.87, Ms(tHold)));
+                sy.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.91, Ms(tImpact), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                sy.KeyFrames.Add(new LinearDoubleKeyFrame(hitScale * 0.91, Ms(tHold)));
                 sy.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.93, Ms(tBack1), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
                 sy.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.76, Ms(tBack2), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
                 sy.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, Ms(tEnd), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
@@ -7606,20 +7607,21 @@ namespace MarvelChampionsPC.Ui
             double dist = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
             double nx = dx / dist, ny = dy / dist;
             double dash = heavy ? 300 : 230;
-            double liftMs = 125;
-            double lungeMs = Math.Max(70, dash - liftMs);       // 105 / 175
+            double liftMs = 190;   // 돌진 속도 A: 125 → 190 (도착 시각은 엔진 Pause 260/330 유지)
+            double lungeMs = Math.Max(70, dash - liftMs);       // 70 / 110
             double hitstopMs = Math.Min(78, 26 + (dmg > 0 ? dmg : 3) * 4.1);
-            double backMs = 280;
+            double backMs = 360;   // 280 → 360
             double hitX = dx * 0.94, hitY = dy * 0.94;
-            double tiltDeg = Math.Max(-28, Math.Min(28, nx * 34));
+            double tiltDeg = Math.Max(-14, Math.Min(14, nx * 17));
             double curveSign = dx < -10 ? 1.0 : (dx > 10 ? -1.0 : 0.6);
-            double arcX = hitX * 0.42 + (-ny) * 34 * curveSign;
-            double arcY = hitY * 0.42 + nx * 20 * curveSign;
+            double arcX = hitX * 0.42 + (-ny) * 16 * curveSign;
+            double arcY = hitY * 0.42 + nx * 10 * curveSign;
             double liftScale = tier >= 4 ? 1.26 : tier == 3 ? 1.22 : tier == 2 ? 1.16 : 1.10;
             double hitScale = tier >= 4 ? 1.22 : tier == 3 ? 1.17 : tier == 2 ? 1.11 : 1.06;
             double lk = 0.8 + tier * 0.07;
-            double lx1 = -nx * 26 * lk, ly1 = -ny * 26 * lk - 18;
-            double lx2 = -nx * 30 * lk, ly2 = -ny * 30 * lk - 20;
+            double pull = 22, liftY = 16;   // 돌진 속도 A: 당김 30→22, 들어올림 20→16
+            double lx1 = -nx * (pull * 0.85) * lk, ly1 = -ny * (pull * 0.85) * lk - liftY * 0.85;
+            double lx2 = -nx * pull * lk, ly2 = -ny * pull * lk - liftY;
             double tImpact = liftMs + lungeMs;
 
             var tr = new TranslateTransform(0, 0);
@@ -7661,7 +7663,7 @@ namespace MarvelChampionsPC.Ui
             sy.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.97, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
             sy.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale, Ms(liftMs), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
             sy.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.98, Ms(tImpact - lungeMs * 0.5), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
-            sy.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.87, Ms(tImpact), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            sy.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.91, Ms(tImpact), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
 
             tr.BeginAnimation(TranslateTransform.XProperty, mx);
             tr.BeginAnimation(TranslateTransform.YProperty, my);
@@ -7711,7 +7713,7 @@ namespace MarvelChampionsPC.Ui
                             bxs.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.76, Ms(t2), oInOut));
                             bxs.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, Ms(backMs), oOut));
                             var bys = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
-                            bys.KeyFrames.Add(new LinearDoubleKeyFrame(hitScale * 0.87, Ms(0)));
+                            bys.KeyFrames.Add(new LinearDoubleKeyFrame(hitScale * 0.91, Ms(0)));
                             bys.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.93, Ms(t1), oOut));
                             bys.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.76, Ms(t2), oInOut));
                             bys.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, Ms(backMs), oOut));
