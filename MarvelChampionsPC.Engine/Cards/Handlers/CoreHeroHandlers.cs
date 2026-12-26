@@ -65,7 +65,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     g.Discard.Remove(c);
                     c.Zone = Zone.Hand;
-                    g.Hand.Add(c);
+                    g.EnterHand(g.Active, c);
                     added.Add(c);
                 }
             }
@@ -111,7 +111,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     g.Deck.Remove(found);
                     found.Zone = Zone.Hand;
-                    g.Hand.Add(found);
+                    g.EnterHand(g.Active, found);
                     g.Say($"슈리: 덱에서 {Josa.Eul(found.Name)} 찾아 손에 넣습니다.");
                 }
             }
@@ -176,8 +176,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             opts.Add("에너지 소비", "charge", null, availEnergy > 0);
             opts.Add($"방출 (현재 피해 {releaseDmg})", "release", null, g.Form == Form.Hero && c.Counters > 0);
             int pick = g.Choose(opts);
+            // 큰 변경 — 능력 단위 라벨: 충전(Action)은 라벨 없음, 방출만 (attack).
+            // ActivateCardCore의 카드 단위 범위(공격 라벨)를 안쪽 범위에서 덮는다.
             if (pick == 0)
             {
+              using (g.EffectScope(c, attackLabel: false, thwartLabel: false))
+              {
                 // 에너지 자원만 골라 한 번에 여러 개 소비 — 실제로 낸 에너지 개수만큼 카운터가 오른다.
                 if (energy.Count == 0) { g.Say("에너지 자원이 없습니다."); g.Ui.Sound(SoundKind.Bad); return; }
                 var req = new PaymentRequest
@@ -202,9 +206,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.ApplyPayment(pay, paid);
                 g.Say($"에너지 채널: 에너지 {paid}개 소비 → 카운터 {c.Counters}개");
                 g.Ui.Animate(AnimKind.Banner, null, "에너지 카운터 +" + paid);
+              }
             }
             else if (pick == 1)
             {
+              using (g.EffectScope(c, attackLabel: true, thwartLabel: false))
+              {
                 if (g.Form != Form.Hero) { g.Say("방출은 히어로 형태에서만 사용할 수 있습니다."); g.Ui.Sound(SoundKind.Deny); return; }
                 if (c.Counters <= 0) { g.Say("에너지 카운터가 없습니다."); g.Ui.Sound(SoundKind.Deny); return; }
                 // v3.15.2 — 원문은 "Hero Action (attack)" 이다. 기절 상태에서 공격하면 기절만 제거하고
@@ -232,6 +239,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Ui.Animate(AnimKind.HeroStrike, target.Uid, dmg.ToString());
                 g.Ui.Pause(280);
                 g.StrikeAndRetaliate(g.Identity, target, dmg, "에너지 채널", true);
+              }
             }
         }
     }
@@ -249,8 +257,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.RemoveCardFromAllZones(c);   // 봇 검수 — 호스트 부착물 등 옛 구역 잔재 제거
             g.ResetCard(c);
             c.Zone = Zone.Hand;
-            g.Hand.Add(c);
+            g.EnterHand(g.Active, c);
             g.Say("헬캣: 손으로 되돌립니다.");
+            g.W92TryAbductReturnedAlly(c);   // 잔존 근사 19 — 손행도 플레이 이탈이다
         }
     }
 
@@ -465,14 +474,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             for (int i = tgt.Discard.Count - 1; i >= 0; i--)
             {
                 Card cand = tgt.Discard[i];
-                if (cand.Def.Kind == CardType.Upgrade && Game.TraitsContain(cand.Def.Traits, "Tech")) { tech = cand; break; }
+                if (cand.Def.Kind == CardType.Upgrade && g.HasTrait(cand, "Tech")) { tech = cand; break; }
             }
             if (tech == null) { g.Say("버린 카드 더미에 [[기술]] 업그레이드가 없습니다."); g.Ui.Sound(SoundKind.Deny); return; }
             c.Exhausted = true;
             tgt.Discard.Remove(tech);
             g.ResetCard(tech);
             tech.Zone = Zone.Hand;
-            tgt.Hand.Add(tech);
+            rt.EnterHand(tgt, tech);
             g.Say($"스타크 타워: {tgt.Label}의 버린 더미에서 {Josa.Eul(tech.Name)} 손으로 되돌립니다.");
         }
     }
@@ -496,7 +505,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public static void ResolveSequence(CardRuntime rt, ref int retaliate, ref Card retaliateTarget, string previewCode = "01043a")
         {
             Game g = rt.Game;
-            var ups = g.Play.Where(c => c.Def.Kind == CardType.Upgrade && (c.Def.Traits ?? "").Contains("Black Panther") && !g.IsTextBlanked(c)).ToList();   // 구간1 재검수 — 본문 무효 업그레이드는 특별 능력 없음
+            var ups = g.Play.Where(c => c.Def.Kind == CardType.Upgrade && g.HasTrait(c, "Black Panther") && !g.IsTextBlanked(c)).ToList();   // 구간1 재검수 — 본문 무효 업그레이드는 특별 능력 없음
             if (ups.Count == 0)
             {
                 g.Say("와칸다 포에버!: 조종 중인 블랙 팬서 업그레이드가 없습니다.");
@@ -716,8 +725,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 PaymentResult pay = g.Ui.Pay(req);
                 if (pay == null || pay.Cancelled) return false;
                 if (!Game.PaymentMeets(req, pay)) { g.Ui.Sound(SoundKind.Deny); return false; }
-                g.ApplyPayment(pay, cost);
+                g.ApplyPayment(pay, cost, ess);
             }
+            else g.ConsumeOneShotDiscounts(ess);
             g.DiscardFromHand(ess);
             g.ToEncounterDiscard(treachery);
             g.Say($"향상된 스파이더센스: '{treachery.Name}'의 '공개될 때' 효과를 모두 무효화했습니다.");

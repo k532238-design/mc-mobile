@@ -392,7 +392,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     [CardHandler("38025", Trigger = CardTrigger.MinionEnter)]
     public sealed class RogueMystiqueEnterHandler : IMinionEnterHandler
     {
-        public void OnMinionEnter(CardRuntime rt, Card minion) { rt.Game.W65MystiqueEngages(minion); }
+        public void OnMinionEnter(CardRuntime rt, Card minion) { /* 큰 변경 1 — 교전 강제 반응은 교전 훅이 맡는다. */ }
     }
 
     /// <summary>38026 미스티크의 계략 — 격파될 때 현혹을 덱에.</summary>
@@ -422,11 +422,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
             string code = minion.Def != null ? minion.Def.Code : "";
-            if (code == "38029") rt.Game.W65DonaldPierce();
-            else if (code == "38030") rt.Game.W65Skullbuster();
-            else if (code == "38031") rt.Game.W65Bonebreaker();
+            // 큰 변경 1 — 38029~38031 교전 강제 반응은 교전 훅이 맡는다.
             // v3.15.8 — 38032·38033 의 사이버네틱 강화는 '공개될 때'다. 찾아서 놓기에는 발동하지 않는다.
-            else if ((code == "38032" || code == "38033") && rt.IsRevealed) rt.Game.W65ReaverCybernetics(minion);
+            if ((code == "38032" || code == "38033") && rt.IsRevealed) rt.Game.W65ReaverCybernetics(minion);
             // 구간35 E6 — 팀워크는 공용 W6TeamworkAfterEnter(RRG: 등장한 하수인이 활성화)가
             //  시나리오 무관하게 맡는다. 여기서 또 부르면 비-mut_gen에서 이중 활성화된다.
         }

@@ -410,12 +410,54 @@ namespace MarvelChampionsPC.Engine
                     if (a.Def.Code == "45124") bonus += 2;
                     if (a.Def.Code == "45145") bonus += 4;
                     if (a.Def.Code == "47026") bonus += 3;   // 구간46 A1 — 전투 슈트 동적 보정
-                    if (bonus == 0) continue;
                     Game ag = g ?? a.GameRef ?? (a.Owner != null ? a.Owner.G : null);
+                    int perHero = ag != null ? ag.PlayerCount : 1;
+                    // 잔존 근사 11 — 장착 시 MaxHp에 직접 더하던 상시 체력 보정을
+                    // 전부 게터 동적 보정으로 옮겼다. 본문이 무효면 아래 무효 검사로
+                    // 꺼지고, 장착물이 떠나면 자동으로 빠진다(직접 가산·차감 이중 계산 없음).
+                    // 특정 캐릭터 문구(도발·요르문간드·적응형 장갑·호프를 붙잡은 자)는
+                    // 그 캐릭터에게 붙었을 때만 적용한다.
+                    switch (a.Def.Code)
+                    {
+                        case "07035":   // 도발 — 파일드라이버 체력 +3
+                            if (Def != null && Def.Kind == CardType.Villain && Def.Set == "piledriver") bonus += 3;
+                            break;
+                        case "21189b":  // 요르문간드 — 로키 체력 +4[per_hero]
+                            if (Def != null && Def.Kind == CardType.Villain && Def.Set == "loki") bonus += 4 * perHero;
+                            break;
+                        case "32096":   // 적응형 장갑 — 빌런 체력 +8(픽서 리다이렉트 포함)
+                            if (ag == null || ag.Villain == this || ag.W97IsFixerRedirected(a)) bonus += 8;
+                            break;
+                        case "40105b":  // 호프를 붙잡은 자(절박) — 빌런 체력 +6[per_hero]
+                            if (Def != null && Def.Kind == CardType.Villain) bonus += 6 * perHero;
+                            break;
+                        case "01163": bonus += 3; break;   // 유전자 강화
+                        case "27028": bonus += 4; break;   // 실험용 주사
+                        case "32077": bonus += 5; break;   // 우월한 유전자
+                        case "32115": bonus += 2; break;   // 유닛 업그레이드
+                        case "32170": bonus += 4; break;   // 나노 센티넬 기술
+                        case "04117": case "04118": case "04119": bonus += 2; break;   // 졸라 기술 장착
+                        case "56080": bonus += 2; break;   // 징집
+                        case "57029": bonus += 4; break;   // 매드 잭의 발판
+                        case "39067": bonus += 3 * perHero; break;   // 생사 불문
+                        case "55034a": bonus += 2 * perHero; break;   // 강렬한 집중
+                        case "55034b": bonus += 3 * perHero; break;   // 완전한 집중
+                        case "24038": bonus += 4; break;   // 홀로 실드 발생기
+                        case "24040": bonus += 3; break;   // 기술 건틀릿
+                        case "29031": bonus += 3; break;   // 사이보그 기술
+                        case "32044": bonus += 2; break;   // 게이트키퍼
+                        case "27172": bonus += 1; break;   // 오랜 원한
+                    }
+                    if (bonus == 0) continue;
                     if (ag != null && ag.IsTextBlanked(a)) continue;
                     v += bonus;
                     // v3.16 — 프로토타입(40068): 행운 카운터 1개마다 체력 +1.
                 }
+                // 잔존 근사 11 — "불멸의" 클로(01127) 부가 음모가 플레이 영역에 있는
+                // 동안 클로 체력 +10. 음모 본문이 무효거나 음모가 떠나면 꺼진다.
+                if (Def != null && Def.En == "Klaw" && Def.Kind == CardType.Villain && g != null &&
+                    g.SideSchemes.Any(s => s != null && s.Def != null && s.Def.Code == "01127" && !g.IsTextBlanked(s)))
+                    v += 10;
                 // 구간45 A3 — 어비스 프렐레이트(45181b)만 뒷면 장착 카드 1장당 체력 +2.
                 // 감독관(45181a) 원문·AoA 캠페인 룰(감독관/임무)에 +2 근거가 없어
                 // 결정(2026-12-25)으로 a면에는 적용하지 않는다.
@@ -425,8 +467,8 @@ namespace MarvelChampionsPC.Engine
                 // v3.16.11 — 신병 모집 연결 동료 인드라(49036): 조종자 아이덴티티가
                 // [[뮤턴트]]·[[엑스맨]]일 때만 체력 +2(인쇄·부여 특성 모두 본다).
                 if (Def != null && Def.Code == "49036" && Owner != null && Owner.Identity != null &&
-                    (Game.TraitsContain(Owner.Identity.Def.Traits ?? "", "Mutant") ||
-                     Game.TraitsContain(Owner.Identity.Def.Traits ?? "", "X-Men") ||
+                    ((g != null && (g.HasTrait(Owner.Identity, "Mutant") ||
+                     g.HasTrait(Owner.Identity, "X-Men"))) ||
                      Owner.Identity.GrantedTraits.Contains("Mutant") ||
                      Owner.Identity.GrantedTraits.Contains("X-Men") ||
                      Owner.Identity.Attachments.Any(a => a.Def != null && a.Def.Code == "33035" && !a.FaceDown)))

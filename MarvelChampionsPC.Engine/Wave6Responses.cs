@@ -31,7 +31,7 @@ namespace MarvelChampionsPC.Engine
         public bool W6WrappedBlocksLabel(CardDef def)
         {
             if (!W6WrappedInMetal || def == null) return false;
-            if (HasTrait(def, "Attack") || HasTrait(def, "Thwart") || HasTrait(def, "Defense")) return true;
+            if (HasTraitForDef(def, "Attack") || HasTraitForDef(def, "Thwart") || HasTraitForDef(def, "Defense")) return true;
             string t = (def.TextEn ?? "").ToLowerInvariant();
             return t.Contains("(attack") || t.Contains("/attack") ||
                    t.Contains("(thwart") || t.Contains("/thwart") ||
@@ -46,45 +46,21 @@ namespace MarvelChampionsPC.Engine
             return W6WrappedBlocksLabel(def);
         }
 
-        /// <summary>적응형 장갑(32096) — 빌런 최대 체력 +8. 단계 전환 승계 때도 쓴다.</summary>
-        public int W6VillainHpBonus(Card v)
-        {
-            if (v == null) return 0;
-            int n = 0;
-            if (v.Attachments.Any(a => a.Def != null && a.Def.Code == "32096")) n += 8;
-            return n;
-        }
-
-        /// <summary>하수인 장착물의 최대 체력 보정(32077 +5 · 32115 +2 · 32170 +4).</summary>
-        public int W6MinionHpBonus(Card m)
-        {
-            if (m == null || m.Def == null) return 0;
-            int n = 0;
-            if (m.Attachments.Any(a => a.Def != null && a.Def.Code == "32077")) n += 5;
-            if (m.Attachments.Any(a => a.Def != null && a.Def.Code == "32115")) n += 2;
-            if (m.Attachments.Any(a => a.Def != null && a.Def.Code == "32170")) n += 4;
-            return n;
-        }
-
         /// <summary>
-        /// 웨이브6 검수 B — 최대 체력을 주는 장착물(32077·32096·32115)이 플레이를 떠나면
-        /// 그만큼 최대 체력을 되돌린다. 줄어든 최대 체력 이하로 남은 체력이 없으면 격파한다.
+        /// 웨이브6 검수 B — 최대 체력을 주는 장착물(32077·32096·32115·32170)이
+        /// 플레이를 떠나면 줄어든 최대 체력으로 격파되는지 본다.
+        /// 잔존 근사 11 — 보정 자체는 MaxHp 게터 동적 보정이라 직접 깎지 않는다.
         /// </summary>
         public void W6OnHpAttachmentDiscarded(Card attachment, Card host)
         {
             if (attachment == null || attachment.Def == null || host == null) return;
-            // 구간31 P2 — 32096은 빌런에게 붙었을 때만 최대 체력 +8이 적용됐으므로,
-            //   하수인에게 붙어 있던 경우 버릴 때 최대 체력을 깎지 않는다.
-            int bonus = attachment.Def.Code == "32077" ? 5
-                : attachment.Def.Code == "32096" && (host == Villain || W97IsFixerRedirected(attachment)) ? 8
-                : attachment.Def.Code == "32115" ? 2
-                : attachment.Def.Code == "32170" ? 4 : 0;   // 구간32 E5 — 나노 센티넬 기술 +4 되돌리기
-            if (bonus <= 0) return;
-            host.MaxHp = Math.Max(1, host.MaxHp - bonus);
+            // 구간31 P2 — 32096은 빌런(또는 픽서 리다이렉트)에게 붙었을 때만 +8이다.
+            bool applied = attachment.Def.Code == "32077" || attachment.Def.Code == "32115"
+                || attachment.Def.Code == "32170"
+                || (attachment.Def.Code == "32096" && (host == Villain || W97IsFixerRedirected(attachment)));
+            if (!applied) return;
             Say($"{attachment.Name}: {host.Name}의 최대 체력이 {host.MaxHp}로 줄어듭니다.");
-            if (GameEnded || host.Damage < host.MaxHp) return;
-            if (host == Villain) VillainDefeated();
-            else if (Minions.Contains(host)) DefeatMinion(host);
+            CheckEnemyMaxHpDefeat(host);
         }
 
         /// <summary>웨이브6 검수 B — 보복 1(32095 학습 AI · 32115 유닛 업그레이드).
@@ -260,9 +236,10 @@ namespace MarvelChampionsPC.Engine
             }
             W6BeforeVillainScheme();
             if (GameEnded || Villain == null) return;
-            int skip = W6SkipBoostThisActivation ? 1 : 0;
+            // 결정(2026-12-26) — 마스터 몰드 단수 금지 문구도 전부 금지.
+            bool w6BoostForbidden = W6SkipBoostThisActivation;
             W6SkipBoostThisActivation = false;
-            int icons = DrawBoostCards(Math.Max(0, 1 - skip), source, BoostKind.Scheme, VillainScheme + schBonus);
+            int icons = DrawBoostCards(w6BoostForbidden ? 0 : 1, source, BoostKind.Scheme, VillainScheme + schBonus, boostForbidden: w6BoostForbidden);
             ResolveBoostEffectsPreDamage();
             int threat = VillainScheme + schBonus + icons;
             threat = OfferEmergencyInterrupt(threat, Villain.Def.Ko);   // 비상사태 — 카드 효과 암약도 빌런 암약이다
@@ -283,13 +260,13 @@ namespace MarvelChampionsPC.Engine
             boost.FaceDown = false;
             boost.Host = Villain;
             Villain.Attachments.Add(boost);
-            if (boost.Def.Code == "32096") Villain.MaxHp += 8;
+            // 잔존 근사 11 — 32096 +8은 MaxHp 게터 동적 보정
             Say($"{boost.Name}(부스트): 빌런에게 장착합니다.");
             Ui.Refresh();
         }
 
         /// <summary>웨이브6 검수 B — 부스트 카드를 하수인에게 장착한다(32077 우월한 유전자 · 32115 유닛 업그레이드).</summary>
-        public void W6AttachBoostToMinion(Card boost, bool sentinelOnly, bool tough, int hpBonus)
+        public void W6AttachBoostToMinion(Card boost, bool sentinelOnly, bool tough)
         {
             if (boost == null) return;
             var pool = Minions.Where(m => !sentinelOnly || HasTrait(m, "Sentinel")).ToList();
@@ -300,7 +277,7 @@ namespace MarvelChampionsPC.Engine
             boost.FaceDown = false;
             boost.Host = target;
             target.Attachments.Add(boost);
-            if (hpBonus > 0) target.MaxHp += hpBonus;
+            // 잔존 근사 11 — 32077 +5·32115 +2는 MaxHp 게터 동적 보정
             if (tough) AddStatus(target, Status.Tough, "강인함");
             Say($"{boost.Name}(부스트): {target.Name}에게 장착합니다.");
             Ui.Refresh();

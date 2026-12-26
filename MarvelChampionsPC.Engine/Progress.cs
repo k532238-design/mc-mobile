@@ -315,6 +315,12 @@ namespace MarvelChampionsPC.Engine
         /// 보상이 지급될 때 true 가 되고, 플레이어가 직접 고르면 false 가 된다.
         /// </summary>
         public bool PendingAutoPick { get; set; }
+        /// <summary>
+        /// 잔존 근사 14(2026-12-26) — 직전 게임 승패(Git Gud 44028 비용 -2 판정).
+        /// null이면 기록 없음(첫 게임·구세이브)이라 원문 "지난번 게임에서 이기지
+        /// 못했다면"에 해당해 할인을 적용한다.
+        /// </summary>
+        public bool? LastGameWon { get; set; }
     }
 
     /// <summary>승리 한 판의 진행도 결과 — 새 기록과 새 해금.</summary>
@@ -3192,6 +3198,7 @@ namespace MarvelChampionsPC.Engine
                 w.WriteNumber("wave10Choices", d.Wave10ChoiceGrants);   // Wave 10
                 w.WriteNumber("wave11Choices", d.Wave11ChoiceGrants);   // Wave 11
                 w.WriteBoolean("pendingAutoPick", d.PendingAutoPick);
+                if (d.LastGameWon.HasValue) w.WriteBoolean("lastGameWon", d.LastGameWon.Value); // 잔존 근사 14 — Git Gud
 
                 w.WriteStartObject("heroes");
                 foreach (KeyValuePair<string, HeroProgress> hero in d.Heroes)
@@ -3787,6 +3794,9 @@ namespace MarvelChampionsPC.Engine
             if (root.TryGetProperty("wave7Choices", out JsonElement w7c) && w7c.ValueKind == JsonValueKind.Number)
                 d.Wave7ChoiceGrants = w7c.GetInt32();
             d.PendingAutoPick = Bool(root, "pendingAutoPick");
+            if (root.TryGetProperty("lastGameWon", out JsonElement lgw) &&
+                (lgw.ValueKind == JsonValueKind.True || lgw.ValueKind == JsonValueKind.False))
+                d.LastGameWon = lgw.GetBoolean();   // 잔존 근사 14 — Git Gud 직전 승패
 
             if (root.TryGetProperty("heroes", out JsonElement heroes) && heroes.ValueKind == JsonValueKind.Object)
             {

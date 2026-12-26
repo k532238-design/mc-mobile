@@ -240,19 +240,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
-            if (rt.Game.IsTextBlanked(minion)) return;
-            // 웨이브4 재검사 — 선택은 이 하수인과 교전하게 된 플레이어가 한다.
-            PlayerState engaged = minion != null ? minion.EngagedWith : null;
-            if (engaged != null && engaged != rt.Active)
-            {
-                using (rt.Game.As(engaged)) OnMinionEnter(rt, minion);
-                return;
-            }
-            var p = new ChoicePrompt { Title = "블랙 오더 포위병", PreviewCode = "21102", Cancelable = false };
-            p.Add("어벤져스 타워에 피해 1점");
-            p.Add("아이덴티티에게 피해 2점");
-            if (rt.Choose(p) == 0) rt.Game.TdDamageTower(1, "블랙 오더 포위병");
-            else rt.DealDamage(rt.Identity, 2, "블랙 오더 포위병", true);
+            // 큰 변경 1 — 교전 강제 반응은 교전 훅(EngagementHook)이 맡는다.
         }
     }
 
@@ -880,7 +868,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 else
                 {
                     c.Zone = Zone.Hand;
-                    owner.Hand.Add(c);
+                    rt.EnterHand(owner, c);
                     rt.Say($"보안 침해: {Josa.Eul(c.Name)} 소유자의 손으로 되돌립니다.");
                 }
             }
@@ -954,7 +942,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     p.Discard.Remove(pick);
                     rt.Game.ResetCard(pick);
                     pick.Zone = Zone.Hand;
-                    p.Hand.Add(pick);
+                    rt.EnterHand(p, pick);
                     rt.Game.Shuffle(p.Deck);
                     rt.Say($"{p.Label}: {Josa.Eul(pick.Name)} 손에 넣고 덱을 섞습니다.");
                 }
@@ -1136,7 +1124,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     jorm.Zone = Zone.Play;
                     jorm.Host = rt.Villain;
                     rt.Villain.Attachments.Add(jorm);
-                    rt.Villain.MaxHp += 4 * rt.PlayerCount;
+                    // 잔존 근사 11 — 21189b +4[per_hero]는 MaxHp 게터 동적 보정
                     rt.Say($"요르문간드: {rt.Villain.Name}에게 장착되어 최대 체력이 {rt.Villain.MaxHp}가 됩니다.");
                 }
             }
@@ -1155,7 +1143,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = rt.Villain;
             rt.Villain.Attachments.Add(attachment);
-            rt.Villain.MaxHp += 4 * rt.PlayerCount;
+            // 잔존 근사 11 — 21189b +4[per_hero]는 MaxHp 게터 동적 보정
             rt.Say($"요르문간드: {rt.Villain.Name}의 최대 체력이 {rt.Villain.MaxHp}로 늘어납니다.");
             rt.Refresh();
             return true;

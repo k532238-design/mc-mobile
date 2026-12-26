@@ -453,9 +453,10 @@ namespace MarvelChampionsPC.Engine
                 req.Options.AddRange(BuildPaymentOptions(ev));
                 PaymentResult pay = Ui.Pay(req);
                 if (pay == null || pay.Cancelled) return false;
-                ApplyPayment(pay, cost);
+                ApplyPayment(pay, cost, ev);
                 paid = pay;
             }
+            else ConsumeOneShotDiscounts(ev);   // 큰 변경 — 비용 0 반응도 일회성 할인 소모(잔존 근사 29)
             DiscardFromHand(ev);
             return V192AfterPaidCardPlayed(ev, paid);
         }
@@ -479,8 +480,9 @@ namespace MarvelChampionsPC.Engine
                 req.Options.AddRange(BuildPaymentOptions(ev));
                 pay = Ui.Pay(req);
                 if (pay == null || pay.Cancelled) return null;
-                ApplyPayment(pay, cost);
+                ApplyPayment(pay, cost, ev);
             }
+            else ConsumeOneShotDiscounts(ev);   // 큰 변경 — 비용 0 반응도 일회성 할인 소모(잔존 근사 29)
             DiscardFromHand(ev);
             return V192AfterPaidCardPlayed(ev, pay) ? pay : null;
         }

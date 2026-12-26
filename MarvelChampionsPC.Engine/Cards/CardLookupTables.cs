@@ -115,7 +115,10 @@ namespace MarvelChampionsPC.Engine.Cards
             { "48022", "Mutant" },             // 모이라 맥태거트
             { "49016", "X-ForceOrXMen" },      // 쓰러지지 않아
             { "49020", "X-Men" },              // 신병 모집
-            { "49021", "X-ForceOrXMen" }       // 화이트 퀸
+            { "49021", "X-ForceOrXMen" },      // 화이트 퀸
+            { "54033", "Shield" },             // S.H.I.E.L.D. 부국장(잔존 근사 15 — 표에 빠져 있었다)
+            { "59024", "Avenger" },            // 내 복수를 해줘!(잔존 근사 15)
+            { "62037", "MartialArtistAny" }    // 검은 띠(잔존 근사 15)
         };
 
 
@@ -301,7 +304,7 @@ namespace MarvelChampionsPC.Engine.Cards
             { "60025", new HostPickRule { Kind = HostPickKind.Scheme, Title = "우연한 만남",
                 DuplicateMessage = "" } },
             { "60026", new HostPickRule { Kind = HostPickKind.Minion, Title = "법적 문제",
-                DuplicateMessage = "" } },
+                DuplicateMessage = "{0}에게는 이미 법적 문제가 장착되어 있습니다. (하수인당 최대 1장)", NullOnDuplicate = true } },
             { "60031", new HostPickRule { Kind = HostPickKind.EnemyIgnoreGuard, Title = "악마와의 춤",
                 DuplicateMessage = "" } },
             // Wave 11 구간 F — 악마와의 춤 재판(적 장착).

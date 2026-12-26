@@ -1,5 +1,7 @@
 {
  "_dataFixes": [
+  "2026-12-26 구간64 번역·데이터: 62031 강화된 턱 비용 [physical][physical]->[mental][mental](실물·MarvelCDB, 핸들러 RequireMix pp->mm), 62029 코튼마우스 한글 본문에 ★부스트 문장 추가·영문 본문에 네메시스 하수인 이탤릭 줄 추가, 62030 독기 어린 속삭임 한글 본문에 ★부스트 라벨 추가, 61026 삶의 기쁨 키워드 동맹.->연합.(다른 Alliance 카드와 통일), 61027·62024 영문 (thwart) 라벨 콜론 위치 수정. 조각 파일 tools/wave11_61_fragment.json·wave11_62_fragment.json 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
+  "2026-12-26 구간63 데이터: 60150 투옥됨 본문(한/영)에서 위험./Peril. 제거(실물·MarvelCDB에 없음, 2026-12-14 추가분이 오류), 60184 지명 수배 accel 1->0(실물에 가속 아이콘 없음). 조각 파일 tools/wave11_60c_fragment.json 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
   "2026-12-25 구간55 묶음4 번역·데이터: 56069 한글 본문 강제 난입->강제 반응(영문 Forced Response), 56064a 이야기 문단을 text에서 flavor로 이동해 text/textEn 모두 빈 값으로 대칭화(실물·CDB는 규칙 문단 없이 이야기만), 56063b flavor 인용문 한글 번역. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
   "2026-12-25 구간49 B묶음 번역·데이터: 50069·50070 textEn Attack->Attach to Black Widow(실물), 50126 textEn의 실물에 없는 Villainous. 삭제(조건부 악당은 유지), 50063·50092·50099·50102·50113·50117·50118·50122 boostText 접두([star] 부스트:) 제거·본문 부스트 문단 분리(CARD_RULES 2-6, textEn Boost 줄은 유지). 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
   "2026-12-25 구간48 번역·데이터: 49027 textEn에 Give to the Erik Lehnsherr player.·\"Magnetic Pull\" 복원, 49030·49031·49039·49040·49042 boostText 분리(본문 부스트 문단 제거), 49040 순찰 리마인더 한/영 표준 표기, 50025~50027 한글 본문의 실물에 없는 자원 생성 문장 삭제. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조.",
@@ -84,7 +86,11 @@
   "구간40: 40170~40173 textEn identify->identity, 41008 Training Regiment->Regimen, 41001a 한글 [star] 사이 에너지 제어 복원 (41029 boostText 접두는 다른 카드와 같은 형식이라 유지)",
   "구간41: 42032 maxOne 제거(캐릭터당 최대 1장이라 플레이어당 제한 아님), 42027 traits Weapon. 추가(실물 특성줄)",
   "구간51: 51039 조이스틱 한글 본문 그에게->그녀에게 (영문 give her)",
-  "구간56: captain_america_leader fixedModules 4개(뉴 어벤져스·시크릿 어벤져스·네이머·아틀란티스인) 추가, 56097a·56123a·56124a 이야기 문단 text->flavor 한글 이동, 56142a 등 저항군 2A flavor 한글 번역"
+  "구간56: captain_america_leader fixedModules 4개(뉴 어벤져스·시크릿 어벤져스·네이머·아틀란티스인) 추가, 56097a·56123a·56124a 이야기 문단 text->flavor 한글 이동, 56142a 등 저항군 2A flavor 한글 번역",
+  "구간57: spider_woman_leader fixedModules 4개(스파이더맨·디펜더스·헬스키친·클록 & 대거) 추가",
+  "2026-12-25 구간58 P2: she_hulk_leader·vision_leader fixedModules 사전 구성 4종 추가(쉬헐크 shield_ops·thunderbolts·taskmaster·deadly_duo / 비전 young_avengers·scarlet_twins·moon_knight·royal_guard), 프래그먼트 동기화",
+  "2026-12-26 구간61 E9: 60001a 데어데블 thw 1->2(실물 2 THW, CDB 오류), 히어로 면 강제 난입 문단 text/textEn 추가, 프래그먼트 동기화",
+  "2026-12-26 구간62 E20: 60093 마지아 부두목 boost 0->1(실물 부스트 아이콘 1개, MarvelCDB boost null 오류), 프래그먼트 동기화. 재생성 시 유지할 것. 자세한 기록은 Data/DATA_FIXES.md 참조."
  ],
  "cards": {
   "01001a": {
@@ -133704,7 +133710,7 @@
    "faction": "hero",
    "cost": -1,
    "atk": 2,
-   "thw": 1,
+   "thw": 2,
    "def": 2,
    "hp": 10,
    "rec": 0,
@@ -133717,8 +133723,8 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "<i>초인적인 감각</i> — <b>행동</b>: [[감각]] 덱 맨 위 카드를 손에 있는 것처럼 플레이합니다 <i>(비용을 지불합니다)</i>.",
-   "textEn": "<i>Superhuman Senses</i> — <b>Action</b>: Play the top card of the [[Sense]] deck as if it were in your hand <i>(paying its cost)</i>.",
+   "text": "<i>초인적인 감각</i> — <b>행동</b>: [[감각]] 덱 맨 위 카드를 손에 있는 것처럼 플레이합니다 <i>(비용을 지불합니다)</i>.\n<b>강제 난입</b>: [[감각]] 업그레이드가 플레이 영역을 떠나려 할 때, 대신 [[감각]] 덱 맨 아래에 놓습니다.",
+   "textEn": "<i>Superhuman Senses</i> — <b>Action</b>: Play the top card of the [[Sense]] deck as if it were in your hand <i>(paying its cost)</i>.\n<b>Forced Interrupt</b>: When a [[Sense]] upgrade would leave play, place it on the bottom of the [[Sense]] deck instead.",
    "traits": "Defender. Martial Artist.",
    "res": [],
    "flavor": "",
@@ -136827,7 +136833,7 @@
    "threat": 0,
    "baseThreat": 0,
    "esc": 0,
-   "boost": 0,
+   "boost": 1,
    "hand": 0,
    "hazard": 0,
    "accel": 0,
@@ -138973,8 +138979,8 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "위험.\n당신은 저지하거나 공격하거나 일상 형태로 바꿀 수 없습니다.\n<b>히어로 행동</b>: 아무 종류의 자원 3개를 소비하거나, 당신이 조종하는 캐릭터들을 총 저지력 3 이상이 되도록 소진하면 이 카드를 버립니다.\n\n[star]\n<b>부스트</b>: 이 카드를 공개합니다.",
-   "textEn": "Peril.\nYou cannot thwart, attack, or change to alter-ego form.\n<b>Hero Action</b>: Spend 3 resources of any type or exhaust characters you control with a total THW of 3 or more → discard this card.\n<hr />\n[star] <b>Boost</b>: Reveal this card.",
+   "text": "당신은 저지하거나 공격하거나 일상 형태로 바꿀 수 없습니다.\n<b>히어로 행동</b>: 아무 종류의 자원 3개를 소비하거나, 당신이 조종하는 캐릭터들을 총 저지력 3 이상이 되도록 소진하면 이 카드를 버립니다.\n\n[star]\n<b>부스트</b>: 이 카드를 공개합니다.",
+   "textEn": "You cannot thwart, attack, or change to alter-ego form.\n<b>Hero Action</b>: Spend 3 resources of any type or exhaust characters you control with a total THW of 3 or more → discard this card.\n<hr />\n[star] <b>Boost</b>: Reveal this card.",
    "traits": "",
    "res": [],
    "flavor": "",
@@ -140239,7 +140245,7 @@
    "boost": 2,
    "hand": 0,
    "hazard": 0,
-   "accel": 1,
+   "accel": 0,
    "qty": 1,
    "text": "<b>히어로 행동</b>: [[경찰]] 하수인을 버릴 때까지 조우 덱에서 카드를 버리고, 그 하수인을 당신과 교전한 상태로 플레이에 놓습니다. 이 카드를 버립니다.",
    "textEn": "<b>Hero Action</b>: Discard cards from the encounter deck until a [[Police]] minion is discarded and put it into play engaged with you. Discard this card.",
@@ -142137,7 +142143,7 @@
    "hazard": 0,
    "accel": 0,
    "qty": 3,
-   "text": "동맹.\n<b>행동</b>: 하나를 선택합니다:\n• [[시민]] 일상 형태를 소진합니다 → 히어로 또는 동료 하나를 준비합니다.\n• 히어로 또는 동료 하나를 소진합니다 → [[시민]] 일상 형태 하나를 준비합니다.",
+   "text": "연합.\n<b>행동</b>: 하나를 선택합니다:\n• [[시민]] 일상 형태를 소진합니다 → 히어로 또는 동료 하나를 준비합니다.\n• 히어로 또는 동료 하나를 소진합니다 → [[시민]] 일상 형태 하나를 준비합니다.",
    "textEn": "Alliance.\n<b>Action</b>: Choose:\n• Exhaust a [[Civilian]] alter-ego → ready a hero or ally.\n• Exhaust a hero or ally → ready a [[Civilian]] alter-ego.",
    "traits": "",
    "res": [
@@ -142170,7 +142176,7 @@
    "accel": 0,
    "qty": 1,
    "text": "팀업 <i>(제시카 존스와 루크 케이지)</i>. 덱마다 최대 1장.\n<b>히어로 행동</b> <i>(저지)</i>: 음모 하나에서 위협 3개를 제거합니다. 제시카 존스와 루크 케이지 사이에서 총 피해 3점을 치료합니다.",
-   "textEn": "Team-Up (Jessica Jones and Luke Cage). Max 1 per deck.\n<b>Hero Action</b>: <i>(thwart)</i>: Remove 3 threat from a scheme. Heal a total of 3 damage from among Jessica Jones and Luke Cage.",
+   "textEn": "Team-Up (Jessica Jones and Luke Cage). Max 1 per deck.\n<b>Hero Action</b> <i>(thwart)</i>: Remove 3 threat from a scheme. Heal a total of 3 damage from among Jessica Jones and Luke Cage.",
    "traits": "Thwart.",
    "res": [
     "physical"
@@ -143475,7 +143481,7 @@
    "accel": 0,
    "qty": 1,
    "text": "팀업 (제시카 존스와 루크 케이지). 덱마다 최대 1장.\n<b>히어로 행동</b> <i>(저지)</i>: 음모 하나에서 위협 3개를 제거합니다. 제시카 존스와 루크 케이지 중에서 총 피해 3점을 치료합니다.",
-   "textEn": "Team-Up (Jessica Jones and Luke Cage). Max 1 per deck.\n<b>Hero Action</b>: <i>(thwart)</i>: Remove 3 threat from a scheme. Heal a total of 3 damage from among Jessica Jones and Luke Cage.",
+   "textEn": "Team-Up (Jessica Jones and Luke Cage). Max 1 per deck.\n<b>Hero Action</b> <i>(thwart)</i>: Remove 3 threat from a scheme. Heal a total of 3 damage from among Jessica Jones and Luke Cage.",
    "traits": "Thwart.",
    "res": [
     "physical"
@@ -143635,8 +143641,8 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "[[서펜트 소사이어티]].\n[star]\n<b>강제 반응</b>: 코튼마우스가 공격한 뒤, 같은 캐릭터를 2번 추가로 공격합니다. (단계마다 1회 제한.)\n<i>(루크 케이지의 네메시스 하수인입니다.)</i>",
-   "textEn": "[star] <b>Forced Response</b>: After Cottonmouth attacks, he attacks the same character 2 additional times. (Limit once per phase.)\n<hr />\n[star] <b>Boost</b>: Deal this card to the Luke Cage player as a facedown encounter card.",
+   "text": "[[서펜트 소사이어티]].\n[star]\n<b>강제 반응</b>: 코튼마우스가 공격한 뒤, 같은 캐릭터를 2번 추가로 공격합니다. (단계마다 1회 제한.)\n<i>(루크 케이지의 네메시스 하수인입니다.)</i>\n\n[star]\n<b>부스트</b>: 이 카드를 루크 케이지 플레이어에게 뒷면 조우 카드로 줍니다.",
+   "textEn": "[star] <b>Forced Response</b>: After Cottonmouth attacks, he attacks the same character 2 additional times. (Limit once per phase.)\n<i>(Luke Cage's nemesis minion.)</i>\n<hr />\n[star] <b>Boost</b>: Deal this card to the Luke Cage player as a facedown encounter card.",
    "traits": "Serpent Society.",
    "res": [],
    "flavor": "",
@@ -143668,7 +143674,7 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "각각의 [[서펜트 소사이어티]] 하수인은 공격받을 수 없습니다.\n<b>격파될 때</b>: 격파한 플레이어는 [[서펜트 소사이어티]] 하수인 1장이 버려질 때까지 조우 덱 맨 위 카드들을 버리고 그 하수인을 공개합니다.\n당신은 혼란 상태가 됩니다.",
+   "text": "각각의 [[서펜트 소사이어티]] 하수인은 공격받을 수 없습니다.\n<b>격파될 때</b>: 격파한 플레이어는 [[서펜트 소사이어티]] 하수인 1장이 버려질 때까지 조우 덱 맨 위 카드들을 버리고 그 하수인을 공개합니다.\n\n[star]\n<b>부스트</b>: 당신은 혼란 상태가 됩니다.",
    "textEn": "Each [[Serpent Society]] minion cannot be attacked.\n<b>When Defeated</b>: The defeating player discards cards from the top of the encounter deck until a [[Serpent Society]] minion is discarded and reveals that minion.\n<hr />\n[star] <b>Boost</b>: You are confused.",
    "traits": "",
    "res": [],
@@ -143700,8 +143706,8 @@
    "hazard": 0,
    "accel": 0,
    "qty": 1,
-   "text": "[[무기]].\n코튼마우스에게 장착합니다. 그렇지 않다면 빌런에게 장착합니다.\n[star]\n<b>강제 난입</b>: 장착된 적이 캐릭터를 공격할 때, 그 캐릭터에게서 각각의 강인함 상태 카드를 버립니다.\n<b>히어로 행동</b>: [physical] [physical] 자원을 소비합니다 → 이 카드를 버립니다.",
-   "textEn": "Attach to Cottonmouth. Otherwise, attach to the villain.\n[star] <b>Forced Interrupt</b>: When attached enemy attacks a character, discard each tough status card from that character.\n<b>Hero Action</b>: Spend [physical] [physical] resources → discard this card.",
+   "text": "[[무기]].\n코튼마우스에게 장착합니다. 그렇지 않다면 빌런에게 장착합니다.\n[star]\n<b>강제 난입</b>: 장착된 적이 캐릭터를 공격할 때, 그 캐릭터에게서 각각의 강인함 상태 카드를 버립니다.\n<b>히어로 행동</b>: [mental] [mental] 자원을 소비합니다 → 이 카드를 버립니다.",
+   "textEn": "Attach to Cottonmouth. Otherwise, attach to the villain.\n[star] <b>Forced Interrupt</b>: When attached enemy attacks a character, discard each tough status card from that character.\n<b>Hero Action</b>: Spend [mental] [mental] resources → discard this card.",
    "traits": "Weapon.",
    "res": [],
    "flavor": "",
@@ -163402,6 +163408,12 @@
      "lose": true
     }
    ],
+   "fixedModules": [
+    "spider_man_modular",
+    "defenders",
+    "hells_kitchen",
+    "cloak_and_dagger_modular"
+   ],
    "entries": [
     {
      "code": "56174",
@@ -163510,7 +163522,13 @@
     "royal_guard"
    ],
    "visibleBeforeUnlock": false,
-   "unlockAfter": "spider_woman_leader"
+   "unlockAfter": "spider_woman_leader",
+   "fixedModules": [
+    "shield_ops",
+    "thunderbolts_modular",
+    "taskmaster_modular",
+    "deadly_duo"
+   ]
   },
   {
    "key": "vision_leader",
@@ -163593,7 +163611,13 @@
     "royal_guard"
    ],
    "visibleBeforeUnlock": false,
-   "unlockAfter": "she_hulk_leader"
+   "unlockAfter": "she_hulk_leader",
+   "fixedModules": [
+    "young_avengers",
+    "scarlet_twins",
+    "moon_knight_modular",
+    "royal_guard"
+   ]
   },
   {
    "key": "protection_racket",

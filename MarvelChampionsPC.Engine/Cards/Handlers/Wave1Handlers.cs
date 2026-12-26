@@ -62,7 +62,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.Play.Remove(shield);
             g.ResetCard(shield);
             shield.Zone = Zone.Hand;
-            g.Hand.Add(shield);
+            g.EnterHand(g.Active, shield);
             if (x == 0) { g.Say("방패 던지기: 카드를 버리지 않아 피해를 주지 못합니다. 방패는 손으로 돌아갑니다."); return; }
             // v1.8.7 — 공식 룰: '서로 다른 적 X명'에게 각각 1방(피해 4)씩, 동시 피해.
             var pool = new List<Card>();
@@ -226,7 +226,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card c = card;
             // v3.15.19 — 행동 능력에 소진 비용이 없어(대신 퀸젯을 버린다) 소진 상태에서도 쓸 수 있다.
             //  고유 동료는 같은 고유 카드가 이미 플레이 영역에 있으면 놓을 수 없다.
-            var allies = g.Hand.Where(h => h.Def.Kind == CardType.Ally && Game.TraitsContain(h.Def.Traits, "Avenger")
+            var allies = g.Hand.Where(h => h.Def.Kind == CardType.Ally && g.HasTrait(h, "Avenger")
                                              && h.Def.Cost >= 0 && h.Def.Cost <= c.Counters
                                              && !g.DuplicateUniqueInPlay(h)).ToList();
             if (allies.Count == 0)
@@ -381,7 +381,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 a.Host = null;
                 g.ResetCard(a);
                 a.Zone = Zone.Hand;
-                g.Hand.Add(a);
+                g.EnterHand(g.Active, a);
                 n++;
             }
             g.Say($"브루노 카렐리: 붙어 있던 카드 {n}장을 손에 넣습니다.");

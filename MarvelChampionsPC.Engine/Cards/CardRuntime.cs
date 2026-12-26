@@ -56,6 +56,9 @@ namespace MarvelChampionsPC.Engine.Cards
         public int HeroThw { get { return G.HeroThw; } }
         public string HeroName { get { return G.HeroName; } }
         public List<Card> Hand { get { return G.Hand; } }
+        /// <summary>잔존 근사 17 — 손 진입 공용 진입점(반응 훅 포함).</summary>
+        public bool EnterHand(Card card) { return G.EnterHand(G.Active, card); }
+        public bool EnterHand(PlayerState owner, Card card) { return G.EnterHand(owner, card); }
         public List<Card> Play { get { return G.Play; } }
         public List<Card> Deck { get { return G.Deck; } }
         public List<Card> Discard { get { return G.Discard; } }

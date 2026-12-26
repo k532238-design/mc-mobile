@@ -277,7 +277,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 웨이브4 재검사(23) — 선택 반응이고, 덱+버린 더미에서 어느 [[테크]] 업그레이드를
             //   가져올지 플레이어가 고른다(탐색 실패도 자발적으로 고를 수 있다).
             var pool = rt.Deck.Concat(rt.Discard)
-                .Where(c => c.Def.Kind == CardType.Upgrade && Game.TraitsContain(c.Def.Traits, "Tech")).ToList();
+                .Where(c => c.Def.Kind == CardType.Upgrade && rt.Game.HasTrait(c, "Tech")).ToList();
             if (pool.Count == 0) { rt.Say("아이언맨: [[기술]] 업그레이드가 없습니다."); rt.Game.Shuffle(rt.Deck); return; }
             var p = new ChoicePrompt { Title = "아이언맨", Message = "덱과 버린 카드 더미에서 [[테크]] 업그레이드 1장을 찾아 손에 넣을까요?", PreviewCode = "23002", CancelLabel = "넘어간다" };
             p.Add("찾아 손에 넣는다");
@@ -288,7 +288,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Discard.Remove(found);
             rt.Game.ResetCard(found);
             found.Zone = Zone.Hand;
-            rt.Hand.Add(found);
+            rt.EnterHand(found);
             rt.Game.Shuffle(rt.Deck);
             rt.Say($"아이언맨: {Josa.Eul(found.Name)} 손에 넣습니다.");
             rt.Refresh();
@@ -632,7 +632,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 rt.Deck.Remove(found);
                 found.Zone = Zone.Hand;
-                rt.Hand.Add(found);
+                rt.EnterHand(found);
                 rt.Say($"애너벨 릭스: {Josa.QEul(found.Name)} 손에 넣습니다.");
             }
             else rt.Say("애너벨 릭스: 발키리 카드를 손에 넣지 않았습니다.");
@@ -657,7 +657,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Discard.Remove(pick);
             rt.Game.ResetCard(pick);
             pick.Zone = Zone.Hand;
-            rt.Hand.Add(pick);
+            rt.EnterHand(pick);
             rt.Say($"발할라를 찾아: {Josa.Eul(pick.Name)} 손에 넣습니다.");
             rt.Refresh();
         }
@@ -793,7 +793,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 웨이브4 재검사(26) — 소진은 행동 비용이라 탐색에 실패해도 소진되고, 찾을 동료는 고른다.
             card.Exhausted = true;
             var cands = rt.Deck.Concat(rt.Discard)
-                .Where(c => c.Def != null && c.Def.Kind == CardType.Ally && Game.TraitsContain(c.Def.Traits, "Android")).ToList();
+                .Where(c => c.Def != null && c.Def.Kind == CardType.Ally && rt.Game.HasTrait(c, "Android")).ToList();
             Card found = cands.Count == 0 ? null
                 : cands.Count == 1 ? cands[0] : rt.PickCharacter("616 히코리 브랜치 레인 — [[안드로이드]] 동료", cands);
             if (found == null) { rt.Say("616 히코리 브랜치 레인: [[안드로이드]] 동료를 찾지 못했습니다."); rt.Game.Shuffle(rt.Deck); rt.Refresh(); return; }
@@ -801,7 +801,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Discard.Remove(found);
             rt.Game.ResetCard(found);
             found.Zone = Zone.Hand;
-            rt.Hand.Add(found);
+            rt.EnterHand(found);
             rt.Game.Shuffle(rt.Deck);
             rt.Say($"616 히코리 브랜치 레인: {Josa.Eul(found.Name)} 손에 넣습니다.");
             rt.Refresh();
@@ -834,18 +834,26 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
         {
+            // 큰 변경 — 능력 단위 라벨: 밀집 면은 (attack), 비실체 면은 (thwart)다.
+            // 카드 단위로는 둘 다라 저지 면 피해·공격 면 위협 제거에 라벨이 섞였다.
             if (rt.Game.VisionDense)
             {
-                Card t = rt.PickEnemy("태양 광선 — 피해 7", true, true, false);
-                if (t == null) return;
-                rt.Animate(AnimKind.HeroStrike, t.Uid, "7");
-                rt.Pause(220);
-                rt.StrikeAndRetaliate(rt.Identity, t, 7, "태양 광선", true);
+                using (rt.Game.EventAbilityLabelScope(attack: true, thwart: false))
+                {
+                    Card t = rt.PickEnemy("태양 광선 — 피해 7", true, true, false);
+                    if (t == null) return;
+                    rt.Animate(AnimKind.HeroStrike, t.Uid, "7");
+                    rt.Pause(220);
+                    rt.StrikeAndRetaliate(rt.Identity, t, 7, "태양 광선", true);
+                }
                 return;
             }
-            Card s = rt.PickSchemeForThreatRemoval(5);
-            if (s == null) return;
-            rt.RemoveThreat(s, 5, "태양 광선", true);
+            using (rt.Game.EventAbilityLabelScope(attack: false, thwart: true))
+            {
+                Card s = rt.PickSchemeForThreatRemoval(5);
+                if (s == null) return;
+                rt.RemoveThreat(s, 5, "태양 광선", true);
+            }
         }
     }
 

@@ -8,7 +8,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     //  적 공격 선언 난입 창에서 제시하므로 이벤트 핸들러를 등록하지 않는다.
     //  사진 기억 반사(60040a/b/c)는 PlayCardCore 시작 훅(W111TryPhotographic)이 맡는다.
     //  감각 업그레이드(60002~60006)는 감각 덱에서만 플레이되므로 이벤트/장착
-    //  핸들러가 없고, 클릭 활성화 안내만 등록한다.
+    //  핸들러가 없고, 클릭 행동도 없어 활성화 핸들러를 등록하지 않는다(구간61 P4).
     // ════════════════════════════════════════════════════════════════════════
 
     // ── 이벤트 (반대 신문 · 증언 청취 · 살아있는 거짓말 탐지기 · 난장판 ·
@@ -57,38 +57,19 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
     // ── 서포트·업그레이드·동료 활성화 (포기 넬슨 · 캐런 페이지 · 빌리 클럽 ·
     //    두려움을 모르는 사나이 · 클록 · 비상 계획 · 악마와의 춤 · 도난당한 사이 ·
-    //    레즈 · 안무 · 근육 기억) — 지속·반응·자원 전용 카드도 클릭 시 안내를 낸다.
+    //    레즈 · 안무 · 근육 기억) — 실제 클릭 행동이 있는 카드만 등록한다(구간61 P4).
 
-    [CardHandler("60002", Trigger = CardTrigger.Activate)]
-    [CardHandler("60003", Trigger = CardTrigger.Activate)]
-    [CardHandler("60004", Trigger = CardTrigger.Activate)]
-    [CardHandler("60005", Trigger = CardTrigger.Activate)]
-    [CardHandler("60006", Trigger = CardTrigger.Activate)]
     [CardHandler("60013", Trigger = CardTrigger.Activate)]
     [CardHandler("60014", Trigger = CardTrigger.Activate)]
-    [CardHandler("60015", Trigger = CardTrigger.Activate)]
-    [CardHandler("60016", Trigger = CardTrigger.Activate)]
     [CardHandler("60017", Trigger = CardTrigger.Activate)]
     [CardHandler("60018", Trigger = CardTrigger.Activate)]
     [CardHandler("60020", Trigger = CardTrigger.Activate)]
-    [CardHandler("60025", Trigger = CardTrigger.Activate)]
-    [CardHandler("60026", Trigger = CardTrigger.Activate)]
-    [CardHandler("60027", Trigger = CardTrigger.Activate)]
-    [CardHandler("60028", Trigger = CardTrigger.Activate)]
-    [CardHandler("60029", Trigger = CardTrigger.Activate)]
     [CardHandler("60030", Trigger = CardTrigger.Activate)]
     [CardHandler("60031", Trigger = CardTrigger.Activate)]
     [CardHandler("60035", Trigger = CardTrigger.Activate)]
-    [CardHandler("60038", Trigger = CardTrigger.Activate)]
     [CardHandler("60042", Trigger = CardTrigger.Activate)]
-    [CardHandler("60043", Trigger = CardTrigger.Activate)]
     [CardHandler("60044", Trigger = CardTrigger.Activate)]
-    [CardHandler("60045", Trigger = CardTrigger.Activate)]
-    [CardHandler("60046", Trigger = CardTrigger.Activate)]
     [CardHandler("60047", Trigger = CardTrigger.Activate)]
-    [CardHandler("60052", Trigger = CardTrigger.Activate)]
-    [CardHandler("60053", Trigger = CardTrigger.Activate)]
-    [CardHandler("60054", Trigger = CardTrigger.Activate)]
     public sealed class W111ActivateHandler : IActivateHandler
     {
         public void Activate(CardRuntime rt, Card card) { rt.Game.W111Activate(card); }

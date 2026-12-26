@@ -101,9 +101,10 @@ namespace MarvelChampionsPC.EngineTests
                 using (g.As(g.Players[1])) g.ChangeHeroForm(false);
                 Card lie = g.NewCard("13017"); lie.Zone = Zone.Play;
                 g.Players[1].Play.Add(lie);
-                Card m = g.NewCard("01121"); m.Zone = Zone.Play; m.MaxHp = 5; m.EngagedWith = g.Players[1];
+                Card m = g.NewCard("01121"); m.Zone = Zone.Play; m.MaxHp = 5;
                 g.Minions.Add(m);
                 ui.Chooser = p => 0;
+                m.EngagedWith = g.Players[1];   // 큰 변경 1 — 교전 훅이 그 플레이어 매복을 제시한다
                 using (g.As(g.Players[0])) g.V192OnMinionEnter(m);
                 Check(m.Damage == 3 && !g.Players[1].Play.Contains(lie),
                     "13017: 교전 상대 플레이어의 매복 발동", "damage=" + m.Damage);

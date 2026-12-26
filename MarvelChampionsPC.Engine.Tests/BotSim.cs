@@ -289,6 +289,9 @@ namespace MarvelChampionsPC.EngineTests
             var promptCounts = new Dictionary<string, int>();
             int promptTotal = 0;
             Game g = null;
+            HashSet<Card> auditBaseline = null;
+            bool auditEach = Environment.GetEnvironmentVariable("BOTSIM_AUDIT_EACH") == "1";
+            string lastAnomaly = null, lastAnomalyPrompt = null;
             try
             {
                 g = new Game(ui, seed);
@@ -304,6 +307,22 @@ namespace MarvelChampionsPC.EngineTests
                     promptCounts[sig] = n + 1;
                     if (promptTotal > 60000 || n > 4000)
                         throw new StallException($"선택 창 폭주: '{p.Title}' {n}회 (총 {promptTotal}회)");
+                    if (auditEach && auditBaseline != null)
+                    {
+                        // 공개 중인 조우 카드는 잠시 어느 구역에도 없어 오탐이 난다.
+                        // 같은 이상이 다른 선택 창에서도 이어질 때만 진짜로 본다.
+                        string an = g.IsRevealing ? null : CheckInvariants(g, auditBaseline);
+                        // BOTSIM_AUDIT_FIRST=1 — 첫 이상에서 즉시 멈춰 발생 지점을 특정한다(잔여 이상 추적용).
+                        if (an != null && Environment.GetEnvironmentVariable("BOTSIM_AUDIT_FIRST") == "1" &&
+                            (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BOTSIM_AUDIT_MATCH")) ||
+                             an.Contains(Environment.GetEnvironmentVariable("BOTSIM_AUDIT_MATCH"))))
+                            throw new StallException("AUDIT-FIRST " + an + " prompt=" + p.Title +
+                                " logtail=" + string.Join(" / ", g.Log.Skip(Math.Max(0, g.Log.Count - 12))));
+                        if (an != null && an == lastAnomaly && p.Title != lastAnomalyPrompt)
+                            throw new StallException("AUDIT-EACH " + an + " prompt=" + p.Title +
+                                " logtail=" + string.Join(" / ", g.Log.Skip(Math.Max(0, g.Log.Count - 8))));
+                        if (an != lastAnomaly) { lastAnomaly = an; lastAnomalyPrompt = p.Title; }
+                    }
                     return Choose(ui, g, rng, p, strong);
                 };
                 ui.MultiChooser = p =>
@@ -322,6 +341,7 @@ namespace MarvelChampionsPC.EngineTests
                 g.NewGame(setup);
                 // 카드 총량 보존 검사용 기준선 — 셋업 직후 존재하는 카드 인스턴스 전부
                 var baseline = new HashSet<Card>(CollectAllCards(g).Select(x => x.card));
+                auditBaseline = baseline;
 
                 int guard = 0;
                 var strongState = new StrongState();
@@ -679,28 +699,29 @@ namespace MarvelChampionsPC.EngineTests
         /// </summary>
         private static List<(Card card, string zone)> CollectAllCards(Game g)
         {
+            // 구역 열거는 엔진 ZoneRootsForAudit가 정본이다 — 전용 덱·보관소가
+            // 늘어도 봇 쪽 목록을 따로 고치지 않아 유실 오탐이 재발하지 않는다.
             var list = new List<(Card, string)>();
             var firstZone = new Dictionary<Card, string>();
+            var firstAlias = new HashSet<Card>();
             // 설계상 별칭인 중복만 허용한다. 조건은 카드 코드·첫 등장 구역·두 번째 구역·
             // 호스트까지 전부 맞아야 하며, 하나라도 어긋나면 진짜 중복으로 보고한다.
             bool IsDesignAlias(Card c, string first, string zone, Card host)
             {
-                // ① 렉킹 크루 음모(심판의 날 07004 등 4장) — 셋업에서 SideSchemes 와
-                //    CrewSchemes 양쪽에 같은 인스턴스를 넣는다(WreckingCrew.SetupWreckingCrew).
-                if (zone == "크루음모" && first == "부가음모" &&
-                    g.CrewSchemes.Contains(c) && g.SideSchemes.Contains(c))
-                    return true;
-                // ② 로버트 켈리(32066) — 플레이 영역 동료이면서 '의원 찾기'(32065a)
+                // ① 로버트 켈리(32066) — 플레이 영역 동료이면서 '의원 찾기'(32065a)
                 //    부가 음모의 부착물이다(Wave6Scenarios.W6SetupSabretooth).
-                if (c.Def.Code == "32066" && zone == "부가음모 부착물" &&
-                    first.EndsWith(" 플레이") && host != null && host.Def.Code == "32065a" &&
-                    c.Host == host && g.SideSchemes.Contains(host) &&
+                if (c.Def.Code == "32066" &&
+                    ((zone == "부가음모 부착물" && first.EndsWith(" 플레이")) ||
+                     (zone.EndsWith(" 플레이") && first == "부가음모 부착물")) &&
+                    c.Host != null && c.Host.Def.Code == "32065a" &&
+                    g.SideSchemes.Contains(c.Host) &&
                     g.Players.Any(p => p.Play.Contains(c)))
                     return true;
                 // ② 썬더볼트 지원대(50131b)에 장착된 하수인 — 지원대 부착물이면서
                 //    Minions 에도 들어 있다(Wave93.W93AttachToSupport). 첫 등장은
                 //    플레이 영역 지원대의 부착물, 두 번째 등장은 하수인 목록이다.
-                if (zone == "하수인" && first.EndsWith(" 플레이 부착물") &&
+                if (((zone == "하수인" && first.EndsWith(" 플레이 부착물")) ||
+                     (zone.EndsWith(" 플레이 부착물") && first == "하수인")) &&
                     c.Host != null && c.Host.Def.Code == "50131b" &&
                     g.W93Support == c.Host && g.W93SupportMinion == c &&
                     c.Host.Attachments.Contains(c) && g.Minions.Contains(c))
@@ -712,68 +733,29 @@ namespace MarvelChampionsPC.EngineTests
                 if (c == null) return;
                 if (firstZone.TryGetValue(c, out string first))
                 {
-                    // 빌런·메인 음모 별칭(CrewVillains/SmMains 와 같은 인스턴스)은 정상
+                    // 별칭 구역에서 먼저 본 카드는 정본 구역 등장이 중복이 아니다
+                    // (페이즈종료버릴 추적 목록이 플레이보다 먼저 열거되는 경우).
+                    if (firstAlias.Contains(c) && !aliasOk)
+                    {
+                        firstAlias.Remove(c);
+                        firstZone[c] = zone;
+                        return;
+                    }
                     if (!aliasOk && !IsDesignAlias(c, first, zone, host))
                         list.Add((c, zone + $"(중복, 첫 등장: {first})"));
                     return;
                 }
                 firstZone[c] = zone;
+                if (aliasOk) firstAlias.Add(c);
                 list.Add((c, zone));
-                foreach (Card a in c.Attachments) Add(a, zone + " 부착물", host: c);
-                foreach (Card f in c.FacedownBoosts) Add(f, zone + " 뒷면부스트", host: c);
-                // ③ 뒷면 하수인(울트론 드론·지배됨 등)의 원본 카드 — 살아 있는 동안
-                //    어느 구역 목록에도 없고 Origin 으로만 닿으므로 함께 수집한다.
-                //    원본이 다른 구역에도 남아 있으면 그쪽에서 중복으로 잡힌다.
-                if (c.Origin != null) Add(c.Origin, zone + " 원본카드", host: c);
+                foreach (Card a in c.Attachments) Add(a, zone + " 부착물", aliasOk, c);
+                foreach (Card f in c.FacedownBoosts) Add(f, zone + " 뒷면부스트", aliasOk, c);
+                // 뒷면 하수인(울트론 드론·지배됨 등)의 원본 카드 — 살아 있는 동안
+                // 어느 구역 목록에도 없고 Origin 으로만 닿으므로 함께 수집한다.
+                if (c.Origin != null) Add(c.Origin, zone + " 원본카드", aliasOk, c);
             }
-            void AddAll(IEnumerable<Card> cards, string zone, bool aliasOk = false)
-            {
-                if (cards == null) return;
-                foreach (Card c in cards.ToList()) Add(c, zone, aliasOk);
-            }
-
-            foreach (PlayerState p in g.Players)
-            {
-                string who = "P" + (p.Index + 1) + " ";
-                Add(p.Identity, who + "아이덴티티");
-                AddAll(p.Deck, who + "덱");
-                AddAll(p.Hand, who + "손패");
-                AddAll(p.Discard, who + "버린더미");
-                AddAll(p.Play, who + "플레이");
-                AddAll(p.InvocationDeck, who + "인보케이션덱");
-                AddAll(p.InvocationDiscard, who + "인보케이션버림");
-                AddAll(p.FacedownEncounters, who + "뒷면조우");
-                AddAll(p.W64WeatherDeck, who + "날씨덱");
-                AddAll(p.SmIdentityBoosts, who + "아이덴티티부스트");
-                AddAll(g.W96TuckedOf(p), who + "끼워넣은카드");
-                AddAll(g.W111EchoTucked(p), who + "에코끼워넣은카드");
-                AddAll(g.W106LaborDeck(p), who + "과업덱");
-                AddAll(g.W106GiftDeck(p), who + "선물덱");
-                AddAll(g.W116NinjaDeck(p), who + "닌자덱");
-                AddAll(g.W111SenseDeck(p), who + "감각덱");
-            }
-            AddAll(g.EncounterDeck, "조우덱");
-            AddAll(g.EncounterDiscard, "조우버린더미");
-            // 렉킹 크루 비활성 빌런 덱 보관소 — 활성 빌런이 바뀌면 조우 덱에 섞인
-            // 플레이어 카드(코스믹 존재·닌자 등)가 여기로 들어가 유실로 오탐됐다.
-            AddAll(g.CrewInactiveDeckCards(), "크루비활성덱");
-            AddAll(g.SideSchemes, "부가음모");
-            AddAll(g.Minions, "하수인");
-            // 전용 덱 — 따로 빼둠(SetAside) 별칭보다 먼저 수집해야 중복으로 안 잡힌다.
-            AddAll(g.MtsStoneDeck, "인피니티스톤덱");
-            AddAll(g.W66ShowDeck, "쇼덱");
-            AddAll(g.W93HoldingDeck, "구금실덱");
-            // 따로 빼둔 카드는 과업/선물/닌자/인보케이션 덱 등 전용 목록에도 함께 들어간다(별칭)
-            AddAll(g.SetAside, "따로빼둠", aliasOk: true);
-            AddAll(g.Collection, "수집품");
-            AddAll(g.VictoryDisplay, "승리영역");
-            AddAll(g.RemovedFromGame, "게임제외");
-            AddAll(g.CrewVillains, "빌런들");
-            AddAll(g.CrewSchemes, "크루음모");
-            AddAll(g.SmMains, "메인음모들");
-            Add(g.Villain, "빌런", aliasOk: true);
-            Add(g.MainScheme, "메인음모", aliasOk: true);
-            AddAll(g.BoostCards, "부스트카드", aliasOk: true);   // 뒷면 부스트와 겹칠 수 있다
+            foreach (var (card, zone, alias) in g.ZoneRootsForAudit())
+                Add(card, zone, alias);
             return list;
         }
 
@@ -785,7 +767,7 @@ namespace MarvelChampionsPC.EngineTests
             foreach (PlayerState p in g.Players)
                 if (p.Identity != null && p.Identity.Damage > p.Identity.MaxHp)
                     return $"히어로 피해 초과 {p.Identity.Name} {p.Identity.Damage}/{p.Identity.MaxHp}";
-            if (g.Villain != null && g.Villain.Damage > g.Villain.MaxHp && !g.GameEnded)
+            if (g.Villain != null && !g.Villain.NoHitPoints && g.Villain.MaxHp > 0 && g.Villain.Damage > g.Villain.MaxHp && !g.GameEnded)
                 return $"빌런 피해 초과 {g.Villain.Name} {g.Villain.Damage}/{g.Villain.MaxHp}";
             foreach (Card a in g.Play)
                 if (a.Def.Kind == CardType.Ally && !a.NoHitPoints && a.MaxHp > 0 && a.Damage > a.MaxHp)
@@ -853,15 +835,18 @@ namespace MarvelChampionsPC.EngineTests
                          c.Def.Kind == CardType.Treachery))
                         return $"영역 오염 P{p.Index + 1} 버린더미에 조우 카드 {c.Name}({c.Def.Code})";
             }
-            foreach (Card c in g.EncounterDeck)
+            foreach (Card c in g.EncounterDeck.Concat(g.EncounterDiscard))
                 // 코스믹 존재 이벤트 4종(21042·21048·21054·21060)은 원문상 플레이 후
-                // 조우 덱에 섞어 넣는 설계라 조우 덱 잔류가 정상이다.
+                // 조우 덱에 섞어 넣는 설계라 조우 덱 잔류가 정상이다. 안젤라
+                // (18011·25015)도 격파 시 조우 덱에 섞어 넣는 원문이라 정상이다.
+                // 버린 더미까지 검사해야 재섞기 전에 오염 지점을 특정할 수 있다.
                 if (c.Def.Code != "21042" && c.Def.Code != "21048" &&
                     c.Def.Code != "21054" && c.Def.Code != "21060" &&
+                    c.Def.Code != "18011" && c.Def.Code != "25015" &&
                     c.Def.Faction != Faction.Encounter && c.Def.Faction != Faction.Campaign &&
                     (c.Def.Kind == CardType.Ally || c.Def.Kind == CardType.Event ||
                      c.Def.Kind == CardType.Resource))
-                    return $"영역 오염 조우덱에 플레이어 카드 {c.Name}({c.Def.Code})";
+                    return $"영역 오염 조우덱/버린더미에 플레이어 카드 {c.Name}({c.Def.Code})";
 
             // 3) 고유 카드 중복 — 플레이 영역에 같은 고유 타이틀(영문명+부제) 2장 이상.
             //    21020 어벤져스 타워는 타워 디펜스 예외가 엔진에 있어 제외한다.
@@ -916,6 +901,19 @@ namespace MarvelChampionsPC.EngineTests
                               (r.RoundsLimit > 0 ? " --rounds " + r.RoundsLimit : ""));
                 sb.AppendLine();
                 sb.AppendLine(error);
+                if (g != null)
+                {
+                    // 유실·중복 카드가 실제로 어느 구역 목록에 있는지 덤프한다.
+                    var m = System.Text.RegularExpressions.Regex.Match(error ?? "", @"\((\d{5}[a-z]?)\)");
+                    if (m.Success)
+                    {
+                        sb.AppendLine();
+                        sb.AppendLine("── 구역 덤프 (" + m.Groups[1].Value + ") ──");
+                        foreach (var (card, zone) in CollectAllCards(g))
+                            if (card.Def != null && card.Def.Code == m.Groups[1].Value)
+                                sb.AppendLine($"  {zone} — {card.Name} Zone={card.Zone} Host={(card.Host != null ? card.Host.Name : "-")} Uid={card.Uid}");
+                    }
+                }
                 if (promptCounts != null && promptCounts.Count > 0)
                 {
                     sb.AppendLine();

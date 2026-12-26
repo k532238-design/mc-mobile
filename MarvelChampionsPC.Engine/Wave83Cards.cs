@@ -305,7 +305,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>45110 양 떼 속의 늑대 — 프렐레이트 활성화(없으면 아포칼립스).</summary>
         public void W83WolfAmongSheep()
         {
-            Card prelate = Minions.FirstOrDefault(m => m != null && m.Def != null && HasTrait(m.Def, "Prelate"));
+            Card prelate = Minions.FirstOrDefault(m => m != null && m.Def != null && HasTrait(m, "Prelate"));
             if (prelate != null)
             {
                 Say($"양 떼 속의 늑대: 프렐레이트 {Josa.QIga(prelate.Name)} 활성화합니다.");
@@ -521,7 +521,7 @@ namespace MarvelChampionsPC.Engine
             // 조우 덱 맨 위 카드를 버린다. [[임페리얼 가드]] 하수인이면 그 카드를 공개하고,
             // 아니면 배경 특수 능력을 해결한다.
             Card top = TopEncounter();
-            if (top != null && top.Def != null && HasTrait(top.Def, "Imperial Guard") && top.Def.Kind == CardType.Minion)
+            if (top != null && top.Def != null && HasTrait(top, "Imperial Guard") && top.Def.Kind == CardType.Minion)
             {
                 Say($"워스타: 버린 {Josa.QIga(top.Name)} [[임페리얼 가드]] 하수인이라 공개합니다.");
                 ResolveEncounter(top);
@@ -540,12 +540,12 @@ namespace MarvelChampionsPC.Engine
         public void W83CelestialTech()
         {
             var atts = Villain != null
-                ? Villain.Attachments.Where(a => a.Def != null && HasTrait(a.Def, "Celestial")).ToList()
+                ? Villain.Attachments.Where(a => a.Def != null && HasTrait(a, "Celestial")).ToList()
                 : new List<Card>();
             if (atts.Count == 0)
             {
-                Card found = EncounterDeck.FirstOrDefault(c => c.Def != null && HasTrait(c.Def, "Celestial") && c.Def.Kind == CardType.Attachment) ??
-                             EncounterDiscard.FirstOrDefault(c => c.Def != null && HasTrait(c.Def, "Celestial") && c.Def.Kind == CardType.Attachment);
+                Card found = EncounterDeck.FirstOrDefault(c => c.Def != null && HasTrait(c, "Celestial") && c.Def.Kind == CardType.Attachment) ??
+                             EncounterDiscard.FirstOrDefault(c => c.Def != null && HasTrait(c, "Celestial") && c.Def.Kind == CardType.Attachment);
                 if (found != null)
                 {
                     EncounterDeck.Remove(found);

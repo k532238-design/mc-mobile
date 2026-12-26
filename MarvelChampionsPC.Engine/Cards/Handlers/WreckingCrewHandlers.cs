@@ -275,8 +275,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card c = treachery;
             if (g.CrewSchemes.Count < 2) return;
             // v3.15.21 (결정 8) — 동률 처리: 위협이 가장 적은 음모가 여럿이면 그 음모들의
-            // 위협을 모두 옮기고, 가장 많은 음모가 여럿이면 옮긴 위협을 동률 음모들에
-            // 균등 분배한다(나머지는 앞 음모부터 1씩). 전부 동률이면 옮길 곳이 없어 쇄도.
+            // 위협을 모두 옮긴다. 전부 동률이면 옮길 곳이 없어 쇄도.
+            // 잔존 근사 6 — 가장 많은 음모가 여럿이면 종전 균등 분배 자동이 아니라
+            // 플레이어가 분배를 정한다(PC·모바일 공용 엔진 선택 창).
             int leastThreat = g.CrewSchemes.Min(s => s.Threat);
             int mostThreat = g.CrewSchemes.Max(s => s.Threat);
             int move = leastThreat * g.CrewSchemes.Count(s => s.Threat == leastThreat);
@@ -292,12 +293,52 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // v1.9.11 — 원작: 옮긴 뒤 그 음모의 강제 반응이 '발동하지 않았을 때만' 쇄도.
                 //   (전에는 발동해 위협이 3이 되면 10 미만이라 무조건 쇄도를 얻었다.)
                 bool hit = false;
-                int share = move / dests.Count;
-                int rest = move % dests.Count;
+                var amounts = new int[dests.Count];
+                if (dests.Count == 1) amounts[0] = move;
+                else if (dests.Count == 2)
+                {
+                    // 두 곳 동률 — 분배 전체를 한 창에서 고른다.
+                    var prompt = new ChoicePrompt
+                    {
+                        Title = "전술적 기량",
+                        Message = $"위협 {move}을 위협이 가장 많은 음모 둘에 나눠 옮깁니다. 분배를 고르세요.",
+                        PreviewCode = "07031",
+                        Cancelable = false, CancelLabel = null
+                    };
+                    for (int i = 0; i <= move; i++)
+                        prompt.Add($"{g.CrewSchemes[dests[0]].Name} {i} · {g.CrewSchemes[dests[1]].Name} {move - i}");
+                    int pick = g.Choose(prompt);
+                    if (pick < 0 || pick > move) pick = move;
+                    amounts[0] = pick;
+                    amounts[1] = move - pick;
+                }
+                else
+                {
+                    // 셋 이상 동률 — 마지막 음모를 뺀 각 음모에 놓을 양을 차례로 고르고
+                    // 남은 위협은 마지막 음모로 간다.
+                    int remaining = move;
+                    for (int k = 0; k < dests.Count - 1; k++)
+                    {
+                        var prompt = new ChoicePrompt
+                        {
+                            Title = "전술적 기량",
+                            Message = $"위협 {move}을 위협이 가장 많은 음모 {dests.Count}개에 나눠 옮깁니다. " +
+                                      $"{g.CrewSchemes[dests[k]].Name}에 놓을 위협을 고르세요. (남은 위협 {remaining})",
+                            PreviewCode = "07031",
+                            Cancelable = false, CancelLabel = null
+                        };
+                        for (int i = 0; i <= remaining; i++)
+                            prompt.Add($"{g.CrewSchemes[dests[k]].Name} {i}");
+                        int pick = g.Choose(prompt);
+                        if (pick < 0 || pick > remaining) pick = remaining;
+                        amounts[k] = pick;
+                        remaining -= pick;
+                    }
+                    amounts[dests.Count - 1] = remaining;
+                }
                 for (int k = 0; k < dests.Count; k++)
                 {
-                    int amount = share + (k < rest ? 1 : 0);
-                    if (amount > 0 && g.AddCrewThreat(dests[k], amount, "전술적 기량")) hit = true;
+                    if (amounts[k] > 0 && g.AddCrewThreat(dests[k], amounts[k], "전술적 기량")) hit = true;
                 }
                 if (!hit) g.Surge(c.Name);
             }

@@ -94,7 +94,7 @@ namespace MarvelChampionsPC.Engine
             // HasTrait 재귀 방지 — 인쇄·부여 특성만 직접 본다.
             if (c == null || c.Def == null) return false;
             if (!TraitsContain(c.Def.Traits, "Adaptoid")
-                && !c.GrantedTraits.Contains("Adaptoid")) return false;
+                && !c.GrantedTraits.Contains("Adaptoid")) return false;   // 잔존 근사 30 — HasTrait 내부라 인쇄+부여 직접 판정(재귀 방지)
             switch (trait)
             {
                 case "Aerial": return W93EnvInPlay("50109") != null;
@@ -135,7 +135,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>종류 지정 자원 소비 — "ee"/"mm"/"pp"/"w". 취소·부족이면 false.
         /// <paramref name="mandatory"/>면 결제 취소 자체가 없다(2026-12-24 — 이미
         /// 소비 분기를 골랐는데 취소하면 다른 강제 분기로 떨어지는 자리용).</summary>
-        public bool W93SpendMix(string mix, string title, string previewCode, bool mandatory = false)
+        public bool W93SpendMix(string mix, string title, string previewCode, bool mandatory = false, Card exclude = null)
         {
             var req = new PaymentRequest
             {
@@ -145,7 +145,7 @@ namespace MarvelChampionsPC.Engine
                 RequireMix = mix,
                 CancelLabel = mandatory ? null : "취소",
             };
-            req.Options.AddRange(BuildPaymentOptions(null));
+            req.Options.AddRange(BuildPaymentOptions(exclude));   // 구간58 E3 — 자기 자신 결제 후보 제외
             PaymentResult pay = Ui.Pay(req);
             bool ok = pay != null && !pay.Cancelled && PaymentMeets(req, pay);
             // PaymentMeets는 만능(w)을 검사하지 않는다 — 실제 지불에 만능이 있는지 본다.
@@ -377,13 +377,12 @@ namespace MarvelChampionsPC.Engine
             W93Engage(minion, player);
         }
 
-        /// <summary>교전 발생 지점 — 바트록·짜릿한 사랑 강제 난입을 함께 처리한다.</summary>
+        /// <summary>교전 발생 지점 — 큰 변경 1부터 바트록·짜릿한 사랑 강제
+        /// 난입은 EngagedWith 세터 교전 훅이 처리하므로 대입만 한다.</summary>
         public void W93Engage(Card minion, PlayerState player)
         {
             if (minion == null || player == null) return;
-            bool was = minion.EngagedWith == player;
             minion.EngagedWith = player;
-            if (!was) W93OnMinionEngaged(minion, player);
         }
 
         public void W93OnMinionEngaged(Card minion, PlayerState player)

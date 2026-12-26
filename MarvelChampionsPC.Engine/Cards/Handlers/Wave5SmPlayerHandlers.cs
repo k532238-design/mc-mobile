@@ -59,7 +59,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Discard.Remove(found);
                 g.ResetCard(found);
                 found.Zone = Zone.Hand;
-                rt.Hand.Add(found);
+                rt.EnterHand(found);
                 rt.Say("부모의 조언: 조지 스테이시를 찾아 손에 넣습니다.");
             }
             else rt.Say("부모의 조언: 덱과 버린 카드 더미에 조지 스테이시가 없습니다.");

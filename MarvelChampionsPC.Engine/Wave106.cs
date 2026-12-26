@@ -100,8 +100,8 @@ namespace MarvelChampionsPC.Engine
             new Dictionary<PlayerState, int>();
         private readonly Dictionary<PlayerState, int> _w106ThreatStamp =
             new Dictionary<PlayerState, int>();
-        private readonly Dictionary<PlayerState, HashSet<string>> _w106ThreatCodes =
-            new Dictionary<PlayerState, HashSet<string>>();
+        private readonly Dictionary<PlayerState, HashSet<Card>> _w106ThreatCards =
+            new Dictionary<PlayerState, HashSet<Card>>();
 
         // ══════════════════════════════════════════════ 판정
 
@@ -360,10 +360,14 @@ namespace MarvelChampionsPC.Engine
                 if (!SetAside.Contains(labor)) SetAside.Add(labor);
                 return true;
             }
-            // 근사: 각 [per_hero]를 1로 취급 — 고정값이 아닌 시작 위협·방해를 1인분으로 보정한다.
+            // 구간60 E9 — 각 [per_hero]를 1로 취급: 시작 위협·방해뿐 아니라
+            // 공개될 때 추가된 인당 위협도 1인분으로 보정한다.
             if (!scheme.Def.BaseThreatFixed && PlayerCount > 1)
             {
-                int desired = scheme.Def.BaseThreat + scheme.Def.HinderPerHero;
+                int perHeroBase = scheme.Def.BaseThreat + scheme.Def.HinderPerHero;
+                int excess = scheme.Threat - perHeroBase * PlayerCount;
+                int desired = perHeroBase + (excess > 0
+                    ? (excess + PlayerCount - 1) / PlayerCount : excess);
                 if (scheme.Threat > desired) scheme.Threat = desired;
             }
             labor.Host = scheme;
@@ -383,16 +387,21 @@ namespace MarvelChampionsPC.Engine
             Card cho = p.Play.FirstOrDefault(c => W106Code(c, "59008"));
             if (cho == null)
             {
+                // 구간60 A5 — 찾기는 모든 게임 영역(따로 빼 둔 곳 포함), 덱을 찾았으면 섞는다.
+                bool fromDeck = p.Deck.Any(c => W106Code(c, "59008"));
                 cho = p.Deck.FirstOrDefault(c => W106Code(c, "59008"))
                    ?? p.Discard.FirstOrDefault(c => W106Code(c, "59008"))
-                   ?? p.Hand.FirstOrDefault(c => W106Code(c, "59008"));
+                   ?? p.Hand.FirstOrDefault(c => W106Code(c, "59008"))
+                   ?? SetAside.FirstOrDefault(c => W106Code(c, "59008"));
                 if (cho != null)
                 {
                     p.Deck.Remove(cho);
                     p.Discard.Remove(cho);
                     p.Hand.Remove(cho);
+                    SetAside.Remove(cho);
                     W71PutCardIntoPlay(cho, "인류를 보호하라");
                 }
+                if (fromDeck) Shuffle(p.Deck);
             }
             if (cho == null)
                 Say("인류를 보호하라: 아마데우스 조를 찾지 못했습니다.");
@@ -558,7 +567,7 @@ namespace MarvelChampionsPC.Engine
         }
 
         public bool W106SchemeHasAssault(Card scheme) =>
-            scheme != null && scheme.Attachments.Any(a => W106Code(a, "59003"));
+            scheme != null && scheme.Attachments.Any(a => W106Code(a, "59003") && !IsTextBlanked(a));   // 구간60 P3
 
         /// <summary>파토스를 구현하라 장착 음모는 헤라클레스의 저지로만 위협을 제거할 수 있다.</summary>
         public bool W106BlocksThreatRemoval(Card scheme, ThreatRemovalSource via)
@@ -571,7 +580,7 @@ namespace MarvelChampionsPC.Engine
         public bool W106LaborDamageImmune(Card target, string source)
         {
             if (target == null ||
-                !target.Attachments.Any(a => W106Code(a, "59002")))
+                !target.Attachments.Any(a => W106Code(a, "59002") && !IsTextBlanked(a)))   // 구간60 P3
                 return false;
             PlayerState herc = W106HerculesPlayer();
             if (herc == null) return true;
@@ -588,7 +597,7 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════ 비용·자원
 
-        public int W106CostReduction(CardDef def)
+        public int W106CostReduction(CardDef def, Card instance = null)
         {
             if (def == null) return 0;
             PlayerState p = Active;
@@ -598,10 +607,12 @@ namespace MarvelChampionsPC.Engine
             if (def.Kind == CardType.Ally &&
                 _w106RecruitStamp.TryGetValue(p, out int rs) && rs == W71PhaseStamp)
                 v += 999;   // 신병 모집(59023): 다음 동료 비용 0
-            if (_w106ThreatStamp.TryGetValue(p, out int ts) && ts == W71PhaseStamp &&
-                _w106ThreatCodes.TryGetValue(p, out HashSet<string> codes) &&
-                codes.Contains(def.Code))
-                v += 2;     // 위협 평가(59028): 찾은 카드 비용 -2 (코드 단위 근사)
+            // 구간60 E13 — 위협 평가 할인은 찾은 그 카드 개체에만 적용된다.
+            if (instance != null &&
+                _w106ThreatStamp.TryGetValue(p, out int ts) && ts == W71PhaseStamp &&
+                _w106ThreatCards.TryGetValue(p, out HashSet<Card> found) &&
+                found.Contains(instance))
+                v += 2;
             return v;
         }
 
@@ -687,7 +698,8 @@ namespace MarvelChampionsPC.Engine
                 case "59024":
                     if (p.Identity == null || !HasTrait(p.Identity, "Avenger"))
                         return "\"내 복수를 해줘!\"는 아이덴티티가 [[어벤져]]일 때만 플레이할 수 있습니다.";
-                    if (!p.Play.Any(c => c.Def != null && c.Def.Kind == CardType.Ally &&
+                    // 구간60 E12 — 다른 플레이어의 동료에게도 장착할 수 있다.
+                    if (!AllPlay.Any(c => c.Def != null && c.Def.Kind == CardType.Ally &&
                                          !c.Attachments.Any(a => W106Code(a, "59024"))))
                         return "\"내 복수를 해줘!\"를 장착할 동료가 없습니다.";
                     return null;
@@ -708,6 +720,12 @@ namespace MarvelChampionsPC.Engine
                         (!HasTrait(p.Identity, "Avenger") &&
                          !HasTrait(p.Identity, "S.H.I.E.L.D.")))
                         return "위협 평가는 아이덴티티가 [[어벤져]] 또는 [[S.H.I.E.L.D.]]일 때만 플레이할 수 있습니다.";
+                    return null;
+                case "59025":
+                    // 구간60 P5 — 추가 비용으로 혼란을 받을 수 없으면 플레이할 수 없다.
+                    if (p.Identity != null && !HasTrait(p.Identity, "Eternal") &&
+                        p.Identity.Confused)
+                        return "길가메시: 추가 비용으로 아이덴티티가 혼란 상태가 되어야 하는데 이미 혼란 상태입니다.";
                     return null;
                 case "59032":
                 case "59034":
@@ -754,7 +772,7 @@ namespace MarvelChampionsPC.Engine
                 return targetedAlly;
             PlayerState p = Active;
             if (!W106IsHercules(p)) return targetedAlly;
-            if (!p.Play.Any(c => W106Code(c, "59004"))) return targetedAlly;
+            if (!p.Play.Any(c => W106Code(c, "59004") && !IsTextBlanked(c))) return targetedAlly;   // 구간60 P3
             var allies = p.Play.Where(c => c.Def != null &&
                                            c.Def.Kind == CardType.Ally).ToList();
             if (allies.Count == 0) return targetedAlly;
@@ -945,7 +963,7 @@ namespace MarvelChampionsPC.Engine
                 if (top != null)
                 {
                     Say($"토르: {Josa.Eul(top.Name)} 교전 상태로 플레이 영역에 놓습니다.");
-                    PutMinion(top, true);
+                    PutMinion(top, false);   // 구간60 E10 — 공개가 아니라 플레이 영역에 놓는다
                 }
             }
             Ui.Refresh();
@@ -953,13 +971,13 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════ 격파·활성화 반응
 
-        /// <summary>동료 격파 전: "내 복수를 해줘!" 드로우 · 만인 대 만인 위협.</summary>
-        public void W106BeforeAllyDefeated(Card ally)
+        /// <summary>동료 격파 확정 뒤: "내 복수를 해줘!" 드로우 · 만인 대 만인 위협.
+        /// 구간60 E11 — 저장·구출로 살아남으면 발동하지 않는다.</summary>
+        public void W106AfterAllyDefeatedConfirmed(Card ally, PlayerState controller, int avengeCount)
         {
             if (ally == null) return;
-            PlayerState p = ControllerOf(ally) ?? ally.Owner;
-            int n = ally.Attachments.Count(a => W106Code(a, "59024") &&
-                                                !IsTextBlanked(a));
+            PlayerState p = controller ?? ally.Owner;
+            int n = avengeCount;
             if (n > 0 && p != null && !GameEnded)
             {
                 Say($"\"내 복수를 해줘!\": 카드 {2 * n}장을 뽑습니다.");
@@ -1008,9 +1026,11 @@ namespace MarvelChampionsPC.Engine
             if (!W106Code(target, "59037") || IsTextBlanked(target) ||
                 dealt <= 0 || GameEnded)
                 return;
+            // 구간60 P4 — 조종 중인 하수인의 공격도 "조종 중인 캐릭터"의 공격이다.
             if (attacker == null || attacker.Def == null ||
                 (attacker.Def.Kind != CardType.Hero &&
-                 attacker.Def.Kind != CardType.Ally))
+                 attacker.Def.Kind != CardType.Ally &&
+                 ControllerOf(attacker) == null))
                 return;
             PlayerState p = ControllerOf(attacker) ?? PlayerOf(attacker) ?? Active;
             using (As(p))
@@ -1022,7 +1042,10 @@ namespace MarvelChampionsPC.Engine
                     PreviewCode = "59037",
                     Cancelable = false
                 };
-                prompt.Add("[physical] 자원 1개 소비", "pay");
+                // 구간60 P4 — 낼 수 없으면 지불 선택지를 내지 않는다.
+                bool canPay = BuildPaymentOptions(null).Any(o =>
+                    o.Value > 0 && (o.Type == "physical" || o.Type == "wild"));
+                if (canPay) prompt.Add("[physical] 자원 1개 소비", "pay");
                 prompt.Add("레르나 히드라의 피해 2점 치료", "heal");
                 int i = Choose(prompt);
                 bool pay = i >= 0 && i < prompt.Options.Count &&
@@ -1089,14 +1112,14 @@ namespace MarvelChampionsPC.Engine
                                 p.Deck.Remove(pick);
                                 p.Discard.Remove(pick);
                                 pick.Zone = Zone.Hand;
-                                p.Hand.Add(pick);
+                                EnterHand(p, pick);
                                 _w106ThreatStamp[p] = W71PhaseStamp;
-                                if (!_w106ThreatCodes.TryGetValue(p, out HashSet<string> set))
+                                if (!_w106ThreatCards.TryGetValue(p, out HashSet<Card> set))
                                 {
-                                    set = new HashSet<string>();
-                                    _w106ThreatCodes[p] = set;
+                                    set = new HashSet<Card>();
+                                    _w106ThreatCards[p] = set;
                                 }
-                                set.Add(pick.Def.Code);
+                                set.Add(pick);
                                 Say($"위협 평가: {Josa.Eul(pick.Name)} 손에 넣습니다. 단계 종료까지 비용 -2.");
                             }
                             Shuffle(p.Deck);

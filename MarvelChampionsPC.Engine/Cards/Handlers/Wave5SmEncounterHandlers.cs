@@ -1397,7 +1397,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Host = pick;
             pick.Attachments.Add(attachment);
             if (!pick.GrantedTraits.Contains("Creature")) pick.GrantedTraits.Add("Creature");
-            pick.MaxHp += 4;
+            // 잔존 근사 11 — 27028 +4는 MaxHp 게터 동적 보정
             rt.Say($"실험용 주사: {pick.Name}에게 장착합니다. ([[생명체]] · 체력 +4)");
             return true;
         }

@@ -269,7 +269,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attached.Host = null;
             attached.FaceDown = false;
             attached.Zone = Zone.Hand;
-            rt.Hand.Add(attached);
+            rt.EnterHand(attached);
             rt.Say($"블랙 팬서: 장착된 {Josa.QEul(attached.Name)} 손에 있는 것처럼 플레이합니다.");
             rt.Refresh();
             bool played = rt.Game.PlayCard(attached);
@@ -591,7 +591,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 웨이브4 재검사(23) — 탐색(search)은 덱 전체에서 고르는 것이지, 위에서부터
             //   버리며 첫 [[테크]]를 찾는 게 아니다. 찾지 않은 카드는 덱에 남아 섞인다.
             var pool = rt.Deck.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade &&
-                                          Game.TraitsContain(c.Def.Traits, "Tech") &&
+                                          rt.Game.HasTrait(c, "Tech") &&
                                           !rt.Game.DuplicateUniqueInPlay(c)).ToList();
             Card found = null;
             if (pool.Count > 0)
@@ -798,7 +798,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (rt.Game.IsTextBlanked(card)) { rt.Say(rt.Game.TextBlankBlock(card)); return; }   // 구간24 A5
             if (card.Exhausted) { rt.Say("비프로스트는 이미 소진되었습니다."); return; }
             var candidates = rt.Deck.Where(c => c.Def != null && c.Def.Kind == CardType.Ally &&
-                Game.TraitsContain(c.Def.Traits, "Asgard") &&
+                rt.Game.HasTrait(c, "Asgard") &&
                 !(c.Def.Unique && rt.Game.DuplicateUniqueInPlay(c))).ToList();
             if (candidates.Count == 0) { rt.Say("비프로스트: 덱에 플레이할 수 있는 [[아스가르드]] 동료가 없습니다."); return; }
             Card found = candidates.Count == 1 ? candidates[0]
@@ -811,8 +811,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 req.Options.AddRange(rt.Game.BuildPaymentOptions(found));
                 PaymentResult pay = rt.Game.Ui.Pay(req);
                 if (pay == null || pay.Cancelled || !Game.PaymentMeets(req, pay)) return;
-                rt.Game.ApplyPayment(pay, cost);
+                rt.Game.ApplyPayment(pay, cost, found);
             }
+            else rt.Game.ConsumeOneShotDiscounts(found);
             card.Exhausted = true;
             rt.Deck.Remove(found);
             rt.Game.Shuffle(rt.Deck);
@@ -1158,7 +1159,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     if (p.Defeated) continue;
                     foreach (Card c in p.Hand)
-                        if (c.Def != null && c.Def.Kind == CardType.Ally && Game.TraitsContain(c.Def.Traits, trait))
+                        if (c.Def != null && c.Def.Kind == CardType.Ally && rt.Game.HasTrait(c, trait))
                             options.Add(new KeyValuePair<PlayerState, Card>(p, c));
                 }
                 if (options.Count == 0) { rt.Say($"힘을 합쳐: 손에 [[{trait}]] 동료가 없습니다."); continue; }

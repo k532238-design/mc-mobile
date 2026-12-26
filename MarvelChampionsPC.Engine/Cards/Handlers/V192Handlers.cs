@@ -120,7 +120,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     {
                         g.Discard.Remove(top);
                         top.Zone = Zone.Hand;
-                        g.Hand.Add(top);
+                        g.EnterHand(g.Active, top);
                         g.Say($"지원 요청: {Josa.Eul(top.Name)} 손으로 가져옵니다.");
                         return;
                     }
@@ -139,7 +139,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     g.Discard.Remove(top);
                     top.Zone = Zone.Hand;
-                    g.Hand.Add(top);
+                    g.EnterHand(g.Active, top);
                     g.Say($"지원 요청: {Josa.Eul(top.Name)} 손으로 가져옵니다.");
                     return;
                 }
@@ -1258,7 +1258,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card pick = (Card)p.Options[i].Tag;
                 g.Deck.Remove(pick);
                 pick.Zone = Zone.Hand;
-                g.Hand.Add(pick);
+                g.EnterHand(g.Active, pick);
                 g.Say($"아가사 하크니스: {Josa.Eul(pick.Name)} 손으로 가져옵니다.");
                 var rest = top.Where(x => x != pick).ToList();
                 foreach (Card r in rest) g.Deck.Remove(r);
@@ -1364,7 +1364,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (playing == null || playing.Def == null) return false;
             if (playing.Def.Kind != CardType.Event) return false;
-            return Game.TraitsContain(playing.Def.Traits, trait);
+            return Game.TraitsContain(playing.Def.Traits, trait) || playing.GrantedTraits.Contains(trait);   // 잔존 근사 30 — 부여 특성 포함
         }
 
         internal static void Add(Card card, List<ResourceOption> opts, string idPrefix, string label, string type)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using MarvelChampionsPC.Engine;
 
@@ -107,6 +108,289 @@ namespace MarvelChampionsPC.EngineTests
                 "킹핀 셋업: 스탠다드 세트 제거");
             Check(g6.CurrentVillainStages().SequenceEqual(new[] { "60159a", "60159b" }),
                 "킹핀 단계 목록 A1→A2");
+
+            Audit62Protection(ui);
+        }
+        // ────────────────────────────────────────── 구간62 보호비 갈취 클러스터
+        // E1·E2·E10·E11·E12·E13·E14·E15·P7 회귀 테스트.
+        internal static void Audit62Protection(StubUi ui)
+        {
+            Section("구간62 — 보호비 갈취 클러스터 (E1·E2·E10·E11·E12·E13·E14·E15·P7)");
+            Func<ChoicePrompt, int> chooser = p =>
+                p.Title == "방어 선택" ? p.IndexOfTag("none")
+                : p.Mode == ChoiceMode.Interrupt && p.Cancelable ? -1 : 0;
+            ui.Chooser = chooser;
+
+            Card SetScheme(Game g, int idx, string code)
+            {
+                Card s = g.NewCard(code);
+                s.Zone = Zone.Play;
+                s.Owner = g.Players[idx];
+                s.Threat = 0;
+                g.W113ProtectionSchemes[idx] = s;
+                if (idx == 0) { g.MainScheme = s; g.Threat = 0; }
+                return s;
+            }
+            Card PutAlly(Game g, PlayerState owner, string code)
+            {
+                Card a = g.NewCard(code);
+                a.Zone = Zone.Play;
+                a.Owner = owner;
+                a.MaxHp = a.Def.Hp > 0 ? a.Def.Hp : 3;
+                owner.Play.Add(a);
+                return a;
+            }
+
+            // E1 — 위협 정본 일원화: 배치·동기화·제거·완료
+            {
+                Game g = NewSetup(ui, "protection_racket", Difficulty.Normal, "disasters", "spider-man");
+                ui.Chooser = chooser;
+                Card s = g.W113ProtectionSchemes[0];
+                g.PlaceThreat(s, 3, "테스트");
+                Check(s.Threat == 3 && g.Threat == 3, "E1 위협 배치 후 음모·거울 모두 3",
+                    $"scheme={s.Threat} mirror={g.Threat}");
+                g.W113SyncProtectionThreat();
+                Check(s.Threat == 3 && g.Threat == 3, "E1 Sync가 위협을 0으로 덮지 않음");
+                g.RemoveThreat(s, 1, "테스트");
+                Check(s.Threat == 2 && g.Threat == 2, "E1 위협 제거도 음모 정본 기준",
+                    $"scheme={s.Threat} mirror={g.Threat}");
+                g.W113PlaceThreatOnMain(2, "테스트", g.Players[0]);
+                Check(s.Threat == 4 && g.Threat == 4, "E1 W113PlaceThreatOnMain 누적 유지");
+            }
+            {
+                Game g = NewSetup(ui, "protection_racket", Difficulty.Normal, "disasters", "spider-man");
+                ui.Chooser = chooser;
+                Card s = g.W113ProtectionSchemes[0];
+                s.Threat = 9; g.Threat = 9;
+                g.PlaceThreat(s, 1, "테스트");
+                Check(g.GameEnded && s.Threat == 10, "E1 위협 10 도달 시 완료 패배",
+                    $"ended={g.GameEnded} threat={s.Threat}");
+            }
+            // E1 — 1B 강제 반응들의 위협이 실제로 쌓인다 (60134b·60135b·60137b)
+            {
+                Game g = NewSetup(ui, "protection_racket", Difficulty.Normal, "disasters", "spider-man");
+                ui.Chooser = chooser;
+                Card s = SetScheme(g, 0, "60134b");
+                int villainDmg = g.Villain.Damage;
+                g.W113AfterEnemyAttack(g.Villain);
+                Check(s.Threat == 1 && g.Villain.Damage == villainDmg + 1,
+                    "E1 보데가(60134b) 공격자 피해1+위협1", $"threat={s.Threat}");
+            }
+            {
+                Game g = NewSetup(ui, "protection_racket", Difficulty.Normal, "disasters", "spider-man");
+                ui.Chooser = chooser;
+                Card s = SetScheme(g, 0, "60135b");
+                Card ally = PutAlly(g, g.Players[0], "01020");
+                ally.Damage = ally.MaxHp - 1;
+                g.DealDamage(ally, 3, false, "테스트");
+                Check(s.Threat == 2, "E1 도자기 가게(60135b) 초과 피해 2만큼 위협",
+                    $"threat={s.Threat}");
+            }
+            {
+                Game g = NewSetup(ui, "protection_racket", Difficulty.Normal, "disasters", "spider-man");
+                ui.Chooser = chooser;
+                Card s = SetScheme(g, 0, "60137b");
+                Card up = g.NewCard("01023");
+                up.Zone = Zone.Play; up.Owner = g.Players[0];
+                g.Players[0].Play.Add(up);
+                g.W113AfterAttachmentOrUpgradeEntersPlay(up);
+                Check(s.Threat == 1, "E1 전당포(60137b) 업그레이드 진입 위협1",
+                    $"threat={s.Threat}");
+            }
+
+            // E2 — 가게 주인 조우 공개 시 동료 진입 + 쇄도 1회
+            {
+                Game g = NewSetup(ui, "protection_racket", Difficulty.Normal, "disasters", "spider-man");
+                ui.Chooser = chooser;
+                Card shop = g.NewCard("60139");
+                shop.Zone = Zone.EncounterDeck;
+                g.EncounterDeck.Insert(0, shop);
+                int facedown0 = g.Players[0].FacedownEncounters.Count;
+                g.RevealEncounterCard("테스트");
+                Check(g.Players[0].Play.Contains(shop) && shop.MaxHp == shop.Def.Hp,
+                    "E2 가게 주인(60139) 공개 시 동료로 진입");
+                Check(g.Players[0].FacedownEncounters.Count == facedown0 + 1,
+                    "E2 가게 주인 쇄도 정확히 1장",
+                    $"facedown {facedown0}->{g.Players[0].FacedownEncounters.Count}");
+                Check(!g.EncounterDiscard.Contains(shop), "E2 가게 주인이 조우 버린 더미로 가지 않음");
+            }
+
+            // E10 — 빨래널기: 하수인 입장·카드 효과 동료 입장
+            {
+                Game g = NewSetup(ui, "protection_racket", Difficulty.Normal, "disasters", "spider-man");
+                ui.Chooser = chooser;
+                Card s = SetScheme(g, 0, "60136b");
+                Card minion = g.NewCard("60140");
+                g.PutMinion(minion, false);
+                Check(minion.Damage == 1 && s.Threat == 1,
+                    "E10 빨래널기(60136b) 하수인 입장 피해1+위협1",
+                    $"dmg={minion.Damage} threat={s.Threat}");
+                Card shop = g.NewCard("60139");
+                g.W113ShopProprietorRevealed(shop);
+                Check(shop.Damage == 1 && s.Threat == 2,
+                    "E10 빨래널기 카드 효과 동료(60139) 입장 피해1+위협1",
+                    $"dmg={shop.Damage} threat={s.Threat}");
+            }
+
+            // E11 — 피자 한 조각: 하수인 격파자·빌런 격파
+            {
+                Game g = NewSetup(ui, "protection_racket", Difficulty.Normal, "disasters", "spider-man");
+                ui.Chooser = chooser;
+                Card s = SetScheme(g, 0, "60138b");
+                Card minion = g.NewCard("60140");
+                g.PutMinion(minion, false);
+                minion.Damage = 2;
+                Card ally = PutAlly(g, g.Players[0], "01020");
+                g.W113AfterCharacterDefeated(minion, ally);
+                Check(minion.Damage == 1 && s.Threat == 1,
+                    "E11 피자(60138b) 하수인 격파자 치료1+위협1",
+                    $"dmg={minion.Damage} threat={s.Threat}");
+            }
+            {
+                Game g = NewSetup(ui, "protection_racket", Difficulty.Normal, "disasters", "spider-man");
+                ui.Chooser = chooser;
+                Card s = SetScheme(g, 0, "60138b");
+                g.Identity.Damage = 2;
+                g.GmwCurrentStrikeAttacker = g.Identity;
+                int stage0 = g.VillainStage;
+                g.VillainDefeated();
+                Check(g.Identity.Damage == 1 && s.Threat == 1 && g.VillainStage == stage0 + 1,
+                    "E11 피자(60138b) 빌런 격파(단계 전환) 치료1+위협1",
+                    $"dmg={g.Identity.Damage} threat={s.Threat} stage={g.VillainStage}");
+                g.GmwCurrentStrikeAttacker = null;
+            }
+
+            // E12 — 맨불 본체·★부스트 초과 피해 위협
+            {
+                Game g = NewSetup(ui, "protection_racket", Difficulty.Normal, "disasters", "spider-man");
+                ui.Chooser = chooser;
+                Card s = SetScheme(g, 0, "60137b");
+                Card manBull = g.NewCard("60140");
+                g.PutMinion(manBull, false);
+                Card ally = PutAlly(g, g.Players[0], "01020");
+                ally.Damage = ally.MaxHp - 1;   // 남은 체력 1, 공격 4 → 초과 3
+                g.AttackPlayer(4, false, false, "맨불", true, manBull, ally);
+                Check(s.Threat == 3, "E12 맨불(60140) 공격 초과 피해 3만큼 위협",
+                    $"threat={s.Threat}");
+            }
+            {
+                Game g = NewSetup(ui, "protection_racket", Difficulty.Normal, "disasters", "spider-man");
+                ui.Chooser = chooser;
+                Card s = SetScheme(g, 0, "60137b");
+                Card ally = PutAlly(g, g.Players[0], "01020");
+                ally.Damage = ally.MaxHp - 1;
+                g.AttackPlayer(4, false, false, "빌런", true, g.Villain, ally);
+                Check(s.Threat == 0, "E12 맨불 부스트 전에는 위협 없음", $"threat={s.Threat}");
+                g.LastBoostKind = BoostKind.Attack;
+                g.BoostActivatingEnemy = g.Villain;
+                g.W113Boost(g.NewCard("60140"), true);
+                Check(s.Threat == 3, "E12 맨불 ★부스트 초과 피해 3만큼 위협",
+                    $"threat={s.Threat}");
+            }
+
+            // E13·E14·E15 — 2인 보호비 갈취
+            {
+                Game g = NewDuo(ui, "protection_racket", Difficulty.Normal, "disasters",
+                    "spider-man", "captain-marvel");
+                ui.Chooser = chooser;
+                Check(g.W113ProtectionSchemes.Count == 2, "E13 2인 플레이어별 메인 음모 2장");
+                Card s1 = g.W113ProtectionSchemes[0];
+                Card s2 = g.W113ProtectionSchemes[1];
+                s1.Threat = 0; s2.Threat = 0; g.Threat = 0;
+
+                Card judge = g.NewCard("60102");
+                judge.Zone = Zone.Play; judge.MaxHp = judge.Def.Hp;
+                judge.EngagedWith = g.Players[1];
+                g.Minions.Add(judge);
+                g.W112MinionDefeated(judge);
+                Check(s2.Threat == 3 && s1.Threat == 0,
+                    "E13 판사(60102) p2 영역 격파 → p2 음모 +3",
+                    $"p1={s1.Threat} p2={s2.Threat}");
+
+                Card serve = g.NewCard("60107");
+                serve.Zone = Zone.Play; serve.Owner = g.Players[1]; serve.Counters = 3;
+                g.Players[1].Play.Add(serve);
+                using (g.As(g.Players[1])) g.W112CardAction(serve);
+                Check(s2.Threat == 5 && s1.Threat == 0,
+                    "E13 섬겨라(60107) p2 의무 → p2 음모 +2",
+                    $"p1={s1.Threat} p2={s2.Threat}");
+
+                Card chameleon = g.NewCard("60091");
+                chameleon.Zone = Zone.Play; chameleon.MaxHp = chameleon.Def.Hp;
+                chameleon.EngagedWith = g.Players[1];
+                g.Minions.Add(chameleon);
+                int s2Before = s2.Threat;
+                g.W112MinionRevealed(chameleon);
+                Check(s2.Threat > s2Before && s1.Threat == 0,
+                    "E13 카멜레온(60091) p2 앞 공개 암약 → p2 음모",
+                    $"p1={s1.Threat} p2={s2Before}->{s2.Threat}");
+
+                g.MainScheme.Counters = 1;   // 속도 카운터 1개 상황 재현
+                s2Before = s2.Threat;
+                using (g.As(g.Players[1])) g.W113Treachery(g.NewCard("60132"));
+                Check(s2.Threat == s2Before + 1 && s1.Threat == 0,
+                    "E13 불타는 바퀴(60132) p2 공개 → p2 음모 +1",
+                    $"p1={s1.Threat} p2={s2Before}->{s2.Threat}");
+
+                s2Before = s2.Threat;
+                using (g.As(g.Players[1]))
+                    g.PlaceThreat(g.MainScheme, 2, "빌런 암약", activationThreat: true,
+                        sourceCharacter: g.Villain);
+                Check(s2.Threat == s2Before + 2 && s1.Threat == 0,
+                    "E13 계열 빌런 암약 위협은 활성화 대상 플레이어 음모에",
+                    $"p1={s1.Threat} p2={s2Before}->{s2.Threat}");
+            }
+            {
+                Game g = NewDuo(ui, "protection_racket", Difficulty.Normal, "disasters",
+                    "spider-man", "captain-marvel");
+                ui.Chooser = chooser;
+                BothHeroes(g);
+                g.SideSchemes.Clear();
+                g.Minions.Clear();
+                foreach (Card s in g.W113ProtectionSchemes) s.Threat = 0;
+                g.Threat = 0;
+                g.MainAccel = 1;   // 가속 토큰 1개
+                g.EncounterDeck.Clear();
+                for (int i = 0; i < 12; i++)
+                {
+                    Card c = g.NewCard("01109");
+                    c.Zone = Zone.EncounterDeck;
+                    g.EncounterDeck.Add(c);
+                }
+                if (g.Villain != null) g.Villain.Status |= Status.Stunned;
+                g.RunVillainPhase();
+                Check(g.W113ProtectionSchemes.All(s => s.Threat >= 2),
+                    "E14 빌런 페이즈 1단계 에스컬레이션1+가속1이 각 음모에",
+                    string.Join(",", g.W113ProtectionSchemes.Select(s => s.Threat)));
+            }
+            {
+                Game g = NewDuo(ui, "protection_racket", Difficulty.Normal, "disasters",
+                    "spider-man", "captain-marvel");
+                ui.Chooser = chooser;
+                g.DefeatPlayer(g.Players[1], "테스트");
+                Check(g.GameEnded, "E15 보호비 갈취 플레이어 탈락 시 패배");
+            }
+
+            // P7 — 재판지 변경: 이전 음모 장착물 버리기 + 위협 유지
+            {
+                Game g = NewSetup(ui, "protection_racket", Difficulty.Normal, "disasters", "spider-man");
+                ui.Chooser = chooser;
+                Card s = g.W113ProtectionSchemes[0];
+                s.Threat = 4; g.Threat = 4;
+                Card att = g.NewCard("01023");
+                att.Zone = Zone.Play; att.Owner = g.Players[0]; att.Host = s;
+                s.Attachments.Add(att);
+                g.Players[0].Play.Add(att);
+                g.W113ChangeOfVenue(g.Players[0], "재판지 변경");
+                Card next = g.W113ProtectionSchemes[0];
+                Check(next != s && next.Threat == 4 && g.Threat == 4,
+                    "P7 재판지 변경(60141) 위협 4 유지",
+                    $"next={next.Def.Code} threat={next.Threat}");
+                Check(s.Attachments.Count == 0 && !g.Players[0].Play.Contains(att) &&
+                      g.Players[0].Discard.Contains(att),
+                    "P7 재판지 변경 이전 음모 장착물 버리기");
+            }
+            ui.Chooser = p => 0;
         }
     }
 }

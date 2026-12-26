@@ -763,6 +763,16 @@
         if (host.role === "upgrade" || host.role === "support") activateFieldCard(host);
         else API.activate(host.uid);
       } });
+    // UI 버튼 전수 점검(2026-12-26) — 음모·환경·메인 음모에 붙은 행동 장착물
+    // (인질 07005·강화 드론 01142 등)은 이 나열 창에서 카드 탭이 상세만 열어
+    // 발동할 방법이 없었다. 발동 가능한 장착 카드마다 사용 버튼을 단다.
+    cards.forEach(function (a) {
+      if (!a || !a.activatable) return;
+      acts.push({ label: a.name + " 능력 사용", fn: function () {
+        clearAimState(); refreshPickDim();
+        API.activate(a.uid);
+      } });
+    });
     acts.push({ label: host.name + " 상세", fn: function () { openCardModal(host); } });
     var tucked = tuckedCards(host).length;
     openPileList(host.name + (tucked ? " 밑에 놓인 카드" : "에 붙은 카드") +
@@ -2697,10 +2707,10 @@
         atkBox.title = p.attackerName || "";
         atkBox.style.display = p.attackerCode ? "" : "none";
       }
-      // "공격 2 + 0 = 2" — 부스트가 없어도 +0까지 항상 표시, 흰색에 결과값만 빨강.
+      // 두 줄 표시 — 첫 줄 "공격 2", 둘째 줄 빨간 "부스터 x장"(뒷면 부스트 장수).
       var math = (p.attackWord && p.amount != null)
-        ? (esc(p.attackWord) + " " + num(p.baseAmount) + " + " + num(p.boostIcons) +
-           ' = <span class="math-result">' + num(p.amount) + "</span>")
+        ? (esc(p.attackWord) + " " + num(p.baseAmount) + "<br>" +
+           '<span class="math-result">부스터 ' + num(p.boostCardCount) + "장</span>")
         : "";
       $("#dbMath").innerHTML = math;
       $("#dbMath").style.display = math ? "" : "none";
@@ -2940,7 +2950,7 @@
     // 출처가 있는 효과 창은 설명 문장을 지우지 않고 그대로 보여 준다.
     var msg = isEncounter ? "" : (p.effectSource ? effectMsg(p) : cleanPromptMsg(p));
     if (p.mode === "Defense" && num(p.amount) > 0) {
-      var line = (p.attackWord || "공격") + " " + num(p.baseAmount) + " + " + num(p.boostIcons) + " = " + num(p.amount);
+      var line = (p.attackWord || "공격") + " " + num(p.baseAmount) + "\n부스터 " + num(p.boostCardCount) + "장";
       msg = (msg ? msg + "\n" : "") + line;
       if (p.defense) msg += "\n내 방어력 " + num(p.defense);
       if (p.boostStars && p.boostStars.length) {
@@ -2954,6 +2964,32 @@
     }).join("\n").trim();
     $("#prMsg").textContent = stripTags(msg);
     $("#prMsg").style.display = msg ? "" : "none";
+    // 잔존 근사 14(2026-12-26) — 쉬는 시간(44046) 타이머 창: 경과 시간과
+    // 현재 회복량(1분당 1)을 실시간으로 보여 준다. 실제 경과 측정은
+    // 브리지가 창을 띄운 시점부터 [회복한다]를 누를 때까지 재서 엔진에
+    // 돌려주므로, 여기 표시는 그 측정과 같은 시작점에서 센다.
+    if (p.breakTimer) {
+      var breakPid = p.id, breakStart = Date.now();
+      var breakBase = stripTags(msg);
+      var breakTick = function () {
+        // 창이 열리기 전 첫 틱에서도 꺼지지 않게 프롬프트 id만 본다.
+        // 답하면 prompt가 비거나 다음 프롬프트로 바뀌어 스스로 멈춘다.
+        if (!prompt || prompt.id !== breakPid) {
+          clearInterval(breakIv); return;
+        }
+        var sec = Math.floor((Date.now() - breakStart) / 1000);
+        var mm = Math.floor(sec / 60), ss = sec % 60;
+        var breakLine = (breakBase ? breakBase + "\n" : "") +
+          "경과 " + mm + ":" + (ss < 10 ? "0" : "") + ss + " · 회복 " + mm;
+        $("#prMsg").textContent = breakLine;
+        $("#prMsg").style.display = "";
+        // 반응 레이아웃은 .msg를 숨기고 복사본(.reaction-msg)을 보여 준다.
+        var breakSide = document.querySelector("#promptSheet .reaction-msg");
+        if (breakSide) breakSide.textContent = breakLine;
+      };
+      var breakIv = setInterval(breakTick, 250);
+      breakTick();
+    }
 
     var opts = $("#prOpts");
     // 손패 버림은 이름 목록이 아니라 손패에 있는 카드 모양 그대로 — 손패와 같은
@@ -3348,14 +3384,26 @@
     var sel = {};
     paySelected().forEach(function (i) { sel[i] = true; });
     var next = !group.some(function (o) { return sel[o.i]; });
+    var affected = group.slice();
     if (next) {
-      group.forEach(function (o) { if (paySelOrder.indexOf(o.i) < 0) paySelOrder.push(o.i); });
+      // 항목18 — 소진 후보는 본체를 먼저 골랐고 3장 미만일 때만 고를 수 있다.
+      // 같은 카드에 다른 자원 옵션이 있으면 그쪽만 골라진다.
+      var selectedOpts = paySelectedOptions();
+      affected = group.filter(function (o) { return payOrgSelectable(o, selectedOpts); });
+      if (!affected.length) return;
+      affected.forEach(function (o) { if (paySelOrder.indexOf(o.i) < 0) paySelOrder.push(o.i); });
     } else {
+      // 항목18 — 조직 지원 본체를 풀면 소진 후보 선택도 함께 푼다.
+      if (group.some(function (o) { return o.source === "hand" && o.code === "50014"; })) {
+        (payReq.options || []).forEach(function (o) {
+          if (o.source === "w91org" && affected.indexOf(o) < 0) affected.push(o);
+        });
+      }
       paySelOrder = paySelOrder.filter(function (i) {
-        return !group.some(function (o) { return o.i === i; });
+        return !affected.some(function (o) { return o.i === i; });
       });
     }
-    group.forEach(function (o) {
+    affected.forEach(function (o) {
       var b = document.querySelector('#payOpts .mcopt[data-i="' + o.i + '"]');
       if (b) b.setAttribute("aria-pressed", next ? "true" : "false");
       var eb = document.querySelector('#pbExtras .pb-extra[data-i="' + o.i + '"]');
@@ -3387,8 +3435,11 @@
     var selMap = {};
     paySelected().forEach(function (i) { selMap[i] = true; });
     var payableUids = {}, selectedUids = {};
+    var selectedOpts2 = paySelectedOptions();
     (payReq.options || []).forEach(function (o) {
       if (!o.uid || num(o.value) <= 0) return;   // 0값(자원 없음)은 낼 수 있는 카드로 표시하지 않는다
+      // 항목18 — 조직 지원 후보는 본체를 먼저 골라야 선택 가능하게 표시한다.
+      if (!payOrgSelectable(o, selectedOpts2)) return;
       payableUids[o.uid] = true;
       if (selMap[o.i]) selectedUids[o.uid] = true;
     });
@@ -3425,7 +3476,7 @@
     if (discardPending || (revealHold && $("#reveal").classList.contains("on"))) { heldPay = r; return; }
     // 낼 수 있는 자원으로 요구(총액·종류)를 채울 수 없으면 결제 창을 열지 않고
     // 알람만 띄운다. 총합만 보면 육체 요구에 정신 자원만 있는 경우를 놓친다.
-    if (!paySatisfied(r, r.options || [])) {
+    if (!payFeasible(r)) {
       finishPay(null);
       showResourceAlarm();
       API.cancel(r.id);
@@ -3527,13 +3578,25 @@
       else if (o.type === "wild") w += num(o.value);
     });
     var filled = 0;
+    // 구간62 E6·E7 — 엔진 PaymentRules.Score와 동일: 종류 지정 칸을 먼저
+    // 채우고, 'a'(종류 무관)는 남은 자원 아무거나, 'w'(만능)는 만능으로만 채운다.
     for (var i = 0; i < mix.length; i++) {
       var ok = false, ch = mix[i];
+      if (ch !== "e" && ch !== "m" && ch !== "p") continue;
       if (ch === "e") { if (e > 0) { e--; ok = true; } }
       else if (ch === "m") { if (m > 0) { m--; ok = true; } }
       else if (ch === "p") { if (p > 0) { p--; ok = true; } }
       if (!ok && w > 0) { w--; ok = true; }
       if (ok) filled++;
+    }
+    for (var j = 0; j < mix.length; j++) {
+      var ch2 = mix[j];
+      if (ch2 === "a") {
+        if (e > 0) { e--; filled++; }
+        else if (m > 0) { m--; filled++; }
+        else if (p > 0) { p--; filled++; }
+        else if (w > 0) { w--; filled++; }
+      } else if (ch2 === "w" && w > 0) { w--; filled++; }
     }
     return filled;
   }
@@ -3564,7 +3627,44 @@
       return o && o.source === "hand" && o.code === "50014";
     });
   }
+  // 항목18 — 조직 지원 소진 후보는 본체(50014)를 먼저 골라야 고를 수 있고
+  // 서로 다른 후보는 최대 3장까지다(엔진 W91OrgOptionSelectable과 동일).
+  // 이미 고른 후보는 해제할 수 있게 항상 true다.
+  function payOrgSelectable(opt, selectedOpts) {
+    if (!opt || opt.source !== "w91org") return true;
+    var sel = selectedOpts || [];
+    if (sel.some(function (o) { return o && o.source === "w91org" && o.uid === opt.uid; })) return true;
+    var body = sel.some(function (o) { return o && o.source === "hand" && o.code === "50014"; });
+    if (!body) return false;
+    var uids = {};
+    sel.forEach(function (o) { if (o && o.source === "w91org") uids[o.uid] = true; });
+    return Object.keys(uids).length < 3;
+  }
   function paySatisfied(r, opts) { return payHave(r, opts) >= payNeed(r) && payOrgValid(opts); }
+  // 결제 가능 여부(전 옵션 기준) — 조직 지원 후보가 4장 이상이면 전부를 고른
+  // 상태는 무효라 paySatisfied(전부)로 보면 창이 안 열린다. 본체+후보 최대
+  // 3장 조합 중 하나라도 요구를 채우면 가능하다고 본다.
+  function payFeasible(r) {
+    var all = r.options || [];
+    var orgUids = [];
+    all.forEach(function (o) {
+      if (o && o.source === "w91org" && orgUids.indexOf(o.uid) < 0) orgUids.push(o.uid);
+    });
+    if (orgUids.length <= 3) return paySatisfied(r, all);
+    var base = all.filter(function (o) { return !o || o.source !== "w91org"; });
+    // 후보 조합(최대 3장) 전수 — 후보가 많아도 조합 수는 제한적이다.
+    var combos = [[]];
+    orgUids.forEach(function (uid) {
+      var cur = combos.slice();
+      cur.forEach(function (c) { if (c.length < 3) combos.push(c.concat([uid])); });
+    });
+    return combos.some(function (c) {
+      var opts = base.concat(all.filter(function (o) {
+        return o && o.source === "w91org" && c.indexOf(o.uid) >= 0;
+      }));
+      return paySatisfied(r, opts);
+    });
+  }
   function payOptionByIndex(i) {
     if (!payReq) return null;
     return (payReq.options || []).filter(function (o) { return o.i === i; })[0] || null;
@@ -3574,7 +3674,8 @@
   }
   function mixText(mix) {
     var out = [];
-    for (var i = 0; i < mix.length; i++) out.push(mix[i] === "e" ? "에너지" : mix[i] === "m" ? "정신" : "육체");
+    // 구간62 E6 — 'a'(종류 무관)·'w'(만능)도 그대로 표시한다(예전엔 육체로 표시됐다).
+    for (var i = 0; i < mix.length; i++) out.push(mix[i] === "e" ? "에너지" : mix[i] === "m" ? "정신" : mix[i] === "p" ? "육체" : mix[i] === "a" ? "종류 무관" : "만능");
     return out.join(" + ");
   }
   function resName(t) {
@@ -3602,6 +3703,16 @@
     var cnt = $("#pbCnt"), ok = $("#pbOk");
     if (cnt) cnt.textContent = label;
     if (ok) ok.disabled = !okPay;
+    // 항목18 — 본체를 고르기 전(또는 후보 3장을 다 고른 뒤)에는 소진 후보
+    // 버튼을 비활성화해 합계·확정 가능 여부와 어긋나지 않게 한다.
+    (payReq.options || []).forEach(function (o) {
+      if (!o || o.source !== "w91org") return;
+      var selectable = payOrgSelectable(o, opts);
+      var b = document.querySelector('#payOpts .mcopt[data-i="' + o.i + '"]');
+      if (b) b.disabled = !selectable;
+      var eb = document.querySelector('#pbExtras .pb-extra[data-i="' + o.i + '"]');
+      if (eb) eb.disabled = !selectable;
+    });
   }
   $("#payOpts").addEventListener("click", function (e) {
     var b = e.target.closest(".mcopt");

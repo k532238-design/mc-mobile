@@ -77,8 +77,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (Kang2BCard != null)
             {
-                foreach (Card a in Kang2BCard.Attachments.ToList()) { a.Host = null; ToEncounterDiscard(a); }
-                Kang2BCard.Attachments.Clear();
+                DiscardAttachmentsOf(Kang2BCard, "캉의 분노");
                 MoveToRemovedArea(Kang2BCard, "캉의 분노");
             }
         }
@@ -349,8 +348,10 @@ namespace MarvelChampionsPC.Engine
                     string aCode = MainStages[1].Code + "a";
                     if (CardDatabase.All.ContainsKey(aCode)) Ui.ShowBigCard(NewCard(aCode), "시간대 이동");
                     MainStageIndex = 1;
+                    Card kangPreviousScheme = MainScheme;
                     MainScheme = NewCard(MainStages[1].Code);
                     MainScheme.Zone = Zone.Play;
+                    DiscardAttachmentsOnMainSchemeAdvance(kangPreviousScheme, MainScheme);
                     Threat = 0;
                     V36PlaceMainSchemeStartThreat();   // v3.6 — 시간대 3B 시작 위협(인쇄 1)
                     Say($"무작위 시간대 공개: '{MainScheme.Name}' (임계치 {MainSchemeMax}) — 캉 ({CardDatabase.Get(_kangStages[1]).Ko})와 대결합니다.");

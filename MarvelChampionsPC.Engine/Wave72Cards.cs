@@ -228,7 +228,7 @@ namespace MarvelChampionsPC.Engine
             if (pick.Host != null) { pick.Host.Attachments.Remove(pick); pick.Host = null; }
             ResetCard(pick);
             pick.Zone = Zone.Hand;
-            if (owner != null && !owner.Hand.Contains(pick)) owner.Hand.Add(pick);
+            if (owner != null && !owner.Hand.Contains(pick)) EnterHand(owner, pick);
             Say($"{source}: {Josa.QEul(pick.Name)} 소유자 손으로 되돌립니다.");
         }
 
@@ -625,9 +625,12 @@ namespace MarvelChampionsPC.Engine
                 Ui.Pause(320);
                 return;
             }
-            int boostN = 1 + ExtraBoostCards() + VillainExtraBoostCards;
+            // 결정(2026-12-26) — 부스트 전부 금지 예약이 있으면 이 공격도 추가분까지 금지.
+            bool allyBoostForbidden = Wave2SkipBoostForAttack;
+            Wave2SkipBoostForAttack = false;
+            int boostN = allyBoostForbidden ? 0 : 1 + ExtraBoostCards() + VillainExtraBoostCards;
             VillainExtraBoostCards = 0;
-            DeferAttackBoost(Villain, boostN, () => DrawBoostCards(boostN, source, BoostKind.Attack, VillainAtk));   // 구간5B
+            DeferAttackBoost(Villain, boostN, () => DrawBoostCards(boostN, source, BoostKind.Attack, VillainAtk, boostForbidden: allyBoostForbidden), allyBoostForbidden);   // 구간5B
             AttackPlayer(VillainAtk, EnemyAttackHasOverkill(Villain), false, source, true, Villain, ally);
         }
 
@@ -1167,8 +1170,19 @@ namespace MarvelChampionsPC.Engine
                 if (SideSchemes.Any(s => s.Def != null && s.Def.Code == "40184" && !IsTextBlanked(s)) &&
                     (controller.Play.Contains(card) || card.Host != null || SideSchemes.Contains(card)) && card.Def.Cost > 0)
                 {
-                    Say($"극단적 조치: '{card.Name}'의 인쇄 비용 {card.Def.Cost}만큼 간접 피해를 받습니다.");
-                    W72Indirect(card.Def.Cost, "극단적 조치");
+                    // 큰 변경 2 — 강제 반응이라 공개 중에는 연기 큐로 미룬다.
+                    Card entered = card;
+                    PlayerState enteredBy = controller;
+                    DeferOtherAllyEnterReaction("극단적 조치", entered, true, () =>
+                    {
+                        if (GameEnded) return;
+                        if (!SideSchemes.Any(s => s.Def != null && s.Def.Code == "40184" && !IsTextBlanked(s))) return;
+                        using (As(enteredBy))
+                        {
+                            Say($"극단적 조치: '{entered.Name}'의 인쇄 비용 {entered.Def.Cost}만큼 간접 피해를 받습니다.");
+                            W72Indirect(entered.Def.Cost, "극단적 조치");
+                        }
+                    });
                     if (GameEnded) return;
                 }
                 // 40170 정신 개조 — 이벤트/업그레이드 플레이 뒤 피해 1.

@@ -77,7 +77,12 @@ namespace MarvelChampionsPC.Engine
         /// <summary>v3.6 — 다른 플레이어의 손패 카드를 대납 자원 선택지로 추가한다.</summary>
         public void AddHelpPaymentOptions(List<ResourceOption> opts, Card playing = null)
         {
-            foreach (PlayerState p in HelpPartners)
+            // 구간60 P2 — 합동 작전(58032)이 장착된 조우 카드의 비용은 위험 중에도 도울 수 있다.
+            IEnumerable<PlayerState> partners = HelpPartners;
+            if (!HelpAvailable && PlayerCount > 1 && !GameEnded &&
+                W105CoordinatedHelpAllows(playing))
+                partners = PlayersInPlayerOrder().Where(p => p != Active && !p.Defeated);
+            foreach (PlayerState p in partners)
             {
                 foreach (Card c in p.Hand)
                 {

@@ -38,6 +38,15 @@ namespace MarvelChampionsPC.Engine
             {
                 var vm = System.Text.RegularExpressions.Regex.Match(d.Text, @"승리\s*(-?\d+)");
                 if (vm.Success) { d.VictoryValue = int.Parse(vm.Groups[1].Value); d.HasVictory = true; }
+                // 구간64 E1 — 플레이어 부가 음모의 방해 X[per_hero]도 읽는다
+                // (우리 도시를 지켜라 61029: 고정 3 + 방해 1[per_hero]. 아래 본문
+                //  키워드 파서는 조우 쪽·동료만 처리해 PSS 방해가 0으로 남았다.
+                //  RRG Hinder X: 들어올 때 위협 X를 추가로 놓는다 — PSS도 같다.)
+                if (d.Kind == CardType.PlayerSideScheme)
+                {
+                    var hm = System.Text.RegularExpressions.Regex.Match(d.Text, @"방해\s*(\d+)\[per_hero\]");
+                    if (hm.Success) d.HinderPerHero = int.Parse(hm.Groups[1].Value);
+                }
             }
             if (!wave5 && !encounterSide && !ally) return;
             // 웨이브5 구간B 재검사 — 27068 흙 함정 · 27105 팀 리더 위기 아이콘(MarvelCDB scheme_crisis=1) 보정.
@@ -221,6 +230,7 @@ namespace MarvelChampionsPC.Engine
             c.FaceDown = true;
             p.FacedownEncounters.Add(c);
             Say($"{p.Label}: 뒷면 조우 카드 1장 ({reason})");
+            W113OfferRobbieResponse(p, c);   // 구간63 E13
             Ui.Refresh();
         }
 
@@ -355,11 +365,10 @@ namespace MarvelChampionsPC.Engine
             if (c == null || c.Def == null) return false;
             int v = SmVictoryValue(c.Def.Code);
             if (v == 0) return false;
-            if (VictoryDisplay.Contains(c)) return true;   // 봇 검수(2026-12-15) — 승리 영역 중복 추가 금지
-            SideSchemes.Remove(c);
-            Minions.Remove(c);
-            EncounterDiscard.Remove(c);
-            foreach (PlayerState p in Players) p.Play.Remove(c);
+            // 봇 전 조합(2026-12-26) — 이미 승리 영역에 있어도 다른 구역 잔재를 걷어낸다(아래 RemoveCardFromAllZones).
+            // 봇 전 조합(2026-12-26) — 부가 음모 버린 더미·조우 덱 등 다른 구역에
+            // 남은 같은 인스턴스가 승리 영역과 겹치지 않게 전 구역에서 뺀다.
+            RemoveCardFromAllZones(c);
             ResetCard(c);
             c.Zone = Zone.Victory;
             VictoryDisplay.Add(c);
@@ -488,7 +497,7 @@ namespace MarvelChampionsPC.Engine
                         ev.Host = null;
                         ev.FaceDown = false;
                         ev.Zone = Zone.Hand;
-                        Hand.Add(ev);
+                        EnterHand(Active, ev);
                     }
                     SmBasicResponsePlay = true;
                     bool played;
@@ -1379,6 +1388,9 @@ namespace MarvelChampionsPC.Engine
             if (glider == 0 && MainScheme != null && SmMains.Contains(MainScheme))
                 MainScheme.Threat = Threat;
             Card gliderScheme = glider == 0 ? MainScheme : null;
+            // 봇 전 조합(2026-12-26) — 뒤집힌 음모의 장착물(아직 안 끝났어... 44011·감시 등)은
+            // 음모와 함께 증발하지 않고 버린다(메인 음모 진행 시 장착물 정리와 동일).
+            DiscardAttachmentsOf(s, "메인 음모 뒤집힘");
             SmRemoveFromPlay(s);
             SmMains.RemoveAt(index);
             if (SmMains.Count > 0)

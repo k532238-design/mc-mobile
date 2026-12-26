@@ -236,7 +236,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(pick);
                 pick.Zone = Zone.Hand;
                 pick.Owner = owner;
-                Hand.Add(pick);
+                EnterHand(Active, pick);
                 Shuffle(Deck);
                 Say(source + ": " + Josa.Eul(pick.Name) + " 찾아 손에 넣습니다.");
                 Ui.Refresh();
@@ -304,7 +304,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(pick);
                     pick.Zone = Zone.Hand;
                     pick.Owner = owner;
-                    Hand.Add(pick);
+                    EnterHand(Active, pick);
                     Say(source + ": " + Josa.Eul(pick.Name) + " 찾아 손에 넣습니다.");
                 }
                 else Say(source + ": 덱 맨 위 " + top.Count + "장에서 카드를 찾지 않았습니다.");
@@ -1177,7 +1177,10 @@ namespace MarvelChampionsPC.Engine
         {
             Card ev = HandLikeCards().FirstOrDefault(c => W101Code(c, "56047"));
             if (ev == null) return false;
-            if (!MtsPayAndDiscard(ev, "\"하루 종일 할 수도 있어\"")) return false;
+            bool paid;
+            using (RecordDefensePaymentAs("\"하루 종일 할 수도 있어\""))   // 큰 변경 — 간접 전환 시 결제·카드 복원
+                paid = MtsPayAndDiscard(ev, "\"하루 종일 할 수도 있어\"");
+            if (!paid) return false;
             Say("\"하루 종일 할 수도 있어\": 히어로를 소진시키지 않고 방어자로 선언합니다.");
             Ui.Refresh();
             return true;
@@ -1378,9 +1381,8 @@ namespace MarvelChampionsPC.Engine
             if (card == null || GameEnded) return;
             Card scheme = SideSchemes.FirstOrDefault(s => W101Code(s, "56056") && !IsTextBlanked(s));
             if (scheme == null) return;
-            PlayerState owner = card.Owner ?? Active;
-            if (owner != null) owner.Discard.Remove(card);
-            Discard.Remove(card);
+            // 봇 전 조합(2026-12-26) — 하수인 목록 등 다른 구역 잔재까지 걷어낸다.
+            RemoveCardFromAllZones(card);
             card.FaceDown = true;
             card.Zone = Zone.SetAside;
             if (!W101UnderSkrullBusiness.Contains(card)) W101UnderSkrullBusiness.Add(card);

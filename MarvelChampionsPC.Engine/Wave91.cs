@@ -339,7 +339,7 @@ namespace MarvelChampionsPC.Engine
                     Deck.Remove(pick);
                     ResetCard(pick);
                     pick.Zone = Zone.Hand;
-                    Hand.Add(pick);
+                    EnterHand(Active, pick);
                     Say($"마리아 힐: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
                 }
                 Shuffle(Deck);
@@ -597,7 +597,7 @@ namespace MarvelChampionsPC.Engine
                 foreach (ResourceOption o in opts)
                     if (o.Source == "hand" && o.Card != null && o.Card.Def != null &&
                         o.Card.Def.Code == "50014")
-                        o.Label = "조직 지원 ([mental] 1 · 소진할 동료/서포트도 함께 선택)";
+                        o.Label = "조직 지원 ([mental] 1 · 먼저 고르면 소진 후보 선택 가능)";
                 foreach (Card cand in W91OrgCandidates())
                 {
                     var byType = new Dictionary<string, int>();
@@ -645,6 +645,28 @@ namespace MarvelChampionsPC.Engine
             if (orgCards.Count > 3) return false;
             return used.Any(o => o != null && o.Source == "hand" && o.Card != null &&
                                  o.Card.Def != null && o.Card.Def.Code == "50014");
+        }
+
+        /// <summary>
+        /// 항목18 — 결제 창에서 조직 지원 소진 후보를 지금 고를 수 있는가.
+        /// 본체(50014)를 먼저 골라야 후보가 선택 가능해지고, 서로 다른 후보는
+        /// 최대 3장까지다. PC·모바일 결제 창이 후보 강조·클릭 가능 여부를 이
+        /// 판정과 일치시켜, 합계만 차 보이고 확정은 안 되는 상태를 막는다.
+        /// 이미 고른 후보는 해제할 수 있게 항상 true다.
+        /// </summary>
+        public static bool W91OrgOptionSelectable(List<ResourceOption> selected, ResourceOption candidate)
+        {
+            if (candidate == null || candidate.Source != "w91org") return true;
+            if (selected == null) return false;
+            if (selected.Any(o => o != null && o.Source == "w91org" && o.Card == candidate.Card))
+                return true;
+            bool body = selected.Any(o => o != null && o.Source == "hand" && o.Card != null &&
+                                          o.Card.Def != null && o.Card.Def.Code == "50014");
+            if (!body) return false;
+            var orgCards = new HashSet<Card>();
+            foreach (ResourceOption o in selected)
+                if (o != null && o.Source == "w91org" && o.Card != null) orgCards.Add(o.Card);
+            return orgCards.Count < 3;
         }
 
         public void W91ResourceUsed(Card c, string source)
@@ -808,7 +830,7 @@ namespace MarvelChampionsPC.Engine
                     owner.Discard.Remove(prep);
                     ResetCard(prep);
                     prep.Zone = Zone.Hand;
-                    owner.Hand.Add(prep);
+                    EnterHand(owner, prep);
                     // 구간10 근사1 — 마스터 플랜 자체도 준비 카드라 해결 뒤 통지한다.
                     AfterPreparationTriggered(plan, owner);
                     Say($"마스터 플랜: {Josa.QEul(prep.Name)} 손으로 되돌립니다.");
@@ -843,7 +865,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(c);
                     c.Zone = Zone.Hand;
                     PlayerState owner = c.Owner ?? p;
-                    owner.Hand.Add(c);
+                    EnterHand(owner, c);
                     W91SlingshotReturn.Remove(c);
                     Say("슬링샷: 단계가 끝나 손으로 돌아갑니다.");
                 }

@@ -938,7 +938,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     if (c2 == null) break;
                     t.Discard.Remove(c2);
                     c2.Zone = Zone.Hand;
-                    t.Hand.Add(c2);
+                    rt.EnterHand(t, c2);
                     rt.Say($"검증된 방법: {Josa.Eul(c2.Name)} 손에 넣습니다.");
                 }
             }
@@ -1097,7 +1097,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
-            if (!rt.Game.IsTextBlanked(minion)) rt.Game.GmwChargeUp("바둔 공병"); // 구간15 재검수 — 본문 무효 검사
+            // 큰 변경 1 — 교전 강제 반응은 교전 훅(EngagementHook)이 맡는다.
         }
     }
 
@@ -1249,11 +1249,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
-            if (rt.Game.IsTextBlanked(minion)) return; // 구간16 재검수 — 본문 무효면 강제 반응 없음
-            if (rt.Form != Form.Hero) { rt.Say("바둔 암살자: 일상 형태라 공격하지 않습니다."); return; }
-            rt.Say("바둔 암살자: 교전한 뒤 공격 +2로 공격합니다.");
-            // 웨이브3 GMW 재검사 — 직접 피해가 아니라 정식 공격(방어·보복·장착 보정 적용).
-            rt.Game.MinionAttack(minion, false, false, 2);
+            // 큰 변경 1 — 교전 강제 반응(공격 +2 정식 공격)은 교전 훅이 맡는다.
         }
     }
 
@@ -1263,12 +1259,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
-            if (rt.Game.IsTextBlanked(minion)) return; // 구간16 재검수 — 본문 무효면 강제 반응 없음
-            int others = rt.Minions.Count(m => m != minion && m.EngagedWith == rt.Active);
-            if (others > 0) return;
-            rt.Say("바둔 병졸: 다른 하수인이 없어 뒷면 조우 카드 1장을 받습니다.");
-            // 웨이브3 GMW 재검사 — 즉시 공개가 아니라 뒷면 조우 카드를 받는다.
-            rt.Game.Wave3GiveFacedownEncounter(rt.Active, "바둔 병졸");
+            // 큰 변경 1 — 교전 강제 반응은 교전 훅(EngagementHook)이 맡는다.
         }
     }
 

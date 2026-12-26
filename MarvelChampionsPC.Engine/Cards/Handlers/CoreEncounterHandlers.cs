@@ -27,7 +27,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
             Game g = rt.Game;
-            g.Say($"전진: {Josa.Iga(g.Villain.Name)} 암약합니다.");
+            g.Say($"전진: {Josa.Iga(g.Villain?.Name ?? "빌런")} 암약합니다.");
             g.VillainScheming("전진");
         }
     }
@@ -40,7 +40,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.Form == Form.AlterEgo) { g.Surge("습격 (일상)"); return; }
-            g.Say($"습격: {Josa.Iga(g.Villain.Name)} 공격합니다.");
+            g.Say($"습격: {Josa.Iga(g.Villain?.Name ?? "빌런")} 공격합니다.");
             // v1.8.4 — 카드 효과로 인한 빌런 공격도 활성화다. 부스트 카드를 정식으로 뽑는다(RRG 1.7).
             g.VillainAttacks("습격");
         }
@@ -219,7 +219,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.Form == Form.AlterEgo) { g.Surge("짓밟기 (일상)"); return; }
-            g.Say($"짓밟기: {Josa.Iga(g.Villain.Name)} 공격하고, 피해를 입은 캐릭터는 기절합니다.");
+            g.Say($"짓밟기: {Josa.Iga(g.Villain?.Name ?? "빌런")} 공격하고, 피해를 입은 캐릭터는 기절합니다.");
             g.VillainAttacks("짓밟기", true);
         }
     }
@@ -389,7 +389,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         private static bool IsMastersMinion(Card c)
         {
             return c != null && c.Def != null && c.Def.Kind == CardType.Minion &&
-                   Game.TraitsContain(c.Def.Traits, MastersOfEvilTrait);
+                   (Game.TraitsContain(c.Def.Traits, MastersOfEvilTrait) || c.GrantedTraits.Contains(MastersOfEvilTrait));   // 잔존 근사 30
         }
 
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)

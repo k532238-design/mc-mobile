@@ -183,6 +183,7 @@ namespace MarvelChampionsPC.Engine
                 int sch = enemy.Def.Thw;
                 foreach (Card a in enemy.Attachments)
                     if (a != null && a.Def != null && a.Def.Code == "47027") sch += a.Def.Sch;
+                sch += W111EnemySchDelta(enemy);   // 구간61 P1 — 법적 문제 -2
                 return Math.Max(0, sch);
             }
             // v3.15.7 — 하수인에 붙은 장착물의 인쇄 +N 암약도 더한다(빌런 암약이 장착의 sch 를 더하는 것과 같은 규칙).
@@ -198,6 +199,7 @@ namespace MarvelChampionsPC.Engine
             v += W114MinionSchBonus(enemy);  // Wave 11 구간 D — 퍼플 맨(61031) ★암약
             v += W116MinionStatBonus(enemy); // Wave 11 중앙 검수 — 핸드에 맞는 주먹(63030)·핸드 검객(63032) 암약 +1
             v += W73MinionSchBonus(enemy);   // 구간41 E13 — 키메라 암약 표시값(활성화 외부 가산 제거)
+            v += W111EnemySchDelta(enemy);   // 구간61 P1 — 법적 문제(60026) -2를 암약 수치 자체에 포함
             return Math.Max(0, v);
         }
 
@@ -238,6 +240,18 @@ namespace MarvelChampionsPC.Engine
                 if (W72CannotReady(c)) return false;
             }
             if (!ReadyOptionAllowed(c, payer ?? Active)) return false;
+            // 구간62 A2 — 전력 고갈(60080): 낼 자원이 없으면 준비 후보가 아니다.
+            if (W112UpgradeReadyNeedsPayment(c))
+            {
+                PlayerState upOwner = W112UpgradeController(c) ?? owner;
+                using (As(upOwner))
+                {
+                    var opts = BuildPaymentOptions(null).Where(o => o.Value > 0).ToList();
+                    bool canPay = opts.Any(o => o.Type == "energy" || o.Type == "wild") ||
+                                  opts.Sum(o => o.Value) >= 2;
+                    if (!canPay) return false;
+                }
+            }
             if (c.Def.Kind == CardType.Support && c.Exhausted && W94UndermineSupportInPlay)
             {
                 using (As(payer ?? Active))
@@ -306,6 +320,9 @@ namespace MarvelChampionsPC.Engine
                 // 웨이브7 검수(44) — 44032 입담 좋은 용병: 그 플레이어의 동료는 준비될 수 없다.
                 if (c.Def != null && c.Def.Kind == CardType.Ally && Play.Any(x => x.Def != null && x.Def.Code == "44032"))
                 { Say($"{Josa.Eun(c.Name)} 입담 좋은 용병 때문에 준비될 수 없습니다."); return false; }
+                // 구간62 A2 — 전력 고갈(60080): 카드 효과로 준비되는 업그레이드도
+                // 강제 난입 대상이다(자원을 안 내면 준비되지 않는다).
+                if (!W112UpgradeReadyAllowed(c)) return false;
             }
             using (As(payer ?? Active))
             {

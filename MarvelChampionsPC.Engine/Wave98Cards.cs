@@ -96,7 +96,7 @@ namespace MarvelChampionsPC.Engine
                 Discard.Remove(pick);
                 ResetCard(pick);
                 pick.Zone = Zone.Hand;
-                Hand.Add(pick);
+                EnterHand(Active, pick);
                 Say($"블랙 위도우: {Josa.QEul(pick.Name)} 손으로 되돌립니다.");
                 Ui.Refresh();
             }
@@ -721,17 +721,41 @@ namespace MarvelChampionsPC.Engine
                 Ui.Refresh();
                 return;
             }
+            // 항목25 — 베어 허그(60164) 강제 난입은 얼음 기본 공격에도 적용된다
+            // (일반 기본 공격과 같은 순서: 기절 뒤, 난입 제시 전).
+            if (attacker == Identity && W113TryBearHug(Identity))
+            {
+                Identity.Exhausted = true;
+                ClearAttackBoost();
+                Ui.Refresh();
+                return;
+            }
 
+            // 항목22 — 일반 기본 공격 난입 개시(헐크 스매시 10003·묵직한 일격·
+            // 능숙한 일격·팀워크 등 OfferWave1BAttackInterrupts)도 얼음 공격에서
+            // 제시한다. 히어로 본인이 공격할 때만이다(히어로 난입). 기존
+            // AttackBoost는 OfferWave1B가 초기화하므로 보존해 합산한다.
+            if (attacker == Identity)
+            {
+                int priorBoost = AttackBoost;
+                OfferWave1BAttackInterrupts();
+                AttackBoost += priorBoost;
+            }
             // 정적 ATK 보정은 HeroAtk/AllyAtk에 이미 포함돼 있다. 히어로는
             // AttackBoost(다음 공격 +X)까지 더하고 일반 기본 공격처럼 소모한다.
             int atk = attacker == Identity ? HeroAtk + AttackBoost : AllyAtk(attacker);
             attacker.Exhausted = true;
             bool overkill = false, piercing = false, ranged = false;
             atk = W98OfferBasicAttackInterrupts(attacker, atk, ref overkill, ref piercing, ref ranged);
+            // 항목22 — 날카로운 발톱·거침없는 일격(W101)도 일반 기본 공격과 같이 제시.
+            atk = W101OfferBasicAttackInterrupts(attacker, atk, ref overkill, ref piercing);
             if (attacker == Identity) ClearAttackBoost();
             Say($"{Josa.Iga(attacker.Name)} 얼음에 갇히다를 기본 공격합니다. (공격력 {atk})");
             Ui.Animate(AnimKind.HeroStrike, ice.Uid, atk.ToString());
-            if (atk > 0) W98DealDamageToIce(ice, atk, "기본 공격");
+            // 보조 무기 등 난입 피해로 얼음이 이미 버려졌으면 본 공격 피해는
+            // 갈 곳이 없다(초과분은 그 피해에서 이미 옮겨졌다).
+            if (atk > 0 && W98IsEncasedIce(ice)) W98DealDamageToIce(ice, atk, "기본 공격");
+            else if (atk > 0) Say("얼음에 갇히다: 이미 버려져 기본 공격 피해가 적용되지 않습니다.");
             // 동료 기본 공격 결과 피해
             if (attacker.Def != null && attacker.Def.Kind == CardType.Ally &&
                 Play.Contains(attacker) && !GameEnded)

@@ -82,16 +82,19 @@ namespace MarvelChampionsPC.EngineTests
                 // 초기 부스트(아이콘1) · 추가 부스트(아이콘3) · 조우 덱 맨 위(아이콘0)
                 var stacked = I12StackEncounter(g, "01110", "01193", "01123");
                 ui.Prompts.Clear();
+                int skyPrompts = 0;
                 ui.Chooser = p =>
                 {
-                    if (p.Title == "하늘 높이") return 0;
+                    // 근사 구조 개선 — 초기 부스트도 주어진 직후 제시되므로 첫 제시는 거절하고
+                    // 하푼 추가 부스트 제시에서 사용한다.
+                    if (p.Title == "하늘 높이") return ++skyPrompts == 1 ? Decline(p) : 0;
                     if (p.Title.Contains("교환")) return 0;
                     return Decline(p);
                 };
                 g.DeferAttackBoost(g.Villain, 1,
                     () => g.DrawBoostCards(1, "항목12 테스트", BoostKind.Attack, 2, g.Villain));
                 bool given = g.GiveAdditionalPendingBoost(g.Villain);
-                Check(given && ui.Prompts.Count(p => p.Title == "하늘 높이") == 1 &&
+                Check(given && ui.Prompts.Count(p => p.Title == "하늘 높이") == 2 &&
                       g.Active.Discard.Contains(sky),
                     "항목12 하늘 높이 — 지연 공개 중 추가 부스트(하푼)에 제시·사용");
                 Check(g.EncounterDeck.Count > 0 && g.EncounterDeck[0] == stacked[1],

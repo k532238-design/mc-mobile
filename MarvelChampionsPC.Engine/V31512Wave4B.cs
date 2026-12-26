@@ -315,8 +315,9 @@ namespace MarvelChampionsPC.Engine
                     req.Options.AddRange(BuildPaymentOptions(def));
                     PaymentResult pay = Ui.Pay(req);
                     if (pay == null || pay.Cancelled) continue;
-                    ApplyPayment(pay, cost);
+                    ApplyPayment(pay, cost, def);
                 }
+                else ConsumeOneShotDiscounts(def);
                 DiscardFromHand(def, "반항");
                 OfferMorphogenetics(def);   // 구간24 A3 — [[방어]] 이벤트 플레이 뒤 형태 유전
                 V38AfterDefenseCardPlayed(def);   // [[방어]] 카드 플레이 뒤 물처럼 흐르듯

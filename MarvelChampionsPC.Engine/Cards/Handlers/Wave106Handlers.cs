@@ -50,17 +50,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     //    "내 복수를 해줘!" · 퀀캐리어)도 클릭 시 안내를 낸다.
 
     [CardHandler("59008", Trigger = CardTrigger.Activate)]
-    [CardHandler("59012", Trigger = CardTrigger.Activate)]
-    [CardHandler("59013", Trigger = CardTrigger.Activate)]
-    [CardHandler("59014", Trigger = CardTrigger.Activate)]
-    [CardHandler("59015", Trigger = CardTrigger.Activate)]
-    [CardHandler("59016", Trigger = CardTrigger.Activate)]
-    [CardHandler("59017", Trigger = CardTrigger.Activate)]
     [CardHandler("59023", Trigger = CardTrigger.Activate)]
-    [CardHandler("59024", Trigger = CardTrigger.Activate)]
     [CardHandler("59032", Trigger = CardTrigger.Activate)]
     [CardHandler("59033", Trigger = CardTrigger.Activate)]
-    [CardHandler("59034", Trigger = CardTrigger.Activate)]
     [CardHandler("59035", Trigger = CardTrigger.Activate)]
     public sealed class W106ActivateHandler : IActivateHandler
     {

@@ -27,7 +27,7 @@ namespace MarvelChampionsPC.Engine
             Deck.Remove(found);
             ResetCard(found);
             found.Zone = Zone.Hand;
-            Hand.Add(found);
+            EnterHand(Active, found);
             Say($"{title}: 덱에서 {Josa.QEul(found.Name)} 찾아 손에 넣습니다.");
             Ui.Refresh();
             return found;
@@ -165,7 +165,7 @@ namespace MarvelChampionsPC.Engine
             Discard.Remove(found);
             ResetCard(found);
             found.Zone = Zone.Hand;
-            Hand.Add(found);
+            EnterHand(Active, found);
             Shuffle(Deck);
             Say("자매단: 허니 배저를 찾아 손에 넣습니다. (덱을 섞습니다.)");
             Ui.Refresh();
@@ -711,8 +711,17 @@ namespace MarvelChampionsPC.Engine
         {
             if (GameEnded || ally == null || ally.Def == null || IsTextBlanked(ally)) return;
             PlayerState owner = Players.FirstOrDefault(q => q != null && q.Play.Contains(ally)) ?? ally.Owner ?? Active;
-            if (ally.Def.Code == "44013") { using (As(owner)) W74DogpoolDefeat(); }
-            else if (ally.Def.Code == "44016") { using (As(owner)) W74LadyDeadpoolDefeat(); }
+            // 큰 변경(2026-12-25) — 적 공격으로 격파된 경우 타격자(적) 맥락이
+            // 남아 격파자가 조우 측으로 추정됐다. 이 격파 효과의 주체는 동료
+            // 조종자이므로 격파자를 명시한다(피해 경로 밖 직접 격파 반응).
+            PlayerState prevCredit = DefeatCreditOverride;
+            DefeatCreditOverride = owner;
+            try
+            {
+                if (ally.Def.Code == "44013") { using (As(owner)) W74DogpoolDefeat(); }
+                else if (ally.Def.Code == "44016") { using (As(owner)) W74LadyDeadpoolDefeat(); }
+            }
+            finally { DefeatCreditOverride = prevCredit; }
         }
 
         /// <summary>44013 도그풀 — 격파될 때 적 하나에게 피해 1.</summary>
@@ -725,7 +734,36 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>44014 헤드풀 — 하수인에게 피해를 준 뒤 그 하수인이 다른 적을 공격(근사: 하수인 공격력만큼 다른 적 피해).</summary>
+        /// <summary>
+        /// 잔존 근사 13 — 하수인이 다른 적을 공격하는 실제 공격 흐름(헤드풀 44014·문드래곤 19013 공용).
+        /// 플레이어 대상 활성화(MinionAttack)는 방어 선언·부스트·교전 상대가 전제라 재사용할 수 없어,
+        /// 문드래곤이 쓰던 공용 공격 프레임(StrikeAndRetaliate)에 적 공격 키워드(관통·압살)를 실어 보낸다.
+        /// 이 프레임이 맡는 것: 공격받을 때 난입(W112WhenAttacked)·피해 감소/대신 받기(DealDamage 내부)·
+        /// 관통 강인함 벗기기(피해 0이면 복원)·압살 초과 피해·보복(원거리면 없음)·공격 뒤 반응 큐.
+        /// 기절한 하수인은 공격 대신 기절 상태 카드만 제거한다. 부스트 카드는 주지 않는다
+        /// (부스트는 빌런/악당 하수인이 플레이어를 활성화할 때만). 공격했으면 true.
+        /// </summary>
+        public bool EnemyAttacksEnemy(Card attacker, Card target, string source)
+        {
+            if (GameEnded || attacker == null || target == null) return false;
+            if (!Minions.Contains(attacker) || !Enemies.Contains(target) || attacker == target) return false;
+            if (attacker.Stunned)
+            {
+                attacker.Status &= ~Status.Stunned;
+                Say($"{Josa.Eun(attacker.Name)} 기절 상태라 공격하지 못하고 기절만 제거됩니다.");
+                Ui.Refresh();
+                return false;
+            }
+            int atk = MinionAtk(attacker);
+            Say($"{Josa.Iga(attacker.Name)} {Josa.Eul(target.Name)} 공격합니다. (공격력 {atk})");
+            StrikeAndRetaliate(attacker, target, atk, source, false,
+                EnemyAttackHasOverkill(attacker), EnemyAttackHasPiercing(attacker),
+                AttackHasRanged(attacker));
+            Ui.Refresh();
+            return true;
+        }
+
+        /// <summary>44014 헤드풀 — 하수인에게 피해를 준 뒤 그 하수인이 다른 적을 공격한다(실제 공격 흐름).</summary>
         public void W74HeadpoolAfterAttack(Card ally, Card target)
         {
             if (GameEnded || ally == null || ally.Def == null || ally.Def.Code != "44014" || IsTextBlanked(ally)) return;
@@ -745,17 +783,8 @@ namespace MarvelChampionsPC.Engine
             if (i < 0 || i >= p.Options.Count) return;
             Card other = p.Options[i].Tag as Card;
             if (other == null) return;
-            int atk = MinionAtk(target);
-            Say($"헤드풀: {Josa.Iga(target.Name)} {Josa.Eul(other.Name)} 공격 — 피해 {atk}");
-            DealDamage(other, atk, false, "헤드풀", true);
-            // 구간42 A4 — 실제 공격이므로 피격 적의 보복이 공격한 하수인에게 돌아간다.
-            int ret = Enemies.Contains(other) ? RetaliateOf(other) : 0;
-            if (ret > 0 && Minions.Contains(target) && !AttackHasRanged(target))
-            {
-                Say($"보복 {ret}: {Josa.Iga(other.Name)} {target.Name}에게 피해 {ret}");
-                DealDamage(target, ret, false, "보복 (" + other.Name + ")", sourceCard: other);
-            }
-            Ui.Refresh();
+            // 잔존 근사 13 — 직접 피해+보복 수작업 대신 실제 공격 프레임(관통·압살·대신 받기·보복 포함).
+            EnemyAttacksEnemy(target, other, "헤드풀");
         }
 
         /// <summary>44016 레이디 데드풀 — 격파될 때 [[정예]]가 아닌 하수인 하나 격파.</summary>
@@ -1007,9 +1036,12 @@ namespace MarvelChampionsPC.Engine
         /// <summary>
         /// 44028 Git Gud — 지난 게임에서 이기지 못했으면 비용 -2.
         /// (MC44 FAQ: 지난 게임 결과를 기억하지 못하거나 첫 게임이면 이기지 못한 것으로 본다.)
-        /// 이 엔진은 게임별 승패를 저장하지 않으므로 할인을 항상 적용한다 — TODO에 근사로 적었다.
+        /// 잔존 근사 14(2026-12-26) — 게임 종료 시 승패를 진행도(progress.json
+        /// lastGameWon)에 저장해 다음 게임에서 판정한다. 기록이 없으면(첫 게임·
+        /// 구세이브) FAQ대로 이기지 못한 것으로 본다.
         /// </summary>
-        public bool W74GitGudDiscount => true;
+        public bool W74GitGudDiscount =>
+            Progress == null || Progress.Data.LastGameWon != true;
 
         /// <summary>44030 끈질김 — [physical] 소비 + 소진 → 히어로 준비.</summary>
         public void W74StickToItiveness(Card card)
@@ -1106,21 +1138,25 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>44046 쉬는 시간 — 자리를 비운 분 수만큼 각 아이덴티티 치료.
-        /// 구간42 A3 — 실제 경과 시간을 게임이 알 수 없어, 돌아온 뒤 분 수를 고르게 한다.</summary>
+        /// 잔존 근사 14(2026-12-26) — 분 수를 고르는 창 대신 타이머 창을 띄운다.
+        /// 창에는 경과 시간과 현재 회복량(1분당 1)이 실시간으로 뜨고, [회복한다]
+        /// 버튼만 있어 누른 시점의 경과 분 수(내림)만큼 치료한다. 경과는 UI가
+        /// 재서 ChoicePrompt.TimerElapsedSeconds에 실어 돌려준다(PC·모바일 공통).
+        /// </summary>
         public void W74BreakTime()
         {
             if (Form != Form.AlterEgo) { Say("쉬는 시간은 일상 형태에서만 쓸 수 있습니다."); Ui.Sound(SoundKind.Deny); return; }
-            int[] minutes = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 30, 45, 60 };
             var prompt = new ChoicePrompt
             {
                 Title = "쉬는 시간",
-                Message = "자리를 비운 시간을 고르세요. 그 분 수만큼 각 아이덴티티의 피해를 치료합니다.",
+                Message = "자리를 비운 시간 1분당 각 아이덴티티의 피해 1점을 치료합니다.",
                 PreviewCode = "44046",
-                CancelLabel = null
+                CancelLabel = null,
+                BreakTimer = true
             };
-            foreach (int m in minutes) prompt.Add(m + "분");
-            int idx = Choose(prompt);
-            int heal = idx >= 0 && idx < minutes.Length ? minutes[idx] : 1;
+            prompt.Add("회복한다");
+            Choose(prompt);
+            int heal = BreakTimeHeal(prompt.TimerElapsedSeconds);
             foreach (PlayerState q in PlayersInPlayerOrder())
             {
                 if (q == null || q.Defeated || q.Identity == null) continue;
@@ -1129,6 +1165,10 @@ namespace MarvelChampionsPC.Engine
             Say($"쉬는 시간: {heal}분 쉬고 돌아와 각 아이덴티티의 피해 {heal}점을 치료합니다.");
             Ui.Refresh();
         }
+
+        /// <summary>쉬는 시간 회복량 — 경과 초를 분으로 내림(1분당 1). 음수·미측정은 0.</summary>
+        public static int BreakTimeHeal(int elapsedSeconds) =>
+            elapsedSeconds <= 0 ? 0 : elapsedSeconds / 60;
 
         /// <summary>44048 멀리건 — 손패를 버리고 새로 뽑는다.</summary>
         public void W74Mulligan()
@@ -1214,7 +1254,7 @@ namespace MarvelChampionsPC.Engine
                 back.Host = null;
                 ResetCard(back);
                 back.Zone = Zone.Hand;
-                Hand.Add(back);
+                EnterHand(Active, back);
                 Say($"편리한 설정: {Josa.QEul(back.Name)} 손에 넣습니다.");
             }
             Ui.Refresh();
@@ -1358,7 +1398,7 @@ namespace MarvelChampionsPC.Engine
                 Discard.Remove(top);
                 ResetCard(top);
                 top.Zone = Zone.Hand;
-                Hand.Add(top);
+                EnterHand(Active, top);
             }
             Ui.Refresh();
         }

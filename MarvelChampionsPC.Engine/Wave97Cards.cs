@@ -134,8 +134,9 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(ally);
                 ally.FaceDown = false;
                 ally.Zone = Zone.Hand;
-                if (!owner.Hand.Contains(ally)) owner.Hand.Add(ally);
+                if (!owner.Hand.Contains(ally)) EnterHand(owner, ally);
                 Say("레드윙: 손으로 되돌립니다.");
+                W92TryAbductReturnedAlly(ally);   // 잔존 근사 19 — 손행도 플레이 이탈이다
                 Card discarded = W97DiscardTopEncounter("레드윙");
                 int x = CountBoostAreaIcons(discarded);   // 구간14 재검수 A
                 if (x <= 0 || GameEnded)
@@ -476,7 +477,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(shield);
                 shield.Owner = owner;
                 shield.Zone = Zone.Hand;
-                owner.Hand.Add(shield);
+                EnterHand(owner, shield);
                 Say("캡틴 아메리카: 캡틴 아메리카의 방패를 찾아 손에 넣습니다.");
                 if (fromPlay && Enemies.Any() && !GameEnded)
                 {
@@ -557,7 +558,7 @@ namespace MarvelChampionsPC.Engine
         {
             var serpents = EncounterDiscard.Where(c => c.Def != null &&
                 c.Def.Kind == CardType.Minion &&
-                TraitsContain(c.Def.Traits, "Serpent Society")).ToList();
+                HasTrait(c, "Serpent Society")).ToList();
             if (serpents.Count == 0)
             {
                 Say("살모사 광고: 조우 버린 더미에 [[서펜트 소사이어티]] 하수인이 없습니다.");

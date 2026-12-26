@@ -105,7 +105,7 @@ namespace MarvelChampionsPC.Engine
         public int Threat
         {
             get { KangZoneState z = ActiveKangZone; return z != null ? z.Threat : _threat; }
-            set { KangZoneState z = OwnKangZone; if (z != null) { z.Threat = value; if (z.Scheme != null) z.Scheme.Threat = value; return; } _threat = value; }
+            set { KangZoneState z = OwnKangZone; if (z != null) { z.Threat = value; if (z.Scheme != null) z.Scheme.Threat = value; return; } _threat = value; if (_mainScheme != null) _mainScheme.Threat = value; }
         }
 
         // ══════════════════════════════════════════════ 시간대 판정
@@ -536,15 +536,16 @@ namespace MarvelChampionsPC.Engine
             if (MainStages.Count >= 3)
             {
                 // 구간11 판단7 — 옛 3B는 "게임에서 제거"된다(표시 없이 덮어쓰지 않는다).
+                Card kangWrathPrevious = null;
                 if (MainScheme != null && IsKangRegionStage3(MainScheme.Def.Code))
                 {
-                    foreach (Card a in MainScheme.Attachments.ToList()) { a.Host = null; ToEncounterDiscard(a); }
-                    MainScheme.Attachments.Clear();
+                    kangWrathPrevious = MainScheme;
                     MoveToRemovedArea(MainScheme, "캉의 분노");
                 }
                 MainStageIndex = 2;
                 MainScheme = NewCard(MainStages[2].Code);
                 MainScheme.Zone = Zone.Play;
+                DiscardAttachmentsOnMainSchemeAdvance(kangWrathPrevious, MainScheme);
                 Threat = 0;
                 V36PlaceMainSchemeStartThreat();   // v3.6 — 4B 시작 위협(인쇄값)
                 Say($"메인 음모 진행: '{MainScheme.Name}' (임계치 {MainSchemeMax})");

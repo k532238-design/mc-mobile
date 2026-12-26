@@ -131,6 +131,8 @@ namespace MarvelChampionsPC.Engine
         public int BaseAmount { get; set; }
         /// <summary>이번 활성화의 부스트 아이콘 합.</summary>
         public int BoostIcons { get; set; }
+        /// <summary>방어 선택 시점에 뒷면으로 주어진 부스트 카드 장수.</summary>
+        public int BoostCardCount { get; set; }
         /// <summary>반응 창 계산 줄의 첫 낱말 — 공격 / 암약.</summary>
         public string AttackWord { get; set; } = "공격";
 
@@ -205,6 +207,17 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>다중 선택에서 확정하려면 최소 몇 장을 골라야 하는가(손패 초과 버림의 초과분). 0이면 제한 없음.</summary>
         public int MultiMinPick { get; set; }
+
+        /// <summary>
+        /// 잔존 근사 14(2026-12-26) — 쉬는 시간(44046) 타이머 창인가.
+        /// 켜면 UI는 경과 시간과 현재 회복량(1분당 1)을 실시간으로 보여 주고
+        /// [회복한다] 버튼만 둔다. 누른 시점의 경과 초를
+        /// <see cref="TimerElapsedSeconds"/>에 실어 돌려준다.
+        /// </summary>
+        public bool BreakTimer { get; set; }
+
+        /// <summary>타이머 창에서 UI가 재서 돌려주는 경과 초(미측정 -1).</summary>
+        public int TimerElapsedSeconds { get; set; } = -1;
 
         public ChoicePrompt Add(string label, object tag = null, string detail = null, bool enabled = true, int playerIndex = -1)
         {

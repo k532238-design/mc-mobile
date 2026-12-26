@@ -55,9 +55,18 @@ namespace MarvelChampionsPC.Engine
                 req.Options.AddRange(BuildPaymentOptions(card));
                 pay = Ui.Pay(req);
                 if (pay == null || pay.Cancelled) { Say($"{title} 취소"); return false; }
-                ApplyPayment(pay, cost);
+                var defenseSnap = BeginDefensePaymentSnapshot();   // 큰 변경 — 방어 결제 복원 기록
+                ApplyPayment(pay, cost, card);
+                DiscardFromHand(card);
+                EndDefensePaymentSnapshot(defenseSnap);
             }
-            DiscardFromHand(card);
+            else
+            {
+                ConsumeOneShotDiscounts(card);   // 큰 변경 — 비용 0 난입도 일회성 할인 소모(잔존 근사 29)
+                var defenseSnap0 = BeginDefensePaymentSnapshot();
+                DiscardFromHand(card);
+                EndDefensePaymentSnapshot(defenseSnap0);
+            }
             if (pay != null) W6OnEventPayment(card, pay);   // 정리2 묶음2 C13 — 방어 에너지(32018·38017) 등 결제 반응
             OfferMorphogenetics(card);   // 구간8 — 난입 이벤트 플레이 뒤 형태 유전
             W101AfterInterruptEventPlayed(card);   // 구간55 E6 — 난입 이벤트 뒤 형태 반응(56032~56035)
@@ -228,8 +237,9 @@ namespace MarvelChampionsPC.Engine
                         pay = Ui.Pay(req);
                         if (pay == null || pay.Cancelled) return false;
                         energyPaid = pay.HasType("energy");
-                        ApplyPayment(pay, cost);
+                        ApplyPayment(pay, cost, ev);
                     }
+                    else ConsumeOneShotDiscounts(ev);
                     DiscardFromHand(ev);
                     if (pay != null) W6OnEventPayment(ev, pay);   // 정리2 묶음2 C13 — 방어 에너지 드로우
                     OfferMorphogenetics(ev);   // 구간8 — [[방어]] 이벤트 플레이 뒤 형태 유전
@@ -524,7 +534,10 @@ namespace MarvelChampionsPC.Engine
                 {
                     Card card = V38InHand("25020");
                     if (card == null) return false;
-                    if (!V38PayAndDiscard(card, "최선의 방어…")) return false;
+                    bool paid;
+                    using (RecordDefensePaymentAs("최선의 방어…"))   // 큰 변경 — 간접 전환 시 결제·카드 복원
+                        paid = V38PayAndDiscard(card, "최선의 방어…");
+                    if (!paid) return false;
                     // 구간24 A3 — 형태 유전은 V38PayAndDiscard가 이미 제시한다.
                     V38AfterDefenseCardPlayed(card);   // 구간24 E5 — [[방어]] 카드 플레이 뒤 물처럼 흐르듯(26016)
                     box = HeroAtk;   // 구간24 P2 — 드래곤팽 추가분은 공격 중에만
@@ -603,7 +616,7 @@ namespace MarvelChampionsPC.Engine
         public void V38AfterDefenseCardPlayed(Card played)
         {
             if (GameEnded || played == null || played.Def == null) return;
-            if (!played.Def.Traits.Contains("Defense") && !HasTrait(played, "Defense")) return;
+            if (!HasTrait(played, "Defense") && !HasTrait(played, "Defense")) return;
             // 2026-12-15 의무 감사 — 방어 카드로 방어한 뒤에도 티찰라의 그림자 카운터 감소.
             W95ObligationAfterAct(Active);
             // 웨이브4 재검사(26) — 선택 반응이라 장수마다 사용 여부를 묻는다.
@@ -801,7 +814,7 @@ namespace MarvelChampionsPC.Engine
                     Discard.Remove(pick);
                     ResetCard(pick);
                     pick.Zone = Zone.Hand;
-                    Hand.Add(pick);
+                    EnterHand(Active, pick);
                     Say($"우연한 만남: {Josa.Eul(pick.Name)} 손에 넣습니다.");
                 }
                 else Say("우연한 만남: 동료를 가져오지 않습니다.");

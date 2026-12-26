@@ -119,7 +119,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     g.Deck.Remove(take);
                     g.ResetCard(take);
                     take.Zone = Zone.Hand;
-                    g.Hand.Add(take);
+                    g.EnterHand(g.Active, take);
                     g.Shuffle(g.Deck);
                     rt.Say($"새롭고 개선된: {Josa.QEul(take.Name)} 손에 넣고 덱을 섞습니다.");
                 }
@@ -200,7 +200,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 봇 검수 — 거울의 미로 강제 난입: 덱의 조우 카드를 뽑거나 버리려 하면
                 // 대신 뒷면 조우 카드로 받고 1장 뽑는다.
                 if (g.SmMazeOfMirrorsInterrupt(c)) continue;
-                if (c == take) { c.Zone = Zone.Hand; g.Hand.Add(c); rt.Say($"토니 스타크 A.I.: {Josa.QEul(c.Name)} 손에 넣습니다."); }
+                if (c == take) { c.Zone = Zone.Hand; g.EnterHand(g.Active, c); rt.Say($"토니 스타크 A.I.: {Josa.QEul(c.Name)} 손에 넣습니다."); }
                 else { g.ResetCard(c); c.Zone = Zone.Discard; g.Discard.Add(c); rt.Say($"토니 스타크 A.I.: {Josa.QEul(c.Name)} 버립니다."); }
             }
             rt.Refresh();
@@ -534,6 +534,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card pick = (Card)p.Options[i].Tag;
             if (!g.VivianBlankedCards.Contains(pick)) g.VivianBlankedCards.Add(pick);
             rt.Say($"비비안: '{pick.Name}'의 기본 본문을 이번 라운드가 끝날 때까지 없는 것으로 취급합니다.");
+            // 잔존 근사 11 — 최대 체력 장착물이 무효가 돼 호스트가 격파될 수 있다.
+            g.CheckBlankedMaxHpDefeats();
             rt.Refresh();
         }
     }

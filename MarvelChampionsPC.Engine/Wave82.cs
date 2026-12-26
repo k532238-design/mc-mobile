@@ -167,7 +167,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         ResetCard(c);
                         c.Zone = Zone.Hand;
-                        p.Hand.Add(c);
+                        EnterHand(p, c);
                         gained.Add(c);
                     }
                     else
@@ -221,7 +221,7 @@ namespace MarvelChampionsPC.Engine
             if (toAlterEgo)
             {
                 if (!W82IsBishop(p) || IsTextBlanked(p.Identity)) return;
-                var cands = p.Discard.Where(c => c.Def != null && TraitsContain(c.Def.Traits ?? "", "Temporal")).ToList();
+                var cands = p.Discard.Where(c => c.Def != null && HasTrait(c, "Temporal")).ToList();
                 if (cands.Count == 0) return;
                 using (As(p))
                 {
@@ -239,7 +239,7 @@ namespace MarvelChampionsPC.Engine
                     p.Discard.Remove(pick);
                     ResetCard(pick);
                     pick.Zone = Zone.Hand;
-                    p.Hand.Add(pick);
+                    EnterHand(p, pick);
                     Say($"시간적 전이: 버린 더미에서 {Josa.QEul(pick.Name)} 손에 넣습니다.");
                     Ui.Refresh();
                 }
@@ -330,7 +330,7 @@ namespace MarvelChampionsPC.Engine
             p.Deck.RemoveAt(0);
             ResetCard(top);
             top.Zone = Zone.Hand;
-            p.Hand.Add(top);
+            EnterHand(p, top);
             W82MagikDiscountCard = top;
             Say($"덱 맨 위: {Josa.QEul(top.Name)} 플레이합니다. (비용 -1)");
             try
@@ -696,7 +696,7 @@ namespace MarvelChampionsPC.Engine
         public void W82AfterCardPlayed(Card card)
         {
             if (card == null || card.Def == null || GameEnded) return;
-            if (card.Def.Kind != CardType.Event || !TraitsContain(card.Def.Traits ?? "", "Attack")) return;
+            if (card.Def.Kind != CardType.Event || !HasTrait(card, "Attack")) return;
             var tests = Play.Where(c => c.Def != null && c.Def.Code == "45044" && !IsTextBlanked(c)).ToList();
             foreach (Card up in tests)
             {
@@ -992,7 +992,7 @@ namespace MarvelChampionsPC.Engine
             Hand.Remove(pick);
             ResetCard(top);
             top.Zone = Zone.Hand;
-            Hand.Add(top);
+            EnterHand(Active, top);
             ResetCard(pick);
             pick.Zone = Zone.Deck;
             Deck.Insert(0, pick);

@@ -203,7 +203,7 @@ namespace MarvelChampionsPC.Engine
                     Discard.Remove(found);
                     ResetCard(found);
                     found.Zone = Zone.Hand;
-                    Hand.Add(found);
+                    EnterHand(Active, found);
                     Shuffle(Deck);
                     Say($"압박 유지: {Josa.Iga(pl.Label)} {Josa.QEul(found.Name)} 찾아 손에 넣습니다.");
                 }

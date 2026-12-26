@@ -109,7 +109,7 @@ namespace MarvelChampionsPC.Engine
             Card scheme = SideSchemes.FirstOrDefault(s => s.Def != null && s.Def.Code == "53031" &&
                                                            !IsTextBlanked(s));
             if (scheme == null || top.Def.Kind != CardType.Minion ||
-                !TraitsContain(top.Def.Traits, "Serpent Society"))
+                !HasTrait(top, "Serpent Society"))
                 return false;
             PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
             if (first != null && !first.Defeated && !W97OfferReconPrevent(first))
@@ -320,7 +320,7 @@ namespace MarvelChampionsPC.Engine
                 return true;
             }
             var birds = Deck.Concat(Discard)
-                .Where(c => c != null && c.Def != null && TraitsContain(c.Def.Traits, "Bird"))
+                .Where(c => c != null && c.Def != null && HasTrait(c, "Bird"))
                 .ToList();
             if (Hand.Count == 0)
             {
@@ -341,7 +341,7 @@ namespace MarvelChampionsPC.Engine
             LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("53001b", "birds-of-a-feather"),
                                   Identity, Active);
             birds = Deck.Concat(Discard)
-                .Where(c => c != null && c.Def != null && TraitsContain(c.Def.Traits, "Bird"))
+                .Where(c => c != null && c.Def != null && HasTrait(c, "Bird"))
                 .ToList();
             Card found = birds.Count == 1 ? birds[0]
                 : PickCharacter("같은 깃털의 새들 — 손에 넣을 [[새]] 카드", birds);
@@ -351,7 +351,7 @@ namespace MarvelChampionsPC.Engine
                 Discard.Remove(found);
                 ResetCard(found);
                 found.Zone = Zone.Hand;
-                Hand.Add(found);
+                EnterHand(Active, found);
                 Say("같은 깃털의 새들: " + Josa.Eul(found.Name) + " 손에 넣습니다. (덱을 섞습니다)");
             }
             Shuffle(Deck);
@@ -712,7 +712,7 @@ namespace MarvelChampionsPC.Engine
             Card scheme = SideSchemes.FirstOrDefault(s => s.Def != null && s.Def.Code == "53031" &&
                                                            !IsTextBlanked(s));
             if (scheme != null && discard.Def.Kind == CardType.Minion &&
-                TraitsContain(discard.Def.Traits, "Serpent Society"))
+                HasTrait(discard, "Serpent Society"))
             {
                 PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
                 if (first != null && !first.Defeated && !W97OfferReconPrevent(first))
@@ -787,6 +787,10 @@ namespace MarvelChampionsPC.Engine
         /// BoostCards, 하푼처럼 지연 공개 중인 추가 부스트는 나눠 둔 목록(PreDealt)이
         /// container다. 교환 뒤 현재 부스트 카드를 돌려준다(미사용·불가면 대상 그대로).
         /// </summary>
+        /// <summary>근사 구조 개선 — 하늘 높이를 이미 제시한 부스트 카드(Uid).
+        /// 주어진 직후(지연 공개 목록)에 제시한 카드를 공개 시점에 또 묻지 않는다.</summary>
+        private readonly HashSet<string> _w97UpUpAwayOffered = new HashSet<string>();
+
         public Card W97OfferUpUpAway(BoostKind kind, Card targetBoost = null,
             List<Card> container = null, Card attacker = null)
         {
@@ -794,10 +798,12 @@ namespace MarvelChampionsPC.Engine
             if (targetBoost == null && container.Count > 0) targetBoost = container[0];
             if (kind != BoostKind.Attack || GameEnded || targetBoost == null ||
                 !container.Contains(targetBoost)) return targetBoost;
+            if (_w97UpUpAwayOffered.Contains(targetBoost.Uid)) return targetBoost;
             PlayerState falcon = W97FalconPlayer();
             if (falcon == null || falcon.Form != Form.Hero) return targetBoost;
             Card card = falcon.Hand.FirstOrDefault(c => c.Def != null && c.Def.Code == "53005");
             if (card == null) return targetBoost;
+            _w97UpUpAwayOffered.Add(targetBoost.Uid);
             using (As(falcon))
             {
                 var p = new ChoicePrompt
@@ -970,6 +976,7 @@ namespace MarvelChampionsPC.Engine
                 return false;
             }
             target.FacedownEncounters.Add(card);
+            W113OfferRobbieResponse(target, card);   // 구간63 E13 — 로비 로버트슨 반응
             return true;
         }
 
@@ -1024,7 +1031,7 @@ namespace MarvelChampionsPC.Engine
         public bool W97RedirectTechToFixer(Card c)
         {
             if (c == null || c.Def == null || c.Def.Kind != CardType.Attachment) return false;
-            if (!TraitsContain(c.Def.Traits, "Tech")) return false;
+            if (!HasTrait(c, "Tech")) return false;
             Card fixer = Minions.FirstOrDefault(m => m.Def != null && m.Def.Code == "53038" &&
                                                      !IsTextBlanked(m));
             if (fixer == null) return false;
@@ -1036,7 +1043,7 @@ namespace MarvelChampionsPC.Engine
             c.Host = fixer;
             if (!fixer.Attachments.Contains(c)) fixer.Attachments.Add(c);
             W97FixerRedirected.Add(c);   // 구간52 P7 — "the villain" 문구 치환 표시
-            if (c.Def.Code == "32096") fixer.MaxHp += 8;   // 적응형 장갑: 픽서 최대 체력 +8
+            // 잔존 근사 11 — 32096 +8은 MaxHp 게터 동적 보정(픽서 리다이렉트 포함)
             Say("픽서: " + Josa.Eun(c.Name) + " 빌런 대신 픽서에게 장착됩니다.");
             Ui.Animate(AnimKind.Attach, fixer.Uid, c.Def.Code);
             Ui.Refresh();
@@ -1051,7 +1058,7 @@ namespace MarvelChampionsPC.Engine
                 a.Def.Code == "53040" && !IsTextBlanked(a));
             if (pac == null) return 0;
             return enemy.Attachments.Count(a => a != pac && a.Def != null &&
-                a.Def.Kind == CardType.Attachment && TraitsContain(a.Def.Traits, "Tech") &&
+                a.Def.Kind == CardType.Attachment && HasTrait(a, "Tech") &&
                 !IsTextBlanked(a));
         }
 

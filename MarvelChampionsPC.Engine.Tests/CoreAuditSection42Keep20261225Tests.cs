@@ -328,9 +328,10 @@ namespace MarvelChampionsPC.EngineTests
                 Check(options == 1, "P4 소진시킬 아이덴티티 없으면 두 번째 선택지 없음", options.ToString());
 
                 g.Form = Form.AlterEgo; g.Identity.Damage = 5;
-                ui.Chooser = p => p.Options.FindIndex(o => o.Label == "3분");
+                // 잔존 근사 14 — 분 수 선택이 아니라 타이머 창(경과 3분)이다.
+                ui.Chooser = p => { p.TimerElapsedSeconds = 180; return 0; };
                 g.W74BreakTime();
-                Check(g.Identity.Damage == 2, "A3 쉬는 시간 3분 선택 시 피해3 치료", g.Identity.Damage.ToString());
+                Check(g.Identity.Damage == 2, "A3 쉬는 시간 타이머 3분 경과 시 피해3 치료", g.Identity.Damage.ToString());
                 ui.Chooser = p => 0;
             }
 

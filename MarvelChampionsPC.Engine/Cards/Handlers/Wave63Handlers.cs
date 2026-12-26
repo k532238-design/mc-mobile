@@ -39,7 +39,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Discard.Remove(pick);
             rt.Game.ResetCard(pick);
             pick.Zone = Zone.Hand;
-            rt.Hand.Add(pick);
+            rt.EnterHand(pick);
             rt.Say($"피닉스: 버린 카드 더미에서 {Josa.QEul(pick.Name)} 손에 넣습니다.");
             rt.Refresh();
         }
@@ -95,7 +95,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Discard.Remove(pick);
             rt.Game.ResetCard(pick);
             pick.Zone = Zone.Hand;
-            rt.Hand.Add(pick);
+            rt.EnterHand(pick);
             rt.Say($"{card.Name}: {Josa.QEul(pick.Name)} 손에 넣습니다.");
             rt.Refresh();
         }
@@ -135,7 +135,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Discard.Remove(pick);
             rt.Game.ResetCard(pick);
             pick.Zone = Zone.Hand;
-            rt.Hand.Add(pick);
+            rt.EnterHand(pick);
             rt.Say($"비스트: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
             rt.Game.Shuffle(rt.Deck);
             rt.Refresh();
@@ -254,7 +254,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     rt.Discard.Remove(pick);
                     g.ResetCard(pick);
                     pick.Zone = Zone.Hand;
-                    rt.Hand.Add(pick);
+                    rt.EnterHand(pick);
                     rt.Say($"{card.Name}: {Josa.QEul(pick.Name)} 손에 넣습니다.");
                 }
             }
@@ -298,7 +298,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.ResetCard(visor);
                 visor.FaceDown = false;
                 visor.Zone = Zone.Hand;
-                rt.Hand.Add(visor);
+                rt.EnterHand(visor);
                 rt.Say("루비 쿼츠 바이저를 손에 넣습니다.");
             }
             rt.Play.Remove(card);
@@ -733,7 +733,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Deck.Remove(found);
             g.ResetCard(found);
             found.Zone = Zone.Hand;
-            rt.Hand.Add(found);
+            rt.EnterHand(found);
             g.Shuffle(rt.Deck);
             rt.Say($"세레브로: {Josa.QEul(found.Name)} 찾아 손에 넣습니다." + (psionic ? " (사이오닉 — 덱 전체)" : ""));
             rt.Refresh();

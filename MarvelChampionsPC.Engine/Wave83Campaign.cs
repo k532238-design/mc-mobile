@@ -542,11 +542,10 @@ namespace MarvelChampionsPC.Engine
                         $"{p.Label} — 덱에서 찾아 손에 넣을 동료", allies, true);
                     if (ally == null) ally = allies[0];
                     Deck.Remove(ally);
-                    Hand.Add(ally);
+                    EnterHand(Active, ally);
                     ally.Zone = Zone.Hand;
                     Shuffle(Deck);
-                    Say($"{p.Label}: 덱에서 동료 {Josa.QEul(ally.Name)} 찾아 손에 넣습니다.");
-                    W83AfterCardEntersHand(p, ally);
+                    Say($"{p.Label}: 덱에서 동료 {Josa.QEul(ally.Name)} 찾아 손에 넣습니다.");   // 잔존 근사 17 — 반응은 EnterHand 훅
                 }
             }
             // 9) 임무별 셋업 지시(캠페인 로그 Setup 칸).
@@ -605,7 +604,7 @@ namespace MarvelChampionsPC.Engine
             if (p == null || p.HeroDef == null || ally == null || ally.Def == null) return false;
             var heroTraits = (p.HeroDef.Traits ?? "").Split(new[] { '.', ',' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
-            return heroTraits.Any(t => HasTrait(ally.Def, t));
+            return heroTraits.Any(t => HasTrait(ally, t));
         }
 
         private string PickW83Mission(AoACampaign camp, int order)
@@ -641,16 +640,9 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 카드가 손에 들어온 뒤 — 겁에 질린 난민(45178) 강제 반응과
-        /// 캠페인 동료(45172~45175)의 선택 반응. 드로우 경로(Game.DrawCard)와
-        /// 캠페인 탐색 경로에서 부른다.
+        /// 캠페인 동료(45172~45175)의 선택 반응. 잔존 근사 17부터 손 진입
+        /// 공용 진입점(EnterHand → OnCardEnteredHand)이 전 경로에서 부른다.
         /// </summary>
-        public void W83CardEnteredHand(Card card)
-        {
-            if (card == null || card.Def == null || GameEnded) return;
-            PlayerState owner = Players.FirstOrDefault(p => p.Hand.Contains(card)) ?? Active;
-            W83AfterCardEntersHand(owner, card);
-        }
-
         public void W83AfterCardEntersHand(PlayerState owner, Card card)
         {
             if (card == null || card.Def == null || owner == null || GameEnded) return;
@@ -692,8 +684,7 @@ namespace MarvelChampionsPC.Engine
                 case "45178":   // 겁에 질린 난민 — 손에 들어온 뒤 공개+드로우(원문 순서대로 손 경유)
                     c.Zone = Zone.Hand;
                     c.Owner = Active;
-                    Hand.Add(c);
-                    W83AfterCardEntersHand(Active, c);   // 구간45 A7 — 손 진입 강제 반응 공용 경로
+                    EnterHand(Active, c);   // 구간45 A7·잔존 근사 17 — 손 진입 강제 반응 공용 경로
                     return true;
             }
             return false;
@@ -1391,10 +1382,9 @@ namespace MarvelChampionsPC.Engine
                 Discard.Remove(pick);
                 pick.Zone = Zone.Hand;
                 pick.Owner = p;
-                Hand.Add(pick);
+                EnterHand(Active, pick);
                 Shuffle(Deck);
-                Say($"{p.Label}: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
-                W83AfterCardEntersHand(p, pick);
+                Say($"{p.Label}: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");   // 잔존 근사 17 — 반응은 EnterHand 훅
             }
         }
 
@@ -1459,7 +1449,7 @@ namespace MarvelChampionsPC.Engine
                             if (d != null) SetAside.Remove(d); else d = NewCard("45176");
                             d.Zone = Zone.Hand;
                             d.Owner = p;
-                            p.Hand.Add(d);
+                            EnterHand(p, d);
                             Say($"{p.Label}: '필사의 수단' 1장을 손에 넣습니다.");
                         }
                     }
@@ -1534,9 +1524,8 @@ namespace MarvelChampionsPC.Engine
                             SetAside.Remove(pick);
                             pick.Zone = Zone.Hand;
                             pick.Owner = p;
-                            p.Hand.Add(pick);
-                            Say($"{p.Label}: 캠페인 동료 {Josa.QEul(pick.Name)} 손에 넣습니다.");
-                            W83AfterCardEntersHand(p, pick);
+                            EnterHand(p, pick);
+                            Say($"{p.Label}: 캠페인 동료 {Josa.QEul(pick.Name)} 손에 넣습니다.");   // 잔존 근사 17 — 반응은 EnterHand 훅
                             if (GameEnded) return;
                         }
                     }

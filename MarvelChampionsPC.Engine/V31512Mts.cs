@@ -171,7 +171,7 @@ namespace MarvelChampionsPC.Engine
                     Card ob = NewCard("21185");
                     ResetCard(ob);
                     ob.Zone = Zone.Hand;
-                    Hand.Add(ob);
+                    EnterHand(Active, ob);
                     Say($"{p.Label}: 시스템 충격을 손에 넣습니다.");
                 }
             }
@@ -274,7 +274,7 @@ namespace MarvelChampionsPC.Engine
                 Card c = TopDiscardCandidate();
                 if (c == null) break;
                 Say($"{reason}: {c.Name}");
-                if (match(c)) { Discard.Remove(c); return c; }
+                if (match(c)) { RemoveCardFromAllZones(c); return c; } // 봇 전 조합 — 버리기 훅이 다른 보관소로 옮겼을 수 있다
             }
             if (Deck.Count == 0) RefillPlayerDeckIfEmpty();
             return null;

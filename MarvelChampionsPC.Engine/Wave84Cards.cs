@@ -44,15 +44,15 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 47014 매복 — (저지) 이벤트로 히어로가 저지한 뒤에도 반응 창이 열린다.
-            if (TraitsContain(card.Def.Traits ?? "", "Thwart") && Form == Form.Hero && card.Def.Code != "47014")
+            if (HasTrait(card, "Thwart") && Form == Form.Hero && card.Def.Code != "47014")
             {
                 bool cleared = W84HeroThwartClearedPending;
                 W84HeroThwartClearedPending = false;
                 W84AfterHeroThwart(null, cleared);
             }
             if (!W84IsJubilee(Active) || Form != Form.Hero || types <= 0) return;
-            bool thwart = TraitsContain(card.Def.Traits ?? "", "Thwart");
-            bool attack = TraitsContain(card.Def.Traits ?? "", "Attack");
+            bool thwart = HasTrait(card, "Thwart");
+            bool attack = HasTrait(card, "Attack");
             using (As(Active))
             {
                 // 47004 주빌리의 코트
@@ -197,7 +197,7 @@ namespace MarvelChampionsPC.Engine
             if (target == null) return;
             int cost = ComputeCost(ev.Def);
             if (cost > 0) { if (!MtsPayAndDiscard(ev, "매복", cost)) return; }
-            else if (Hand.Contains(ev)) DiscardFromHand(ev, "매복");
+            else if (Hand.Contains(ev)) { ConsumeOneShotDiscounts(ev); DiscardFromHand(ev, "매복"); }
             Say($"매복: {target.Name}에게 피해 {dmg}점");
             Ui.Animate(AnimKind.HeroStrike, target.Uid, dmg.ToString());
             Ui.Pause(200);
@@ -467,8 +467,9 @@ namespace MarvelChampionsPC.Engine
                 ally.Zone = Zone.Hand;
                 PlayerState owner = ally.Owner ?? Active;
                 ally.Owner = owner;
-                if (owner != null) owner.Hand.Add(ally);
+                if (owner != null) EnterHand(owner, ally);
                 Say($"뮤턴트 소동: {Josa.QEul(ally.Name)} 손으로 되돌립니다.");
+                W92TryAbductReturnedAlly(ally);   // 잔존 근사 19 — 손행도 플레이 이탈이다(끼워지면 재플레이 없음)
             }
             foreach (Card ally in new[] { a, b })
             {
@@ -557,7 +558,7 @@ namespace MarvelChampionsPC.Engine
                     if (xmPick == null) continue;
                     int cost = ComputeCost(ev.Def);
                     if (cost > 0) { if (!MtsPayAndDiscard(ev, "봉사와 보호", cost)) continue; }
-                    else if (Hand.Contains(ev)) DiscardFromHand(ev, "봉사와 보호");
+                    else if (Hand.Contains(ev)) { ConsumeOneShotDiscounts(ev); DiscardFromHand(ev, "봉사와 보호"); }
                     xfPick.Exhausted = true;
                     xmPick.Exhausted = true;
                     AddStatus(xfPick, Status.Tough, "강인함");
@@ -618,7 +619,7 @@ namespace MarvelChampionsPC.Engine
             {
                 // 원문은 강제 탐색이다(선택 아님). 고유·플레이어당 최대 1장으로 못 놓는 후보는 제외한다.
                 Card found = W71SearchPutIntoPlay("쇼핑 삼매경",
-                    c => c.Def.Kind == CardType.Upgrade && TraitsContain(c.Def.Traits ?? "", "Item") &&
+                    c => c.Def.Kind == CardType.Upgrade && HasTrait(c, "Item") &&
                          !(c.Def.Unique && AllPlay.Any(x => x.Def != null && x.Def.Code == c.Def.Code)) &&
                          !(c.Def.MaxOnePerPlayer && Play.Any(x => x.Def != null && x.Def.Code == c.Def.Code)), false);
                 Shuffle(Deck);
@@ -659,7 +660,7 @@ namespace MarvelChampionsPC.Engine
                         Discard.Remove(pick);
                         ResetCard(pick);
                         pick.Zone = Zone.Hand;
-                        Hand.Add(pick);
+                        EnterHand(Active, pick);
                         Say($"제너레이션 X: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
                     }
                     Shuffle(Deck);
@@ -755,7 +756,7 @@ namespace MarvelChampionsPC.Engine
         public bool W84ArcadeImmune(Card c)
         {
             return c != null && c.Def != null && c.Def.Code == "47030" && !IsTextBlanked(c) &&
-                   SideSchemes.Any(s => s.Def != null && TraitsContain(s.Def.Traits ?? "", "Trap!"));
+                   SideSchemes.Any(s => s.Def != null && HasTrait(s, "Trap!"));
         }
 
         /// <summary>47030 아케이드 공개 — [[함정!]] 부가 음모가 나올 때까지 조우 덱을 버려 공개.</summary>
@@ -765,7 +766,7 @@ namespace MarvelChampionsPC.Engine
             // 구간46 E12 — 공용 DiscardEncounterUntil 사용: 덱이 비면 그 자리에서 멈추고
             // 재섞기+가속은 그 뒤(확정 판정). 상한 40장 임의 제한 제거.
             Card c = DiscardEncounterUntil(
-                x => x.Def != null && x.Def.Kind == CardType.SideScheme && TraitsContain(x.Def.Traits ?? "", "Trap!"),
+                x => x.Def != null && x.Def.Kind == CardType.SideScheme && HasTrait(x, "Trap!"),
                 "아케이드");
             if (c != null)
             {
@@ -817,7 +818,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>47034 정교한 함정 — 각 [[함정!]] 음모의 격파 능력을 해결.</summary>
         public void W84ElaborateTrapRevealed()
         {
-            var traps = SideSchemes.Where(s => s.Def != null && TraitsContain(s.Def.Traits ?? "", "Trap!") && !IsTextBlanked(s)).ToList();
+            var traps = SideSchemes.Where(s => s.Def != null && HasTrait(s, "Trap!") && !IsTextBlanked(s)).ToList();
             if (traps.Count == 0)
             {
                 Say("정교한 함정: [[함정!]] 부가 음모가 없어 조우 덱을 버립니다.");
@@ -892,7 +893,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(bamf);
             bamf.Zone = Zone.Hand;
             bamf.Owner = Active;
-            Hand.Add(bamf);
+            EnterHand(Active, bamf);
             Say("빠른 순간이동: 버린 더미에서 밤프!를 손에 넣습니다.");
             Ui.Refresh();
         }
@@ -914,7 +915,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(bamf);
             bamf.Zone = Zone.Hand;
             bamf.Owner = Active;
-            Hand.Add(bamf);
+            EnterHand(Active, bamf);
             Shuffle(Deck);
             Say("커트 바그너: 덱에서 밤프!를 찾아 손에 넣습니다.");
             Ui.Refresh();
@@ -1360,9 +1361,9 @@ namespace MarvelChampionsPC.Engine
             {
                 int n = 0;
                 foreach (Card e in owner.Hand.Where(x => x.Def != null && x.Def.Kind == CardType.Event &&
-                                                         (TraitsContain(x.Def.Traits ?? "", "Attack") || TraitsContain(x.Def.Traits ?? "", "Defense"))).ToList())
+                                                         (HasTrait(x, "Attack") || HasTrait(x, "Defense"))).ToList())
                 {
-                    if (e.Def != null && (TraitsContain(e.Def.Traits ?? "", "Attack") || TraitsContain(e.Def.Traits ?? "", "Defense")))
+                    if (e.Def != null && (HasTrait(e, "Attack") || HasTrait(e, "Defense")))
                     {
                         DiscardFromHand(e, "신앙의 위기");
                         n++;
@@ -1716,7 +1717,10 @@ namespace MarvelChampionsPC.Engine
             {
                 AttackPlayer(atk, false, false, "집행자", true, minion, wasAlly ? target : null);
             }
-            if (!GameEnded && wasAlly && Players.All(q => q == null || !q.Play.Contains(target)))
+            // 잔존 근사 19 — 초인 유괴(50081)에 끼워진 동료는 게임에서 제거하지 않는다.
+            bool abducted = wasAlly && W92AbductScheme != null &&
+                W92AbductScheme.Attachments.Contains(target);
+            if (!GameEnded && wasAlly && !abducted && Players.All(q => q == null || !q.Play.Contains(target)))
             {
                 foreach (PlayerState q in Players)
                 {
@@ -2205,7 +2209,7 @@ namespace MarvelChampionsPC.Engine
             if (IsTextBlanked(support)) { Say(TextBlankBlock(support)); Ui.Sound(SoundKind.Deny); return; }
             if (Form != Form.AlterEgo) { Say("쓰러지지 않아: 일상 형태에서만 쓸 수 있습니다."); Ui.Sound(SoundKind.Deny); return; }
             Card found = W84TakeFromDiscard("쓰러지지 않아",
-                c => c.Def.Kind == CardType.Ally && (TraitsContain(c.Def.Traits ?? "", "X-Force") || TraitsContain(c.Def.Traits ?? "", "X-Men")));
+                c => c.Def.Kind == CardType.Ally && (HasTrait(c, "X-Force") || HasTrait(c, "X-Men")));
             if (found == null) { Say("쓰러지지 않아: 버린 더미에 해당 동료가 없습니다."); return; }
             DiscardFromPlay(support, "쓰러지지 않아");
             Ui.Refresh();
@@ -2326,7 +2330,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(pick);
                     pick.Zone = Zone.Hand;
                     pick.Owner = pl;
-                    pl.Hand.Add(pick);
+                    EnterHand(pl, pick);
                     Say($"신병 모집: {Josa.QEul(pick.Name)} 손에 넣습니다.");
                 }
             }
@@ -2503,7 +2507,7 @@ namespace MarvelChampionsPC.Engine
             {
                 Card c = EncounterDeck[0];
                 EncounterDeck.RemoveAt(0);
-                if (c.Def != null && c.Def.Kind == CardType.Minion && TraitsContain(c.Def.Traits ?? "", "Acolyte"))
+                if (c.Def != null && c.Def.Kind == CardType.Minion && HasTrait(c, "Acolyte"))
                 {
                     ResetEncounterDeckIfEmpty();
                     RevealDealtEncounterCard(c, "분노한 아콜라이트", Active);
@@ -2546,7 +2550,7 @@ namespace MarvelChampionsPC.Engine
         public void W84InnerCircleRevealed(Card scheme)
         {
             if (scheme == null) return;
-            int n = CardsInPlay().Count(c => c.Def != null && !c.FaceDown && TraitsContain(c.Def.Traits ?? "", "Hellfire"));
+            int n = CardsInPlay().Count(c => c.Def != null && !c.FaceDown && HasTrait(c, "Hellfire"));
             if (n <= 0) return;
             PlaceThreat(scheme, 2 * n, "이너 서클");
             Say($"이너 서클: [[헬파이어]] 카드 {n}장 → 위협 {2 * n}");

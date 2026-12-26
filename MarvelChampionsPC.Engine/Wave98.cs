@@ -453,11 +453,14 @@ namespace MarvelChampionsPC.Engine
             // 54020 S.H.I.E.L.D. 보조 무기 — 소진+탄약 1 제거 → 적 1명에게 피해 1
             Card sidearm = attacker.Attachments.FirstOrDefault(a => a.Def != null &&
                 a.Def.Code == "54020" && !a.Exhausted && a.Counters > 0 && !IsTextBlanked(a));
-            if (sidearm != null && Enemies.Any() && W98AskInterrupt("S.H.I.E.L.D. 보조 무기",
+            if (sidearm != null && (Enemies.Any() || W98EncasedIceCards().Count > 0) &&
+                W98AskInterrupt("S.H.I.E.L.D. 보조 무기",
                     $"S.H.I.E.L.D. 보조 무기를 소진하고 탄약 1개를 제거해 적 1명에게 피해 1점을 줄까요? (남은 탄약 {sidearm.Counters})",
                     "54020"))
             {
-                Card foe = PickEnemy("S.H.I.E.L.D. 보조 무기 — 피해 1점을 줄 적", true, true, true);
+                // 항목22 — 피해 대상 후보에 얼음에 갇히다(54035) 자체도 넣는다.
+                Card foe = PickEnemy("S.H.I.E.L.D. 보조 무기 — 피해 1점을 줄 적", true, true, true,
+                                     includeEncasedIce: true);
                 if (foe != null)
                 {
                     sidearm.Exhausted = true;
@@ -507,13 +510,16 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>장착 캐릭터는 이 카드가 아닌 적을 공격할 수 없다(기본 공격·공격 이벤트·능력 공통).</summary>
-        public bool W98EncasedBlocksAttack(Card attacker, Card target)
+        public bool W98EncasedBlocksAttack(Card attacker, Card target, bool silent = false)
         {
             if (attacker == null || target == null) return false;
             if (W98EncasedCard(attacker) == null) return false;
             if (!Enemies.Contains(target)) return false;
-            Say($"얼음에 갇히다: {Josa.Eun(attacker.Name)} 얼음에 갇히다가 아닌 적을 공격할 수 없습니다.");
-            Ui.Sound(SoundKind.Deny);
+            if (!silent)
+            {
+                Say($"얼음에 갇히다: {Josa.Eun(attacker.Name)} 얼음에 갇히다가 아닌 적을 공격할 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+            }
             return true;
         }
 
@@ -633,7 +639,7 @@ namespace MarvelChampionsPC.Engine
                                 Deck.Remove(pick);
                                 ResetCard(pick);
                                 pick.Zone = Zone.Hand;
-                                Hand.Add(pick);
+                                EnterHand(Active, pick);
                                 Say($"공격 자세: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
                             }
                         }

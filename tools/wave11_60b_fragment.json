@@ -923,7 +923,7 @@
    "threat": 0,
    "baseThreat": 0,
    "esc": 0,
-   "boost": 0,
+   "boost": 1,
    "hand": 0,
    "hazard": 0,
    "accel": 0,

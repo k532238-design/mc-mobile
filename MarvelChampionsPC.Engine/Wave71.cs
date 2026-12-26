@@ -208,7 +208,7 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "40019":   // 탄약 장전 — 비용 3 이하 [[무기]] 업그레이드
                     W71EachPlayerSearchPut("탄약 장전",
-                        c => c.Def.Kind == CardType.Upgrade && TraitsContain(c.Def.Traits, "Weapon") && c.Def.Cost <= 3);
+                        c => c.Def.Kind == CardType.Upgrade && HasTrait(c, "Weapon") && c.Def.Cost <= 3);
                     break;
                 case "40020":   // 방어선 구축 — 각 아이덴티티에 강인함
                     foreach (PlayerState p in PlayersInPlayerOrder())
@@ -419,9 +419,9 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             // 플레이어당 최대 1장 · 팀 카드 최대 1장.
-            bool teamCard = TraitsContain(c.Def.Traits, "Team");
+            bool teamCard = HasTrait(c, "Team");
             if ((c.Def.MaxOnePerPlayer && Play.Any(x => x.Def != null && x.Def.Code == c.Def.Code)) ||
-                (teamCard && Play.Any(x => x.Def != null && TraitsContain(x.Def.Traits, "Team"))))
+                (teamCard && Play.Any(x => x.Def != null && HasTrait(x, "Team"))))
             {
                 Say($"{source}: {Josa.Eun(c.Name)} 플레이어당 최대 1장이라 버립니다.");
                 ResetCard(c);
@@ -616,16 +616,16 @@ namespace MarvelChampionsPC.Engine
                     };
                     p.Add("승리 영역에 넣는다");
                     if (Choose(p) != 0) continue;
-                    EncounterDiscard.Remove(scheme);
-                    owner.Discard.Remove(scheme);
-                    foreach (PlayerState q in Players) q.Discard.Remove(scheme);
+                    // 봇 전 조합(2026-12-26) — 부가 음모 버린 더미·조우 덱(시간의 문) 등
+                    // 목적지 처리가 이미 끝난 뒤라 전 구역 잔재를 걷어내고 승리 영역으로.
+                    RemoveCardFromAllZones(scheme);
                     if (!VictoryDisplay.Contains(scheme))
                     {
                         ResetCard(scheme);
                         scheme.Zone = Zone.Victory;
                         VictoryDisplay.Add(scheme);
                     }
-                    owner.Play.Remove(fa);
+                    RemoveCardFromAllZones(fa);
                     ResetCard(fa);
                     fa.Zone = Zone.Victory;
                     VictoryDisplay.Add(fa);
@@ -747,7 +747,7 @@ namespace MarvelChampionsPC.Engine
                     owner.Discard.Remove(c);
                     ResetCard(c);
                     c.Zone = Zone.Hand;
-                    owner.Hand.Add(c);
+                    EnterHand(owner, c);
                     Say("깊이 파기: 덱 맨 위에서 버려져 손에 넣습니다.");
                 }));
             if (c.Def.Code == "40057")
@@ -837,7 +837,7 @@ namespace MarvelChampionsPC.Engine
             Deck.Insert(0, handCard);
             ResetCard(top);
             top.Zone = Zone.Hand;
-            Hand.Add(top);
+            EnterHand(Active, top);
             W71DominoSwapUsed = Round;
             Say($"도미노: {Josa.QEul(handCard.Name)} 덱 맨 위로, {Josa.QEul(top.Name)} 손으로 교환합니다.");
             Ui.Refresh();
@@ -877,7 +877,7 @@ namespace MarvelChampionsPC.Engine
             Discard.Add(handCard);
             ResetCard(top);
             top.Zone = Zone.Hand;
-            Hand.Add(top);
+            EnterHand(Active, top);
             W71NinaSwapUsed = Round;
             Say($"니나 서먼: {Josa.QEul(handCard.Name)} 버린 더미 맨 위로, {Josa.QEul(top.Name)} 손으로 교환합니다.");
             Ui.Refresh();

@@ -112,8 +112,8 @@ namespace MarvelChampionsPC.Engine
     ///    결제를 취소하면 이벤트가 손에 남는다(원문은 끼워진 채 플레이).
     ///  · 은신 훈련(60028) "정확히 격파"는 격파 시점 위협이 0인지만으로 판정한다
     ///    (초과 제거 여부까지는 추적하지 않음 — 저지 수치와 남은 위협 비교 훅이 있으면 정확해진다).
-    ///  · 예민한 청각(60004)은 공격 대상을 데어데블로 바꾸는 부분까지는 강제하지 않는다
-    ///    (방어 선언 창 연결이 필요). 공격 -3은 적용한다.
+    ///  · 예민한 청각(60004)은 잔존 근사 23(2026-12-26)에서 공격 대상을
+    ///    데어데블로 강제 전환하도록 연결했다(Active 전환 + 공격 뒤 복원).
     ///  · 고스트 라이더(60022) 난입은 기본 공격 뒤 훅에서 제시한다(원문은 공격할 때).
     ///  · 주목 끌기·강력한 펀치·홀로 맞서기는 적 공격 선언 훅에서 제시한다.
     ///    홀로 맞서기의 준비는 방어 선언 전이라야 의미가 있다.
@@ -221,7 +221,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(pick);
                 pick.Zone = Zone.Hand;
                 pick.Owner = owner;
-                Hand.Add(pick);
+                EnterHand(Active, pick);
                 Shuffle(Deck);
                 Say(source + ": " + Josa.Eul(pick.Name) + " 찾아 손에 넣습니다.");
                 Ui.Refresh();
@@ -288,7 +288,7 @@ namespace MarvelChampionsPC.Engine
                         ResetCard(starting);
                         starting.Zone = Zone.Hand;
                         starting.Owner = player;
-                        player.Hand.Add(starting);
+                        EnterHand(player, starting);
                         Say("타고난 반사신경: 시작 카드로 손에 넣습니다.");
                     }
                 }
@@ -573,8 +573,9 @@ namespace MarvelChampionsPC.Engine
                     return SideSchemes.Any(s => !s.Attachments.Any(a => a.Def != null && (a.Def.Code == "26034" || a.Def.Code == "60025"))) ? null
                         : "우연한 만남: 장착할 부가 음모가 없습니다. (음모당 최대 1장)";
                 case "60026":
-                    return Minions.Count > 0 ? null
-                        : "법적 문제: 장착할 하수인이 없습니다.";
+                    // 구간61 E6 — Max 1 per minion: 아직 법적 문제가 없는 하수인이 있어야 한다.
+                    return Minions.Any(m => !m.Attachments.Any(a => W111Code(a, "60026"))) ? null
+                        : "법적 문제: 장착할 하수인이 없습니다. (하수인당 최대 1장)";
                 case "60031":
                     if (!Enemies.Any()) return "악마와의 춤: 장착할 적이 없습니다.";
                     return W111TeamUpInPlay("Daredevil", "Elektra") ? null
@@ -696,9 +697,8 @@ namespace MarvelChampionsPC.Engine
             Say(source + ": " + Josa.Eul(card.Name) + " 에코 아래에 끼웁니다. (끼워진 카드 " + tucked.Count + "장)");
             while (tucked.Count > 3)
             {
-                Card drop = tucked.Count == 4
-                    ? PickCharacter(source + " — 버릴 끼워진 카드 (3장만 남깁니다)", tucked.ToList(), true)
-                    : tucked[0];
+                // 구간61 P7 — 4장이든 그 이상이든 남길 3장을 플레이어가 고른다.
+                Card drop = PickCharacter(source + " — 버릴 끼워진 카드 (3장만 남깁니다)", tucked.ToList(), true);
                 if (drop == null) drop = tucked[0];
                 tucked.Remove(drop);
                 drop.Host = null;
@@ -903,10 +903,13 @@ namespace MarvelChampionsPC.Engine
         public void W111AfterAttackRadar(Card attacker, Card target)
         {
             if (attacker == null || target == null || GameEnded) return;
-            Card radar = target.Attachments.FirstOrDefault(a => W111Code(a, "60005") && !IsTextBlanked(a));
+            // 구간61 E3 — 빌런 단계가 넘어갔으면 같은 캐릭터인 새 단계에 붙은 레이더를 본다.
+            Card host = EnemyAsSameCharacter(target) ?? target;
+            Card radar = host.Attachments.FirstOrDefault(a => W111Code(a, "60005") && !IsTextBlanked(a));
             if (radar == null) return;
             PlayerState owner = radar.Owner ?? W111DaredevilPlayer() ?? Active;
-            if (owner == null || (ControllerOf(attacker) != owner && PlayerOf(attacker) != owner)) return;
+            // "After you attack" — 소유자의 아이덴티티가 공격한 경우만이다(동료·다른 플레이어 공격 제외).
+            if (owner == null || owner.Identity != attacker) return;
             using (As(owner))
             {
                 if (W111Ask("레이더 센스",
@@ -916,10 +919,10 @@ namespace MarvelChampionsPC.Engine
                     W111SenseLeavesPlay(radar, "레이더 센스");
                     // 정리2 묶음1 — Response (attack)이라 효과 범위에 라벨을 실어
                     // 진동 저항·크리 전투 갑옷 -1이 직접 피해에도 걸리게 한다.
-                    if (Enemies.Contains(target))
+                    if (Enemies.Contains(host))
                     {
                         using (EffectScope(radar))
-                            DealDamage(target, 3, false, "레이더 센스", true);
+                            DealDamage(host, 3, false, "레이더 센스", true);
                     }
                 }
             }
@@ -1015,15 +1018,22 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════ 격파·위협 훅
 
-        /// <summary>예민한 촉각/강화한 후각 난입 — 장착 대상이 격파/마지막 위협 제거될 때.</summary>
+        // 구간61 E2 — 마지막 위협 제거 시점에 이미 제시한 부가 음모(격파 정리에서 중복 제시 방지).
+        private readonly HashSet<Card> _w111SenseInterruptOffered = new HashSet<Card>();
+
+        /// <summary>예민한 촉각/강화한 후각 난입 — 장착 대상이 격파/마지막 위협 제거될 때.
+        /// 빌런 격파·메인 음모 마지막 위협 제거도 포함한다(구간61 E2).</summary>
         public void W111SenseHostDefeated(Card host)
         {
             if (host == null || GameEnded) return;
+            PlayerState credit = CurrentDefeatCredit();
             foreach (Card a in host.Attachments.ToList())
             {
                 if (!W111Code(a, "60002") && !W111Code(a, "60003")) continue;
                 if (IsTextBlanked(a)) continue;
                 PlayerState owner = a.Owner ?? W111DaredevilPlayer() ?? Active;
+                // "When you defeat / remove" — 소유 플레이어가 격파·제거한 경우만이다.
+                if (credit == null || credit != owner) continue;
                 using (As(owner))
                 {
                     if (W111Code(a, "60002"))
@@ -1066,7 +1076,8 @@ namespace MarvelChampionsPC.Engine
         public void W111OnSideSchemeDefeated(Card scheme, PlayerState credit)
         {
             if (scheme == null || GameEnded) return;
-            W111SenseHostDefeated(scheme);
+            if (!_w111SenseInterruptOffered.Remove(scheme))
+                W111SenseHostDefeated(scheme);
             if (GameEnded) return;
             // 넬슨 앤 머독(60015): [[변호사]] 캐릭터/서포트가 부가 음모를 격파한 뒤 혼란.
             // 격파 출처가 변호사인지 정확히 알 수 없어, 격파한 플레이어의 아이덴티티/서포트에
@@ -1230,11 +1241,50 @@ namespace MarvelChampionsPC.Engine
             return !W111IsDaredevil(Active);
         }
 
-        /// <summary>위협 제거 뒤 — 킹핀 밑에서 자람(60060) 반응.</summary>
+        /// <summary>
+        /// 구간61 E2 — 음모의 마지막 위협이 제거되는 순간 예민한 촉각/강화한 후각 난입.
+        /// 메인 음모도 포함한다. 부가 음모는 격파 정리(W111OnSideSchemeDefeated)에서
+        /// 다시 묻지 않게 표시해 둔다(난입이 반응보다 먼저 해결되어야 한다).
+        /// </summary>
+        public void W111OnLastThreatRemoved(Card scheme, ThreatRemovalSource via)
+        {
+            if (scheme == null || GameEnded) return;
+            if (via == ThreatRemovalSource.Encounter) return;
+            if (scheme != MainScheme) _w111SenseInterruptOffered.Add(scheme);
+            W111SenseHostDefeated(scheme);
+        }
+
+        /// <summary>위협 제거 뒤 — 뛰어난 미각(60006) · 킹핀 밑에서 자람(60060) 반응.</summary>
         public void W111AfterThreatRemoved(Card scheme, int amount, ThreatRemovalSource via)
         {
-            if (amount <= 0 || GameEnded) return;
+            if (amount <= 0 || GameEnded || scheme == null) return;
+            int threatLeft = scheme == MainScheme ? Threat : scheme.Threat;
+            if (threatLeft > 0) _w111SenseInterruptOffered.Remove(scheme);
             if (via != ThreatRemovalSource.HeroThwart) return;   // 동료 저지는 "당신이 저지"가 아니다
+
+            // 구간61 E1 — 뛰어난 미각(60006): 장착 음모를 저지한 뒤 버려 위협 2개 추가 제거.
+            // (thwart) 라벨 반응이라 기본 저지·저지 이벤트/능력 모두 해당하고, 소유자가
+            // 저지한 경우만이다. 버린 뒤 제거하므로 자기 자신에게 다시 반응하지 않는다.
+            foreach (Card taste in scheme.Attachments.ToList())
+            {
+                if (!W111Code(taste, "60006") || IsTextBlanked(taste)) continue;
+                PlayerState owner = taste.Owner ?? W111DaredevilPlayer() ?? Active;
+                PlayerState credit = CurrentDefeatCredit();
+                if (owner == null || credit == null || credit != owner) continue;
+                using (As(owner))
+                {
+                    if (W111Ask("뛰어난 미각",
+                            "장착된 음모를 저지했습니다. 뛰어난 미각을 버려 그 음모에서 위협 2개를 제거하겠습니까?",
+                            "60006", "버린다 — 위협 2개 제거"))
+                    {
+                        W111SenseLeavesPlay(taste, "뛰어난 미각");
+                        using (EffectScope(taste))
+                            RemoveThreat(scheme, 2, "뛰어난 미각", ThreatRemovalSource.HeroThwart);
+                    }
+                }
+                if (GameEnded) return;
+            }
+
             PlayerState echo = W111EchoPlayer();
             if (echo == null || Active != echo) return;
             Card obligation = echo.Play.FirstOrDefault(c => W111Code(c, "60060") && !IsTextBlanked(c));
@@ -1288,7 +1338,7 @@ namespace MarvelChampionsPC.Engine
                             ResetCard(pick);
                             pick.Zone = Zone.Hand;
                             pick.Owner = player;
-                            player.Hand.Add(pick);
+                            EnterHand(player, pick);
                             Say("연습이 완벽을 만든다: " + Josa.Eul(pick.Name) + " 찾아 손에 넣습니다.");
                         }
                         Shuffle(player.Deck);
@@ -1395,7 +1445,12 @@ namespace MarvelChampionsPC.Engine
         /// <summary>불스아이 공격 전 — 세상에서 가장 치명적인 사나이(60034) 뒷면 부스트.</summary>
         public void W111BeforeEnemyAttack(Card attacker)
         {
-            if (!W111Code(attacker, "60033") || IsTextBlanked(attacker) || GameEnded) return;
+            // 구간61 E7 — "When Bullseye attacks": 네메시스 하수인(60033)뿐 아니라
+            // 빌런 불스아이(60065~60067)·다른 불스아이 하수인(56088)도 포함한다.
+            // 공격자 본문이 무효여도 이름은 불스아이 그대로다(음모 본문 무효는 아래에서 검사).
+            if (attacker == null || attacker.Def == null || GameEnded) return;
+            string ac = attacker.Def.Code;
+            if (ac != "60033" && ac != "60065" && ac != "60066" && ac != "60067" && ac != "56088") return;
             Card scheme = SideSchemes.FirstOrDefault(s => W111Code(s, "60034") && !IsTextBlanked(s));
             if (scheme == null) return;
             if (W113TryPublicSupportReplace(attacker)) return;   // Wave 11 중앙 검수 — 대중의 지지(60163b) 대체
@@ -1416,25 +1471,34 @@ namespace MarvelChampionsPC.Engine
         /// <summary>
         /// 적 공격 선언 뒤 난입 — 주목 끌기(60049)·강력한 펀치(60051)·
         /// 홀로 맞서기(60054)·예민한 청각(60004).
+        /// 잔존 근사 23(2026-12-26) — 예민한 청각을 쓰면 공격 대상이 데어데블
+        /// 플레이어로 강제 전환된다. 이 엔진에서 공격 대상은 Active 플레이어라,
+        /// Active를 데어데블로 바꾸고 원래 대상은 스택에 쌓아 공격이 끝난 뒤
+        /// (W111RestoreHearingRedirect) 되돌린다. 방어 선언 창도 데어데블
+        /// 기준으로 뜬다. 전환됐으면 새 대상을 돌려줘 호출처가 동료 직접 대상
+        /// (호프 등)을 해제하게 한다.
         /// </summary>
-        public void W111OfferEnemyAttackInterrupts(Card attacker, PlayerState target)
+        public PlayerState W111OfferEnemyAttackInterrupts(Card attacker, PlayerState target)
         {
-            if (attacker == null || target == null || GameEnded) return;
+            if (attacker == null || target == null || GameEnded) return null;
             W111BeforeEnemyAttack(attacker);
+            PlayerState redirected = null;
 
-            // 예민한 청각 — 장착된 적이 공격할 때 버려 공격 -3 (데어데블이 대상이 됨은 근사)
+            // 예민한 청각 — 장착된 적이 공격할 때 버려 공격 -3, 데어데블이 대상이 된다
             Card hearing = attacker.Attachments.FirstOrDefault(a => W111Code(a, "60004") && !IsTextBlanked(a));
             if (hearing != null)
             {
                 PlayerState owner = hearing.Owner ?? W111DaredevilPlayer() ?? Active;
-                if (owner != null && owner.Form == Form.Hero)
+                if (owner != null && !owner.Defeated && owner.Form == Form.Hero)
                 {
+                    bool hearingUsed = false;
                     using (As(owner))
                     {
                         if (W111Ask("예민한 청각",
-                                "장착된 적이 공격합니다. 예민한 청각을 버려 그 적의 이번 공격을 -3 하겠습니까? (데어데블이 공격 대상이 됩니다.)",
-                                "60004", "버린다 — 공격 -3"))
+                                "장착된 적이 공격합니다. 예민한 청각을 버려 그 적의 이번 공격을 -3 하고 당신이 공격 대상이 되겠습니까?",
+                                "60004", "버린다 — 공격 -3, 내가 대상"))
                         {
+                            hearingUsed = true;
                             W111SenseLeavesPlay(hearing, "예민한 청각");
                             _w111HearingAttacker = attacker;
                             _w111HearingAtkDelta = -3;
@@ -1442,13 +1506,26 @@ namespace MarvelChampionsPC.Engine
                             // (공격 선언 시점이라 AttackPlayer 진입 전 예약).
                             MarkDefenseLabelDefended(owner, attacker,
                                 DefenseLabelTiming.UpcomingAttack);
-                            Say("예민한 청각: " + attacker.Name + "의 이번 공격 -3");
                         }
                     }
+                    // 잔존 근사 23 — 대상 전환은 As 스코프 밖에서 해야 한다
+                    // (스코프 종료가 ActiveIndex를 원래 플레이어로 복원한다).
+                    if (hearingUsed && owner != target)
+                    {
+                        _w111HearingRedirects.Add((attacker, target));
+                        ActiveIndex = owner.Index;
+                        if (PlayerCount > 1) Ui.FocusPlayer(owner.Index);
+                        redirected = owner;
+                        target = owner;
+                        Say("예민한 청각: " + attacker.Name + "의 공격 대상이 " +
+                            owner.Label + "(데어데블)로 바뀝니다. 이번 공격 -3");
+                    }
+                    else if (hearingUsed)
+                        Say("예민한 청각: " + attacker.Name + "의 이번 공격 -3");
                 }
             }
 
-            if (target.Form != Form.Hero) { Ui.Refresh(); return; }
+            if (target.Form != Form.Hero) { Ui.Refresh(); return redirected; }
 
             // 주목 끌기 / 강력한 펀치 — 손패 난입 이벤트
             foreach (string code in new[] { "60049", "60051" })
@@ -1477,6 +1554,14 @@ namespace MarvelChampionsPC.Engine
                         AttackEnergyBonusPending = 0;
                         Say("강력한 펀치: 기절 상태라 능력이 취소되고 기절만 제거됩니다.");
                     }
+                    else if (code == "60049" && Identity != null && Identity.Confused)
+                    {
+                        // 구간61 E4 — (defense/thwart) 라벨: 혼란이면 비용을 낸 뒤
+                        // 능력 전체가 취소되고 혼란만 제거된다(RRG Player Ability Type).
+                        Identity.Status &= ~Status.Confused;
+                        EventThreatBonus = 0;
+                        Say("주목 끌기: 혼란 상태라 능력이 취소되고 혼란만 제거됩니다.");
+                    }
                     else if (code == "60049")
                     {
                         Card sch = PickSchemeForThreatRemoval(3);
@@ -1489,7 +1574,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     W111AfterCardPlayed(ev, target);
                 }
-                if (GameEnded) return;
+                if (GameEnded) return redirected;
             }
 
             // 홀로 맞서기 — 동료가 없을 때 소진해 히어로 준비
@@ -1511,6 +1596,27 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             Ui.Refresh();
+            return redirected;
+        }
+
+        // 잔존 근사 23 — 예민한 청각으로 바뀐 공격 대상의 원래 플레이어 스택.
+        private readonly List<(Card Attacker, PlayerState From)> _w111HearingRedirects =
+            new List<(Card, PlayerState)>();
+
+        /// <summary>
+        /// 예민한 청각(60004) 대상 전환 복원 — 공격과 그 뒤 반응이 끝난 자리에서
+        /// 호출처가 부른다(빌런 활성화·카드 효과 공격·하수인 공격 끝).
+        /// </summary>
+        public void W111RestoreHearingRedirect(Card attacker)
+        {
+            for (int i = _w111HearingRedirects.Count - 1; i >= 0; i--)
+            {
+                if (_w111HearingRedirects[i].Attacker != attacker) continue;
+                PlayerState from = _w111HearingRedirects[i].From;
+                _w111HearingRedirects.RemoveAt(i);
+                if (from != null && !from.Defeated) ActiveIndex = from.Index;
+                return;
+            }
         }
 
         public void W111AfterEnemyAttack(Card attacker)

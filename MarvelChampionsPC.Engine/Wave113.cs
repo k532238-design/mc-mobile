@@ -434,6 +434,34 @@ namespace MarvelChampionsPC.Engine
         /// <summary>이번 공격에서 맨불이 준 초과 피해(공격 종료 뒤 위협 배치용).</summary>
         public int W113ManBullExcessThisAttack = -1;
 
+        // 구간62 E12 — 맨불(60140) 본체·★부스트 공용 초과 피해 기록.
+        // ★부스트는 활성화하는 적이 맨불이 아니어도 발동하므로 공격자 무관하게
+        // 이번 적 공격의 초과 피해를 공격자와 함께 기록한다(-1 = 없음).
+        public int W113AttackExcessThisAttack = -1;
+        public Card W113AttackExcessAttacker;
+
+        /// <summary>적 공격 시작 — 이전 공격의 초과 피해 기록을 비운다.</summary>
+        public void W113BeginAttackExcessRecord()
+        {
+            W113AttackExcessThisAttack = -1;
+            W113AttackExcessAttacker = null;
+            W113ManBullExcessThisAttack = -1;
+        }
+
+        /// <summary>이번 적 공격이 준 초과 피해를 누적 기록한다(맨불 본체·★부스트용).</summary>
+        public void W113RecordAttackExcess(Card attacker, int excess)
+        {
+            if (attacker == null || excess <= 0) return;
+            if (W113AttackExcessAttacker != attacker)
+            {
+                W113AttackExcessAttacker = attacker;
+                W113AttackExcessThisAttack = 0;
+            }
+            W113AttackExcessThisAttack += excess;
+            if (attacker.Def != null && attacker.Def.Code == "60140")
+                W113ManBullExcessThisAttack = W113AttackExcessThisAttack;
+        }
+
         /// <summary>이번 활성화에서 아울/미스터 피시/급강하가 부여한 키워드.</summary>
         public bool W113ActivationPiercing;
         public bool W113ActivationRanged;
@@ -443,6 +471,8 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>캠페인 환경 카드(플레이 중).</summary>
         public readonly List<Card> W113CampaignEnvs = new List<Card>();
+        // 구간63 A5 — "멀리건 해결 뒤" 캠페인 환경 탐색(60206a·60207a·60208a) 연기 큐.
+        public readonly List<Card> W113DeferredCampaignSearch = new List<Card>();
 
         /// <summary>이번 판이 캠페인 모드인가(캠페인 기록이 있거나 5개 시나리오 중 하나).</summary>
         public bool W113InCampaign =>
@@ -537,7 +567,9 @@ namespace MarvelChampionsPC.Engine
         {
             if (c == null || c.Def == null || c.Def.Kind != CardType.Environment) return false;
             string code = c.Def.Code;
-            return code.StartsWith("6020") || code == "60152" ||
+            // 구간62 E16 — 불안정한 정신(60112)은 승리 조건 환경이라 다른
+            // 환경(재난 등)이 공개돼도 밀려나면 안 된다.
+            return code == "60112" || code.StartsWith("6020") || code == "60152" ||
                    code == "60163a" || code == "60163b" ||
                    code == "60177" || code == "60178" || code == "60179" ||
                    HasTrait(c, "Completed") || HasTrait(c, "Failed") || HasTrait(c, "Disaster");
@@ -600,8 +632,25 @@ namespace MarvelChampionsPC.Engine
             if (c == null) return null;
             foreach (PlayerState p in Players)
                 if (p.Identity == c || p.Play.Contains(c)) return p;
+            // 구간62 E10·E11 — 하수인은 교전 중인 플레이어의 플레이 영역에 있다
+            // (Owner가 없어 빨래널기·피자 한 조각이 하수인에게 발동하지 않던 문제).
+            if (Minions.Contains(c) && c.EngagedWith != null) return c.EngagedWith;
+            if (c.Host != null)
+            {
+                PlayerState hostOwner = W113PlayAreaOwner(c.Host);
+                if (hostOwner != null) return hostOwner;
+            }
             return c.Owner;
         }
+
+        /// <summary>구간62 E1 — 이 카드가 보호비 갈취의 플레이어별 메인 음모인가.
+        /// 위협의 정본은 각 음모 카드의 Threat이고 Game.Threat는 첫 음모의 거울이다.</summary>
+        public bool W113IsProtectionScheme(Card s) =>
+            IsW113ProtectionScenario && s != null && W113ProtectionSchemes.Contains(s);
+
+        /// <summary>보호비 갈취 메인 음모의 완료 임계치(인쇄 위협 10).</summary>
+        public static int W113ProtectionThreatCap(Card s) =>
+            s != null && s.Def != null && s.Def.Threat > 0 ? s.Def.Threat : 10;
 
         /// <summary>그 플레이어의 메인 음모(보호비 갈취에서는 자기 음모, 그 외 공용 메인 음모).</summary>
         public Card W113MainSchemeFor(PlayerState p)
@@ -636,7 +685,7 @@ namespace MarvelChampionsPC.Engine
                 Threat = W113ProtectionSchemes[0].Threat;
             foreach (Card s in W113ProtectionSchemes)
             {
-                if (!GameEnded && s.Threat >= 10)
+                if (!GameEnded && s.Threat >= W113ProtectionThreatCap(s))
                 {
                     ConfirmSchemeCompletion(s, "메인 음모 완성!");
                     Lose($"메인 음모 {Josa.QIga(s.Name)} 완료됐습니다.");
@@ -655,6 +704,7 @@ namespace MarvelChampionsPC.Engine
             W113SetAsideSchemes.Clear();
             W113BodegaUsedThisPhase.Clear();
             W113CampaignEnvs.Clear();
+            W113DeferredCampaignSearch.Clear();
             W113PawnDiscountUsedThisRound = false;
             W113ManBullExcessThisAttack = -1;
             W113ClearActivationBonuses();
@@ -777,7 +827,13 @@ namespace MarvelChampionsPC.Engine
             if (W113UnderlingKey == "typhoid_mary") return false; // 구간 B(불안정한 정신 토큰) 담당
             if (VillainStage < stages.Count - 1)
             {
-                AdvanceVillain("다음 단계!");
+                // 구간62 E11 — 빌런(캐릭터) 격파도 피자 한 조각(60138b) 대상이다.
+                // 단계 전환으로 Villain이 교체되기 전에 격파자 기준으로 해결한다.
+                // (최종 단계 격파는 곧 승리라 게임이 끝나므로 해결하지 않는다.)
+                PlayerState credit = CurrentDefeatCredit();
+                W113AfterCharacterDefeated(
+                    GmwCurrentStrikeAttacker ?? (credit != null ? credit.Identity : null), Villain);
+                if (!GameEnded) AdvanceVillain("다음 단계!");
                 return true;
             }
             Win($"{Josa.Eul(W113UnderlingKo(W113UnderlingKey))} 쓰러뜨렸습니다!");
@@ -1140,14 +1196,17 @@ namespace MarvelChampionsPC.Engine
                         }
                     }
                     break;
-                case "60206a": // 도주 완료 — 업그레이드 찾기
-                    W113CampaignSearchToHand(CardType.Upgrade, env);
+                case "60206a": // 도주 완료 — 업그레이드 찾기(멀리건 뒤)
+                    if (_deferPlayerSetupAbilities) W113DeferredCampaignSearch.Add(env);
+                    else W113CampaignSearchToHand(CardType.Upgrade, env);
                     break;
-                case "60207a": // 보호비 갈취 완료 — 서포트 찾기
-                    W113CampaignSearchToHand(CardType.Support, env);
+                case "60207a": // 보호비 갈취 완료 — 서포트 찾기(멀리건 뒤)
+                    if (_deferPlayerSetupAbilities) W113DeferredCampaignSearch.Add(env);
+                    else W113CampaignSearchToHand(CardType.Support, env);
                     break;
-                case "60208a": // 래프트 탈옥 완료 — 동료 찾기
-                    W113CampaignSearchToHand(CardType.Ally, env);
+                case "60208a": // 래프트 탈옥 완료 — 동료 찾기(멀리건 뒤)
+                    if (_deferPlayerSetupAbilities) W113DeferredCampaignSearch.Add(env);
+                    else W113CampaignSearchToHand(CardType.Ally, env);
                     break;
                 case "60206b": // 도주 실패 — 장착물 찾아 공개, 못 찾으면 뒷면 조우 카드
                     foreach (PlayerState p in LivingPlayersFromFirst())
@@ -1205,8 +1264,12 @@ namespace MarvelChampionsPC.Engine
                 }
                 case "60209a": // 인쇄를 멈춰라! 완료 — 데일리 뷰글 서포트 플레이에 놓기
                 {
+                    // 구간63 A6 — 캠페인에서 제거된 서포트는 다시 놓지 않는다.
+                    var removedTitles = W113Camp != null ? W113Camp.RemovedTitles : null;
                     var supports = new List<string> { "60153", "60154", "60155", "60156" }
-                        .Where(code => !AllPlay.Any(c => W113Code(c, code))).ToList();
+                        .Where(code => !AllPlay.Any(c => W113Code(c, code)) &&
+                            (removedTitles == null ||
+                             !removedTitles.Contains(CardDatabase.Get(code).En))).ToList();
                     foreach (PlayerState p in LivingPlayersFromFirst())
                     {
                         if (supports.Count == 0) break;
@@ -1237,6 +1300,19 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
+        /// <summary>구간63 A5 — 멀리건 뒤 캠페인 환경 탐색 해결(ResolvePlayerSetupAbilities에서 호출).</summary>
+        public void W113ResolveDeferredCampaignSearch()
+        {
+            foreach (Card env in W113DeferredCampaignSearch.ToList())
+            {
+                W113DeferredCampaignSearch.Remove(env);
+                if (GameEnded) return;
+                CardType kind = env.Def.Code == "60206a" ? CardType.Upgrade
+                              : env.Def.Code == "60207a" ? CardType.Support : CardType.Ally;
+                W113CampaignSearchToHand(kind, env);
+            }
+        }
+
         private void W113CampaignSearchToHand(CardType kind, Card env)
         {
             foreach (PlayerState p in LivingPlayersFromFirst())
@@ -1260,7 +1336,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(pick);
                     pick.Zone = Zone.Hand;
                     pick.Owner = p;
-                    Hand.Add(pick);
+                    EnterHand(Active, pick);
                     Shuffle(Deck);
                     Say($"{env.Name}: {Josa.Iga(p.Label)} {Josa.QEul(pick.Name)} 찾아 손에 더합니다.");
                     if (W113Expert) W93DiscardFromHand(1, env.Name);
@@ -1545,7 +1621,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (Villain == null || GameEnded) return;
             Card outFront = Villain.Attachments.FirstOrDefault(a => W113Code(a, "60129a"));
-            if (outFront == null || Threat > 0) return;
+            if (outFront == null || IsTextBlanked(outFront) || Threat > 0) return;
             outFront.Def = CardDatabase.Get("60129b");
             Say("선두: 메인 음모에 위협이 없어 나란히 면으로 뒤집힙니다.");
             foreach (PlayerState p in LivingPlayersFromFirst())
@@ -1607,6 +1683,23 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
+        /// <summary>
+        /// 구간62 E9 — 호위 차량(60130): 속도 카운터가 나중에 3 이상이 되면
+        /// 그때 강인함을 얻는다(공개 시점에만 붙이던 문제). 신속·쇄도는
+        /// 공개 시점 판정이라 나중에 얻지 않는다.
+        /// </summary>
+        public void W113GrantEscortToughness()
+        {
+            if (GameEnded || MainScheme == null || MainScheme.Counters < 3) return;
+            foreach (Card m in Minions.Where(m => W113Code(m, "60130") && !IsTextBlanked(m)).ToList())
+            {
+                if (m.Tough) continue;
+                m.Status |= Status.Tough;
+                Say($"호위 차량: 속도 카운터가 {MainScheme.Counters}개라 강인함을 얻습니다.");
+            }
+            Ui.Refresh();
+        }
+
         public int W113RetaliateBonus(Card c)
         {
             if (c == null || c.Attachments == null) return 0;
@@ -1640,6 +1733,10 @@ namespace MarvelChampionsPC.Engine
                 : 0;
             return art + 1;
         }
+
+        /// <summary>구간63 E3 — 킹핀 1면(60159a·60160a)은 업그레이드를 장착할 수 없다.</summary>
+        public bool W113CannotAttachUpgrade(Card c) =>
+            c != null && (W113Code(c, "60159a") || W113Code(c, "60160a")) && !IsTextBlanked(c);
 
         /// <summary>단독 인터뷰(60157) — 데일리 뷰글 서포트는 준비될 수 없다.</summary>
         public bool W113SupportCannotReady(Card c)
@@ -1759,6 +1856,7 @@ namespace MarvelChampionsPC.Engine
                 MainScheme.Counters++;
                 Say($"도주: 나란히가 플레이 중이 아니라 속도 카운터 1개를 추가로 놓습니다. (속도 카운터 {MainScheme.Counters}개)");
             }
+            W113GrantEscortToughness();   // 구간62 E9
             Ui.Refresh();
         }
 
@@ -1825,6 +1923,57 @@ namespace MarvelChampionsPC.Engine
         }
 
 
+        // 구간63 E13 — 로비 교체로 새로 나눠주는 카드에 반응이 재귀하지 않게 막는다.
+        private bool _w113RobbieResolving;
+
+        /// <summary>
+        /// 구간63 E13 — 로비 로버트슨(60156) 반응: 플레이어가 뒷면 조우 카드를 받은 뒤
+        /// 소진+체력 카운터 1개 제거로 그 카드를 보고, 버리고 다른 카드를 나눠줄 수 있다.
+        /// dealtCard가 dealtTo의 뒷면 목록에 있는 경로용. 교체했으면 새 카드를 돌려준다.
+        /// </summary>
+        public bool W113RobbieAvailable() =>
+            !_w113RobbieResolving && !GameEnded && PlayersInPlayerOrder().Any(p => p != null && !p.Defeated &&
+                p.Play.Any(c => W113Code(c, "60156") && !c.Exhausted && c.Counters > 0 && !IsTextBlanked(c)));
+
+        public Card W113OfferRobbieResponse(PlayerState dealtTo, Card dealtCard)
+        {
+            if (_w113RobbieResolving || GameEnded || dealtTo == null || dealtCard == null)
+                return dealtCard;
+            PlayerState owner = PlayersInPlayerOrder().FirstOrDefault(p => p != null && !p.Defeated &&
+                p.Play.Any(c => W113Code(c, "60156") && !c.Exhausted && c.Counters > 0 && !IsTextBlanked(c)));
+            if (owner == null) return dealtCard;
+            Card robbie = owner.Play.First(c => W113Code(c, "60156"));
+            bool use;
+            using (As(owner))
+                use = W113Ask("로비 로버트슨",
+                    Josa.QIga(dealtTo.Label) + " 뒷면 조우 카드를 받았습니다. 로비 로버트슨을 소진하고 체력 카운터 1개를 제거해 그 카드를 보겠습니까?",
+                    "60156", "본다");
+            if (!use) return dealtCard;
+            robbie.Exhausted = true;
+            Say($"로비 로버트슨: {dealtTo.Label}의 뒷면 조우 카드는 '{dealtCard.Name}'입니다.");
+            bool discard;
+            using (As(owner))
+                discard = W113Ask("로비 로버트슨",
+                    "그 카드를 버리고 " + dealtTo.Label + "에게 다른 뒷면 조우 카드를 나눠주겠습니까?",
+                    "60156", "교체한다");
+            W113RemoveStamina(robbie, 1, "로비 로버트슨");
+            if (!discard || GameEnded) return dealtCard;
+            dealtTo.FacedownEncounters.Remove(dealtCard);
+            DealtEncounterCards.Remove(dealtCard);
+            ResetCard(dealtCard);
+            ToEncounterDiscard(dealtCard);
+            Card top = TopEncounter();
+            if (top == null) return null;
+            top.Zone = Zone.SetAside;
+            top.FaceDown = true;
+            _w113RobbieResolving = true;
+            try { dealtTo.FacedownEncounters.Add(top); }
+            finally { _w113RobbieResolving = false; }
+            Say($"로비 로버트슨: {dealtTo.Label}에게 다른 뒷면 조우 카드를 나눠줍니다.");
+            Ui.Refresh();
+            return top;
+        }
+
         /// <summary>
         /// Wave 11 중앙 검수 — 베티 브랜트(60154) 난입: 부스트 카드가 뒤집힐 때
         /// 소진하고 체력 카운터 1개를 제거해 그 카드의 부스트 아이콘·능력을 취소하고
@@ -1872,6 +2021,12 @@ namespace MarvelChampionsPC.Engine
                     Say("베티 브랜트: '" + pick.Name + "'의 부스트 아이콘과 부스트 능력을 취소합니다.");
                     ToEncounterDiscard(pick);
                     W113RemoveStamina(betty, 1, "베티 브랜트");
+                    // 구간63 E5 — 교체 카드 지급도 대중의 지지 대체 대상이다.
+                    if (W113TryPublicSupportReplace(BoostActivatingEnemy ?? Villain))
+                    {
+                        Ui.Refresh();
+                        return null;
+                    }
                     Card replacement = TopEncounter();
                     if (replacement != null)
                     {
@@ -1893,6 +2048,18 @@ namespace MarvelChampionsPC.Engine
         /// Wave 11 중앙 검수 — 대중의 지지 높음 면(60163b) 난입: 적이 뒷면 부스트 카드를
         /// 받을 때 대신 지지 카운터 1[per_hero]개를 제거한다. 대체했으면 true.
         /// </summary>
+        // 구간63 E5 — 공격 개시 시점(DeferAttackBoost)에 대중의 지지로 대체된 장수.
+        // 지연 공개(DrawBoostCards)에서 그만큼 새로 뽑지 않게 기록한다.
+        public readonly Dictionary<Card, int> W113PublicSupportReplaced = new Dictionary<Card, int>();
+
+        public int W113TakePublicSupportReplaced(Card enemy)
+        {
+            if (enemy == null) return 0;
+            int n = W113PublicSupportReplaced.TryGetValue(enemy, out int v) ? v : 0;
+            W113PublicSupportReplaced.Remove(enemy);
+            return n;
+        }
+
         public bool W113TryPublicSupportReplace(Card enemy)
         {
             if (GameEnded || enemy == null) return false;
@@ -1913,19 +2080,35 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// Wave 11 중앙 검수 — 투옥됨(60150)·베어 허그(60164): 기본 공격/저지만이 아니라
-        /// [[공격]]·[[저지]] 이벤트 플레이도 막는다. 베어 허그는 원문상 플레이 후 강제 난입으로
-        /// 악력 카운터를 제거하는 구조라, 이벤트를 아예 못 내게 하는 것은 근사다(보고 명시).
+        /// 투옥됨(60150)은 [[공격]]·[[저지]] 이벤트 플레이를 막는다.
+        /// 항목25 — 베어 허그(60164)는 플레이를 막지 않는다. 원문 강제 난입
+        /// ("저지하거나 공격하려 할 때, 대신 악력 카운터 1개 제거")대로 이벤트를
+        /// 내고 비용을 낸 뒤, 효과 해결 대신 카운터가 준다
+        /// (W113TryBearHugEvent, ExecuteCard 진입 지점).
         /// </summary>
         public string W113PlayBlock(Card card)
         {
             if (card == null || card.Def == null || card.Def.Kind != CardType.Event) return null;
-            if (!TraitsContain(card.Def.Traits, "Attack") && !TraitsContain(card.Def.Traits, "Thwart")) return null;
+            if (!HasTrait(card, "Attack") && !HasTrait(card, "Thwart")) return null;
             if (Play.Any(c => W113Code(c, "60150") && !IsTextBlanked(c)))
                 return "투옥됨: 저지하거나 공격할 수 없어 [[공격]]·[[저지]] 이벤트를 플레이할 수 없습니다.";
-            if (Identity != null && Identity.Attachments.Any(a => W113Code(a, "60164") && !IsTextBlanked(a)))
-                return "베어 허그: 저지/공격 대신 악력 카운터를 제거해야 해 [[공격]]·[[저지]] 이벤트를 플레이할 수 없습니다.";
             return null;
+        }
+
+        /// <summary>
+        /// 항목25 — 베어 허그(60164) 강제 난입(이벤트): [[공격]]·[[저지]] 이벤트를
+        /// 플레이해 비용을 낸 뒤 효과 대신 악력 카운터 1개를 제거한다.
+        /// true면 이벤트 효과는 해결되지 않고 카드는 버려진다(플레이한 카드로
+        /// 취급해 "플레이한 뒤" 반응은 주문 시전 취소 경로와 같이 격발한다).
+        /// </summary>
+        public bool W113TryBearHugEvent(Card card)
+        {
+            if (card == null || card.Def == null || card.Def.Kind != CardType.Event) return false;
+            if (!HasTrait(card, "Attack") && !HasTrait(card, "Thwart")) return false;
+            if (Identity == null) return false;
+            if (!W113TryBearHug(Identity)) return false;
+            Say($"베어 허그: {card.Name}의 효과 대신 악력 카운터가 줄어듭니다.");
+            return true;
         }
 
         /// <summary>
@@ -1972,6 +2155,8 @@ namespace MarvelChampionsPC.Engine
         public void W113AfterMinionDefeated(Card minion)
         {
             if (minion == null || GameEnded) return;
+            // 구간63 A2 — 바론 제모(60145)가 격파되면 [[속은]] 동료가 즉시 돌아온다.
+            W113SyncDeceivedAllies();
             if (MainScheme != null && W113Code(MainScheme, "60142b") && !IsTextBlanked(MainScheme))
             {
                 int remove = HasTrait(minion, "Elite") ? 2 : 1;
@@ -2005,10 +2190,28 @@ namespace MarvelChampionsPC.Engine
         public void W113AfterCharacterEntersPlay(Card card)
         {
             if (card == null || GameEnded || !IsW113ProtectionScenario) return;
+            // 큰 변경 2 — 빨래널기(60136b) 강제 반응도 공개 중에는 연기 큐로.
+            if (IsRevealing)
+            {
+                DeferOtherAllyEnterReaction("빨래널기", card, true,
+                    () => W113AfterCharacterEntersPlayCore(card));
+                return;
+            }
+            W113AfterCharacterEntersPlayCore(card);
+        }
+
+        private void W113AfterCharacterEntersPlayCore(Card card)
+        {
+            if (card == null || GameEnded || !IsW113ProtectionScenario) return;
             PlayerState owner = W113PlayAreaOwner(card);
             Card scheme = owner != null ? W113MainSchemeFor(owner) : null;
             if (scheme == null || !W113Code(scheme, "60136b") || IsTextBlanked(scheme)) return;
             if (card.Def.Kind != CardType.Ally && card.Def.Kind != CardType.Minion) return;
+            // 구간62 E10 — 실제로 플레이에 들어온 캐릭터만(진입 능력으로 이미 떠났으면 제외).
+            bool inPlay = card.Def.Kind == CardType.Minion
+                ? Minions.Contains(card)
+                : Players.Any(p => p.Play.Contains(card));
+            if (!inPlay) return;
             Say($"빨래널기: 캐릭터가 플레이에 들어와 '{card.Name}'에게 피해 1점을 주고 위협 1개를 놓습니다.");
             DealDamage(card, 1, false, "빨래널기");
             PlaceThreat(scheme, 1, "빨래널기");
@@ -2029,13 +2232,14 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>초과 피해 — 도자기 가게의 황소(60135b).</summary>
-        public void W113ExcessDamageDealt(Card target, int excess)
+        public void W113ExcessDamageDealt(Card target, int excess, PlayerState capturedOwner = null)
         {
             if (target == null || excess <= 0 || GameEnded || !IsW113ProtectionScenario) return;
             bool isAlly = target.Def != null && target.Def.Kind == CardType.Ally;
             bool isMinion = target.Def != null && target.Def.Kind == CardType.Minion;
             if (!isAlly && !(W113Expert && isMinion)) return;
-            PlayerState owner = W113PlayAreaOwner(target) ??
+            // 구간62 — 격파 뒤에는 영역 판정이 사라질 수 있어 캡처한 주인을 우선한다.
+            PlayerState owner = capturedOwner ?? W113PlayAreaOwner(target) ??
                 (target.EngagedWith ?? Active);
             Card scheme = W113MainSchemeFor(owner);
             if (scheme == null || !W113Code(scheme, "60135b") || IsTextBlanked(scheme)) return;

@@ -333,13 +333,12 @@ namespace MarvelChampionsPC.Engine
         public Card W99FocusInPlay =>
             Villain == null ? null : Villain.Attachments.FirstOrDefault(c => W99Code(c, "55034a") || W99Code(c, "55034b"));
 
-        /// <summary>아바타 최대 체력 — 인쇄 15[per_hero] + 집중 보정.</summary>
+        /// <summary>아바타 기본 최대 체력 — 인쇄 15[per_hero].
+        /// 잔존 근사 11 — 집중(55034a +2·55034b +3[per_hero]) 보정은 MaxHp 게터
+        /// 동적 보정이라 여기서 더하면 이중 계산이다(본문 무효 시 자동 해제).</summary>
         public int W99AvatarMaxHp()
         {
-            int hp = 15 * PlayerCount;
-            Card f = W99FocusInPlay;
-            if (f != null && !IsTextBlanked(f)) hp += (W99Code(f, "55034b") ? 3 : 2) * PlayerCount;
-            return hp;
+            return 15 * PlayerCount;
         }
 
         // ────────────────────────────────────────── 인챈트리스 공용
@@ -776,8 +775,7 @@ namespace MarvelChampionsPC.Engine
             if (target == null || amount <= 0 || GameEnded || InEncounterEffect) return 0;
             if (!Enemies.Contains(target)) return 0;
             if (source != null && source.Contains("압살")) return 0;
-            bool labeled = (ResolvingEventCard != null &&
-                            DefHasAbilityLabel(ResolvingEventCard.Def, "Attack")) ||
+            bool labeled = CurrentEventAbilityIsAttack ||   // 큰 변경 — 능력 단위 라벨
                            CurrentAbilityIsAttack;
             if (!labeled) return 0;
             Card env = W99SynergyEnv("55052");
@@ -801,8 +799,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (scheme == null || amount <= 0 || GameEnded || InEncounterEffect) return 0;
             if (SchemeThreatOf(scheme) <= 0) return 0;
-            bool labeled = (ResolvingEventCard != null &&
-                            DefHasAbilityLabel(ResolvingEventCard.Def, "Thwart")) ||
+            bool labeled = CurrentEventAbilityIsThwart ||   // 큰 변경 — 능력 단위 라벨
                            CurrentAbilityIsThwart;
             if (!labeled) return 0;
             Card env = W99SynergyEnv("55054");

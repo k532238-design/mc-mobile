@@ -207,7 +207,7 @@ namespace MarvelChampionsPC.Engine
             Deck.Remove(bow); Discard.Remove(bow);
             ResetCard(bow);
             bow.Zone = Zone.Hand;
-            Hand.Add(bow);
+            EnterHand(Active, bow);
             Shuffle(Deck);
             Say($"애착 무기: 덱/버린 더미에서 {Josa.QEul(bow.Name)} 손에 넣고 덱을 섞습니다.");
             Ui.Refresh();
@@ -363,6 +363,14 @@ namespace MarvelChampionsPC.Engine
                 try { ProgressStore.Save(Progress); }
                 catch (Exception ex) { Say("캠페인 저장 실패: " + ex.Message); }
             }
+            // 캠페인 기록에서 제거한 카드는 이번 게임에서도 제외된다 — 버린 더미로
+            // 가면 재섞기로 다시 드로우되므로 게임 제거 영역으로 보낸다.
+            DiscardAttachmentsOf(c);
+            RemoveCardFromAllZones(c);
+            ResetCard(c);
+            c.Zone = Zone.Removed;
+            if (!RemovedFromGame.Contains(c)) RemovedFromGame.Add(c);
+            Ui.Refresh();
         }
 
         /// <summary>화살통 — 장착된 화살을 플레이하거나, 덱 맨 위 5장에서 화살을 찾아 장착한다.</summary>
@@ -425,7 +433,7 @@ namespace MarvelChampionsPC.Engine
             quiver.Attachments.Remove(arrow);
             arrow.Host = null;
             arrow.Zone = Zone.Hand;
-            Hand.Add(arrow);
+            EnterHand(Active, arrow);
             Say($"화살통: {Josa.QEul(arrow.Name)} 손에 있는 것처럼 플레이합니다.");
             PlayCard(arrow);
             if (Hand.Contains(arrow))
@@ -672,8 +680,7 @@ namespace MarvelChampionsPC.Engine
                     //   (공격/암약/보복 보정은 장착물 합산 경로가 이미 적용한다).
                     InitEntryCounters(tech);
                     // 웨이브2 재검사 — 졸라 기술 장착(04117~04119)의 "체력 +2" 지속 효과 적용.
-                    if (tech.Def.Code == "04117" || tech.Def.Code == "04118" || tech.Def.Code == "04119")
-                        m.MaxHp += 2;
+                    // 잔존 근사 11 — 04117~04119 +2는 MaxHp 게터 동적 보정
                     Say($"졸라의 실험: {m.Name}에게 {Josa.QEul(tech.Name)} 장착합니다.");
                 }
             }
@@ -835,6 +842,10 @@ namespace MarvelChampionsPC.Engine
             if (_attackDamageFrames.Count > 0 && _attackDamageFrames.Peek() == frame)
                 _attackDamageFrames.Pop();
         }
+
+        /// <summary>구간62 E12 — 지금 해결 중인 공격 프레임의 공격자(없으면 null).</summary>
+        public Card CurrentAttackFrameAttacker =>
+            _attackDamageFrames.Count > 0 ? _attackDamageFrames.Peek().Attacker : null;
 
         /// <summary>지금 해결 중인 공격의 피해가 모킹버드로 전부 방지되는가.</summary>
         public bool CurrentAttackDamagePrevented(Card attacker)
@@ -1121,8 +1132,9 @@ namespace MarvelChampionsPC.Engine
             Play.Remove(mb);
             ResetCard(mb);
             mb.Zone = Zone.Hand;
-            Hand.Add(mb);
+            EnterHand(Active, mb);
             Say("모킹버드: 손으로 되돌립니다. 이 공격의 모든 피해를 방지합니다. (공격은 그대로 진행됩니다)");
+            W92TryAbductReturnedAlly(mb);   // 잔존 근사 19 — 손행도 플레이 이탈이다
             Ui.Animate(AnimKind.Banner, null, "모킹버드!");
             Ui.Sound(SoundKind.Thwart);
             Ui.Refresh();

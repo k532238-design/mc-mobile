@@ -142,7 +142,7 @@ namespace MarvelChampionsPC.Engine
                         Deck.Remove(steel);
                         ResetCard(steel);
                         steel.Zone = Zone.Hand;
-                        Hand.Add(steel);
+                        EnterHand(Active, steel);
                         Say("셋업: 덱에서 '유기 강철'을 찾아 손에 넣습니다.");
                     }
                     Shuffle(Deck);   // v3.15.18 — 32001b 셋업 탐색(RRG p.39): 찾지 못해도 섞는다

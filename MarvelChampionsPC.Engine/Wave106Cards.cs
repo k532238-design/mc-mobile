@@ -71,7 +71,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         p.Discard.Remove(pick);
                         pick.Zone = Zone.Hand;
-                        p.Hand.Add(pick);
+                        EnterHand(p, pick);
                         Say($"오래된 라이벌: {Josa.Eul(pick.Name)} 손에 넣습니다.");
                     }
                     foreach (PlayerState pp in Players)
@@ -195,6 +195,13 @@ namespace MarvelChampionsPC.Engine
         public void ResolveAvengersCompound(Card hq, PlayerState p)
         {
             if (hq == null || p == null) return;
+            // 근사 구조 개선 — 본문이 무효면 행동 자체가 없다(양쪽 재판 공통).
+            if (IsTextBlanked(hq))
+            {
+                Say("어벤져스 본부의 본문이 무효라 행동할 수 없습니다.");
+                Ui.Sound(SoundKind.Deny);
+                return;
+            }
             if (hq.Exhausted)
             {
                 Say("어벤져스 본부가 이미 소진되었습니다.");
@@ -238,20 +245,18 @@ namespace MarvelChampionsPC.Engine
             ask.Add("플레이한다");
             if (Choose(ask) != 0) return;
 
-            PlayerState owner0 = tucked.Owner;
             hq.Attachments.Remove(tucked);
             tucked.Host = null;
             ResetCard(tucked);
             tucked.Zone = Zone.Hand;
-            if (!p.Hand.Contains(tucked)) p.Hand.Add(tucked);
+            if (!p.Hand.Contains(tucked)) EnterHand(p, tucked);
             hq.Exhausted = true;   // 행동 비용 — 플레이가 취소되면 아래에서 되돌린다
             Say($"어벤져스 본부: 끼워 넣은 {Josa.Eul(tucked.Name)} 플레이합니다.");
             bool played = PlayCard(tucked);
             if (played)
             {
-                // 조종은 본부 조종자, 소유자는 원래 소유자 유지(PlayCard가
-                // 소유자를 조종자로 덮으므로 되돌린다).
-                if (owner0 != null && p.Play.Contains(tucked)) tucked.Owner = owner0;
+                // 조종은 본부 조종자, 소유자는 원래 소유자 유지
+                // (큰 변경 — PlayCard 일반 동작이 소유자를 덮지 않는다).
                 return;
             }
             // 결제 취소·플레이 차단 — 본부 소진을 되돌리고 동료를 다시 끼운다.
@@ -317,7 +322,12 @@ namespace MarvelChampionsPC.Engine
                 bool canActivate = !minion.Stunned;   // 소진해도 카드 효과 활성화는 한다(2026-12-24 결정)
                 using (As(engaged))
                     MinionAttack(minion, false, true, 0, true);
-                if (canActivate) anyActivated = true;
+                if (canActivate)
+                {
+                    anyActivated = true;
+                    // 구간60 E16 — 헤카테·키크노스 활성화 뒤 강제 반응.
+                    if (Minions.Contains(minion)) W106AfterMinionActivation(minion);
+                }
             }
             if (anyActivated || GameEnded) return;
 
@@ -353,6 +363,9 @@ namespace MarvelChampionsPC.Engine
         {
             if (!isRevealed || !W106Code(scheme, "59038") || GameEnded) return;
             int n = AllPlay.Count(c => c != null && HasTrait(c, "Olympus"));
+            // 구간60 E14 — 아이덴티티도 플레이 영역의 [[올림푸스]] 카드다.
+            n += Players.Count(pp => pp.Identity != null && !pp.Defeated &&
+                                     HasTrait(pp.Identity, "Olympus"));
             if (Villain != null && HasTrait(Villain, "Olympus")) n++;
             n += Minions.Count(m => HasTrait(m, "Olympus"));
             n += SideSchemes.Count(s => s != scheme && HasTrait(s, "Olympus"));

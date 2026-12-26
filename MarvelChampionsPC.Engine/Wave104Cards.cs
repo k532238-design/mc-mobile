@@ -103,7 +103,7 @@ namespace MarvelChampionsPC.Engine
                     attachment.Host = host;
                     attachment.Owner = Active;
                     host.Attachments.Add(attachment);
-                    host.MaxHp += 4;
+                    // 잔존 근사 11 — 57029 +4는 MaxHp 게터 동적 보정
                     Say($"매드 잭의 발판이 '{host.Name}'에게 장착됩니다. (체력 +4, 확고)");
                     Ui.Refresh();
                     return true;
@@ -203,7 +203,7 @@ namespace MarvelChampionsPC.Engine
                     W104SetAsidePlayerCards.Remove(pick);
                     pick.Zone = Zone.Hand;
                     pick.Owner = p;
-                    p.Hand.Add(pick);
+                    EnterHand(p, pick);
                     Say($"이젠 사적인 일이야: {Josa.Iga(p.Label)} {Josa.QEul(pick.Name)} 손에 더합니다.");
                 }
             }
@@ -311,6 +311,13 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
+        // 봇 전 조합(2026-12-26) — 문 나이트(57065)가 버린 더미 맨 위 배반
+        // 십대 슈퍼히어로들(57058)을 해결하면 그 배반이 각 하수인의 공개될 때를
+        // 다시 해결하고, 문 나이트가 같은 배반을 또 해결하는 무한 고리가 된다
+        // (스택 오버플로로 프로세스 종료). 같은 배반 인스턴스가 이미 해결 중이면
+        // 재진입을 끊는다 — 실물에서도 무한 반복이라 한 번만 해결하는 근사다.
+        private readonly HashSet<Card> _w104ResolvingTopTreachery = new HashSet<Card>();
+
         /// <summary>조우 버린 더미에서 가장 위의 배반 카드를 찾아 공개될 때 능력을 해결한다.</summary>
         public void W104ResolveTopTreachery(string source)
         {
@@ -321,8 +328,18 @@ namespace MarvelChampionsPC.Engine
                 Say($"{source}: 조우 버린 카드 더미에 배반 카드가 없습니다.");
                 return;
             }
-            Say($"{source}: 조우 버린 카드 더미 맨 위 배반 '{treachery.Name}'의 공개될 때 능력을 해결합니다.");
-            W104Treachery(treachery);
+            if (!_w104ResolvingTopTreachery.Add(treachery))
+            {
+                Say($"{source}: '{treachery.Name}'의 공개될 때 능력이 이미 해결 중이라 무한 반복을 끊습니다.");
+                return;
+            }
+            try
+            {
+                Say($"{source}: 조우 버린 카드 더미 맨 위 배반 '{treachery.Name}'의 공개될 때 능력을 해결합니다.");
+                // 구간59 E3 — 표준·전문가 세트 배반도 해결되게 범용 디스패처를 쓴다.
+                ResolveTreachery(treachery);
+            }
+            finally { _w104ResolvingTopTreachery.Remove(treachery); }
         }
 
         // ────────────────────────────────────────── 부가 음모 격파
@@ -371,7 +388,8 @@ namespace MarvelChampionsPC.Engine
                         Say($"콘슈의 화신: 조우 덱 맨 위 {Josa.QEul(found.Name)} 버립니다.");
                         ToEncounterDiscard(found);
                         Say($"콘슈의 화신: '{found.Name}'의 공개될 때 능력을 해결합니다.");
-                        W104Treachery(found);
+                        // 구간59 E3 — 표준·전문가 세트 배반도 해결되게 범용 디스패처를 쓴다.
+                        ResolveTreachery(found);
                     }
                     else Say("콘슈의 화신: 조우 덱에서 배반 카드가 버려지지 않았습니다.");
                     break;
@@ -413,7 +431,7 @@ namespace MarvelChampionsPC.Engine
 
         public void W104Treachery(Card treachery)
         {
-            if (treachery == null || treachery.Def == null) return;
+            if (treachery == null || treachery.Def == null || IsTextBlanked(treachery)) return;
             bool hero = Form == Form.Hero;
             switch (treachery.Def.Code)
             {
@@ -483,8 +501,11 @@ namespace MarvelChampionsPC.Engine
                         {
                             if (GameEnded || !Minions.Contains(m)) continue;
                             PlayerState engaged = m.EngagedWith ?? Active;
-                            Say($"번개 같은 정의: {Josa.QIga(m.Name)} {Josa.Eul(engaged.Label)} 상대로 활성화합니다.");
-                            using (As(engaged)) MinionActivation(m);
+                            Say($"번개 같은 정의: {Josa.QIga(m.Name)} {Josa.Eul(engaged.Label)} 상대로 활성화합니다. (부스트 카드 없음)");
+                            // 구간58 E4 — 악당 하수인도 이 활성화에는 부스트 카드를 받지 않는다.
+                            W84SkipMinionBoost = m;
+                            try { using (As(engaged)) MinionActivation(m); }
+                            finally { if (W84SkipMinionBoost == m) W84SkipMinionBoost = null; }
                         }
                     }
                     break;
@@ -593,6 +614,16 @@ namespace MarvelChampionsPC.Engine
                             using (As(engaged)) W104MinionRevealed(m);
                             resolved++;
                         }
+                        else if (!IsTextBlanked(m) && m.Def.TextEn != null
+                                 && m.Def.TextEn.Contains("When Revealed")
+                                 && Cards.CardSystem.IsRegistered(m.Def.Code, Cards.CardTrigger.MinionEnter))
+                        {
+                            // 구간59 P2 — 네메시스 등 다른 세트 하수인의 공개될 때도 해결한다.
+                            Say($"십대 슈퍼히어로들: '{m.Name}'의 공개될 때 능력을 해결합니다.");
+                            PlayerState engaged = m.EngagedWith ?? Active;
+                            using (As(engaged)) Cards.CardSystem.TryMinionEnter(this, m, null, "kang", true);
+                            resolved++;
+                        }
                     }
                     if (resolved == 0)
                     {
@@ -662,7 +693,7 @@ namespace MarvelChampionsPC.Engine
 
         public void W104Boost(Card boost, bool attackDealtDamage)
         {
-            if (boost == null || boost.Def == null) return;
+            if (boost == null || boost.Def == null || IsTextBlanked(boost)) return;
             switch (boost.Def.Code)
             {
                 case "57007": // 초인적 힘
@@ -675,9 +706,12 @@ namespace MarvelChampionsPC.Engine
                 case "57010": // 지면 강타 — 조종 캐릭터 1명 소진
                     W104ExhaustControlledCharacter("지면 강타");
                     break;
-                case "57014": // 전략적 엄호 — 활성화 중인 적 강인함
-                    if (Villain != null) AddStatus(Villain, Status.Tough, "전략적 엄호");
+                case "57014": // 전략적 엄호 — 활성화 중인 적 강인함 (구간58 E2)
+                {
+                    Card tgt = BoostActivatingEnemy ?? Villain;
+                    if (tgt != null) AddStatus(tgt, Status.Tough, "전략적 엄호");
                     break;
+                }
                 case "57017": // 아틀라스 — 당신의 리더 기절, 없으면 당신 기절
                     if (W104OwnLeader != null) AddStatus(W104OwnLeader, Status.Stunned, "아틀라스");
                     else AddStatus(Identity, Status.Stunned, "아틀라스");
@@ -690,8 +724,7 @@ namespace MarvelChampionsPC.Engine
                     if (W104OwnLeader != null) DealDamage(W104OwnLeader, 2, false, "페넌스");
                     else W104DamageControlledCharacter(1, "페넌스");
                     break;
-                case "57025": // 모방 — 활성화 중인 적에게 부스트 추가
-                    VillainExtraBoostCards += 1;
+                case "57025": // 모방 — 활성화 중인 적에게 부스트 추가 (구간58 E1: ExtraBoostCount가 이번 활성화에 뽑음)
                     Say("모방: 활성화 중인 적에게 부스트 카드를 1장 추가로 줍니다.");
                     break;
                 case "57029": // 매드 잭의 발판 — 교전 하수인에게 장착
@@ -708,7 +741,7 @@ namespace MarvelChampionsPC.Engine
                     boost.Host = host;
                     boost.Owner = Active;
                     host.Attachments.Add(boost);
-                    host.MaxHp += 4;
+                    // 잔존 근사 11 — 57029 +4는 MaxHp 게터 동적 보정
                     Say($"매드 잭의 발판이 '{host.Name}'에게 장착됩니다. (체력 +4, 확고)");
                     break;
                 }

@@ -194,6 +194,7 @@ namespace MarvelChampionsPC.Engine
             c.FaceDown = true;
             p.FacedownEncounters.Add(c);
             Say($"{reason}: {Josa.Iga(p.Label)} 뒷면 조우 카드 1장을 받습니다. (앞 뒷면 조우 {p.FacedownEncounters.Count}장)");
+            W113OfferRobbieResponse(p, c);   // 구간63 E13
             return true;
         }
 

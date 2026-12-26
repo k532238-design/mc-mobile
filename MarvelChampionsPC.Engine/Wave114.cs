@@ -171,7 +171,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 player.Deck.Remove(c);
                 c.Zone = Zone.Hand;
-                player.Hand.Add(c);
+                EnterHand(player, c);
                 Say("시작: " + Josa.Eul(c.Name) + " 손에 넣습니다.");
             }
             Ui.Refresh();
@@ -355,8 +355,9 @@ namespace MarvelChampionsPC.Engine
                 req.Options.AddRange(BuildPaymentOptions(ev));
                 pay = Ui.Pay(req);
                 if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) return null;
-                ApplyPayment(pay, cost);
+                ApplyPayment(pay, cost, ev);
             }
+            else ConsumeOneShotDiscounts(ev);
             DiscardFromHand(ev, ev.Def.Ko);
             return pay;
         }
@@ -408,9 +409,13 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card ally in p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally))
                     best = Math.Max(best, AllyAtk(ally));
             }
-            if (Villain != null && Villain.Def != null) best = Math.Max(best, Villain.Def.Atk);
+            // 구간64 E6 — "characters in play"의 현재 수치다. 빌런·하수인은
+            // 장착물·보정이 반영된 VillainAtk/MinionAtk로 본다(인쇄값만 보면
+            // 강화된 턱 장착 빌런 등에서 낮게 잡혔다). 다른 퍼플 맨은 서로를
+            // 기준으로 삼는 순환이라 0으로 제외한다(구간64 A3 현행 유지).
+            if (Villain != null && Villain.Def != null) best = Math.Max(best, VillainAtk);
             foreach (Card m in Minions.Where(m => m != null && m.Def != null && m != minion))
-                best = Math.Max(best, W114Code(m, "61031") ? 0 : m.Def.Atk);
+                best = Math.Max(best, W114Code(m, "61031") ? 0 : MinionAtk(m) + m.TempAtk);
             return best;
         }
 
@@ -438,9 +443,10 @@ namespace MarvelChampionsPC.Engine
                 foreach (Card ally in p.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally))
                     best = Math.Max(best, AllyThw(ally));
             }
-            if (Villain != null && Villain.Def != null) best = Math.Max(best, Villain.Def.Sch);
+            // 구간64 E6 — 암약도 현재 수치(VillainScheme/EnemySchemeValue) 기준.
+            if (Villain != null && Villain.Def != null) best = Math.Max(best, VillainScheme);
             foreach (Card m in Minions.Where(m => m != null && m.Def != null && m != exclude))
-                best = Math.Max(best, W114Code(m, "61031") ? 0 : m.Def.Sch);
+                best = Math.Max(best, W114Code(m, "61031") ? 0 : EnemySchemeValue(m));
             return best;
         }
 
@@ -483,9 +489,43 @@ namespace MarvelChampionsPC.Engine
             PlayerState owner = ControllerOf(character) ?? character.Owner ?? Active;
             if (owner == null) return;
             Card spider = owner.Play.FirstOrDefault(c => W114Code(c, "61016") && !IsTextBlanked(c));
-            if (spider == null || spider.Counters >= 8) return;
-            spider.Counters++;
-            Say("스파이더우먼: 팔다리 카운터 1개를 놓습니다. (팔다리 " + spider.Counters + "개)");
+            if (spider == null) return;
+            // 구간64 E4 — 한 Response 안에서 카운터를 놓고 이어서 버려 피해를
+            // 줄 수 있다. 카운터가 이미 최대 8개여도 버리기 선택지는 남는다.
+            // (전에는 클릭 행동으로 아무 때나 버릴 수 있었고 저지 직후에는
+            //  선택지가 없었다.)
+            if (spider.Counters < 8)
+            {
+                spider.Counters++;
+                Say("스파이더우먼: 팔다리 카운터 1개를 놓습니다. (팔다리 " + spider.Counters + "개)");
+            }
+            if (spider.Counters <= 0 || !Enemies.Any(e => e != null && e.Def != null))
+            {
+                Ui.Refresh();
+                return;
+            }
+            using (As(owner))
+            {
+                if (!W114Ask("스파이더우먼",
+                        "스파이더우먼을 버려 적 하나에게 피해 " + spider.Counters +
+                        "점을 줄까요? (팔다리 카운터 " + spider.Counters + "개)",
+                        "61016", "버리고 피해를 준다"))
+                {
+                    Ui.Refresh();
+                    return;
+                }
+                Card target = PickEnemy("스파이더우먼 — 피해 " + spider.Counters);
+                if (target == null || !owner.Play.Contains(spider))
+                {
+                    Ui.Refresh();
+                    return;
+                }
+                int amount = spider.Counters;
+                DiscardFromPlay(spider, "스파이더우먼");
+                Ui.Animate(AnimKind.HeroStrike, target.Uid, amount.ToString());
+                Ui.Pause(220);
+                DealDamage(target, amount, false, "스파이더우먼", true);
+            }
             Ui.Refresh();
         }
 
@@ -506,11 +546,17 @@ namespace MarvelChampionsPC.Engine
         /// 부가 음모가 격파된 뒤 — 앨리어스 탐정사무소(61002) 반응과 잠복(61014) 증거.
         /// 장착물 정리 전에 불러야 잠복 장착을 확인할 수 있다.
         /// </summary>
-        public void W114AfterSideSchemeDefeated(Card scheme, PlayerState credit = null)
+        public void W114AfterSideSchemeDefeated(Card scheme, PlayerState credit = null,
+            ThreatRemovalSource via = ThreatRemovalSource.Direct)
         {
             if (GameEnded || scheme == null) return;
-            // 잠복 — 장착된 음모가 그 저지로 격파되면 증거 2개(근사: 격파 시점 판정).
-            foreach (Card stakeout in scheme.Attachments.Where(a => W114Code(a, "61014")).ToList())
+            // 구간64 P1 — 잠복 증거 2개는 "그 저지로 격파"된 경우만이다.
+            // 직접 위협 제거 등 저지가 아닌 격파에는 주지 않는다.
+            // 본문이 무효인 잠복도 발동하지 않는다.
+            bool byThwart = via == ThreatRemovalSource.HeroThwart ||
+                            via == ThreatRemovalSource.AllyThwart;
+            foreach (Card stakeout in scheme.Attachments.Where(a => W114Code(a, "61014") &&
+                                                                     !IsTextBlanked(a) && byThwart).ToList())
             {
                 PlayerState owner = stakeout.Owner ?? credit ?? W114JessicaPlayer();
                 if (owner != null) W114PlaceEvidence(owner, 2, "잠복");
@@ -552,7 +598,12 @@ namespace MarvelChampionsPC.Engine
                 if (!W114RemoveEvidence(player, remaining, "앨리어스 탐정사무소")) return;
                 Say("앨리어스 탐정사무소: 증거로 빌런의 현재 단계를 격파합니다.");
                 Villain.Damage = Villain.MaxHp;
-                VillainDefeated();
+                // 큰 변경(2026-12-25) — 피해 경로 밖 직접 격파라 격파자를 명시한다
+                // (부가 음모 격파가 조우 효과 범위 안에서 일어났어도 제시카가 격파자).
+                PlayerState prevCredit = DefeatCreditOverride;
+                DefeatCreditOverride = player;
+                try { VillainDefeated(); }
+                finally { DefeatCreditOverride = prevCredit; }
             }
             Ui.Refresh();
         }
@@ -659,11 +710,20 @@ namespace MarvelChampionsPC.Engine
                             "함정 수사를 버려 빌런에게 피해 " + threatPlaced + "점을 줄까요?",
                             "61024", "함정 수사 사용"))
                         continue;
+                    // 구간64 P2 — "change to hero form and discard this card →"
+                    // 화살표 앞은 전부 비용이다(RRG Cost Arrow: 앞부분을 온전히
+                    // 지불·해결해야 뒷부분이 해결된다). 형태를 바꿀 수 없으면
+                    // (워라밸 추가 비용 취소·형태 차단 등) 비용을 낼 수 없어
+                    // 카드도 버리지 않고 피해도 주지 않는다.
+                    if (!ChangeFormByEffect())
+                    {
+                        Say("함정 수사: 히어로 형태로 바꿀 수 없어 발동하지 않습니다.");
+                        continue;
+                    }
                     owner.Play.Remove(card);
                     ResetCard(card);
                     card.Zone = Zone.Discard;
                     owner.Discard.Add(card);
-                    ChangeFormByEffect();
                     // 검수 수정 — (공격) 반응이라 기절 상태면 피해 대신 기절만 제거된다.
                     if (owner.Identity != null && owner.Identity.Stunned)
                     {
@@ -706,8 +766,14 @@ namespace MarvelChampionsPC.Engine
                 // 결정5 — (방어) 라벨: 소유자가 방어한 것으로 기록한다.
                 MarkDefenseLabelDefended(owner, attacker);
                 AfterPreparationTriggered(card, owner);   // 구간10 근사1
+                // 구간64 A1 — "Take 1 damage"는 공격 피해가 아니라 별도 피해다.
+                // 공격 피해량으로 돌려주면 뒤쪽 공격 피해 보정(방어 복장 등)이
+                // 이 1점까지 줄였다. 별도 피해로 주고 공격 피해는 0으로 돌려준다
+                // (강인함 등 일반 피해 방지는 DealDamage가 처리한다).
+                if (owner.Identity != null)
+                    DealDamage(owner.Identity, 1, false, "마지못한 비행");
                 Ui.Refresh();
-                return 1;
+                return 0;
             }
         }
 
@@ -803,7 +869,10 @@ namespace MarvelChampionsPC.Engine
                             PlayingCard = card,
                             Cost = 1
                         };
-                        req.Options.AddRange(BuildPaymentOptions(card));
+                        // 구간64 A8 — "각 플레이어는 자원 1개를 소비할 수 있다"라
+                        // 다른 플레이어 대납(help)으로 자기 몫을 대신 내면 안 된다.
+                        req.Options.AddRange(BuildPaymentOptions(card)
+                            .Where(o => o.Source != "help"));
                         PaymentResult pay = Ui.Pay(req);
                         if (pay == null || pay.Cancelled || !PaymentMeets(req, pay))
                             allPaid = false;
@@ -859,7 +928,8 @@ namespace MarvelChampionsPC.Engine
         public bool W114TryHellcatFreePlay(Card card)
         {
             if (!W114Code(card, "61025") || GameEnded) return false;
-            bool defender = (HeroDef != null && TraitsContain(HeroDef.Traits, "Defender")) ||
+            bool defender = HasTrait(Identity, "Defender") ||
+                            (HeroDef != null && TraitsContain(HeroDef.Traits, "Defender")) ||
                             (AlterDef != null && TraitsContain(AlterDef.Traits, "Defender"));
             if (!defender) return false;
             if (!W114Ask("헬캣",
@@ -875,7 +945,7 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>동료를 플레이 영역에 놓는다(고유·한도·등장 능력 처리).</summary>
-        public void W114PutAllyIntoPlay(Card ally, string source, bool byPlay)
+        public void W114PutAllyIntoPlay(Card ally, string source, bool byPlay, bool fromHand = false)
         {
             if (ally == null || ally.Def == null) return;
             if (ally.Def.Unique && DuplicateUniqueInPlay(ally))
@@ -888,7 +958,7 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             ally.Zone = Zone.Play;
-            ally.Owner = Active;
+            if (ally.Owner == null) ally.Owner = Active;   // 큰 변경 — 소유자는 덮지 않음
             Play.Add(ally);
             InitEntryCounters(ally);
             Say(source + ": " + Josa.Iga(ally.Name) + " 플레이 영역에 들어옵니다.");
@@ -898,7 +968,10 @@ namespace MarvelChampionsPC.Engine
             bool prevHand = AllyEnteringFromHand;
             PlayerState prevPlayedBy = AllyEnteringPlayedBy;
             AllyEnteringByPlay = byPlay;
-            AllyEnteringFromHand = false;
+            // 구간64 E3 — 은혜 요청(61008)은 "손에 있는 것처럼 플레이"라
+            // 손에서 플레이한 뒤 반응(스쿼럴 걸 61017 등)이 발동한다.
+            // 헬캣(61025)은 "put into play"라 fromHand=false가 맞다(A4).
+            AllyEnteringFromHand = fromHand;
             if (byPlay) AllyEnteringPlayedBy = Active;   // 구간22 재검수 E8
             try { OnAllyEnter(ally); }
             finally { AllyEnteringByPlay = prev; AllyEnteringFromHand = prevHand; AllyEnteringPlayedBy = prevPlayedBy; }

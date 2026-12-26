@@ -3063,7 +3063,13 @@
     "moon_knight_modular",
     "royal_guard"
    ],
-   "visibleBeforeUnlock": false
+   "visibleBeforeUnlock": false,
+   "fixedModules": [
+    "shield_ops",
+    "thunderbolts_modular",
+    "taskmaster_modular",
+    "deadly_duo"
+   ]
   },
   "vision_leader": {
    "key": "vision_leader",
@@ -3145,7 +3151,13 @@
     "moon_knight_modular",
     "royal_guard"
    ],
-   "visibleBeforeUnlock": false
+   "visibleBeforeUnlock": false,
+   "fixedModules": [
+    "young_avengers",
+    "scarlet_twins",
+    "moon_knight_modular",
+    "royal_guard"
+   ]
   }
  },
  "identity": {},

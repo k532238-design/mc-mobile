@@ -75,7 +75,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (!rt.Game.HasTrait(rt.Identity, "Aerial"))
                 return "비행 편대는 당신의 아이덴티티에 [[비행]] 특성이 있을 때만 플레이할 수 있습니다.";
             bool team = rt.Game.Play.Any(c => c.Def != null &&
-                Game.TraitsContain(c.Def.Traits, "Team"));
+                rt.Game.HasTrait(c, "Team"));
             return team ? "플레이어당 [[팀]] 카드는 최대 1장까지만 조종할 수 있습니다." : null;
         }
     }

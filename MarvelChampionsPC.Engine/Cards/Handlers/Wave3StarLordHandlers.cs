@@ -15,7 +15,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
 
         public static bool Traits(Card c, string t)
         {
-            return c != null && c.Def != null && MarvelChampionsPC.Engine.Game.TraitsContain(c.Def.Traits ?? "", t);
+            return c != null && c.Def != null && (Game.TraitsContain(c.Def.Traits ?? "", t) || c.GrantedTraits.Contains(t));   // 잔존 근사 30 — 부여 특성 포함
         }
 
         /// <summary>
@@ -40,7 +40,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 return null;
             }
             found.Zone = Zone.Hand;
-            rt.Hand.Add(found);
+            rt.EnterHand(found);
             rt.Game.Shuffle(rt.Deck);
             rt.Say($"{label}: {Josa.QEul(found.Name)} 덱에서 찾아 손에 넣습니다.");
             return found;

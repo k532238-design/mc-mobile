@@ -202,6 +202,7 @@ namespace MarvelChampionsPC.Engine
             // 공개 멘트용 — 쇄도로 받은 카드인지 기록하고, 조우 단계 중이면 전체 장수를 늘린다.
             NoteFacedownEncounterGiven(p, c, reason);
             Say($"{reason}: 뒷면 조우 카드 1장을 받습니다. ({p.Label} 앞 뒷면 조우 {p.FacedownEncounters.Count}장)");
+            W113OfferRobbieResponse(p, c);   // 구간63 E13
             Ui.Animate(AnimKind.EncounterReveal, c.Uid, null);
             return true;
         }
@@ -216,8 +217,8 @@ namespace MarvelChampionsPC.Engine
             // 웨이브3 재검사 — 난입/반응 이벤트도 플레이한 공격/저지 이벤트로 센다.
             if (card.Def != null && card.Def.Kind == CardType.Event)
             {
-                if (TraitsContain(card.Def.Traits ?? "", "Attack")) Active.AttackEventPlayedThisTurn = true;
-                if (TraitsContain(card.Def.Traits ?? "", "Thwart")) Active.ThwartEventPlayedThisTurn = true;
+                if (HasTrait(card, "Attack")) Active.AttackEventPlayedThisTurn = true;
+                if (HasTrait(card, "Thwart")) Active.ThwartEventPlayedThisTurn = true;
             }
         }
 
@@ -225,9 +226,8 @@ namespace MarvelChampionsPC.Engine
         public void Wave3AfterEventPlayed(Card card)
         {
             if (card == null || card.Def == null || GameEnded) return;
-            string traits = card.Def.Traits ?? "";
-            bool atk = TraitsContain(traits, "Attack");
-            bool thw = TraitsContain(traits, "Thwart");
+            bool atk = HasTrait(card, "Attack");
+            bool thw = HasTrait(card, "Thwart");
             if (atk) Active.AttackEventPlayedThisTurn = true;
             if (thw) Active.ThwartEventPlayedThisTurn = true;
 
@@ -1024,7 +1024,7 @@ namespace MarvelChampionsPC.Engine
                     if (top.Def.Kind == CardType.Event)
                     {
                         top.Zone = Zone.Hand;
-                        Hand.Add(top);
+                        EnterHand(Active, top);
                         Say($"가모라(동료): 이벤트 {Josa.QEul(top.Name)} 손에 넣습니다.");
                         break;
                     }
@@ -1170,7 +1170,7 @@ namespace MarvelChampionsPC.Engine
                 Deck.Insert(0, pick);
                 pick.Zone = Zone.Deck;
                 top.Zone = Zone.Hand;
-                Hand.Add(top);
+                EnterHand(Active, top);
                 // v3.15.17 — Limit once per 공용 게이트로 이관(RRG p.26-27).
                 LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("17001b", "smooth-talker"), Identity, Active);
                 HeroAbilityUsed = true;
@@ -1193,12 +1193,11 @@ namespace MarvelChampionsPC.Engine
                 HeroAbilityUsed = true;
                 Card top = Deck[0];
                 Ui.RevealTaken(new List<Card> { top }, "덱 맨 위");
-                string traits = top.Def.Traits ?? "";
-                if (top.Def.Kind == CardType.Event && (TraitsContain(traits, "Attack") || TraitsContain(traits, "Thwart")))
+                if (top.Def.Kind == CardType.Event && (HasTrait(top, "Attack") || HasTrait(top, "Thwart")))
                 {
                     Deck.RemoveAt(0);
                     top.Zone = Zone.Hand;
-                    Hand.Add(top);
+                    EnterHand(Active, top);
                     Say($"가모라: 덱 맨 위 {Josa.QIga(top.Name)} 공격/저지 이벤트 → 손에 넣습니다.");
                 }
                 else
@@ -1232,7 +1231,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 if (found == null) found = NewCard("17007");
                 found.Zone = Zone.Hand;
-                p.Hand.Add(found);
+                EnterHand(p, found);
                 Say($"셋업 — 피터 퀼: '엘리먼트 건'을 손에 넣습니다.");
                 Shuffle(p.Deck);   // v3.15.18 — 17001b 셋업 탐색(RRG p.39)
             }
@@ -1244,7 +1243,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Card top = p.Deck[0];
                     p.Deck.RemoveAt(0);
-                    if (top.Def.Kind == CardType.Upgrade && TraitsContain(top.Def.Traits ?? "", "Weapon"))
+                    if (top.Def.Kind == CardType.Upgrade && HasTrait(top, "Weapon"))
                     {
                         found = top;
                         break;
@@ -1257,7 +1256,7 @@ namespace MarvelChampionsPC.Engine
                 if (found != null)
                 {
                     found.Zone = Zone.Hand;
-                    p.Hand.Add(found);
+                    EnterHand(p, found);
                     Say($"셋업 — 플래시 톰슨: 무기 업그레이드 {Josa.QEul(found.Name)} 손에 넣습니다.");
                 }
             }
@@ -1458,7 +1457,7 @@ namespace MarvelChampionsPC.Engine
             Card tp = Play.FirstOrDefault(c => c.Def.Code == "17017" && !IsTextBlanked(c)); // 구간17 P2 조종자만 개시
             if (tp == null) return atk;
             // 원작: '[[무기]] 장착 업그레이드를 가진 동료' — 그 동료에게 장착된 무기 업그레이드가 있어야 한다.
-            bool weapon = ally.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade && TraitsContain(a.Def.Traits ?? "", "Weapon"));
+            bool weapon = ally.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade && HasTrait(a, "Weapon"));
             if (!weapon) return atk;
             var p = new ChoicePrompt
             {
@@ -1535,7 +1534,7 @@ namespace MarvelChampionsPC.Engine
                 allyOwner.Play.Remove(ally);
                 ResetCard(ally);
                 ally.Zone = Zone.Hand;
-                allyOwner.Hand.Add(ally);   // 원문: 소유자의 손으로
+                EnterHand(allyOwner, ally);   // 원문: 소유자의 손으로
                 Say($"재집결: {Josa.Eul(ally.Name)} 손으로 되돌립니다.");
                 W92TryAbductReturnedAlly(ally);   // 구간49 A2 — 손행도 플레이 이탈이다
                 Ui.Refresh();
@@ -1562,6 +1561,19 @@ namespace MarvelChampionsPC.Engine
         {
             if (ally == null || GameEnded) return;
             if (!HasTrait(ally, "Guardian")) return;
+            // 큰 변경 2 — 공개 중 플레이된 가디언 동료의 노웨어 반응도 연기 큐로.
+            if (IsRevealing)
+            {
+                PlayerState playedBy = Active;
+                DeferOtherAllyEnterReaction("노웨어", ally, false,
+                    () => { using (As(playedBy)) Wave3AfterAllyPlayedCore(ally); });
+                return;
+            }
+            Wave3AfterAllyPlayedCore(ally);
+        }
+
+        private void Wave3AfterAllyPlayedCore(Card ally)
+        {
             // "After a player plays a [[Guardian]] ally" — 노웨어 조종자가 다른 플레이어여도 발동.
             foreach (PlayerState owner in PlayersInPlayerOrder())
             {

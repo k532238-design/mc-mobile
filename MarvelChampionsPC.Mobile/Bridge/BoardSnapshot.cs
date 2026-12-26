@@ -55,7 +55,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["infiniteHp"] = c.NoHitPoints;   // 구간15 — 컬렉터 B면 ∞ 표시
             o["damage"] = c.Damage;
             o["threat"] = c.Threat;
-            o["threatMax"] = d != null ? d.BaseThreat : 0;   // 부가 음모 위협 게이지 분모(시작 위협)
+            // 구간65 P5 — 인당 시작 위협 부가 음모는 분모도 인원수를 곱한 총량.
+            o["threatMax"] = d != null && g != null &&
+                             (d.Kind == CardType.SideScheme || d.Kind == CardType.PlayerSideScheme)
+                ? g.SideSchemeBaseThreat(c)
+                : d != null ? d.BaseThreat : 0;
             o["counters"] = c.Counters + c.BombCounters;   // 구간31 A5 — 폭탄 카운터도 표시 합산
             o["counterName"] = d != null ? (d.CounterName ?? "") : "";
             o["exhausted"] = c.Exhausted;
@@ -389,13 +393,17 @@ namespace MarvelChampionsPC.Mobile.Bridge
             return Math.Max(0, c.Def.Atk + c.TempAtk);
         }
 
-        /// <summary>암약 수치 — 빌런은 버프/디버프가 반영된 실시간 값, 하수인은 인쇄값.</summary>
+        /// <summary>암약 수치 — 빌런·하수인 모두 보정이 반영된 실시간 값(구간64 E5 퍼플 맨 ★암약).</summary>
         private static int SchOf(Card c, Game g)
         {
             if (c == null || c.Def == null) return 0;
             if (c.Def.Kind == CardType.Villain && g != null)
             {
                 try { return Math.Max(0, g.VillainScheme); } catch { }
+            }
+            if (c.Def.Kind == CardType.Minion && g != null)
+            {
+                try { return Math.Max(0, g.EnemySchemeValue(c)); } catch { }
             }
             return Math.Max(0, c.Def.Sch);
         }
@@ -539,10 +547,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
             // 구간11 근사5 — 게임에서 제거 영역 장수(확인 버튼 없음).
             o["removedCount"] = g.RemovedFromGame != null ? g.RemovedFromGame.Count : 0;
             var envList = new List<Card>();
-            if (g.Play != null)
-                foreach (Card c in g.Play)
-                    if (c != null && c.Def != null && c.Def.Kind == CardType.Environment)
-                        envList.Add(c);
+            // UI 버튼 전수 점검(2026-12-26) — 환경 카드는 공개된 플레이어 영역에 들어가므로
+            // 활성 플레이어 영역(g.Play)만 보면 2인 게임에서 상대 턴에 사라진다. 전 영역에서 모은다.
+            foreach (Card c in g.AllPlay)
+                if (c != null && c.Def != null && c.Def.Kind == CardType.Environment && !envList.Contains(c))
+                    envList.Add(c);
             o["environments"] = CardList(envList, g, "env");
             var spList = new List<Card>();
             if (g.InvocationTop != null) spList.Add(g.InvocationTop);
@@ -641,7 +650,12 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 if (p.Identity != null && p.Identity.Attachments != null)
                     foreach (Card c in p.Identity.Attachments)
                     {
-                        if (c == null || c.Def == null || c.Def.Kind != CardType.Upgrade) continue;
+                        // UI 버튼 전수 점검(2026-12-26) — 업그레이드가 아닌 아이덴티티 장착물
+                        // (유혹 25032·동력 흡수 21029·억제 목걸이 40092 같은 조우 장착물)은
+                        // hero.attachments에만 실리고 화면이 그리지 않아 모바일에서 보이지도
+                        // 눌리지도 않았다. 업그레이드와 같은 더미에 함께 실어 발동하게 한다.
+                        if (c == null || c.Def == null) continue;
+                        if (c.Def.Kind != CardType.Upgrade && c.Def.Kind != CardType.Attachment) continue;
                         if (c.FaceDown) continue;   // 뒷면으로 끼운 카드는 히어로 밑 배지로
                         if (p.Play != null && p.Play.Contains(c)) continue;   // 중복 방지
                         JsonObject co = Card(c, g, "upgrade");
@@ -1196,6 +1210,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     break;
                 case "56029b":
                     if (!g.LimitUsage.CanUse(MarvelChampionsPC.Engine.Cards.LimitRegistry.ForAbility("56029b", "shape-changer"), p.Identity, p)) return true;
+                    break;
+                // 구간65 E6 — 대니 랜드 명상(페이즈당 1회) 사용 표시.
+                case "64001b":
+                    if (g.W117MeditationUsed(p)) return true;
                     break;
             }
             // 주의: 공용 플래그 HeroAbilityUsed 는 일상/히어로 영능이 공유하므로 쓰지 않는다.

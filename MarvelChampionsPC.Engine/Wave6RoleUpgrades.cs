@@ -85,6 +85,17 @@ namespace MarvelChampionsPC.Engine
             Play.Remove(card);
             card.Zone = Zone.Removed;   // 웨이브6 검수 D — 게임에서 제거(승리 영역 아님)
             _w6SwaggerUsed = true;
+            // 큰 변경 — 간접 전환 시 위세 복원 + 방어 뒤 준비 후속 취소(이중 이득 방지).
+            PlayerState swaggerOwner = Active;
+            RecordDefenseRestore("위세", () =>
+            {
+                if (card.Zone == Zone.Removed && !swaggerOwner.Play.Contains(card))
+                {
+                    card.Zone = Zone.Play;
+                    swaggerOwner.Play.Add(card);
+                }
+                _w6SwaggerUsed = false;
+            });
             return 3;
         }
 

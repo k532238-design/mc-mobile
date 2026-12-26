@@ -149,7 +149,113 @@ namespace MarvelChampionsPC.EngineTests
             if (args.Length > 0 && args[0] == "--card-golden") return CardGolden.Run(args);
             // v2.1 3단계 — 조우 카드 회귀 그물(배반·하수인·부가 음모·장착·의무)
             if (args.Length > 0 && args[0] == "--encounter-golden") return EncounterGolden.Run(args);
+            // 구간62 — 나머지 항목(E3~E9·E16~E20·P1~P6·P8·A2)만 실행
+            if (args.Length > 0 && args[0] == "--audit62-rest")
+            {
+                var onlyUi = new StubUi();
+                Audit62Rest(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            // 구간63 — 전수조사 구간63만 실행
+            if (args.Length > 0 && args[0] == "--audit63")
+            {
+                var onlyUi = new StubUi();
+                Audit63(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            // 구간64 — 전수조사 구간64만 실행
+            if (args.Length > 0 && args[0] == "--audit64")
+            {
+                var onlyUi = new StubUi();
+                Audit64(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            // 구간65 — 전수조사 구간65만 실행
+            if (args.Length > 0 && args[0] == "--audit65")
+            {
+                var onlyUi = new StubUi();
+                Audit65(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--residual18222528")
+            {
+                var onlyUi = new StubUi();
+                Residual18222528(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--residual-approx")
+            {
+                var onlyUi = new StubUi();
+                ResidualApprox20261226(onlyUi);
+                ResidualApprox2930(onlyUi);   // 잔존 근사 29·30 킵(2026-12-26)
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--residual-related")
+            {
+                var onlyUi = new StubUi();
+                ResidualApprox20261226(onlyUi);
+                CrewTaunt(onlyUi);
+                V1911(onlyUi);
+                CoreAuditSection8Keep20261224(onlyUi);
+                CoreAuditSection26DecisionApproxKeep20261224(onlyUi);
+                CoreAuditSection44PA20261225(onlyUi);
+                CoreAuditSection42Keep20261225(onlyUi);   // 잔존 근사 14 쉬는 시간 A3
+                CoreAuditSection43Keep20261225(onlyUi);   // 잔존 근사 15 출동 준비 P4
+                CoreAuditSection51Keep20261225(onlyUi);   // 잔존 근사 27 표적 관측수 E6
+                Decisions5_6_11_20261224(onlyUi);         // 잔존 근사 23 예민한 청각
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            // 구간62 — 보호비 갈취 클러스터만 실행
+            if (args.Length > 0 && args[0] == "--audit62-protection")
+            {
+                var onlyUi = new StubUi();
+                Audit62Protection(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
             // 자동 봇 시뮬레이션 — 영웅×시나리오 조합 자동 플레이로 크래시/멈춤 검출
+            if (args.Length > 0 && args[0] == "--bigchange-deft")
+            {
+                var onlyUi = new StubUi();
+                BigChangeDeftFocusInterrupt20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--bigchange-owner")
+            {
+                var onlyUi = new StubUi();
+                BigChangePlayCardOwner20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--bigchange-label-counterpunch")
+            {
+                var onlyUi = new StubUi();
+                BigChangeLabelCounterPunch20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--bigchange-indirect-restore")
+            {
+                var onlyUi = new StubUi();
+                BigChangeIndirectRestore20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--bigchange-hela")
+            {
+                var onlyUi = new StubUi();
+                BigChangeHelaFlipDirectDefeat20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
             if (args.Length > 0 && args[0] == "--section45e")
             {
                 var onlyUi = new StubUi();
@@ -322,6 +428,83 @@ namespace MarvelChampionsPC.EngineTests
             {
                 var onlyUi = new StubUi();
                 CivilWarMainSchemePick20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--audit57")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection57_20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--audit58")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection58_20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--audit59")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection59_20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--audit60")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection60_20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--audit61")
+            {
+                var onlyUi = new StubUi();
+                CoreAuditSection61_20261226(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--approx")
+            {
+                var onlyUi = new StubUi();
+                ApproxStructure20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--decisions2")
+            {
+                var onlyUi = new StubUi();
+                Decisions2_20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--big1")
+            {
+                var onlyUi = new StubUi();
+                BigChange1Engagement20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--big2")
+            {
+                var onlyUi = new StubUi();
+                BigChange2AllyEnterHooks20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--big3")
+            {
+                var onlyUi = new StubUi();
+                BigChange3PsionicIllusion20261225(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
+            if (args.Length > 0 && args[0] == "--uibutton")
+            {
+                var onlyUi = new StubUi();
+                UiButtonAudit20261226(onlyUi);
                 Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
                 return _fail == 0 ? 0 : 1;
             }
@@ -4505,6 +4688,10 @@ namespace MarvelChampionsPC.EngineTests
             V316Wave111(ui);              // Wave 11 — 데어데블 · 에코(코드 60a)
             V316Wave112(ui);              // Wave 11 — 부하 빌런 · 보호비 갈취 · 래프트 탈옥(코드 60b)
             V316Wave113(ui);              // Wave 11 — 미술관 강도 · 도주 · 인쇄를 멈춰라! · 킹핀 · 캠페인(코드 60c)
+            Audit62Rest(ui);   // 구간62 나머지
+            Audit63(ui);       // 구간63
+            Audit64(ui);       // 구간64
+            Audit65(ui);       // 구간65
             V316Wave114(ui);              // Wave 11 — 제시카 존스 영웅 팩(코드 61)
             V316Wave115(ui);              // Wave 11 — 루크 케이지 영웅 팩(코드 62)
             V316Wave116(ui);              // Wave 11 — 엘렉트라 영웅 팩(코드 63)
@@ -4653,6 +4840,8 @@ namespace MarvelChampionsPC.EngineTests
             MakeTheCall(ui);       // 메이크 더 콜 — 버린 더미 동료 선택 창·결제 취소 롤백(2026-12-17)
             CardSweepFaults(ui);   // 전수 검사 고장 — 끌림의 법칙 무한 루프·팀워크 별칭·탐색 루프(2026-12-17)
             CrewTaunt(ui);         // 렉킹 크루 도발(07035) 반응 제시 — 난투·기본 공격·자원 부족(2026-12-19)
+            ResidualApprox20261226(ui); // 잔존 근사 6·11·12 킵(2026-12-26)
+            ResidualApprox2930(ui); // 잔존 근사 29·30 킵(2026-12-26)
             CrewAllyThwart(ui);    // 렉킹 크루 동료 빌런별 음모 직접 저지·비활성 빌런 공격(2026-12-19)
             CrewTieBreakPrompt(ui); // 렉킹 크루 동률 선택 창 "첫 번째" 취소 버튼 제거(2026-12-19)
             CrewSchemeCompletionConfirm(ui); // 음모 완성 효과 확인 창 — 효과·패배 전에 음모 카드 표시(2026-12-19)
@@ -4724,6 +4913,26 @@ namespace MarvelChampionsPC.EngineTests
             DecisionsSix20261225(ui); // 결정 6건 적용(2026-12-25)
             CoreAuditSection56_20261225(ui); // 전수조사 구간56(2026-12-25)
             CivilWarMainSchemePick20261225(ui); // 시빌 워 메인 음모 선택(2026-12-25)
+            CoreAuditSection57_20261225(ui); // 전수조사 구간57(2026-12-25)
+            CoreAuditSection58_20261225(ui); // 전수조사 구간58(2026-12-25)
+            CoreAuditSection59_20261225(ui); // 전수조사 구간59(2026-12-25)
+            CoreAuditSection60_20261225(ui); // 전수조사 구간60(2026-12-25)
+            CoreAuditSection61_20261226(ui); // 전수조사 구간61 E1~E7·P1·P4~P7(2026-12-26)
+            ApproxStructure20261225(ui); // 남은 근사 구조 개선(2026-12-25)
+            Decisions2_20261225(ui); // 결정 2건: 부스트 금지 뒷면 공개·대신 효과 순서(2026-12-25)
+            BigChange1Engagement20261225(ui); // 큰 변경 1 교전 훅 전수 확장(2026-12-25)
+            BigChange2AllyEnterHooks20261225(ui); // 큰 변경 2 진입 후크 연기 큐 확장(2026-12-25)
+            BigChange3PsionicIllusion20261225(ui); // 큰 변경 3 사이오닉 환영 보정·순서(2026-12-25)
+            BigChangeDeftFocusInterrupt20261225(ui); // 큰 변경 능숙한 집중 난입 결제 소모(2026-12-25)
+            BigChangePlayCardOwner20261225(ui); // 큰 변경 소유/조종 PlayCard 덮기 전수(2026-12-25)
+            BigChangeHelaFlipDirectDefeat20261225(ui); // 큰 변경 헬라 뒤집기·직접 격파 반응(2026-12-25)
+            BigChangeLabelCounterPunch20261225(ui); // 큰 변경 마지막1 라벨 능력 단위화·카운터 펀치 조건(2026-12-25)
+            BigChangeIndirectRestore20261225(ui); // 큰 변경 마지막2 간접 전환 방어 보정·방어 모드 비용 복원(2026-12-25)
+            Decisions20261226(ui); // 결정 3건 부스트 전부 금지·최대 체력 격파자·간접 전환 부수 효과(2026-12-26)
+            BotSim20261226(ui); // 봇 전 조합 재실행 수정분(2026-12-26)
+            UiButtonAudit20261226(ui); // UI 버튼 전수 점검(2026-12-26)
+            BotSimResidual20261226(ui); // 봇 잔여 이상 2건 원인 확정·수정(2026-12-26)
+            Residual18222528(ui); // 잔존 항목 18·22·25·28 수정(2026-12-26)
 
             // ────────────────────────────── 결과
             Console.WriteLine();

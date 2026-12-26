@@ -311,7 +311,7 @@ namespace MarvelChampionsPC.Engine
             if (ally == null || controller == null) return;
             foreach (PlayerState p in Players) { p.Hand.Remove(ally); p.Deck.Remove(ally); p.Discard.Remove(ally); }
             ResetCard(ally);
-            ally.Owner = controller;
+            if (ally.Owner == null) ally.Owner = controller;   // 큰 변경 — 소유자는 조종자로 덮지 않음
             ally.Zone = Zone.Play;
             ally.MaxHp = ally.Def.Hp;
             controller.Play.Add(ally);
@@ -543,8 +543,9 @@ namespace MarvelChampionsPC.Engine
             PlayerState controller = W91PickPlayer("슬링샷 — 조종할 플레이어");
             if (!W91SpendResource("energy", "슬링샷", "[energy] 자원 1개를 소비해 슬링샷을 플레이 영역에 놓습니다.", card.Def))
                 return;
+            if (card.Owner == null) card.Owner = owner;   // 비어 있으면 낸 플레이어가 소유자
             W91PutAllyIntoPlay(card, controller, "슬링샷");
-            card.Owner = owner;
+            // 소유자는 낸 플레이어(owner) 유지 — 놓기 일반 동작이 덮지 않는다.
             W91SlingshotReturn.Add(card);
             Ui.Refresh();
         }
@@ -614,7 +615,7 @@ namespace MarvelChampionsPC.Engine
                 Discard.Remove(pick);
                 ResetCard(pick);
                 pick.Zone = Zone.Hand;
-                Hand.Add(pick);
+                EnterHand(Active, pick);
                 Shuffle(Deck);
                 Say($"에이전트 콜슨: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
                 Ui.Refresh();
@@ -699,7 +700,7 @@ namespace MarvelChampionsPC.Engine
                 Deck.Remove(pick);
                 ResetCard(pick);
                 pick.Zone = Zone.Hand;
-                Hand.Add(pick);
+                EnterHand(Active, pick);
                 Say($"레오 피츠: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
             }
             Shuffle(Deck);
@@ -1486,9 +1487,13 @@ namespace MarvelChampionsPC.Engine
         {
             if (minion == null) return;
             if (Minions.Contains(minion) && W65PsionicShieldSave(minion)) return;   // 항목10 — 버림 대신 치료
+            DiscardAttachmentsOf(minion, "지배됨 하수인 버림"); // 봇 전 조합 — 장착물(다용도 밴) 유실 방지
+            W5FDiscardFacedownBoosts(minion);
             Minions.Remove(minion);
             Card origin = minion.Origin;
             PlayerState owner = minion.Owner ?? Active;
+            minion.Origin = null;
+            minion.Zone = Zone.Removed;
             if (origin != null)
             {
                 ResetCard(origin);

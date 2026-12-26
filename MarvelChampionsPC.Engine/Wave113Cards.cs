@@ -86,11 +86,12 @@ namespace MarvelChampionsPC.Engine
                     AddStatus(Identity, Status.Confused, attachment.Name);
                     return true;
                 case "60186": // 스포츠카 — 공격력 최고 적(차량 없는)
+                    // 구간63 P4 — 인쇄값이 아니라 현재 공격력 기준이다.
                     return W113AttachVehicle(attachment,
-                        e => e.Def.Atk, highest: true);
+                        e => e == Villain ? VillainAtk : MinionAtk(e), highest: true);
                 case "60187": // 오토바이 — 암약력 최고 적
                     return W113AttachVehicle(attachment,
-                        e => e.Def.Sch, highest: true);
+                        e => e == Villain ? VillainScheme : EnemySchemeValue(e), highest: true);
                 case "60188": // 다용도 밴 — 남은 체력 최소 적
                     return W113AttachVehicle(attachment,
                         e => e.MaxHp - e.Damage, highest: false);
@@ -134,6 +135,31 @@ namespace MarvelChampionsPC.Engine
             return false;
         }
 
+        /// <summary>구간63 E12 — 이 장착물이 하수인에게 장착될 수 있는가(비틀 60197).
+        /// 영문 본문의 장착 대상 문구로 판정한다. 킹핀·빌런·히어로·아이덴티티 전용은 제외.</summary>
+        public bool W113CanAttachToMinion(CardDef def, Card minion)
+        {
+            if (def == null || def.Kind != CardType.Attachment) return false;
+            string text = (def.TextEn ?? "").ToLowerInvariant();
+            if (text.Contains("attach to kingpin") || text.Contains("attach to the villain") ||
+                text.Contains("attach to your hero") || text.Contains("attach to your identity") ||
+                text.Contains("attach to an ally") || text.Contains("attach to your ally"))
+                return false;
+            bool ok = text.Contains("attach to the enemy") || text.Contains("attach to an enemy") ||
+                      text.Contains("attach to the minion") || text.Contains("attach to a minion") ||
+                      text.Contains("attach to a character") || text.Contains("attach to the character") ||
+                      (text.Contains("attach to a non-") && text.Contains("enemy"));
+            if (!ok) return false;
+            if (minion != null)
+            {
+                // 차량은 [[차량]] 장착물이 없는 적에게만, 비행 혈청은 [[비행]] 없는 적에게만.
+                if (HasTraitForDef(def, "Vehicle") &&
+                    minion.Attachments.Any(a => HasTrait(a, "Vehicle"))) return false;
+                if (def.Code == "60191" && HasTrait(minion, "Aerial")) return false;
+            }
+            return true;
+        }
+
         public List<Card> W113Enemies()
         {
             var list = new List<Card>();
@@ -169,7 +195,7 @@ namespace MarvelChampionsPC.Engine
             (W113Code(c, "60122") || W113Code(c, "60123") || W113Code(c, "60124") ||
              W113Code(c, "60125") || W113Code(c, "60150") || W113Code(c, "60152") ||
              W113Code(c, "60153") || W113Code(c, "60154") || W113Code(c, "60155") ||
-             W113Code(c, "60156") || W113Code(c, "60161b") || W113Code(c, "60165") ||
+             W113Code(c, "60161b") || W113Code(c, "60165") ||
              W113Code(c, "60168") || W113Code(c, "60169") || W113Code(c, "60177") ||
              W113Code(c, "60178") || W113Code(c, "60179") || W113Code(c, "60184") ||
              W113Code(c, "60191"));
@@ -256,7 +282,7 @@ namespace MarvelChampionsPC.Engine
                     return true;
                 }
             }
-            else if (!W93SpendMix("www", c.Name, c.Def.Code)) return true;
+            else if (!W93SpendMix("aaa", c.Name, c.Def.Code)) return true;
             Play.Remove(c);
             ResetCard(c);
             ToEncounterDiscard(c);
@@ -302,6 +328,12 @@ namespace MarvelChampionsPC.Engine
                 Say($"{support.Name}: 부스트 카드가 뒤집힐 때 난입으로 발동합니다.");
                 return true;
             }
+            // 구간63 E13 — 로비 로버트슨(60156)은 반응 전용이다.
+            if (W113Code(support, "60156"))
+            {
+                Say($"{support.Name}: 플레이어가 뒷면 조우 카드를 받은 뒤 반응으로 발동합니다.");
+                return true;
+            }
             support.Exhausted = true;
             switch (support.Def.Code)
             {
@@ -335,33 +367,6 @@ namespace MarvelChampionsPC.Engine
                     Say($"{support.Name}: 카드 2장을 뽑습니다.");
                     break;
                 }
-                case "60156": // 로비 로버트슨 — 뒷면 조우 카드 보기/교체
-                {
-                    var owners = Players.Where(p => p.FacedownEncounters.Count > 0).ToList();
-                    if (owners.Count == 0)
-                    {
-                        Say($"{support.Name}: 뒷면 조우 카드가 나눠진 플레이어가 없습니다.");
-                        support.Exhausted = false;
-                        return true;
-                    }
-                    PlayerState owner = owners[0];
-                    Card facedown = owner.FacedownEncounters[0];
-                    Say($"{support.Name}: {owner.Label}의 뒷면 조우 카드는 '{facedown.Name}'입니다.");
-                    if (W113Ask(support.Name, "그 카드를 버리고 다른 뒷면 조우 카드를 나눠주겠습니까?",
-                            support.Def.Code, "교체한다"))
-                    {
-                        owner.FacedownEncounters.Remove(facedown);
-                        ResetCard(facedown);
-                        ToEncounterDiscard(facedown);
-                        Card top = TopEncounter();
-                        if (top != null)
-                        {
-                            EncounterDeck.Remove(top);
-                            W113GiveFacedown(top, owner, support.Name);
-                        }
-                    }
-                    break;
-                }
             }
             W113RemoveStamina(support, 1, support.Name);
             Ui.Refresh();
@@ -372,13 +377,11 @@ namespace MarvelChampionsPC.Engine
         {
             if (!W113RequireHero(scheme)) return true;
             int need = W113Expert ? 4 : 5;
-            if (Threat < need)
-            {
-                Say($"{scheme.Name}: 제거할 위협이 {need}개 미만입니다. (위협 {Threat}개)");
-                Ui.Sound(SoundKind.Deny);
-                return true;
-            }
-            RemoveThreat(scheme, need, scheme.Name, ThreatRemovalSource.Encounter);
+            // 구간63 P1 — 위협이 부족해도 할 수 있는 만큼 제거하고 나머지를 진행한다
+            // (FFG 전문가 답변: 위협 5개 미만이어도 발동 가능).
+            int remove = Math.Min(scheme.Threat, need);
+            if (remove > 0)
+                RemoveThreat(scheme, remove, scheme.Name, ThreatRemovalSource.Encounter);
             foreach (Card c in EncounterDiscard.ToList())
             {
                 EncounterDiscard.Remove(c);
@@ -447,7 +450,7 @@ namespace MarvelChampionsPC.Engine
                 cat.EngagedWith = null;
                 cat.Zone = Zone.Play;
                 cat.Owner = Active;
-                cat.MaxHp = 3;
+                cat.MaxHp = cat.Def.Hp; // 구간63 E8 — 동료 인쇄 체력 6
                 Play.Add(cat);
                 Say($"{cat.Name}: 위협이 4개가 되어 동료로 조종합니다. (공격/저지 뒤 결과 피해 2점)");
                 OnAllyEnter(cat);
@@ -604,16 +607,24 @@ namespace MarvelChampionsPC.Engine
                     }
                     break;
                 }
-                case "60197": // 비틀 — 하수인 장착물 찾아 자기에게 장착
+                case "60197": // 비틀 — 하수인에게 장착할 수 있는 장착물만 찾아 자기에게 장착
                 {
-                    Card att = W113FindEncounter(c => c.Def.Kind == CardType.Attachment);
+                    // 구간63 E12 — 킹핀 전용(60165 등)·빌런 전용·히어로 전용 장착물은
+                    // 후보가 아니다. 장착 부수 효과(강인함·[[비행]]·차량 카운터)도 함께 적용한다.
+                    Card att = W113FindEncounter(c => W113CanAttachToMinion(c.Def, minion));
                     if (att != null)
                     {
                         Shuffle(EncounterDeck);
                         Say($"비틀: 장착물 {Josa.QEul(att.Name)} 찾아 자기에게 장착합니다.");
                         W113AttachTo(att, minion, minion.Name);
+                        if (W113Code(att, "60195") || W113Code(att, "60196"))
+                            AddStatus(minion, Status.Tough, att.Name);
+                        else if (W113Code(att, "60191") && !minion.GrantedTraits.Contains("Aerial"))
+                            minion.GrantedTraits.Add("Aerial");
+                        else if (HasTrait(att, "Vehicle"))
+                            att.Counters = 0;
                     }
-                    else Say("비틀: 조우 덱과 버린 카드 더미에 장착물이 없습니다.");
+                    else Say("비틀: 조우 덱과 버린 카드 더미에 하수인에게 장착할 수 있는 장착물이 없습니다.");
                     break;
                 }
                 case "60200": // 이반 바니오니스 — 가속 토큰 1개
@@ -632,18 +643,21 @@ namespace MarvelChampionsPC.Engine
         public void W113ShopProprietorRevealed(Card ally)
         {
             if (ally == null) return;
-            if (!Play.Contains(ally))
+            // 구간62 E2 — 이미 플레이 중이면 재진입이다(OnAllyEnter 핸들러가
+            // 다시 부른다). 쇄도는 공개될 때 한 번만 얻는다.
+            if (AllPlay.Contains(ally)) return;
+            Minions.Remove(ally);
+            ally.Zone = Zone.Play;
+            ally.Owner = Active;
+            ally.MaxHp = ally.Def.Hp;
+            Play.Add(ally);
+            Say($"가게 주인: {Active.Label}의 조종 아래 플레이에 놓입니다.");
+            OnAllyEnter(ally);
+            if (!GameEnded)
             {
-                Minions.Remove(ally);
-                ally.Zone = Zone.Play;
-                ally.Owner = Active;
-                ally.MaxHp = ally.Def.Hp;
-                Play.Add(ally);
-                Say($"가게 주인: {Active.Label}의 조종 아래 플레이에 놓입니다.");
-                OnAllyEnter(ally);
+                Say("가게 주인: 쇄도를 얻습니다.");
+                Surge("가게 주인");
             }
-            Say("가게 주인: 쇄도를 얻습니다.");
-            Surge("가게 주인");
             Ui.Refresh();
         }
 
@@ -790,6 +804,12 @@ namespace MarvelChampionsPC.Engine
                             SetAside.Remove(found);
                             Say($"킹핀의 영향력: 네메시스 부가 음모 {Josa.QEul(found.Name)} 찾아 공개합니다.");
                             using (As(credit)) PutSideScheme(found, scheme.Name, true);
+                            // 구간63 P2 — 찾아 공개한 뒤에도 위협 3개를 놓는다.
+                            if (SideSchemes.Contains(found))
+                            {
+                                Say($"킹핀의 영향력: {credit.Label}의 네메시스 부가 음모에 위협 3개를 놓습니다.");
+                                PlaceThreat(found, 3, scheme.Name);
+                            }
                         }
                         else Say("킹핀의 영향력: 찾을 네메시스 부가 음모가 없습니다.");
                     }
@@ -927,8 +947,9 @@ namespace MarvelChampionsPC.Engine
                         bool spend = W113Ask(treachery.Name,
                             $"아무 종류의 자원 1개를 소비하겠습니까? 넘어가면 메인 음모에 위협 1개를 놓습니다. ({i + 1}/{speed})",
                             treachery.Def.Code, "자원을 소비한다") &&
-                            W93SpendMix("w", treachery.Name, treachery.Def.Code);
-                        if (!spend) PlaceThreat(MainScheme, 1, treachery.Name);
+                            W93SpendMix("a", treachery.Name, treachery.Def.Code);   // 구간62 E7 — 종류 무관 자원 1개(만능 전용 아님)
+                        // 구간62 E13 — 배반을 공개한 플레이어의 메인 음모에 놓는다.
+                        if (!spend) PlaceThreat(W113MainSchemeFor(Active), 1, treachery.Name);
                     }
                     break;
                 }
@@ -1132,6 +1153,19 @@ namespace MarvelChampionsPC.Engine
             W113SetAsideSchemes.Remove(next);
             if (current != null)
             {
+                // 구간62 P7 — FAQ: 교체되는 이전 메인 음모의 장착물은 전부 버린다
+                // (감시 아래 등도 새 음모로 옮겨가지 않는다).
+                foreach (Card att in current.Attachments.ToList())
+                {
+                    current.Attachments.Remove(att);
+                    att.Host = null;
+                    Say($"{source}: 이전 메인 음모의 장착물 {Josa.QEul(att.Name)} 버립니다.");
+                    if (att.Def != null && att.Def.Faction == Faction.Encounter &&
+                        !IsCampaignAllyCard(att.Def))
+                        ToEncounterDiscard(att);
+                    else
+                        DiscardFromPlay(att, source);
+                }
                 current.Threat = 0;
                 current.Zone = Zone.SetAside;
                 W113SetAsideSchemes.Add(current);
@@ -1218,6 +1252,32 @@ namespace MarvelChampionsPC.Engine
                 case "60193": // 아울 — 관통
                     W113ActivationPiercing = true;
                     break;
+                case "60144": // 업소빙 맨 — 강제 난입: 덱 맨 위를 끼우고 자원 종류마다 공격력 +1
+                {
+                    if (Deck.Count == 0 && Discard.Count > 0)
+                    {
+                        foreach (Card c in Discard) { ResetCard(c); Deck.Add(c); c.Zone = Zone.Deck; }
+                        Discard.Clear();
+                        Shuffle(Deck);
+                        Say("덱이 비어 버린 카드 더미를 섞어 다시 만듭니다. (뒷면 조우 카드 1장)");
+                        Wave3GiveFacedownEncounter(Active, "덱 재순환");
+                    }
+                    if (Deck.Count > 0)
+                    {
+                        Card tucked = Deck[0];
+                        Deck.RemoveAt(0);
+                        tucked.Host = attacker;
+                        tucked.Zone = Zone.Play;
+                        attacker.Attachments.Add(tucked);
+                        var kinds = new HashSet<string>();
+                        foreach (Card t in attacker.Attachments)
+                            if (t.Def != null && t.Def.Faction != Faction.Encounter && t.Def.Res != null)
+                                foreach (string r in t.Def.Res) kinds.Add(r);
+                        bonus += kinds.Count;
+                        Say($"업소빙 맨: 덱 맨 위 카드 {Josa.QEul(tucked.Name)} 아래에 끼웁니다. 끼워진 카드의 서로 다른 자원 종류 {kinds.Count}가지라 이번 공격의 공격력 +{kinds.Count}를 얻습니다.");
+                    }
+                    break;
+                }
                 case "60159a": case "60160a": // 킹핀 1면 — 공격 대신 암약(중앙 훅에서 대체)
                     break;
                 case "60159b": case "60160b": // 킹핀 2면 — 하수인과 교전 안 했으면 추가 부스트(+압살)
@@ -1266,11 +1326,12 @@ namespace MarvelChampionsPC.Engine
             {
                 switch (attacker.Def.Code)
                 {
-                    case "60140": // 맨불 — 초과 피해만큼 위협(훅이 W113ManBullExcessThisAttack에 기록)
-                        if (W113ManBullExcessThisAttack > 0)
+                    case "60140": // 맨불 — 초과 피해만큼 위협(구간62 E12: 적 공격 프레임에서 기록)
+                        if (W113AttackExcessAttacker == attacker && W113AttackExcessThisAttack > 0)
                         {
-                            Say($"맨불: 초과 피해 {W113ManBullExcessThisAttack}점만큼 메인 음모에 위협을 놓습니다.");
-                            W113PlaceThreatOnMain(W113ManBullExcessThisAttack, "맨불", Active);
+                            Say($"맨불: 초과 피해 {W113AttackExcessThisAttack}점만큼 메인 음모에 위협을 놓습니다.");
+                            W113PlaceThreatOnMain(W113AttackExcessThisAttack, "맨불",
+                                W113PlayAreaOwner(attacker) ?? Active);
                         }
                         break;
                     case "60146": // 드랭 — 탄막 카운터 + 간접 피해
@@ -1289,7 +1350,10 @@ namespace MarvelChampionsPC.Engine
                     // 웨이브11 검수 — 공격으로 실제 피해를 받은 히어로만 기절시킨다(교차 방어 포함).
                     Card hurtHero = LastAttackDamagedCharacters.FirstOrDefault(c =>
                         Players.Any(p => p != null && p.Identity == c));
-                    if (cane != null && LastAttackFromVillain && hurtHero != null)
+                    // 구간63 E6 — LastAttackFromVillain은 부스트 뽑기 시작에서 꺼져
+                    // 항상 거짓이었다. 공격자가 킹핀 빌런임이 이미 확인됐으므로
+                    // 실제 피해 기록만으로 판정한다.
+                    if (cane != null && hurtHero != null)
                     {
                         bool wasStunned = hurtHero.Stunned;
                         AddStatus(hurtHero, Status.Stunned, cane.Name);
@@ -1309,7 +1373,8 @@ namespace MarvelChampionsPC.Engine
                 // 보데가에서의 전투 — 공격받은 캐릭터의 플레이 영역
                 W113BodegaAfterAttack(attacker);
             }
-            W113ManBullExcessThisAttack = -1;
+            // 구간62 E12 — 초과 피해 기록은 ★부스트(60140) 해결까지 남긴다.
+            // 다음 적 공격/부스트 뽑기 시작(W113BeginAttackExcessRecord)에서 비운다.
             W113ClearActivationFlags();
             Ui.Refresh();
         }
@@ -1392,8 +1457,21 @@ namespace MarvelChampionsPC.Engine
                     else Say("미술품 도둑(부스트): 옮길 [[미술품]] 장착물이 없습니다.");
                     break;
                 }
-                case "60140": // 맨불 — 공격이면 초과 피해 위협(공격 뒤 훅과 공유)
-                    Say("맨불(부스트): 이 활성화가 공격이면 초과 피해만큼 메인 음모에 위협을 놓습니다.");
+                case "60140": // 맨불 — 공격이면 초과 피해 위협(구간62 E12)
+                    // 부스트 해결은 공격 피해 뒤라 기록된 초과 피해를 여기서 쓴다.
+                    // 암약 활성화(LastBoostKind != Attack)면 발동하지 않는다.
+                    if (LastBoostKind == BoostKind.Attack &&
+                        W113AttackExcessThisAttack > 0 &&
+                        (BoostActivatingEnemy == null ||
+                         W113AttackExcessAttacker == BoostActivatingEnemy))
+                    {
+                        Say($"맨불(부스트): 초과 피해 {W113AttackExcessThisAttack}점만큼 메인 음모에 위협을 놓습니다.");
+                        PlayerState owner = BoostActivatingEnemy != null
+                            ? W113PlayAreaOwner(BoostActivatingEnemy) : null;
+                        W113PlaceThreatOnMain(W113AttackExcessThisAttack, "맨불(부스트)",
+                            owner ?? Active);
+                    }
+                    else Say("맨불(부스트): 이 활성화가 공격이 아니거나 초과 피해가 없습니다.");
                     break;
                 case "60141": // 재판지 변경 — 공개될 때 해결
                     W113ChangeOfVenue(Active, boost.Name);

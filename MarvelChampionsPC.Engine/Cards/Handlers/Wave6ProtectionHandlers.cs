@@ -16,7 +16,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             return ally != null && ally.Attachments.Any(a => a.Def != null &&
                 (a.Def.Code == "32013" || a.Def.Code == "32043" ||
-                 Game.TraitsContain(a.Def.Traits ?? "", "Training")));
+                 Game.TraitsContain(a.Def.Traits ?? "", "Training") || a.GrantedTraits.Contains("Training")));
         }
     }
 

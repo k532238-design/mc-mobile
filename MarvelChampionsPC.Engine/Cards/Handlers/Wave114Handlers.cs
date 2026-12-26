@@ -43,7 +43,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     }
 
     // ── 활성화 (루크 케이지 · 은혜 요청 · 4K 디지털 캠코더 · 잠복 ·
-    //    스파이더우먼 · 스쿼럴 걸 · 갈고리 발사기 · 워라밸 · 암시 3종)
+    //    스쿼럴 걸 · 갈고리 발사기 · 워라밸 · 암시 3종)
+    //    스파이더우먼(61016)은 반응 전용이라 클릭 행동이 아니다(구간64 E4).
     //    지속·반응 전용 카드도 클릭 시 안내를 낸다.
 
     [CardHandler("61002", Trigger = CardTrigger.Activate)]
@@ -55,7 +56,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     [CardHandler("61012", Trigger = CardTrigger.Activate)]
     [CardHandler("61013", Trigger = CardTrigger.Activate)]
     [CardHandler("61014", Trigger = CardTrigger.Activate)]
-    [CardHandler("61016", Trigger = CardTrigger.Activate)]
     [CardHandler("61017", Trigger = CardTrigger.Activate)]
     [CardHandler("61023", Trigger = CardTrigger.Activate)]
     [CardHandler("61024", Trigger = CardTrigger.Activate)]

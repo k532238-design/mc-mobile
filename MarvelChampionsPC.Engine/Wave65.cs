@@ -607,7 +607,7 @@ namespace MarvelChampionsPC.Engine
             using (As(owner)) Discard.Remove(pick);
             ResetCard(pick);
             pick.Zone = Zone.Hand;
-            Hand.Add(pick);
+            EnterHand(Active, pick);
             Say($"초능력 적응: 버린 카드 더미에서 {Josa.QEul(pick.Name)} 손에 넣습니다.");
             Ui.Refresh();
         }
@@ -851,8 +851,16 @@ namespace MarvelChampionsPC.Engine
                     Card c = HandLikeCards().FirstOrDefault(x => x.Def != null && x.Def.Code == "37008");
                     if (c == null) return false;
                     int cost = ComputeCost(c.Def);
-                    if (!PayThenDiscard(c, "타고난 민첩함", cost)) return false;
+                    bool paid;
+                    using (RecordDefensePaymentAs("타고난 민첩함"))   // 큰 변경 — 간접 전환 시 결제·카드 복원
+                        paid = PayThenDiscard(c, "타고난 민첩함", cost);
+                    if (!paid) return false;
                     W65AddCharge(1, "타고난 민첩함");
+                    Card gambitId = Identity;
+                    RecordDefenseRestore("타고난 민첩함 전하", () =>
+                    {
+                        if (gambitId != null && gambitId.Counters > 0) gambitId.Counters--;
+                    });
                     int bonus = W65ChargeCount;
                     box[0] += bonus;
                     Say($"타고난 민첩함: 방어 +{bonus} (총 {box[0]})");
@@ -879,6 +887,17 @@ namespace MarvelChampionsPC.Engine
                     box[0] += 2;   // 공격 -2 = 이번 공격 피해 -2
                     Say($"유도 스킬: 그 공격의 공격 -2 → 피해 2 감소 (유도 카운터 {j.Counters})");
                     if (j.Counters <= 0) DiscardFromPlay(j, "유도 카운터 소진");
+                    // 큰 변경 — 간접 전환 시 유도 카운터 복원(버려졌으면 플레이로 복귀).
+                    PlayerState judoOwner = Active;
+                    RecordDefenseRestore("유도 스킬", () =>
+                    {
+                        if (judoOwner.Discard.Remove(j))
+                        {
+                            j.Zone = Zone.Play;
+                            judoOwner.Play.Add(j);
+                        }
+                        j.Counters++;
+                    });
                     return true;
                 }
             });
@@ -903,9 +922,14 @@ namespace MarvelChampionsPC.Engine
                     Card c = HandLikeCards().FirstOrDefault(x => x.Def != null && (x.Def.Code == "38016" || x.Def.Code == "52015"));   // Wave 9 — 재판 52015
                     if (c == null) return false;
                     int cost = ComputeCost(c.Def);
-                    if (!PayThenDiscard(c, "오늘은 안 돼!", cost)) return false;
+                    bool paid;
+                    using (RecordDefensePaymentAs("오늘은 안 돼!"))   // 큰 변경 — 간접 전환 시 결제·카드 복원
+                        paid = PayThenDiscard(c, "오늘은 안 돼!", cost);
+                    if (!paid) return false;
                     box[0] += 2;
                     Active.W65NotToday = true;
+                    PlayerState notTodayOwner = Active;
+                    RecordDefenseRestore("오늘은 안 돼! 후속", () => { notTodayOwner.W65NotToday = false; });
                     Say($"오늘은 안 돼!: 방어 +2 (총 {box[0]})");
                     return true;
                 }
@@ -1404,8 +1428,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (mansion == null || mansion.Exhausted || IsTextBlanked(mansion)) return;
             // 웨이브6 검수 — 본판(32049)과 동일: 일상 형태가 [[뮤턴트]]인 플레이어만 발동.
-            bool allowed = Form == Form.AlterEgo && AlterDef != null &&
-                           TraitsContain(AlterDef.Traits ?? "", "Mutant");
+            bool allowed = Form == Form.AlterEgo && HasTrait(Identity, "Mutant");
             if (!allowed)
             {
                 Say("엑스맨션: 일상 형태가 [[뮤턴트]] 특성을 가진 플레이어만 발동할 수 있습니다.");

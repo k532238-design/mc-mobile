@@ -34,7 +34,7 @@ namespace MarvelChampionsPC.Engine
                             dmg += ups;
                         Say("반대 신문: " + t.Name + "에게 피해 " + dmg + "점");
                         Ui.Animate(AnimKind.HeroStrike, t.Uid, dmg.ToString());
-                        DealDamage(t, dmg, false, "반대 신문", true);
+                        StrikeAndRetaliate(Identity, t, dmg, "반대 신문", true);   // 구간61 E3 — 공격 이벤트도 공격(레이더 센스·보복)
                     }
                     break;
                 }
@@ -83,7 +83,7 @@ namespace MarvelChampionsPC.Engine
                         if (ups <= 0) continue;
                         int dmg = per * ups;
                         Say("난장판: " + foe.Name + "에게 피해 " + dmg + "점 (업그레이드 " + ups + "장)");
-                        DealDamage(foe, dmg, false, "난장판", true);
+                        StrikeAndRetaliate(Identity, foe, dmg, "난장판", true);   // 구간61 E3
                     }
                     break;
                 }
@@ -116,7 +116,7 @@ namespace MarvelChampionsPC.Engine
                         ResetCard(pick);
                         pick.Zone = Zone.Hand;
                         pick.Owner = Active;
-                        Hand.Add(pick);
+                        EnterHand(Active, pick);
                         Say("녹화 영상 연구: " + Josa.Eul(pick.Name) + " 손에 넣습니다.");
                     }
                     break;
@@ -135,7 +135,7 @@ namespace MarvelChampionsPC.Engine
                     if (foe != null && x > 0)
                     {
                         Say("위험을 무릅쓰고: " + foe.Name + "에게 피해 " + x + "점");
-                        DealDamage(foe, x, false, "위험을 무릅쓰고", true);
+                        StrikeAndRetaliate(Identity, foe, x, "위험을 무릅쓰고", true);   // 구간61 E3
                     }
                     if (!GameEnded)
                     {
@@ -170,7 +170,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             Card foe = PickEnemy("악을 보지도 듣지도 말라 — 피해 3");
                             if (foe != null)
-                                DealDamage(foe, 3, false, "악을 보지도 듣지도 말라", true);
+                                StrikeAndRetaliate(Identity, foe, 3, "악을 보지도 듣지도 말라", true);   // 구간61 E3
                         }
                     }
                     break;
@@ -220,7 +220,7 @@ namespace MarvelChampionsPC.Engine
             ResetCard(pick);
             pick.Zone = Zone.Hand;
             pick.Owner = echo;
-            echo.Hand.Add(pick);
+            EnterHand(echo, pick);
             _w111NoTuck.Add(pick);
             W111GrantDiscount(echo, 2, true, false, "사진 기억 반사");
             Say("사진 기억 반사: 끼워진 '" + Josa.QEul(pick.Name) + " 비용 -2로 플레이합니다.");
@@ -248,7 +248,7 @@ namespace MarvelChampionsPC.Engine
                 ResetCard(card);
                 card.Zone = Zone.Hand;
                 card.Owner = echo;
-                echo.Hand.Add(card);
+                EnterHand(echo, card);
                 Say("사진 기억 반사: '" + Josa.QEul(pick.Name) + " 플레이하지 않아 사진 기억 반사를 손으로 되돌립니다.");
             }
             Ui.Refresh();
@@ -278,26 +278,9 @@ namespace MarvelChampionsPC.Engine
                 case "60031":
                 case "60035":
                     return true;
-                case "60002":
-                case "60003":
-                case "60004":
-                case "60005":
-                case "60006":
-                case "60015":
-                case "60016":
-                case "60025":
-                case "60026":
-                case "60027":
-                case "60028":
-                case "60029":
-                case "60038":
-                case "60043":
-                case "60045":
-                case "60046":
-                case "60052":
-                case "60053":
-                case "60054":
-                    return true;   // 지속·반응·자원 전용 — 클릭 시 안내
+                // 구간61 P4 — 지속·반응·자원 전용 카드(60002~60006·60015·60016·
+                // 60025~60029·60038·60043·60045·60046·60052~60054)는 클릭 행동이
+                // 없으므로 활성화 대상이 아니다(핸들러 등록도 함께 제거).
                 default: return false;
             }
         }
@@ -362,7 +345,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(card);
                     card.Zone = Zone.Hand;
                     card.Owner = owner;
-                    owner.Hand.Add(card);
+                    EnterHand(owner, card);
                     Say("데어데블의 빌리 클럽: 손으로 되돌립니다.");
                     if (mode == "aerial")
                     {
@@ -501,7 +484,7 @@ namespace MarvelChampionsPC.Engine
                         ResetCard(tucked);
                         tucked.Zone = Zone.Hand;
                         tucked.Owner = owner;
-                        owner.Hand.Add(tucked);
+                        EnterHand(owner, tucked);
                         Say("비상 계획: 끼워진 " + Josa.Eul(tucked.Name) + " 플레이합니다.");
                         PlayCard(tucked);
                     }
@@ -518,7 +501,7 @@ namespace MarvelChampionsPC.Engine
                     card.Zone = Zone.Discard;
                     owner.Discard.Add(card);
                     Say("악마와의 춤: 버려 " + host.Name + "에게 피해 3점");
-                    if (Enemies.Contains(host)) DealDamage(host, 3, false, "악마와의 춤", true);
+                    if (Enemies.Contains(host)) StrikeAndRetaliate(Identity, host, 3, "악마와의 춤", true);   // 구간61 E3 — (attack) 행동
                     break;
                 }
                 case "60035": // 도난당한 사이 — [physical][physical] → 엘렉트라 장착 또는 버리기
@@ -613,7 +596,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(pick);
                     pick.Zone = Zone.Hand;
                     pick.Owner = echo;
-                    echo.Hand.Add(pick);
+                    EnterHand(echo, pick);
                     Say("근육 기억: " + Josa.Eul(pick.Name) + " 손에 넣습니다.");
                     break;
                 }

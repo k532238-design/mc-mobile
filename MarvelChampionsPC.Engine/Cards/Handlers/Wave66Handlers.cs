@@ -250,19 +250,19 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     [CardHandler("39054", Trigger = CardTrigger.MinionEnter)]
     public sealed class AvalancheEngageHandler : IMinionEnterHandler
     {
-        public void OnMinionEnter(CardRuntime rt, Card m) { rt.Game.W66AvalancheEngage(m); }
+        public void OnMinionEnter(CardRuntime rt, Card m) { /* 큰 변경 1 — 교전 강제 반응은 교전 훅이 맡는다. */ }
     }
 
     [CardHandler("39058", Trigger = CardTrigger.MinionEnter)]
     public sealed class ToadEngageHandler : IMinionEnterHandler
     {
-        public void OnMinionEnter(CardRuntime rt, Card m) { rt.Game.W66ToadEngage(m); }
+        public void OnMinionEnter(CardRuntime rt, Card m) { /* 큰 변경 1 — 교전 강제 반응은 교전 훅이 맡는다. */ }
     }
 
     [CardHandler("39069", Trigger = CardTrigger.MinionEnter)]
     public sealed class GunslingerEngageHandler : IMinionEnterHandler
     {
-        public void OnMinionEnter(CardRuntime rt, Card m) { rt.Game.W66GunslingerEngage(m); }
+        public void OnMinionEnter(CardRuntime rt, Card m) { /* 큰 변경 1 — 교전 강제 난입은 교전 훅이 맡는다(신속 전). */ }
     }
 
     // ── 빌런 (모조 II·III 공개될 때)

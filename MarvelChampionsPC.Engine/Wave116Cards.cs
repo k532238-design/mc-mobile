@@ -496,8 +496,11 @@ namespace MarvelChampionsPC.Engine
         {
             if (boost == null || boost.Def == null || GameEnded) return;
             PlayerState elektra = W116ElektraPlayer();
+            // 구간65 E1 — "기본 능력을 사용 중"일 때만 닌자 혜택. 비기본 방어
+            // 선언(공중제비 등)에서는 뒷면 부스트로 간다.
             bool elektraDefending = elektra != null && elektra.Identity != null &&
-                                    LastDefendingCharacter == elektra.Identity;
+                                    LastDefendingCharacter == elektra.Identity &&
+                                    W116BasicDefenseInProgress;
             switch (boost.Def.Code)
             {
                 case "63002":

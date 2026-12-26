@@ -355,7 +355,7 @@ namespace MarvelChampionsPC.Engine
                 if (found != null)
                 {
                     found.Zone = Zone.Hand;
-                    Hand.Add(found);
+                    EnterHand(Active, found);
                     Say($"프로페서: {Josa.QEul(found.Name)} 손에 넣습니다.");
                 }
                 Shuffle(Deck);
@@ -504,7 +504,7 @@ namespace MarvelChampionsPC.Engine
             pick.Host = null;
             ResetCard(pick);
             pick.Zone = Zone.Hand;
-            Hand.Add(pick);
+            EnterHand(Active, pick);
             Say($"페인티드 레이디: {Josa.QEul(pick.Name)} 손에 넣습니다.");
             Ui.Refresh();
             W71SuperpowerFeedback();   // 웨이브7 검수 — 도미노 전용 카드 능력
@@ -551,7 +551,7 @@ namespace MarvelChampionsPC.Engine
                     if (Choose(p) == 0)
                     {
                         top.Zone = Zone.Hand;
-                        Hand.Add(top);
+                        EnterHand(Active, top);
                         DealDamage(ally, 1, false, "아틀라스 베어", true);
                         Say($"아틀라스 베어: {Josa.QEul(top.Name)} 손에 넣습니다.");
                         Ui.Refresh();
@@ -739,6 +739,8 @@ namespace MarvelChampionsPC.Engine
                 Say($"시간 도약: 메인 음모에서 위협 {Josa.Eul(moved)} {Josa.QEuro(sv.Name)} 옮깁니다.");
                 // 결정8-4 — 위협 이동은 목적지 배치로 취급해 난입 창을 연다.
                 PlaceThreat(sv, moved, "시간 도약");
+                // 구간62 E8 — 위협 이동으로 메인 음모가 0이 돼도 선두는 뒤집힌다.
+                if (!GameEnded && Threat <= 0) W113CheckOutFrontFlip();
             }
             if (sv.Def.Kind == CardType.PlayerSideScheme) W71EnforcePssLimit();
             Ui.Refresh();
@@ -989,7 +991,7 @@ namespace MarvelChampionsPC.Engine
                     Discard.Remove(top);
                     ResetCard(top);
                     top.Zone = Zone.Hand;
-                    Hand.Add(top);
+                    EnterHand(Active, top);
                     Say($"울프스베인: {Josa.QIga(top.Name)} 말한 종류라 손에 넣습니다.");
                 }
                 else Say($"울프스베인: {Josa.QEun(top.Name)} 말한 종류가 아닙니다.");
@@ -1131,7 +1133,7 @@ namespace MarvelChampionsPC.Engine
                 Discard.Remove(found);
                 ResetCard(found);
                 found.Zone = Zone.Hand;
-                Hand.Add(found);
+                EnterHand(Active, found);
                 Say($"칼리반: {Josa.QEul(found.Name)} 손에 넣습니다.");
             }
             Ui.Refresh();
@@ -1330,7 +1332,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     Deck.Remove(pick);
                     pick.Zone = Zone.Hand;
-                    Hand.Add(pick);
+                    EnterHand(Active, pick);
                     Say($"호프 서머스: {Josa.QEul(pick.Name)} 손에 넣습니다.");
                 }
                 Shuffle(Deck);

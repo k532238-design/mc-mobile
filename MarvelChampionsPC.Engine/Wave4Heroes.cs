@@ -75,7 +75,7 @@ namespace MarvelChampionsPC.Engine
         public static bool IsTechniqueCard(Card c)
         {
             if (c == null || c.Def == null) return false;
-            return c.Def.Kind == CardType.Upgrade && TraitsContain(c.Def.Traits, TechniqueTrait);
+            return c.Def.Kind == CardType.Upgrade && (TraitsContain(c.Def.Traits, TechniqueTrait) || c.GrantedTraits.Contains(TechniqueTrait));   // 잔존 근사 30
         }
 
         /// <summary>지금 플레이 영역에 있는 [[테크닉]] 업그레이드.</summary>
@@ -461,7 +461,7 @@ namespace MarvelChampionsPC.Engine
             SetAside.Remove(dg);
             dg.Zone = Zone.Hand;
             dg.Owner = Active;
-            Hand.Add(dg);
+            EnterHand(Active, dg);
             bool played = PlayCard(dg);
             // 구간22 재검수와 같은 판정 — 플레이에 성공해 손으로 돌아온 경우는
             // 그대로 손에 두고, 실패했을 때만 다시 따로 놓는다.
@@ -750,7 +750,7 @@ namespace MarvelChampionsPC.Engine
                 Discard.Remove(pick);
                 ResetCard(pick);
                 pick.Zone = Zone.Hand;
-                Hand.Add(pick);
+                EnterHand(Active, pick);
                 Say($"밀도 제어: {Josa.Eul(pick.Name)} 손에 넣습니다.");
                 Ui.Refresh();
             }

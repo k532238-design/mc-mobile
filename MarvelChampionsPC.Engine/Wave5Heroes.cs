@@ -138,7 +138,7 @@ namespace MarvelChampionsPC.Engine
             if (found == null) return null;
             ResetCard(found);
             found.Zone = Zone.Hand;
-            Hand.Add(found);
+            EnterHand(Active, found);
             Say($"{reason}: {Josa.QEul(found.Name)} 찾아 손에 넣습니다.");
             Ui.Refresh();
             return found;
@@ -189,7 +189,7 @@ namespace MarvelChampionsPC.Engine
             chosen.Host = null;
             chosen.FaceDown = false;
             chosen.Zone = Zone.Hand;
-            Hand.Add(chosen);
+            EnterHand(Active, chosen);
             Say($"조지 스테이시: 장착된 {Josa.QEul(chosen.Name)} 손에 있는 것처럼 사용합니다.");
             bool played = PlayCard(chosen);
             // 구간25 재검수 — 플레이에 성공해 효과로 손에 돌아온 경우는 그대로 손에 두고
@@ -603,7 +603,7 @@ namespace MarvelChampionsPC.Engine
                             Card found = pick >= 0 && pick < p.Options.Count ? (Card)p.Options[pick].Tag : events[0];
                             Deck.Remove(found);
                             found.Zone = Zone.Hand;
-                            Hand.Add(found);
+                            EnterHand(Active, found);
                             Say($"고스트 스파이더: 덱에서 {Josa.QEul(found.Name)} 찾아 손에 넣습니다.");
                         }
                         else Say("고스트 스파이더: 덱에 아이덴티티 전용 이벤트가 없습니다.");
@@ -1562,7 +1562,7 @@ namespace MarvelChampionsPC.Engine
                     gs.Host = null;
                     ResetCard(gs);
                     gs.Zone = Zone.Hand;
-                    Hand.Add(gs);
+                    EnterHand(Active, gs);
                     Say("걱정하는 아버지: 조지 스테이시를 손에 넣고 이 의무를 게임에서 제거합니다.");
                 }
                 Play.Remove(c);

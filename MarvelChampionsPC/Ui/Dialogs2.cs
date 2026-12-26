@@ -341,6 +341,25 @@ namespace MarvelChampionsPC.Ui
             title.Margin = new Thickness(0, 0, 0, 12);
             side.Children.Add(title);
 
+            // 잔존 근사 14(2026-12-26) — 쉬는 시간(44046) 타이머 창: 경과 시간과
+            // 현재 회복량(1분당 1)을 실시간으로 보여 주고 [회복한다]만 둔다.
+            TextBlock breakTimerText = null;
+            DispatcherTimer breakTimer = null;
+            var breakStarted = DateTime.UtcNow;
+            if (prompt.BreakTimer)
+            {
+                breakTimerText = Theme.Txt("경과 0:00 · 회복 0", 20, Theme.Text, true);
+                breakTimerText.Margin = new Thickness(0, 0, 0, 12);
+                side.Children.Add(breakTimerText);
+                breakTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                breakTimer.Tick += (sender, e) =>
+                {
+                    int sec = (int)(DateTime.UtcNow - breakStarted).TotalSeconds;
+                    breakTimerText.Text = $"경과 {sec / 60}:{sec % 60:00} · 회복 {sec / 60}";
+                };
+                breakTimer.Start();
+            }
+
             // 강제 반응 창은 효과 내용을 함께 보여 준다(태스크마스터 알림창 등).
             // 예전에는 제목·카드·버튼만 떠서 무슨 효과인지 창만 보고 알 수 없었다.
             if (IsForcedReactionPrompt(prompt))
@@ -352,8 +371,17 @@ namespace MarvelChampionsPC.Ui
                 side.Children.Add(effect);
             }
 
-            // 공격/암약 + 부스트 = 최종 (v1.8.3) — 부스트 취소 카드를 판단할 수 있게 바로 보여 준다.
-            if (prompt.ShowBoostMath)
+            // 방어 선택 — 첫 줄 "공격 2", 둘째 줄 빨간 "부스터 x장"(뒷면 부스트 장수).
+            if (prompt.Mode == ChoiceMode.Defense)
+            {
+                var math = Theme.Txt($"{prompt.AttackWord} {prompt.BaseAmount}", 19, Theme.Text, true);
+                math.Margin = new Thickness(0, -4, 0, 0);
+                side.Children.Add(math);
+                var boostLine = Theme.Txt($"부스터 {prompt.BoostCardCount}장", 19, Theme.Red, true);
+                boostLine.Margin = new Thickness(0, 0, 0, 12);
+                side.Children.Add(boostLine);
+            }
+            else if (prompt.ShowBoostMath)
             {
                 var math = Theme.Txt($"{prompt.AttackWord} {prompt.BaseAmount} + 부스트 {prompt.BoostIcons} = {prompt.Amount}", 19, Theme.Text, true);
                 math.Margin = new Thickness(0, -4, 0, 12);
@@ -380,9 +408,12 @@ namespace MarvelChampionsPC.Ui
                 int idx = usable[k];
                 Choice opt = prompt.Options[idx];
                 // 강제 반응 알림창의 [확인]은 그대로 확인으로 보여 준다.
-                string label = usable.Count == 1 && opt.Label != "확인" ? "사용한다" : opt.Label;
+                string label = prompt.BreakTimer ? opt.Label
+                    : usable.Count == 1 && opt.Label != "확인" ? "사용한다" : opt.Label;
                 Border b = Theme.BigButton(label, () =>
                 {
+                    if (prompt.BreakTimer)
+                        prompt.TimerElapsedSeconds = (int)(DateTime.UtcNow - breakStarted).TotalSeconds;
                     result = idx;
                     _choiceResult = idx;
                     CloseModal((Grid)dim.Parent);
@@ -455,6 +486,8 @@ namespace MarvelChampionsPC.Ui
                 {
                     int i = usable[0];
                     if (i < 0) return;
+                    if (prompt.BreakTimer)
+                        prompt.TimerElapsedSeconds = (int)(DateTime.UtcNow - breakStarted).TotalSeconds;
                     result = i;
                     _choiceResult = i;
                     CloseModal(root);
@@ -464,6 +497,7 @@ namespace MarvelChampionsPC.Ui
 
             Audio.Play(SoundKind.Reveal);
             Pump();
+            if (breakTimer != null) breakTimer.Stop();
             CloseModal(root);
             return result;
         }

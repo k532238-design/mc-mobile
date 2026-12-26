@@ -497,6 +497,18 @@ namespace MarvelChampionsPC.Engine
                 // 구간11 재검수 C — 가속 아이콘은 시간대마다 다르므로 양을 시간대별로 다시 계산한다.
                 KangPlaceThreatPerZone(() => VillainPhaseStepOneAmount(), "빌런 페이즈");
             }
+            else if (IsW113ProtectionScenario && W113ProtectionSchemes.Count > 0)
+            {
+                // 구간62 E14 — 보호비 갈취: 에스컬레이션(인원 곱 없음)과 가속 토큰이
+                // 각 메인 음모마다 적용된다(룰북 Separate Main Schemes).
+                int perScheme = escBase + accel;
+                Say($"   — 보호비 갈취: 각 메인 음모에 위협 {perScheme} (위험 증가 {escBase} + 가속 {accel})");
+                foreach (Card s in W113ProtectionSchemes.ToList())
+                {
+                    if (GameEnded) break;
+                    PlaceThreat(s, perScheme, "빌런 페이즈");
+                }
+            }
             else PlaceThreat(MainScheme, amount, "빌런 페이즈");
             // v3.12.1 — 1단계 위협이 방지되었는지 기억한다(NORAD 2B 강제 반응 판정).
             StepOneThreatPlaced = IsVenomGoblin || kangSplit || LastPlacedThreatAmount > 0;
@@ -649,6 +661,10 @@ namespace MarvelChampionsPC.Engine
         ///   · 예) 2인 · 수렁 2 → 둘 다 2장 / 수렁 3 → 선 플레이어 3장, 두 번째 2장
         ///   (v3.8.3 까지는 수렁 수만큼 **모든 플레이어에게 각자** 더 줬다.)
         /// </summary>
+        /// <summary>봇 전 조합(2026-12-26) — 배분됐지만 아직 공개 안 된 조우 카드 보관소.
+        /// 공개 도중 게임이 끝나면 지역 목록에만 있던 나머지가 어느 구역에도 남지 않았다.</summary>
+        public readonly List<Card> DealtEncounterCards = new List<Card>();
+
         public void DealEncounterCards()
         {
             // 공개 멘트 세션 — 기존 뒷면 + 기본 + 수렁을 전체 장수로 잡고,
@@ -688,6 +704,16 @@ namespace MarvelChampionsPC.Engine
                     // 덱 맨 위와 교환한 카드도 배분분이다 — 위치(개수)로 회수한다.
                     w91Dealt = Active.FacedownEncounters.Skip(startIdx).Take(dealtCount).ToList();
                     foreach (Card dc in w91Dealt) Active.FacedownEncounters.Remove(dc);
+                    // 구간63 E13 — 배분 직후 로비 반응(교체분 반영).
+                    for (int di = 0; di < w91Dealt.Count; di++)
+                    {
+                        Active.FacedownEncounters.Add(w91Dealt[di]);
+                        Card result = W113OfferRobbieResponse(Active, w91Dealt[di]);
+                        if (result != null) Active.FacedownEncounters.Remove(result);
+                        w91Dealt[di] = result;
+                    }
+                    w91Dealt = w91Dealt.Where(c => c != null).ToList();
+                    DealtEncounterCards.AddRange(w91Dealt);
                 }
                 for (int i = 0; i < per && !GameEnded; i++)
                 {
@@ -695,13 +721,29 @@ namespace MarvelChampionsPC.Engine
                     if (W97OfferReconPrevent(Active))
                     {
                         AdjustEncounterRevealPlanned(Active, -1);
-                        if (w91Info && i < w91Dealt.Count) EncounterDeck.Insert(0, w91Dealt[i]);
+                        if (w91Info && i < w91Dealt.Count) { DealtEncounterCards.Remove(w91Dealt[i]); EncounterDeck.Insert(0, w91Dealt[i]); }
                         continue;
                     }
                     // 공개 멘트 사유 — 첫 장은 기본, 나머지는 수렁 때문에 추가된 카드다.
                     SetPendingRevealReason(i == 0 ? "" : "수렁");
                     if (w91Info && i < w91Dealt.Count)
+                    {
+                        DealtEncounterCards.Remove(w91Dealt[i]);
                         RevealDealtEncounterCard(w91Dealt[i], i == 0 ? "조우 카드" : "추가 조우 카드(수렁)", Active);
+                    }
+                    else if (W113RobbieAvailable())
+                    {
+                        // 구간63 E13 — 공개 직전 뒷면으로 나눠 로비 반응 창을 연다.
+                        Card dc = TopEncounter();
+                        if (dc == null) { NoticeNoEncounterDeck(); break; }
+                        Active.FacedownEncounters.Add(dc);
+                        Card result = W113OfferRobbieResponse(Active, dc);
+                        if (result != null)
+                        {
+                            Active.FacedownEncounters.Remove(result);
+                            RevealDealtEncounterCard(result, i == 0 ? "조우 카드" : "추가 조우 카드(수렁)", Active);
+                        }
+                    }
                     else
                         RevealEncounterCard(i == 0 ? "조우 카드" : "추가 조우 카드(수렁)");
                 }
@@ -773,6 +815,26 @@ namespace MarvelChampionsPC.Engine
                 dealt = rebuilt;
             }
 
+            // 구간63 E13 — 배분 직후, 공개 전에 로비 로버트슨 반응을 제시한다.
+            if (W113RobbieAvailable())
+            {
+                var robbieDealt = new List<KeyValuePair<PlayerState, Card>>();
+                foreach (KeyValuePair<PlayerState, Card> kv in dealt)
+                {
+                    kv.Key.FacedownEncounters.Add(kv.Value);
+                    Card result = W113OfferRobbieResponse(kv.Key, kv.Value);
+                    if (result != null)
+                    {
+                        kv.Key.FacedownEncounters.Remove(result);
+                        robbieDealt.Add(new KeyValuePair<PlayerState, Card>(kv.Key, result));
+                        if (result != kv.Value && dealtReasons.TryGetValue(kv.Value, out string rr))
+                            dealtReasons[result] = rr;
+                    }
+                    else AdjustEncounterRevealPlanned(kv.Key, -1);
+                }
+                dealt = robbieDealt;
+            }
+            foreach (KeyValuePair<PlayerState, Card> kv in dealt) DealtEncounterCards.Add(kv.Value);
             // ③ 공개·해결 — 플레이어 순서로, 그 플레이어가 받은 카드를 받은 순서대로
             foreach (PlayerState p in order)
             {
@@ -789,6 +851,7 @@ namespace MarvelChampionsPC.Engine
                     string dealtReason;
                     if (!dealtReasons.TryGetValue(kv.Value, out dealtReason)) dealtReason = nth == 1 ? "" : "수렁";
                     SetPendingRevealReason(dealtReason);
+                    DealtEncounterCards.Remove(kv.Value);
                     RevealDealtEncounterCard(kv.Value, dealtReason == "수렁" ? "추가 조우 카드(수렁)" : "조우 카드", p);
                 }
                 // v3.15.14 — RRG 1.8: 서지로 이 플레이어에게 뒷면으로 들어온 카드는
@@ -888,8 +951,18 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>부스트 카드 중 '이번 활성화에 부스트 N장 추가'를 주는 카드가 있으면 그만큼 더 뽑는다.</summary>
+        /// <summary>
+        /// 결정(2026-12-26) — 이번 활성화에 부스트 카드를 새로 주는 것이 전부 금지됐는가.
+        /// "Do not give … a boost card"(단수) 문구도 기본 1장만이 아니라 추가분까지
+        /// 전부 금지로 통일한다(하이드라 제트 병사의 "any boost cards"와 동일).
+        /// 이미 주어진 뒷면 부스트의 공개는 이전 결정대로 그대로 일어난다 —
+        /// 금지는 새로 주는 단계만 막는다.
+        /// </summary>
+        public bool BoostGiveForbidden;
+
         private int ExtraBoostCount(Card boost)   // 웨이브6 검수 C — 빌런 조건부 추가 부스트(32132~32135) 판정 때문에 인스턴스 메서드
         {
+            if (BoostGiveForbidden) return 0;   // 결정(2026-12-26) — ★추가 부스트도 전부 금지
             if (boost == null || boost.Def == null) return 0;
             if (BoostAbilityCanceled(boost)) return 0;   // 구간10 — 취소된 카드의 ★추가 부스트도 없다
             switch (boost.Def.Code)
@@ -920,11 +993,13 @@ namespace MarvelChampionsPC.Engine
                 case "45164":   // 웨이브8 검수 — 아포칼립스의 요원 ★: 추가 부스트 1장
                 case "45165":   // 웨이브8 검수 — 세계적 위기 ★: 추가 부스트 1장
                 case "50122":   // v3.16.14 — 사이오닉 강화 ★: 추가 부스트 1장
+                case "56163":   // 구간57 E4 — 임페리우스 렉스! ★: 이번 활성화 부스트 1장 추가
                     // 구간23 P3 — 위 카드들은 무조건 1장 추가다. 전에는 아래 51042의
                     // 선택형 처리로 흘러가 극한의 위험 창이 뜨고 거절하면 추가가 없었다.
                     return 1;
                 case "51042": return W95ExtremeRiskBoost();   // Wave 9 — 극한의 위험 ★: 선택 추가 부스트 + 드로우
                 case "60074": case "60120": return W112ExtraBoostCount(boost);   // Wave 11 — 모든 것이 무기다·핸드의 감시자 ★ 추가 부스트
+                case "57025":   // 구간58 E1 — 모방 ★: 이번 활성화 부스트 1장 추가
                 case "50147":   // v3.16.14 — 고체 음파 ★: 추가 부스트 1장
                     return 1;
                 case "53032":   // Wave 9 — 서펜트 병사 ★: 추가 부스트 1장
@@ -1002,6 +1077,7 @@ namespace MarvelChampionsPC.Engine
             _boostStateStack.Clear();
             _boostFramesResolved.Clear();
             _boostResolutionPending = false;
+            BoostGiveForbidden = false;   // 결정(2026-12-26) — 부스트 전부 금지도 활성화와 함께 거둔다
             ClearBoostCancelState();   // 구간22 재검수 E6/P1 — 취소 상태도 활성화와 함께 거둔다
             // 구간5B — 지연 부스트는 여기서 비우지 않는다. 하수인 공격 진입부의
             // ClearBoostState가 바깥 빌런 공격의 아직 공개 전인 부스트를 지우면 안 된다.
@@ -1013,8 +1089,8 @@ namespace MarvelChampionsPC.Engine
         // 부스트 공개·★ 해결 → 피해 계산. 전문 방어(03033) 등 "방어할 때" 결정은
         // 부스트 공개 전에 해야 하므로, 공격 부스트는 뽑는 대신 여기에 등록해 두고
         // 방어자 선언과 방어 보정 결정이 끝난 뒤(각 방어 분기에서) 공개한다.
-        private readonly Stack<(Card Attacker, Func<int> Draw, List<Card> PreDealt)> _pendingAttackBoosts =
-            new Stack<(Card, Func<int>, List<Card>)>();
+        private readonly Stack<(Card Attacker, Func<int> Draw, List<Card> PreDealt, bool Forbidden)> _pendingAttackBoosts =
+            new Stack<(Card, Func<int>, List<Card>, bool)>();
         /// <summary>다음 DrawBoostCards가 조우 덱 맨 위 대신 쓸, 개시 시점에 뒷면으로 나눠 둔 부스트 카드.</summary>
         private List<Card> _preDealtBoostCards;
         /// <summary>★부스트(27122)로 이번 공격이 간접 피해가 됐는가 — StrikeTarget에서 전환한다.</summary>
@@ -1036,11 +1112,34 @@ namespace MarvelChampionsPC.Engine
 
         public bool HasPendingAttackBoost => _pendingAttackBoosts.Count > 0;
 
+        /// <summary>이 공격자에게 뒷면으로 주어진 지연 부스트 카드 장수.</summary>
+        public int PendingAttackBoostCount(Card attacker) =>
+            HasPendingAttackBoostFor(attacker) ? _pendingAttackBoosts.Peek().PreDealt.Count : 0;
+
+        // 봇 전 조합(2026-12-26) — 카드 사용 취소 롤백이 지연 부스트 스택을
+        // 되돌리지 않으면, 덱으로 복원된 카드가 지연 목록에도 남아 중복되거나
+        // 목록에서만 사라져 유실된다. 스냅샷/복원을 제공한다.
+        public List<(Card Attacker, Func<int> Draw, List<Card> PreDealt, bool Forbidden)>
+            SnapshotPendingAttackBoosts() =>
+            _pendingAttackBoosts.Reverse()
+                .Select(e => (e.Attacker, e.Draw, new List<Card>(e.PreDealt), e.Forbidden)).ToList();
+
+        public void RestorePendingAttackBoosts(
+            List<(Card Attacker, Func<int> Draw, List<Card> PreDealt, bool Forbidden)> snap)
+        {
+            _pendingAttackBoosts.Clear();
+            if (snap == null) return;
+            foreach (var e in snap)
+                _pendingAttackBoosts.Push((e.Attacker, e.Draw, new List<Card>(e.PreDealt), e.Forbidden));
+        }
+
         /// <summary>공격 부스트 뽑기를 방어자 선언 뒤로 미룬다. draw는 아이콘 합을 돌려준다.
         /// attacker를 함께 기록해 중첩 공격의 부스트와 섞이지 않게 한다.</summary>
-        public void DeferAttackBoost(Card attacker, int count, Func<int> draw)
+        public void DeferAttackBoost(Card attacker, int count, Func<int> draw, bool boostForbidden = false)
         {
             if (draw == null) return;
+            // 결정(2026-12-26) — 부스트 전부 금지면 개시 시점에 나눠 주는 장수도 0이다.
+            if (boostForbidden) count = 0;
             // 같은 공격자의 낡은 지연분이 남아 있으면(취소 경로 누수) 새 공격 것으로 교체한다.
             if (_pendingAttackBoosts.Count > 0 && _pendingAttackBoosts.Peek().Attacker == attacker)
                 DiscardPendingAttackBoost(attacker);
@@ -1049,11 +1148,22 @@ namespace MarvelChampionsPC.Engine
             var preDealt = new List<Card>();
             for (int i = 0; i < count; i++)
             {
+                // 구간63 E5 — 대중의 지지(60163b): 뒷면 부스트를 받는 시점에 대체를 제시한다.
+                if (!boostForbidden && attacker != null && W113TryPublicSupportReplace(attacker))
+                {
+                    W113PublicSupportReplaced[attacker] =
+                        (W113PublicSupportReplaced.TryGetValue(attacker, out int done) ? done : 0) + 1;
+                    continue;
+                }
                 Card c = TopEncounter();
                 if (c == null) break;
                 preDealt.Add(c);
             }
-            _pendingAttackBoosts.Push((attacker, draw, preDealt));
+            // 근사 구조 개선 — 하늘 높이(53005)는 부스트 카드가 주어진 직후의 반응이라
+            // 방어자 선언 뒤 공개 시점이 아니라 나눠 준 지금 제시한다.
+            foreach (Card given in preDealt.ToList())
+                W97OfferUpUpAway(BoostKind.Attack, given, preDealt, attacker);
+            _pendingAttackBoosts.Push((attacker, draw, preDealt, boostForbidden));
         }
 
         /// <summary>구간38 E8 — 지연 공개 중인 공격에 부스트 카드 1장을 더 준다(하푼).
@@ -1061,6 +1171,15 @@ namespace MarvelChampionsPC.Engine
         public bool GiveAdditionalPendingBoost(Card attacker)
         {
             if (!HasPendingAttackBoostFor(attacker)) return false;
+            // 결정(2026-12-26) — 부스트 전부 금지 활성화에는 하푼 등 추가 지급도 없다.
+            if (_pendingAttackBoosts.Peek().Forbidden) return false;
+            // 구간63 E5 — 추가 지급도 대중의 지지 대체 대상이다.
+            if (attacker != null && W113TryPublicSupportReplace(attacker))
+            {
+                W113PublicSupportReplaced[attacker] =
+                    (W113PublicSupportReplaced.TryGetValue(attacker, out int done) ? done : 0) + 1;
+                return true;
+            }
             Card extra = TopEncounter();
             if (extra == null) return false;
             List<Card> preDealt = _pendingAttackBoosts.Peek().PreDealt;
@@ -1086,9 +1205,27 @@ namespace MarvelChampionsPC.Engine
         {
             if (!HasPendingAttackBoostFor(attacker)) return;
             if (attacker != null) _lastRevealedAttackBoostIcons.Remove(attacker);   // 구간48 E2 — 취소된 공격의 낡은 기록 제거
+            if (attacker != null) W113PublicSupportReplaced.Remove(attacker);   // 구간63 E5
             var entry = _pendingAttackBoosts.Pop();
             // 나눠 뒀던 부스트 카드는 공개하지 않고 조우 버린 더미로 보낸다.
-            foreach (Card c in entry.PreDealt) ToEncounterDiscard(c);
+            foreach (Card c in entry.PreDealt.ToList()) ToEncounterDiscard(c); // 봇 전 조합 — ToEncounterDiscard가 목록을 건드릴 수 있다
+        }
+
+        /// <summary>게임 종료 시 남은 지연 부스트를 전부 조우 버린 더미로 정리한다
+        /// (봇 전 조합 2026-12-26 — 활성화 도중 패배하면 뒷면 부스트가 어느 구역에도
+        /// 남지 않거나 크루 비활성 덱 저장본과 겹쳐 보였다).</summary>
+        public void DiscardAllPendingAttackBoosts()
+        {
+            while (_pendingAttackBoosts.Count > 0)
+            {
+                var entry = _pendingAttackBoosts.Pop();
+                foreach (Card c in entry.PreDealt.ToList()) ToEncounterDiscard(c);
+            }
+            if (_preDealtBoostCards != null)
+            {
+                foreach (Card c in _preDealtBoostCards.ToList()) ToEncounterDiscard(c);
+                _preDealtBoostCards = null;
+            }
         }
 
         /// <summary>
@@ -1099,6 +1236,11 @@ namespace MarvelChampionsPC.Engine
             bool allowIndirectConvert = true)
         {
             if (!HasPendingAttackBoostFor(src)) return;
+            // 큰 변경 — 부스트 공개가 시작되면 방어 소모 기록을 닫는다. ★ 해결 중
+            // 결제·소모는 방어 결정이 아니라 되돌릴 대상이 아니다.
+            DefenseCommitment revealEntry = _defenseCommitments.FirstOrDefault(e => e.Attacker == src)
+                ?? (_defenseCommitments.Count > 0 ? _defenseCommitments.Peek() : null);
+            if (revealEntry != null) revealEntry.Recording = false;
             var entry = _pendingAttackBoosts.Pop();
             Func<int> draw = entry.Draw;
             _preDealtBoostCards = entry.PreDealt;
@@ -1116,6 +1258,20 @@ namespace MarvelChampionsPC.Engine
                 amount = ApplyPreemptiveStrike(amount);
             if (GmwBoostAttackKeyword(src, "16117", "16134", "27169")) overkill = true;
             if (EnemyAttackHasOverkill(src)) overkill = true;
+            // 근사 구조 개선 — 소드맨(58022)은 부스트 카드가 뒤집힌 뒤의 히어로 반응이라
+            // ★능력 해결 전에 제시한다. 방어 흐름이 무장한 경우에만(방어되지 않은 공격).
+            if (W105SwordsmanWindowAttacker != null && W105SwordsmanWindowAttacker == src &&
+                BoostCards.Count > 0)
+            {
+                W105SwordsmanWindowAttacker = null;
+                W105SwordsmanDeclared = W105OfferSwordsmanDefender(src);
+                if (W105SwordsmanDeclared != null)
+                {
+                    LastDefender = W105SwordsmanDeclared;
+                    LastDefendingCharacter = W105SwordsmanDeclared;
+                    LastAttackUndefended = false;
+                }
+            }
             // 부스트 ★능력을 공격 피해 전에 해결한다(방어자 선언 뒤 · 피해 계산 전).
             if (!BoostPreResolved) ResolveBoostEffectsPreDamage();
             if (IsRiskyBusiness && villainBefore != null && Villain != villainBefore &&
@@ -1205,6 +1361,14 @@ namespace MarvelChampionsPC.Engine
             /// <summary>이 공격의 방어 보정 창에서 쓴 전문 방어(소유자, 카드).</summary>
             public List<(PlayerState Owner, Card Card)> ExpertDefenses =
                 new List<(PlayerState, Card)>();
+            /// <summary>큰 변경 — 전문 방어 외 방어 보정·방어 모드 카드 소모의 복원 동작.
+            /// 순수 방어 소모(소진·카운터·결제·카드 자체)만 기록하고, 부수 효과가
+            /// 이미 해결된 카드(필사의 방어 준비·물러서지 않는다 기절·되받아치기
+            /// 반격·펄서 실드 변신/준비)는 이중 이득이라 기록하지 않는다.</summary>
+            public List<(string Label, Action Restore)> Restores =
+                new List<(string, Action)>();
+            /// <summary>방어 결정 구간에서만 소모를 기록한다(부스트 공개 시작 시 닫힘).</summary>
+            public bool Recording = true;
             public bool RolledBack;
         }
 
@@ -1245,6 +1409,166 @@ namespace MarvelChampionsPC.Engine
             _defenseCommitments.Peek().ExpertDefenses.Add((Active, card));
         }
 
+        /// <summary>큰 변경 — 방어 보정·방어 모드 소모의 복원 동작을 현재 공격
+        /// 장부에 기록한다. 기록 구간(방어 선택~부스트 공개 전)이 아니면 무시한다.</summary>
+        internal void RecordDefenseRestore(string label, Action restore)
+        {
+            if (restore == null || _defenseCommitments.Count == 0) return;
+            DefenseCommitment entry = _defenseCommitments.Peek();
+            if (!entry.Recording || entry.RolledBack) return;
+            entry.Restores.Add((label ?? "방어 소모", restore));
+        }
+
+        /// <summary>큰 변경 — 이 공격이 간접 전환으로 방어 소모가 되돌려졌는가.
+        /// 뻔뻔한 방어 반격처럼 전환 뒤에 해결되는 부수 효과를 건너뛰는 데 쓴다.</summary>
+        internal bool DefenseRollbackHappened(Card attacker)
+        {
+            DefenseCommitment entry = _defenseCommitments.FirstOrDefault(e => e.Attacker == attacker);
+            return entry != null && entry.RolledBack;
+        }
+
+        // 큰 변경 — 방어 카드 결제 복원. 결제 헬퍼(PayThenDiscard·MtsPayAndDiscard·
+        // V38PayAndDiscard·W6PayMix)는 평소 결제까지 기록하지 않고, 방어 소모
+        // 호출처가 RecordDefensePaymentAs로 감싼 경우에만 결제 직전/직후 상태를
+        // 비교해 역동작(결제 카드·플레이한 카드 손패 복귀, 생성기 소진 해제,
+        // 카운터·피해 복원)을 장부에 남긴다. 한도 소모(LimitUsage)는 복원
+        // 대상에서 빠지고, 일회성 할인 소모는 잔존 근사 29로
+        // ConsumeOneShotDiscounts가 소모 전 스냅샷을 장부에 남겨 복원된다.
+        private readonly List<string> _defensePaymentLabels = new List<string>();
+
+        internal DefensePaymentLabelScope RecordDefensePaymentAs(string label)
+        {
+            _defensePaymentLabels.Add(label ?? "방어 카드");
+            return new DefensePaymentLabelScope(this);
+        }
+
+        internal struct DefensePaymentLabelScope : IDisposable
+        {
+            private readonly Game _g;
+            internal DefensePaymentLabelScope(Game g) { _g = g; }
+            public void Dispose()
+            {
+                if (_g != null && _g._defensePaymentLabels.Count > 0)
+                    _g._defensePaymentLabels.RemoveAt(_g._defensePaymentLabels.Count - 1);
+            }
+        }
+
+        internal sealed class DefensePaymentSnapshot
+        {
+            public string Label;
+            public Dictionary<PlayerState, HashSet<Card>> Hand = new Dictionary<PlayerState, HashSet<Card>>();
+            public Dictionary<PlayerState, HashSet<Card>> Discard = new Dictionary<PlayerState, HashSet<Card>>();
+            public Dictionary<PlayerState, HashSet<Card>> Play = new Dictionary<PlayerState, HashSet<Card>>();
+            public Dictionary<Card, Card> AttachmentHost = new Dictionary<Card, Card>();
+            public Dictionary<Card, (bool Exhausted, int Counters, int Damage)> State =
+                new Dictionary<Card, (bool, int, int)>();
+        }
+
+        /// <summary>방어 결제 기록 구간이면 결제 직전 상태를 찍는다(아니면 null).</summary>
+        internal DefensePaymentSnapshot BeginDefensePaymentSnapshot()
+        {
+            if (_defensePaymentLabels.Count == 0 || _defenseCommitments.Count == 0 ||
+                !_defenseCommitments.Peek().Recording)
+                return null;
+            var snap = new DefensePaymentSnapshot
+            {
+                Label = _defensePaymentLabels[_defensePaymentLabels.Count - 1]
+            };
+            foreach (PlayerState p in Players)
+            {
+                if (p == null) continue;
+                snap.Hand[p] = new HashSet<Card>(p.Hand);
+                snap.Discard[p] = new HashSet<Card>(p.Discard);
+                snap.Play[p] = new HashSet<Card>(p.Play);
+                var cards = new List<Card>();
+                if (p.Identity != null) cards.Add(p.Identity);
+                cards.AddRange(p.Play);
+                foreach (Card c in cards.ToList())
+                {
+                    if (c == null) continue;
+                    snap.State[c] = (c.Exhausted, c.Counters, c.Damage);
+                    if (c.Attachments == null) continue;
+                    foreach (Card a in c.Attachments)
+                    {
+                        if (a == null) continue;
+                        snap.AttachmentHost[a] = c;
+                        snap.State[a] = (a.Exhausted, a.Counters, a.Damage);
+                    }
+                }
+            }
+            return snap;
+        }
+
+        /// <summary>결제 직후 상태와 비교해 역동작을 장부에 기록한다.</summary>
+        internal void EndDefensePaymentSnapshot(DefensePaymentSnapshot snap)
+        {
+            if (snap == null) return;
+            var ops = new List<Action>();
+            foreach (PlayerState p in Players)
+            {
+                if (p == null || !snap.Hand.ContainsKey(p)) continue;
+                PlayerState owner = p;
+                foreach (Card c in snap.Hand[p])
+                {
+                    if (c == null || owner.Hand.Contains(c)) continue;
+                    Card card = c;
+                    if (owner.Discard.Contains(card))
+                        ops.Add(() =>
+                        {
+                            if (!owner.Discard.Remove(card)) return;
+                            card.Zone = Zone.Hand;
+                            EnterHand(owner, card, false);   // 잔존 근사 17 — 방어 결제 복원은 진입이 아니다
+                        });
+                }
+                foreach (Card c in snap.Play[p])
+                {
+                    if (c == null || owner.Play.Contains(c)) continue;
+                    Card card = c;
+                    if (owner.Discard.Contains(card))
+                        ops.Add(() =>
+                        {
+                            if (!owner.Discard.Remove(card)) return;
+                            card.Zone = Zone.Play;
+                            owner.Play.Add(card);
+                        });
+                }
+            }
+            foreach (KeyValuePair<Card, Card> kv in snap.AttachmentHost)
+            {
+                Card card = kv.Key, host = kv.Value;
+                if (host.Attachments != null && host.Attachments.Contains(card)) continue;
+                PlayerState owner = Players.FirstOrDefault(p => p != null && p.Discard.Contains(card));
+                if (owner == null) continue;
+                ops.Add(() =>
+                {
+                    if (!owner.Discard.Remove(card)) return;
+                    card.Host = host;
+                    card.Zone = Zone.Play;
+                    if (host.Attachments != null && !host.Attachments.Contains(card))
+                        host.Attachments.Add(card);
+                });
+            }
+            foreach (KeyValuePair<Card, (bool Exhausted, int Counters, int Damage)> kv in snap.State)
+            {
+                Card card = kv.Key;
+                (bool wasExhausted, int counters, int damage) = kv.Value;
+                bool exhaustedNow = card.Exhausted, countersChanged = card.Counters < counters,
+                     damageChanged = card.Damage > damage;
+                if ((!wasExhausted && exhaustedNow) || countersChanged || damageChanged)
+                    ops.Add(() =>
+                    {
+                        if (!wasExhausted) card.Exhausted = false;
+                        if (card.Counters < counters) card.Counters = counters;
+                        if (card.Damage > damage) card.Damage = damage;
+                    });
+            }
+            if (ops.Count == 0) return;
+            RecordDefenseRestore(snap.Label, () =>
+            {
+                foreach (Action op in ops) op();
+            });
+        }
+
         /// <summary>
         /// 간접 전환 확정 시 이 공격의 방어 소모를 되돌린다. 방어자는 선언 전
         /// 준비 상태였고 지금 소진돼 있을 때만 준비시키고(부스트 효과로 소진된
@@ -1274,10 +1598,18 @@ namespace MarvelChampionsPC.Engine
                     if (holder == null) continue;
                     holder.Discard.Remove(card);
                     card.Zone = Zone.Hand;
-                    holder.Hand.Add(card);
+                    EnterHand(holder, card, false);   // 잔존 근사 17 — 간접 전환 롤백은 진입이 아니다
                     Say($"전문 방어: 간접 피해로 바뀌어 손으로 돌아옵니다.");
                 }
                 entry.ExpertDefenses.Clear();
+                // 큰 변경 — 전문 방어 외 방어 보정·방어 모드 소모 복원(기록 역순).
+                for (int i = entry.Restores.Count - 1; i >= 0; i--)
+                {
+                    (string label, Action restore) = entry.Restores[i];
+                    restore();
+                    Say($"{label}: 간접 피해로 바뀌어 방어 소모가 복원됩니다.");
+                }
+                entry.Restores.Clear();
             }
             LastDefender = null;
             LastDefendingCharacter = null;
@@ -1331,6 +1663,7 @@ namespace MarvelChampionsPC.Engine
             public List<Card> LastAttackDamagedCharacters;
             public bool LastAttackFromVillain;
             public bool MtsAllyDefeatedThisActivation;
+            public bool BoostGiveForbidden;   // 결정(2026-12-26) — 바깥 활성화의 부스트 전부 금지
         }
 
         private readonly Stack<BoostStateSnapshot> _boostStateStack = new Stack<BoostStateSnapshot>();
@@ -1367,7 +1700,8 @@ namespace MarvelChampionsPC.Engine
                 LastAttackDamagedCharacter = LastAttackDamagedCharacter,
                 LastAttackDamagedCharacters = new List<Card>(LastAttackDamagedCharacters),
                 LastAttackFromVillain = LastAttackFromVillain,
-                MtsAllyDefeatedThisActivation = MtsAllyDefeatedThisActivation
+                MtsAllyDefeatedThisActivation = MtsAllyDefeatedThisActivation,
+                BoostGiveForbidden = BoostGiveForbidden
             });
             _boostFrame = ++_boostFrameSeq;
         }
@@ -1412,6 +1746,7 @@ namespace MarvelChampionsPC.Engine
                 ? new List<Card>(s.LastAttackDamagedCharacters) : new List<Card>();
             LastAttackFromVillain = s.LastAttackFromVillain;
             MtsAllyDefeatedThisActivation = s.MtsAllyDefeatedThisActivation;
+            BoostGiveForbidden = s.BoostGiveForbidden;
             _boostResolutionPending = true;
         }
 
@@ -1462,6 +1797,9 @@ namespace MarvelChampionsPC.Engine
                 var next = new List<Card>();
                 for (int i = 0; i < wanted; i++)
                 {
+                    // 구간63 E5 — ★추가 부스트 지급도 대중의 지지 대체 대상이다.
+                    if (!BoostGiveForbidden && W113TryPublicSupportReplace(BoostActivatingEnemy ?? Villain))
+                        continue;
                     Card extra = TopEncounter();
                     if (extra == null) break;
                     BoostCards.Add(extra);
@@ -1480,8 +1818,11 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>부스트 카드를 뽑아 공개하고 아이콘 합을 돌려준다.</summary>
         /// <remarks>총 결과(=기본값+부스트 합)를 함께 보여 주기 위해 전부 뽑은 뒤 한 장씩 공개한다.</remarks>
-        public int DrawBoostCards(int count, string label, BoostKind kind = BoostKind.Attack, int baseValue = 0, Card activatingEnemy = null, bool activation = true)        {   // 구간51 E5 — 목숨을 건 승부는 활성화일 때만
+        public int DrawBoostCards(int count, string label, BoostKind kind = BoostKind.Attack, int baseValue = 0, Card activatingEnemy = null, bool activation = true, bool boostForbidden = false)        {   // 구간51 E5 — 목숨을 건 승부는 활성화일 때만
             BoostActivatingEnemy = activatingEnemy;   // 웨이브2 재검사 — ★부스트 "this enemy" 판정용
+            // 구간62 E12 — 간접 공격처럼 AttackPlayer를 거치지 않는 활성화도
+            // 부스트 뽑기 시점에 초과 피해 기록을 비운다(피해 적용 전이다).
+            if (kind == BoostKind.Attack) W113BeginAttackExcessRecord();
             // v3.15.21 (결정 9) — 중첩 활성화면 바깥 부스트 상태를 스택에 쌓아 둔다.
             // 중첩이 아닌데 앞선 부스트가 정리되지 않고 남았으면, 목록만 비우지 않고
             // 조우 버린 더미 등 목적지로 먼저 보낸다(증발 방지).
@@ -1489,6 +1830,37 @@ namespace MarvelChampionsPC.Engine
             // 구간41 E2 — 공중 민첩성(42004) 예약은 취소 상태 초기화 뒤에도 유지한다.
             bool ignoreBoost = kind == BoostKind.Attack && CurrentAttackIgnoresBoost(activatingEnemy ?? Villain);
             PushBoostStateIfNested();
+            // 결정(2026-12-26) — 부스트 전부 금지: 새로 주는 장수는 0으로 강제하고,
+            // ★추가 부스트·클로/목숨을 건 승부 추가분·베티 교체 지급도 이 플래그가 막는다.
+            // 이미 주어진 뒷면 부스트 공개(아래 W5FTakeFacedownBoosts)는 그대로다.
+            BoostGiveForbidden = boostForbidden;
+            if (boostForbidden) count = 0;
+            // 구간63 E5 — 개시 시점에 대중의 지지로 대체된 장수는 새로 뽑지 않는다.
+            // 지연 공개가 아닌 직접 뽑기(암약 등)는 여기서 장수마다 대체를 제시한다.
+            if (!boostForbidden)
+            {
+                Card boostEnemy = activatingEnemy ?? Villain;
+                count = Math.Max(0, count - W113TakePublicSupportReplaced(boostEnemy));
+                if (_preDealtBoostCards == null)
+                    while (count > 0 && W113TryPublicSupportReplace(boostEnemy)) count--;
+            }
+            // 구간61 P6 — 레이디 불스아이(60072) 강제 난입: 부스트 카드를 해결할 때
+            // 방어되지 않은 공격이면 추가 부스트 1장을 받는다. 이 지점은 방어자 선언
+            // 뒤 지연 공개라 방어 여부가 확정돼 있고, 추가분도 취소 창·★·증폭·아이콘
+            // 보정을 정상으로 탄다. 부스트 전부 금지면 추가분도 받지 않는다.
+            if (!boostForbidden && kind == BoostKind.Attack && activatingEnemy != null &&
+                activatingEnemy.Def != null && activatingEnemy.Def.Code == "60072" &&
+                !IsTextBlanked(activatingEnemy) && LastAttackUndefended)
+            {
+                // 구간63 E5 — 이 추가분도 대중의 지지 대체 대상이다.
+                if (W113TryPublicSupportReplace(activatingEnemy))
+                    Say("레이디 불스아이: 추가 부스트가 대중의 지지로 대체됩니다.");
+                else
+                {
+                    count += 1;
+                    Say("레이디 불스아이: 방어되지 않은 공격이라 추가 부스트 카드 1장을 받습니다.");
+                }
+            }
             // 구간10 — 취소는 그 활성화의 그 카드에만 적용된다. 새 부스트를 뽑을 때
             // 전역 무시·카드별 취소 집합을 비운다(중첩이면 바깥 상태는 스냅샷이 복원한다).
             ClearBoostCancelState();   // 구간22 재검수 E6/P1 — 게임/활성화 단위 취소 상태 정리
@@ -1507,6 +1879,11 @@ namespace MarvelChampionsPC.Engine
             // v3.15.12 — 빌런 위에 쌓인 '뒷면 부스트 카드'를 이번 활성화의 부스트로 쓴다(C3).
             // 웨이브5 구간 C — 활성화하는 적 기준으로 일반화(솔루스 30037 하수인 뒷면 부스트 포함).
             // 하수인 활성화가 빌런의 뒷면 부스트를 가로채지 않는다. activatingEnemy가 없으면 빌런.
+            // 결정1(2026-12-25) — count가 0인 부스트 금지 활성화에서도 이미 주어진
+            //   뒷면 부스트는 여기서 공개된다. RRG v1.8: 금지는 공격 해결 1단계
+            //   "Give boost card"(새로 주는 단계)만 막고, 3단계 "Flip boost cards"는
+            //   그 적의 부스트 카드를 주어진 순서대로 뒤집는다. 활성화 밖에서 받은
+            //   부스트는 그 적이 활성화할 때까지 뒷면으로 남아 있다(Boost 항목).
             W5FTakeFacedownBoosts(activatingEnemy ?? Villain, BoostCards);
             // v3.14.3 — 이번 활성화의 피해 대상 기록(06029 서리 거인 ★부스트)도 초기화한다.
             LastAttackDamagedCharacter = null;
@@ -1524,11 +1901,15 @@ namespace MarvelChampionsPC.Engine
                 BoostCards.Add(boost);
             }
             // 구간38 E8 — 개시 뒤 추가로 받은 부스트(하푼)도 나눠 둔 목록에 있어 함께 공개한다.
+            // 결정(2026-12-26) — 전부 금지 활성화에서는 추가 지급 자체가 막혀 있어
+            // (GiveAdditionalPendingBoost) 남는 카드가 없어야 하지만, 남아 있으면 주지 않고 버린다.
             if (_preDealtBoostCards != null)
                 while (_preDealtBoostCards.Count > 0)
                 {
-                    BoostCards.Add(_preDealtBoostCards[0]);
+                    Card extra = _preDealtBoostCards[0];
                     _preDealtBoostCards.RemoveAt(0);
+                    if (boostForbidden) ToEncounterDiscard(extra);
+                    else BoostCards.Add(extra);
                 }
             W95DrawExtraBoostCards(count, kind, activatingEnemy, activation);   // Wave 9 — 클로·조이스틱·목숨을 건 승부
             // v3.15.12 — 뒷면 부스트 카드는 위에서 이미 더했다(뽑은 장수만큼 조우 덱에서 꺼냈다).
@@ -1546,7 +1927,8 @@ namespace MarvelChampionsPC.Engine
             //   아이콘 합산·★ 해결 전에 취소하고 교체 카드를 받는다.
             // 구간22 재검수 P1 — 교체 카드에도 같은 창을 열고, 교체 카드가 추가
             //   부스트 ★면 그만큼 더 뽑아 그 카드들에도 창을 연다.
-            Card bettyReplacement = ignoreBoost ? null : W113OfferBettyBoost();   // 구간41 E2
+            // 결정(2026-12-26) — 전부 금지 활성화에서는 교체 카드 지급도 없다.
+            Card bettyReplacement = ignoreBoost || boostForbidden ? null : W113OfferBettyBoost();   // 구간41 E2
             if (bettyReplacement != null)
             {
                 int bettyCanceled = OfferBoostRevealBatches(new List<Card> { bettyReplacement }, kind);
@@ -2394,7 +2776,7 @@ namespace MarvelChampionsPC.Engine
                     case "60118": case "60119": case "60120":
                         Cards.CardSystem.TryBoost(this, boost, false);   // Wave 11 — 부하 빌런 ★부스트 피해/위협 전 해결
                         break;
-                    case "60126": case "60140": case "60141": case "60149": case "60150":
+                    case "60126": case "60141": case "60149": case "60150":
                     case "60158": case "60165": case "60166": case "60168": case "60170":
                     case "60175": case "60176": case "60181": case "60183": case "60193":
                     case "60198":
@@ -2408,6 +2790,12 @@ namespace MarvelChampionsPC.Engine
                         break;
                     // Wave 11 중앙 검수 검사기 적발 — 집합에는 있으나 케이스가 없어
                     // ★부스트가 해결되지 않던 기존 누락분(41029·50117 등)도 같은 경로로 해결한다.
+                    case "57007": case "57008": case "57010": case "57014":
+                    case "57017": case "57018": case "57019": case "57029":
+                    case "57030": case "57038": case "57080":
+                    case "57047": case "57048": case "57062": case "57067":
+                        Cards.CardSystem.TryBoost(this, boost, false);   // 구간58 A8 — ★부스트 피해/위협 전 해결
+                        break;
                     case "41029":
                     case "50117": case "50118": case "50141": case "50145":
                     case "50151": case "50155": case "50160": case "50163":
@@ -2448,12 +2836,18 @@ namespace MarvelChampionsPC.Engine
             // Wave 11 — 부하 빌런 ★부스트는 피해/위협 계산 전에 해결한다(60073·퍼플맨 세트는 "이 활성화 뒤"라 제외).
             "60074", "60075", "60090", "60114", "60115", "60116", "60117", "60118", "60119", "60120",
             // Wave 11 구간 C — ★부스트는 피해/위협 계산 전에 해결한다.
-            "60126", "60140", "60141", "60149", "60150", "60158", "60165", "60166",
+            // 구간62 E12 — 맨불(60140)은 초과 피해가 정해진 뒤라 피해 전 해결에서 제외.
+            "60126", "60141", "60149", "60150", "60158", "60165", "60166",
             "60168", "60170", "60175", "60176", "60181", "60183", "60193", "60198",
             // Wave 11 중앙 검수 — 엘렉트라 구간 ★부스트 피해/위협 전 해결.
             "63002", "63003", "63004", "63029", "63035", "63036", "63037",
             // 구간28 확정5·근사4 — 사이보그 기술·즈작스·전쟁을 배달하다 ★부스트는 피해/위협 계산 전에 해결한다.
-            "28024", "29031", "29037"
+            "28024", "29031", "29037",
+            // 구간58 A8 — 신서조이드 ★부스트는 피해/위협 계산 전에 해결한다(57025는 ExtraBoostCount).
+            "57007", "57008", "57010", "57014", "57017", "57018", "57019",
+            "57029", "57030", "57038", "57080",
+            // 구간59 A8 — 태양 보석·비전의 망토·슈퍼스피드·콘슈의 주먹 ★도 피해/위협 전 해결.
+            "57047", "57048", "57062", "57067"
         };
 
         /// <summary>부스트 카드의 ★ 효과 처리(이번 활성화에 적용). v1.9.1 — 카드 복사 금지(원칙 5) 검증용으로 공개.
@@ -2691,6 +3085,8 @@ namespace MarvelChampionsPC.Engine
             }
             // v3.16.11 — 권력과 퇴폐(49042) ★부스트: 활성화가 끝난 뒤 부스트 없이 재활성화.
             W84ResolvePowerDecadence();
+            // 근사 구조 개선 — 죽음은 죽지 않는다(58029) ★부스트: 이번 활성화 뒤 그림 리퍼 활성화.
+            W105ResolvePendingGrimReaperBoosts();
         }
         /// <summary>필드에 남겨 둔 부스트 카드(효과 해결이 끝나면 비운다).</summary>
         private Card _boostFocus;
@@ -2785,6 +3181,7 @@ namespace MarvelChampionsPC.Engine
                     return;
                 }
 
+                W103HornOfProteusSchemes(Villain);   // 구간57 E2 — 프로테우스의 뿔피리(56162) 강제 난입
                 W104BeforeVisionActivation(false);   // Wave 10 — 밀도 제어(57050): 암약 전 비실체로
                 // 히스테리 — 그린 고블린이 암약하거나 공격할 때 부스트 카드를 1장 더 받는다.
                 // v3.10 — 마스터 몰드: 암약할 때 센티넬을 소환하고 이번 활성화의 부스트를 없앤다.
@@ -2796,10 +3193,13 @@ namespace MarvelChampionsPC.Engine
                 // 재검사 — 뒷면 부스트 카드(잔혹한 의도 24029 등)는 다음 활성화가
                 //  암약이어도 그 활성화에 공개된다. 전에는 공격 분기에서만 소비됐다.
                 int w113Sch = W113BeforeEnemySchemes(Villain);   // Wave 11 구간 C — 킹핀 추가 부스트(부스트 계산 앞)
-                int w84SchemeBoostCount = (W84SkipVillainSchemeBoost || W83SkipBoostNextActivation) ? 0 : Math.Max(0, 1 + Wave1ExtraBoostCards() + VillainExtraBoostCards + GmwExtraBoostFor(Villain, Active) + V311VillainExtraBoost(Villain) - w6SchemeBoost);
+                // 결정(2026-12-26) — 단수 금지 문구도 전부 금지: 마스터 몰드(w6SchemeBoost)도
+                // 기본 1장 차감이 아니라 추가분까지 전부 막는다.
+                bool schemeBoostForbidden = W84SkipVillainSchemeBoost || W83SkipBoostNextActivation || w6SchemeBoost > 0;
+                int w84SchemeBoostCount = schemeBoostForbidden ? 0 : Math.Max(0, 1 + Wave1ExtraBoostCards() + VillainExtraBoostCards + GmwExtraBoostFor(Villain, Active) + V311VillainExtraBoost(Villain));
                 W84SkipVillainSchemeBoost = false;
                 W83BeforeVillainScheme(Villain);   // 웨이브8 검수 — 셀레스티얼 갑옷 강제 난입
-                int iconsS = DrawBoostCards(w84SchemeBoostCount, vname + " 활성화", BoostKind.Scheme, VillainScheme);
+                int iconsS = DrawBoostCards(w84SchemeBoostCount, vname + " 활성화", BoostKind.Scheme, VillainScheme, boostForbidden: schemeBoostForbidden);
                 VillainExtraBoostCards = 0;
                 iconsS += SmBoostIconsAfterDraw(vname + " 활성화");   // 베놈: 아이덴티티의 뒷면 부스트도 암약 활성화에 옮긴다
                 // v3.15.15 — RRG Scheme 2단계: ★능력은 위협을 놓기(3단계) 전에 해결한다.
@@ -2879,7 +3279,8 @@ namespace MarvelChampionsPC.Engine
 
             int w113Atk = W113BeforeEnemyAttack(Villain);   // Wave 11 구간 C — 킹핀 추가 부스트/압살·선두 원거리(부스트 계산 앞)
             // 웨이브8 검수 A — 기사 배반 부스트: 그 활성화에는 부스트 카드를 주지 않는다.
-            int boostCount = W83SkipBoostNextActivation ? 0
+            bool villainAttackBoostForbidden = W83SkipBoostNextActivation;   // 결정(2026-12-26) 전부 금지
+            int boostCount = villainAttackBoostForbidden ? 0
                 : 1 + ExtraBoostCards() + Wave1ExtraBoostCards() + VillainExtraBoostCards + GmwExtraBoostFor(Villain, Active) + V311VillainExtraBoost(Villain) + W112VillainAttackExtraBoost();   // Wave 11 — 판돈 올리기·전기 충전 추가 부스트
             VillainExtraBoostCards = 0;
 
@@ -2904,13 +3305,13 @@ namespace MarvelChampionsPC.Engine
 
             W83BeforeVillainAttack(Villain);   // 웨이브8 검수 — 다크 비스트 특수·셀레스티얼 무기·어마어마한 힘
             Card w111VillainAttacker = Villain;
-            W111OfferEnemyAttackInterrupts(Villain, Active);   // Wave 11 — 주목 끌기·강력한 펀치·홀로 맞서기·예민한 청각(부스트 공개 전)
-            if (GameEnded || Villain == null) { ClearPendingDefenseLabelPreAttack(w111VillainAttacker); return; }
+            PlayerState w111Redirected = W111OfferEnemyAttackInterrupts(Villain, Active);   // Wave 11 — 주목 끌기·강력한 펀치·홀로 맞서기·예민한 청각(부스트 공개 전)
+            if (GameEnded || Villain == null) { ClearPendingDefenseLabelPreAttack(w111VillainAttacker); W111RestoreHearingRedirect(w111VillainAttacker); return; }
             // 구간5B — 부스트는 방어자 선언·전문 방어 결정 뒤에 공개한다(지연 등록).
             int boostCountDeferred = boostCount;
             int droneBonusDeferred = droneAtkBonus;
-            DeferAttackBoost(Villain, boostCountDeferred, () => DrawBoostCards(boostCountDeferred, vname + " 활성화", BoostKind.Attack, VillainAtk + droneBonusDeferred)
-                + SmBoostIconsAfterDraw(vname + " 활성화"));   // 베놈: 아이덴티티의 뒷면 부스트 카드
+            DeferAttackBoost(Villain, boostCountDeferred, () => DrawBoostCards(boostCountDeferred, vname + " 활성화", BoostKind.Attack, VillainAtk + droneBonusDeferred, boostForbidden: villainAttackBoostForbidden)
+                + SmBoostIconsAfterDraw(vname + " 활성화"), villainAttackBoostForbidden);   // 베놈: 아이덴티티의 뒷면 부스트 카드
 
             // v3.15.15 — 유전자 치료의 관통 강인함 벗기기는 StrikeTarget에서 최종 피해 확정 뒤에 한다
             //   (RRG Piercing: 0피해면 벗기지 않는다. EnemyAttackHasPiercing 참조).
@@ -2981,7 +3382,7 @@ namespace MarvelChampionsPC.Engine
             {
                 MtsDeferGauntlet = true;
                 // 웨이브7 검수 C — 시니스터의 최후 (3B): 활성화 공격도 호프를 향한다(방어 가능).
-                Card w72Target = W72VillainAttackHitsHope() ? W72Hope : null;
+                Card w72Target = w111Redirected == null && W72VillainAttackHitsHope() ? W72Hope : null;   // 잔존 근사 23 — 청각 전환이 호프 대상보다 우선
                 if (w72Target != null) Say($"{Josa.Iga(vname)} 호프 서머스를 공격합니다.");
                 try { AttackPlayer(dmg, overkill, false, vname, true, Villain, w72Target); }
                 finally { MtsDeferGauntlet = false; }
@@ -3025,7 +3426,7 @@ namespace MarvelChampionsPC.Engine
             W81AfterEnemyActivation(Villain);   // Wave 8 — 동상 회수
             W93AfterVillainActivation();   // v3.16.14 — 나노봇(50116)
             W6SabretoothAfterActivation(Villain);             // v3.10 세이버투스 — 활성화 뒤 회복
-            if (GameEnded) return;
+            if (GameEnded) { W111RestoreHearingRedirect(Villain); return; }   // 잔존 근사 23
             SmVenomGoblinAfterActivation();             // v3.3 도시 감염
             SmAfterVillainAttackedPlayer(dealt, vname); // v3.3 폭탄·고급 글라이더·이제 화났어!
             HoodAfterVillainActivated(Villain);   // v3.1 확립된 지배력(24007)
@@ -3061,6 +3462,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             W114AfterVillainActivates(Active);   // Wave 11 구간 D — "이제 열받았어!"(61012) 강제 반응
+            W111RestoreHearingRedirect(Villain);   // 잔존 근사 23 — 청각 대상 전환 복원
         }
 
         /// <summary>
@@ -3237,6 +3639,9 @@ namespace MarvelChampionsPC.Engine
                 return;
             }
             LastVillainSchemeMade = true;   // 혼란 취소를 지나 활성화가 성립했다
+            // 구간59 E2 — 카드 효과 암약도 활성화다(RRG ACTIVATION): 밀도 제어(57050) 강제 난입.
+            W104BeforeVisionActivation(false);
+            W103HornOfProteusSchemes(Villain);   // 구간57 E2 — 프로테우스의 뿔피리(56162) 강제 난입
             // 위험한 사업 — 그린 고블린은 암약하는 대신 광기를 제거한다.
             if (IsGoblinSide)
             {
@@ -3259,7 +3664,7 @@ namespace MarvelChampionsPC.Engine
             W94ZemoActivationInterrupt();   // v3.16.14 — 가면 벗음 제모 ★ 강제 난입(부스트 계산 앞)
             W83BeforeVillainScheme(Villain);   // 웨이브8 검수 — 카드 효과 암약도 강제 난입
             int w113Sch = W113BeforeEnemySchemes(Villain);   // Wave 11 구간 C — 킹핀 추가 부스트(부스트 계산 앞)
-            int icons = DrawBoostCards(skipBoost ? 0 : 1 + Wave1ExtraBoostCards() + VillainExtraBoostCards + V311VillainExtraBoost(Villain) + GmwExtraBoostFor(Villain, Active), source, BoostKind.Scheme, VillainScheme + schBonus);
+            int icons = DrawBoostCards(skipBoost ? 0 : 1 + Wave1ExtraBoostCards() + VillainExtraBoostCards + V311VillainExtraBoost(Villain) + GmwExtraBoostFor(Villain, Active), source, BoostKind.Scheme, VillainScheme + schBonus, boostForbidden: skipBoost);
             VillainExtraBoostCards = 0;
             if (skipBoost) Say("이번 활성화에는 부스트 카드를 주지 않습니다.");
             icons += SmBoostIconsAfterDraw(source);   // 베놈: 아이덴티티의 뒷면 부스트도 암약 활성화에 옮긴다
@@ -3347,6 +3752,7 @@ namespace MarvelChampionsPC.Engine
 
         public void AttackPlayer(int amount, bool overkill, bool stunOnDamage, string source, bool allowBackflip = true, Card attacker = null, Card targetedAlly = null)
         {
+            W113BeginAttackExcessRecord();   // 구간62 E12 — 맨불 초과 피해 기록 초기화
             // 구간11 재검수 A — (defense) 라벨 기록을 이 공격 단위로 열고 닫는다.
             // 중첩 공격이 바깥 공격의 기록을 덮거나, 취소로 끝난 공격의 기록이
             // 다음 공격으로 새지 않게 이전 값을 쌓아 두고 복원한다.
@@ -3408,6 +3814,17 @@ namespace MarvelChampionsPC.Engine
             // AttackPlayer에 들어오는 공격(동료 대상 포함)도 전부 막는다. 기존 호출처
             // (빌런/하수인 활성화 등)에서 이미 처리됐으면 장착이 없어 여기서 걸리지 않는다.
             if (attacker != null && TryWebTrap(attacker)) { DiscardPendingAttackBoost(attacker); Ui.Refresh(); return; }
+            // 구간63 P5 — 킹핀 1면(60159a·60160a): VillainAttacks를 거치지 않는 직접
+            // AttackPlayer 공격도 "당신을 공격할 때"라 암약으로 대체한다(동료 대상 제외).
+            if (attacker != null && attacker == Villain && targetedAlly == null &&
+                W113KingpinSide1(attacker) && !IsTextBlanked(attacker))
+            {
+                DiscardPendingAttackBoost(attacker);
+                Say($"{attacker.Name}: 뒤에서 조종하는 면이라 공격 대신 암약합니다. ({source})");
+                VillainScheming(source);
+                Ui.Refresh();
+                return;
+            }
             // 구간12 재검수 — 치타우리 병사(11031) 강제 난입은 MinionAttack을 거치지 않는
             // 직접 AttackPlayer 공격(타이탄들의 충돌 동료 대상 등)에서도 발동한다.
             // 활성화 경로에서 이미 발동했으면 표시를 소비하고 다시 발동하지 않는다.
@@ -3853,6 +4270,7 @@ namespace MarvelChampionsPC.Engine
                 Cancelable = false,
                 BaseAmount = shownBase,
                 BoostIcons = shownBoost,
+                BoostCardCount = PendingAttackBoostCount(src),
                 AttackWord = "공격",
                 AttackerCode = src != null && src.Def != null ? (src.Def.Code ?? "") : "",
                 AttackerName = src != null && src.Def != null ? (src.Def.Ko ?? "") : "",
@@ -4091,18 +4509,30 @@ namespace MarvelChampionsPC.Engine
                 : (mode == "hero" || mode == "bestdefense" || mode == "massincrease" || mode == "shieldmaiden" || mode == "w6swagger" || mode == "w6determined" || mode == "w84bamf" || mode == "w101allday") ? Identity
                 : null;
             LastAttackUndefended = LastDefendingCharacter == null;
-            // Wave 10 — 소드맨(58022): 방어되지 않은 공격이면 소진하지 않고 방어자로 선언할 수 있다
-            if (mode == "none" && targetedAlly == null && !cannotDefend)
+            // 근사 구조 개선 — 소드맨(58022)은 부스트 카드가 뒤집힌 뒤에만 반응한다.
+            // 방어 선언 시점에 묻지 않고 반응 창만 무장해, 부스트 공개 지점
+            // (RevealPendingAttackBoost)이 뒤집힌 직후·★ 해결 전에 제시하게 한다.
+            // 부스트가 없는 공격에서는 무장하지 않는다(구간60 E1).
+            bool w105SwordsmanWindow = mode == "none" && targetedAlly == null && !cannotDefend &&
+                (BoostCards.Count > 0 || HasPendingAttackBoostFor(src));
+            if (w105SwordsmanWindow)
             {
-                w105Swordsman = W105OfferSwordsmanDefender(src);
-                if (w105Swordsman != null)
+                W105SwordsmanWindowAttacker = src;
+                W105SwordsmanDeclared = null;
+                if (!HasPendingAttackBoostFor(src))
                 {
-                    mode = "w105swordsman";
-                    LastDefender = w105Swordsman;
-                    LastDefendingCharacter = w105Swordsman;
-                    LastAttackUndefended = false;
-                    amount += heightReduction;   // 고도 우위는 히어로 피해만 줄인다(동료 방어와 동일)
-                    Say($"소드맨: 소진하지 않고 방어자로 선언합니다.");
+                    // 이미 뒤집힌 부스트 — ★ 사전 해결 전에 제시한다.
+                    W105SwordsmanWindowAttacker = null;
+                    w105Swordsman = W105OfferSwordsmanDefender(src);
+                    if (w105Swordsman != null)
+                    {
+                        mode = "w105swordsman";
+                        LastDefender = w105Swordsman;
+                        LastDefendingCharacter = w105Swordsman;
+                        LastAttackUndefended = false;
+                        amount += heightReduction;   // 고도 우위는 히어로 피해만 줄인다(동료 방어와 동일)
+                        Say($"소드맨: 소진하지 않고 방어자로 선언합니다.");
+                    }
                 }
             }
             // 위험한 사업 FAQ(RRG v1.8 Appendix IV p.58): 그린 고블린 공격 중 ★부스트로
@@ -4157,6 +4587,34 @@ namespace MarvelChampionsPC.Engine
                 : (mode == "hero" || mode == "bestdefense" || mode == "massincrease" || mode == "shieldmaiden" || mode == "w6swagger" || mode == "w6determined" || mode == "w84bamf" || mode == "w101allday") ? Identity
                 : null;
             LastAttackUndefended = LastDefendingCharacter == null;
+            // 근사 구조 개선 — 소드맨 반응 창이 무장됐으면 여기서 부스트를 공개한다.
+            // 공개 지점이 뒤집힌 직후 소드맨을 제시하고, 선언되면 방어자로 확정한다.
+            // 아이콘은 amount에 이미 더해지므로 뒤 분기의 재공개는 무동작이다.
+            if (w105SwordsmanWindow && mode == "none" && HasPendingAttackBoostFor(src))
+            {
+                RevealPendingAttackBoost(ref amount, ref overkill, src);
+                W105SwordsmanWindowAttacker = null;
+                if (W105SwordsmanDeclared != null &&
+                    (W105SwordsmanDeclared.Owner ?? Active).Play.Contains(W105SwordsmanDeclared))
+                {
+                    w105Swordsman = W105SwordsmanDeclared;
+                    mode = "w105swordsman";
+                    LastDefender = w105Swordsman;
+                    LastDefendingCharacter = w105Swordsman;
+                    LastAttackUndefended = false;
+                    amount += heightReduction;   // 고도 우위는 히어로 피해만 줄인다(동료 방어와 동일)
+                    Say($"소드맨: 소진하지 않고 방어자로 선언합니다.");
+                }
+                else if (W105SwordsmanDeclared != null)
+                {
+                    // ★ 효과로 소드맨이 격파됐으면 남은 공격은 방어되지 않은 공격이다.
+                    Say($"소드맨이 부스트 효과로 격파되어 남은 공격은 방어되지 않은 공격으로 해결됩니다.");
+                    LastDefender = null;
+                    LastDefendingCharacter = null;
+                    LastAttackUndefended = true;
+                }
+                W105SwordsmanDeclared = null;
+            }
             // 울트론 (II) — 공격 중 드론 수가 바뀌면 공격력을 다시 계산한다(재정).
             if (src != null && src.Def != null && src.Def.Code == "01135" && AttackDroneBonusBase >= 0)
             {
@@ -4205,17 +4663,33 @@ namespace MarvelChampionsPC.Engine
             if (mode == "w6brazen")
             {
                 Card up = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "32178");
+                bool brazenPaid;
+                using (RecordDefensePaymentAs("뻔뻔한 방어"))   // 큰 변경 — 간접 전환 시 결제 복원
+                    brazenPaid = up != null && W6PayAny(1, up.Name);
                 // 웨이브6 검수 D — 지불을 취소하면 공격이 사라지면 안 된다. 무방비로 받는다.
-                if (up == null || !W6PayAny(1, up.Name)) mode = "none";
+                if (!brazenPaid) mode = "none";
                 else
                 {
                     Play.Remove(up);
                     up.Zone = Zone.Removed;   // 게임에서 제거(승리 영역 아님)
-                    int tonfaBrazen = W117OfferTonfa(src);   // Wave 11 중앙 검수 — 톤파(64020) 비기본 방어에도 제시
+                    PlayerState brazenOwner = Active;
+                    RecordDefenseRestore("뻔뻔한 방어", () =>
+                    {
+                        if (up.Zone == Zone.Removed && !brazenOwner.Play.Contains(up))
+                        {
+                            up.Zone = Zone.Play;
+                            brazenOwner.Play.Add(up);
+                        }
+                    });
                     RevealPendingAttackBoost(ref amount, ref overkill, src);   // 구간5B — 방어 결정 뒤 부스트 공개
+                    int tonfaBrazen = W117OfferTonfa(src);   // 구간65 P2 — 톤파는 피해 계산 때(부스트 공개 뒤)
                     int real = Math.Max(0, amount - 3 - tonfaBrazen);
-                    Say($"뻔뻔한 방어: 피해 3점을 막고 공격한 적에게 피해 3점. (남은 피해 {real})");
-                    if (src != null && Enemies.Contains(src)) DealDamage(src, 3, false, up.Name, true);
+                    // 큰 변경 — 간접 전환으로 카드·결제가 복원됐으면 반격 피해는 주지 않는다(이중 이득 방지).
+                    bool brazenRolledBack = DefenseRollbackHappened(src);
+                    Say(brazenRolledBack
+                        ? "뻔뻔한 방어: 간접 피해로 바뀌어 반격 피해는 없습니다."
+                        : $"뻔뻔한 방어: 피해 3점을 막고 공격한 적에게 피해 3점. (남은 피해 {real})");
+                    if (!brazenRolledBack && src != null && Enemies.Contains(src)) DealDamage(src, 3, false, up.Name, true);
                     // 웨이브6 검수 D — 동료가 직접 공격 대상이면 남은 피해는 그 동료에게 간다.
                     // 방어 선언이 아니므로 "방어한 뒤" 반응(AfterHeroDefended)도 열지 않는다.
                     Card brazenTarget = targetedAlly != null && AllPlay.Contains(targetedAlly) ? targetedAlly : Identity;   // 구간39 E5
@@ -4248,8 +4722,9 @@ namespace MarvelChampionsPC.Engine
                     up.Zone = Zone.Removed;   // 게임에서 제거(승리 영역 아님)
                     // 구간5 재검수 — 단호한 방어도 히어로가 방어자로 선언되므로 전문 방어 등
                     // 방어 보정 창(OfferDefenseBoosts, 펄서 실드 포함)을 부스트 공개 전에 연다.
-                    int determinedDefense = OfferDefenseBoosts(HeroDef_ + ValkyrieDefenseBonus(src) + W117OfferTonfa(src));
+                    int determinedDefense = OfferDefenseBoosts(HeroDef_ + ValkyrieDefenseBonus(src));
                     RevealPendingAttackBoost(ref amount, ref overkill, src, allowIndirectConvert: false);   // 구간5B
+                    determinedDefense += W117OfferTonfa(src);   // 구간65 P2 — 피해 계산 때
                     int determinedThreat = Math.Max(0, amount - determinedDefense);
                     RecordGmwAttackStrike(Identity, 0);   // 구간16 — 피해 대신 위협 제거라 준 피해 없음
                     Say($"단호한 방어: 이 공격은 피해를 주는 대신 메인 음모에서 위협을 제거합니다. (공격 {amount} - 방어력 {determinedDefense} = 위협 {determinedThreat})");
@@ -4272,8 +4747,8 @@ namespace MarvelChampionsPC.Engine
                 OfferMorphogenetics(ev);   // 구간8 — [[방어]] 이벤트 플레이 뒤 형태 유전
                 Ui.Animate(AnimKind.Banner, null, "공중제비!");
                 Ui.Sound(SoundKind.Thwart);
-                W117OfferTonfa(src);   // Wave 11 중앙 검수 — 톤파(64020) 피해 계산 난입(보복 선택 가능)
                 RevealPendingAttackBoost(ref amount, ref overkill, src, allowIndirectConvert: false);   // 구간5B — 부스트는 공개·★ 해결하되 피해는 방지
+                W117OfferTonfa(src);   // 구간65 P2 — 톤파는 피해 계산 때(부스트 공개 뒤)
                 RecordGmwAttackStrike(Identity, amount);   // 구간16 — 전량 방지도 준 피해는 그대로
                 W115AugmentedJaws(src, Identity);   // Wave 11 중앙 검수 — 강화된 턱(62031) 전량 방지 시에도
                 W117AfterHeroDefended(src, -1, -1, 0);   // 톤파 보복 지급
@@ -4284,9 +4759,21 @@ namespace MarvelChampionsPC.Engine
             }
 
             if (mode == "flight")
-            {                Card flight = Play.First(c => c.Def.Code == "01017" && !IsTextBlanked(c));                DiscardFromPlay(flight, "코스믹 플라이트");
-                int tonfaFlight = W117OfferTonfa(src);   // Wave 11 중앙 검수 — 톤파 비기본 방어
+            {
+                Card flight = Play.First(c => c.Def.Code == "01017" && !IsTextBlanked(c));
+                PlayerState flightOwner = Active;
+                DiscardFromPlay(flight, "코스믹 플라이트");
+                // 큰 변경 — 간접 전환 시 코스믹 플라이트를 플레이 영역으로 복원.
+                RecordDefenseRestore("코스믹 플라이트", () =>
+                {
+                    if (flightOwner.Discard.Remove(flight))
+                    {
+                        flight.Zone = Zone.Play;
+                        flightOwner.Play.Add(flight);
+                    }
+                });
                 RevealPendingAttackBoost(ref amount, ref overkill, src);   // 구간5B
+                int tonfaFlight = W117OfferTonfa(src);   // 구간65 P2 — 피해 계산 때
                 int real = Math.Max(0, amount - 3 - tonfaFlight);
                 Say($"코스믹 플라이트! 피해 3점을 방지합니다. (남은 피해 {real})");
                 Ui.Animate(AnimKind.Banner, null, "코스믹 플라이트!");
@@ -4313,8 +4800,9 @@ namespace MarvelChampionsPC.Engine
                 }
                 else
                 {
-                    int allDayDef = OfferDefenseBoosts(HeroDef_ + ValkyrieDefenseBonus(src) + W117OfferTonfa(src));   // Wave 11 중앙 검수 — 톤파 비기본 방어
+                    int allDayDef = OfferDefenseBoosts(HeroDef_ + ValkyrieDefenseBonus(src));
                     RevealPendingAttackBoost(ref amount, ref overkill, src);   // 구간5B — 전문 방어 결정 뒤 부스트 공개
+                    allDayDef += W117OfferTonfa(src);   // 구간65 P2 — 피해 계산 때
                     int realAllDay = Math.Max(0, amount - allDayDef);
                     int actualAllDay = StrikeTarget(Identity, realAllDay, source + " (방어)", stunOnDamage, false, src);
                     W117AfterHeroDefended(src, allDayDef, amount, actualAllDay);   // 톤파 보복·방향 전환 숙련(64018) 정확 방어
@@ -4332,7 +4820,10 @@ namespace MarvelChampionsPC.Engine
             if (mode == "shieldmaiden")
             {
                 Card ev = Hand.First(c => c.Def.Code == "25011");
-                if (!MtsPayAndDiscard(ev, "방패 여전사"))
+                bool shieldPaid;
+                using (RecordDefensePaymentAs("방패 여전사"))   // 큰 변경 — 간접 전환 시 결제·카드 복원
+                    shieldPaid = MtsPayAndDiscard(ev, "방패 여전사");
+                if (!shieldPaid)
                 {
                     // 결제 취소로 공격이 사라지면 안 된다 — 원래 대상이 무방비로 받는다.
                     RevealPendingAttackBoost(ref amount, ref overkill, src);   // 구간5B
@@ -4351,8 +4842,9 @@ namespace MarvelChampionsPC.Engine
                 // 발키리의 창(25005)은 죽음의 빛 적 방어 시 합계 +2 — 상시 +1은 HeroDef_에,
                 // 추가 +1은 ValkyrieDefenseBonus에 있어 기본 방어력과 같은 보정을 받는다.
                 // 방어자로 선언됐으므로 물러서지 않는다(14014) 등 방어 난입 창도 연다.
-                int shieldDef = OfferDefenseBoosts(HeroDef_ + ValkyrieDefenseBonus(src) + 2 + W117OfferTonfa(src));   // Wave 11 중앙 검수 — 톤파 비기본 방어
+                int shieldDef = OfferDefenseBoosts(HeroDef_ + ValkyrieDefenseBonus(src) + 2);
                 RevealPendingAttackBoost(ref amount, ref overkill, src);   // 구간5B
+                shieldDef += W117OfferTonfa(src);   // 구간65 P2 — 피해 계산 때
                 int real = Math.Max(0, amount - shieldDef);
                 int actualShield = StrikeTarget(Identity, real, source + " (방어)", stunOnDamage, false, src);
                 W117AfterHeroDefended(src, shieldDef, amount, actualShield);   // 톤파 보복·방향 전환 숙련 정확 방어
@@ -4378,11 +4870,11 @@ namespace MarvelChampionsPC.Engine
                 Ui.Animate(AnimKind.Banner, null, "질량 증가!");
                 // 구간24 A3 — 형태 유전은 결제 헬퍼(MtsPayAndDiscard/V38PayAndDiscard)가 이미 제시한다.
                 V38AfterDefenseCardPlayed(ev);   // [[방어]] 카드 플레이 뒤 물처럼 흐르듯
-                W117OfferTonfa(src);   // Wave 11 중앙 검수 — 톤파 피해 계산 난입
                 // 구간5 재검수 — 질량 증가도 히어로가 방어자로 선언되므로 전문 방어 등
                 // 방어 보정 창을 부스트 공개 전에 연다(피해 전량 방지라 방어력 수치는 쓰지 않음).
                 OfferDefenseBoosts(HeroDef_ + ValkyrieDefenseBonus(src));
                 RevealPendingAttackBoost(ref amount, ref overkill, src, allowIndirectConvert: false);   // 구간5B
+                W117OfferTonfa(src);   // 구간65 P2 — 톤파는 피해 계산 때(부스트 공개 뒤)
                 RecordGmwAttackStrike(Identity, amount - HeroDef_);   // 구간16 — 방어 선언이라 DEF 차감 뒤가 준 피해
                 W115AugmentedJaws(src, Identity);   // Wave 11 중앙 검수 — 강화된 턱 전량 방지 시에도
                 W117AfterHeroDefended(src, -1, -1, 0);   // 톤파 보복 지급
@@ -4451,8 +4943,8 @@ namespace MarvelChampionsPC.Engine
                 // 구간5 재검수 — 최선의 방어…도 히어로가 방어자로 선언되므로 전문 방어 등
                 // 방어 보정 창 전체(물러서지 않는다·펄서 실드 포함)를 부스트 공개 전에 연다.
                 defense = OfferDefenseBoosts(defense, defenseIsAtk: true);
-                defense += W117OfferTonfa(src);   // Wave 11 중앙 검수 — 톤파 비기본 방어
                 RevealPendingAttackBoost(ref amount, ref overkill, src);   // 구간5B
+                defense += W117OfferTonfa(src);   // 구간65 P2 — 피해 계산 때
                 int realBest = Math.Max(0, amount - defense);
                 int actualBest = StrikeTarget(Identity, realBest, source + " (방어)", stunOnDamage, false, src);
                 W117AfterHeroDefended(src, defense, amount, actualBest);   // 톤파 보복·방향 전환 숙련 정확 방어
@@ -4474,8 +4966,9 @@ namespace MarvelChampionsPC.Engine
                 if (!W84UseBamfDefense(bamfAttacker)) { mode = "none"; }
                 else
                 {
-                    int defense = OfferDefenseBoosts(HeroDef_ + ValkyrieDefenseBonus(src) + W117OfferTonfa(src));   // Wave 11 중앙 검수 — 톤파 비기본 방어
+                    int defense = OfferDefenseBoosts(HeroDef_ + ValkyrieDefenseBonus(src));
                     RevealPendingAttackBoost(ref amount, ref overkill, src);   // 구간5B
+                    defense += W117OfferTonfa(src);   // 구간65 P2 — 피해 계산 때
                     int realBamf = Math.Max(0, amount - defense);
                     int actualBamf = StrikeTarget(Identity, realBamf, source + " (방어)", stunOnDamage, false, src);
                     W117AfterHeroDefended(src, defense, amount, actualBamf);   // 톤파 보복·방향 전환 숙련 정확 방어
@@ -4514,6 +5007,7 @@ namespace MarvelChampionsPC.Engine
             }
             if (mode == "hero")
             {
+                W116BasicDefenseInProgress = true;   // 구간65 E1 — 기본 방어 사용 중 표시
                 // 구간46 E3 — 기본 방어 소진 비용을 먼저 치러야 극저온 지각 준비가 방어 뒤에도 남는다.
                 // Wave 9 — 적의 사격 유도(53011): 팔콘은 방어할 때 소진되지 않는다.
                 if (!W97FalconNoExhaustDefend(Active)) Identity.Exhausted = true;
@@ -4524,7 +5018,6 @@ namespace MarvelChampionsPC.Engine
                 W73PsiEnergyControl();
                 w6DefBonus += W73OfferSoaringAcrobatics(Identity, "방어", 0);
                 w6DefBonus += W105OfferDisarmingDefense(src);   // Wave 10 — 무력화 방어(58033) 방어 +2
-                w6DefBonus += W117OfferTonfa(src);              // Wave 11 구간 G — 톤파(64020) 방어 +1 또는 보복 1
                 // 웨이브2 결정 35 — 급속 성장(13005): 기본 방어(DEF) 사용 시에도 제시한다.
                 // 자이언트 전환 + 이번 방어에 방어력 +2(HeroDef_ 플래그), 방어 뒤 되돌린다.
                 V192OfferRapidGrowthDefense();
@@ -4537,8 +5030,12 @@ namespace MarvelChampionsPC.Engine
                 defense += W97BattlefieldBonus("방어");   // Wave 9 — 전장 파악(53010)
                 defense = W71OfferProbabilityBoost(defense, "방어");   // v3.16 확률장
                 bool desperate = DesperateDefenseUsed;
-                Say($"{Josa.Iga(HeroName)} 방어합니다 (방어력 {defense})");
                 RevealPendingAttackBoost(ref amount, ref overkill, src);   // 구간5B — 전문 방어 등 방어 보정 결정 뒤 부스트 공개
+                // 구간65 E1 — 부스트 공개로 얻은 닌자 일격 +3을 이번 방어에 합산한다.
+                defense += W116ConsumePendingDefenseBonus();
+                W116BasicDefenseInProgress = false;
+                defense += W117OfferTonfa(src);   // 구간65 P2 — 톤파는 피해 계산 때(부스트 공개 뒤)
+                Say($"{Josa.Iga(HeroName)} 방어합니다 (방어력 {defense})");
                 int real = Math.Max(0, amount - defense);
                 // v3.9 — 위상 상태 질량 형태의 섀도우캣은 방어하는 동안 피해를 받지 않는다.
                 if (real > 0 && W6PhasedDefending)
@@ -4787,6 +5284,10 @@ namespace MarvelChampionsPC.Engine
             allyBranchDone:
             // 구간5B — 방어자가 없거나 방어 취소로 떨어진 경우도 여기서 부스트를 공개한다.
             RevealPendingAttackBoost(ref amount, ref overkill, src);
+            // 구간65 P1 — 톤파(64020)는 "당신에 대한 공격의 피해를 계산할 때"라
+            // 방어자로 서지 않은 공격에서도 쓸 수 있다(방어 +1은 무방비라
+            // 의미가 없고 보복 1을 노리는 선택). 동료가 직접 대상이면 제외.
+            if (targetedAlly == null) W117OfferTonfa(src);
             if (forcedAlly)
             {
                 Say("멜터: 방어할 동료가 없어 공격을 그대로 받습니다.");
@@ -4807,6 +5308,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 W72CheckMorlocks();
                 W72CheckHope();
+                W117AfterHeroDefended(src, -1, -1, 0);   // 구간65 P1 — 톤파 보복 지급
                 Ui.Refresh();
                 return;
             }
@@ -4816,6 +5318,7 @@ namespace MarvelChampionsPC.Engine
                 StrikeTarget(W6RobertKelly, amount, source + " (로버트 켈리)", stunOnDamage, false, src);
                 TdDirectAssaultAllyDefeated(src, W6RobertKelly);
                 W6CheckKelly();
+                W117AfterHeroDefended(src, -1, -1, 0);   // 구간65 P1 — 톤파 보복 지급
                 Ui.Refresh();
                 return;
             }
@@ -4881,6 +5384,7 @@ namespace MarvelChampionsPC.Engine
             Say($"{source}의 공격을 그대로 받습니다.");
             int undefendedHpLeft = Identity.MaxHp - Identity.Damage;
             int actualUndefended = StrikeTarget(Identity, amount, source, stunOnDamage, false, src);
+            W117AfterHeroDefended(src, -1, -1, actualUndefended);   // 구간65 P1 — 톤파 보복 지급
             if (Identity.Damage >= Identity.MaxHp) ApplyRadioactiveExcess(src, Math.Max(0, amount - undefendedHpLeft));
             V311AfterUndefendedAttack(src, amount);   // v3.11 하이드라 화염 병사
             // 업소빙 맨 환경 강제 반응은 AttackPlayer가 공격 종료 뒤 한 번만 처리한다(웨이브2 재검사).
@@ -4892,6 +5396,7 @@ namespace MarvelChampionsPC.Engine
             }
             finally
             {
+                W116BasicDefenseInProgress = false;   // 구간65 E1 — 기본 방어 표시 누수 방지
                 W6InEnemyAttack = false;
                 EndDefenseCommitment(defenseCommitment);   // 정리3 항목13
                 if (ActiveIndex != defIndex) ActiveIndex = defIndex;
@@ -4983,7 +5488,7 @@ namespace MarvelChampionsPC.Engine
         /// 유전자 치료(33030)·저거너트 ★부스트(32026)·카른의 [[인헤리터]] 관통까지 본다.
         /// (전에는 각 호출부가 따로 검사해 StrikeTarget 전에 미리 벗기곤 했다.)
         /// </summary>
-        private bool EnemyAttackHasPiercing(Card attacker)
+        public bool EnemyAttackHasPiercing(Card attacker)  // 잔존 근사 13 — 적끼리 공격(헤드풀·문드래곤)도 같은 관통 판정
         {
             if (attacker == null) return false;
             return AttackHasPiercing(attacker) || W83AttackHasPiercing(attacker) || W63HasGeneTherapy(attacker)
@@ -5311,8 +5816,9 @@ namespace MarvelChampionsPC.Engine
                             req.Options.AddRange(BuildPaymentOptions(tentacle));
                             pay = Ui.Pay(req);
                             if (pay == null || pay.Cancelled) return false;
-                            ApplyPayment(pay, cost);
+                            ApplyPayment(pay, cost, tentacle);
                         }
+                        else ConsumeOneShotDiscounts(tentacle);
                         if (Hand.Contains(tentacle)) DiscardFromHand(tentacle);
                         Say("휘감는 촉수! 빌런의 공격을 취소합니다.");
                         Ui.Animate(AnimKind.Banner, null, "공격 취소!");
@@ -5511,7 +6017,16 @@ namespace MarvelChampionsPC.Engine
                 // 구간25 재검수 — 완전 동결(46007)도 카드 효과 하수인 공격을 취소한다.
                 if (W81FrozenSolidCancelsActivation(minion)) { Ui.Refresh(); return; }
             }
-            MinionAttackCore(minion, stunOnDamage, activation, bonusAtk, forceAttack, targetedAlly);
+            try { MinionAttackCore(minion, stunOnDamage, activation, bonusAtk, forceAttack, targetedAlly); }
+            finally
+            {
+                // 구간65 P4 — 강철 뱀 +3은 이번 공격만이라 표시 보정을 거둔다.
+                if (W117SteelSerpentBonusTarget == minion)
+                {
+                    W117SteelSerpentBonusTarget = null;
+                    W117SteelSerpentBonusValue = 0;
+                }
+            }
             if (hookHere && SmMinionActivationProceeded)
             {
                 V192AfterEnemyActivation(minion);
@@ -5667,17 +6182,20 @@ namespace MarvelChampionsPC.Engine
                 if (GameEnded || !Minions.Contains(minion)) return;
                 atk += W113BeforeEnemyAttack(minion);   // Wave 11 구간 C — 다이아몬드백·프록시마·스틸트맨·관통/원거리/압살
                 // Wave 11 — 적 공격 선언 난입(부스트 공개 전) + 예민한 청각 -3 반영.
-                W111OfferEnemyAttackInterrupts(minion, minion.EngagedWith ?? Active);
-                if (GameEnded || !Minions.Contains(minion)) { ClearPendingDefenseLabelPreAttack(minion); return; }
+                PlayerState w111Redirected = W111OfferEnemyAttackInterrupts(minion, minion.EngagedWith ?? Active);
+                if (w111Redirected != null) targetedAlly = null;   // 잔존 근사 23 — 청각 전환이 동료 직접 대상보다 우선
+                if (GameEnded || !Minions.Contains(minion)) { ClearPendingDefenseLabelPreAttack(minion); W111RestoreHearingRedirect(minion); return; }
                 atk = Math.Max(0, atk + W111EnemyAtkDelta(minion));
                 atk += W117SteelSerpentAtkBonus(minion);   // Wave 11 구간 G — 강철 뱀(64029) 학의 딸 버리기/격파 → 다보스 공격 +3
-                bool w84VillainousAttack = V311IsVillainous(minion) && W84SkipMinionBoost != minion;
-                if (W84SkipMinionBoost == minion) W84SkipMinionBoost = null;   // 권력과 퇴폐 재활성화 — 부스트 없음
+                bool minionBoostForbidden = W84SkipMinionBoost == minion;   // 결정(2026-12-26) 전부 금지
+                bool w84VillainousAttack = V311IsVillainous(minion) && !minionBoostForbidden;
+                if (minionBoostForbidden) W84SkipMinionBoost = null;   // 권력과 퇴폐 재활성화 — 부스트 없음
                 // 웨이브5 구간 C — 뒷면 부스트는 악당 여부·부스트 건너뛰기와 무관하게 활성화 때 공개한다.
                 // 솔루스(30037)는 악당 새 부스트 1장 + 뒷면 1장 = 총 2장, 악당이 아니면 뒷면만(새로 뽑지 않음).
                 bool w5fFacedownAttack = W5FHasFacedownBoost(minion);
                 // 구간51 E4·E5 — 비악당이라도 클로(공격 시)·목숨을 건 승부(활성화 시)면 부스트를 받는다.
-                bool w95ExtraAttack = !w84VillainousAttack &&
+                // 결정(2026-12-26) — 전부 금지면 그 추가분도 받지 않는다.
+                bool w95ExtraAttack = !w84VillainousAttack && !minionBoostForbidden &&
                     W95ExtraBoostCount(minion, BoostKind.Attack, activation) > 0;
                 // 구간5B — 악당/뒷면 부스트도 방어자 선언 뒤에 공개한다.
                 if (w84VillainousAttack)
@@ -5687,8 +6205,8 @@ namespace MarvelChampionsPC.Engine
                 }
                 else if (w5fFacedownAttack || w95ExtraAttack)
                 {
-                    Card m = minion; int baseAtk = atk; bool act = activation;
-                    DeferAttackBoost(minion, 0, () => DrawBoostCards(0, m.Name + " 활성화(추가 부스트)", BoostKind.Attack, baseAtk, m, act));
+                    Card m = minion; int baseAtk = atk; bool act = activation; bool forb = minionBoostForbidden;
+                    DeferAttackBoost(minion, 0, () => DrawBoostCards(0, m.Name + " 활성화(추가 부스트)", BoostKind.Attack, baseAtk, m, act, forb), forb);
                 }
                 w84VillainousAttack = w84VillainousAttack || w5fFacedownAttack || w95ExtraAttack;   // 아래 ResolveBoostEffects 게이트 공용
                 // 구간11 재검수 A — 간접 공격으로 바뀌어도 아마데우스 조(59008)·친절한 행인(64013)
@@ -5726,6 +6244,7 @@ namespace MarvelChampionsPC.Engine
                     // 간접 공격은 방어자가 선언되지 않으므로 24065 레커는 공격 +2를 얻는다.
                     if (minion.Def.Code == "24065" && !IsTextBlanked(minion)) { atk += 2; Say("레커: 방어되지 않은 공격 → 공격력 +2"); }
                     SmBoostIndirectAttack = false;
+                    LastAttackUndefended = true;   // 구간61 P6 — 간접 공격은 방어자 선언이 없다
                     atk += RevealPendingAttackBoostAmount(minion);   // 구간5B — 간접 공격은 여기서 공개
                     ClearPendingDefenseLabelPreAttack(minion);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
                     int indirectBefore = Identity != null ? Identity.Damage : 0;
@@ -5775,12 +6294,13 @@ namespace MarvelChampionsPC.Engine
                     W115AfterMinionAttack(minion);   // Wave 11 구간 E — 코튼마우스(62029) 추가 공격
                     W111AfterEnemyAttack(minion);   // Wave 11 — 청각 보정 해제(간접 경로)
                     W113AfterEnemyAttack(minion);   // Wave 11 구간 C — 간접 공격 뒤 강제 반응
+                    W111RestoreHearingRedirect(minion);   // 잔존 근사 23
                     Ui.Refresh();
                     return;
                 }
                 // v3.13 오메가 레드 — 공격할 때 조종 캐릭터 각각에 피해 1.
                 if (minion.Def.Code == "35028") W64OmegaRedAttack();
-                if (GameEnded || !Minions.Contains(minion)) return;
+                if (GameEnded || !Minions.Contains(minion)) { W111RestoreHearingRedirect(minion); return; }   // 잔존 근사 23
                 var w64AllyDmgBefore = Play.Where(a => a.Def != null && a.Def.Kind == CardType.Ally)
                                            .ToDictionary(a => a, a => a.Damage);
                 int before = Identity.Damage;
@@ -5896,6 +6416,7 @@ namespace MarvelChampionsPC.Engine
                     DuoWhirlwindExtraAttack(minion, Active, atk);
                 W72AfterMinionAttack(minion, LastAttackDamagedCharacter);   // 웨이브7 검수 C — 버드나무·포어암·사무라이
                 W65EndMinionAttack(minion);   // v3.14.1 — 공격 뒤 강제 반응(벨라도나·길드 암살자·암살자 길드 · 사이버네틱 강화)
+                W111RestoreHearingRedirect(minion);   // 잔존 근사 23 — 청각 대상 전환 복원
                 return;
             }
 
@@ -5913,24 +6434,27 @@ namespace MarvelChampionsPC.Engine
                 Ui.Pause(320);
                 return;
             }
+            W103HornOfProteusSchemes(minion);   // 구간57 E2 — 프로테우스의 뿔피리(56162) 강제 난입
             // Wave 11 구간 C — 경찰(60182)은 암약하는 대신 빌런을 공격한다.
             if (W113TryCopSchemeRedirect(minion)) { SmMinionActivationProceeded = true; Ui.Refresh(); return; }
             Say($"{Josa.Iga(minion.Name)} 암약합니다. (암약 {EnemySchemeValue(minion)})");
-            int schValue = Math.Max(0, EnemySchemeValue(minion) + W111EnemySchDelta(minion)) + Wave1BMinionSchBonus(minion) + W5FEnemySchemeBonus(minion)   // Wave 11 — 법적 문제 암약 -2
+            int schValue = EnemySchemeValue(minion) + Wave1BMinionSchBonus(minion) + W5FEnemySchemeBonus(minion)   // 구간61 P1 — 법적 문제 -2는 EnemySchemeValue에 포함(이중 가산 제거)
                 + (W113BeforeEnemySchemes(minion) - W113SchemeBonus(minion))   // Wave 11 구간 C — 급강하 [[비행]] 암약 +2(스틸트맨분은 EnemySchemeValue에 포함)
                 + SmMinionSchemeBonus(minion)   // 웨이브5 재검사 C — 27145·27154 (구간41 E13: 키메라는 EnemySchemeValue 포함)
                 + W72MinionSchBonus(minion, activation);   // 웨이브7 검수 C — 시니스터 병사·드래고니스
                 // 핸드 암약 +1은 EnemySchemeValue에 포함된다(Wave 11 중앙 검수 — 이중 가산 방지).
-            bool villainousScheme = V311IsVillainous(minion) && W84SkipMinionBoost != minion;
-            if (W84SkipMinionBoost == minion) W84SkipMinionBoost = null;   // 권력과 퇴폐 재활성화 — 부스트 없음
+            bool minionSchemeBoostForbidden = W84SkipMinionBoost == minion;   // 결정(2026-12-26) 전부 금지
+            bool villainousScheme = V311IsVillainous(minion) && !minionSchemeBoostForbidden;
+            if (minionSchemeBoostForbidden) W84SkipMinionBoost = null;   // 권력과 퇴폐 재활성화 — 부스트 없음
             // 웨이브5 구간 C — 암약도 공격과 같이 뒷면 부스트를 공개·합산한다(솔루스 총 2장).
             bool w5fFacedownScheme = W5FHasFacedownBoost(minion);
             // 구간51 E5 — 비악당 하수인 암약 활성화도 목숨을 건 승부로 부스트 1장(클로는 공격 전용이라 제외).
-            bool w95ExtraScheme = !villainousScheme &&
+            // 결정(2026-12-26) — 전부 금지면 그 추가분도 받지 않는다.
+            bool w95ExtraScheme = !villainousScheme && !minionSchemeBoostForbidden &&
                 W95ExtraBoostCount(minion, BoostKind.Scheme, activation) > 0;
             if (villainousScheme) schValue += V311DrawMinionBoost(minion, false, schValue, activation);
             else if (w5fFacedownScheme || w95ExtraScheme)
-                schValue += DrawBoostCards(0, minion.Name + " 활성화(추가 부스트)", BoostKind.Scheme, schValue, minion, activation);
+                schValue += DrawBoostCards(0, minion.Name + " 활성화(추가 부스트)", BoostKind.Scheme, schValue, minion, activation, minionSchemeBoostForbidden);
             villainousScheme = villainousScheme || w5fFacedownScheme || w95ExtraScheme;   // 아래 ★ 사전 해결·ResolveBoostEffects 게이트 공용
             if (minion.Def.Code == "32080" && Villain != null && !IsTextBlanked(minion)) schValue = VillainScheme;   // v3.10 미스티크 (본문 무효면 인쇄값)
             // v3.15.15 — RRG Scheme 2단계: ★능력은 위협을 놓기 전에 해결한다(위와 같은 이유).

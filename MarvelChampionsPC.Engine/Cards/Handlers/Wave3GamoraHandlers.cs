@@ -63,7 +63,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Discard.Remove(card);
                 rt.Game.ResetCard(card);
                 card.Zone = Zone.Hand;
-                rt.Hand.Add(card);
+                rt.EnterHand(card);
                 rt.Say("강타: 이번 라운드 첫 카드 → 손으로 되돌립니다.");
             }
         }
@@ -87,7 +87,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Discard.Remove(card);
                 rt.Game.ResetCard(card);
                 card.Zone = Zone.Hand;
-                rt.Hand.Add(card);
+                rt.EnterHand(card);
                 rt.Say("가로막기: 이번 라운드 첫 카드 → 손으로 되돌립니다.");
             }
         }
@@ -130,7 +130,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (taken != null)
             {
                 taken.Zone = Zone.Hand;
-                rt.Hand.Add(taken);
+                rt.EnterHand(taken);
                 rt.Say($"공격 계획: {Josa.QEul(taken.Name)} 손에 넣습니다.");
             }
             else rt.Say("공격 계획: 공격 이벤트를 찾지 못했습니다.");
@@ -159,7 +159,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (found != null)
             {
                 found.Zone = Zone.Hand;
-                rt.Hand.Add(found);
+                rt.EnterHand(found);
                 rt.Say($"단련실: {Josa.QEul(found.Name)} 손으로 되돌립니다.");
             }
             else rt.Say("단련실: 버린 더미에 공격/저지 이벤트가 없습니다.");
@@ -239,7 +239,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 rt.Deck.Remove(found);
                 found.Zone = Zone.Hand;
-                rt.Hand.Add(found);
+                rt.EnterHand(found);
                 rt.Say($"네뷸라: {Josa.QEul(found.Name)} 덱에서 찾아 손에 넣습니다.");
             }
             else rt.Say("네뷸라: 덱에 공격/저지 이벤트가 없습니다.");

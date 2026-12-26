@@ -127,7 +127,7 @@ namespace MarvelChampionsPC.Engine
             seen.Remove(toHand);
             ResetCard(toHand);
             toHand.Zone = Zone.Hand;
-            Hand.Add(toHand);
+            EnterHand(Active, toHand);
             Say($"점술: {Josa.QEul(toHand.Name)} 손에 넣습니다.");
             // 1장은 버린다
             if (seen.Count > 0)
@@ -264,17 +264,30 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>45017 출동 준비 — 덱·버린 더미에서 동료 1장과 그 동료에게 붙일 업그레이드 1장.</summary>
+        /// <summary>
+        /// 45017 출동 준비 — 덱·버린 더미에서 동료 1장과 그 동료에게 장착할 수
+        /// 있는 업그레이드 1장을 찾아 손에 넣는다.
+        /// 잔존 근사 15(2026-12-26) — 장착 가능 판정은 공용 규칙
+        /// (AttachRules.CanAttachUpgradeToAlly: 플레이 제한·이름 지정·동료당
+        /// 최대 1장 중복까지)으로 하고, 동료 후보는 붙일 업그레이드가 있는
+        /// 동료로 좁혀 특정 업그레이드를 노린 탐색이 가능하게 한다. 붙일
+        /// 업그레이드가 있는 동료가 하나도 없으면 동료만 찾는다.
+        /// </summary>
         public void W82SuitUp()
         {
             if (Form != Form.AlterEgo) { Say("출동 준비는 일상 형태에서만 쓸 수 있습니다."); Ui.Sound(SoundKind.Deny); return; }
-            var allyCands = Deck.Concat(Discard).Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
+            var pool = Deck.Concat(Discard).ToList();
+            var allyCands = pool.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList();
             if (allyCands.Count == 0) { Say("출동 준비: 덱과 버린 더미에 동료가 없습니다."); Ui.Sound(SoundKind.Deny); return; }
+            var upgrades = pool.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade).ToList();
+            var withUpgrade = allyCands
+                .Where(a => upgrades.Any(u => CanAttachUpgradeToAlly(a, u.Def, Active)))
+                .ToList();
+            if (withUpgrade.Count > 0) allyCands = withUpgrade;
             Card ally = allyCands.Count == 1 ? allyCands[0] : PickCharacter("출동 준비 — 손에 넣을 동료", allyCands);
             if (ally == null) return;
-            var upCands = Deck.Concat(Discard)
-                .Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade &&
-                            W82UpgradeCanAttachToAlly(ally, c))
+            var upCands = upgrades
+                .Where(c => CanAttachUpgradeToAlly(ally, c.Def, Active))
                 .ToList();
             Card up = null;
             if (upCands.Count > 0)
@@ -286,70 +299,11 @@ namespace MarvelChampionsPC.Engine
                 Discard.Remove(c);
                 ResetCard(c);
                 c.Zone = Zone.Hand;
-                Hand.Add(c);
+                EnterHand(Active, c);
                 Say($"출동 준비: {Josa.QEul(c.Name)} 찾아 손에 넣습니다.");
             }
             Shuffle(Deck);
             Ui.Refresh();
-        }
-
-        bool W82UpgradeCanAttachToAlly(Card ally, Card upgrade)
-        {
-            if (ally == null || ally.Def == null || upgrade == null || upgrade.Def == null) return false;
-            string code = upgrade.Def.Code;
-            if (code == "45014") return HasTrait(ally, "X-Force") || HasTrait(ally, "X-Men");
-            if (code == "45015")
-            {
-                if (!DeckRules.IsIdentitySpecific(ally.Def)) return false;
-                return !AllPlay.Any(c => c != null && c.Def != null &&
-                    (c.Def.Code == "45015" || c.Attachments.Any(a => a.Def != null && a.Def.Code == "45015")));
-            }
-
-            // 구간43 P4 — 장착 문구의 [[특성]] 제한은 목록을 고정하지 않고 전부
-            // 인쇄 특성으로 대조한다(예: [[Aerial]] 동료 전용 윙맨 53024는 HostPick
-            // 표에도 있어 표 경로에서도 이 검사를 거쳐야 한다).
-            // "[[X]] or [[Y]]" 대안은 45014뿐이라 위에서 따로 처리했다.
-            string text = (upgrade.Def.TextEn ?? "").ToLowerInvariant();
-            int attach = text.IndexOf("attach to", StringComparison.Ordinal);
-            string head = attach >= 0
-                ? text.Substring(attach, Math.Min(120, text.Length - attach)) : "";
-            bool traitOk = true;
-            foreach (System.Text.RegularExpressions.Match m in
-                     System.Text.RegularExpressions.Regex.Matches(head, @"\[\[([^\]]+)\]\]"))
-            {
-                string trait = m.Groups[1].Value.Trim();
-                if (trait.Length > 0 && !HasTrait(ally, trait)) traitOk = false;
-            }
-
-            var rule = Cards.CardLookup.HostPick(code);
-            if (rule != null)
-            {
-                switch (rule.Kind)
-                {
-                    case Cards.CardLookup.HostPickKind.Ally:
-                    case Cards.CardLookup.HostPickKind.SuitAlly:
-                    case Cards.CardLookup.HostPickKind.Character:
-                        return traitOk;
-                    case Cards.CardLookup.HostPickKind.AvengerAlly:
-                        return HasTrait(ally, "Avenger");
-                    case Cards.CardLookup.HostPickKind.GuardianAlly:
-                        return HasTrait(ally, "Guardian");
-                    case Cards.CardLookup.HostPickKind.XMenTrainingAlly:
-                        return HasTrait(ally, "X-Men");
-                    case Cards.CardLookup.HostPickKind.XForceAlly:
-                        return HasTrait(ally, "X-Force") || HasTrait(ally, "X-Men");
-                    case Cards.CardLookup.HostPickKind.IdentityAlly:
-                        return DeckRules.IsIdentitySpecific(ally.Def);
-                    default:
-                        return false;
-                }
-            }
-
-            if (attach < 0) return false;
-            if (head.Contains("enemy") || head.Contains("minion") || head.Contains("scheme") ||
-                head.Contains("your hero") || head.Contains("your identity")) return false;
-            if (!head.Contains("ally") && !head.Contains("character")) return false;
-            return traitOk;
         }
 
         /// <summary>45018 선두 지휘(재판 01070) — 플레이어 1명의 캐릭터 저지·공격 +1.</summary>
@@ -408,7 +362,7 @@ namespace MarvelChampionsPC.Engine
                 Discard.Remove(card);
                 ResetCard(card);
                 card.Zone = Zone.Hand;
-                Hand.Add(card);
+                EnterHand(Active, card);
                 Say("강타: 이번 라운드 첫 카드 → 손으로 되돌립니다.");
             }
             Ui.Refresh();
@@ -880,7 +834,7 @@ namespace MarvelChampionsPC.Engine
         public void W82PortalGrantsSurge(Card revealed)
         {
             if (revealed == null || revealed.Def == null || GameEnded) return;
-            if (!TraitsContain(revealed.Def.Traits ?? "", "Temporal")) return;
+            if (!HasTrait(revealed, "Temporal")) return;
             var portal = SideSchemes.FirstOrDefault(c => c.Def != null && c.Def.Code == "45027");
             if (portal == null || IsTextBlanked(portal)) return;
             var rule = Cards.LimitRegistry.ForAbility("45027", "surge");

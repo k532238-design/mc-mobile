@@ -109,7 +109,7 @@ namespace MarvelChampionsPC.Engine
                 Discard.Remove(found);
                 ResetCard(found);
                 found.Zone = Zone.Hand;
-                Hand.Add(found);
+                EnterHand(Active, found);
                 Say($"{reason}: {Josa.QEul(found.Name)} 손에 넣습니다.");
             }
             else Say($"{reason}: 해당 카드를 찾지 못했습니다.");
@@ -216,7 +216,7 @@ namespace MarvelChampionsPC.Engine
                     Hand.Remove(ally);
                     if (!PayThenDiscard(mp, "뮤턴트 수호자들", cost))
                     {
-                        if (!Hand.Contains(ally)) Hand.Add(ally);
+                        if (!Hand.Contains(ally)) EnterHand(Active, ally, false);   // 잔존 근사 17 — 결제 실패 반환은 진입이 아니다
                         return false;
                     }
                     int dmg = box[0];
@@ -390,7 +390,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     ResetCard(nc);
                     nc.Zone = Zone.Hand;
-                    Hand.Add(nc);
+                    EnterHand(Active, nc);
                     box[0] = 0;
                     Say("나이트크롤러: 피해를 모두 방지하고 손으로 돌아갑니다.");
                     Ui.Animate(AnimKind.Banner, null, "나이트크롤러!");

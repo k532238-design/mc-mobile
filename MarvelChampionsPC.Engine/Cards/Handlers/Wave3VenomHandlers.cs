@@ -68,7 +68,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (found == null) { rt.Game.AbortPlayIfCanceled(-1); return; }   // 구간18 P3 — 취소 시 플레이 롤백
             rt.Deck.Remove(found);
             found.Zone = Zone.Hand;
-            rt.Hand.Add(found);
+            rt.EnterHand(found);
             rt.Game.Shuffle(rt.Deck);
             rt.Say($"장전 완료: {Josa.QEul(found.Name)} 덱에서 찾아 손에 넣습니다.");
         }

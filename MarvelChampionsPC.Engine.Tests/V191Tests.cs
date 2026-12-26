@@ -110,7 +110,7 @@ namespace MarvelChampionsPC.EngineTests
             Check(!techGame.Identity.Exhausted && techGame.Identity.Damage == 1,
                 "아드레날린 자극제: 준비 + 피해 5 치료",
                 $"소진 {techGame.Identity.Exhausted}, 피해 {techGame.Identity.Damage}");
-            Check(!techGame.Play.Contains(adren) && techGame.Discard.Contains(adren), "아드레날린 자극제: 발동 후 버려진다");
+            Check(!techGame.Play.Contains(adren) && !techGame.Discard.Contains(adren) && adren.Zone == Zone.Removed && techGame.RemovedFromGame.Contains(adren), "아드레날린 자극제: 발동 후 게임에서 제거된다(버린 더미 아님)");
             Check(!techProg.CampaignCards("hawkeye").Contains("04155"), "아드레날린 자극제: 캠페인 기록에서 제거된다");
 
             var techProg2 = CampaignProgress("crossbones");
@@ -133,8 +133,13 @@ namespace MarvelChampionsPC.EngineTests
             dummyMinion.Zone = Zone.Play;
             dummyMinion.MaxHp = 20;
             techGame3.Minions.Add(dummyMinion);
-            techGame3.ActivateCard(techGame3.Play.First(x => x.Def.Code == "04158"));
+            Card laser = techGame3.Play.First(x => x.Def.Code == "04158");
+            techGame3.ActivateCard(laser);
             Check(dummyMinion.Damage == 5, "레이저 캐논: 교전 중인 적에게 피해 5", dummyMinion.Damage.ToString());
+            Check(laser.Zone == Zone.Removed && techGame3.RemovedFromGame.Contains(laser)
+                && !techGame3.Discard.Contains(laser) && !techGame3.Deck.Contains(laser),
+                "레이저 캐논: 버린 더미·덱 재섞기에 들어가지 않고 게임에서 제거된다");
+            Check(!techProg3.CampaignCards("hawkeye").Contains("04158"), "레이저 캐논: 캠페인 기록에서 제거된다");
 
             // ══════════════════════════════════════════ 2. 경호는 공격만 막는다
             Section("v1.9.1 — 원칙 2: 비공격 피해는 경호를 무시한다 (2)");

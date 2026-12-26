@@ -425,8 +425,10 @@ namespace MarvelChampionsPC.EngineTests
             g.PutMinion(nearlyDead);
             Check(!g.Minions.Contains(nearlyDead), "호크아이 화살로 하수인이 처치된다",
                 $"{nearlyDead.Damage}/{nearlyDead.MaxHp}, alive {g.Minions.Contains(nearlyDead)}");
-            Check(!ui.Prompts.Any(p => p.Mode == ChoiceMode.Defense),
-                "호크아이가 먼저 처치한 신속 하수인은 공격하지 않는다");
+            // 항목28(2026-12-26) — 신속(강제 반응)이 호크아이(선택 반응)보다
+            // 먼저 해결되므로, 체력 2 신속 하수인도 먼저 공격한 뒤 처치된다.
+            Check(ui.Prompts.Any(p => p.Mode == ChoiceMode.Defense),
+                "신속 하수인이 호크아이보다 먼저 공격한다(항목28)");
 
             // ══════════════════════════════════════════ 19. 방패 던지기 — 방패 없으면 플레이 불가
             Section("v1.8.7 — 방패가 없으면 방패 던지기를 쓸 수 없다 (19)");

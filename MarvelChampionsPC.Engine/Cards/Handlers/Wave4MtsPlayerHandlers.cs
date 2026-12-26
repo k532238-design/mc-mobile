@@ -181,7 +181,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 rt.Deck.Remove(ev);
                 ev.Zone = Zone.Hand;
-                rt.Hand.Add(ev);
+                rt.EnterHand(ev);
                 rt.Say($"칼루: 덱 맨 위 5장에서 {Josa.QEul(ev.Name)} 손에 넣습니다.");
             }
             else rt.Say("칼루: 이벤트 카드를 손에 넣지 않았습니다.");
@@ -576,7 +576,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Discard.Remove(pick);
             rt.Game.ResetCard(pick);
             pick.Zone = Zone.Hand;
-            rt.Hand.Add(pick);
+            rt.EnterHand(pick);
             rt.Say($"양자 마법: {Josa.Eul(pick.Name)} 손에 넣습니다.");
             rt.Refresh();
         }

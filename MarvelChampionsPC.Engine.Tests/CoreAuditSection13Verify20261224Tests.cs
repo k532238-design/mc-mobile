@@ -33,10 +33,11 @@ namespace MarvelChampionsPC.EngineTests
                 Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "wasp");
                 g.ChangeHeroForm(false);
                 Card lie = g.NewCard("13017"); lie.Zone = Zone.Play; g.Play.Add(lie);
-                Card m = g.NewCard("01172"); m.Zone = Zone.Play; m.MaxHp = m.Def.Hp; m.EngagedWith = g.Active;
+                Card m = g.NewCard("01172"); m.Zone = Zone.Play; m.MaxHp = m.Def.Hp;
                 g.Minions.Add(m);
                 int before = g.Identity.Damage;
                 ui.Chooser = p => 0;
+                m.EngagedWith = g.Active;   // 큰 변경 1 — 교전 훅이 매복을 제시한다
                 g.V192OnMinionEnter(m);
                 Check(m.Damage == 3, "13017: 매복 피해 3", "damage=" + m.Damage);
                 Check(g.Identity.Damage == before + 1, "13017: 공격 능력이라 보복 1 발동",
@@ -48,10 +49,11 @@ namespace MarvelChampionsPC.EngineTests
                 Game g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "wasp");
                 g.ChangeHeroForm(false);
                 Card lie = g.NewCard("13017"); lie.Zone = Zone.Play; g.Play.Add(lie);
-                Card m = g.NewCard("01121"); m.Zone = Zone.Play; m.MaxHp = 5; m.EngagedWith = g.Active;
+                Card m = g.NewCard("01121"); m.Zone = Zone.Play; m.MaxHp = 5;
                 g.Minions.Add(m);
                 g.Identity.Status |= Status.Stunned;
                 ui.Chooser = p => 0;
+                m.EngagedWith = g.Active;   // 큰 변경 1 — 교전 훅이 매복을 제시한다
                 g.V192OnMinionEnter(m);
                 Check(m.Damage == 0 && !g.Identity.Stunned && !g.Play.Contains(lie),
                     "13017: 기절 대체로 피해 없이 기절만 버림");

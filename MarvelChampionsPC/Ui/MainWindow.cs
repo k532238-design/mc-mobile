@@ -1627,6 +1627,10 @@ namespace MarvelChampionsPC.Ui
                         list.Add(new AbilityButton { Label = "레벨 업!", Action = () => Do(() => _game.IronheartLevelUp()), Accent = Theme.Purple, Used = true });
                         list.Add(new AbilityButton { Label = "최고 효율", Action = () => Do(() => _game.IronheartMaximumEfficiency()), Accent = Theme.Sky, Used = _game.W5FProgress <= 0 });
                         break;
+                    // UI 버튼 전수 점검(2026-12-26) — 도미노 카드 교환(40037a)·데어데블 초인적인 감각(60001a).
+                    // 엔진 처리기(W71HeroSpecial·W111HeroSpecial)는 있었으나 PC 버튼이 없어 쓸 수 없었다.
+                    case "40037a": list.Add(new AbilityButton { Label = "카드 교환", Action = () => Do(() => _game.HeroSpecial()), Accent = Theme.Sky }); break;
+                    case "60001a": list.Add(new AbilityButton { Label = "초인적인 감각", Action = () => Do(() => _game.HeroSpecial()), Accent = Theme.Sky }); break;
                 }
                 return list;
             }
@@ -1699,6 +1703,8 @@ namespace MarvelChampionsPC.Ui
                 // 구간51 E11 — 슈리 발명가(51001b, 소진·라운드당 1회) · 신디 문 행동(52001b, 라운드당 1회).
                 case "51001b": list.Add(new AbilityButton { Label = "발명가", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky, Used = (_game.Identity != null && _game.Identity.Exhausted) || _game.W95InventorRound == _game.Round }); break;
                 case "52001b": list.Add(new AbilityButton { Label = "끼워 넣은 카드 버리기", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky, Used = _game.W96CindyActionRound.TryGetValue(_game.Active, out int cindyRound) && cindyRound == _game.Round }); break;
+                // 구간60 E17 — 헤라클레스 일상 행동 '헤라클레스의 새로운 과업'(59001b). 버튼이 없어 PC에서 쓸 수 없었다.
+                case "59001b": list.Add(new AbilityButton { Label = "헤라클레스의 새로운 과업", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky }); break;
                 // 구간52 E2 — 샘 윌슨 같은 깃털의 새들(53001b, 라운드당 1회). 버튼이 없어 PC에서 쓸 수 없었다.
                 case "53001b":
                     list.Add(new AbilityButton
@@ -1741,6 +1747,16 @@ namespace MarvelChampionsPC.Ui
                         Used = !_game.LimitUsage.CanUse(MarvelChampionsPC.Engine.Cards.LimitRegistry.ForAbility("56029b", "shape-changer"), _game.Identity, _game.Active)
                     });
                     break;
+                // UI 버튼 전수 점검(2026-12-26) — 니나 서먼 카드 교환(40037b)·로라 키니(43001b)·
+                // 웨이드 윌슨 네 번째 벽 부수기(44001b)·제시카 존스 잠행 모드(61001b)·
+                // 루크 케이지 버스타인 프로세스 찾기(62001b)·대니 랜드 명상(64001b).
+                // 엔진 처리기는 있었으나 PC 버튼이 없어 일상 행동을 쓸 수 없었다.
+                case "40037b": list.Add(new AbilityButton { Label = "카드 교환", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky }); break;
+                case "43001b": list.Add(new AbilityButton { Label = "버린 더미 섞기", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky }); break;
+                case "44001b": list.Add(new AbilityButton { Label = "네 번째 벽 부수기", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky }); break;
+                case "61001b": list.Add(new AbilityButton { Label = "잠행 모드", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky }); break;
+                case "62001b": list.Add(new AbilityButton { Label = "버스타인 프로세스 찾기", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky }); break;
+                case "64001b": list.Add(new AbilityButton { Label = "명상", Action = () => Do(() => _game.AlterEgoSpecial()), Accent = Theme.Sky, Used = _game.W117MeditationUsed(_game.Active) }); break;   // 구간65 E6 사용 표시
             }
             return list;
         }
@@ -2490,7 +2506,10 @@ namespace MarvelChampionsPC.Ui
             // (승리 영역은 조우 덱 오른쪽 숫자 버튼으로 접어 둔다.)
             // v3.7 (0-19) — 이런 추가 영역 카드는 세로로 따로 쌓지 않고 **환경 카드가 놓이는 한 줄에
             //  왼쪽 정렬로 나란히** 놓는다.
-            var envs = _game.Play.Where(c => c.Def.Kind == CardType.Environment).ToList();
+            // UI 버튼 전수 점검(2026-12-26) — 환경 카드는 공개된 플레이어 영역에 들어가므로
+            // 활성 플레이어 영역만 보면 2인 게임에서 상대 턴에 환경 카드가 화면에서 사라지고
+            // 행동 있는 환경(네뷸라의 함선 등)을 상대가 쓸 수 없었다. 전 영역에서 모은다.
+            var envs = _game.AllPlay.Where(c => c.Def.Kind == CardType.Environment).Distinct().ToList();
             var outer = new StackPanel();
             outer.Children.Add(row);
             // v3.15.1 — 뒷면 조우 카드는 이제 메인 음모 아래(고정 높이 선반)에 놓는다.
@@ -2847,9 +2866,14 @@ namespace MarvelChampionsPC.Ui
                 tab.MouseLeave += (s, e) => HideCardDetail();
                 // 웨이브2 재검사 — 14027 진동 저항은 아발란체(하수인)에 붙으면 탭으로만 보이므로,
                 // 탭 클릭으로 히어로 행동(히어로 소진 → 버리기)을 발동할 수 있게 한다.
+                // UI 버튼 전수 점검(2026-12-26) — 동료·하수인·서포트·업그레이드 밑 탭으로만
+                // 보이는 장착 카드 중 행동이 있는 것(스카이 사이클 04015 동료 장착 행동,
+                // 속박 21083·삼각관계 55062·핸드 카타나 63031 해제 행동 등)은 14027만
+                // 클릭 발동되고 나머지는 상세만 떠서 PC에서 쓸 수 없었다. 발동 가능한
+                // 탭은 전부 클릭으로 발동하고, 상세는 호버로 본다(선반 카드와 같은 방식).
                 tab.MouseLeftButtonUp += (s, e) =>
                 {
-                    if (attach.Def != null && attach.Def.Code == "14027" &&
+                    if (attach.Def != null && _game.CanActivate(attach) &&
                         _game.Phase == Phase.Player && !_engineBusy && !_game.GameEnded &&
                         _pay == null && _choice == null)
                         Do(() => _game.ActivateCard(attach));
@@ -3279,12 +3303,10 @@ namespace MarvelChampionsPC.Ui
             }
             if (c.Def.Kind == CardType.Attachment && _game.IsRemovableAttachment(c))
             {
-                if (_game.Form != Form.Hero)
-                {
-                    _statusText.Text = $"{Josa.Eul(c.Name)} 버리려면 히어로 형태여야 합니다.";
-                    Audio.Play(SoundKind.Deny);
-                    return;
-                }
+                // UI 버튼 전수 점검(2026-12-26) — 일상 행동으로 버리는 장착물(동력 흡수 21029·
+                // 얼어붙음 21158·유혹 25032 등)과 형태 무관 행동(억제 목걸이 40092·제거 대상
+                // 지정 32107)까지 히어로 형태를 요구해 일상 형태에서는 PC에서 버릴 수 없었다.
+                // 형태 판정은 엔진 ActivateAttachment가 카드별로 한다.
                 Do(() => _game.ActivateAttachment(c));
                 return;
             }
@@ -3717,7 +3739,9 @@ namespace MarvelChampionsPC.Ui
                 var parts = new List<string>();
                 foreach (char ch in r.RequireMix)
                 {
-                    string tok = ch == 'e' ? "[energy]" : ch == 'm' ? "[mental]" : ch == 'p' ? "[physical]" : null;
+                    // 구간62 E6 — 종류 무관('a')·만능('w') 칸도 표시한다.
+                    string tok = ch == 'e' ? "[energy]" : ch == 'm' ? "[mental]" : ch == 'p' ? "[physical]"
+                        : ch == 'a' ? "종류 무관" : ch == 'w' ? "[wild]" : null;
                     if (tok != null) parts.Add(tok);
                 }
                 return parts.Count > 0 ? string.Join(" · ", parts) : null;
@@ -5534,9 +5558,15 @@ namespace MarvelChampionsPC.Ui
                 if (_pay.Selected.Contains(o.Id)) byCard[uid] = true;
                 if (o.Value >= 2) doubleCard[uid] = true;
             }
+            var selectedOpts = SelectedOptions();
             foreach (ResourceOption o in _pay.Req.Options)
             {
                 if (o.Card == null || o.Value <= 0) continue;
+                // 항목18 — 조직 지원 소진 후보는 본체(50014)를 먼저 골라야
+                // 선택 가능하게 표시한다(3장 다 골랐으면 새 후보도 표시 안 함).
+                if (o.Source == "w91org" &&
+                    !MarvelChampionsPC.Engine.Game.W91OrgOptionSelectable(selectedOpts, o))
+                    continue;
                 CardView v;
                 if (!_views.TryGetValue(o.Card.Uid, out v)) continue;
                 if (byCard.ContainsKey(o.Card.Uid)) v.SetHighlight(HighlightKind.Selected);
@@ -5566,10 +5596,22 @@ namespace MarvelChampionsPC.Ui
             if (selected)
             {
                 foreach (ResourceOption o in opts) _pay.Selected.Remove(o.Id);
+                // 항목18 — 조직 지원 본체를 풀면 소진 후보 선택도 함께 푼다.
+                // 후보만 남아 합계는 차 보이는데 확정은 안 되는 상태를 막는다.
+                if (opts.Any(o => o.Source == "hand" && o.Card != null && o.Card.Def != null &&
+                                  o.Card.Def.Code == "50014"))
+                    foreach (ResourceOption o in _pay.Req.Options)
+                        if (o.Source == "w91org") _pay.Selected.Remove(o.Id);
             }
             else
             {
-                foreach (ResourceOption o in opts) _pay.Selected.Add(o.Id);
+                // 항목18 — 소진 후보는 본체를 먼저 골랐고 3장 미만일 때만 고를 수 있다.
+                // 같은 카드에 다른 자원 옵션이 있으면 그쪽만 골라진다.
+                var selectedOpts = SelectedOptions();
+                var addable = opts.Where(o =>
+                    MarvelChampionsPC.Engine.Game.W91OrgOptionSelectable(selectedOpts, o)).ToList();
+                if (addable.Count == 0) return;
+                foreach (ResourceOption o in addable) _pay.Selected.Add(o.Id);
             }
             Audio.Play(SoundKind.Click);
             ApplyPaymentHighlights();

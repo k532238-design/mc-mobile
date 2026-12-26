@@ -263,7 +263,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.Discard.Remove(pick);
             rt.Game.ResetCard(pick);
             pick.Zone = Zone.Hand;
-            rt.Hand.Add(pick);
+            rt.EnterHand(pick);
             rt.Say($"더 로커스트: {Josa.QEul(pick.Name)} 손에 넣습니다.");
             rt.Refresh();
         }
@@ -335,7 +335,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Discard.Remove(c);
                 g.ResetCard(c);
                 c.Zone = Zone.Hand;
-                g.Hand.Add(c);
+                g.EnterHand(g.Active, c);
                 rt.Say($"무관용: {Josa.QEul(c.Name)} 손에 넣습니다.");
             }
             rt.Refresh();

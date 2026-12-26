@@ -148,7 +148,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             if (rt.Game.IsTextBlanked(ally)) return;
             var events = rt.Discard.Where(c => c.Def != null && c.Def.Kind == CardType.Event &&
-                                               Game.TraitsContain(c.Def.Traits, "Defense")).ToList();
+                                               rt.Game.HasTrait(c, "Defense")).ToList();
             if (events.Count == 0) { rt.Say("조캐스타: 버린 카드 더미에 [[방어]] 이벤트가 없습니다."); return; }
             // 웨이브4 재검사(26) — 선택 반응(Response)이라 장착 여부를 먼저 묻는다.
             var ask = new ChoicePrompt
@@ -180,7 +180,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attached.Host = null;
             attached.FaceDown = false;
             attached.Zone = Zone.Hand;
-            rt.Hand.Add(attached);
+            rt.EnterHand(attached);
             rt.Say($"조캐스타: 장착된 {Josa.QEul(attached.Name)} 손에 있는 것처럼 플레이합니다.");
             rt.Refresh();
             bool played = rt.Game.PlayCard(attached);

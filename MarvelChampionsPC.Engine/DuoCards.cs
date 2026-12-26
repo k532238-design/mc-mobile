@@ -85,7 +85,7 @@ namespace MarvelChampionsPC.Engine
                 case "04147":
                 {
                     var attacked = new HashSet<PlayerState>();
-                    foreach (Card m in Minions.Where(x => HasTrait(x, "Hydra") || (x.Def.Traits ?? "").Contains("하이드라")).ToList())
+                    foreach (Card m in Minions.Where(x => HasTrait(x, "Hydra") || HasTrait(x, "하이드라")).ToList())
                     {
                         if (GameEnded) break;
                         PlayerState w = m.EngagedWith ?? Active;
@@ -363,7 +363,7 @@ namespace MarvelChampionsPC.Engine
                 case "05026": // 제너레이션 와이? — 플레이 영역의 동료·페르소나 수만큼 각자의 덱 맨 위
                 {
                     int n = AllPlay.Count(c => c.Def.Kind == CardType.Ally)
-                          + AllPlay.Count(c => c.Def.Kind == CardType.Support && (c.Def.Traits ?? "").Contains("Persona"));
+                          + AllPlay.Count(c => c.Def.Kind == CardType.Support && HasTrait(c, "Persona"));
                     ForEachPlayer(p =>
                     {
                         Say($"제너레이션 와이?: 동료·페르소나 서포트 {n}장 → {p.Label}의 덱 맨 위 {n}장을 버립니다.");

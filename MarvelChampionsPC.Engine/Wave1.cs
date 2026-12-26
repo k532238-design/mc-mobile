@@ -34,7 +34,7 @@ namespace MarvelChampionsPC.Engine
             if (def.Kind == CardType.Ally && AlterDef != null &&
                 AlterDef.Code == "03001b" && Form == Form.AlterEgo && !AllyDiscountUsed) r += 1;
             if (def.Kind == CardType.Ally && AvengerAllyDiscount > 0 &&
-                TraitsContain(def.Traits, "Avenger")) r += AvengerAllyDiscount;
+                HasTraitForDef(def, "Avenger")) r += AvengerAllyDiscount;   // 잔존 근사 30 — 부여 [[어벤져]] 포함
             return Math.Min(r, Math.Max(0, def.Cost));
         }
 
@@ -48,7 +48,16 @@ namespace MarvelChampionsPC.Engine
             //  (전에는 히어로 형태로 낸 첫 동료가 판정을 소모하지 않아 두 번째 동료가 할인됐다.)
             if (def.Kind == CardType.Ally && AlterDef != null && AlterDef.Code == "03001b")
                 AllyDiscountUsed = true;
-            if (def.Kind == CardType.Ally && TraitsContain(def.Traits, "Avenger")) AvengerAllyDiscount = 0;
+            if (def.Kind == CardType.Ally && HasTraitForDef(def, "Avenger")) AvengerAllyDiscount = 0;
+        }
+
+        /// <summary>잔존 근사 29·30 — 실물 기준 소모(부여 [[어벤져]] 포함).</summary>
+        public void ConsumeWave1Discount(Card card)
+        {
+            if (card == null || card.Def == null) return;
+            if (card.Def.Kind == CardType.Ally && AlterDef != null && AlterDef.Code == "03001b")
+                AllyDiscountUsed = true;
+            if (card.Def.Kind == CardType.Ally && HasTrait(card, "Avenger")) AvengerAllyDiscount = 0;
         }
 
         /// <summary>히어로/일상 고유 행동 — 캡틴 아메리카, 카말라 칸.</summary>
@@ -110,7 +119,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         found = top;
                         top.Zone = Zone.Hand;
-                        Hand.Add(top);
+                        EnterHand(Active, top);
                         Say($"십 대의 기운: 미즈 마블 카드 {Josa.QEul(top.Name)} 손에 넣습니다.");
                         break;
                     }
@@ -192,8 +201,7 @@ namespace MarvelChampionsPC.Engine
             //  일상 형태에서 [[공격]]/[[저지]] 이벤트를 플레이해도 발동하지 않는다.
             if (Form != Form.Hero) return;
             _bonusSource = eventCard.Def.Ko;
-            string traits = eventCard.Def.Traits ?? "";
-            if (TraitsContain(traits, "Attack"))
+            if (HasTrait(eventCard, "Attack"))
             {
                 Card emb = FindOwned("05010");
                 if (emb != null)
@@ -218,7 +226,7 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             W6OfferCoupDeGraceForAttackEvent(eventCard);   // 구간32 P1
-            if (TraitsContain(traits, "Thwart"))
+            if (HasTrait(eventCard, "Thwart"))
             {
                 Card sh = FindOwned("05011");
                 if (sh != null)
@@ -296,8 +304,8 @@ namespace MarvelChampionsPC.Engine
             if (HeroTriggersBlocked) return;   // v3.5 27153
             if (eventCard == null) return;
             // 코어 확인 필요 정리 — 01012·01013처럼 특성이 한글로 들어온 카드도 별칭으로 판정한다.
-            if (!TraitsContain(eventCard.Def.Traits, "Attack") && !TraitsContain(eventCard.Def.Traits, "Thwart")
-                && !TraitsContain(eventCard.Def.Traits, "Defense")) return;
+            if (!HasTrait(eventCard, "Attack") && !HasTrait(eventCard, "Thwart")
+                && !HasTrait(eventCard, "Defense")) return;
             if (!Discard.Contains(eventCard)) return;
             var p = new ChoicePrompt
             {
@@ -318,7 +326,7 @@ namespace MarvelChampionsPC.Engine
             Discard.Remove(eventCard);
             ResetCard(eventCard);
             eventCard.Zone = Zone.Hand;
-            Hand.Add(eventCard);
+            EnterHand(Active, eventCard);
             Identity.Exhausted = true;
             Say($"형태 유전: {Josa.Eul(eventCard.Name)} 손으로 되돌립니다. (미즈 마블 소진)");
             Ui.Animate(AnimKind.Banner, null, "형태 유전!");
@@ -395,7 +403,7 @@ namespace MarvelChampionsPC.Engine
             foreach (Card a in ally.Attachments.ToList()) DiscardFromPlay(a);
             ResetCard(ally);
             ally.Zone = Zone.Hand;
-            daggerOwner.Hand.Add(ally);
+            EnterHand(daggerOwner, ally);
             Say("레드 대거: 자원을 소비해 소유자의 손으로 되돌아갑니다.");
             W92TryAbductReturnedAlly(ally);   // 구간49 A2 — 손행도 플레이 이탈이다
             Ui.Refresh();

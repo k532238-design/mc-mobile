@@ -963,7 +963,7 @@ namespace MarvelChampionsPC.Engine
                     Card found = (Card)p2.Options[pick].Tag;
                     Deck.Remove(found);
                     found.Zone = Zone.Hand;
-                    Hand.Add(found);
+                    EnterHand(Active, found);
                     Shuffle(Deck);
                     Say($"심부름 퀘스트: 덱에서 {Josa.QEul(found.Name)} 찾아 무료로 플레이합니다.");
                     PlayCardFree(found, fromHand: false);   // 구간37 E7 — 덱에서 플레이, 손에서 플레이 아님
@@ -1123,6 +1123,8 @@ namespace MarvelChampionsPC.Engine
             if (!W65PsionicShieldSave(minion))   // 항목10 — 버림 대신 치료(위협 이동도 없음)
             {
                 W66MoveCharacterThreat(minion);   // 39025b — 플레이를 떠나면 위협을 메인 음모로
+                DiscardAttachmentsOf(minion, "광신도 버림"); // 봇 전 조합 — 장착물(사이버 개조) 유실 방지
+                W5FDiscardFacedownBoosts(minion);
                 Minions.Remove(minion);
                 ResetCard(minion);
                 minion.Zone = Zone.EncounterDiscard;
@@ -1335,7 +1337,7 @@ namespace MarvelChampionsPC.Engine
                 c.FaceDown = false;
                 c.Zone = Zone.Hand;
                 PlayerState who = c.Owner != null && Players.Contains(c.Owner) ? c.Owner : Active;
-                who.Hand.Add(c);
+                EnterHand(who, c);
                 Say($"토드 2.0: {Josa.QEul(c.Name)} 소유자의 손으로 되돌립니다.");
             }
             Ui.Refresh();
@@ -1671,7 +1673,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.Play;
             c.Host = target;
             target.Attachments.Add(c);
-            target.MaxHp += 3 * PlayerCount;
+            // 잔존 근사 11 — 39067 +3[per_hero]는 MaxHp 게터 동적 보정
             Say($"생사 불문: '{target.Name}'에게 장착 — 체력 +{3 * PlayerCount} → {target.MaxHp}");
             Ui.Refresh();
             return true;
@@ -1692,7 +1694,7 @@ namespace MarvelChampionsPC.Engine
                     ResetCard(pick);
                     pick.FaceDown = false;
                     pick.Zone = Zone.Hand;
-                    Hand.Add(pick);
+                    EnterHand(Active, pick);
                     Say($"생사 불문: 버린 더미에서 {Josa.QEul(pick.Name)} 손에 넣습니다.");
                 }
             }

@@ -326,7 +326,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 구간23 재검수 — "…까지 버린다" 탐색 공용 처리: 시작 시 덱이 비어
             // 있으면 재섞기+가속만 하고 끝내고, 도중 비면 그 자리에서 멈춘다.
             Card found = rt.Game.DiscardEncounterUntil(
-                c => c.Def.Kind == CardType.Minion && Game.TraitsContain(c.Def.Traits, "Crossfire's Crew"),
+                c => c.Def.Kind == CardType.Minion && rt.Game.HasTrait(c, "Crossfire's Crew"),
                 "십자포화");
             if (found != null) rt.Say($"십자포화: {found.Name}");
             if (found != null)
@@ -337,7 +337,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 try { rt.Game.ResolveEncounter(found); }
                 finally { rt.Game.EndRevealScope(); }
             }
-            int n = rt.Minions.Count(m => Game.TraitsContain(m.Def.Traits, "Crossfire's Crew"));
+            int n = rt.Minions.Count(m => rt.Game.HasTrait(m, "Crossfire's Crew"));
             if (n > 0 && !rt.GameEnded)
             {
                 rt.Say($"십자포화: [[크로스파이어 크루]] 하수인 {n}명 → 간접 피해 {n}점");
@@ -562,7 +562,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             // 위협은 PutSideScheme이 이미 놓았다 — 도시 전체의 위기(24059) 재처리 때 덮어쓰지 않는다.
             var criminals = rt.Game.EncounterDeck
-                .Where(c => c.Def.Kind == CardType.Minion && Game.TraitsContain(c.Def.Traits, "Criminal")).ToList();
+                .Where(c => c.Def.Kind == CardType.Minion && rt.Game.HasTrait(c, "Criminal")).ToList();
             if (criminals.Count == 0)
             {
                 rt.Say("범죄는 남는 장사: [[범죄자]] 하수인이 없어 쇄도를 얻습니다.");
@@ -593,7 +593,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             // [[범죄자]] '적' 각각 — 빌런이 [[범죄자]]면 빌런도 포함한다.
             var criminals = rt.Game.Enemies
-                .Where(m => m != null && m.Def != null && Game.TraitsContain(m.Def.Traits, "Criminal")).ToList();
+                .Where(m => m != null && m.Def != null && rt.Game.HasTrait(m, "Criminal")).ToList();
             bool acted = false;
             foreach (Card m in criminals)
             {
@@ -968,7 +968,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveWhenRevealed(CardRuntime rt, Card treachery)
         {
-            var elites = rt.Minions.Where(m => Game.TraitsContain(m.Def.Traits, "Elite")).ToList();
+            var elites = rt.Minions.Where(m => rt.Game.HasTrait(m, "Elite")).ToList();
             int activated = 0;
             foreach (Card m in elites)
             {
@@ -1008,7 +1008,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             foreach (Card e in rt.Game.Enemies.ToList())
             {
                 if (rt.GameEnded) return;
-                if (!Game.TraitsContain(e.Def.Traits, "Brute")) continue;
+                if (!rt.Game.HasTrait(e, "Brute")) continue;
                 if (e.Tough) continue;
                 rt.AddStatus(e, Status.Tough, "강인함");
                 given++;
@@ -1021,7 +1021,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card c = rt.Game.TopEncounter();
                 if (c == null) break;
                 rt.Say($"마법 근육: {c.Name}");
-                if (c.Def.Kind == CardType.Minion && Game.TraitsContain(c.Def.Traits, "Brute")) { found = c; break; }
+                if (c.Def.Kind == CardType.Minion && rt.Game.HasTrait(c, "Brute")) { found = c; break; }
                 rt.Game.ToEncounterDiscard(c);
             }
             rt.Game.ResetEncounterDeckIfEmpty();

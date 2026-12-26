@@ -587,6 +587,20 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
+        /// <summary>
+        /// 구간57 E2 — 프로테우스의 뿔피리(56162) 강제 난입: 장착된 캐릭터가
+        /// 암약할 때 그 캐릭터에게 강인함 상태 카드를 준다. 혼란으로 암약이
+        /// 취소되는 경우에는 부르지 않는다(암약 성립 뒤 호출).
+        /// </summary>
+        public void W103HornOfProteusSchemes(Card character)
+        {
+            if (character == null || GameEnded || character.Attachments == null) return;
+            Card horn = character.Attachments.FirstOrDefault(a => W103Code(a, "56162"));
+            if (horn == null || IsTextBlanked(horn)) return;
+            Say($"프로테우스의 뿔피리: 강제 난입으로 {Josa.QIga(character.Name)} 강인함 상태 카드를 얻습니다.");
+            AddStatus(character, Status.Tough, "프로테우스의 뿔피리");
+        }
+
         /// <summary>적 리더 암약 뒤 — 다크포스(56196) 강제 반응.</summary>
         public void W103AfterLeaderSchemes(int placedThreat)
         {

@@ -370,7 +370,7 @@ namespace MarvelChampionsPC.Engine
                 Card mj = Deck.FirstOrDefault(c => c.Def.Code == "06009") ?? Discard.FirstOrDefault(c => c.Def.Code == "06009");
                 if (mj == null) { Say("덱과 버린 카드 더미에 묠니르가 없습니다."); Shuffle(Deck); Ui.Sound(SoundKind.Bad); return true; }   // v3.15.18 — 06001b 탐색(RRG p.39)
                 Deck.Remove(mj); Discard.Remove(mj);
-                ResetCard(mj); mj.Zone = Zone.Hand; Hand.Add(mj);
+                ResetCard(mj); mj.Zone = Zone.Hand; EnterHand(Active, mj);
                 Shuffle(Deck);
                 LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("06001b", "worthy"), Identity, Active);
                 OdinsonUsed = true;
@@ -852,7 +852,7 @@ namespace MarvelChampionsPC.Engine
                     Card ally = (Card)p.Options[i].Tag;
                     int twCost = ComputeCost(tw.Def);
                     if (twCost > 0 && !MtsPayAndDiscard(tw, "팀워크", twCost)) break;
-                    if (twCost <= 0 && Hand.Contains(tw)) DiscardFromHand(tw);
+                    if (twCost <= 0 && Hand.Contains(tw)) { ConsumeOneShotDiscounts(tw); DiscardFromHand(tw); }
                     ally.Exhausted = true;
                     AttackBoost += AllyAtk(ally);
                     _teamworkAlly = ally;
@@ -897,8 +897,9 @@ namespace MarvelChampionsPC.Engine
                 req.Options.AddRange(BuildPaymentOptions(c));
                 pay = Ui.Pay(req);
                 if (pay == null || pay.Cancelled) return false;
-                ApplyPayment(pay, cost);
+                ApplyPayment(pay, cost, c);
             }
+            else ConsumeOneShotDiscounts(c);   // 큰 변경 — 비용 0 난입도 일회성 할인 소모(잔존 근사 29)
             DiscardFromHand(c);
             if (pay != null) W6OnEventPayment(c, pay);   // 정리2 묶음2 C13 — 방어 에너지(32018·38017) 등 결제 반응
             Wave2OnAspectCardPlayed(c);   // v3.13.9 — 스파이더우먼 '초인적 민첩'(난입 성향 카드 포함)
@@ -2223,9 +2224,12 @@ namespace MarvelChampionsPC.Engine
             atk += W72MinionAtkBonus(minion, false);   // 웨이브7 검수 C — 시니스터 병사 표시값
             atk -= W81EnemyStatPenalty(minion);   // Wave 8 — 동상(46002)
             atk += W116MinionStatBonus(minion);   // Wave 11 구간 F — 핸드에 맞는 주먹·핸드 검객 공격 +1
+            if (W117SteelSerpentBonusTarget == minion) atk += W117SteelSerpentBonusValue;   // 구간65 P4 — 이번 공격 +3 표시
             atk += W6MansionAtkBonus(minion);   // 구간31 A3 — 안뜰(32129b) 표시·판정에도 반영
             atk += W64WeatherAtkMod(minion);    // 구간34 E6 — 뇌우/눈보라 각 캐릭터 보정은 MinionAtk 값에도 반영
             atk += W73MinionAtkBonus(minion);   // 구간41 E13 — 하푼 [[비행]] +1 · 키메라 표시값
+            atk += W113AttackBonus(minion);     // 구간63 E9 — 스틸트맨(60172) 죽마 카운터 표시값
+            atk += W114MinionAtkBonus(minion);  // 구간64 E5 — 퍼플 맨(61031) ★공격 표시값(실제 공격 합산과 동일)
             return Math.Max(0, atk);
         }
 

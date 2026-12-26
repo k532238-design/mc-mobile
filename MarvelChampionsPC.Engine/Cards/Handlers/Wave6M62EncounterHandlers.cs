@@ -153,7 +153,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = target;
             target.Attachments.Add(attachment);
-            target.MaxHp += 5;
+            // 잔존 근사 11 — 32077 +5는 MaxHp 게터 동적 보정
             g.AddStatus(target, Status.Tough, "강인함");
             rt.Say($"우월한 유전자: {target.Name}에게 장착합니다. (최대 체력 +5 · 강인함)");
             return true;
@@ -178,7 +178,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             var shifters = g.EncounterDiscard.Where(c => c.Def != null && c.Def.Traits != null &&
-                                                         c.Def.Traits.IndexOf("Shapeshifter", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+                                                         g.HasTrait(c, "Shapeshifter")).ToList();
             foreach (Card c in shifters)
             {
                 g.EncounterDiscard.Remove(c);
@@ -545,7 +545,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = rt.Game.Villain;
             rt.Game.Villain.Attachments.Add(attachment);
-            rt.Game.Villain.MaxHp += 8;
+            // 잔존 근사 11 — 32096 +8은 MaxHp 게터 동적 보정
             rt.Say("적응형 장갑: 빌런의 최대 체력 +8.");
             return true;
         }
@@ -590,21 +590,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
-            Game g = rt.Game;
-            // 결정8-7 정정(2026-12-24) — 후보 기준은 [[Sentinel]] 특성 장착 카드뿐이다.
-            // "Attach to the villain" 문구로 따로 제외하지 않는다(센티넬 특성이 있으면 후보).
-            Card att = g.EncounterDiscard.LastOrDefault(c => c.Def != null && c.Def.Kind == CardType.Attachment &&
-                g.HasTrait(c, "Sentinel"));
-            if (att == null) { rt.Say("센티넬 마크 VIII: 버린 더미에 센티넬 장착 카드가 없습니다."); return; }
-            g.EncounterDiscard.Remove(att);
-            att.Zone = Zone.Play;
-            att.Host = minion;
-            minion.Attachments.Add(att);
-            // 웨이브6 검수 B — 붙은 장착물의 진입 효과도 적용한다.
-            if (att.Def.Code == "32103") g.AddStatus(minion, Status.Tough, "강인함");
-            if (att.Def.Code == "32115") minion.MaxHp += 2;
-            if (att.Def.Code == "32077") { minion.MaxHp += 5; g.AddStatus(minion, Status.Tough, "강인함"); }
-            rt.Say($"센티넬 마크 VIII: 버린 더미의 {Josa.QEul(att.Name)} 붙입니다.");
+            // 큰 변경 1 — 교전 강제 반응은 교전 훅(EngagementHook)이 맡는다.
         }
     }
 
@@ -628,7 +614,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = target;
             target.Attachments.Add(attachment);
-            target.MaxHp += 2;
+            // 잔존 근사 11 — 32115 +2는 MaxHp 게터 동적 보정
             rt.Say($"유닛 업그레이드: {target.Name} 최대 체력 +2, 보복 1.");
             return true;
         }
@@ -777,7 +763,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
-            rt.Game.W6AttachBoostToMinion(boost, false, true, 5);
+            rt.Game.W6AttachBoostToMinion(boost, false, true);
         }
     }
 
@@ -807,7 +793,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void ResolveBoost(CardRuntime rt, Card boost, bool attackDealtDamage)
         {
-            rt.Game.W6AttachBoostToMinion(boost, true, false, 2);
+            rt.Game.W6AttachBoostToMinion(boost, true, false);
         }
     }
 
@@ -999,7 +985,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 rt.Discard.Remove(pick);
                 g.ResetCard(pick);
                 pick.Zone = Zone.Hand;
-                rt.Hand.Add(pick);
+                rt.EnterHand(pick);
                 g.Shuffle(rt.Deck);
                 rt.Say($"학생들을 보호하라: {Josa.QEul(pick.Name)} 손에 넣습니다.");
             }
@@ -1630,7 +1616,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             attachment.Zone = Zone.Play;
             attachment.Host = target;
             target.Attachments.Add(attachment);
-            target.MaxHp += 4;
+            // 잔존 근사 11 — 32170 +4는 MaxHp 게터 동적 보정
             g.Shuffle(g.EncounterDeck);   // v3.15.18 — 32170 탐색(RRG p.39)
             rt.Say($"나노 센티넬 기술: 숙적 {Josa.QEul(target.Name)} 교전 상태로 놓고 붙입니다.");
             return true;

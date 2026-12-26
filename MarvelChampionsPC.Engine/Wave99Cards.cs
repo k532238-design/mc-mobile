@@ -689,7 +689,7 @@ namespace MarvelChampionsPC.Engine
                 Deck.Add(c);
             }
             pick.Zone = Zone.Hand;
-            Hand.Add(pick);
+            EnterHand(Active, pick);
             Shuffle(Deck);
             Say($"즈작스: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다. (섞습니다)");
             Ui.Refresh();

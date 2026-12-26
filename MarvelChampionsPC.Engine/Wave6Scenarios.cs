@@ -166,8 +166,10 @@ namespace MarvelChampionsPC.Engine
         {
             if (MainStageIndex != 0 || MainStages.Count < 2) return;
             MainStageIndex = 1;
+            Card senatorPrevious = MainScheme;
             MainScheme = NewCard(MainStages[1].Code);
             MainScheme.Zone = Zone.Play;
+            DiscardAttachmentsOnMainSchemeAdvance(senatorPrevious, MainScheme);
             Threat = 0;
             Say("메인 음모 2A: '부상당한 의원'으로 진행합니다.");
             Ui.ShowSchemeAdvance(MainScheme, "음모 진행!");
@@ -490,8 +492,10 @@ namespace MarvelChampionsPC.Engine
             }
             string next = W6MansionMains[0];
             W6MansionMains.RemoveAt(0);
+            Card mansionPrevious = MainScheme;
             MainScheme = NewCard(next);
             MainScheme.Zone = Zone.Play;
+            DiscardAttachmentsOnMainSchemeAdvance(mansionPrevious, MainScheme);
             MainStages.Clear();
             MainStages.Add(new MainStageInfo { Code = next, Threat = 7, Esc = 1, Lose = false });
             MainStageIndex = 0;
@@ -856,7 +860,9 @@ namespace MarvelChampionsPC.Engine
             req.Options.AddRange(BuildPaymentOptions(null));
             PaymentResult pay = Ui.Pay(req);
             if (pay == null || pay.Cancelled) return false;
+            var defenseSnap = BeginDefensePaymentSnapshot();   // 큰 변경 — 방어 결제 복원 기록
             ApplyPayment(pay, cost);
+            EndDefensePaymentSnapshot(defenseSnap);
             return true;
         }
 

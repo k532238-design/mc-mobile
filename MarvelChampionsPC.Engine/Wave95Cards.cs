@@ -96,8 +96,9 @@ namespace MarvelChampionsPC.Engine
                 PaymentResult pay = Ui.Pay(req);
                 if (pay == null || pay.Cancelled) return true;
                 if (!PaymentMeets(req, pay)) { Ui.Sound(SoundKind.Deny); return true; }
-                ApplyPayment(pay, cost);
+                ApplyPayment(pay, cost, found);
             }
+            else ConsumeOneShotDiscounts(found);
             Identity.Exhausted = true;
             W95InventorRound = Round;
             Deck.Remove(found);
@@ -151,10 +152,12 @@ namespace MarvelChampionsPC.Engine
                     int pick = Choose(p);
                     int count = pick >= 0 && pick < 5 ? pick + 1 : 1;
                     var discarded = new List<Card>();
-                    for (int i = 0; i < count; i++)
+                    // 근사 구조 개선 — 덱 버리기는 덱이 비면 멈춘다(확정 판정).
+                    // TopEncounter는 재섞으므로 쓰지 않고 있는 카드만 버린다.
+                    for (int i = 0; i < count && EncounterDeck.Count > 0; i++)
                     {
-                        Card top = TopEncounter();
-                        if (top == null) break;
+                        Card top = EncounterDeck[0];
+                        EncounterDeck.RemoveAt(0);
                         discarded.Add(top);
                         Say("잠입: 조우 덱 위에서 " + Josa.Eul(top.Name) + " 버립니다.");
                         ToEncounterDiscard(top);
@@ -394,7 +397,7 @@ namespace MarvelChampionsPC.Engine
                             Discard.Remove(pick);
                             ResetCard(pick);
                             pick.Zone = Zone.Hand;
-                            Hand.Add(pick);
+                            EnterHand(Active, pick);
                             Say("매니폴드: " + Josa.Iga(chosen.Label) + " " + Josa.Eul(pick.Name) + " 손에 넣습니다.");
                         }
                     }
@@ -642,7 +645,11 @@ namespace MarvelChampionsPC.Engine
                         bool newlyEngaging = joystick.EngagedWith != Active;
                         joystick.EngagedWith = Active;
                         Say("극한의 위험: 조이스틱이 당신과 교전합니다.");
-                        if (newlyEngaging) W95OfferTargetSpotter(joystick);
+                        // 잔존 근사 27 — 교전 훅이 이미 제시했으면 중복 제시하지
+                        // 않는다. 공개 해결 중이라 훅이 큐에 걸린 경우에만 여기서
+                        // 먼저 제시해 활성화 차단이 제때 걸리게 한다.
+                        if (newlyEngaging && !_spotterOffered.ContainsKey(joystick))
+                            W95OfferTargetSpotter(joystick);
                     }
                     if (joystick != null && Minions.Contains(joystick) && !GameEnded)
                     {

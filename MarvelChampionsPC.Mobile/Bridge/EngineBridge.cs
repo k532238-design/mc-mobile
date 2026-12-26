@@ -1444,8 +1444,13 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     S.Answer.Reset();
                 }
                 B.Refresh(S);   // 셋업 중 선택창이면 새 판 보드를 먼저 보내 직전 판 잔상을 지운다
+                // 잔존 근사 14 — 쉬는 시간(44046) 타이머 창은 창을 띄운 시점부터
+                // [회복한다]를 누를 때까지의 경과를 브리지가 재서 돌려준다.
+                DateTime breakStarted = DateTime.UtcNow;
                 B.PostPrompt(id, p);
                 S.Answer.Wait();
+                if (p.BreakTimer)
+                    p.TimerElapsedSeconds = (int)(DateTime.UtcNow - breakStarted).TotalSeconds;
                 lock (S.AnswerLock)
                 {
                     S.PendingId = -1;
@@ -1723,6 +1728,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["cancelLabel"] = Game.Ko(p.CancelLabel ?? "취소");
             o["allowMulti"] = p.AllowMulti;
             o["handCards"] = p.HandCards;
+            o["breakTimer"] = p.BreakTimer;   // 잔존 근사 14 — 쉬는 시간 타이머 창
             // 덱 탐색처럼 본 카드를 확인시켜야 하는 창 — 전 옵션이 비활성이어도
             // 카드 그림 창으로 보여 준다(PC판 ShowCardChoice 강제).
             o["forceCardChoice"] = p.ForceCardChoice;
@@ -1733,6 +1739,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["defense"] = p.Defense;
             o["baseAmount"] = p.BaseAmount;
             o["boostIcons"] = p.BoostIcons;
+            o["boostCardCount"] = p.BoostCardCount;
             o["attackWord"] = p.AttackWord ?? "";
             o["attackTitle"] = Game.Ko(p.AttackTitle ?? "");
             o["attackerCode"] = p.AttackerCode ?? "";

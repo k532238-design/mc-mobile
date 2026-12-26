@@ -53,7 +53,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             ResetCard(card);
                             card.Zone = Zone.Hand;
-                            Hand.Add(card);
+                            EnterHand(Active, card);
                             Say("강냉이 너클: 강인함 상태 카드 1장을 버리고 이 이벤트를 손으로 되돌립니다.");
                         }
                     }
@@ -111,7 +111,7 @@ namespace MarvelChampionsPC.Engine
                     Discard.Remove(teamUp);
                     ResetCard(teamUp);
                     teamUp.Zone = Zone.Hand;
-                    Hand.Add(teamUp);
+                    EnterHand(Active, teamUp);
                     Say("다이나믹 듀오: " + Josa.Eul(teamUp.Name) + " 손에 넣습니다.");
                     if (allies.Count > 0)
                     {
@@ -123,7 +123,7 @@ namespace MarvelChampionsPC.Engine
                             Discard.Remove(ally);
                             ResetCard(ally);
                             ally.Zone = Zone.Hand;
-                            Hand.Add(ally);
+                            EnterHand(Active, ally);
                             Say("다이나믹 듀오: " + Josa.Eul(ally.Name) + " 손에 넣습니다.");
                         }
                     }
@@ -346,7 +346,7 @@ namespace MarvelChampionsPC.Engine
                         }
                         break;
                     }
-                    case "62031": // 강화된 턱 — 히어로 행동: [physical][physical] 소비 → 버리기
+                    case "62031": // 강화된 턱 — 히어로 행동: [mental][mental] 소비 → 버리기 (구간64 E2 실물·CDB)
                     {
                         if (Form != Form.Hero)
                         {
@@ -358,11 +358,11 @@ namespace MarvelChampionsPC.Engine
                         {
                             Title = "강화된 턱",
                             CardKo = card.Def.Ko,
-                            Message = "[physical] [physical] 자원을 소비해 강화된 턱을 버리세요.",
+                            Message = "[mental] [mental] 자원을 소비해 강화된 턱을 버리세요.",
                             Card = card.Def,
                             PlayingCard = card,
                             Cost = 2,
-                            RequireMix = "pp"
+                            RequireMix = "mm"
                         };
                         req.Options.AddRange(BuildPaymentOptions(card));
                         PaymentResult pay = Ui.Pay(req);
@@ -372,7 +372,7 @@ namespace MarvelChampionsPC.Engine
                         if (host != null) host.Attachments.Remove(card);
                         card.Host = null;
                         DiscardFromPlay(card, "강화된 턱");
-                        Say("강화된 턱: [physical] [physical] 자원을 소비해 버립니다.");
+                        Say("강화된 턱: [mental] [mental] 자원을 소비해 버립니다.");
                         break;
                     }
                     default:
@@ -422,11 +422,9 @@ namespace MarvelChampionsPC.Engine
                 card.Owner = Active;
                 host.Attachments.Add(card);
                 Say("매를 벌다: " + host.Name + "에게 장착합니다. 그 하수인에 대한 공격은 피해 +2와 압살을 얻습니다.");
-                // 반응 — 플레이한 뒤 장착된 하수인과 교전한다.
-                if (host.EngagedWith != Active &&
-                    W115Ask("매를 벌다",
-                        Josa.Wa(host.Name) + " 교전할까요?",
-                        "62009", "교전한다"))
+                // 구간64 A7 — 반응은 "engage attached minion"이라 선택이 아니다.
+                // 이미 당신과 교전 중이면 그대로, 다른 플레이어와 교전 중이어도 옮긴다.
+                if (host.EngagedWith != Active && !IsTextBlanked(card))
                 {
                     host.EngagedWith = Active;
                     Say("매를 벌다: " + Josa.Wa(host.Name) + " 교전합니다.");
@@ -488,7 +486,7 @@ namespace MarvelChampionsPC.Engine
                 // 버리기→재섞기를 무한 반복하므로 현재 덱만 버리고 멈춘다.
                 bool anySerpent = EncounterDeck.Concat(EncounterDiscard).Any(c => c != null &&
                     c.Def != null && c.Def.Kind == CardType.Minion &&
-                    TraitsContain(c.Def.Traits ?? "", "Serpent Society"));
+                    HasTrait(c, "Serpent Society"));
                 int guard = anySerpent ? (EncounterDeck.Count + EncounterDiscard.Count) * 3 + 10
                                        : EncounterDeck.Count;
                 while (!GameEnded && guard-- > 0)
@@ -500,7 +498,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     }
                     if (top.Def != null && top.Def.Kind == CardType.Minion &&
-                        TraitsContain(top.Def.Traits ?? "", "Serpent Society"))
+                        HasTrait(top, "Serpent Society"))
                     {
                         Say("독기 어린 속삭임: " + Josa.Eul(top.Name) + " 공개합니다.");
                         PutMinion(top, true);

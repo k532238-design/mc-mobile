@@ -109,8 +109,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 return;
             }
             // 일상 형태가 [[뮤턴트]] 특성을 가진 플레이어라면 누구든 발동할 수 있다.
-            bool allowed = g.Form == Form.AlterEgo && g.AlterDef != null &&
-                           Game.TraitsContain(g.AlterDef.Traits ?? "", "Mutant");
+            bool allowed = g.Form == Form.AlterEgo && g.HasTrait(g.Identity, "Mutant");
             if (!allowed)
             {
                 rt.Say($"{Josa.Eun(card.Name)} 일상 형태가 [[뮤턴트]] 특성을 가진 플레이어만 발동할 수 있습니다.");

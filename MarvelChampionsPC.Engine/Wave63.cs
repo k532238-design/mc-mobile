@@ -350,7 +350,7 @@ namespace MarvelChampionsPC.Engine
                     int c = ComputeCost(full.Def);
                     if (c <= 0 || MtsPayAndDiscard(full, "풀 블래스트", c))
                     {
-                        if (c <= 0 && Hand.Contains(full)) DiscardFromHand(full);
+                        if (c <= 0 && Hand.Contains(full)) { ConsumeOneShotDiscounts(full); DiscardFromHand(full); }
                         Identity.Exhausted = true;
                         damage += 8;
                         overkill = true;
@@ -423,7 +423,7 @@ namespace MarvelChampionsPC.Engine
             Deck.Remove(found);
             ResetCard(found);
             found.Zone = Zone.Hand;
-            Hand.Add(found);
+            EnterHand(Active, found);
             Shuffle(Deck);
             LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("33001b", "constant-training"), Identity, Active);
             W63TrainingUsed = true;
@@ -549,7 +549,7 @@ namespace MarvelChampionsPC.Engine
             //   탐색은 발동한 플레이어의 덱·버린 더미에서 한다.
             // 구간33 P4 — 조건을 만족하는 플레이어가 여럿이면 누가 발동할지 고르게 한다.
             var eligible = PlayersInPlayerOrder().Where(pl => pl != null && !pl.Defeated &&
-                pl.Form == Form.AlterEgo && pl.AlterDef != null && HasTrait(pl.AlterDef, "Mutant")).ToList();
+                pl.Form == Form.AlterEgo && HasTrait(pl.Identity, "Mutant")).ToList();
             if (eligible.Count == 0) return;
             // 구간33 A5 — 이미 [[훈련]]이 붙은 동료에게는 장착할 수 없음을 알린다(Max 1 TRAINING).
             if (ally.Attachments.Any(a => a.Def != null && a.Def.Kind == CardType.Upgrade && HasTrait(a, "Training")))
@@ -651,7 +651,7 @@ namespace MarvelChampionsPC.Engine
             int add = attack ? AllyAtk(ally) : AllyThw(ally);
             int cost = ComputeCost(tw.Def);
             if (cost > 0 && !MtsPayAndDiscard(tw, "팀워크", cost)) return value;
-            if (cost <= 0 && Hand.Contains(tw)) DiscardFromHand(tw);
+            if (cost <= 0 && Hand.Contains(tw)) { ConsumeOneShotDiscounts(tw); DiscardFromHand(tw); }
             ally.Exhausted = true;
             Say($"팀워크: {ally.Name} 소진 → {(attack ? "공격" : "저지")} +{add} ({(attack ? "공격력" : "저지")} {value} → {value + add})");
             Ui.Refresh();
@@ -1079,20 +1079,36 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>지배된 동료가 격파·버려졌을 때 조우 버린 더미로 보낸다.
+        /// <summary>지배된 동료가 격파·버려졌을 때 원본 카드의 버린 더미로 보낸다.
         /// 부착물(정신 지배 자체 포함)은 먼저 버린다 — 안 그러면 ResetCard가
-        /// Attachments를 비워 증발한다(봇 검수).</summary>
+        /// Attachments를 비워 증발한다(봇 검수).
+        /// 전사한 전사 등으로 플레이어 동료가 하수인이 됐다가 정신 지배로 다시
+        /// 동료가 된 경우(밴시 34014) 원본은 플레이어 카드라 소유자 버린 더미로
+        /// 가야 한다 — 조우 버린 더미에 넣으면 재섞여 조우 덱에서 공개된다
+        /// (봇 전 조합 잔여 이상, 피닉스 vs 헬라 seed 3130231).</summary>
         public void W63DiscardControlledAlly(Card ally)
         {
             if (ally == null) return;
-            CardDef orig = ally.Def;
+            CardDef orig = ally.OriginalDef ?? ally.Def;
+            PlayerState owner = ally.Owner;
             DiscardAttachmentsOf(ally, "정신 지배");
             RemoveCardFromAllZones(ally);
-            ResetCard(ally);
+            ResetCard(ally);   // OriginalDef 복원 포함
+            ally.AsMinion = false;
             ally.FaceDown = false;
-            ally.Zone = Zone.EncounterDiscard;
-            EncounterDiscard.Add(ally);
-            Say($"{Josa.QEun(orig.Ko)} 조우 버린 카드 더미로 갑니다.");
+            if (orig != null && orig.Faction != Faction.Encounter && !IsCampaignAllyCard(orig))
+            {
+                PlayerState dest = owner != null && Players.Contains(owner) ? owner : Active;
+                ally.Zone = Zone.Discard;
+                if (dest != null && !dest.Discard.Contains(ally)) dest.Discard.Add(ally);
+                Say($"{Josa.QEun(orig.Ko)} 소유자 버린 카드 더미로 갑니다.");
+            }
+            else
+            {
+                ally.Zone = Zone.EncounterDiscard;
+                if (!EncounterDiscard.Contains(ally)) EncounterDiscard.Add(ally);
+                Say($"{Josa.QEun(orig.Ko)} 조우 버린 카드 더미로 갑니다.");
+            }
         }
     }
 }

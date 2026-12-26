@@ -272,17 +272,20 @@ namespace MarvelChampionsPC.Engine
                 .Where(m => m.EngagedWith != null && !W93IsSupportMinion(m))
                 .Select(m => new KeyValuePair<Card, PlayerState>(m, m.EngagedWith))
                 .ToList();
-            foreach (var pair in snapshot)
+            // 큰 변경 1 — 동시 교전 교체라 대입을 연기 구간으로 감싸 전부
+            // 바꾼 뒤 교전 반응(바트록·짜릿한 사랑·신속 등)을 해결한다.
+            using (DeferEngagementHook())
             {
-                int i = living.IndexOf(pair.Value);
-                if (i < 0) continue;
-                // 시계 방향 플레이어와 교전 중이던 하수인은 그 반대쪽 플레이어와 교전한다.
-                PlayerState next = living[(i + living.Count - 1) % living.Count];
-                Say($"{sourceName}: {Josa.Iga(pair.Key.Name)} {Josa.Wa(next.Label)} 교전합니다.");
-                pair.Key.EngagedWith = next;
+                foreach (var pair in snapshot)
+                {
+                    int i = living.IndexOf(pair.Value);
+                    if (i < 0) continue;
+                    // 시계 방향 플레이어와 교전 중이던 하수인은 그 반대쪽 플레이어와 교전한다.
+                    PlayerState next = living[(i + living.Count - 1) % living.Count];
+                    Say($"{sourceName}: {Josa.Iga(pair.Key.Name)} {Josa.Wa(next.Label)} 교전합니다.");
+                    pair.Key.EngagedWith = next;
+                }
             }
-            foreach (var pair in snapshot)
-                W93OnMinionEngaged(pair.Key, pair.Key.EngagedWith);
             Ui.Refresh();
         }
 

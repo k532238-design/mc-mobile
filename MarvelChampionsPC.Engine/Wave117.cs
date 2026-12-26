@@ -287,7 +287,7 @@ namespace MarvelChampionsPC.Engine
                              .Where(x => x != null && x.Def != null && x.Def.Temporary).ToList())
                 {
                     if (W117IsIronFist(player) && player.Form == Form.AlterEgo &&
-                        TraitsContain(c.Def.Traits, "Technique"))
+                        HasTrait(c, "Technique"))
                     {
                         Say("대니 랜드: " + Josa.Eun(c.Name) + " [[테크닉]]이라 임시를 잃어 남습니다.");
                         continue;
@@ -380,6 +380,14 @@ namespace MarvelChampionsPC.Engine
         public readonly Dictionary<PlayerState, int> W117MeditationStamp =
             new Dictionary<PlayerState, int>();
 
+        /// <summary>구간65 E6 — 명상을 이번 페이즈에 이미 썼는가(PC·모바일 버튼 표시용).</summary>
+        public bool W117MeditationUsed(PlayerState p)
+        {
+            int stamp;
+            return p != null && W117MeditationStamp.TryGetValue(p, out stamp) &&
+                   stamp == W71PhaseStamp;
+        }
+
         /// <summary>
         /// 명상 — 일상 행동(페이즈당 1회): 덱과 버린 더미에서 [[테크닉]] 카드를 찾아
         /// 플레이 영역에 놓는다. 처리했으면 true.
@@ -401,7 +409,7 @@ namespace MarvelChampionsPC.Engine
                 return true;
             }
             var cands = Deck.Concat(Discard)
-                .Where(c => c != null && c.Def != null && TraitsContain(c.Def.Traits, "Technique"))
+                .Where(c => c != null && c.Def != null && HasTrait(c, "Technique"))
                 .ToList();
             if (cands.Count == 0)
             {
@@ -453,7 +461,7 @@ namespace MarvelChampionsPC.Engine
             if (isIdentity && owner.Form == Form.Hero) W117AttackedByHero.Add(target);
             bool martialArtist = isIdentity
                 ? W117IdentityHasTrait(owner, "Martial Artist")
-                : TraitsContain(attacker.Def.Traits, "Martial Artist") ||
+                : HasTrait(attacker, "Martial Artist") ||
                   (attacker.GrantedTraits != null && attacker.GrantedTraits.Contains("Martial Artist"));
             if (!martialArtist) return;
             HashSet<Card> attackers;
@@ -546,7 +554,10 @@ namespace MarvelChampionsPC.Engine
         public void W117AfterAllyBasicThwart(Card ally, Card scheme, int thwAttempted, int threatBefore)
         {
             if (ally == null || scheme == null) return;
-            bool defeated = scheme.Def != null && scheme.Def.Kind == CardType.SideScheme &&
+            // 구간65 E5 — 플레이어 부가 음모도 부가 음모다(RRG Side Scheme).
+            bool defeated = scheme.Def != null &&
+                            (scheme.Def.Kind == CardType.SideScheme ||
+                             scheme.Def.Kind == CardType.PlayerSideScheme) &&
                             !SideSchemes.Contains(scheme);
             W117AllyAttackInfo[ally] = new W117AllyInfo
             {
@@ -637,8 +648,9 @@ namespace MarvelChampionsPC.Engine
                     req.Options.AddRange(BuildPaymentOptions(def));
                     PaymentResult pay = Ui.Pay(req);
                     if (pay == null || pay.Cancelled) continue;
-                    ApplyPayment(pay, cost);
+                    ApplyPayment(pay, cost, def);
                 }
+                else ConsumeOneShotDiscounts(def);
                 DiscardFromHand(def, "반항");
                 BoostCards.Remove(b);
                 Say("반항: 부스트 카드를 대신 버립니다.");
@@ -658,6 +670,9 @@ namespace MarvelChampionsPC.Engine
         /// <summary>톤파(64020) 보복 선택 대기 — 공격자.</summary>
         public Card W117TonfaRetaliatePending;
 
+        /// <summary>구간65 E3 — 톤파 2장을 모두 보복으로 골랐을 때의 보복 수치.</summary>
+        public int W117TonfaRetaliateAmount;
+
         /// <summary>
         /// 톤파(64020) 히어로 난입 — 피해 계산 때 소진해 방어 +1 또는 보복 1.
         /// 더할 방어 수치를 돌려준다(보복 선택 시 0, 지급은 W117AfterHeroDefended).
@@ -665,29 +680,40 @@ namespace MarvelChampionsPC.Engine
         public int W117OfferTonfa(Card attacker)
         {
             if (GameEnded || attacker == null || Form != Form.Hero) return 0;
-            Card tonfa = Play.FirstOrDefault(c => W117Code(c, "64020") &&
-                                                  !c.Exhausted && !IsTextBlanked(c));
-            if (tonfa == null) return 0;
-            var prompt = new ChoicePrompt
+            int defBonus = 0;
+            // 구간65 E3 — 톤파는 사본마다 별개의 난입이라, 제한 2장까지
+            // 한 공격에 두 장 모두 사용할 수 있다. 한 장을 거절하면
+            // 나머지 사본도 같은 선택으로 보고 제시를 멈춘다.
+            while (!GameEnded)
             {
-                Title = "톤파",
-                Message = attacker.Name + "의 공격 피해를 계산합니다. 톤파를 소진해 다음 중 하나를 선택하세요.",
-                PreviewCode = "64020",
-                CancelLabel = "넘어간다"
-            };
-            prompt.Add("이번 공격에 방어 +1", "def");
-            prompt.Add("이번 공격에 보복 1", "retaliate");
-            int pick = Choose(prompt);
-            if (pick < 0 || pick >= prompt.Options.Count) return 0;
-            tonfa.Exhausted = true;
-            if ((string)prompt.Options[pick].Tag == "def")
-            {
-                Say("톤파: 소진해 이번 공격에 방어 +1을 얻습니다.");
-                return 1;
+                Card tonfa = Play.FirstOrDefault(c => W117Code(c, "64020") &&
+                                                      !c.Exhausted && !IsTextBlanked(c));
+                if (tonfa == null) break;
+                var prompt = new ChoicePrompt
+                {
+                    Title = "톤파",
+                    Message = attacker.Name + "의 공격 피해를 계산합니다. 톤파를 소진해 다음 중 하나를 선택하세요.",
+                    PreviewCode = "64020",
+                    CancelLabel = "넘어간다"
+                };
+                prompt.Add("이번 공격에 방어 +1", "def");
+                prompt.Add("이번 공격에 보복 1", "retaliate");
+                int pick = Choose(prompt);
+                if (pick < 0 || pick >= prompt.Options.Count) break;
+                tonfa.Exhausted = true;
+                if ((string)prompt.Options[pick].Tag == "def")
+                {
+                    Say("톤파: 소진해 이번 공격에 방어 +1을 얻습니다.");
+                    defBonus += 1;
+                }
+                else
+                {
+                    W117TonfaRetaliatePending = attacker;
+                    W117TonfaRetaliateAmount += 1;
+                    Say("톤파: 소진해 이번 공격에 보복 1을 얻습니다.");
+                }
             }
-            W117TonfaRetaliatePending = attacker;
-            Say("톤파: 소진해 이번 공격에 보복 1을 얻습니다.");
-            return 0;
+            return defBonus;
         }
 
         /// <summary>
@@ -700,10 +726,12 @@ namespace MarvelChampionsPC.Engine
             if (W117TonfaRetaliatePending == attacker)
             {
                 W117TonfaRetaliatePending = null;
+                int retaliate = Math.Max(1, W117TonfaRetaliateAmount);
+                W117TonfaRetaliateAmount = 0;
                 if (Enemies.Contains(attacker))
                 {
-                    Say("톤파: 보복 1로 " + attacker.Name + "에게 피해 1점을 줍니다.");
-                    DealDamage(attacker, 1, false, "톤파");
+                    Say("톤파: 보복 " + retaliate + "로 " + attacker.Name + "에게 피해 " + retaliate + "점을 줍니다.");
+                    DealDamage(attacker, retaliate, false, "톤파");
                 }
             }
             if (GameEnded || defValue < 0 || atkValue < 0 || defValue != atkValue || defValue <= 0)
@@ -845,6 +873,10 @@ namespace MarvelChampionsPC.Engine
         /// 강철 뱀(64029) 강제 난입 — 다보스가 공격할 때 끼워진 학의 딸을 버리거나
         /// 플레이 영역의 학의 딸을 격파해 공격 +3. 더할 공격 수치를 돌려준다.
         /// </summary>
+        /// <summary>구간65 P4 — 이번 공격에 적용 중인 강철 뱀 +3(표시 공격력용).</summary>
+        public Card W117SteelSerpentBonusTarget;
+        public int W117SteelSerpentBonusValue;
+
         public int W117SteelSerpentAtkBonus(Card minion)
         {
             if (GameEnded || !W117Code(minion, "64027")) return 0;
@@ -889,9 +921,14 @@ namespace MarvelChampionsPC.Engine
                     : PickCharacter("강철 뱀 — 격파할 학의 딸", inPlay, true);
                 if (crane == null) return 0;
                 Say("강철 뱀: 학의 딸을 격파해 다보스가 이번 공격에 공격 +3을 얻습니다.");
-                DefeatMinion(crane);
+                // 큰 변경(2026-12-25) — 부가 음모 강제 난입의 격파라 조우 효과다.
+                // 전에는 범위 없이 격파해 격파자가 활성 플레이어로 추정됐다
+                // (영웅의 전당·심문실 등 "당신이 격파한 뒤" 반응 오발동).
+                using (AsEncounterEffect()) DefeatMinion(crane);
             }
             Ui.Refresh();
+            W117SteelSerpentBonusTarget = minion;
+            W117SteelSerpentBonusValue = 3;
             return 3;
         }
 

@@ -870,7 +870,7 @@ namespace MarvelChampionsPC.Engine
                     c.Zone = Zone.Play;
                     c.Host = villain;
                     villain.Attachments.Add(c);
-                    if (c.Def.Code == "07035") { villain.MaxHp += 3; }
+                    // 잔존 근사 11 — 07035 +3은 MaxHp 게터 동적 보정
                     Say($"{Josa.Eul(c.Name)} {villain.Name}에게 장착합니다." + (c.Def.Atk > 0 ? $" (공격 +{c.Def.Atk})" : ""));
                     Ui.Animate(AnimKind.Attach, villain.Uid, c.Def.Code);
                     Ui.Refresh();
@@ -981,11 +981,17 @@ namespace MarvelChampionsPC.Engine
             {
                 WithCrewDeck(index, () =>
                 {
-                    if (!noBoost)
+                    // 결정1(2026-12-25) — noBoost(탈옥수 후속 공격 등)는 새로 주는
+                    //   부스트만 막는다. 이미 쌓인 뒷면 부스트는 이번 공격에서
+                    //   공개되므로 0장으로 지연 공개를 등록하고, 뒷면이 있었으면
+                    //   ★ 해결·정리도 정상 경로로 한다.
+                    bool hadFacedownBoost = W5FHasFacedownBoost(v);
                     {
                         Card crewVillain = v;
                         int bonusDeferred = atkBonus;
-                        DeferAttackBoost(v, 1, () => DrawBoostCards(1, crewVillain.Def.Ko + " 공격(" + source + ")", BoostKind.Attack, CrewAtk(crewVillain) + bonusDeferred));   // 구간5B
+                        int boostN = noBoost ? 0 : 1;
+                        DeferAttackBoost(v, boostN, () => DrawBoostCards(boostN, crewVillain.Def.Ko + " 공격(" + source + ")", BoostKind.Attack, CrewAtk(crewVillain) + bonusDeferred,
+                            noBoost ? crewVillain : null, boostForbidden: noBoost), noBoost);   // 구간5B — 뒷면 부스트는 공격한 빌런 것
                     }
                     var allyBefore = Play.Where(c => c.Def.Kind == CardType.Ally).ToDictionary(c => c, c => c.Damage);
                     int before = Identity.Damage;
@@ -995,7 +1001,9 @@ namespace MarvelChampionsPC.Engine
                     AttackPlayer(CrewAtk(v) + atkBonus, overkill, false, source, true, v);
                     capturedUndefended = LastAttackUndefended;
                     dealt = CrewAttackDamageDealt(before, allyBefore);
-                    if (!noBoost) ResolveBoostEffects(dealt > 0);
+                    // 공격이 취소됐으면 뒷면 부스트는 공개되지 않은 채 남고,
+                    // 바깥 활성화의 부스트를 여기서 해결하면 안 된다.
+                    if (!noBoost || (hadFacedownBoost && LastAttackPlayerMade)) ResolveBoostEffects(dealt > 0);
                 });
                 if (!GameEnded) AfterCrewVillainAttacked(v, dealt);
             }

@@ -301,7 +301,7 @@ namespace MarvelChampionsPC.Engine
             else
             {
                 helmet.Zone = Zone.Hand;
-                Hand.Add(helmet);
+                EnterHand(Active, helmet);
                 Say("샘 알렉산더: 슈퍼노바 헬멧을 손에 넣습니다.");
             }
             Ui.Refresh();
@@ -605,20 +605,13 @@ namespace MarvelChampionsPC.Engine
         {
             if (enemy == null || enemy.Def == null) return 0;
             int v = 0;
-            if (enemy.Attachments.Any(a => a.Def.Code == "29031" && !IsTextBlanked(a))) v += 3;
-            // v3.8 — 더 후드 '약탈당한 무기고' 장착(24038 홀로 실드 +4 · 24040 기술 건틀릿 +3).
-            //  예전에는 장착 핸들러가 MaxHp 를 직접 올렸는데, 하수인이 새로 등장할 때마다 부르는
-            //  이 재계산이 그 보정을 지워 **피해가 최대 체력을 넘는 하수인**이 보드에 남았다.
-            v += 4 * enemy.Attachments.Count(a => a.Def != null && a.Def.Code == "24038");
-            v += 3 * enemy.Attachments.Count(a => a.Def != null && a.Def.Code == "24040");   // 24040은 2장이라 중복 장착 시 각각 +3
-            // 게이트키퍼(32044): 장착된 하수인 체력 +2(여러 장이면 각각, 본문 무효면 없음 — 웨이브6 검수 A).
-            v += 2 * enemy.Attachments.Count(a => a.Def != null && a.Def.Code == "32044" && !IsTextBlanked(a));
+            // 잔존 근사 11 — 장착물 체력 보정(24038 +4·24040 +3·29031 +3·32044 +2·
+            // 27172 +1)은 MaxHp 게터 동적 보정이라 여기서 더하면 이중 계산이다.
+            // (24038·24040은 종전 재계산에 본문 무효 검사도 없었다.)
             if (enemy.Def.Code == "29037" && !IsTextBlanked(enemy)) v += W5FEnergyResourceCount(enemy.EngagedWith ?? Active);
             if (enemy.Def.Code == "31032" && !IsTextBlanked(enemy)) v += enemy.Attachments.Sum(a => a.Def != null ? a.Def.Res.Count(r => r == "energy") : 0);   // 구간29 P4 — 인쇄 아이콘 단위
             // 웨이브5 재검사 C — 27122 심비오트 괴수: 심비오트 환경이 있는 동안 체력 +3(동적).
             if (enemy.Def.Code == "27122" && !IsTextBlanked(enemy) && SmSymbioteEnvironments().Count > 0) v += 3;
-            // 웨이브5 재검사 D — 27172 오랜 원한: 장착된 동안 체력 +1(떠나면 재계산으로 사라진다).
-            v += enemy.Attachments.Count(a => a.Def != null && a.Def.Code == "27172" && !IsTextBlanked(a));
             // Wave 9 — 하이드라 암살조(54029): 각 [[하이드라]] 하수인 체력 +2.
             if (enemy.Def.Kind == CardType.Minion && HasTrait(enemy, "Hydra"))
                 v += 2 * SideSchemes.Count(s => s.Def != null && s.Def.Code == "54029" && !IsTextBlanked(s));
@@ -1006,8 +999,9 @@ namespace MarvelChampionsPC.Engine
                             req.Options.AddRange(BuildPaymentOptions(ff));
                             pay = Ui.Pay(req);
                             if (pay == null || pay.Cancelled) return false;
-                            ApplyPayment(pay, cost);
+                            ApplyPayment(pay, cost, ff);
                         }
+                        else ConsumeOneShotDiscounts(ff);
                         DiscardFromHand(ff);
                     }
                     // 웨이브5 재검사(28003) — 원문 순서대로 피해 방지를 먼저 적용하고,
@@ -1105,6 +1099,7 @@ namespace MarvelChampionsPC.Engine
                     Card sc = Play.FirstOrDefault(c => c.Def.Code == "31012" && !c.Exhausted && !IsTextBlanked(c));
                     if (sc == null) return false;
                     sc.Exhausted = true;
+                    RecordDefenseRestore("스피드 메탈 합금", () => { sc.Exhausted = false; });   // 큰 변경
                     box[0] += 2;
                     Say($"스피드 메탈 합금: 방어력 +2 (총 {box[0]})");
                     return true;
@@ -1232,8 +1227,9 @@ namespace MarvelChampionsPC.Engine
                             req.Options.AddRange(BuildPaymentOptions(card));
                             PaymentResult pay = Ui.Pay(req);
                             if (pay == null || pay.Cancelled) return false;
-                            ApplyPayment(pay, cost);
+                            ApplyPayment(pay, cost, card);
                         }
+                        else ConsumeOneShotDiscounts(card);
                         Hand.Remove(card);
                         card.Zone = Zone.Discard;
                         Discard.Add(card);
@@ -1581,7 +1577,7 @@ namespace MarvelChampionsPC.Engine
                 if (GameEnded) break;
                 if (!Minions.Contains(m)) continue;
                 Say($"{m.Name}의 최대 체력이 내려가 격파됩니다. (피해 {m.Damage}/{m.MaxHp})");
-                DefeatMinion(m);
+                WithMaxHpDefeatCredit(() => DefeatMinion(m));   // 결정(2026-12-26) 격파자는 플레이어
             }
         }
 
@@ -1618,7 +1614,7 @@ namespace MarvelChampionsPC.Engine
                     Discard.Remove(ev);
                     ResetCard(ev);
                     ev.Zone = Zone.Hand;
-                    Hand.Add(ev);
+                    EnterHand(Active, ev);
                     Say($"미즈 마블: {Josa.QEul(ev.Name)} 손으로 되돌립니다.");
                     if (Play.Contains(mm) && mm.Damage >= mm.MaxHp) DefeatAlly(mm);
                     Ui.Refresh();
@@ -1627,7 +1623,7 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || ev.Def == null) return;
             // 유연한 움직임(28016) — [[공격]] 이벤트를 플레이한 뒤, 사본마다 소진해 공격 +1.
             // (이벤트당 최대 1회는 사본 스냅샷을 한 번씩만 묻는 것으로 지킨다.)
-            if (TraitsContain(ev.Def.Traits, "Attack"))
+            if (HasTrait(ev, "Attack"))
             {
                 foreach (Card fm in Play.Where(c => c.Def.Code == "28016" && !c.Exhausted && !IsTextBlanked(c)).ToList())
                 {
@@ -1652,7 +1648,7 @@ namespace MarvelChampionsPC.Engine
                 if (resolved) W5FOfferPitchback();
             }
             // 요 앤 롤(28026) — 저지 이벤트로 저지한 뒤에도 반응 창이 열린다.
-            if (resolved && TraitsContain(ev.Def.Traits, "Thwart")) W5FOfferYawAndRoll();
+            if (resolved && HasTrait(ev, "Thwart")) W5FOfferYawAndRoll();
         }
 
         /// <summary>
@@ -1721,7 +1717,7 @@ namespace MarvelChampionsPC.Engine
             if (honed == null) return;
             if (ev.Def.Faction != Faction.Aggression) return;
             if (ev.Def.Kind != CardType.Event) return;
-            if (!TraitsContain(ev.Def.Traits, "Attack")) return;
+            if (!HasTrait(ev, "Attack")) return;
             if (!pay.HasType("mental")) return;
             int bonus = Math.Max(0, ev.Def.Cost);
             if (bonus <= 0) return;

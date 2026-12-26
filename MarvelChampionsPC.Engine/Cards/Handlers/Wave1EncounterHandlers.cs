@@ -29,7 +29,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 공격이 없었으므로 '공격받지 않은 플레이어'로서 하이드라 하수인을 찾아 교전 상태로 놓는다.
             if (g.Form == Form.Hero)
             {
-                foreach (Card m in g.Minions.Where(x => (x.Def.Traits ?? "").Contains("Hydra")
+                foreach (Card m in g.Minions.Where(x => g.HasTrait(x, "Hydra")
                         && (x.EngagedWith == null || x.EngagedWith == g.Active)).ToList())
                 {
                     if (g.GameEnded) break;
@@ -78,7 +78,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // v3.15.19 — "each [[Persona]] support in play"라 다른 플레이어의 서포트도 포함하고,
             //  "heal 1 damage for each support exhausted this way"라 이미 소진된 서포트는 세지 않는다.
             //  (전에는 자기 서포트만 보고, 이미 소진된 것도 세어 치료하고 쇄도도 하지 않았다.)
-            var personas = g.AllPlay.Where(p => p.Def.Kind == CardType.Support && (p.Def.Traits ?? "").Contains("Persona")).ToList();
+            var personas = g.AllPlay.Where(p => p.Def.Kind == CardType.Support && g.HasTrait(p, "Persona")).ToList();
             int n = 0;
             foreach (Card p in personas) { if (p.Exhausted) continue; p.Exhausted = true; n++; }
             if (n > 0)
@@ -195,7 +195,16 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 g.Say("일상 형태이므로 이 활성화에는 부스트 카드를 주지 않습니다.");
                 int before = g.Identity.Damage;
+                // 결정1(2026-12-25) — 새로 주지 않을 뿐, 이미 쌓인 뒷면 부스트는
+                //   이번 공격의 뒤집기 단계에서 공개한다(0장 지연 공개 등록).
+                //   기절·취소로 공격이 없으면 공개되지 않은 채 남는다.
+                bool hadFacedownBoost = g.Villain != null && g.W5FHasFacedownBoost(g.Villain);
+                if (g.Villain != null)
+                    g.DeferAttackBoost(g.Villain, 0,
+                        () => g.DrawBoostCards(0, "네가 보인다", BoostKind.Attack, g.VillainAtk, boostForbidden: true), true);
                 g.AttackPlayer(g.VillainAtk, false, false, "네가 보인다", true, g.Villain);
+                if (hadFacedownBoost && g.LastAttackPlayerMade)
+                    g.ResolveBoostEffects(g.Identity.Damage > before);
                 // 구간4 — 기절·취소로 실제 공격이 없었으면 '공격한 뒤' 반응은 발동하지 않는다.
                 // 부스트가 없어도 실제 공격이 있었으면 강제 반응은 발동한다.
                 if (!g.GameEnded && g.LastAttackPlayerMade)
@@ -246,7 +255,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Card top = g.TopEncounter();
                 if (top == null) break;
                 g.Say($"사악한 야망: {Josa.Eul(top.Name)} 버립니다.");
-                if (top.Def.Kind == CardType.Minion && Game.TraitsContain(top.Def.Traits, "Goblin"))
+                if (top.Def.Kind == CardType.Minion && g.HasTrait(top, "Goblin"))
                 {
                     var p = new ChoicePrompt
                     {
@@ -738,7 +747,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (!rt.IsRevealed) return;   // v3.15.8 — When Revealed 전용: 찾아서 놓기(put into play)에는 발동하지 않는다
             Game g = rt.Game;
             int n = g.Play.Count(x => x.Def.Kind == CardType.Ally)
-                  + g.Play.Count(x => x.Def.Kind == CardType.Support && (x.Def.Traits ?? "").Contains("Persona"));
+                  + g.Play.Count(x => x.Def.Kind == CardType.Support && g.HasTrait(x, "Persona"));
             g.Say($"제너레이션 와이?: 동료·페르소나 서포트 {n}장 → 덱 맨 위 카드 {n}장을 버립니다.");
             g.DiscardTopCards(n, "제너레이션 와이?");
         }
@@ -963,7 +972,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         public void ResolveSecondOption(CardRuntime rt, Card c)
         {
             Game g = rt.Game;
-            var personas = g.Play.Where(p => !p.Def.Permanent && p.Def.Kind == CardType.Support && (p.Def.Traits ?? "").Contains("Persona")).ToList(); // 영속 제외
+            var personas = g.Play.Where(p => !p.Def.Permanent && p.Def.Kind == CardType.Support && g.HasTrait(p, "Persona")).ToList(); // 영속 제외
             // 2026-12-12 사용자 결정(의무 통일) — 페르소나가 있으면 반드시 버린다.
             //  선택을 취소해 쇄도 쪽으로 빠져나갈 수 없다(쇄도는 버릴 수 없을 때만).
             Card drop = personas.Count > 0

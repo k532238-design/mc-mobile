@@ -91,6 +91,21 @@ namespace MarvelChampionsPC.Engine
         //  피해 전에 W116Boost가 불려야 이 값이 이번 방어에 들어간다.)
         private int _w116PendingDefenseBonus;
 
+        /// <summary>구간65 E1 — 엘렉트라가 지금 기본 방어를 사용 중인가.
+        /// 닌자 ★부스트(63002~63004)와 악당 부스트 뒤집기는 기본 능력 사용 중에만
+        /// 발동하므로, 공중제비·질량 증가 같은 비기본 방어 선언과 구분한다.</summary>
+        public bool W116BasicDefenseInProgress;
+
+        /// <summary>구간65 E1 — 부스트 공개로 뒤늦게 얻은 닌자 일격 방어 +3을
+        /// 이번 방어 수치에 합산하고 비운다(다음 방어로 새지 않게).</summary>
+        public int W116ConsumePendingDefenseBonus()
+        {
+            int v = _w116PendingDefenseBonus;
+            _w116PendingDefenseBonus = 0;
+            if (v > 0) Say($"닌자 일격 (부스트): 이번 방어 +{v}");
+            return v;
+        }
+
         // ══════════════════════════════════════════════ 판정·공용 도구
 
         public bool W116IsElektra(PlayerState p) =>
@@ -288,6 +303,9 @@ namespace MarvelChampionsPC.Engine
         {
             PlayerState p = Active;
             if (!W116IsElektra(p) || p.Form != Form.Hero || p.Identity == null) return 0;
+            // 구간65 E1 — 방어는 기본 방어 사용 중에만 악당 부스트를 뒤집는다.
+            // OfferDefenseBoosts는 비기본 방어 선언에서도 열리므로 여기서 가른다.
+            if (power == "방어" && !W116BasicDefenseInProgress) return 0;
             // 방어 모드는 공격마다 배타적으로 한 번만 OfferDefenseBoosts를 거치므로
             // 같은 페이즈에 두 번째 기본 방어를 해도 악당 부스트를 다시 뒤집는다.
             int bonus = W116FlipVillainousBoosts(p, p.Identity, power);
@@ -572,7 +590,7 @@ namespace MarvelChampionsPC.Engine
             // 엘렉트라의 사이(63012): 다음 [[곡예]]/[[공격]] 이벤트 -1 (이번 단계).
             // 사이 2장을 모두 소진하면 같은 다음 이벤트에 -2가 겹친다.
             if (p != null && def.Kind == CardType.Event &&
-                (HasTrait(def, "Acrobatic") || HasTrait(def, "Attack")) &&
+                (HasTraitForDef(def, "Acrobatic") || HasTraitForDef(def, "Attack")) &&
                 _w116SaiDiscountStamp.TryGetValue(p, out int stamp) &&
                 stamp == W71PhaseStamp &&
                 _w116SaiDiscountCount.TryGetValue(p, out int count))
@@ -719,7 +737,7 @@ namespace MarvelChampionsPC.Engine
             PlayerState p = Active;
             if (GameEnded || !W116IsElektra(p) || p.Identity == null) return false;
             Card altar = p.Play.FirstOrDefault(c => W116Code(c, "63010") &&
-                                                    !IsTextBlanked(c));
+                                                    !IsTextBlanked(c));   // 본문 무효면 난입 없음
             if (altar == null) return false;
             if (!W116Ask("부활 제단",
                     "격파되는 대신 부활 제단을 게임에서 제거하고 체력을 9로 맞출까요? 의무 카드를 찾아 공개합니다.",
@@ -732,13 +750,16 @@ namespace MarvelChampionsPC.Engine
             Say("부활 제단: 게임에서 제거하고 엘렉트라의 체력을 9로 맞춥니다.");
             p.Identity.Damage = Math.Max(0, p.Identity.MaxHp - 9);
             RecalcIdentity();
-            // 의무 카드를 찾아 공개한다(덱·버린 더미·손패·조우 덱·따로 빼 둔 곳).
-            Card obligation = p.Deck.FirstOrDefault(c => W116Code(c, "63028"))
+            // 의무 카드를 찾아 공개한다. 구간65 A7 — RRG Find: 어디 있는지 아는
+            // 구역(플레이 영역·버린 더미·손패·따로 빼 둔 곳)을 먼저 보고,
+            // 덱은 필요할 때만 뒤진다(불필요한 셔플 방지).
+            Card obligation = p.Play.FirstOrDefault(c => W116Code(c, "63028"))
                            ?? p.Discard.FirstOrDefault(c => W116Code(c, "63028"))
                            ?? p.Hand.FirstOrDefault(c => W116Code(c, "63028"))
-                           ?? EncounterDeck.FirstOrDefault(c => W116Code(c, "63028"))
                            ?? EncounterDiscard.FirstOrDefault(c => W116Code(c, "63028"))
-                           ?? SetAside.FirstOrDefault(c => W116Code(c, "63028"));
+                           ?? SetAside.FirstOrDefault(c => W116Code(c, "63028"))
+                           ?? p.Deck.FirstOrDefault(c => W116Code(c, "63028"))
+                           ?? EncounterDeck.FirstOrDefault(c => W116Code(c, "63028"));
             if (obligation != null && !p.Play.Contains(obligation))
             {
                 bool inDeck = p.Deck.Remove(obligation);

@@ -91,9 +91,15 @@ namespace MarvelChampionsPC.EngineTests
                 Game g = NewSetup(ui, "magneto", Difficulty.Normal, "acolytes", "colossus", 32);
                 Card host = g.NewCard("32026"); g.PutMinion(host);
                 int baseHp = host.MaxHp;
-                host.MaxHp = baseHp + 4;
                 Card tech = g.NewCard("32170"); tech.Zone = Zone.Play; tech.Host = host;
                 host.Attachments.Add(tech);
+                // 잔존 근사 11 — +4는 MaxHp 게터 동적 보정이다. 옛 테스트는
+                // 기본값에 +4를 직접 더한 뒤 장착까지 해 이중 계산(16)이 됐고,
+                // 이탈 핸들러가 직접 깎는 옛 방식에 기대고 있었다. 실제 흐름대로
+                // 장착으로만 +4를 받고, 떼어낸 뒤 이탈 검사를 부른다.
+                Check(host.MaxHp == baseHp + 4, "E5 32170 장착 중 최대 체력 +4(동적 보정)",
+                    host.MaxHp + "/" + baseHp);
+                host.Attachments.Remove(tech); tech.Host = null;
                 g.W6OnHpAttachmentDiscarded(tech, host);
                 Check(host.MaxHp == baseHp, "E5 32170 이탈 시 최대 체력 되돌림",
                     host.MaxHp + "/" + baseHp);

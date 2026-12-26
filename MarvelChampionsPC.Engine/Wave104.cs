@@ -223,9 +223,9 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>지정 자원 소비(장착 히어로 행동 등).</summary>
-        public bool W104SpendMix(string mix, string title, string previewCode)
+        public bool W104SpendMix(string mix, string title, string previewCode, Card exclude = null)
         {
-            return W93SpendMix(mix, title, previewCode);
+            return W93SpendMix(mix, title, previewCode, false, exclude);
         }
 
         /// <summary>장착물 버리기 공통 — 호스트에서 떼고 조우 버린 더미로.</summary>
@@ -588,7 +588,10 @@ namespace MarvelChampionsPC.Engine
         public void W104AfterBasicAttack(Card attacker, Card target, int dealt)
         {
             if (attacker == null || target == null || GameEnded) return;
-            if (target == Villain && W104IsVisionLeader(target))
+            // 구간59 E1 — "After you make a basic attack"의 you는 플레이어 아이덴티티다.
+            // 동료 기본 공격에는 태양 보석·비전의 망토 반응을 제시하지 않는다.
+            if (target == Villain && W104IsVisionLeader(target)
+                && Players.Any(p => p != null && p.Identity == attacker))
             {
                 foreach (var (code, mix, label) in new[]
                 {
@@ -696,7 +699,7 @@ namespace MarvelChampionsPC.Engine
                     if (!W104Ask("질서를 어겼어!",
                             $"난입: \"이의 있습니다!\" — 비용 1을 지불해 메인 음모에 놓이는 위협 {amount}개 중 3개를 방지하겠습니까?",
                             "57032", "비용 1을 지불한다 (위협 3 방지)")) continue;
-                    if (!W104SpendMix("w", "질서를 어겼어!", "57032")) continue;
+                    if (!W104SpendMix("a", "질서를 어겼어!", "57032", card)) continue;   // 구간58 E3 — 비용 1은 종류 무관
                     DiscardFromHand(card, "질서를 어겼어!");
                     int prevented = Math.Min(3, amount);
                     Say($"질서를 어겼어!: 위협 {prevented}개를 방지합니다.");

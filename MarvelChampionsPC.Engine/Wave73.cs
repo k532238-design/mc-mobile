@@ -429,7 +429,7 @@ namespace MarvelChampionsPC.Engine
                     Discard.Remove(ev);
                     ResetCard(ev);
                     ev.Zone = Zone.Hand;
-                    Hand.Add(ev);
+                    EnterHand(Active, ev);
                     Say($"조류 해부학: {Josa.QEul(ev.Name)} 손으로 되돌립니다.");
                     Ui.Refresh();
                 }
@@ -527,10 +527,10 @@ namespace MarvelChampionsPC.Engine
             {
                 if (GameEnded || !Play.Contains(wt)) continue;
                 // 웨이브7 검수 — 조종하는 [[무기]] 업그레이드는 장착된 것도 포함, 준비 금지는 TryReady로 존중한다.
-                var weapons = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && TraitsContain(c.Def.Traits, "Weapon") && c.Exhausted).ToList();
-                if (Identity != null) weapons.AddRange(Identity.Attachments.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && TraitsContain(c.Def.Traits, "Weapon") && c.Exhausted));
+                var weapons = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Weapon") && c.Exhausted).ToList();
+                if (Identity != null) weapons.AddRange(Identity.Attachments.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Weapon") && c.Exhausted));
                 foreach (Card ally in Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList())
-                    weapons.AddRange(ally.Attachments.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && TraitsContain(c.Def.Traits, "Weapon") && c.Exhausted));
+                    weapons.AddRange(ally.Attachments.Where(c => c.Def != null && c.Def.Kind == CardType.Upgrade && HasTrait(c, "Weapon") && c.Exhausted));
                 weapons = weapons.Distinct().ToList();
                 if (weapons.Count == 0) continue;   // 구간40 E7 — 다음 사본까지 막지 않는다
                 var p = new ChoicePrompt
@@ -814,7 +814,7 @@ namespace MarvelChampionsPC.Engine
                 picked.Host = null;
                 picked.FaceDown = false;
                 picked.Zone = Zone.Hand;
-                Hand.Add(picked);
+                EnterHand(Active, picked);
             }
             W73WarpathEventWindow = true;
             try { PlayCard(picked); }
@@ -1404,7 +1404,7 @@ namespace MarvelChampionsPC.Engine
             if (W73AerialEventDiscountStamp != W71PhaseStamp) return 0;   // 코드42 검수 — 단계가 지나면 할인 소멸
             if (W73AerialEventDiscountOwner != null && W73AerialEventDiscountOwner != Active) return 0;   // 구간41 E12
             if (def.Kind != CardType.Event) return 0;
-            if ((def.Traits ?? "").IndexOf("Aerial", StringComparison.OrdinalIgnoreCase) < 0) return 0;
+            if (!HasTraitForDef(def, "Aerial")) return 0;   // 잔존 근사 30 — 부여 [[비행]] 포함
             return Math.Min(W73AerialEventDiscount, Math.Max(0, def.Cost));
         }
 

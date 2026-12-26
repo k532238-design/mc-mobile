@@ -233,7 +233,7 @@ namespace MarvelChampionsPC.Engine
                     W103SetAsidePlayerCards.Remove(pick);
                     pick.Zone = Zone.Hand;
                     pick.Owner = p;
-                    p.Hand.Add(pick);
+                    EnterHand(p, pick);
                     Say($"이젠 사적인 일이야: {Josa.Iga(p.Label)} {Josa.QEul(pick.Name)} 손에 더합니다.");
                 }
             }
@@ -269,20 +269,39 @@ namespace MarvelChampionsPC.Engine
                     break;
                 case "56180": // 스파이더맨 — 얽혀 버림 장착 캐릭터 공격, 없으면 찾아 뒷면으로
                 {
+                    // 구간57 E1 — 협동에서는 얽혀 버림이 히어로(아이덴티티)에 붙는데
+                    // AllPlay는 플레이 영역만 봐서 아이덴티티를 놓쳤다. 아이덴티티와
+                    // 아군 리더까지 포함하고, 직접 피해가 아니라 실제 공격으로 해결한다(A1).
                     var tangledHosts = AllPlay
-                        .Where(c => c.Attachments != null &&
+                        .Concat(Players.Select(p => p.Identity))
+                        .Concat(W103OwnLeader != null ? new[] { W103OwnLeader } : new Card[0])
+                        .Where(c => c != null && c.Attachments != null &&
                                     c.Attachments.Any(a => W103Code(a, "56181")))
+                        .Distinct()
                         .ToList();
-                    if (tangledHosts.Count > 0)
+                    bool madeAttack = false;
+                    foreach (Card host in tangledHosts)
                     {
-                        foreach (Card host in tangledHosts)
+                        if (GameEnded) return;
+                        if (!Minions.Contains(minion)) break;
+                        Say($"스파이더맨: 얽혀 버림이 장착된 {Josa.QEul(host.Name)} 공격합니다.");
+                        if (host == W103OwnLeader)
                         {
-                            if (GameEnded) return;
-                            Say($"스파이더맨: 얽혀 버림이 장착된 {Josa.QEul(host.Name)} 공격합니다.");
                             DealDamage(host, minion.Def.Atk, false, "스파이더맨");
+                            madeAttack = true;
+                        }
+                        else
+                        {
+                            PlayerState owner = Players.FirstOrDefault(p =>
+                                p.Identity == host || p.Play.Contains(host)) ?? Active;
+                            bool isIdentity = owner.Identity == host;
+                            using (As(owner))
+                                MinionAttack(minion, false, false, 0, true,
+                                    isIdentity ? null : host);
+                            if (LastMinionAttackMade) madeAttack = true;
                         }
                     }
-                    else
+                    if (!madeAttack)
                     {
                         Card tangled = W103FindEncounter(c => W103Code(c, "56181"));
                         if (tangled != null)
@@ -702,8 +721,12 @@ namespace MarvelChampionsPC.Engine
             {
                 if (GameEnded || !Minions.Contains(m)) continue;
                 PlayerState engaged = m.EngagedWith ?? Active;
-                Say($"거리의 디펜더스: {Josa.QIga(m.Name)} {Josa.Eul(engaged.Label)} 상대로 활성화합니다.");
+                Say($"거리의 디펜더스: {Josa.QIga(m.Name)} {Josa.Eul(engaged.Label)} 상대로 활성화합니다. (부스트 카드 없음)");
+                // 구간57 E3 — 악당 하수인도 이 활성화에는 부스트 카드를 주지 않는다.
+                // 활성화가 취소돼 플래그가 남으면 다음 활성화로 새지 않게 거둔다.
+                W84SkipMinionBoost = m;
                 using (As(engaged)) MinionActivation(m);
+                if (W84SkipMinionBoost == m) W84SkipMinionBoost = null;
             }
         }
 
@@ -767,7 +790,8 @@ namespace MarvelChampionsPC.Engine
                     W103ExhaustControlledCharacter("스펙트럼");
                     break;
                 case "56163": // 임페리우스 렉스! — 활성화하는 적에게 부스트 추가
-                    VillainExtraBoostCards += 1;
+                    // 구간57 E4 — 추가 부스트는 ExtraBoostCount가 같은 배치에서 뽑는다.
+                    // VillainExtraBoostCards에 쌓으면 다음 활성화로 이월돼 틀린다.
                     Say("임페리우스 렉스!: 활성화하는 적에게 부스트 카드를 1장 추가로 줍니다.");
                     break;
                 case "56176": // 페로몬 — 기절, 이미 기절이면 혼란

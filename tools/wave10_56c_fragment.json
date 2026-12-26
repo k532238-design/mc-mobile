@@ -3038,6 +3038,12 @@
      "lose": true
     }
    ],
+   "fixedModules": [
+    "spider_man_modular",
+    "defenders",
+    "hells_kitchen",
+    "cloak_and_dagger_modular"
+   ],
    "entries": [
     {
      "code": "56174",

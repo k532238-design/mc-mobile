@@ -670,10 +670,24 @@ namespace MarvelChampionsPC.Engine
             foreach (Card a in ally.Attachments.ToList()) DiscardFromPlay(a);
             ally.Attachments.Clear();
             string name = ally.Name;
+            // 플레이어 동료가 하수인이 됐다가 구원받은 경우 원본은 플레이어
+            // 카드라 소유자 버린 더미로 간다(정신 지배와 같은 판정).
+            CardDef origDef = ally.OriginalDef ?? ally.Def;
             ResetCard(ally);   // OriginalDef 복원 포함
-            ally.Zone = Zone.EncounterDiscard;
-            EncounterDiscard.Add(ally);
-            Say(Josa.Iga(name) + " 격파되었습니다. 구원은 승리 영역으로, 하수인은 조우 버린 더미로 갑니다.");
+            ally.AsMinion = false;
+            if (origDef != null && origDef.Faction != Faction.Encounter && !IsCampaignAllyCard(origDef))
+            {
+                PlayerState dest = owner != null && Players.Contains(owner) ? owner : Active;
+                ally.Zone = Zone.Discard;
+                if (dest != null && !dest.Discard.Contains(ally)) dest.Discard.Add(ally);
+                Say(Josa.Iga(name) + " 격파되었습니다. 구원은 승리 영역으로, 동료는 소유자 버린 더미로 갑니다.");
+            }
+            else
+            {
+                ally.Zone = Zone.EncounterDiscard;
+                if (!EncounterDiscard.Contains(ally)) EncounterDiscard.Add(ally);
+                Say(Josa.Iga(name) + " 격파되었습니다. 구원은 승리 영역으로, 하수인은 조우 버린 더미로 갑니다.");
+            }
             RefreshGrantedTraits();
             Ui.Refresh();
             return true;
@@ -785,8 +799,10 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded) return;
             Card enemy = activatingEnemy ?? Villain;
             if (enemy == null || enemy.Def == null) return;
-            int extra = W95ExtraBoostCount(enemy, kind, activation);
-            if (W95Code(enemy, "51032") && kind == BoostKind.Attack && !IsTextBlanked(enemy))
+            // 결정(2026-12-26) — 부스트 전부 금지 활성화에서는 클로·목숨을 건 승부
+            // 추가분도 주지 않는다(단수 금지 문구도 전부 금지로 통일).
+            int extra = BoostGiveForbidden ? 0 : W95ExtraBoostCount(enemy, kind, activation);
+            if (!BoostGiveForbidden && W95Code(enemy, "51032") && kind == BoostKind.Attack && !IsTextBlanked(enemy))
                 Say("클로: 공격해 이번 활성화에 부스트 카드 1장을 받습니다. (강제 난입)");
             // 조이스틱 — 활성화할 때 선택.
             if (W95Code(enemy, "51039") && !IsTextBlanked(enemy))
@@ -802,8 +818,14 @@ namespace MarvelChampionsPC.Engine
                 p.Add("조이스틱에게 강인함");
                 if (Choose(p) == 0)
                 {
-                    Say("조이스틱: 이번 활성화에 부스트 카드 1장을 추가로 주고 카드 1장을 뽑습니다.");
-                    extra += 1;
+                    // 결정(2026-12-26) — 전부 금지면 부스트는 주지 않고 드로우만 한다.
+                    if (BoostGiveForbidden)
+                        Say("조이스틱: 부스트 카드를 주지 않는 활성화라 카드 1장만 뽑습니다.");
+                    else
+                    {
+                        Say("조이스틱: 이번 활성화에 부스트 카드 1장을 추가로 주고 카드 1장을 뽑습니다.");
+                        extra += 1;
+                    }
                     DrawToHand(1);
                 }
                 else
@@ -814,6 +836,8 @@ namespace MarvelChampionsPC.Engine
             }
             for (int i = 0; i < extra; i++)
             {
+                // 구간63 E5 — 클로·목숨을 건 승부 추가분도 대중의 지지 대체 대상이다.
+                if (W113TryPublicSupportReplace(enemy)) continue;
                 Card boost = TopEncounter();
                 if (boost == null) break;
                 BoostCards.Add(boost);
@@ -874,10 +898,17 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        /// <summary>표적 관측수(51038) — 하수인이 교전하려 할 때 카운터 1개로 교전을 가로챈다.</summary>
+        /// <summary>
+        /// 표적 관측수(51038) — 하수인이 교전하려 할 때 카운터 1개로 교전을 가로챈다.
+        /// 잔존 근사 27(2026-12-26) — 등장 경로(PutMinion)뿐 아니라 교전 상대가
+        /// 바뀌는 모든 경로에서 교전 훅(EngagementHook)이 제시한다. 같은 교전에
+        /// 두 번 묻지 않게 제시한 교전(대상→결과)을 기록해 훅이 건너뛴다.
+        /// </summary>
         public void W95OfferTargetSpotter(Card minion)
         {
             if (GameEnded || minion == null || !Minions.Contains(minion)) return;
+            PlayerState offeredFor = minion.EngagedWith;
+            bool presented = false;
             foreach (PlayerState owner in LivingPlayersFromFirst())
             {
                 if (GameEnded || !Minions.Contains(minion)) break;
@@ -885,6 +916,7 @@ namespace MarvelChampionsPC.Engine
                 Card spotter = owner.Play.FirstOrDefault(c =>
                     W95Code(c, "51038") && c.Counters > 0 && !IsTextBlanked(c));
                 if (spotter == null) continue;
+                presented = true;
                 using (As(owner))
                 {
                     if (!W95Ask("표적 관측수",
@@ -893,13 +925,17 @@ namespace MarvelChampionsPC.Engine
                             "51038", "카운터를 제거한다"))
                         continue;
                     spotter.Counters--;
-                    minion.EngagedWith = owner;
+                    _spotterRedirecting = true;
+                    try { minion.EngagedWith = owner; }
+                    finally { _spotterRedirecting = false; }
                     W95CannotActivateSet.Add(minion);
                     Say("표적 관측수: " + Josa.Eun(minion.Name) + " 단계 끝까지 활성화할 수 없고 " +
                         owner.Label + "와 교전합니다. (남은 카운터 " + spotter.Counters + ")");
                 }
                 break;
             }
+            if (presented)
+                _spotterOffered[minion] = (offeredFor, minion.EngagedWith);
             Ui.Refresh();
         }
     }

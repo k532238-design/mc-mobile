@@ -37,14 +37,27 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             int filled = 0;
+            // 구간58 E3 — 종류 지정 칸을 먼저 채우고, 'a'(종류 무관)·'w'(만능)는 남은 자원으로 채운다.
             foreach (char ch in mix)
             {
+                if (ch != 'e' && ch != 'm' && ch != 'p') continue;
                 bool ok = false;
                 if (ch == 'e') { if (e > 0) { e--; ok = true; } }
                 else if (ch == 'm') { if (m > 0) { m--; ok = true; } }
                 else if (ch == 'p') { if (p > 0) { p--; ok = true; } }
                 if (!ok && w > 0) { w--; ok = true; }
                 if (ok) filled++;
+            }
+            foreach (char ch in mix)
+            {
+                if (ch == 'a')
+                {
+                    if (e > 0) { e--; filled++; }
+                    else if (m > 0) { m--; filled++; }
+                    else if (p > 0) { p--; filled++; }
+                    else if (w > 0) { w--; filled++; }
+                }
+                else if (ch == 'w' && w > 0) { w--; filled++; }
             }
             return filled;
         }
@@ -56,7 +69,9 @@ namespace MarvelChampionsPC.Engine
             var parts = new List<string>();
             foreach (char ch in mix)
             {
-                string name = ch == 'e' ? "에너지" : ch == 'm' ? "정신" : ch == 'p' ? "육체" : "";
+                // 구간62 E6 — 'a'(종류 무관)·'w'(만능)도 요구 문구에 표시한다.
+                string name = ch == 'e' ? "에너지" : ch == 'm' ? "정신" : ch == 'p' ? "육체"
+                    : ch == 'a' ? "종류 무관" : ch == 'w' ? "만능" : "";
                 if (name.Length == 0) continue;
                 parts.Add(name);
             }

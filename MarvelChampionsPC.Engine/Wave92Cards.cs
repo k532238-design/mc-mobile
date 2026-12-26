@@ -410,9 +410,12 @@ namespace MarvelChampionsPC.Engine
                 Ui.Pause(320);
                 return;
             }
-            int boostN = 1 + ExtraBoostCards() + VillainExtraBoostCards;
+            // 결정(2026-12-26) — 부스트 전부 금지 예약이 있으면 이 공격도 추가분까지 금지.
+            bool allyBoostForbidden = Wave2SkipBoostForAttack;
+            Wave2SkipBoostForAttack = false;
+            int boostN = allyBoostForbidden ? 0 : 1 + ExtraBoostCards() + VillainExtraBoostCards;
             VillainExtraBoostCards = 0;
-            DeferAttackBoost(Villain, boostN, () => DrawBoostCards(boostN, "도약 발차기", BoostKind.Attack, VillainAtk));   // 구간5B
+            DeferAttackBoost(Villain, boostN, () => DrawBoostCards(boostN, "도약 발차기", BoostKind.Attack, VillainAtk, boostForbidden: allyBoostForbidden), allyBoostForbidden);   // 구간5B
             Say($"도약 발차기: 바트록이 {Josa.QEul(target.Name)} 공격합니다. (압도)");
             AttackPlayer(VillainAtk, true, false, "도약 발차기", true, Villain, target);
             ResolveBoostEffects(Identity != null && Identity.Damage > 0);

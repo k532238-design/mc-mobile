@@ -68,7 +68,7 @@ namespace MarvelChampionsPC.Engine
                         : PickCharacter("전장의 자비 — 피해 2점을 치료하고 혼란시킬 적", enemies);
                     if (target == null) break;
                     int healed = Math.Min(2, target.Damage);
-                    target.Damage -= healed;
+                    if (healed > 0) Heal(target, healed);   // 구간60 A1 — 치료 트리거를 거친다
                     Say("전장의 자비: " + target.Name + "의 피해 " + healed +
                         "점을 치료하고 혼란 상태로 만듭니다.");
                     AddStatus(target, Status.Confused, "혼란");
@@ -90,7 +90,8 @@ namespace MarvelChampionsPC.Engine
                         PreviewCode = "58018",
                         Cancelable = false
                     };
-                    for (int n = 0; n <= schemes.Count; n++) prompt.Add("X = " + n, n);
+                    int maxPayable = BuildPaymentOptions(card).Sum(o => Math.Max(0, o.Value));
+                    for (int n = 0; n <= Math.Min(schemes.Count, maxPayable); n++) prompt.Add("X = " + n, n);
                     int pick = Choose(prompt);
                     int x = pick >= 0 && pick < prompt.Options.Count ? (int)prompt.Options[pick].Tag : 0;
                     var chosen = new List<Card>();
@@ -202,7 +203,18 @@ namespace MarvelChampionsPC.Engine
             list.AddRange(Minions.Where(m => m != null && m.Def != null));
             if (MainScheme != null) list.Add(MainScheme);
             list.AddRange(VisibleSideSchemes().Where(s => s != null && s.Def != null)); // 구간11 재검수 B: 3B 중복 제외
-            return list.Where(c => !c.Attachments.Any(a => W105Code(a, "58032"))).ToList();
+            // 구간60 E7 — 플레이 영역의 의무·조우 장착물도 조우 카드다.
+            list.AddRange(AllPlay.Where(c => c != null && c.Def != null &&
+                                             c.Def.Faction == Faction.Encounter));
+            foreach (Card host in list.ToList())
+                list.AddRange(host.Attachments.Where(a => a != null && a.Def != null &&
+                                                          a.Def.Faction == Faction.Encounter));
+            foreach (PlayerState pp in Players)
+                if (pp.Identity != null)
+                    list.AddRange(pp.Identity.Attachments.Where(a => a != null && a.Def != null &&
+                                                                      a.Def.Faction == Faction.Encounter));
+            return list.Distinct().Where(c => !W105Code(c, "58032") &&
+                                              !c.Attachments.Any(a => W105Code(a, "58032"))).ToList();
         }
 
         /// <summary>
@@ -321,7 +333,10 @@ namespace MarvelChampionsPC.Engine
                     case "58012": // 파이어버드 — 초과 지불했다면 부활 카운터 1개
                     {
                         if (!AllyEnteringByPlay) break;
-                        int over = W105Overpay(ally, 1, false, "파이어버드");
+                        int over = ReferenceEquals(PlayingOverpayCard, ally)
+                            ? PlayingOverpay : W105Overpay(ally, 1, false, "파이어버드");
+                        if (ReferenceEquals(PlayingOverpayCard, ally))
+                        { PlayingOverpayCard = null; PlayingOverpay = 0; }
                         if (over > 0)
                         {
                             ally.Counters += 1;
@@ -479,7 +494,13 @@ namespace MarvelChampionsPC.Engine
             Ui.Refresh();
         }
 
-        /// <summary>죽음은 죽지 않는다 ★부스트 — 그림 리퍼가 있으면 이번 활성화 뒤 활성화(근사: 즉시).</summary>
+        /// <summary>근사 구조 개선 — 죽음은 죽지 않는다(58029) ★부스트로 '이번 활성화 뒤'
+        /// 활성화할 대상 대기열. 부스트 해결 루프 안에서 즉시 활성화하지 않고,
+        /// ResolveBoostEffects가 부스트 카드 정리를 마친 뒤에 해결한다
+        /// (하이드라 제트 병사·권력과 퇴폐와 같은 지연 구조).</summary>
+        private readonly List<PlayerState> _w105PendingGrimReaperBoosts = new List<PlayerState>();
+
+        /// <summary>죽음은 죽지 않는다 ★부스트 — 그림 리퍼가 있으면 이번 활성화 뒤 활성화하도록 예약한다.</summary>
         public void W105Boost(Card boost)
         {
             if (!W105Code(boost, "58029") || GameEnded) return;
@@ -488,8 +509,28 @@ namespace MarvelChampionsPC.Engine
                 Say("죽음은 죽지 않는다: 그림 리퍼가 플레이 영역에 없어 부스트 효과가 없습니다.");
                 return;
             }
-            Say("죽음은 죽지 않는다: 그림 리퍼가 당신을 상대로 활성화합니다. (부스트)");
-            W105GrimReaperActivates(Active);
+            Say("죽음은 죽지 않는다: 이번 활성화 뒤 그림 리퍼가 당신을 상대로 활성화합니다. (부스트)");
+            _w105PendingGrimReaperBoosts.Add(Active);
+            Ui.Refresh();
+        }
+
+        /// <summary>예약된 그림 리퍼 부스트 활성화 해결 — 부스트 정리 뒤에 부른다.
+        /// 목록을 먼저 비워 중첩 활성화의 새 예약이 이번 해결에 섞이지 않게 한다.</summary>
+        public void W105ResolvePendingGrimReaperBoosts()
+        {
+            if (_w105PendingGrimReaperBoosts.Count == 0 || GameEnded) return;
+            var pending = _w105PendingGrimReaperBoosts.ToList();
+            _w105PendingGrimReaperBoosts.Clear();
+            foreach (PlayerState target in pending)
+            {
+                if (GameEnded || W105GrimReaper() == null) continue;
+                Say("죽음은 죽지 않는다: 그림 리퍼가 당신을 상대로 활성화합니다. (부스트)");
+                if (target != null && Players.Contains(target) && !target.Defeated)
+                {
+                    using (As(target)) W105GrimReaperActivates(target);
+                }
+                else W105GrimReaperActivates(Active);
+            }
             Ui.Refresh();
         }
     }

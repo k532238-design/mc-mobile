@@ -66,7 +66,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 (g.Deck.Contains(pick) ? g.Deck : g.Discard).Remove(pick);
                 g.ResetCard(pick);
                 pick.Zone = Zone.Hand;
-                g.Hand.Add(pick);
+                g.EnterHand(g.Active, pick);
                 g.Shuffle(g.Deck);
                 rt.Say($"모든 시스템 정상!: {Josa.QEul(pick.Name)} 손에 넣습니다.");
             }
@@ -148,7 +148,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 g.Discard.Remove(c);
                 c.Zone = Zone.Hand;
-                g.Hand.Add(c);
+                g.EnterHand(g.Active, c);
                 rt.Say($"메이 숙모 & 벤 삼촌: {Josa.QEul(c.Name)} 손에 넣습니다.");
             }
             rt.Refresh();

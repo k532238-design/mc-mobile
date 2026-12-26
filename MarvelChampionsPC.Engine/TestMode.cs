@@ -64,7 +64,7 @@ namespace MarvelChampionsPC.Engine
             if (!CardDatabase.All.ContainsKey(code)) return null;
             Card c = NewCard(code);
             c.Zone = Zone.Hand;
-            Hand.Add(c);
+            EnterHand(Active, c);
             Say($"[테스트] {Josa.Eul(c.Name)} 손패에 넣습니다.");
             Ui.Refresh();
             return c;

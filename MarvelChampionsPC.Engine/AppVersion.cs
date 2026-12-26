@@ -22,7 +22,7 @@ namespace MarvelChampionsPC.Engine
     /// </summary>
     public static class AppVersion
     {
-        public const string Display = "3.17.14";
+        public const string Display = "3.17.15";
         public const int Protocol = 1;
 
         /// <summary>멀티 호환 여부 — 상대 프로토콜 번호가 같아야 같이 플레이할 수 있다.</summary>

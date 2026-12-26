@@ -54,6 +54,13 @@ namespace MarvelChampionsPC.Engine
         /// <summary>v3.15.16 — 상태 카드의 강제 난입인가(RRG p.5 2a: 강제 난입 중 가장 먼저).</summary>
         public bool IsStatusCard { get; set; }
 
+        /// <summary>큰 변경(2026-12-25) — 이 offer 능력 자체의 (attack) 라벨 여부.
+        /// null이면 카드 단위 판정, 값이 있으면 능력 단위로 덮는다(한 카드에
+        /// 공격/비공격 능력이 섞인 경우).</summary>
+        public bool? AbilityAttackLabel { get; set; }
+        /// <summary>큰 변경 — 이 offer 능력 자체의 (thwart) 라벨 여부(null=카드 단위).</summary>
+        public bool? AbilityThwartLabel { get; set; }
+
         /// <summary>v3.15.16 — 이 offer를 공용 격발 큐의 항목으로 바꾼다(종류·강제 태그를 그대로 가져간다).</summary>
         public TriggeredAbility ToTriggered(string trigger)
         {
@@ -615,7 +622,8 @@ namespace MarvelChampionsPC.Engine
             // 구간14 재검수 C — 출처 카드까지 실어 피해 귀속 판정에 쓴다
             // (동료 반응 피해와 조종 업그레이드 반응 피해를 가른다).
             // 정리2 묶음1 — offer 실행은 그 능력 자체의 해결이라 이벤트 카드여도 라벨을 싣는다.
-            using (EffectScope(offer.Name, code, offer.Label, offer.Card, abilityLabel: true))
+            using (EffectScope(offer.Name, code, offer.Label, offer.Card, abilityLabel: true,
+                               attackLabel: offer.AbilityAttackLabel, thwartLabel: offer.AbilityThwartLabel))
                 return offer.Use();
         }
 
@@ -687,9 +695,18 @@ namespace MarvelChampionsPC.Engine
                     return false;
                 }
                 w6Pay = pay;
-                ApplyPayment(pay, cost);
+                var defenseSnap = BeginDefensePaymentSnapshot();   // 큰 변경 — 방어 결제 복원 기록
+                ApplyPayment(pay, cost, card);
+                if (IsHandLike(card)) DiscardFromHand(card);
+                EndDefensePaymentSnapshot(defenseSnap);
             }
-            if (IsHandLike(card)) DiscardFromHand(card);
+            else
+            {
+                ConsumeOneShotDiscounts(card);   // 큰 변경 — 비용 0 난입도 일회성 할인 소모(잔존 근사 29)
+                var defenseSnap0 = BeginDefensePaymentSnapshot();
+                if (IsHandLike(card)) DiscardFromHand(card);
+                EndDefensePaymentSnapshot(defenseSnap0);
+            }
             // 웨이브6 검수 A — 난입 이벤트 비용으로 쓴 방어 에너지(32018)·공격 에너지(32047)도 발동한다.
             if (w6Pay != null) W6OnEventPayment(card, w6Pay);
             Wave3OnCardPlayed(card);   // 웨이브3 재검사 — 난입/반응 이벤트도 플레이한 카드로 센다(가모라)
@@ -701,6 +718,59 @@ namespace MarvelChampionsPC.Engine
             OfferMorphogenetics(card);   // 구간8 — 난입 [[공격]]/[[저지]]/[[방어]] 이벤트도 형태 유전
             W101AfterInterruptEventPlayed(card);   // 구간55 E6 — 난입 이벤트 뒤 형태 반응(56032~56035)
             return true;
+        }
+
+        /// <summary>
+        /// 큰 변경(2026-12-25) — 히어로가 지금 이 적을 (attack) 라벨 능력으로
+        /// 공격할 수 없는 이유(없으면 null). 카운터 펀치처럼 대상이 고정된 공격
+        /// 능력의 제시 가능 판정에 쓴다. 종전에는 경호만 봐서 미스티크(32080)·
+        /// 독기 어린 속삭임(62030)·과거와 대면(49022) 등에서는 비용을 낸 뒤
+        /// StrikeAndRetaliate에서 0피해로 끝났다. 판정은 대상 선택
+        /// (PickEnemyCandidates ignoreGuard=false)과 StrikeAndRetaliateCore의
+        /// 개시 차단 조건을 합친 것이며, 부수효과 없이 순수하게 판정한다
+        /// (Say를 내는 판정은 silent로 부른다). 속박·거미줄 포획처럼 공격을
+        /// 대신하는 강제 효과는 개시 자체를 막지 않으므로 여기서 막지 않고
+        /// StrikeAndRetaliate의 대체 처리에 맡긴다. 기절도 개시는 가능하고
+        /// 능력 전체가 취소되는 처리라 여기서 막지 않는다.
+        /// </summary>
+        public string HeroAttackTargetBlockedReason(Card target)
+        {
+            if (target == null || !Enemies.Contains(target)) return "공격 대상이 없습니다";
+            // 공격자(히어로) 쪽 공격 불가 — 공격 이벤트 플레이 차단과 같은 조건.
+            if (VisionCannotAttack) return "비실체 상태라 공격할 수 없습니다";
+            if (W105CannotAttack()) return "평화주의 때문에 공격할 수 없습니다";
+            if (W6CannotAttack) return "영구 위상 상태라 공격할 수 없습니다";
+            if (W63CannotAttack) return "잃어버린 바이저 때문에 공격할 수 없습니다";
+            if (W113CannotThwartOrAttack()) return "투옥됨 상태라 공격할 수 없습니다";
+            if (W92AttackBlocked(Identity, target, silent: true))
+                return "기절 그물·A.I.M. 과학자 조건 때문에 공격할 수 없습니다";
+            if (W98EncasedBlocksAttack(Identity, target, silent: true))
+                return "얼음에 갇혀 있어 얼음에 갇히다가 아닌 적을 공격할 수 없습니다";
+            if (ValkyrieAttackBlocked(Identity, target, announce: false))
+                return "아더월드의 문제 때문에 죽음의 빛이 장착된 적을 공격할 수 없습니다";
+            bool isVillain = target == Villain || IsCrewVillain(target);
+            if (isVillain)
+            {
+                if (GuardMinionInPlay && !Wave4IgnoresGuard)
+                    return "경호 하수인과 교전 중이라 빌런을 공격할 수 없습니다";
+                if (target == Villain && Play.Any(c => c.Def != null && c.Def.Code == "11049"))
+                    return "캉에 대한 두려움 때문에 빌런을 공격할 수 없습니다";
+                if (target == Villain && W6MystiqueBlocksVillain)
+                    return "미스티크가 플레이에 있어 빌런을 공격할 수 없습니다";
+                if (target == Villain && W84CannotAttackVillain(Active))
+                    return "과거와 대면 때문에 이번 단계 빌런을 공격할 수 없습니다";
+                if (IsCrewVillain(target) && CrewAttackBlocked(target, silent: true))
+                    return "도발·팀을 위한 희생 때문에 이 빌런을 공격할 수 없습니다";
+            }
+            else
+            {
+                if (!KangCardInActiveZone(target)) return "다른 시간대의 적은 공격할 수 없습니다";
+                if (W115CannotBeAttacked(target))
+                    return "독기 어린 속삭임 때문에 [[서펜트 소사이어티]] 하수인은 공격받을 수 없습니다";
+            }
+            if (W84ShawCannotBeAttacked(target))
+                return "세바스찬 쇼는 이번 단계 다시 공격받을 수 없습니다";
+            return null;
         }
 
         /// <summary>
@@ -730,15 +800,20 @@ namespace MarvelChampionsPC.Engine
                     Code = card.Def.Code,
                     Card = card,
                     Title = "카운터 펀치",
+                    // 큰 변경 — 능력 단위 라벨 명시(이 능력은 (attack)이다).
+                    AbilityAttackLabel = true,
+                    AbilityThwartLabel = false,
                     MessageOf = () => $"방어한 상대에게 피해 {HeroAtk}점을 줄까요?" +
-                        ((attacker == Villain || IsCrewVillain(attacker)) && GuardMinionInPlay
-                            ? " (경호 하수인과 교전 중이라 빌런에게는 쓸 수 없습니다)" : ""),
+                        (HeroAttackTargetBlockedReason(attacker) is string blocked
+                            ? $" ({blocked})" : ""),
                     Available = () => !GameEnded && Enemies.Contains(attacker) && IsHandLike(card) &&
                         CanAfford(ComputeCost(card.Def)) &&
-                        !((attacker == Villain || IsCrewVillain(attacker)) && GuardMinionInPlay),
+                        HeroAttackTargetBlockedReason(attacker) == null,
                     Use = () =>
                     {
                         if (!IsHandLike(card) || !Enemies.Contains(attacker)) return false;
+                        // 큰 변경 — 제시 뒤 조건이 바뀌었으면 비용을 내기 전에 막는다.
+                        if (HeroAttackTargetBlockedReason(attacker) != null) return false;
                         if (!PayThenDiscard(card, "카운터 펀치", ComputeCost(card.Def))) return false;
                         if (Identity != null && Identity.Stunned)
                         {

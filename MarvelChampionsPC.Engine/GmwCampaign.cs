@@ -660,11 +660,10 @@ namespace MarvelChampionsPC.Engine
             int v = GmwVictoryValue(c.Def.Code);
             // 유물은 Victory 0이어도 승리 영역행. default 0인 일반 카드는 여기서 걸러진다.
             if (v <= 0 && !GmwIsGalacticArtifact(c.Def.Code)) return false;
-            if (VictoryDisplay.Contains(c)) return true;   // 봇 검수(2026-12-15) — 승리 영역 중복 추가 금지
-            SideSchemes.Remove(c);
-            Minions.Remove(c);
-            EncounterDiscard.Remove(c);
-            foreach (PlayerState p in Players) p.Play.Remove(c);
+            // 봇 전 조합(2026-12-26) — 이미 승리 영역에 있어도 다른 구역 잔재를 걷어낸다(아래 RemoveCardFromAllZones).
+            // 봇 전 조합(2026-12-26) — 부가 음모 버린 더미·조우 덱 등 다른 구역에
+            // 남은 같은 인스턴스가 승리 영역과 겹치지 않게 전 구역에서 뺀다.
+            RemoveCardFromAllZones(c);
             ResetCard(c);
             c.Zone = Zone.Victory;
             VictoryDisplay.Add(c);

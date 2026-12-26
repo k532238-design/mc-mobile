@@ -501,7 +501,7 @@ namespace MarvelChampionsPC.Engine
                                 sel.Host = null;
                                 ResetCard(sel);
                                 sel.Zone = Zone.Hand;
-                                Hand.Add(sel);
+                                EnterHand(Active, sel);
                                 Say("시그니처 선글라스: 끼워진 " + Josa.Eul(sel.Name) + " 손에 넣습니다.");
                             }
                         }
@@ -509,7 +509,9 @@ namespace MarvelChampionsPC.Engine
                 }
             }
             // 자비스 — [[어벤져]] 히어로가 일상 형태로 바뀐 뒤, 조종자가 소진해 선택.
-            if (Form == Form.AlterEgo && HeroDef != null && TraitsContain(HeroDef.Traits, "Avenger"))
+            // 구간60 E3 — 대상은 전환한 그 아이덴티티다(자비스 조종자가 아님).
+            PlayerState changedPlayer = Active;
+            if (Form == Form.AlterEgo && ((HeroDef != null && TraitsContain(HeroDef.Traits, "Avenger")) || HasTrait(Identity, "Avenger")))
             {
                 foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated).ToList())
                 {
@@ -521,15 +523,15 @@ namespace MarvelChampionsPC.Engine
                         var prompt = new ChoicePrompt
                         {
                             Title = "자비스",
-                            Message = Josa.Iga(Active.HeroName) + " 일상 형태로 바뀌었습니다. 자비스를 소진해 다음 중 하나를 선택하세요.",
+                            Message = Josa.Iga(changedPlayer.HeroName) + " 일상 형태로 바뀌었습니다. 자비스를 소진해 다음 중 하나를 선택하세요.",
                             PreviewCode = "58024",
                             CancelLabel = "넘어간다"
                         };
                         prompt.Add("그 아이덴티티 회복 +2 (단계 끝까지)", "rec");
-                        bool hasStatus = Identity != null &&
-                            ((Identity.Status & Status.Stunned) != 0 ||
-                             (Identity.Status & Status.Confused) != 0 ||
-                             (Identity.Status & Status.Tough) != 0);
+                        bool hasStatus = changedPlayer.Identity != null &&
+                            ((changedPlayer.Identity.Status & Status.Stunned) != 0 ||
+                             (changedPlayer.Identity.Status & Status.Confused) != 0 ||
+                             (changedPlayer.Identity.Status & Status.Tough) != 0);
                         if (hasStatus) prompt.Add("그 아이덴티티의 상태 카드 1장 버리기", "status");
                         int pick = Choose(prompt);
                         if (pick < 0 || pick >= prompt.Options.Count) continue;
@@ -537,15 +539,15 @@ namespace MarvelChampionsPC.Engine
                         string mode = (string)prompt.Options[pick].Tag;
                         if (mode == "rec")
                         {
-                            W105JarvisRec[Active] = W105RecBonus(Active) + 2;
-                            Say("자비스: " + Josa.Eun(Active.HeroName) + " 단계가 끝날 때까지 회복 +2를 얻습니다.");
+                            W105JarvisRec[changedPlayer] = W105RecBonus(changedPlayer) + 2;
+                            Say("자비스: " + Josa.Eun(changedPlayer.HeroName) + " 단계가 끝날 때까지 회복 +2를 얻습니다.");
                         }
-                        else if (Identity != null)
+                        else if (changedPlayer.Identity != null)
                         {
                             var statuses = new List<Status>();
-                            if ((Identity.Status & Status.Stunned) != 0) statuses.Add(Status.Stunned);
-                            if ((Identity.Status & Status.Confused) != 0) statuses.Add(Status.Confused);
-                            if ((Identity.Status & Status.Tough) != 0) statuses.Add(Status.Tough);
+                            if ((changedPlayer.Identity.Status & Status.Stunned) != 0) statuses.Add(Status.Stunned);
+                            if ((changedPlayer.Identity.Status & Status.Confused) != 0) statuses.Add(Status.Confused);
+                            if ((changedPlayer.Identity.Status & Status.Tough) != 0) statuses.Add(Status.Tough);
                             Status st = statuses[0];
                             if (statuses.Count > 1)
                             {
@@ -561,8 +563,8 @@ namespace MarvelChampionsPC.Engine
                                 int si = Choose(sp);
                                 if (si >= 0 && si < sp.Options.Count) st = (Status)sp.Options[si].Tag;
                             }
-                            Identity.Status &= ~st;
-                            Say("자비스: " + Active.HeroName + "의 상태 카드를 버립니다.");
+                            changedPlayer.Identity.Status &= ~st;
+                            Say("자비스: " + changedPlayer.HeroName + "의 상태 카드를 버립니다.");
                         }
                     }
                 }
@@ -708,20 +710,23 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public int W105OfferUnifiedStrike(Card ally, bool isAttack)
         {
-            if (GameEnded || ally == null || Form != Form.Hero || Identity == null || Identity.Exhausted)
-                return 0;
-            PlayerState owner = ControllerOf(ally) ?? ally.Owner ?? Active;
+            if (GameEnded || ally == null) return 0;
+            // 구간60 E2 — 어느 동료의 기본 능력에도, 다른 플레이어 손의 합동 공격도 쓸 수 있다.
+            foreach (PlayerState owner in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated &&
+                                                              p.Form == Form.Hero && p.Identity != null &&
+                                                              !p.Identity.Exhausted).ToList())
+            {
             Card card = owner.Hand.FirstOrDefault(c => W105Code(c, "58020"));
-            if (card == null) return 0;
+            if (card == null) continue;
             using (As(owner))
             {
-                if (Form != Form.Hero || Identity.Exhausted) return 0;
+                if (Form != Form.Hero || Identity.Exhausted) continue;
                 int bonus = isAttack ? HeroAtk : HeroThw;
                 if (!W105Ask("합동 공격",
                         Josa.Iga(ally.Name) + " 기본 " + Josa.Eul((isAttack ? "공격" : "저지")) + " 사용합니다. " +
                         "히어로를 소진해 " + (isAttack ? "공격" : "저지") + " +" + Josa.Eul(bonus) + " 더하고 결과 피해를 없앨까요?",
                         "58020", "합동 공격 사용"))
-                    return 0;
+                    continue;
                 int cost = ComputeCost(card.Def);
                 if (cost > 0)
                 {
@@ -733,9 +738,10 @@ namespace MarvelChampionsPC.Engine
                     };
                     req.Options.AddRange(BuildPaymentOptions(card));
                     PaymentResult pay = Ui.Pay(req);
-                    if (pay == null || pay.Cancelled) return 0;
-                    ApplyPayment(pay, cost);
+                    if (pay == null || pay.Cancelled) continue;
+                    ApplyPayment(pay, cost, card);
                 }
+                else ConsumeOneShotDiscounts(card);
                 DiscardFromHand(card, "합동 공격");
                 Identity.Exhausted = true;
                 W105NoConsequentialSet.Add(ally);
@@ -744,6 +750,8 @@ namespace MarvelChampionsPC.Engine
                 Ui.Refresh();
                 return bonus;
             }
+            }
+            return 0;
         }
 
         /// <summary>
@@ -801,8 +809,9 @@ namespace MarvelChampionsPC.Engine
                         req.Options.AddRange(BuildPaymentOptions(card));
                         PaymentResult pay = Ui.Pay(req);
                         if (pay == null || pay.Cancelled) continue;
-                        ApplyPayment(pay, cost);
+                        ApplyPayment(pay, cost, card);
                     }
+                    else ConsumeOneShotDiscounts(card);
                     DiscardFromHand(card, "뭉치면 강하다");
                     int reduced = Math.Min(amount, def);
                     amount -= reduced;
@@ -829,6 +838,22 @@ namespace MarvelChampionsPC.Engine
             return false;
         }
 
+        // 구간60 E5·E6 — 공격 이벤트로 이미 처리한 이벤트 카드(추가 비용·십자포화 중복 방지).
+        private readonly HashSet<Card> _w105AttackEventHandled = new HashSet<Card>();
+
+        /// <summary>
+        /// 공격 이벤트 경로의 형제 대 형제 추가 비용·십자포화. 비용을 못 내면 false.
+        /// </summary>
+        public bool W105AttackEventHooks(Card attacker, Card target)
+        {
+            if (ResolvingEventCard == null || !HasTrait(ResolvingEventCard, "Attack")) return true;
+            if (attacker == null || target == null || !Enemies.Contains(target)) return true;
+            if (!_w105AttackEventHandled.Add(ResolvingEventCard)) return true;
+            if (!W105BrotherAdditionalCost(target)) return false;
+            W105BeforeFriendlyAttack(attacker);
+            return true;
+        }
+
         /// <summary>
         /// 십자포화(58030) 난입 — 우호적인 캐릭터가 공격할 때 장착된 하수인에게 피해 1점.
         /// 기본 공격 선언 지점에서 부른다(공격 이벤트는 근사 — 보고 확인 필요).
@@ -848,6 +873,12 @@ namespace MarvelChampionsPC.Engine
         }
 
         // ══════════════════════════════════════════════ 방어 난입 (소드맨 · 무력화 방어)
+
+        /// <summary>근사 구조 개선 — 소드맨 반응 창이 열려 있는 공격자(방어 흐름이 무장한다).
+        /// 부스트 공개 지점(RevealPendingAttackBoost)이 뒤집힌 직후·★ 해결 전에 제시한다.</summary>
+        public Card W105SwordsmanWindowAttacker;
+        /// <summary>부스트 공개 지점에서 선언된 소드맨(방어 흐름이 가져가 소비한다).</summary>
+        public Card W105SwordsmanDeclared;
 
         /// <summary>
         /// 소드맨(58022) 히어로 반응 — 방어되지 않은 공격에서 부스트 카드가 뒤집힌 뒤
@@ -902,8 +933,9 @@ namespace MarvelChampionsPC.Engine
                 req.Options.AddRange(BuildPaymentOptions(card));
                 PaymentResult pay = Ui.Pay(req);
                 if (pay == null || pay.Cancelled) return 0;
-                ApplyPayment(pay, cost);
+                ApplyPayment(pay, cost, card);
             }
+            else ConsumeOneShotDiscounts(card);
             DiscardFromHand(card, "무력화 방어");
             W105DisarmingPending = attacker;
             Say("무력화 방어: 이번 공격에 방어 +2를 얻습니다.");
@@ -946,12 +978,14 @@ namespace MarvelChampionsPC.Engine
         /// 공격으로 격파했는지는 근사한다(그림 리퍼가 플레이 영역에 있고 동료가
         /// 그 공격으로 쓰러진 경우를 호출부가 보장 — 보고 확인 필요).
         /// </summary>
-        public void W105AfterAllyDefeated(Card ally)
+        public void W105AfterAllyDefeated(Card ally, PlayerState allyController = null)
         {
             if (GameEnded || ally == null) return;
             Card reaper = Minions.FirstOrDefault(m => W105Code(m, "58026") && !IsTextBlanked(m));
             if (reaper == null) return;
-            PlayerState controller = ally.Owner ?? Active;
+            // 구간60 E4 — 그림 리퍼의 그 공격으로 격파된 경우만.
+            if (W82CurrentAttacker != reaper) return;
+            PlayerState controller = allyController ?? ally.Owner ?? Active;
             if (controller == null || controller.Defeated) return;
             Say("그림 리퍼: 동료를 격파해 그 조종자에게 뒷면 조우 카드 1장을 줍니다. (강제 반응)");
             Wave3GiveFacedownEncounter(controller, "그림 리퍼");

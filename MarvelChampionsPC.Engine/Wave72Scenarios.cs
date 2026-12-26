@@ -230,12 +230,13 @@ namespace MarvelChampionsPC.Engine
             }
             // 2B로 전환.
             Card old = MainScheme;
-            if (old != null) { Play.Remove(old); old.Zone = Zone.Victory; VictoryDisplay.Add(old); }
+            if (old != null) { Play.Remove(old); old.Zone = Zone.Victory; if (!VictoryDisplay.Contains(old)) VictoryDisplay.Add(old); }
             MainStages.Clear();
             MainStages.Add(new MainStageInfo { Code = "40078b", Threat = 8, Esc = 1, Lose = true });
             MainStageIndex = 0;
             MainScheme = NewCard("40078b");
             MainScheme.Zone = Zone.Play;
+            DiscardAttachmentsOnMainSchemeAdvance(old, MainScheme);
             Threat = 0;
             Say($"메인 음모 진행: '{MainScheme.Name}' (임계치 {MainSchemeMax})");
             Ui.ShowSchemeAdvance(MainScheme, "음모 진행!");
@@ -409,7 +410,7 @@ namespace MarvelChampionsPC.Engine
             conf.Host = null;
             conf.Zone = Zone.Removed;
             Villain.Damage = 0;
-            Villain.MaxHp = Villain.Def.Hp * PlayerCount + 6 * PlayerCount;
+            Villain.MaxHp = Villain.Def.Hp * PlayerCount;   // 잔존 근사 11 — 40105b +6[per_hero]는 게터 동적 보정
             Say($"호프를 붙잡은 자: {Villain.Name}의 체력을 되돌리고 카드를 뒤집습니다 — '절박' 면. HP {Villain.MaxHp}");
             Ui.Animate(AnimKind.BigBanner, null, "호프를 붙잡은 자!");
             if (GameEnded) return true;
@@ -440,12 +441,13 @@ namespace MarvelChampionsPC.Engine
                     AddStatus(e, Status.Tough, "강인함");
 
             Card old = MainScheme;
-            if (old != null) { Play.Remove(old); old.Zone = Zone.Victory; VictoryDisplay.Add(old); }
+            if (old != null) { Play.Remove(old); old.Zone = Zone.Victory; if (!VictoryDisplay.Contains(old)) VictoryDisplay.Add(old); }
             MainStages.Clear();
             MainStages.Add(new MainStageInfo { Code = "40104b", Threat = 9, Esc = 2, Lose = true });
             MainStageIndex = 0;
             MainScheme = NewCard("40104b");
             MainScheme.Zone = Zone.Play;
+            DiscardAttachmentsOnMainSchemeAdvance(old, MainScheme);
             // 웨이브7 검수 B — 2A 시작 위협 1[인당]이 빠져 있었다.
             Threat = PlayerCount;
             Say($"메인 음모 진행: '{MainScheme.Name}' (임계치 {MainSchemeMax})");
@@ -825,9 +827,10 @@ namespace MarvelChampionsPC.Engine
                 case "40142b": attach = "40159"; setName = "텔레파시"; break;
             }
             Card old = MainScheme;
-            if (old != null && old.Def.Code != bCode) { Play.Remove(old); old.Zone = Zone.Victory; VictoryDisplay.Add(old); }
+            if (old != null && old.Def.Code != bCode) { Play.Remove(old); old.Zone = Zone.Victory; if (!VictoryDisplay.Contains(old)) VictoryDisplay.Add(old); }
             MainScheme = NewCard(bCode);
             MainScheme.Zone = Zone.Play;
+            DiscardAttachmentsOnMainSchemeAdvance(old, MainScheme);
             Threat = PlayerCount;   // 웨이브7 검수 C — 2B 시작 위협 1[인당]
             Say($"메인 음모 진행: '{MainScheme.Name}' (시작 위협 {Threat}, 임계치 {MainSchemeMax})");
             if (attach != null && Villain != null && !Villain.Attachments.Any(a => a.Def != null && a.Def.Code == attach))
@@ -869,12 +872,13 @@ namespace MarvelChampionsPC.Engine
             }
             // 3A로 진행.
             Card old = MainScheme;
-            if (old != null) { Play.Remove(old); old.Zone = Zone.Victory; VictoryDisplay.Add(old); }
+            if (old != null) { Play.Remove(old); old.Zone = Zone.Victory; if (!VictoryDisplay.Contains(old)) VictoryDisplay.Add(old); }
             MainStages.Clear();
             MainStages.Add(new MainStageInfo { Code = "40143b", Threat = 7, Esc = 1, Lose = true });
             MainStageIndex = 0;
             MainScheme = NewCard("40143b");
             MainScheme.Zone = Zone.Play;
+            DiscardAttachmentsOnMainSchemeAdvance(old, MainScheme);
             Threat = 0;
             Say("시니스터의 최후 — 미스터 시니스터가 호프를 노립니다.");
             // 3A 공개될 때: 각 플레이어에게 뒷면 조우 카드 1장.
@@ -931,12 +935,13 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded) return true;
             // '공개될 때': 메인 음모를 단계 2A로 진행한다(취소 불가).
             Card old = MainScheme;
-            if (old != null) { Play.Remove(old); old.Zone = Zone.Victory; VictoryDisplay.Add(old); }
+            if (old != null) { Play.Remove(old); old.Zone = Zone.Victory; if (!VictoryDisplay.Contains(old)) VictoryDisplay.Add(old); }
             MainStages.Clear();
             MainStages.Add(new MainStageInfo { Code = "40167b", Threat = 8, Esc = 1, Lose = true });
             MainStageIndex = 0;
             MainScheme = NewCard("40167b");
             MainScheme.Zone = Zone.Play;
+            DiscardAttachmentsOnMainSchemeAdvance(old, MainScheme);
             Threat = 0;
             Say($"메인 음모 진행: '{MainScheme.Name}' (임계치 {MainSchemeMax})");
             Ui.ShowSchemeAdvance(MainScheme, "음모 진행!");

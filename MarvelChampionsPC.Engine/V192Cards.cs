@@ -108,6 +108,9 @@ namespace MarvelChampionsPC.Engine
         public void PlayCardFree(Card card, bool fromHand = true)
         {
             if (card == null || !Hand.Contains(card)) return;
+            // 큰 변경(2026-12-25) 소유/조종 분리 — PlayCard와 같은 규칙:
+            // 소유자는 덮지 않고, 비어 있을 때만 낸 플레이어로 채운다.
+            if (card.Owner == null) card.Owner = Active;
             ExecuteCard(card, new PaymentResult(), null, fromHand);
         }
 

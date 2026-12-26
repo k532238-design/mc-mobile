@@ -62,11 +62,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     [CardHandler("58010", Trigger = CardTrigger.Activate)]
     [CardHandler("58011", Trigger = CardTrigger.Activate)]
     [CardHandler("58021", Trigger = CardTrigger.Activate)]
-    [CardHandler("58024", Trigger = CardTrigger.Activate)]
     [CardHandler("58025", Trigger = CardTrigger.Activate)]
-    [CardHandler("58030", Trigger = CardTrigger.Activate)]
-    [CardHandler("58031", Trigger = CardTrigger.Activate)]
-    [CardHandler("58032", Trigger = CardTrigger.Activate)]
     [CardHandler("58034", Trigger = CardTrigger.Activate)]
     public sealed class W105ActivateHandler : IActivateHandler
     {

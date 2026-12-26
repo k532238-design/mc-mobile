@@ -382,9 +382,13 @@ namespace MarvelChampionsPC.EngineTests
             gkAttach.Zone = Zone.Play;
             gkAttach.Host = gk;
             gk.Attachments.Add(gkAttach);
-            Check(gk.MaxHp == gk.Def.Hp, "게이트키퍼: 체력 +2 는 부착 시점에 재계산(직접 호출 전)");
+            // 잔존 근사 11 — +2는 MaxHp 게터 동적 보정이라 재계산 호출 전에도
+            // 부착 즉시 반영된다(상시 효과). 옛 기대값(재계산 전에는 인쇄 체력)은
+            // 직접 가산 방식 기준이라 폐기.
+            Check(gk.MaxHp == gk.Def.Hp + 2, "게이트키퍼: 체력 +2 는 부착 즉시 반영(동적 보정)",
+                gk.MaxHp.ToString());
             Wave6Aggression.RefreshGatekeeperHp(g, gk);
-            Check(gk.MaxHp == gk.Def.Hp + 2, "게이트키퍼: 하수인 체력 +2", gk.MaxHp.ToString());
+            Check(gk.MaxHp == gk.Def.Hp + 2, "게이트키퍼: 재계산 뒤에도 체력 +2(이중 계산 없음)", gk.MaxHp.ToString());
             Check(g.SmPatrolBlocksMain, "게이트키퍼: 하수인이 순찰을 얻어 메인 음모 저지를 막는다");
 
             // 위상 타격 — 위상 상태면 장착 카드 1장을 버린다.

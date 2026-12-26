@@ -118,9 +118,15 @@ namespace MarvelChampionsPC.EngineTests
                     var taken = new HashSet<ResourceOption>();
                     foreach (char ch in r.RequireMix)
                     {
-                        string type = ch == 'e' ? "energy" : ch == 'm' ? "mental" : "physical";
-                        var hit = pool.FirstOrDefault(o => o.Type == type && left[o] > 0 && orgOk(o))
-                                   ?? pool.FirstOrDefault(o => o.Type == "wild" && left[o] > 0 && orgOk(o));
+                        // 구간62 E6·E7 — 'a'(종류 무관)는 남은 자원 아무거나,
+                        // 'w'(만능)는 만능으로만 채운다(PaymentRules와 같은 기준).
+                        string type = ch == 'e' ? "energy" : ch == 'm' ? "mental" : ch == 'p' ? "physical" : null;
+                        var hit = type != null
+                            ? pool.FirstOrDefault(o => o.Type == type && left[o] > 0 && orgOk(o))
+                              ?? pool.FirstOrDefault(o => o.Type == "wild" && left[o] > 0 && orgOk(o))
+                            : ch == 'a'
+                                ? pool.FirstOrDefault(o => left[o] > 0 && orgOk(o))
+                                : pool.FirstOrDefault(o => o.Type == "wild" && left[o] > 0 && orgOk(o));
                         if (hit == null) { res.Cancelled = true; break; }
                         left[hit]--;
                         if (taken.Add(hit)) res.Used.Add(hit);

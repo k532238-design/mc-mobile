@@ -211,7 +211,7 @@ namespace MarvelChampionsPC.Engine
             Discard.Remove(found);
             ResetCard(found);
             found.Zone = Zone.Hand;
-            Hand.Add(found);
+            EnterHand(Active, found);
             Shuffle(Deck);
             Say("루크 케이지: 버스타인 프로세스를 찾아 손에 넣습니다. (덱을 섞습니다)");
             Ui.Refresh();
@@ -435,8 +435,9 @@ namespace MarvelChampionsPC.Engine
                 req.Options.AddRange(BuildPaymentOptions(card));
                 PaymentResult pay = Ui.Pay(req);
                 if (pay == null || pay.Cancelled) return;
-                ApplyPayment(pay, cost);
+                ApplyPayment(pay, cost, card);
             }
+            else ConsumeOneShotDiscounts(card);
             DiscardFromHand(card, "맞서다");
             // TempAtk/TempThw는 라운드 끝에 공용으로 지워져 빌런 단계에 낸 맞서다가
             // 다음 플레이어 단계까지 가지 못한다. 목록 장수로 보정한다(중복 사용 시 중첩).
@@ -620,6 +621,12 @@ namespace MarvelChampionsPC.Engine
             if (!Minions.Contains(minion) || W115CottonmouthUsed.Contains(minion)) return;
             W115CottonmouthUsed.Add(minion);
             Card defender = LastDefender;
+            // 구간64 P3 — 추가 공격 대상은 "같은 캐릭터"로 고정된다. 동료가
+            // 방어해 그 동료가 대상이 됐으면, 추가 공격 도중 그 동료가
+            // 격파돼 플레이를 떠나도 남은 공격이 아이덴티티로 향하지 않는다
+            // (대상이 플레이에 없으면 그 공격은 성립하지 않는다).
+            bool allyTargeted = defender != null && defender.Def != null &&
+                                defender.Def.Kind == CardType.Ally && AllPlay.Contains(defender);
             int atk = MinionAtk(minion);   // 장착물·공용 보정 포함(기본값만 쓰면 강화된 턱 외 보정이 빠진다)
             Say("코튼마우스: 같은 캐릭터를 2번 추가로 공격합니다. (강제 반응)");
             W115CottonmouthExtra = true;
@@ -627,11 +634,14 @@ namespace MarvelChampionsPC.Engine
             {
                 for (int i = 0; i < 2 && !GameEnded && Minions.Contains(minion); i++)
                 {
-                    Card targeted = defender != null && defender.Def != null &&
-                                    defender.Def.Kind == CardType.Ally && AllPlay.Contains(defender)
-                        ? defender : null;
+                    if (allyTargeted && !AllPlay.Contains(defender))
+                    {
+                        Say("코튼마우스: 같은 캐릭터가 플레이 영역에 없어 남은 추가 공격을 하지 않습니다.");
+                        break;
+                    }
                     AttackPlayer(atk, EnemyAttackHasOverkill(minion), false,
-                        "코튼마우스 추가 공격 " + (i + 1), true, minion, targeted);
+                        "코튼마우스 추가 공격 " + (i + 1), true, minion,
+                        allyTargeted ? defender : null);
                 }
             }
             finally { W115CottonmouthExtra = false; }

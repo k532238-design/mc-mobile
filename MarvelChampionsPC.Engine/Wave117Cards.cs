@@ -47,7 +47,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         ResetCard(found);
                         found.Zone = Zone.Hand;
-                        Hand.Add(found);
+                        EnterHand(Active, found);
                         Say("심호흡: 아이언 피스트 카드 " + Josa.Eul(found.Name) + " 손에 넣습니다.");
                     }
                     break;
@@ -150,6 +150,8 @@ namespace MarvelChampionsPC.Engine
                         characters.AddRange(p.Play.Where(c => c != null && c.Def != null &&
                                                               c.Def.Kind == CardType.Ally));
                     }
+                    // 구간65 P3 — "캐릭터 하나"라 적 캐릭터도 후보에 넣는다.
+                    characters.AddRange(Enemies.Where(e => e != null && e.Def != null));
                     if (characters.Count == 0) break;
                     Card pick = characters.Count == 1 ? characters[0]
                         : PickCharacter("파워 맨과 아이언 피스트 — 강인함 상태 카드를 줄 캐릭터", characters);
@@ -204,7 +206,7 @@ namespace MarvelChampionsPC.Engine
             if (c == null || c.Def == null) return false;
             PlayerState owner = ControllerOf(c) ?? c.Owner;
             if (owner != null && c == owner.Identity) return W117IdentityHasTrait(owner, trait);
-            return TraitsContain(c.Def.Traits, trait) ||
+            return HasTrait(c, trait) ||
                    (c.GrantedTraits != null && c.GrantedTraits.Contains(trait));
         }
 
@@ -217,23 +219,18 @@ namespace MarvelChampionsPC.Engine
         public void W117AttackPings(int count, string source, string code)
         {
             var attacked = new List<Card>();
-            int channelBonus = 0;
-            bool channelAsked = false;
             for (int i = 0; i < count; i++)
             {
                 if (GameEnded || Enemies.Count() == 0) break;
                 Card target = PickEnemy(source + " — 피해 1점 (" + (i + 1) + "/" + count + ")");
                 if (target == null) break;
-                if (!channelAsked)
-                {
-                    channelAsked = true;
-                    channelBonus = W117ChannelBonus(Identity, target, false);
-                }
-                int amount = 1 + channelBonus;   // 집중 보너스는 타격마다 적용(소비하지 않음)
-                W117NoteAttack(Identity, target);
-                Ui.Animate(AnimKind.HeroStrike, target.Uid, amount.ToString());
-                Ui.Pause(180);
-                DealDamage(target, amount, false, source, true);
+                // 구간65 E4 — (공격) 이벤트라 공용 공격 경로를 거친다.
+                // 은신 숙련(63014) ±3·전투의 흐름(63020) 정확 격파·집중(64008,
+                // 이벤트당 한 번만 묻고 타격마다 +1)·그 밖의 공격 보정/반응이
+                // 여기서 함께 해결된다. 보복만 공격 전체에 한 번이라 아래에서
+                // 공격받은 적마다 한 번씩 따로 지급한다(A3).
+                StrikeAndRetaliate(Identity, target, 1, source, true,
+                                   suppressRetaliate: true);
                 if (!attacked.Contains(target)) attacked.Add(target);
             }
             foreach (Card target in attacked)
@@ -311,7 +308,7 @@ namespace MarvelChampionsPC.Engine
                         if (card.Exhausted) { Say("아이언 피스트의 책은 이미 소진되었습니다."); Ui.Sound(SoundKind.Deny); return; }
                         Card top = Discard.Count > 0 ? Discard[Discard.Count - 1] : null;
                         bool isTechnique = top != null && top.Def != null &&
-                                           TraitsContain(top.Def.Traits, "Technique");
+                                           HasTrait(top, "Technique");
                         if (!isTechnique)
                         {
                             if (!W117Ask("아이언 피스트의 책",
@@ -443,7 +440,7 @@ namespace MarvelChampionsPC.Engine
                         var triggerers = Players.Where(p => p != null && !p.Defeated &&
                             p.Form == Form.AlterEgo &&
                             p.Discard.Any(c => c != null && c.Def != null &&
-                                c.Def.Kind == CardType.Event && TraitsContain(c.Def.Traits, "Attack"))).ToList();
+                                c.Def.Kind == CardType.Event && HasTrait(c, "Attack"))).ToList();
                         if (triggerers.Count == 0)
                         {
                             Say("천둥 도장: 일상 형태이면서 버린 더미에 [[공격]] 이벤트가 있는 플레이어가 없습니다.");
@@ -468,15 +465,15 @@ namespace MarvelChampionsPC.Engine
                         {
                             var attacks = Discard
                                 .Where(c => c != null && c.Def != null &&
-                                            c.Def.Kind == CardType.Event && TraitsContain(c.Def.Traits, "Attack"))
+                                            c.Def.Kind == CardType.Event && HasTrait(c, "Attack"))
                                 .ToList();
                             card.Exhausted = true;
                             var chosen = new List<Card>();
                             var pool = attacks.ToList();
                             while (chosen.Count < 2 && pool.Count > 0)
                             {
-                                Card sel = pool.Count == 1 ? pool[0]
-                                    : PickCharacter("천둥 도장 — 덱에 섞을 [[공격]] 이벤트 (" +
+                                // 구간65 A6 — "최대 2장"이라 1장만 있어도 고르지 않을 수 있다.
+                                Card sel = PickCharacter("천둥 도장 — 덱에 섞을 [[공격]] 이벤트 (" +
                                                     (chosen.Count + 1) + "/2)", pool);
                                 if (sel == null) break;
                                 chosen.Add(sel);

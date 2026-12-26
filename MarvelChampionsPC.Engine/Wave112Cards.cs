@@ -392,7 +392,7 @@ namespace MarvelChampionsPC.Engine
                 case "60109": // 대중을 선동하다
                 {
                     var cands = EncounterDiscard.Where(c => c != null && c.Def != null &&
-                        c.Def.Kind == CardType.Minion && HasTrait(c.Def, "Influenced")).ToList();
+                        c.Def.Kind == CardType.Minion && HasTrait(c, "Influenced")).ToList();
                     if (cands.Count == 0)
                     {
                         Say("대중을 선동하다: 버린 더미에 [[조종]] 하수인이 없어 쇄도를 얻습니다.");
@@ -471,7 +471,8 @@ namespace MarvelChampionsPC.Engine
                 }
                 int sch = EnemySchemeValue(minion);
                 Say($"카멜레온 공개: 암약합니다. (암약 {sch})");
-                PlaceThreat(MainScheme, sch, "카멜레온", activationThreat: true, sourceCharacter: Villain);   // Wave 11 중앙 검수 — 교통 체증(60189)
+                // 구간62 E13 — 교전 중인 플레이어의 메인 음모에 놓는다.
+                PlaceThreat(W113MainSchemeFor(minion.EngagedWith ?? Active), sch, "카멜레온", activationThreat: true, sourceCharacter: Villain);   // Wave 11 중앙 검수 — 교통 체증(60189)
                 OfferQuakeAfterMinionSchemes(minion);   // 구간10 근사3
             }
             Ui.Refresh();
@@ -503,7 +504,8 @@ namespace MarvelChampionsPC.Engine
                 }
                 case "60102": // 판사 — 메인 음모 위협 3
                     Say("판사 격파: 메인 음모에 위협 3개를 놓습니다.");
-                    PlaceThreat(MainScheme, 3, "판사");
+                    // 구간62 E13 — 교전 중이던 플레이어의 메인 음모에 놓는다.
+                    PlaceThreat(W113MainSchemeFor(minion.EngagedWith ?? Active), 3, "판사");
                     break;
                 case "60103": // 경비원 — 공격 가장 높은 동료 버리기
                 {
@@ -525,11 +527,13 @@ namespace MarvelChampionsPC.Engine
                     break;
                 }
                 case "60104": // 스케이터 펑크 — 격파한 플레이어 아이덴티티 피해 3
-                    // 격파자 추적이 핸들러까지 닿지 않아 Active 플레이어로 근사한다.
-                    if (Identity != null)
+                    // 구간62 P5 — 격파자 추적(LastMinionDefeatCredit)을 쓴다.
+                    // 조우 효과로 격파돼 격파한 플레이어가 없으면 피해도 없다.
+                    PlayerState skaterCredit = LastMinionDefeatCredit;
+                    if (skaterCredit != null && skaterCredit.Identity != null)
                     {
-                        Say("스케이터 펑크 격파: 격파한 플레이어의 아이덴티티에게 피해 3점.");
-                        DealDamage(Identity, 3, false, "스케이터 펑크");
+                        Say($"스케이터 펑크 격파: 격파한 플레이어({skaterCredit.Label})의 아이덴티티에게 피해 3점.");
+                        DealDamage(skaterCredit.Identity, 3, false, "스케이터 펑크");
                     }
                     break;
             }
@@ -557,7 +561,12 @@ namespace MarvelChampionsPC.Engine
         /// <summary>위플래시(60081) — 공격받을 때 충전 카운터 제거→공격자 피해.</summary>
         public void W112WhenAttacked(Card attacker, Card target)
         {
-            if (attacker == null || !W112Code(target, "60081") || IsTextBlanked(target)) return;
+            // 구간62 E19 — 위플래시(60081)는 빌런 장착물이라 공격 대상은
+            // 장착물 자체가 아니라 빌런이다. 예전 판정은 대상 코드가 60081인
+            // 경우만 봐서 기본 공격에서도 발동하지 않았다.
+            if (attacker == null || target == null || target != Villain) return;
+            Card whip = W112VillainAttachment("60081");
+            if (whip == null) return;
             Card charge = W112VillainAttachment("60079");
             if (charge == null || charge.Counters <= 0) return;
             charge.Counters--;
@@ -566,6 +575,43 @@ namespace MarvelChampionsPC.Engine
             Say($"위플래시: 충전 카운터 1개 제거(남은 {charge.Counters}개) — 조우 덱 맨 위 '{(top != null ? top.Name : "없음")}' 버리기, 부스트 아이콘 {icons}개만큼 공격자에게 피해.");
             if (icons > 0 && !GameEnded) DealDamage(attacker, icons, false, "위플래시");
             Ui.Refresh();
+        }
+
+        // 구간62 E19 — 직접 피해 공격의 위플래시 중복 발동 방지(공격 1회당 1번).
+        private readonly System.Collections.Generic.HashSet<Card> _w112WhiplashDoneEvents =
+            new System.Collections.Generic.HashSet<Card>();
+        private readonly System.Collections.Generic.HashSet<int> _w112WhiplashDoneScopes =
+            new System.Collections.Generic.HashSet<int>();
+
+        /// <summary>
+        /// 위플래시(60081) — StrikeAndRetaliate를 타지 않는 [[공격]] 이벤트·
+        /// (attack) 라벨 능력의 직접 피해도 "공격받을 때" 강제 난입이다.
+        /// Strike 경유분은 그쪽에서 이미 해결했으므로 여기서 다시 하지 않는다.
+        /// </summary>
+        public void W112DirectAttacked(Card target, int amount, string source)
+        {
+            if (target == null || amount <= 0 || GameEnded || InEncounterEffect) return;
+            if (target != Villain || W112VillainAttachment("60081") == null) return;
+            if (GmwCurrentStrikeAttacker != null) return;
+            if (source != null && source.Contains("압살")) return;
+            bool attackEvent = CurrentEventAbilityIsAttack;
+            if (!attackEvent && !CurrentAbilityIsAttack) return;
+            if (attackEvent)
+            {
+                if (ResolvingEventCard == null || _w112WhiplashDoneEvents.Contains(ResolvingEventCard)) return;
+                _w112WhiplashDoneEvents.Add(ResolvingEventCard);
+            }
+            else
+            {
+                int scopeId = CurrentEffectScopeId;
+                if (scopeId <= 0 || _w112WhiplashDoneScopes.Contains(scopeId)) return;
+                _w112WhiplashDoneScopes.Add(scopeId);
+            }
+            Card srcCard = CurrentEffectSourceCard;
+            Card attacker = srcCard != null && IsCharacterCard(srcCard) && ControllerOf(srcCard) != null
+                ? srcCard
+                : (CurrentEffectController != null ? CurrentEffectController.Identity : Identity);
+            W112WhenAttacked(attacker, target);
         }
 
         // ────────────────────────────────────────── 부가 음모 등장/격파
@@ -623,7 +669,7 @@ namespace MarvelChampionsPC.Engine
 
         public void W112SideSchemeDefeated(Card scheme)
         {
-            if (scheme == null || scheme.Def == null) return;
+            if (scheme == null || scheme.Def == null || IsTextBlanked(scheme)) return;
             switch (scheme.Def.Code)
             {
                 case "60082": // 충전 중 — 충전 카운터 3개
@@ -651,6 +697,18 @@ namespace MarvelChampionsPC.Engine
         }
 
         // ────────────────────────────────────────── ★부스트
+
+        /// <summary>
+        /// 구간62 E4 — 메리 세트 ★부스트(60114~60119)는 "타이포이드/블러디
+        /// 메리가 활성화 중이면"이라, 악당 하수인이 부스트를 뽑아 활성화하는
+        /// 경우엔 발동하지 않는다. 활성화 적 기록이 없으면 빌런으로 본다.
+        /// </summary>
+        public bool W112MaryActivating(bool typhoid)
+        {
+            Card enemy = BoostActivatingEnemy ?? Villain;
+            if (enemy == null || enemy != Villain) return false;
+            return typhoid ? W112IsTyphoidSide(Villain) : W112IsBloodySide(Villain);
+        }
 
         public void W112Boost(Card boost, bool attackDealtDamage)
         {
@@ -688,7 +746,7 @@ namespace MarvelChampionsPC.Engine
                     break;
                 }
                 case "60114": // 타이포이드 메리 활성화 중 간접 피해 3+소진
-                    if (W112IsTyphoidSide(Villain))
+                    if (W112MaryActivating(typhoid: true))
                     {
                         var chars = new List<Card>();
                         if (Identity != null) chars.Add(Identity);
@@ -703,7 +761,7 @@ namespace MarvelChampionsPC.Engine
                     }
                     break;
                 case "60115":
-                    if (W112IsTyphoidSide(Villain))
+                    if (W112MaryActivating(typhoid: true))
                     {
                         var allies = Play.Where(c => c != null && c.Def != null &&
                             c.Def.Kind == CardType.Ally && !c.AsMinion).ToList();
@@ -720,28 +778,28 @@ namespace MarvelChampionsPC.Engine
                     }
                     break;
                 case "60116":
-                    if (W112IsTyphoidSide(Villain) && Identity != null)
+                    if (W112MaryActivating(typhoid: true) && Identity != null)
                     {
                         Say("사이 노바(부스트): 당신은 기절합니다.");
                         AddStatus(Identity, Status.Stunned, "사이 노바 (부스트)");
                     }
                     break;
                 case "60117":
-                    if (W112IsBloodySide(Villain) && Identity != null)
+                    if (W112MaryActivating(typhoid: false) && Identity != null)
                     {
                         Say("조립 갑옷(부스트): 당신은 혼란합니다.");
                         AddStatus(Identity, Status.Confused, "조립 갑옷 (부스트)");
                     }
                     break;
                 case "60118":
-                    if (W112IsBloodySide(Villain) && Identity != null)
+                    if (W112MaryActivating(typhoid: false) && Identity != null)
                     {
                         Say("칼날 세례(부스트): 피해 2점을 받습니다.");
                         DealDamage(Identity, 2, false, "칼날 세례 (부스트)");
                     }
                     break;
                 case "60119":
-                    if (W112IsBloodySide(Villain) && Villain != null)
+                    if (W112MaryActivating(typhoid: false) && Villain != null)
                     {
                         Say("고철 방벽(부스트): 블러디 메리에게 강인함 상태 카드를 줍니다.");
                         AddStatus(Villain, Status.Tough, "고철 방벽 (부스트)");
@@ -860,7 +918,8 @@ namespace MarvelChampionsPC.Engine
                     else
                     {
                         Say($"\"섬겨라.\": 메인 음모에 위협 2개를 놓습니다. (명령 카운터 {c.Counters}개 남음)");
-                        PlaceThreat(MainScheme, 2, "\"섬겨라.\"");
+                        // 구간62 E13 — 의무가 붙은 플레이어의 메인 음모에 놓는다.
+                        PlaceThreat(W113MainSchemeFor(owner), 2, "\"섬겨라.\"");
                     }
                     if (c.Counters <= 0 && Play.Contains(c))
                     {
@@ -890,27 +949,57 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 전력 고갈(60080) — 업그레이드가 준비되려 할 때 강제 난입.
-        /// 준비 단계 루프에서 부르는 근사이며, 카드 효과로 준비되는 경우는 닿지 않는다.
+        /// 구간62 A2 — 자연 준비 루프뿐 아니라 TryReady(카드 효과 준비)에서도
+        /// 부른다. 장착된 업그레이드(Play 목록에 없음)도 대상이다.
         /// </summary>
         public bool W112UpgradeReadyAllowed(Card c)
         {
             if (c == null || c.Def == null || c.Def.Kind != CardType.Upgrade || !c.Exhausted)
                 return true;
-            if (Identity == null || !Play.Contains(c)) return true;
-            Card drained = Identity.Attachments.FirstOrDefault(a =>
+            PlayerState owner = W112UpgradeController(c);
+            if (owner == null || owner.Identity == null) return true;
+            Card drained = owner.Identity.Attachments.FirstOrDefault(a =>
                 W112Code(a, "60080") && !IsTextBlanked(a));
             if (drained == null) return true;
-            Say($"전력 고갈: {Josa.QIga(c.Name)} 준비되려 합니다.");
-            if (!W112SpendEnergyOrTwo("전력 고갈", "60080"))
+            using (As(owner))
             {
-                Say($"전력 고갈: 자원을 내지 않아 {Josa.QEun(c.Name)} 준비되지 않습니다.");
-                return false;
+                Say($"전력 고갈: {Josa.QIga(c.Name)} 준비되려 합니다.");
+                if (!W112SpendEnergyOrTwo("전력 고갈", "60080"))
+                {
+                    Say($"전력 고갈: 자원을 내지 않아 {Josa.QEun(c.Name)} 준비되지 않습니다.");
+                    return false;
+                }
+                drained.Counters--;
+                Say($"전력 고갈: 배출 카운터 1개 제거(남은 {drained.Counters}개). {Josa.QIga(c.Name)} 준비됩니다.");
+                if (drained.Counters <= 0) W112DiscardAttachment(drained, "전력 고갈");
             }
-            drained.Counters--;
-            Say($"전력 고갈: 배출 카운터 1개 제거(남은 {drained.Counters}개). {Josa.QIga(c.Name)} 준비됩니다.");
-            if (drained.Counters <= 0) W112DiscardAttachment(drained, "전력 고갈");
             Ui.Refresh();
             return true;
+        }
+
+        /// <summary>업그레이드를 조종하는 플레이어(장착물은 호스트 조종자 기준).</summary>
+        public PlayerState W112UpgradeController(Card c)
+        {
+            if (c == null) return null;
+            PlayerState owner = ControllerOf(c);
+            if (owner != null && (owner.Play.Contains(c) || owner.Identity == c)) return owner;
+            if (c.Host != null)
+            {
+                PlayerState hostOwner = Players.FirstOrDefault(p => p != null &&
+                    (p.Identity == c.Host || p.Play.Contains(c.Host)));
+                if (hostOwner != null) return hostOwner;
+            }
+            return owner;
+        }
+
+        /// <summary>전력 고갈이 붙어 있어 이 업그레이드 준비에 자원이 필요한가(조회 전용).</summary>
+        public bool W112UpgradeReadyNeedsPayment(Card c)
+        {
+            if (c == null || c.Def == null || c.Def.Kind != CardType.Upgrade || !c.Exhausted)
+                return false;
+            PlayerState owner = W112UpgradeController(c);
+            return owner != null && owner.Identity != null &&
+                   owner.Identity.Attachments.Any(a => W112Code(a, "60080") && !IsTextBlanked(a));
         }
 
         // ────────────────────────────────────────── 공격 종료 훅
@@ -925,24 +1014,8 @@ namespace MarvelChampionsPC.Engine
             if (attacker == Villain)
                 W112LastAttackedCharacter = targetedAlly ?? LastDefender ?? Identity;
 
-            // 레이디 불스아이(60072) — 방어되지 않은 공격이면 부스트 1장 추가.
-            // 부스트 해결 시점(방어 선언 뒤·피해 전)에 닿지 않아 공격 뒤 추가 피해로 근사한다.
-            if (W112Code(attacker, "60072") && !IsTextBlanked(attacker) &&
-                Minions.Contains(attacker) && LastAttackUndefended && Identity != null)
-            {
-                Card extra = TopEncounter();
-                if (extra != null)
-                {
-                    int icons = extra.Def != null ? CountBoostIcons(Math.Max(0, extra.Def.Boost), new List<Card> { extra }) : 0;   // 구간14 재검수 A
-                    Say($"레이디 불스아이: 방어되지 않은 공격이라 부스트 카드 {Josa.QEul(extra.Name)} 추가로 공개합니다. (아이콘 {icons}개)");
-                    if (icons > 0) DealDamage(Identity, icons, false, "레이디 불스아이 (추가 부스트)");
-                    if (!GameEnded && extra.Def != null && extra.Def.Set != "purple_man")
-                        W112Boost(extra, icons > 0);
-                    if (extra.Zone != Zone.Play && extra.Zone != Zone.SetAside &&
-                        !EncounterDiscard.Contains(extra))
-                        ToEncounterDiscard(extra);
-                }
-            }
+            // 구간61 P6 — 레이디 불스아이(60072) 추가 부스트는 공격 종료 뒤가 아니라
+            // 부스트 해결 시점(DrawBoostCards)에서 준다. 여기서 다시 주지 않는다.
 
             // 치명적인 사이(60070) — 히어로가 방어한 뒤 서로 다른 자원 2개로 버리기.
             if (attacker == Villain && W112IsBullseye(Villain) && targetedAlly == null &&

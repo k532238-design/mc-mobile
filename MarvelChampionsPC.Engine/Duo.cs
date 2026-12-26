@@ -697,6 +697,7 @@ namespace MarvelChampionsPC.Engine
                 // 구간36 A1 — 모조 1B: 아이덴티티가 플레이를 떠나면 그 위협을 메인 음모로 옮긴다.
                 if (p.Identity != null) W66MoveCharacterThreat(p.Identity);
                 Say($"☠ {p.Label}({p.HeroName}){Josa.IgaP(p.Label)} 쓰러졌습니다. — {reason}");
+                W106OnCharacterDefeated();   // 구간60 E15 — 만인 대 만인(59041)
                 Ui.Animate(AnimKind.BigBanner, null, p.Label + " 탈락!");
                 Ui.Sound(SoundKind.Lose);
                 // v2.0 P5 (D-3) — 캉 시간대 분리 중이면 그 플레이어의 시간대도 정리한다.
@@ -749,11 +750,16 @@ namespace MarvelChampionsPC.Engine
                 p.InvocationDiscard.Clear();
 
                 // ④ 교전 중인 하수인은 남은 플레이어와 교전한다(플레이어 순서).
+                // 큰 변경 1 — 승계도 새 교전이라 "교전하면" 반응이 난다. 전부
+                // 옮긴 뒤 해결하게 연기 구간으로 감싼다.
                 PlayerState heir = NextLivingPlayer(p);
-                foreach (Card m in Minions.Where(x => x.EngagedWith == p).ToList())
+                using (DeferEngagementHook())
                 {
-                    m.EngagedWith = heir;
-                    if (heir != null) Say($"{Josa.Iga(m.Name)} {Josa.Wa(heir.Label)} 교전합니다.");
+                    foreach (Card m in Minions.Where(x => x.EngagedWith == p).ToList())
+                    {
+                        m.EngagedWith = heir;
+                        if (heir != null) Say($"{Josa.Iga(m.Name)} {Josa.Wa(heir.Label)} 교전합니다.");
+                    }
                 }
 
                 // ⑤ 선 플레이어·Active 정리
@@ -765,6 +771,12 @@ namespace MarvelChampionsPC.Engine
                 if (LivingPlayers.Count == 0)
                 {
                     Lose("모든 플레이어가 쓰러졌습니다.");
+                    return;
+                }
+                // 구간62 E15 — 보호비 갈취 1B: 어느 플레이어든 탈락하면 패배한다.
+                if (IsW113ProtectionScenario)
+                {
+                    Lose("보호비 갈취: 플레이어가 탈락해 게임에서 패배합니다.");
                     return;
                 }
                 if (Active.Defeated)

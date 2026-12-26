@@ -34,7 +34,7 @@ namespace MarvelChampionsPC.Engine
             SideSchemes.FirstOrDefault(c => c != null && c.Def != null && c.Def.Code == code);
         public Card W83FindMinion(string code) =>
             Minions.FirstOrDefault(c => c != null && c.Def != null && c.Def.Code == code);
-        public bool W83HasTrait(Card c, string trait) => c != null && c.Def != null && HasTrait(c.Def, trait);
+        public bool W83HasTrait(Card c, string trait) => c != null && c.Def != null && HasTrait(c, trait);
 
         /// <summary>이번 판에 별도로 빼 둔 카드(환경·프렐레이트·캠페인 동료).</summary>
         public Card W83FindSetAside(string code, PlayerState owner = null) =>
@@ -322,7 +322,7 @@ namespace MarvelChampionsPC.Engine
                 if (GameEnded) break;
                 if (!Minions.Contains(m)) continue;
                 Say($"{m.Name}의 최대 체력이 내려가 격파됩니다. (피해 {m.Damage}/{m.MaxHp})");
-                DefeatMinion(m);
+                WithMaxHpDefeatCredit(() => DefeatMinion(m));   // 결정(2026-12-26) 격파자는 플레이어
             }
         }
 
@@ -627,7 +627,7 @@ namespace MarvelChampionsPC.Engine
         }
 
         public bool W83PrelateInPlay =>
-            Minions.Any(m => m != null && m.Def != null && HasTrait(m.Def, "Prelate"));
+            Minions.Any(m => m != null && m.Def != null && HasTrait(m, "Prelate"));
 
         /// <summary>제국의 심장 → 우뚝 솟은 성채 → 폭군의 왕좌 → 더는 자격이 없는.</summary>
         public bool W83EmpireSchemeDefeatIntercept(Card scheme)
@@ -853,7 +853,7 @@ namespace MarvelChampionsPC.Engine
         {
             PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
             Card found = DiscardEncounterUntil(
-                c => c.Def != null && HasTrait(c.Def, "Superpower"), source);
+                c => c.Def != null && HasTrait(c, "Superpower"), source);
             if (found == null)
             {
                 Say($"{source}: 초능력 카드를 찾지 못했습니다.");
@@ -919,7 +919,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>지금 플레이에 있는 [[배경]] 환경.</summary>
         public Card W83SettingEnv =>
-            AllPlay.FirstOrDefault(c => c != null && c.Def != null && c.Def.Kind == CardType.Environment && HasTrait(c.Def, "Setting"));
+            AllPlay.FirstOrDefault(c => c != null && c.Def != null && c.Def.Kind == CardType.Environment && HasTrait(c, "Setting"));
 
         /// <summary>배경 환경의 '특수' 능력.</summary>
         public void W83ResolveSettingSpecial(string source, int times = 1)
@@ -1608,7 +1608,7 @@ namespace MarvelChampionsPC.Engine
             if (!IsW83Box || m == null || m.Def == null) return;
             if (m.Def.Code == "45069") W83InfiniteSoldierEntered(m);
             PlayerState first = Players[Math.Max(0, Math.Min(Players.Count - 1, FirstPlayerIndex))];
-            if (HasTrait(m.Def, "Prelate") && first != null && !first.Defeated)
+            if (HasTrait(m, "Prelate") && first != null && !first.Defeated)
             {
                 m.EngagedWith = first;
                 Say($"{m.Name}: 선 플레이어({first.Label})와 교전합니다.");
@@ -1886,7 +1886,7 @@ namespace MarvelChampionsPC.Engine
                         break;
                     case "45110":   // 양 떼 속의 늑대 — 프렐레이트(없으면 아포칼립스)에게 강인함
                         {
-                            Card pre = Minions.FirstOrDefault(x => x.Def != null && HasTrait(x.Def, "Prelate"));
+                            Card pre = Minions.FirstOrDefault(x => x.Def != null && HasTrait(x, "Prelate"));
                             Card tgt = pre ?? Villain;
                             if (tgt != null) { AddStatus(tgt, Status.Tough, "강인함"); Say($"양 떼 속의 늑대(부스트): {tgt.Name}에게 강인함을 줍니다."); }
                             break;

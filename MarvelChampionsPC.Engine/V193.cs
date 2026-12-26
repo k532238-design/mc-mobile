@@ -130,8 +130,9 @@ namespace MarvelChampionsPC.Engine
                         pay = Ui.Pay(req);
                         if (pay == null || pay.Cancelled) return false;
                         energy = pay.HasType("energy");
-                        ApplyPayment(pay, cost);
+                        ApplyPayment(pay, cost, ev);
                     }
+                    else ConsumeOneShotDiscounts(ev);
                     if (IsHandLike(ev)) DiscardFromHand(ev);
                     if (pay != null) W6OnEventPayment(ev, pay);   // 정리2 묶음2 C13 — 방어 에너지 드로우
                     box[0] = Math.Max(0, box[0] - 3);
@@ -275,8 +276,9 @@ namespace MarvelChampionsPC.Engine
                                 // 지불 취소는 거절과 구분해 기록만 하고, 다음 소유자·
                                 // 질서와 혼돈 제시를 막지 않는다(사용한 것이 아니다).
                                 if (pay == null || pay.Cancelled) { paymentCancelled = true; return false; }
-                                ApplyPayment(pay, cost);
+                                ApplyPayment(pay, cost, card);
                             }
+                            else ConsumeOneShotDiscounts(card);
                             if (IsHandLike(card)) DiscardFromHand(card);
                             ToEncounterDiscard(revealed);
                             Say($"현실 왜곡: '{revealed.Name}'의 모든 효과를 취소하고 버립니다.");
@@ -357,8 +359,9 @@ namespace MarvelChampionsPC.Engine
                                 req.Options.AddRange(BuildPaymentOptions(card));
                                 PaymentResult pay = Ui.Pay(req);
                                 if (pay == null || pay.Cancelled) return false;
-                                ApplyPayment(pay, cost);
+                                ApplyPayment(pay, cost, card);
                             }
+                            else ConsumeOneShotDiscounts(card);
                             if (IsHandLike(card)) DiscardFromHand(card);
                             ToEncounterDiscard(revealed);
                             Say($"질서와 혼돈: '{revealed.Name}'의 '공개될 때'를 취소합니다.");
@@ -425,8 +428,9 @@ namespace MarvelChampionsPC.Engine
                     req.Options.AddRange(BuildPaymentOptions(ev));
                     PaymentResult pay = Ui.Pay(req);
                     if (pay == null || pay.Cancelled) { declined.Add(ev); continue; }
-                    ApplyPayment(pay, cost);
+                    ApplyPayment(pay, cost, ev);
                 }
+                else ConsumeOneShotDiscounts(ev);
                 DiscardFromHand(ev);
                 V193LastStandUsed = true;
                 bonus += 3;
@@ -495,8 +499,9 @@ namespace MarvelChampionsPC.Engine
                     req.Options.AddRange(BuildPaymentOptions(ev));
                     PaymentResult pay = Ui.Pay(req);
                     if (pay == null || pay.Cancelled) { declined.Add(ev); continue; }
-                    ApplyPayment(pay, cost);
+                    ApplyPayment(pay, cost, ev);
                 }
+                else ConsumeOneShotDiscounts(ev);
                 DiscardFromHand(ev);
                 // 구간14 확정14 — Response (attack)이라 기절 상태면 비용은 지불하되
                 //   기절만 제거하고 피해는 주지 않는다(공격 이벤트 기절 대체 규칙,

@@ -845,7 +845,7 @@ namespace MarvelChampionsPC.Engine
             {
                 ResetCard(found);
                 found.Zone = Zone.Hand;
-                Hand.Add(found);
+                EnterHand(Active, found);
                 Say($"무기 X: {Josa.QEul(found.Name)} 손에 넣습니다.");
             }
             else Say("무기 X: 고유 카드를 찾지 못했습니다.");
@@ -1129,7 +1129,7 @@ namespace MarvelChampionsPC.Engine
             Discard.Remove(pick);
             ResetCard(pick);
             pick.Zone = Zone.Hand;
-            Hand.Add(pick);
+            EnterHand(Active, pick);
             Say($"픽시: 버린 카드 더미에서 {Josa.QEul(pick.Name)} 손에 넣습니다.");
             Ui.Refresh();
         }
@@ -1175,8 +1175,9 @@ namespace MarvelChampionsPC.Engine
                 Play.Remove(ally);
                 ResetCard(ally);
                 ally.Zone = Zone.Hand;
-                Hand.Add(ally);
+                EnterHand(Active, ally);
                 Say($"내게로, 나의 엑스맨!: {Josa.QIga(ally.Name)} 아직 플레이 영역에 있어 손으로 돌아갑니다.");
+                W92TryAbductReturnedAlly(ally);   // 잔존 근사 19 — 손행도 플레이 이탈이다
             }
             Ui.Refresh();
         }
@@ -1203,7 +1204,7 @@ namespace MarvelChampionsPC.Engine
             Discard.Remove(pick);
             ResetCard(pick);
             pick.Zone = Zone.Hand;
-            Hand.Add(pick);
+            EnterHand(Active, pick);
             Shuffle(Deck);
             Say($"포지: {Josa.QEul(pick.Name)} 찾아 손에 넣습니다.");
             Ui.Refresh();
@@ -1227,7 +1228,7 @@ namespace MarvelChampionsPC.Engine
             if (def == null || def.Kind != CardType.Ally) return 0;
             if (!Play.Any(c => c.Def != null && c.Def.Code == "36018" && !IsTextBlanked(c))) return 0;
             if (Identity == null || !HasTrait(Identity, "X-Men")) return 0;
-            if (!TraitsContain(def.Traits ?? "", "X-Men")) return 0;
+            if (!HasTraitForDef(def, "X-Men")) return 0;
             bool allXMen = Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).All(a => HasTrait(a, "X-Men"));
             return allXMen ? 1 : 0;
         }

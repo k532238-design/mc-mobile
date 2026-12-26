@@ -25,8 +25,8 @@
     <AssemblyName>MarvelChampionsPC.Android</AssemblyName>
     <ApplicationId>com.kwonosang.marvelchampions</ApplicationId>
     <ApplicationTitle>마블 챔피언스</ApplicationTitle>
-    <ApplicationVersion>31714</ApplicationVersion>
-    <ApplicationDisplayVersion>3.17.14</ApplicationDisplayVersion>
+    <ApplicationVersion>31715</ApplicationVersion>
+    <ApplicationDisplayVersion>3.17.15</ApplicationDisplayVersion>
     <AndroidManifest>Properties\AndroidManifest.xml</AndroidManifest>
     <!-- 스토어 배포가 아니라 APK 직접 설치용이라 publish 기본값도 apk 로 둔다. -->
     <AndroidPackageFormat>apk</AndroidPackageFormat>

@@ -118,7 +118,7 @@ namespace MarvelChampionsPC.Engine
                         attachment.Zone = Zone.Play;
                         attachment.Host = minion;
                         minion.Attachments.Add(attachment);
-                        minion.MaxHp += 2;
+                        // 잔존 근사 11 — 56080 +2는 MaxHp 게터 동적 보정
                         Say($"징집이 '{minion.Name}'에게 장착됩니다. (체력 +2, [[어벤져]] 특성)");
                     }
                     else
@@ -954,7 +954,7 @@ namespace MarvelChampionsPC.Engine
                         W102SetAsidePlayerCards.Remove(pick);
                         pick.Zone = Zone.Hand;
                         pick.Owner = p;
-                        p.Hand.Add(pick);
+                        EnterHand(p, pick);
                         Say($"이젠 사적인 일이야: {Josa.Iga(p.Label)} {Josa.QEul(pick.Name)} 손에 더합니다.");
                     }
                 }

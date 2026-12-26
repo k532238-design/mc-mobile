@@ -121,7 +121,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             if (g.Villain != null)
             {
-                g.Villain.MaxHp += 10;
+                // 잔존 근사 11 — +10은 MaxHp 게터 동적 보정(01127 음모 존재·무효 연동)
                 g.Say($"\"불멸의\" 클로: 클로의 최대 체력 +10 → {g.Villain.MaxHp}");
             }
         }
@@ -141,7 +141,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 Card d = g.TopEncounter();
                 if (d == null) break;
-                if (d.Def.Kind == CardType.Minion && Game.TraitsContain(d.Def.Traits, "Masters of Evil"))   // v3.15.5 영문 표준 특성
+                if (d.Def.Kind == CardType.Minion && g.HasTrait(d, "Masters of Evil"))   // v3.15.5 영문 표준 특성
                 {
                     found = d;
                     break;
@@ -239,7 +239,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 }
                 else g.Say("하이드라 군단: 마담 하이드라를 찾지 못했습니다.");
             }
-            int hydra = g.Minions.Count(m => (m.Def.Traits ?? "").Contains("Hydra")) + (g.Villain != null && (g.Villain.Def.Traits ?? "").Contains("Hydra") ? 1 : 0);
+            int hydra = g.Minions.Count(m => g.HasTrait(m, "Hydra")) + (g.Villain != null && g.HasTrait(g.Villain, "Hydra") ? 1 : 0);
             g.Say($"하이드라 군단: 하이드라 적 {hydra}명 → 위협 +{2 * hydra}");
             // 코어 검수 B — 위협 방지 난입 창이 열리도록 PlaceThreat 경유(0이면 무동작).
             g.PlaceThreat(scheme, 2 * hydra, "하이드라 군단");
@@ -323,10 +323,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             attachment.Host = target;
             target.Attachments.Add(attachment);
-            if (attachment.Def.Code == "01163")
-            {
-                target.MaxHp += 3;
-            }
+            // 잔존 근사 11 — 01163 +3은 MaxHp 게터 동적 보정
             g.Say($"{Josa.Eul(attachment.Name)} {target.Name}에게 장착합니다." + (attachment.Def.Code == "01163" ? " (체력 +3)" : ""));
             g.Ui.Animate(AnimKind.Attach, target.Uid, attachment.Def.Code);
             return true;

@@ -203,7 +203,7 @@ namespace MarvelChampionsPC.Engine
             PlayerState owner = bamf.Owner ?? W84NightcrawlerPlayer() ?? Active;
             bamf.Owner = owner;
             bamf.Zone = Zone.Hand;
-            if (owner != null) owner.Hand.Add(bamf);
+            if (owner != null) EnterHand(owner, bamf);
             Say($"{source}: 밤프!를 손으로 되돌립니다.");
             Ui.Refresh();
         }
@@ -242,6 +242,20 @@ namespace MarvelChampionsPC.Engine
             PlayerState owner = bamf.Owner ?? W84NightcrawlerPlayer() ?? Active;
             bamf.Owner = owner;
             if (owner != null) owner.Discard.Add(bamf);
+            // 큰 변경 — 간접 전환 시 밤프!를 공격자에게 다시 장착(탤리 호!로 이미
+            // 손으로 돌아갔으면 반격 피해가 해결된 것이라 복원하지 않는다).
+            Card bamfCard = bamf;
+            PlayerState bamfOwner = owner;
+            RecordDefenseRestore("밤프!", () =>
+            {
+                if (bamfOwner != null && bamfOwner.Discard.Remove(bamfCard) &&
+                    attacker != null && Enemies.Contains(attacker))
+                {
+                    bamfCard.Host = attacker;
+                    bamfCard.Zone = Zone.Play;
+                    attacker.Attachments.Add(bamfCard);
+                }
+            });
             Say($"밤프!: {attacker.Name}의 공격에 나이트크롤러를 소진하지 않고 방어자로 선언합니다.");
             // 48011 탤리 호! — 밤프!가 방어자를 만든 뒤 손으로 되돌리고 공격한 적에게 피해 3.
             // 나이트크롤러 검수 — 교차 방어면 탤리 호!는 나이트크롤러 플레이어의 손패·자원으로 낸다.
@@ -340,7 +354,7 @@ namespace MarvelChampionsPC.Engine
         public static bool W84IsMagnetic(Card c)
         {
             if (c == null || c.Def == null) return false;
-            return TraitsContain(c.Def.Traits ?? "", "Magnetic");
+            return TraitsContain(c.Def.Traits ?? "", "Magnetic") || c.GrantedTraits.Contains("Magnetic");   // 잔존 근사 30
         }
 
         public bool W84MagnetoInHero()
@@ -474,7 +488,8 @@ namespace MarvelChampionsPC.Engine
             // 나이트크롤러 검수 — 판정은 전환한 플레이어(p)의 일상 면 [[뮤턴트]] 특성이고,
             // 모이라 조종자가 선택 반응으로 소진하면 전환한 히어로의 조종자(p)가 뽑는다.
             // (전에는 모이라 조종자 본인의 특성을 보고 선택 없이 자동 발동했다.)
-            if (p.AlterDef == null || !TraitsContain(p.AlterDef.Traits ?? "", "Mutant")) return;
+            if (!((p.AlterDef != null && TraitsContain(p.AlterDef.Traits ?? "", "Mutant")) ||
+                  (p.Identity != null && p.Identity.GrantedTraits.Contains("Mutant")))) return;
             foreach (PlayerState q in PlayersInPlayerOrder())
             {
                 if (q == null || q.Defeated) continue;
@@ -665,7 +680,7 @@ namespace MarvelChampionsPC.Engine
             Discard.Remove(pick);
             ResetCard(pick);
             pick.Zone = Zone.Hand;
-            Hand.Add(pick);
+            EnterHand(Active, pick);
             Say($"{title}: 버린 더미에서 {Josa.QEul(pick.Name)} 손에 넣습니다.");
             Ui.Refresh();
             return pick;
@@ -708,7 +723,7 @@ namespace MarvelChampionsPC.Engine
             {
                 ResetCard(found);
                 found.Zone = Zone.Hand;
-                Hand.Add(found);
+                EnterHand(Active, found);
                 Say($"{title}: 덱 맨 위 {discarded}장을 버리고 {Josa.QEul(found.Name)} 손에 넣습니다.");
             }
             else Say($"{title}: 덱 맨 위 {discarded}장을 버렸지만 조건에 맞는 카드가 없습니다.");
@@ -776,7 +791,7 @@ namespace MarvelChampionsPC.Engine
             }
             // 49003 매그니토의 투구 — [[자성]] 카드용
             Card helmet = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "49003" && !c.Exhausted && !IsTextBlanked(c));
-            if (helmet != null && playing != null && playing.Def != null && TraitsContain(playing.Def.Traits ?? "", "Magnetic"))
+            if (helmet != null && playing != null && playing.Def != null && HasTrait(playing, "Magnetic"))
             {
                 opts.Add(new ResourceOption
                 {

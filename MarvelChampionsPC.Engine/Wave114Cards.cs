@@ -88,6 +88,9 @@ namespace MarvelChampionsPC.Engine
                 }
                 case "61019": // 전략 회의 — 일상: 플레이어 부가 음모 탐색 / 히어로: 플레이어 부가 음모 위협 3
                 {
+                  // 큰 변경 — 능력 단위 라벨: 일상 행동은 라벨 없음, 히어로 행동만 (thwart).
+                  using (EventAbilityLabelScope(attack: false, thwart: Form != Form.AlterEgo))
+                  {
                     if (Form == Form.AlterEgo)
                     {
                         var prompt = new ChoicePrompt
@@ -118,7 +121,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             chosen.Deck.Remove(found);
                             found.Zone = Zone.Hand;
-                            chosen.Hand.Add(found);
+                            EnterHand(chosen, found);
                             Say("전략 회의: " + Josa.Iga(chosen.Label) + " " + Josa.Eul(found.Name) + " 찾아 손에 넣습니다.");
                         }
                         Shuffle(chosen.Deck);
@@ -141,6 +144,7 @@ namespace MarvelChampionsPC.Engine
                             // 스파이더우먼 카운터는 RemoveThreat 공용 훅에서 놓는다(Wave 11 중앙 검수).
                         }
                     }
+                  }
                     break;
                 }
                 case "61026": // 삶의 기쁨 — 동맹: 시민 일상 ↔ 히어로/동료 소진·준비 교환
@@ -296,7 +300,8 @@ namespace MarvelChampionsPC.Engine
                     return null; // 플레이 영역에 놓고 행동으로 장착한다.
                 case "61029":
                 {
-                    bool defender = (HeroDef != null && TraitsContain(HeroDef.Traits, "Defender")) ||
+                    bool defender = HasTrait(Identity, "Defender") ||
+                                    (HeroDef != null && TraitsContain(HeroDef.Traits, "Defender")) ||
                                     (AlterDef != null && TraitsContain(AlterDef.Traits, "Defender"));
                     if (!defender)
                         return "우리 도시를 지켜라: 전제 조건 ([[디펜더]])을 만족하지 않습니다.";
@@ -311,18 +316,17 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        /// <summary>완화된 위협(61040) 장착 후보 — 아이콘을 가진 플레이 영역 카드.</summary>
+        /// <summary>
+        /// 완화된 위협(61040) 장착 후보 — "Attach to a card"라 플레이 영역의
+        /// 앞면 카드 전부(환경·동료·업그레이드·서포트·아이덴티티·장착물 포함).
+        /// 구간64 E7 — 전에는 환경 카드 등이 빠져 증폭 환경(39041)에 붙일 수 없었다.
+        /// </summary>
         public List<Card> W114MitigatedTargets()
         {
-            var list = new List<Card>();
-            if (MainScheme != null) list.Add(MainScheme);
-            list.AddRange(SideSchemes.Where(s => s != null && s.Def != null));
-            if (Villain != null) list.Add(Villain);
-            list.AddRange(Minions.Where(m => m != null && m.Def != null));
-            foreach (PlayerState p in PlayersInPlayerOrder().Where(p => p != null && !p.Defeated))
-                list.AddRange(p.Play.Where(c => c.Def != null &&
-                    (c.Def.Kind == CardType.Obligation || c.Def.Kind == CardType.Attachment)));
-            return list.Where(c => !c.Attachments.Any(a => W114Code(a, "61040"))).ToList();
+            return CardsInPlay()
+                .Where(c => c != null && c.Def != null && !W114Code(c, "61040") &&
+                            !c.Attachments.Any(a => W114Code(a, "61040")))
+                .ToList();
         }
 
         // ══════════════════════════════════════════════ 활성화 (서포트·업그레이드·동료·의무)
@@ -391,14 +395,15 @@ namespace MarvelChampionsPC.Engine
                             req.Options.AddRange(BuildPaymentOptions(ally));
                             PaymentResult pay = Ui.Pay(req);
                             if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) return;
-                            ApplyPayment(pay, cost);
+                            ApplyPayment(pay, cost, ally);
                         }
+                        else ConsumeOneShotDiscounts(ally);
                         if (!W114RemoveEvidence(controller, 2, "은혜 요청")) return;
                         card.Exhausted = true;
                         Deck.Remove(ally);
                         Shuffle(Deck);
                         Say("은혜 요청: 덱에서 " + Josa.Eul(ally.Name) + " 찾아 플레이합니다.");
-                        W114PutAllyIntoPlay(ally, "은혜 요청", true);
+                        W114PutAllyIntoPlay(ally, "은혜 요청", true, fromHand: true);   // 구간64 E3
                         break;
                     }
                     case "61009": // 4K 디지털 캠코더 — 일상: 소진 + 증거 X(남은 체력-2) 제거 → 하수인 버리기
@@ -457,28 +462,10 @@ namespace MarvelChampionsPC.Engine
                         Say("잠복: " + host.Name + "에 장착합니다. 이 음모를 저지하면 위협 2개를 추가로 제거합니다.");
                         break;
                     }
-                    case "61016": // 스파이더우먼 — 버려 팔다리 카운터만큼 피해
-                    {
-                        if (card.Counters <= 0)
-                        {
-                            Say("스파이더우먼: 팔다리 카운터가 없습니다.");
-                            Ui.Sound(SoundKind.Deny);
-                            return;
-                        }
-                        if (!W114Ask("스파이더우먼",
-                                "스파이더우먼을 버려 적 하나에게 피해 " + card.Counters +
-                                "점을 줄까요? (팔다리 카운터 " + card.Counters + "개)",
-                                "61016", "버리고 피해를 준다"))
-                            return;
-                        Card target = PickEnemy("스파이더우먼 — 피해 " + card.Counters);
-                        if (target == null) return;
-                        int amount = card.Counters;
-                        DiscardFromPlay(card, "스파이더우먼");
-                        Ui.Animate(AnimKind.HeroStrike, target.Uid, amount.ToString());
-                        Ui.Pause(220);
-                        DealDamage(target, amount, false, "스파이더우먼", true);
-                        break;
-                    }
+                    case "61016": // 스파이더우먼 — 반응 전용(구간64 E4, 클릭 행동 아님)
+                        Say("스파이더우먼: 조종하는 캐릭터가 저지한 뒤 반응으로만 버릴 수 있습니다.");
+                        Ui.Sound(SoundKind.Deny);
+                        return;
                     case "61017": // 스쿼럴 걸 — 다람쥐 카운터 1개 제거 → 위협 1개 제거
                     {
                         if (card.Counters <= 0)
@@ -557,6 +544,15 @@ namespace MarvelChampionsPC.Engine
                             Card ally = allies.Count == 1 ? allies[0]
                                 : PickCharacter("워라밸 — 게임에서 제거할 동료", allies);
                             if (ally == null) return;
+                            // 잔존 근사 19 — 게임에서 제거해도 플레이 이탈이라 초인 유괴가 먼저 끼워 넣는다.
+                            if (W92TryAbductAlly(ally))
+                            {
+                                controller.Play.Remove(card);
+                                ResetCard(card);
+                                card.Zone = Zone.Removed;
+                                Say("워라밸: 동료가 초인 유괴 아래에 끼워지고 워라밸을 게임에서 제거합니다.");
+                                break;
+                            }
                             Play.Remove(ally);
                             foreach (Card att in ally.Attachments.ToList())
                             {
@@ -855,7 +851,7 @@ namespace MarvelChampionsPC.Engine
                             p.Deck.Remove(found);
                             p.Discard.Remove(found);
                             found.Zone = Zone.Hand;
-                            p.Hand.Add(found);
+                            EnterHand(p, found);
                             Say("우리 도시를 지켜라: " + Josa.Iga(p.Label) + " " + Josa.Eul(found.Name) + " 찾아 손에 넣습니다.");
                         }
                         Shuffle(p.Deck);

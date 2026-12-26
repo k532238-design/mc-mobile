@@ -219,7 +219,11 @@ namespace MarvelChampionsPC.Engine
         public void W102DiscardAttachment(Card c, string source)
         {
             if (c == null) return;
-            if (W102Code(c, "56080") && c.Host != null) c.Host.MaxHp = Math.Max(1, c.Host.MaxHp - 2);
+            // 징집(56080) — 장착이 떠나면 체력 +2가 사라진다. 줄어든 최대 체력
+            // 이하로 남은 체력이 없으면 격파되며, 격파자는 플레이어다(결정 2026-12-26).
+            // 잔존 근사 11 — +2는 MaxHp 게터 동적 보정이라 떼어내면 저절로 빠진다.
+            // 직접 깎으면 본문 무효(보정 0)일 때 기본값까지 줄어든다.
+            Card draftedHost = W102Code(c, "56080") ? c.Host : null;
             if (c.Host != null) c.Host.Attachments.Remove(c);
             if (Villain != null) Villain.Attachments.Remove(c);
             foreach (Card m in Minions) m.Attachments.Remove(c);
@@ -229,6 +233,9 @@ namespace MarvelChampionsPC.Engine
             ResetCard(c);
             ToEncounterDiscard(c);
             Say($"{source}: {Josa.QEul(c.Name)} 버립니다.");
+            if (draftedHost != null && !GameEnded && Minions.Contains(draftedHost) &&
+                draftedHost.Damage >= draftedHost.MaxHp)
+                WithMaxHpDefeatCredit(() => DefeatMinion(draftedHost));
             Ui.Refresh();
         }
 
@@ -298,10 +305,14 @@ namespace MarvelChampionsPC.Engine
                         Ui.Pause(320);
                         return;
                     }
-                    if (!skipBoost)
+                    // 결정1(2026-12-25) — 부스트 금지는 새로 주는 단계만 막는다.
+                    //   이미 쌓인 뒷면 부스트는 이번 공격의 뒤집기 단계에서 공개되므로
+                    //   skipBoost여도 0장으로 지연 공개를 등록한다(DrawBoostCards가
+                    //   뒷면 부스트를 가져간다). 종전에는 등록 자체를 건너뛰어
+                    //   동료 대상 공격에서만 뒷면 부스트가 남았다.
                     {
-                        int extraBoost = VillainExtraBoostCards;
-                        DeferAttackBoost(Villain, 1 + extraBoost, () => DrawBoostCards(1 + extraBoost, source, BoostKind.Attack, VillainAtk));   // 구간5B
+                        int boostN = skipBoost ? 0 : 1 + VillainExtraBoostCards;
+                        DeferAttackBoost(Villain, boostN, () => DrawBoostCards(boostN, source, BoostKind.Attack, VillainAtk, boostForbidden: skipBoost), skipBoost);   // 구간5B
                     }
                     VillainExtraBoostCards = 0;
                     bool prev = W102EnergyChannelAttack;

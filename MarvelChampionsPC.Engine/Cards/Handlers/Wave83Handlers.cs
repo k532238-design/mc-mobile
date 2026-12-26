@@ -351,7 +351,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             var g = rt.Game;
             int n = 0;
             foreach (Card c in g.EncounterDiscard.Where(c => c.Def != null && c.Def.Kind == CardType.Minion &&
-                                                             rt.Game.HasTrait(c.Def, "Imperial Guard")).ToList())
+                                                             rt.Game.HasTrait(c, "Imperial Guard")).ToList())
             {
                 g.EncounterDiscard.Remove(c);
                 c.Zone = Zone.EncounterDeck;
@@ -409,7 +409,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             // 전수 검사 — 가드 80까지 재셔플해 다시 뒤지던 것을 공용
             // DiscardEncounterUntil(지금 덱 한 바퀴)로 교체한다.
             Card found = g.DiscardEncounterUntil(
-                c => c.Def.Kind == CardType.Minion && g.HasTrait(c.Def, "Dark Riders"),
+                c => c.Def.Kind == CardType.Minion && rt.Game.HasTrait(c, "Dark Riders"),
                 "다크 라이더스");
             if (found != null)
             {
@@ -662,7 +662,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     }
 
     // 캠페인 동료(45172~45175)의 반응은 "손에 들어온 뒤"라 AllyEnter가 아니다.
-    // Game.DrawCard 훅(W83CardEnteredHand)과 캠페인 탐색 경로에서 선택 창을 연다.
+    // 잔존 근사 17 — 손 진입 공용 진입점(EnterHand 훅)이 전 경로에서 선택 창을 연다.
 
     // ── 스탠다드 III · 캠페인 모듈러 부스트
 

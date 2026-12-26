@@ -880,7 +880,7 @@
    "hazard": 0,
    "accel": 0,
    "qty": 3,
-   "text": "동맹.\n<b>행동</b>: 다음 중 하나를 선택합니다:\n• [[시민]] 일상 형태를 소진합니다 → 히어로 또는 동료 하나를 준비합니다.\n• 히어로 또는 동료 하나를 소진합니다 → [[시민]] 일상 형태 하나를 준비합니다.",
+   "text": "연합.\n<b>행동</b>: 다음 중 하나를 선택합니다:\n• [[시민]] 일상 형태를 소진합니다 → 히어로 또는 동료 하나를 준비합니다.\n• 히어로 또는 동료 하나를 소진합니다 → [[시민]] 일상 형태 하나를 준비합니다.",
    "textEn": "Alliance.\n<b>Action</b>: Choose:\n• Exhaust a [[Civilian]] alter-ego → ready a hero or ally.\n• Exhaust a hero or ally → ready a [[Civilian]] alter-ego.",
    "traits": "",
    "res": [
@@ -913,7 +913,7 @@
    "accel": 0,
    "qty": 1,
    "text": "팀업 <i>(제시카 존스와 루크 케이지)</i>. 덱마다 최대 1장.\n<b>히어로 행동</b> <i>(저지)</i>: 음모 하나에서 위협 3개를 제거합니다. 제시카 존스와 루크 케이지 사이에서 총 피해 3점을 치료합니다.",
-   "textEn": "Team-Up <i>(Jessica Jones and Luke Cage)</i>. Max 1 per deck.\n<b>Hero Action</b>: <i>(thwart)</i>: Remove 3 threat from a scheme. Heal a total of 3 damage from among Jessica Jones and Luke Cage.",
+   "textEn": "Team-Up <i>(Jessica Jones and Luke Cage)</i>. Max 1 per deck.\n<b>Hero Action</b> <i>(thwart)</i>: Remove 3 threat from a scheme. Heal a total of 3 damage from among Jessica Jones and Luke Cage.",
    "traits": "Thwart.",
    "res": [
     "physical"

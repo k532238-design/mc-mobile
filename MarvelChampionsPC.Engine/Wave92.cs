@@ -605,10 +605,12 @@ namespace MarvelChampionsPC.Engine
                     ctx.AfterAttack.Add(() =>
                     {
                         if (attacker == null || GameEnded) return;
-                        EncounterDiscard.Remove(top);
                         bool inPlay = AllPlay.Contains(attacker) ||
                                       Players.Any(p => p != null && p.Identity == attacker);
-                        if (!inPlay) return;
+                        // 봇 전 조합(2026-12-26) — 공격자가 공격 중 격파됐으면 기절 그물은
+                        // 조우 버린 더미에 남는다(먼저 빼고 반환하면 유실됐다).
+                        if (!inPlay) { ToEncounterDiscard(top); return; }
+                        EncounterDiscard.Remove(top);
                         top.Zone = Zone.Play;
                         top.Host = attacker;
                         attacker.Attachments.Add(top);
@@ -750,7 +752,8 @@ namespace MarvelChampionsPC.Engine
 
         public bool W92DirectPreparation(Card target, ref int amount, string source)
         {
-            if (target == null || amount <= 0) return false;
+            // 잔존 근사 20 — 피해 0인 직접 공격도 "블랙 위도우를 공격할 때"다.
+            if (target == null) return false;
             // 구간49 A4 — StrikeAndRetaliate 경유 공격은 그쪽(W92BeforePlayerAttack)에서
             // 이미 준비를 해결했으므로 여기서 다시 발동하지 않는다. 압살 초과 피해는
             // 블랙 위도우를 공격한 것이 아니므로 제외한다.
@@ -759,8 +762,7 @@ namespace MarvelChampionsPC.Engine
             // 공격 판정은 공용 라벨 판정과 맞춘다: [[Attack]]/본문 (attack) 이벤트뿐
             // 아니라 (attack) 라벨 능력(업그레이드·동료·아이덴티티 능력)의 직접 피해도
             // "캐릭터가 블랙 위도우를 공격할 때"다.
-            bool attackEvent = ResolvingEventCard != null &&
-                DefHasAbilityLabel(ResolvingEventCard.Def, "Attack");
+            bool attackEvent = CurrentEventAbilityIsAttack;   // 큰 변경 — 능력 단위 라벨
             if (!attackEvent && !CurrentAbilityIsAttack) return false;
             if (attackEvent && _w92PrepDoneEvents.Contains(ResolvingEventCard)) return false;
             int scopeId = CurrentEffectScopeId;
@@ -808,6 +810,23 @@ namespace MarvelChampionsPC.Engine
                 return true;
             }
             return false;   // 남은 피해는 원래 경로로, 공격 뒤 효과는 DealDamage 말미에서
+        }
+
+        /// <summary>
+        /// 잔존 근사 20 — DealDamage가 준비 지점(본체 중반)에 닿기 전에 조기 반환한
+        /// 직접 공격(피해 0·면역·전부 방지 등)도 강제 난입을 발동시킨다.
+        /// DealDamage 래퍼가 본체 종료 뒤에 부른다. 이미 준비가 해결됐으면
+        /// 이벤트/범위 기록(_w92PrepDone*)이 중복을 막고, 말단 요원 대체가 나오면
+        /// 그쪽으로 원래 피해량을 돌리는 것도 W92DirectPreparation이 맡는다.
+        /// 방지 불가 피해는 종전대로 준비 자체를 건너뛴다(방지 난입 우회 판정 유지).
+        /// </summary>
+        public void W92EnsureDirectPreparation(Card target, int amount, string source)
+        {
+            if (GameEnded || target == null || target != Villain || !W92VillainIsBlackWidow) return;
+            if (_w92DirectCtx != null || W115UnpreventableGuard) return;
+            int amt = amount;
+            if (!W92DirectPreparation(target, ref amt, source) && _w92DirectCtx != null)
+                W92AfterDirectAttack(target);   // 미해결 문맥(건틀릿)도 이 공격 뒤에 제시한다
         }
 
         /// <summary>DealDamage 말미 — 직접 경로 준비의 공격 뒤 효과를 해결한다.</summary>
@@ -860,21 +879,19 @@ namespace MarvelChampionsPC.Engine
         /// 공격 불가 판정 — 기절 그물(50071)이 장착된 캐릭터, 그리고 다른 하수인과 교전 중인
         /// 플레이어와 교전한 A.I.M. 과학자(50083)는 공격받을 수 없다.
         /// </summary>
-        public bool W92AttackBlocked(Card attacker, Card target)
+        public bool W92AttackBlocked(Card attacker, Card target, bool silent = false)
         {
             if (attacker != null && attacker.Attachments.Any(a =>
                     W92Code(a, "50071") && !IsTextBlanked(a)))
             {
-                Say($"기절 그물: {Josa.Eun(attacker.Name)} 공격할 수 없습니다.");
-                Ui.Sound(SoundKind.Deny);
+                if (!silent) { Say($"기절 그물: {Josa.Eun(attacker.Name)} 공격할 수 없습니다."); Ui.Sound(SoundKind.Deny); }
                 return true;
             }
             if (target != null && W92Code(target, "50083") && !IsTextBlanked(target) &&
                 Minions.Contains(target) && target.EngagedWith != null &&
                 Minions.Any(m => m != target && m.EngagedWith == target.EngagedWith))
             {
-                Say("A.I.M. 과학자: 교전 중인 플레이어가 다른 하수인과도 교전 중이라 공격받을 수 없습니다.");
-                Ui.Sound(SoundKind.Deny);
+                if (!silent) { Say("A.I.M. 과학자: 교전 중인 플레이어가 다른 하수인과도 교전 중이라 공격받을 수 없습니다."); Ui.Sound(SoundKind.Deny); }
                 return true;
             }
             return false;

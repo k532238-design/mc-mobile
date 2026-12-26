@@ -103,7 +103,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (card != null) return HasTrait(card, "Superpower");
             if (def == null) return false;
-            if (HasTrait(def, "Superpower")) return true;
+            if (HasTraitForDef(def, "Superpower")) return true;
             return HandLikeCards().Any(c => c.Def != null && c.Def.Code == def.Code &&
                                             HasTrait(c, "Superpower"));
         }
@@ -144,14 +144,224 @@ namespace MarvelChampionsPC.Engine
                     GmwNextEventDiscountByPlayer[ActiveIndex] = 0;
                 if (GmwNextEventDiscount == 0) GmwNextEventDiscountOwner = -1;
             }
-            // 구간14 결정 — 비용 0인 초능력 카드에서도 할인은 소모된다(현행 유지).
-            // 정리2 묶음2 C12 — 두 재판(16024·49023) 모두 여기서 한 번에 소모한다.
+            ConsumeDeftFocusDiscount(card);
+        }
+
+        /// <summary>
+        /// 큰 변경(2026-12-25) — 능숙한 집중(16024·49023) 할인 소모 공용.
+        /// 일반 플레이는 ExecuteCard의 GmwConsumeDiscounts가, 난입·반응 결제 경로는
+        /// ApplyPayment의 playingCard 맥락이나 공용 결제 헬퍼가 이걸 부른다.
+        /// 구간14 결정 — 비용 0인 초능력 카드에서도 할인은 소모된다(현행 유지).
+        /// 정리2 묶음2 C12 — 두 재판 모두 여기서 한 번에 소모한다. 이미 소모됐으면 무동작이라
+        /// 결제·헬퍼 양쪽에서 불러도 이중 소모가 없다.
+        /// </summary>
+        public void ConsumeDeftFocusDiscount(Card card)
+        {
+            if (card == null || card.Def == null) return;
             int deft = DeftFocusDiscountFor(Active);
             if (deft > 0 && IsSuperpowerCard(card.Def, card))
             {
                 Say($"능숙한 집중: [[초능력]] 카드 비용 -{deft}");
                 ExpireDeftFocusDiscount(Active);
             }
+        }
+
+        // ══════════════════════════════════════════════════════
+        // 잔존 근사 29 (2026-12-26) — 일회성 할인 난입 결제 소모 공용.
+        // "다음 카드/이벤트/동료 비용 감소" 전반은 일반 플레이뿐 아니라
+        // 난입·반응으로 낸 카드에서도 소모된다. 결제 시작(ApplyPayment의
+        // playingCard 맥락)과 비용 0 경로(공용 결제 헬퍼)가 이걸 부른다.
+        // 이미 소모됐으면 무동작이라 결제·플레이 뒤 훅 양쪽에서 불러도
+        // 이중 소모가 없다. 결제 취소는 이 지점 전에 끝나므로 소모되지
+        // 않고, 플레이 취소 롤백(PlayTxn)과 간접 전환 방어 복원은
+        // DiscountSnapshot으로 되돌린다.
+        // 대상: 헬리캐리어(01092·10024·29026·59033)·나키아 바하디르(05008)
+        //  (HelicarrierBonus), 스티브 로저스(03001b) 첫 동료·어벤져스 타워
+        //  (03024·04021·21020), 확실한 승부수(16169)·반응로 코어(16165)·
+        //  능숙한 집중(16024·49023), 테크노 오가닉 날개(42010),
+        //  벽 위의 사나이(54019), 급식소(53007), 신병 모집(59023),
+        //  강화한 후각(60003)·데어데블(60039)·사진 기억 반사(60040a~c),
+        //  엘렉트라의 사이(63012), "어서 타"(20027), 전당포 대결(60137b)
+        //  첫 업그레이드, 임무 팀(45171a) 임무 지역 동료, 매직(45030a)
+        //  덱 맨 위 -1, 명상(26036)·정부 연락관(27054) 즉시 플레이 할인.
+        // 상시 할인(특성 조건 할인 1, 우리 도시를 지켜라 단계 할인,
+        //  위협 평가 단계 할인 등)은 일회성이 아니라 제외한다.
+
+        /// <summary>일회성 할인 상태 전체의 스냅샷 — 취소 롤백 복원용.</summary>
+        public sealed class DiscountSnapshot
+        {
+            public Dictionary<PlayerState, int> Helicarrier, NextAlly, Soup, W98, W98Stamp,
+                SaiStamp, SaiCount, Recruit, Deft;
+            public Dictionary<PlayerState, bool> AllyUsed;
+            public Dictionary<int, int> Mission;
+            public Dictionary<PlayerState, (int Amount, int Stamp, bool RoundScope, bool EventOnly)> W111;
+            public int Avenger, GmwNextCard, GmwNextEvent, GmwNextEventOwner, W73, W73Stamp,
+                Wave4B, Pending;
+            public int[] GmwNextEventByPlayer;
+            public PlayerState W73Owner;
+            public bool PawnUsed;
+            public Card MagikCard;
+        }
+
+        public DiscountSnapshot CaptureDiscounts()
+        {
+            var s = new DiscountSnapshot
+            {
+                Helicarrier = new Dictionary<PlayerState, int>(),
+                NextAlly = new Dictionary<PlayerState, int>(),
+                AllyUsed = new Dictionary<PlayerState, bool>(),
+                Soup = new Dictionary<PlayerState, int>(W97SoupDiscount),
+                W98 = new Dictionary<PlayerState, int>(_w98Discount),
+                W98Stamp = new Dictionary<PlayerState, int>(_w98DiscountStamp),
+                SaiStamp = new Dictionary<PlayerState, int>(_w116SaiDiscountStamp),
+                SaiCount = new Dictionary<PlayerState, int>(_w116SaiDiscountCount),
+                Recruit = new Dictionary<PlayerState, int>(_w106RecruitStamp),
+                Deft = new Dictionary<PlayerState, int>(DeftFocusDiscounts),
+                Mission = new Dictionary<int, int>(_w83MissionAllyDiscount),
+                W111 = new Dictionary<PlayerState, (int, int, bool, bool)>(),
+                Avenger = AvengerAllyDiscount,
+                GmwNextCard = GmwNextCardDiscount,
+                GmwNextEvent = GmwNextEventDiscount,
+                GmwNextEventOwner = GmwNextEventDiscountOwner,
+                GmwNextEventByPlayer = (int[])GmwNextEventDiscountByPlayer.Clone(),
+                W73 = W73AerialEventDiscount,
+                W73Stamp = W73AerialEventDiscountStamp,
+                W73Owner = W73AerialEventDiscountOwner,
+                Wave4B = Wave4BNextCardDiscount,
+                Pending = PendingCostReduction,
+                PawnUsed = W113PawnDiscountUsedThisRound,
+                MagikCard = W82MagikDiscountCard
+            };
+            foreach (PlayerState p in Players)
+            {
+                if (p == null) continue;
+                s.Helicarrier[p] = p.HelicarrierBonus;
+                s.NextAlly[p] = p.NextAllyDiscount;
+                s.AllyUsed[p] = p.AllyDiscountUsed;
+            }
+            foreach (var kv in _w111Discounts)
+                if (kv.Value != null)
+                    s.W111[kv.Key] = (kv.Value.Amount, kv.Value.Stamp, kv.Value.RoundScope, kv.Value.EventOnly);
+            return s;
+        }
+
+        public void RestoreDiscounts(DiscountSnapshot s)
+        {
+            if (s == null) return;
+            foreach (var kv in s.Helicarrier) kv.Key.HelicarrierBonus = kv.Value;
+            foreach (var kv in s.NextAlly) kv.Key.NextAllyDiscount = kv.Value;
+            foreach (var kv in s.AllyUsed) kv.Key.AllyDiscountUsed = kv.Value;
+            void Restore<TKey>(Dictionary<TKey, int> target, Dictionary<TKey, int> snap)
+            {
+                target.Clear();
+                foreach (var kv in snap) target[kv.Key] = kv.Value;
+            }
+            Restore(W97SoupDiscount, s.Soup);
+            Restore(_w98Discount, s.W98);
+            Restore(_w98DiscountStamp, s.W98Stamp);
+            Restore(_w116SaiDiscountStamp, s.SaiStamp);
+            Restore(_w116SaiDiscountCount, s.SaiCount);
+            Restore(_w106RecruitStamp, s.Recruit);
+            Restore(DeftFocusDiscounts, s.Deft);
+            Restore(_w83MissionAllyDiscount, s.Mission);
+            _w111Discounts.Clear();
+            foreach (var kv in s.W111)
+                _w111Discounts[kv.Key] = new W111Discount
+                {
+                    Amount = kv.Value.Amount, Stamp = kv.Value.Stamp,
+                    RoundScope = kv.Value.RoundScope, EventOnly = kv.Value.EventOnly
+                };
+            AvengerAllyDiscount = s.Avenger;
+            GmwNextCardDiscount = s.GmwNextCard;
+            GmwNextEventDiscount = s.GmwNextEvent;
+            GmwNextEventDiscountOwner = s.GmwNextEventOwner;
+            Array.Copy(s.GmwNextEventByPlayer, GmwNextEventDiscountByPlayer,
+                Math.Min(s.GmwNextEventByPlayer.Length, GmwNextEventDiscountByPlayer.Length));
+            W73AerialEventDiscount = s.W73;
+            W73AerialEventDiscountStamp = s.W73Stamp;
+            W73AerialEventDiscountOwner = s.W73Owner;
+            Wave4BNextCardDiscount = s.Wave4B;
+            PendingCostReduction = s.Pending;
+            W113PawnDiscountUsedThisRound = s.PawnUsed;
+            W82MagikDiscountCard = s.MagikCard;
+        }
+
+        /// <summary>
+        /// 잔존 근사 29 — 카드를 실제로 냈다(일반·난입·반응 공통).
+        /// 그 카드에 적용될 수 있는 일회성 할인을 전부 소모한다.
+        /// 비용 0 카드에서도 소모된다(능숙한 집중 기존 결정과 동일).
+        /// </summary>
+        public void ConsumeOneShotDiscounts(Card card)
+        {
+            if (card == null || card.Def == null || Active == null) return;
+            // 간접 전환으로 방어 소모가 되돌려지는 구간이면 할인 소모도
+            // 함께 복원되게 소모 전 상태를 장부에 남긴다.
+            if (_defensePaymentLabels.Count > 0)
+            {
+                DiscountSnapshot snap = CaptureDiscounts();
+                RecordDefenseRestore(card.Name + " 할인", () => RestoreDiscounts(snap));
+            }
+            CardDef def = card.Def;
+            if (HelicarrierBonus > 0)
+            {
+                Say($"헬리캐리어: 비용 {HelicarrierBonus} 감소");
+                HelicarrierBonus = 0;
+            }
+            ConsumeWave1Discount(card);
+            GmwConsumeDiscounts(card);   // 확실한 승부수·반응로 코어·능숙한 집중
+            if (def.Kind == CardType.Event && HasTrait(card, "Aerial") &&
+                W73AerialEventDiscount > 0 &&
+                W73AerialEventDiscountStamp == W71PhaseStamp &&
+                (W73AerialEventDiscountOwner == null || W73AerialEventDiscountOwner == Active))
+            {
+                Say($"테크노 오가닉 날개: 다음 [[비행]] 이벤트 비용 -{W73AerialEventDiscount}");
+                W73AerialEventDiscount = 0;
+                W73AerialEventDiscountOwner = null;
+            }
+            if (_w98Discount.TryGetValue(Active, out int w98) && w98 > 0 &&
+                _w98DiscountStamp.TryGetValue(Active, out int w98Stamp) && w98Stamp == W71PhaseStamp)
+            {
+                _w98Discount[Active] = 0;
+                Say($"벽 위의 사나이: {card.Name} 비용 -{w98} 적용");
+            }
+            W97ConsumeSoupDiscount(card, Active);
+            if (def.Kind == CardType.Ally &&
+                _w106RecruitStamp.TryGetValue(Active, out int rs) && rs == W71PhaseStamp)
+            {
+                _w106RecruitStamp.Remove(Active);
+                Say("신병 모집: 다음 동료 비용 0 적용");
+            }
+            W111Discount w111 = W111LiveDiscount(Active);
+            if (w111 != null && (!w111.EventOnly || def.Kind == CardType.Event))
+            {
+                _w111Discounts.Remove(Active);
+                Say($"다음 {(w111.EventOnly ? "이벤트" : "카드")} 비용 -{w111.Amount} 적용");
+            }
+            if (def.Kind == CardType.Event &&
+                (HasTrait(card, "Acrobatic") || HasTrait(card, "Attack")) &&
+                _w116SaiDiscountStamp.TryGetValue(Active, out int saiStamp) &&
+                saiStamp == W71PhaseStamp)
+            {
+                int sai = _w116SaiDiscountCount.TryGetValue(Active, out int sc) ? sc : 1;
+                _w116SaiDiscountStamp.Remove(Active);
+                _w116SaiDiscountCount.Remove(Active);
+                Say($"엘렉트라의 사이: 다음 [[곡예]]/[[공격]] 이벤트 비용 -{sai} 적용");
+            }
+            if (def.Kind == CardType.Ally && NextAllyDiscount > 0)
+            {
+                Say($"\"어서 타\": 동료 비용 -{NextAllyDiscount}");
+                foreach (PlayerState fp in Players) fp.NextAllyDiscount = 0;
+            }
+            if (def.Kind == CardType.Upgrade && W113CostDelta(def) < 0)
+            {
+                W113PawnDiscountUsedThisRound = true;
+                Say("전당포 대결: 이번 라운드 첫 업그레이드 비용 -1 적용");
+            }
+            if (def.Kind == CardType.Ally && _w83PendingAlly == card && _w83PendingToMission)
+                W83ConsumeMissionDiscount(Active);
+            if (W82MagikDiscountCard == card) W82MagikDiscountCard = null;
+            Wave4BNextCardDiscount = 0;
+            PendingCostReduction = 0;
         }
 
         /// <summary>기본 공격 뒤 — 버그(16040)가 피해 1을 치료한다.
@@ -630,8 +840,9 @@ namespace MarvelChampionsPC.Engine
                     starOwner.Play.Remove(target);
                     ResetCard(target);
                     target.Zone = Zone.Hand;
-                    starOwner.Hand.Add(target);
+                    EnterHand(starOwner, target);
                     Say("스타호크: 치명적인 피해를 받는 대신 손으로 되돌아갑니다.");
+                    W92TryAbductReturnedAlly(target);   // 잔존 근사 19 — 손행도 플레이 이탈이다
                     Ui.Animate(AnimKind.Banner, null, "스타호크!");
                     Ui.Refresh();
                     return true;
@@ -1650,6 +1861,13 @@ namespace MarvelChampionsPC.Engine
                     if (shield == null || GmwGrowth <= 0) return false;
                     GmwRemoveGrowth(1, "덩굴 방패");
                     shield.Exhausted = true;
+                    // 큰 변경 — 간접 전환 시 소진·성장 카운터 복원.
+                    Card grootId = GmwGrootPlayer != null ? GmwGrootPlayer.Identity : null;
+                    RecordDefenseRestore("덩굴 방패", () =>
+                    {
+                        shield.Exhausted = false;
+                        if (grootId != null && grootId.Counters < 10) grootId.Counters++;
+                    });
                     box[0] += 3;
                     Say($"덩굴 방패: 방어력 +3 (총 {box[0]})");
                     return true;

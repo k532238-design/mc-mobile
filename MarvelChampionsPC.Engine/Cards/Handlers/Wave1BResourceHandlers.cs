@@ -119,7 +119,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (playing == null || playing.Def.Kind != CardType.Event ||
-                !Game.TraitsContain(playing.Def.Traits, "Attack")) return false;
+                !g.HasTrait(playing, "Attack")) return false;
             Wave1BResourceHandlers.Add(g, card, opts, " (육체 1, 공격 이벤트)", "physical");
             return true;
         }

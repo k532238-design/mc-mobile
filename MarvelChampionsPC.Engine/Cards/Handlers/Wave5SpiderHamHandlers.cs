@@ -200,21 +200,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     {
         public void OnMinionEnter(CardRuntime rt, Card minion)
         {
-            Game g = rt.Game;
-            // 웨이브5 재검사 — "당신이 조종하는 카드"는 교전한 플레이어 기준이고,
-            //   아이덴티티·동료에 장착된 카드의 카운터도 포함한다.
-            PlayerState engaged = minion.EngagedWith ?? g.Active;
-            int removed = 0;
-            using (g.As(engaged))
-            {
-                var cards = new List<Card> { g.Identity };
-                cards.AddRange(g.Identity.Attachments);
-                foreach (Card c in g.Play.ToList()) { cards.Add(c); cards.AddRange(c.Attachments); }
-                foreach (Card c in cards)
-                    if (c.Counters > 0) { removed += c.Counters; c.Counters = 0; }
-            }
-            rt.Say($"그린 고블러: 조종하는 카드 각각에서 모든 카운터를 제거합니다. (총 {removed}개)");
-            rt.Refresh();
+            // 큰 변경 1 — 교전 강제 반응은 교전 훅(EngagementHook)이 맡는다.
         }
     }
 

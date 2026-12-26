@@ -154,15 +154,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (target == null) return;
             card.Exhausted = true;
             rt.DiscardFromPlay(card, "문드래곤");
-            if (minion.Stunned)
-            {
-                // 기절한 적은 공격 대신 기절 상태 카드만 제거한다.
-                minion.Status &= ~Status.Stunned;
-                rt.Say($"문드래곤: {Josa.Eun(minion.Name)} 기절 상태라 공격하지 못하고 기절만 제거됩니다.");
-                return;
-            }
-            rt.Say($"문드래곤: {Josa.Iga(minion.Name)} {Josa.Eul(target.Name)} 공격합니다.");
-            rt.Game.StrikeAndRetaliate(minion, target, rt.Game.MinionAtk(minion), "문드래곤", false);
+            // 잔존 근사 13 — 헤드풀과 같은 적끼리 공격 공용 프레임(기절 대체·관통·압살·보복).
+            rt.Game.EnemyAttacksEnemy(minion, target, "문드래곤");
         }
     }
 

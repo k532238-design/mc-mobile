@@ -1271,3 +1271,65 @@ MarvelCDB 원본 덤프라 그대로 둔다).
   (56142a는 `tools/wave10_57_fragment.json`의 같은 문단 포함)에도 동기화했다.
 
 재생성 시 유지할 것.
+
+## 2026-12-25 — 전수조사 구간 57 (P2)
+
+- `spider_woman_leader` 시나리오에 `fixedModules` 4개
+  (spider_man_modular·defenders·hells_kitchen·cloak_and_dagger_modular)를
+  추가했다. 캡틴 아메리카 리더 시나리오(구간56)와 같은 사전 구성이다.
+- 조각 파일 `tools/wave10_56c_fragment.json`에도 같은 값을 동기화했다.
+
+재생성 시 유지할 것.
+
+## 2026-12-25 구간58 P2 — 신서조이드 리더 고정 모듈
+
+- `she_hulk_leader`·`vision_leader` 시나리오에 `fixedModules` 사전 구성 4종을
+  추가했다. 쉬헐크: shield_ops·thunderbolts_modular·taskmaster_modular·deadly_duo,
+  비전: young_avengers·scarlet_twins·moon_knight_modular·royal_guard.
+- 조각 파일 `tools/wave10_57_fragment.json`에도 같은 값을 동기화했다.
+
+재생성 시 유지할 것.
+
+## 2026-12-26 구간61 E9 — 데어데블 60001a 실물 수치
+
+- `60001a` thw 1→2. 실물 이미지 2 THW이고 MarvelCDB thwart 1이 오류다.
+- 히어로 면에도 인쇄된 강제 난입 문단(감각 업그레이드 이탈 시 감각 덱 맨 아래)을
+  text/textEn에 추가했다. 엔진 동작은 양면 공통이라 기존과 같다.
+- 조각 파일 `tools/wave11_60a_fragment.json`에도 같은 값을 동기화했다.
+
+재생성 시 유지할 것.
+
+## 2026-12-26 구간62 E20 — 마지아 부두목 부스트 아이콘
+
+- `60093` boost 0→1. 실물 카드 우하단에 부스트 아이콘이 1개 있고
+  MarvelCDB `boost: null`이 오류다.
+- 조각 파일 `tools/wave11_60b_fragment.json`에도 같은 값을 동기화했다.
+
+재생성 시 유지할 것.
+
+## 2026-12-26 구간63 — 투옥됨 위험 제거 · 지명 수배 가속 제거
+
+- `60150` 투옥됨: 본문(한/영)에서 `위험.`/`Peril.` 제거. 실물 카드와
+  MarvelCDB에 Peril 키워드가 없으며, 2026-12-14 중앙 검수에서 추가한 것이
+  오류였다(그 기록의 "확인 필요"가 이번에 해소됨). 조각 파일
+  `tools/wave11_60c_fragment.json`은 원래 위험 표기가 없어 동기화 불필요.
+- `60184` 지명 수배: `accel: 1 → 0`. 실물 카드에 가속 아이콘이 없다.
+  조각 파일 `tools/wave11_60c_fragment.json`에도 같은 값을 동기화했다.
+
+재생성 시 유지할 것.
+
+## 2026-12-26 구간64 — 강화된 턱 비용 · 부스트 문구 · 연합 표기
+
+- `62031` 강화된 턱: 본문(한/영) 비용 `[physical] [physical]` → `[mental] [mental]`.
+  실물 카드와 MarvelCDB가 정신 자원 2개이며, 핸들러 결제 `RequireMix`도
+  `"pp"` → `"mm"`으로 함께 고쳤다.
+- `62029` 코튼마우스: 한글 본문에 `[star] 부스트` 문장 추가(영문·실물에는 있었음),
+  영문 본문에 `(Luke Cage's nemesis minion.)` 이탤릭 줄 추가.
+- `62030` 독기 어린 속삭임: 한글 본문의 혼란 문장에 `[star] 부스트` 라벨 추가.
+- `61026` 삶의 기쁨: 키워드 `동맹.` → `연합.`(다른 Alliance 카드 13장과 통일).
+- `61027`·`62024`: 영문 `<b>Hero Action</b>: <i>(thwart)</i>:` 콜론 위치를
+  `<b>Hero Action</b> <i>(thwart)</i>:`로 수정.
+- 조각 파일 `tools/wave11_61_fragment.json`·`tools/wave11_62_fragment.json`에도
+  같은 값을 동기화했다(조각에는 원래 연합·mental·부스트 표기가 있었다).
+
+재생성 시 유지할 것.

@@ -68,8 +68,8 @@ namespace MarvelChampionsPC.EngineTests
 
             // 히어로 수치
             var dd = CardDatabase.Get("60001a");
-            Check(dd.Thw == 1 && dd.Atk == 2 && dd.Def == 2 && dd.Hp == 10 && dd.Hand == 5,
-                "데어데블 저지1/공격2/방어2 · HP 10 · 손패 5");
+            Check(dd.Thw == 2 && dd.Atk == 2 && dd.Def == 2 && dd.Hp == 10 && dd.Hand == 5,
+                "데어데블 저지2/공격2/방어2 · HP 10 · 손패 5 (구간61 E9 실물 2 THW)");
             Check(CardDatabase.Get("60001b").Hand == 6 && CardDatabase.Get("60001b").Rec == 3,
                 "맷 머독 손패 6 · 회복 3");
             var echo = CardDatabase.Get("60037a");

@@ -278,9 +278,10 @@ namespace MarvelChampionsPC.Engine
                     Say("의무실: 플레이 취소");
                     return;
                 }
-                ApplyPayment(pay, cost);
+                ApplyPayment(pay, cost, held);
                 medPay = pay;
             }
+            else ConsumeOneShotDiscounts(held);
             lab.Attachments.Remove(held);
             held.Host = null;
             Discard.Remove(held);

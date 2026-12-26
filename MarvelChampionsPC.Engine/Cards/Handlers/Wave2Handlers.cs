@@ -289,8 +289,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 if (g.Form != Form.Hero) { g.Say("히어로 형태에서만 사용할 수 있습니다."); g.Ui.Sound(SoundKind.Deny); return; }
                 g.RemoveCampaignUpgrade(c);
-                g.DiscardFromPlay(c, "아드레날린 자극제");
-                rt.TryReady(g.Identity, "준비");
+                    rt.TryReady(g.Identity, "준비");
                 g.Heal(g.Identity, 5);
                 g.Say("아드레날린 자극제: 히어로를 준비시키고 피해 5점을 치료합니다. (캠페인 기록에서 제거)");
                 g.Ui.Animate(AnimKind.Banner, null, "준비!");
@@ -308,7 +307,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.IsTextBlanked(c)) { g.Say(g.TextBlankBlock(c)); g.Ui.Sound(SoundKind.Deny); return; }
             if (g.Form != Form.Hero) { g.Say("히어로 형태에서만 사용할 수 있습니다."); g.Ui.Sound(SoundKind.Deny); return; }
             g.RemoveCampaignUpgrade(c);
-            g.DiscardFromPlay(c, "전술 스캐너");
             g.DrawToHand(5);
             g.Say("전술 스캐너: 카드 5장을 뽑습니다. (캠페인 기록에서 제거)");
             return;
@@ -328,7 +326,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card pick = g.PickCharacter("비상 순간이동기 — 동료", allies);
             if (pick == null) { g.Shuffle(g.Deck); return; }   // v3.15.18 — 탐색(RRG p.39)
             g.RemoveCampaignUpgrade(c);
-            g.DiscardFromPlay(c, "비상 순간이동기");
             g.Deck.Remove(pick);
             g.Discard.Remove(pick);
             g.ResetCard(pick);
@@ -355,7 +352,6 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (g.IsTextBlanked(c)) { g.Say(g.TextBlankBlock(c)); g.Ui.Sound(SoundKind.Deny); return; }
             if (g.Form != Form.Hero) { g.Say("히어로 형태에서만 사용할 수 있습니다."); g.Ui.Sound(SoundKind.Deny); return; }
             g.RemoveCampaignUpgrade(c);
-            g.DiscardFromPlay(c, "레이저 캐논");
             var targets = new List<Card>();
             if (g.Villain != null) targets.Add(g.Villain);
             // 웨이브2 재검사 — 원문 "the villain and each enemy engaged with you":
@@ -387,7 +383,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 g.Deck.Remove(found);
                 found.Zone = Zone.Hand;
-                g.Hand.Add(found);
+                g.EnterHand(g.Active, found);
                 g.Say($"제시카 드류의 아파트: {Josa.QEul(found.Name)} 손에 넣습니다.");
                 g.Ui.Notify("카드 찾기", Josa.Eul(found.Name) + " 손에 넣었습니다.", found.Def.Code);
             }
@@ -1243,8 +1239,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             if (dumped.Count > 0 && g.Deck.Count == 0 && g.Discard.Count > 0)
                 g.RefillPlayerDeckIfEmpty();   // 2026-12-24 — 공용 재순환(해결 중 이벤트 제외)
             bool hit = g.Form == Form.AlterEgo
-                ? dumped.Any(x => g.HasTrait(x.Def, "Thwart"))
-                : dumped.Any(x => g.HasTrait(x.Def, "Attack"));
+                ? dumped.Any(x => g.HasTrait(x, "Thwart"))
+                : dumped.Any(x => g.HasTrait(x, "Attack"));
             if (hit)
             {
                 if (g.Form == Form.AlterEgo) g.VillainScheming(c.Name);
@@ -1496,8 +1492,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     g.InitEntryCounters(top);
                     // 웨이브2 재검사 — 졸라 기술 장착(04117~04119)의 "체력 +2"는 지속 효과라
                     // 이 경로로 붙어도 적용된다(전에는 장착 핸들러 경로에서만 올랐다).
-                    if (top.Def.Code == "04117" || top.Def.Code == "04118" || top.Def.Code == "04119")
-                        m.MaxHp += 2;
+                    // 잔존 근사 11 — 04117~04119 +2는 MaxHp 게터 동적 보정
                     g.Say($"{m.Name}에게 {Josa.QEul(top.Name)} 장착합니다.");
                     attached = true;
                     break;
@@ -1944,7 +1939,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 // 웨이브2 재검사 — 원문 "return Mockingbird to her owner's hand":
                 //  격파한 플레이어가 아니라 소유자(클린트 바튼 플레이어)의 손으로 돌아간다.
                 PlayerState owner = a.Owner ?? g.Active;
-                using (g.As(owner)) g.Hand.Add(a);
+                using (g.As(owner)) g.EnterHand(g.Active, a);
                 g.Say($"{Josa.Eul(a.Name)} 소유자의 손으로 되돌립니다.");
             }
             return;
@@ -1979,7 +1974,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             c.Zone = Zone.Play;
             c.Host = t;
             t.Attachments.Add(c);
-            t.MaxHp += 2;
+            // 잔존 근사 11 — 04117~04119 +2는 MaxHp 게터 동적 보정
             g.Say($"{Josa.Eul(c.Name)} {t.Name}에게 장착합니다. (체력 +2)");
             g.Ui.Animate(AnimKind.Attach, t.Uid, c.Def.Code);
             return true;

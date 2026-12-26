@@ -961,6 +961,7 @@ namespace MarvelChampionsPC.Engine
             c.Zone = Zone.SetAside;
             p.FacedownEncounters.Add(c);
             Say($"{p.Label}: 뒷면 조우 카드 1장 ({reason})");
+            W113OfferRobbieResponse(p, c);   // 구간63 E13
         }
 
         /// <summary>플레이어의 업그레이드를 각각 소진시킨다(진정 21078).</summary>
@@ -989,7 +990,7 @@ namespace MarvelChampionsPC.Engine
         {
             if (p == null) return new List<Card>();
             return p.Play.Where(c => c.Def.Kind == CardType.Environment &&
-                                     TraitsContain(c.Def.Traits, "Spell")).ToList();
+                                     HasTrait(c, "Spell")).ToList();
         }
 
         /// <summary>주문 카운터 1개 제거 — 0이 되면 카드를 버리고 그 효과를 처리한다.</summary>
@@ -1088,7 +1089,7 @@ namespace MarvelChampionsPC.Engine
                 if (p.Defeated || GameEnded) continue;
                 using (As(p))
                 {
-                    Card c = MtsDigEncounter(x => x.Def.Kind == CardType.Environment && TraitsContain(x.Def.Traits, "Spell"),
+                    Card c = MtsDigEncounter(x => x.Def.Kind == CardType.Environment && HasTrait(x, "Spell"),
                         reason + " — 주문 카드 찾기");
                     if (c != null) MtsPutSpell(c, reason);
                     else Say($"{p.Label}: 조우 덱에 [[주문]] 카드가 없습니다.");
@@ -1124,11 +1125,10 @@ namespace MarvelChampionsPC.Engine
             if (c == null || IsTextBlanked(c)) return false;   // 구간21 재검수 — 본문 무효면 승리 키워드 없음
             int v = MtsVictoryValue(c.Def.Code);
             if (v <= 0) return false;
-            if (VictoryDisplay.Contains(c)) return true;   // 봇 검수(2026-12-15) — 승리 영역 중복 추가 금지
-            SideSchemes.Remove(c);
-            Minions.Remove(c);
-            EncounterDiscard.Remove(c);
-            foreach (PlayerState p in Players) p.Play.Remove(c);
+            // 봇 전 조합(2026-12-26) — 이미 승리 영역에 있어도 다른 구역 잔재를 걷어낸다(아래 RemoveCardFromAllZones).
+            // 봇 전 조합(2026-12-26) — 부가 음모 버린 더미·조우 덱 등 다른 구역에
+            // 남은 같은 인스턴스가 승리 영역과 겹치지 않게 전 구역에서 뺀다.
+            RemoveCardFromAllZones(c);
             ResetCard(c);
             c.Zone = Zone.Victory;
             VictoryDisplay.Add(c);
@@ -1608,14 +1608,19 @@ namespace MarvelChampionsPC.Engine
                     Ui.Sound(SoundKind.Deny);
                     return null;
                 }
-                ApplyPayment(pay, cost);
+                var defenseSnap = BeginDefensePaymentSnapshot();   // 큰 변경 — 방어 결제 복원 기록
+                ApplyPayment(pay, cost, card);
                 if (IsHandLike(card)) DiscardFromHand(card);
+                EndDefensePaymentSnapshot(defenseSnap);
                 W6OnEventPayment(card, pay);   // 정리2 묶음2 C13 — 방어 에너지(32018·38017) 등 결제 반응
                 OfferMorphogenetics(card);   // 구간8 — 난입 이벤트 플레이 뒤 형태 유전
                 W101AfterInterruptEventPlayed(card);   // 구간55 E6 — 난입 이벤트 뒤 형태 반응(56032~56035)
                 return pay;
             }
+            ConsumeOneShotDiscounts(card);   // 큰 변경 — 비용 0 난입도 일회성 할인 소모(잔존 근사 29)
+            var defenseSnap0 = BeginDefensePaymentSnapshot();
             if (IsHandLike(card)) DiscardFromHand(card);
+            EndDefensePaymentSnapshot(defenseSnap0);
             OfferMorphogenetics(card);   // 구간8 — 난입 이벤트 플레이 뒤 형태 유전
             W101AfterInterruptEventPlayed(card);   // 구간55 E6 — 난입 이벤트 뒤 형태 반응(56032~56035)
             return new PaymentResult();

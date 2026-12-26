@@ -172,8 +172,11 @@ namespace MarvelChampionsPC.EngineTests
                 Game g = NewSetup(ui, "god_of_lies", Difficulty.Expert, "trickster_magic", "spider-man", 54);
                 Check(g.Villain.Attachments.Any(a => a.Def.Code == "55034a"),
                     "E6 전문가 셋업에서 강렬한 집중 장착");
-                Check(g.Villain.MaxHp == 17 && g.W99AvatarMaxHp() == 17,
-                    "E6 전문가 아바타 최대 체력 15+2=17", "MaxHp=" + g.Villain.MaxHp);
+                // 잔존 근사 11 — 집중 +2는 MaxHp 게터 동적 보정이라 유효 최대치는
+                // 17이고, W99AvatarMaxHp()는 세터에 넣는 기본값 15를 돌려준다
+                // (17을 넣으면 게터가 +2를 또 더해 19가 된다).
+                Check(g.Villain.MaxHp == 17 && g.W99AvatarMaxHp() == 15,
+                    "E6 전문가 아바타 최대 체력 15+2=17(기본값 15)", "MaxHp=" + g.Villain.MaxHp);
                 Check(g.W99IsSteady(g.Villain), "E6 집중 장착 아바타는 침착");
 
                 Game g2 = NewSetup(ui, "god_of_lies", Difficulty.Normal, "trickster_magic", "spider-man", 54);

@@ -430,6 +430,13 @@ namespace MarvelChampionsPC.Engine
                     int n = attacker == null ? 0 : W96TuckedSameSetCount(Active, attacker);
                     box[0] += n;
                     W96ReflexPending.Add(Active);
+                    // 큰 변경 — 간접 전환 시 소진 복원 + 끼워 넣기 후속 취소(이중 이득 방지).
+                    PlayerState reflexOwner = Active;
+                    RecordDefenseRestore("거미 반사신경", () =>
+                    {
+                        reflex.Exhausted = false;
+                        W96ReflexPending.Remove(reflexOwner);
+                    });
                     Say($"거미 반사신경: 이번 공격에 방어 +{n} (총 {box[0]})");
                     return true;
                 }
@@ -857,7 +864,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 ResetCard(pick);
                 pick.Zone = Zone.Hand;
-                owner.Hand.Add(pick);
+                EnterHand(owner, pick);
                 Say($"스파이더맨 2099: {Josa.QEul(pick.Name)} 소유자의 손으로 되돌립니다.");
                 Ui.Refresh();
             }

@@ -381,7 +381,7 @@ namespace MarvelChampionsPC.Engine
                 int n = 0;
                 foreach (Card c in Play)
                     // 코어 재검사 — 부분 문자열 검사는 Technique 특성까지 Tech로 셌다.
-                    if (c.Def.Kind == CardType.Upgrade && Game.TraitsContain(c.Def.Traits ?? "", "Tech")) n++;
+                    if (c.Def.Kind == CardType.Upgrade && G.HasTrait(c, "Tech")) n++;
                 return n;
             }
         }
@@ -479,6 +479,13 @@ namespace MarvelChampionsPC.Engine
                         if (c.Def.Code == "46006" && !G.IsTextBlanked(c)) v += 1;   // Wave 8 — 아이스 슬라이드 저지 +1
                         if (c.Def.Code == "52009" && !G.IsTextBlanked(c)) v += 1;   // Wave 9 — 유기 거미줄 저지 +1
                     }
+                    // 구간63 E10 — 아이덴티티에 붙은 조우 장착물의 인쇄 암약/저지 수치
+                    // (오토바이 60187 +1 등). 코드 특례로 이미 센 카드는 제외한다.
+                    if (Identity != null)
+                        foreach (Card c in Identity.Attachments)
+                            if (c.Def != null && c.Def.Kind == CardType.Attachment && !G.IsTextBlanked(c) &&
+                                c.Def.Code != "40173" && c.Def.Code != "16149")
+                                v += c.Def.Sch + c.Def.Thw;
                     // 파워 스톤(16149) 인쇄 +1 SCH/THW — 히어로에게 붙으면 저지 +1(2026-12-17 전수 대조, 실물 아이콘).
                     if (BonusCards.Any(c => c.Def.Code == "16149" && !G.IsTextBlanked(c))) v += 1;
                     v += G.W66FriendlyThwBonus();   // v3.15 M은 모조(범죄)
@@ -510,6 +517,9 @@ namespace MarvelChampionsPC.Engine
                     v += G.W111HeroThwBonus(this);          // Wave 11 — 최선의 공격은... 방어 대체
                     v += G.W114HeroThwBonus(this);          // Wave 11 구간 D — 타고난 통찰(61036) +1
                     v += G.W115HeroStatBonus(this, false);  // Wave 11 구간 E — 의로운 목적(62019)
+                    // 구간61 E5 — 최선의 공격은...(60052): THW 대신 DEF를 쓰고
+                    // THW 보정은 전부 무시한다(DEF 보정은 HeroDef_에 이미 반영).
+                    if (G.W111BestOffense(this)) return HeroDef_;
                     return Math.Max(0, v);
                 }
             }
@@ -550,6 +560,14 @@ namespace MarvelChampionsPC.Engine
                         if ((c.Def.Code == "16149" || c.Def.Code == "22030") && !G.IsTextBlanked(c)) v += 1;   // 파워 스톤 · 치명적인 무기
                         if (c.Def.Code == "44040" && !G.IsTextBlanked(c)) v += 1;   // 구간42 E5 — 재생 방지 광선 인쇄 +1 ATK
                     }
+                    // 구간63 E10 — 아이덴티티에 붙은 조우 장착물의 인쇄 공격 수치
+                    // (스포츠카 60186 +1 등). 코드 특례로 이미 센 카드는 제외한다.
+                    if (Identity != null)
+                        foreach (Card c in Identity.Attachments)
+                            if (c.Def != null && c.Def.Kind == CardType.Attachment && !G.IsTextBlanked(c) &&
+                                c.Def.Code != "40173" && c.Def.Code != "40092" &&
+                                c.Def.Code != "16149" && c.Def.Code != "22030" && c.Def.Code != "44040")
+                                v += c.Def.Atk;
                     v += LeadFromTheFront;
                     v += Identity.TempAtk;
                     v += G.V192HeroAtkBonus();        // v1.9.2
@@ -581,6 +599,9 @@ namespace MarvelChampionsPC.Engine
                     v += G.W111HeroAtkBonus(this);          // Wave 11 — 빌리 클럽 +1 · 최선의 공격은... 방어 대체
                     v += G.W114HeroAtkBonus(this);          // Wave 11 구간 D — 타고난 공격성(61034) +1
                     v += G.W115HeroStatBonus(this, true);   // Wave 11 구간 E — 의로운 목적(62019)
+                    // 구간61 E5 — 최선의 공격은...(60052): ATK 대신 DEF를 쓰고
+                    // ATK 보정(빌리 클럽 등)은 전부 무시한다.
+                    if (G.W111BestOffense(this)) return HeroDef_;
                     return Math.Max(0, v);
                 }
             }
@@ -969,6 +990,48 @@ namespace MarvelChampionsPC.Engine
         public bool CurrentAbilityIsThwart =>
             _effectStack.Count > 0 && _effectStack[_effectStack.Count - 1].ThwartLabel;
 
+        // 큰 변경(2026-12-25) — 라벨 능력 단위화 1차: 카드 단위 판정이 기본값이고,
+        // 한 카드에 공격/비공격·공격/저지 능력이 섞인 경우(태양 광선 26008·적응형
+        // 깃털 42003·전략 회의 61019·에너지 채널 01018) 해결 지점이 능력 단위
+        // 라벨을 명시해 덮는다. 이벤트는 ResolvingEventCard 카드 단위 판정 위에
+        // EventAbilityLabelScope로, 비이벤트 능력·반응 offer는 EffectScope의
+        // attackLabel/thwartLabel 인자로 덮는다. 명시가 없으면 종전 카드 단위
+        // 판정 그대로라 기존 호출처 동작은 바뀌지 않는다.
+        private readonly List<(bool? Attack, bool? Thwart)> _eventAbilityLabels =
+            new List<(bool?, bool?)>();
+
+        /// <summary>해결 중 이벤트의 지금 능력이 (attack) 라벨인가(능력 단위 명시 우선).</summary>
+        public bool CurrentEventAbilityIsAttack =>
+            ResolvingEventCard != null &&
+            (_eventAbilityLabels.Count > 0 && _eventAbilityLabels[_eventAbilityLabels.Count - 1].Attack.HasValue
+                ? _eventAbilityLabels[_eventAbilityLabels.Count - 1].Attack.Value
+                : DefHasAbilityLabel(ResolvingEventCard.Def, "Attack"));
+
+        /// <summary>해결 중 이벤트의 지금 능력이 (thwart) 라벨인가(능력 단위 명시 우선).</summary>
+        public bool CurrentEventAbilityIsThwart =>
+            ResolvingEventCard != null &&
+            (_eventAbilityLabels.Count > 0 && _eventAbilityLabels[_eventAbilityLabels.Count - 1].Thwart.HasValue
+                ? _eventAbilityLabels[_eventAbilityLabels.Count - 1].Thwart.Value
+                : DefHasAbilityLabel(ResolvingEventCard.Def, "Thwart"));
+
+        /// <summary>모달 이벤트의 한쪽 능력 해결 구간에 능력 단위 라벨을 명시한다.</summary>
+        public EventAbilityLabelScopeHandle EventAbilityLabelScope(bool? attack, bool? thwart)
+        {
+            _eventAbilityLabels.Add((attack, thwart));
+            return new EventAbilityLabelScopeHandle(this);
+        }
+
+        public struct EventAbilityLabelScopeHandle : IDisposable
+        {
+            private readonly Game _g;
+            internal EventAbilityLabelScopeHandle(Game g) { _g = g; }
+            public void Dispose()
+            {
+                if (_g != null && _g._eventAbilityLabels.Count > 0)
+                    _g._eventAbilityLabels.RemoveAt(_g._eventAbilityLabels.Count - 1);
+            }
+        }
+
         /// <summary>지금 해결 중인 가장 안쪽 효과의 출처(없으면 빈 값).</summary>
         public (string Name, string Code, string Summary) CurrentEffect =>
             _effectStack.Count > 0
@@ -1267,11 +1330,12 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>실제 발동 카드로 효과 범위를 연다. summary는 효과 한 줄 요약(없으면 생략).</summary>
-        public EffectSourceScope EffectScope(Card source, string summary = null)
+        public EffectSourceScope EffectScope(Card source, string summary = null,
+                                             bool? attackLabel = null, bool? thwartLabel = null)
         {
             string name = source != null && source.Def != null ? source.Def.Ko : "";
             string code = source != null && source.Def != null ? source.Def.Code : "";
-            return EffectScope(name, code, summary, source);
+            return EffectScope(name, code, summary, source, attackLabel: attackLabel, thwartLabel: thwartLabel);
         }
 
         /// <summary>카드 객체 없이 이름·코드로 효과 범위를 연다(반응 offer 등).
@@ -1279,15 +1343,17 @@ namespace MarvelChampionsPC.Engine
         /// 라벨은 출처 카드(없으면 코드의 카드 정의)에서 읽되, 이벤트 카드는
         /// <paramref name="abilityLabel"/>을 명시한 경우에만 싣는다(플레이 범위 상속 방지).</summary>
         public EffectSourceScope EffectScope(string name, string code, string summary = null, Card source = null,
-                                             bool abilityLabel = false)
+                                             bool abilityLabel = false,
+                                             bool? attackLabel = null, bool? thwartLabel = null)
         {
             PlayerState controller = source != null ? EffectSourceControllerOf(source) : Active;
             CardDef def = source != null ? source.Def
                 : (!string.IsNullOrEmpty(code) ? CardDatabase.CanonicalDef(code) : null);
             bool label = def != null && (abilityLabel || def.Kind != CardType.Event);
+            // 큰 변경 — 능력 단위 라벨 명시가 있으면 카드 단위 판정을 덮는다.
             _effectStack.Add((name ?? "", code ?? "", summary ?? "", source, controller,
-                label && DefHasAbilityLabel(def, "Attack"),
-                label && DefHasAbilityLabel(def, "Thwart"), ++_effectScopeSeq));
+                attackLabel ?? (label && DefHasAbilityLabel(def, "Attack")),
+                thwartLabel ?? (label && DefHasAbilityLabel(def, "Thwart")), ++_effectScopeSeq));
             return new EffectSourceScope(this);
         }
 
@@ -1385,6 +1451,33 @@ namespace MarvelChampionsPC.Engine
             // 정리4 묶음A 근사8 — 활성 플레이어 추정이 아니라 출처 조종자 기준.
             // 다른 플레이어 턴에 내 반응/동료가 격파하면 그 플레이어가 격파자다.
             return ActingPlayer();
+        }
+
+        /// <summary>
+        /// 결정(2026-12-26) — 최대 체력 감소로 인한 격파의 격파자.
+        /// 보정 제거 등 플레이어 효과로 최대 체력이 줄어 격파되면 그 플레이어가
+        /// 격파자다. 조우 효과 해결 중이라도 지금 효과 출처가 플레이어 카드면
+        /// (반응/난입으로 보정을 제거한 경우) 그 조종자를 격파자로 본다.
+        /// 조우 효과 자체가 보정을 제거한 경우에는 격파자가 없다.
+        /// </summary>
+        public PlayerState MaxHpReductionDefeatCredit()
+        {
+            if (DefeatCreditOverride != null) return DefeatCreditOverride;
+            if (Players.Count == 0) return null;
+            if (CurrentEffectSourceCard != null && !CurrentEffectIsEncounter)
+                return CurrentEffectController ?? ActingPlayer();
+            if (InEncounterEffect || CurrentEffectIsEncounter) return null;
+            return ActingPlayer();
+        }
+
+        /// <summary>최대 체력 감소 격파를 격파자 기록과 함께 해결한다.</summary>
+        public void WithMaxHpDefeatCredit(Action defeat, PlayerState explicitCredit = null)
+        {
+            PlayerState prev = DefeatCreditOverride;
+            PlayerState credit = explicitCredit ?? MaxHpReductionDefeatCredit();
+            if (credit != null) DefeatCreditOverride = credit;
+            try { defeat?.Invoke(); }
+            finally { DefeatCreditOverride = prev; }
         }
 
         /// <summary>플레이 영역 카드의 조종자. 어느 플레이어 영역에도 없으면 소유자(Owner).</summary>

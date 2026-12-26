@@ -695,7 +695,7 @@ namespace MarvelChampionsPC.Engine
                 ? (expert ? "21137a" : "21136a")
                 : (expert ? "21137b" : "21136b");
             Status st = Villain.Status;
-            int stun = Villain.StunCards, conf = Villain.ConfuseCards;
+            int stun = Villain.StunCards, conf = Villain.ConfuseCards, tough = Villain.ToughCards;
             Card next = NewCard(nextCode);
             next.Zone = Zone.Play;
             // v3.5 — 부상 면은 인쇄된 체력이 없다("헬라는 격파될 수 없습니다"). 9999 같은 임의값을 쓰지 않고
@@ -706,11 +706,21 @@ namespace MarvelChampionsPC.Engine
             next.Status = st;
             next.StunCards = stun;
             next.ConfuseCards = conf;
+            next.ToughCards = tough;
             // 웨이브4 재검사 D — 뒤집기는 빌런 단계 진행과 같아 체력만 초기화되고
             // 상태·소진·카운터·쌓인 뒷면 부스트 카드는 승계된다(전에는 소진·카운터·
             // 뒷면 부스트가 뒤집힌 면에서 사라졌다).
+            // 큰 변경(2026-12-25) — 부상 면에 쌓인 피해 토큰은 뒤집으면 초기화되고
+            // (새 면 Damage 0), 강인함 장수·임시 보정·부여 특성도 같은 카드
+            // 뒤집기라 승계한다(RRG Flip — 같은 타입이면 토큰·상태 유지).
+            // 전에는 ToughCards가 0으로 리셋돼 강인함 플래그와 장수가 어긋났다.
+            next.Damage = 0;
             next.Exhausted = Villain.Exhausted;
             next.Counters = Villain.Counters;
+            next.TempAtk = Villain.TempAtk;
+            next.TempThw = Villain.TempThw;
+            next.TempDef = Villain.TempDef;
+            next.GrantedTraits.AddRange(Villain.GrantedTraits);
             next.FacedownBoosts.AddRange(Villain.FacedownBoosts);
             Villain.FacedownBoosts.Clear();
             foreach (Card a in Villain.Attachments.ToList())
@@ -882,17 +892,23 @@ namespace MarvelChampionsPC.Engine
             }
             next.Zone = Zone.Play;
             next.MaxHp = next.Def.Hp * PlayerCount;
-            // 요르문간드가 승계되면 체력 +4[per_hero]도 함께 간다.
+            // 요르문간드가 승계되면 체력 +4[per_hero]도 함께 간다(잔존 근사 11 —
+            // MaxHp 게터 동적 보정이라 직접 더하지 않는다).
             // 구간21 E6 — 격파 진행에서는 승계 자체가 없다(제거 효과를 나중에
             // 해결해도 새 로키에게 +4[per_hero]가 영구히 남지 않게). 요르문간드는
             // 옛 로키에 남겨 두고 "게임에서 제거" 효과가 거기서 제거한다.
-            if (!defeatedAdvance && old.Attachments.Any(a => a.Def.Code == "21189b")) next.MaxHp += 4 * PlayerCount;
-            next.Damage = defeatedAdvance ? 0 : Math.Min(old.Damage, next.MaxHp - 1);
+            // 피해 승계 상한은 장착물 승계 뒤 유효 최대 체력으로 다시 잡는다(아래).
+            next.Damage = defeatedAdvance ? 0 : old.Damage;
             next.Exhausted = defeatedAdvance ? false : old.Exhausted;
             next.Status = old.Status;
             next.StunCards = old.StunCards;
             next.ConfuseCards = old.ConfuseCards;
+            next.ToughCards = old.ToughCards;   // 큰 변경 — 강인함 장수도 승계
             next.Counters = old.Counters;
+            next.TempAtk = old.TempAtk;
+            next.TempThw = old.TempThw;
+            next.TempDef = old.TempDef;
+            next.GrantedTraits.AddRange(old.GrantedTraits);
             next.FacedownBoosts.AddRange(old.FacedownBoosts);
             old.FacedownBoosts.Clear();
             foreach (Card a in old.Attachments.ToList())
@@ -902,6 +918,7 @@ namespace MarvelChampionsPC.Engine
                 next.Attachments.Add(a);
                 a.Host = next;
             }
+            if (!defeatedAdvance) next.Damage = Math.Min(old.Damage, Math.Max(0, next.MaxHp - 1));
             // 확고가 되면 기절·혼란은 버린다(원작 Q&A).
             if (next.Def.Code == "21162" || next.Def.Code == "21163")
             {
@@ -935,13 +952,22 @@ namespace MarvelChampionsPC.Engine
             var carryAttach = loki.Attachments.ToList();
             Status carryStatus = loki.Status;
             int carryStun = loki.StunCards, carryConf = loki.ConfuseCards, carryCounters = loki.Counters;
+            int carryTough = loki.ToughCards, carryTempAtk = loki.TempAtk,
+                carryTempThw = loki.TempThw, carryTempDef = loki.TempDef;
+            var carryTraits = loki.GrantedTraits.ToList();
             var carryBoosts = loki.FacedownBoosts.ToList();
             MtsTryScoreVictory(loki) ;   // 승리 1 → 승리 영역
             foreach (Card a in carryAttach) { a.Host = loki; loki.Attachments.Add(a); }
             loki.Status = carryStatus;
             loki.StunCards = carryStun;
             loki.ConfuseCards = carryConf;
+            loki.ToughCards = carryTough;
             loki.Counters = carryCounters;
+            loki.TempAtk = carryTempAtk;
+            loki.TempThw = carryTempThw;
+            loki.TempDef = carryTempDef;
+            loki.GrantedTraits.Clear();
+            loki.GrantedTraits.AddRange(carryTraits);
             loki.FacedownBoosts.AddRange(carryBoosts);
             if (n >= MtsLokiWinTarget)
             {
@@ -991,8 +1017,9 @@ namespace MarvelChampionsPC.Engine
                             Say("요르문간드: 로키가 격파되어 게임에서 제거합니다.");
                             // 구간21 E6 방어 — 어떤 경로로든 새 로키에게 승계돼
                             // 있었다면 체력 +4[per_hero]도 함께 되돌린다.
-                            if (host == Villain && host != loki)
-                                host.MaxHp = Math.Max(1, host.MaxHp - 4 * PlayerCount);
+                            // 잔존 근사 11 — +4[per_hero]는 MaxHp 게터 동적 보정이라
+                            // 위에서 떼어낸 것만으로 빠진다. 여기서 또 깎으면
+                            // 기본값까지 줄어 이중 차감이 된다.
                             break;
                         }
                     }));

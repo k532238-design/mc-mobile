@@ -124,14 +124,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             if (g.Form != Form.AlterEgo) { g.Say("아스가르드를 위하여!는 일상 형태에서만 사용할 수 있습니다."); return; }
             // 탐색은 플레이어가 고른다(덱 맨 앞 카드를 자동으로 주지 않는다).
-            var candidates = g.Deck.Where(c => Game.TraitsContain(c.Def.Traits, "Asgard"))
-                             .Concat(g.Discard.Where(c => Game.TraitsContain(c.Def.Traits, "Asgard"))).ToList();
+            var candidates = g.Deck.Where(c => g.HasTrait(c, "Asgard"))
+                             .Concat(g.Discard.Where(c => g.HasTrait(c, "Asgard"))).ToList();
             if (candidates.Count == 0) { g.Say("[[아스가르드]] 카드를 찾지 못했습니다."); g.Shuffle(g.Deck); return; }   // v3.15.18 — 06004 탐색(RRG p.39)
             // 구간8 — 사용한다고 눌렀으므로 탐색 취소 불가(강제 탐색 공용 헬퍼).
             Card found = candidates.Count == 1 ? candidates[0] : g.PickSearchCandidate("아스가르드를 위하여! — [[아스가르드]] 카드", candidates);
             if (found == null) { g.Say("아스가르드를 위하여!: [[아스가르드]] 카드를 찾지 못했습니다."); g.Shuffle(g.Deck); return; }
             g.Deck.Remove(found); g.Discard.Remove(found);
-            g.ResetCard(found); found.Zone = Zone.Hand; g.Hand.Add(found);
+            g.ResetCard(found); found.Zone = Zone.Hand; g.EnterHand(g.Active, found);
             g.Shuffle(g.Deck);
             g.Say($"아스가르드를 위하여!: {Josa.Eul(found.Name)} 손에 넣습니다.");
             return;
@@ -158,7 +158,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.Play.Remove(mj);
             g.ResetCard(mj);
             mj.Zone = Zone.Hand;
-            g.Hand.Add(mj);
+            g.EnterHand(g.Active, mj);
             g.Say("망치 던지기: 묠니르가 손으로 돌아옵니다.");
             return;
         }
@@ -437,7 +437,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 : g.PickCharacter("신비학 연구 — 닥터 스트레인지 카드", candidates);
             if (found == null) { g.Say("신비학 연구: 카드를 고르지 않아 찾지 않았습니다."); g.Shuffle(g.Deck); return; }
             g.Deck.Remove(found); g.Discard.Remove(found);
-            g.ResetCard(found); found.Zone = Zone.Hand; g.Hand.Add(found);
+            g.ResetCard(found); found.Zone = Zone.Hand; g.EnterHand(g.Active, found);
             g.Shuffle(g.Deck);
             g.Say($"신비학 연구: {Josa.Eul(found.Name)} 손에 넣습니다.");
             return;
@@ -552,9 +552,8 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 g.Say($"이리 와!: {Josa.Eun(target.Name)} 이미 당신과 교전 중이라 다시 교전하지 않습니다.");
                 return;
             }
-            target.EngagedWith = g.Active;
+            target.EngagedWith = g.Active;   // 큰 변경 1 — 덤벼라! 등 교전 반응은 교전 훅이 제시한다
             g.Say($"이리 와!: 비행 — {Josa.Wa(target.Name)} 교전합니다.");
-            g.OfferThorBringItOn();   // 교전 반응(토르 "덤벼라!")
             g.Ui.Animate(AnimKind.Banner, null, "교전!");
             g.Ui.Refresh();
         }
@@ -713,7 +712,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             if (g.Form != Form.AlterEgo) { g.Say("생텀 생토럼은 일상 형태에서만 사용할 수 있습니다."); g.Ui.Sound(SoundKind.Deny); return; }
-            var spells = g.Discard.Where(x => Game.TraitsContain(x.Def.Traits, "Spell")).ToList();
+            var spells = g.Discard.Where(x => g.HasTrait(x, "Spell")).ToList();
             Card pick = spells.Count == 0 ? null : g.PickCharacter("생텀 생토럼 — 덱에 섞을 주문", spells);
             if (spells.Count > 0 && pick == null) return;
             c.Exhausted = true;
@@ -747,7 +746,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             g.Discard.Remove(pick);
             g.ResetCard(pick);
             pick.Zone = Zone.Hand;
-            g.Hand.Add(pick);
+            g.EnterHand(g.Active, pick);
             g.Say($"제29 안전가옥: {Josa.Eul(pick.Name)} 손에 넣습니다.");
             return;
         }
@@ -1051,7 +1050,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 {
                     g.Deck.Remove(found);
                     found.Zone = Zone.Hand;
-                    g.Hand.Add(found);
+                    g.EnterHand(g.Active, found);
                     g.Say($"브라더 부두: 덱 맨 위 5장에서 {Josa.QEul(found.Name)} 손에 넣습니다.");
                 }
                 else g.Say("브라더 부두: 이벤트 카드를 손에 넣지 않았습니다.");

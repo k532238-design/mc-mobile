@@ -329,9 +329,9 @@ namespace MarvelChampionsPC.Engine
 
         // ══════════════════════════════════════════════════════ 조우 세트 공통 훅
 
-        public bool IsHoodBrute(Card c) => c != null && c.Def != null && TraitsContain(c.Def.Traits, "Brute");
-        public bool IsHoodElite(Card c) => c != null && c.Def != null && TraitsContain(c.Def.Traits, "Elite");
-        public bool IsHoodCriminal(Card c) => c != null && c.Def != null && TraitsContain(c.Def.Traits, "Criminal");
+        public bool IsHoodBrute(Card c) => c != null && c.Def != null && HasTrait(c, "Brute");
+        public bool IsHoodElite(Card c) => c != null && c.Def != null && HasTrait(c, "Elite");
+        public bool IsHoodCriminal(Card c) => c != null && c.Def != null && HasTrait(c, "Criminal");
 
         /// <summary>하수인 활성화 전의 강제 난입 — 24018 그림 형제. 처리했으면 true.</summary>
         public bool HoodBeforeMinionActivation(Card minion)
@@ -535,8 +535,12 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// 지금 플레이어가 조종하는 해당 종류 카드 — 플레이 영역뿐 아니라 아이덴티티·동료에
-        /// 장착된 업그레이드도 포함한다(장착된 업그레이드는 Play 목록에 없다).
+        /// 지금 플레이어가 조종하는 해당 종류 카드 — 플레이 영역뿐 아니라 장착된
+        /// 업그레이드도 포함한다(장착된 업그레이드는 Play 목록에 없다).
+        /// 잔존 근사 12 — 호스트는 아이덴티티·동료만이 아니다. 서포트 등 내 플레이
+        /// 영역 카드에 장착된 업그레이드, 적(빌런·하수인)·음모에 붙은 플레이어
+        /// 업그레이드(거미줄 포획 01009·미행 03032 등)도 조종자는 낸 플레이어라
+        /// "you control"이다(사냥꾼 크레이븐 27097·고급 패션 27109 후보).
         /// </summary>
         public List<Card> HoodControlledCards(params CardType[] kinds)
         {
@@ -544,22 +548,28 @@ namespace MarvelChampionsPC.Engine
             // 구간23 재검수 — 내 캐릭터에 장착됐어도 조종자가 다른 플레이어면
             // "you control"이 아니다. Owner가 비어 있는(셋업·테스트) 카드는
             // 지금까지처럼 내 것으로 본다.
-            if (Identity != null)
-                pool.AddRange(Identity.Attachments.Where(c => c.Def != null && kinds.Contains(c.Def.Kind)
-                    && (c.Owner == null || c.Owner == Active)));
-            foreach (Card ally in Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList())
-                pool.AddRange(ally.Attachments.Where(c => c.Def != null && kinds.Contains(c.Def.Kind)
-                    && (c.Owner == null || c.Owner == Active)));
-            // 구간3 재검수 — 다른 플레이어의 아이덴티티·동료에게 장착했지만 조종자는
+            void AddAttachmentsOf(Card host, bool ownerMayBeNull)
+            {
+                if (host == null || host.Attachments == null) return;
+                pool.AddRange(host.Attachments.Where(c => c.Def != null && !c.FaceDown && kinds.Contains(c.Def.Kind)
+                    && (c.Owner == Active || (ownerMayBeNull && c.Owner == null))));
+            }
+            if (Identity != null) AddAttachmentsOf(Identity, true);
+            // 내 플레이 영역의 모든 카드가 호스트일 수 있다(동료·서포트·업그레이드 등).
+            foreach (Card host in Play.ToList()) AddAttachmentsOf(host, true);
+            // 구간3 재검수 — 다른 플레이어의 카드에 장착했지만 조종자는
             // 지금 플레이어인 업그레이드도 "you control"이다(01173·01188 등).
             foreach (PlayerState pl in Players)
             {
                 if (pl == null || pl == Active) continue;
-                if (pl.Identity != null)
-                    pool.AddRange(pl.Identity.Attachments.Where(c => c.Def != null && kinds.Contains(c.Def.Kind) && c.Owner == Active));
-                foreach (Card ally in pl.Play.Where(c => c.Def != null && c.Def.Kind == CardType.Ally).ToList())
-                    pool.AddRange(ally.Attachments.Where(c => c.Def != null && kinds.Contains(c.Def.Kind) && c.Owner == Active));
+                AddAttachmentsOf(pl.Identity, false);
+                foreach (Card host in pl.Play.ToList()) AddAttachmentsOf(host, false);
             }
+            // 적·음모 호스트 — 소유자가 지금 플레이어인 플레이어 카드만 조종 카드다.
+            // 소유자 없는 조우 장착물은 조우 측이라 넣지 않는다.
+            foreach (Card host in Enemies.ToList()) AddAttachmentsOf(host, false);
+            foreach (Card host in SideSchemes.ToList()) AddAttachmentsOf(host, false);
+            AddAttachmentsOf(MainScheme, false);
             return pool.Distinct().ToList();
         }
 

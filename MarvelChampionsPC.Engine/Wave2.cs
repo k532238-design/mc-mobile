@@ -685,7 +685,10 @@ namespace MarvelChampionsPC.Engine
         private void ToSideSchemeDiscard(Card c)
         {
             if (c == null) return;
-            _sideSchemeDiscard.Add(c);
+            // 봇 전 조합(2026-12-26) — 같은 음모가 두 번 들어가 복제되던 것 방지.
+            // Zone도 함께 바꿔야 격파 재진입 가드(Zone=Play 검사)가 동작한다.
+            if (!_sideSchemeDiscard.Contains(c)) _sideSchemeDiscard.Add(c);
+            c.Zone = Zone.EncounterDiscard;
         }
 
         /// <summary>v3.15.7 — 부가 음모 버린 더미에서 뺀다(깨어난 잠자는 자 04140 — 게임에서 제거).</summary>
@@ -820,17 +823,17 @@ namespace MarvelChampionsPC.Engine
             if (c == null) return;
             if (_revealRepeat) { RefreshEnvironmentTraits(); return; }
             // v3.15.12 — C4: MTS 에보니 모의 [[주문]] 환경은 서로를 밀어내지 않는다(여러 장이 함께 쌓인다).
-            bool spellEnv = c.Def != null && c.Def.Kind == CardType.Environment && TraitsContain(c.Def.Traits, "Spell");
+            bool spellEnv = c.Def != null && c.Def.Kind == CardType.Environment && HasTrait(c, "Spell");
             // 24060~24063 약탈의 거리 [[배경]] 환경은 다른 [[배경]] 환경만 버린다.
             // (영속인 24049 강적 같은 다른 환경까지 밀어내면 안 되고, 다른 플레이어
             //  영역에 놓인 배경도 함께 버려야 배경이 둘 남지 않는다.)
-            bool settingEnv = c.Def != null && c.Def.Kind == CardType.Environment && TraitsContain(c.Def.Traits, "Setting");
+            bool settingEnv = c.Def != null && c.Def.Kind == CardType.Environment && HasTrait(c, "Setting");
             if (suppressWhenRevealed) { /* 구간25 A4 — 다른 환경 버리기(공개될 때)를 하지 않는다 */ }
             else if (settingEnv)
             {
                 // 구간11 재검수 C — 다른 시간대 환경은 밀어내지 않는다.
                 foreach (Card other in AllPlay.Where(x => x != c && x.Def != null && KangCardInActiveZone(x) &&
-                             x.Def.Kind == CardType.Environment && TraitsContain(x.Def.Traits, "Setting")).ToList())
+                             x.Def.Kind == CardType.Environment && HasTrait(x, "Setting")).ToList())
                 {
                     foreach (PlayerState p in Players) p.Play.Remove(other);
                     other.Zone = Zone.EncounterDiscard;
@@ -845,7 +848,7 @@ namespace MarvelChampionsPC.Engine
             else if (!IsGmw && !spellEnv && !(Scenario != null && Scenario.Setup == "absorbing_man"
                      && MainScheme != null && MainScheme.Def.Code == "04079" && IsTextBlanked(MainScheme)))
             {   // 구간6 재검수: 아무도 지나갈 수 없다(04079) 본문 무효면 다른 환경 버리기 강제 난입 없음
-                foreach (Card other in AllPlay.Where(x => x != c && KangCardInActiveZone(x) && x.Def.Kind == CardType.Environment && !x.Def.Permanent && !W93IsProtectedEnv(x) && !W113IsProtectedEnv(x) && !TraitsContain(x.Def.Traits, "Board Member")).ToList())   // v3.16.14 — 구금실·어댑토이드 환경·지원대·이사 환경은 밀려나지 않는다 · Wave 11 구간 C 캠페인/재난/데일리 뷰글/대중의 지지 보호 · 구간6: 2인 전체 영역에서 버린다
+                foreach (Card other in AllPlay.Where(x => x != c && KangCardInActiveZone(x) && x.Def.Kind == CardType.Environment && !x.Def.Permanent && !W93IsProtectedEnv(x) && !W113IsProtectedEnv(x) && !HasTrait(x, "Board Member")).ToList())   // v3.16.14 — 구금실·어댑토이드 환경·지원대·이사 환경은 밀려나지 않는다 · Wave 11 구간 C 캠페인/재난/데일리 뷰글/대중의 지지 보호 · 구간6: 2인 전체 영역에서 버린다
                 {
                     foreach (PlayerState p in Players) p.Play.Remove(other);
                     other.Zone = Zone.EncounterDiscard;

@@ -420,7 +420,7 @@ namespace MarvelChampionsPC.Engine
         public int W94DisavowedCostIncrease(CardDef def)
         {
             if (def == null || !W94DisavowedInPlay) return 0;
-            return TraitsContain(def.Traits, "S.H.I.E.L.D.") ? 1 : 0;
+            return HasTraitForDef(def, "S.H.I.E.L.D.") ? 1 : 0;
         }
 
         /// <summary>공식 제명 공개 — 플레이 중인 S.H.I.E.L.D. 카드마다 위협 1.
@@ -739,7 +739,7 @@ namespace MarvelChampionsPC.Engine
                             {
                                 p.Deck.Remove(found);
                                 found.Zone = Zone.Hand;
-                                p.Hand.Add(found);
+                                EnterHand(p, found);
                                 Say($"{label}: {Josa.Iga(p.Label)} 덱에서 {Josa.Eul(found.Name)} 찾아 손에 넣습니다.");
                             }
                             Shuffle(p.Deck);

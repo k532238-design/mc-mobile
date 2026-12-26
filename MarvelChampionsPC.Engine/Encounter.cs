@@ -211,7 +211,7 @@ namespace MarvelChampionsPC.Engine
         /// "손에서 플레이한 뒤" 판정이나 결제 자원 판정이 어긋날 수 있었다.
         /// 공개 밖이면 false를 돌리고 호출부가 바로 해결한다.
         /// </summary>
-        public bool DeferAllyEnterReaction(Card ally, Func<bool> resolve, bool forced = false)
+        public bool DeferAllyEnterReaction(Card ally, Func<bool> resolve, bool forced = false, string name = null)
         {
             if (ally == null || resolve == null || !IsRevealing) return false;
             bool byPlay = AllyEnteringByPlay;
@@ -219,7 +219,7 @@ namespace MarvelChampionsPC.Engine
             PlayerState playedBy = AllyEnteringPlayedBy;
             PlayerState active = Active;
             PaymentResult pay = active != null ? active.PlayingPayment : null;
-            return TryDeferRevealResponse(ally.Name, "동료가 들어온 뒤", () =>
+            return TryDeferRevealResponse(name ?? ally.Name, "동료가 들어온 뒤", () =>
             {
                 bool prevByPlay = AllyEnteringByPlay;
                 bool prevFromHand = AllyEnteringFromHand;
@@ -247,6 +247,22 @@ namespace MarvelChampionsPC.Engine
                     AllyEnteringPlayedBy = prevPlayedBy;
                 }
             }, forced);
+        }
+
+        /// <summary>
+        /// 큰 변경 2(2026-12-25) — 동료 진입에 반응하는 "다른 카드" 후크
+        /// (유토피아·데인저 룸·노웨어·스파이더우먼·미끄러운 지면 등)의 공개
+        /// 연기. 정리 3단계 항목8은 진입한 동료 자신의 반응(115코드)만 큐에
+        /// 넣고 이 후크들은 공개 중 즉시 해결됐다. 이제 같은 큐(진입 맥락
+        /// 캡처 포함)에 넣어 공개 1~4단계 뒤에 해결한다. 진입 상태
+        /// (소진 상태로 들어옴·강인함)는 반응이 아니라 여기서 다루지 않는다.
+        /// 공개 밖이면 바로 실행한다.
+        /// </summary>
+        public void DeferOtherAllyEnterReaction(string name, Card ally, bool forced, Action resolve)
+        {
+            if (ally == null || resolve == null) return;
+            if (!DeferAllyEnterReaction(ally, () => { resolve(); return true; }, forced, name))
+                resolve();
         }
 
         /// <summary>
@@ -697,68 +713,100 @@ namespace MarvelChampionsPC.Engine
         public bool IsCardInAnyZone(Card c)
         {
             if (c == null) return false;
-            var roots = new List<Card>();
-            void AddAll(IEnumerable<Card> cards)
+            var roots = ZoneRootsForAudit()
+                .Where(x => x.zone != "부스트카드" && x.zone != "지연부스트")
+                .Select(x => x.card).ToList();
+            return CardReachableFrom(c, roots);
+        }
+
+        /// <summary>
+        /// 열거 가능한 모든 구역의 카드 + 구역 이름(봇 전 조합 불변식 검사용).
+        /// alias=true인 구역은 설계상 다른 구역과 같은 인스턴스를 함께 가리키는
+        /// 별칭 목록이라 중복으로 세지 않는다(따로빼둠·부스트 추적·빌런/메인 별칭 등).
+        /// 새 전용 덱·보관소를 만들면 여기에 반드시 추가해야 봇 유실 오탐이 안 난다.
+        /// </summary>
+        public List<(Card card, string zone, bool alias)> ZoneRootsForAudit()
+        {
+            var list = new List<(Card, string, bool)>();
+            void AddAll(IEnumerable<Card> cards, string zone, bool alias = false)
             {
-                if (cards != null) roots.AddRange(cards);
+                if (cards == null) return;
+                foreach (Card c in cards.ToList())
+                    if (c != null) list.Add((c, zone, alias));
             }
-            AddAll(EncounterDeck);
-            AddAll(EncounterDiscard);
-            AddAll(SideSchemes);
-            AddAll(Minions);
-            AddAll(SetAside);
-            AddAll(Collection);
-            AddAll(VictoryDisplay);
-            AddAll(RemovedFromGame);
-            AddAll(CrewVillains);
-            AddAll(CrewSchemes);
-            AddAll(SmMains);
-            AddAll(TdSchemes);
-            AddAll(_sideSchemeDeck);
-            AddAll(_sideSchemeDiscard);
-            AddAll(_experimentalWeapons);
-            AddAll(MtsStoneDeck);
-            AddAll(MtsStoneDiscard);
-            AddAll(MtsLokiSetAside);
-            AddAll(W66ShowDeck);
-            AddAll(W94BoardCards);
-            AddAll(W101UnderSkrullBusiness);
-            AddAll(W102SetAsidePlayerCards);
-            AddAll(W102NegativeZonePrisoners);
-            AddAll(W103SetAsidePlayerCards);
-            AddAll(W104SetAsidePlayerCards);
-            AddAll(W92SetAsideCaptives);
-            AddAll(W93HoldingDeck);
-            AddAll(W93SetAsideAdaptoidEnvs);
-            AddAll(W93SetAsideThunderbolts);
-            AddAll(W99SetAsideGazes);
-            AddAll(W113SetAsideSchemes);
-            AddAll(W113CampaignEnvs);
-            AddAll(W113ProtectionSchemes);
-            AddAll(CrewInactiveDeckCards());
-            foreach (var kv in W96ObligationTucked) AddAll(kv.Value);
-            foreach (var kv in W96Tucked) AddAll(kv.Value);
-            foreach (var kv in _w111EchoTucked) AddAll(kv.Value);
-            foreach (var kv in _w106LaborDecks) AddAll(kv.Value);
-            foreach (var kv in _w106GiftDecks) AddAll(kv.Value);
-            foreach (var kv in _w116NinjaDecks) AddAll(kv.Value);
-            if (Villain != null) roots.Add(Villain);
-            if (MainScheme != null) roots.Add(MainScheme);
+            AddAll(EncounterDeck, "조우덱");
+            AddAll(EncounterDiscard, "조우버린더미");
+            AddAll(SideSchemes, "부가음모");
+            AddAll(Minions, "하수인");
+            AddAll(Collection, "수집품");
+            AddAll(VictoryDisplay, "승리영역");
+            AddAll(RemovedFromGame, "게임제외");
+            AddAll(CrewVillains, "빌런들");
+            AddAll(CrewUnderVillains, "크루아래빌런");
+            AddAll(SmMains, "메인음모들");
+            AddAll(TdSchemes, "타워메인음모");
+            AddAll(_sideSchemeDeck, "부가음모덱");
+            AddAll(_sideSchemeDiscard, "부가음모버린더미");
+            AddAll(_experimentalWeapons, "실험용무기덱");
+            AddAll(MtsStoneDeck, "인피니티스톤덱");
+            AddAll(MtsStoneDiscard, "인피니티스톤버린더미");
+            AddAll(MtsLokiSetAside, "로키따로빼둠");
+            AddAll(W66ShowDeck, "쇼덱");
+            AddAll(W101UnderSkrullBusiness, "스크럴사업아래");
+            AddAll(W102SetAsidePlayerCards, "따로빼둔플레이어카드");
+            AddAll(W102NegativeZonePrisoners, "네거티브존포로");
+            AddAll(W103SetAsidePlayerCards, "따로빼둔플레이어카드");
+            AddAll(W104SetAsidePlayerCards, "따로빼둔플레이어카드");
+            AddAll(W92SetAsideCaptives, "따로빼둔포로");
+            AddAll(W93HoldingDeck, "구금실덱");
+            AddAll(W93SetAsideAdaptoidEnvs, "따로빼둔환경");
+            AddAll(W93SetAsideThunderbolts, "따로빼둔썬더볼트");
+            AddAll(W99SetAsideGazes, "따로빼둔시선");
+            AddAll(W113SetAsideSchemes, "따로빼둔메인음모");
+            AddAll(W113CampaignEnvs, "캠페인환경");
+            AddAll(CrewInactiveDeckCards(), "크루비활성덱");
+            AddAll(W83MissionAllies, "임무동료");
+            AddAll(W83MissionMinions, "임무하수인");
+            AddAll(Wave4BPhaseEndDiscard, "페이즈종료버릴카드", alias: true); // 플레이 중 추적 목록
+            AddAll(DealtEncounterCards, "나눠진조우카드");
+            foreach (var kv in W96ObligationTucked) AddAll(kv.Value, "의무아래카드");
+            foreach (var kv in W96Tucked) AddAll(kv.Value, "끼워넣은카드");
+            foreach (var kv in _w111EchoTucked) AddAll(kv.Value, "에코끼워넣은카드");
+            foreach (var kv in _w106LaborDecks) AddAll(kv.Value, "과업덱");
+            foreach (var kv in _w106GiftDecks) AddAll(kv.Value, "선물덱");
+            foreach (var kv in _w116NinjaDecks) AddAll(kv.Value, "닌자덱");
+            // 지연 공개 중인 공격 부스트 — 게임이 활성화 도중 끝나도 여기 남아 있다.
+            foreach (var entry in _pendingAttackBoosts) AddAll(entry.PreDealt, "지연부스트");
+            if (_preDealtBoostCards != null) AddAll(_preDealtBoostCards, "지연부스트", alias: true);
             foreach (PlayerState p in Players)
             {
                 if (p == null) continue;
-                if (p.Identity != null) roots.Add(p.Identity);
-                AddAll(p.Deck);
-                AddAll(p.Hand);
-                AddAll(p.Discard);
-                AddAll(p.Play);
-                AddAll(p.InvocationDeck);
-                AddAll(p.InvocationDiscard);
-                AddAll(p.FacedownEncounters);
-                AddAll(p.W64WeatherDeck);
-                AddAll(p.SmIdentityBoosts);
+                string who = "P" + (p.Index + 1) + " ";
+                if (p.Identity != null) list.Add((p.Identity, who + "아이덴티티", false));
+                AddAll(p.Deck, who + "덱");
+                AddAll(p.Hand, who + "손패");
+                AddAll(p.Discard, who + "버린더미");
+                AddAll(p.Play, who + "플레이");
+                AddAll(p.InvocationDeck, who + "인보케이션덱");
+                AddAll(p.InvocationDiscard, who + "인보케이션버림");
+                AddAll(p.FacedownEncounters, who + "뒷면조우");
+                AddAll(p.W64WeatherDeck, who + "날씨덱");
+                AddAll(p.SmIdentityBoosts, who + "아이덴티티부스트");
+                AddAll(W111SenseDeck(p), who + "감각덱");
+                AddAll(W105Tucked(p), who + "끼워넣은카드", alias: true); // 이온 신체 구조 부착물 별칭
             }
-            return CardReachableFrom(c, roots);
+            // 별칭 구역 — 같은 인스턴스가 정본 구역에도 있어 중복으로 세지 않는다.
+            AddAll(SetAside, "따로빼둠", alias: true);
+            AddAll(CrewSchemes, "크루음모", alias: true);
+            AddAll(W94BoardCards, "보드카드", alias: true);
+            AddAll(W113ProtectionSchemes, "보호비메인음모", alias: true);
+            AddAll(W6RoleUpgradesInPlay, "역할업그레이드", alias: true);
+            AddAll(BoostCards, "부스트카드", alias: true);
+            // 중첩 활성화로 쌓아 둔 바깥 부스트 카드도 실제 보관 구역이다.
+            foreach (var frame in _boostStateStack) AddAll(frame.Cards, "부스트카드", alias: true);
+            if (Villain != null) list.Add((Villain, "빌런", true));
+            if (MainScheme != null) list.Add((MainScheme, "메인음모", true));
+            return list;
         }
 
         /// <summary>카드가 실제로 플레이 영역(플레이어 플레이·하수인·부가 음모·
@@ -864,7 +912,7 @@ namespace MarvelChampionsPC.Engine
                 if (!GameEnded) RevealEncounterCard("S.H.I.E.L.D. 요원들");
                 return;
             }
-            if (!pirouetteSuppressed) W113OnEncounterRevealed(c, Active);   // Wave 11 구간 C — 츄리닝 끼운 하수인·캠페인 동료 메리 뒤집기
+            if (!pirouetteSuppressed) W113OnEncounterRevealed(c, revealer ?? Active);   // 구간63 A3 — 공개한 플레이어 기준   // Wave 11 구간 C — 츄리닝 끼운 하수인·캠페인 동료 메리 뒤집기
             switch (c.Def.Kind)
             {
                 case CardType.Minion: PutMinion(c, !pirouetteSuppressed); break;
@@ -921,7 +969,18 @@ namespace MarvelChampionsPC.Engine
                     break;
                 // v3.15 — 롱샷: 조우 덱에서 공개되면 조종 아래 플레이에 놓인다.
                 case CardType.Ally:
-                    if (IsMojoMania) W66LongshotReveal(c); else ToEncounterDiscard(c);
+                    if (IsMojoMania) W66LongshotReveal(c);
+                    // 구간62 E2 — 가게 주인(60139): 공개될 때 조종 아래 플레이에
+                    // 놓고 쇄도를 얻는다(취소되면 버려진다).
+                    else if (c.Def.Code == "60139" && !pirouetteSuppressed)
+                    {
+                        if (revealer != null && revealer != Active)
+                        {
+                            using (As(revealer)) W113ShopProprietorRevealed(c);
+                        }
+                        else W113ShopProprietorRevealed(c);
+                    }
+                    else ToEncounterDiscard(c);
                     break;
                 default:
                     // v3.0 — 매드 타이탄: 조우 덱에 섞인 [[코스믹 존재]] 이벤트(21042·21048·21054·21060).
@@ -1208,8 +1267,9 @@ namespace MarvelChampionsPC.Engine
                         req.Options.AddRange(BuildPaymentOptions(card));
                         PaymentResult pay = Ui.Pay(req);
                         if (pay == null || pay.Cancelled) { Say($"{card.Name} 취소"); return false; }
-                        ApplyPayment(pay, cost);
+                        ApplyPayment(pay, cost, card);
                     }
+                    else ConsumeOneShotDiscounts(card);
                     DiscardFromHand(card);
                     Say($"{card.Name}: '{treachery.Name}'의 공개될 때 효과를 취소합니다. 대신 {Josa.Iga(Villain.Name)} 공격합니다.");
                     Ui.Animate(AnimKind.Banner, null, card.Name);
@@ -1325,9 +1385,12 @@ namespace MarvelChampionsPC.Engine
                 VillainScheming(source);
                 return;
             }
+            // 구간59 E2 — 카드 효과 공격도 활성화다(RRG ACTIVATION): 밀도 제어(57050) 강제 난입.
+            W104BeforeVisionActivation(true);
             W94ZemoActivationInterrupt();   // v3.16.14 — 가면 벗음 제모 ★ 강제 난입(부스트 계산 앞)
             // Wave 11 구간 C — 킹핀 1면은 공격 대신 암약한다(카드 효과 공격도).
-            if (W113KingpinSide1(Villain) && !IsTextBlanked(Villain))
+            // 구간63 P5 — "당신을 공격할 때"라 동료가 직접 대상인 공격은 대체하지 않는다.
+            if (targetedAlly == null && W113KingpinSide1(Villain) && !IsTextBlanked(Villain))
             {
                 Say($"{Villain.Name}: 뒤에서 조종하는 면이라 공격 대신 암약합니다. ({source})");
                 if (skipBoost) SkipBoostForScheme = true;   // 묶음3 B13 — 부스트 금지는 대체된 암약에도 이어진다
@@ -1369,14 +1432,15 @@ namespace MarvelChampionsPC.Engine
             if (skipBoost) Say("이번 공격에는 부스트 카드를 주지 않습니다.");
             W83BeforeVillainAttack(Villain);   // 웨이브8 검수 — 카드 효과 공격도 강제 난입
             Card w111VillainAttacker = Villain;
-            W111OfferEnemyAttackInterrupts(Villain, Active);   // Wave 11 — 주목 끌기·강력한 펀치·홀로 맞서기·예민한 청각(부스트 공개 전)
-            if (GameEnded || Villain == null) { ClearPendingDefenseLabelPreAttack(w111VillainAttacker); return; }
+            PlayerState w111Redirected = W111OfferEnemyAttackInterrupts(Villain, Active);   // Wave 11 — 주목 끌기·강력한 펀치·홀로 맞서기·예민한 청각(부스트 공개 전)
+            if (w111Redirected != null) targetedAlly = null;   // 잔존 근사 23 — 청각 전환이 동료 직접 대상보다 우선
+            if (GameEnded || Villain == null) { ClearPendingDefenseLabelPreAttack(w111VillainAttacker); W111RestoreHearingRedirect(w111VillainAttacker); return; }
             // 구간5B — 부스트 공개는 방어자 선언 뒤로 미룬다.
             int boostNDeferred = boostN;
             int droneBonusDeferred = ultronDroneBonus;
             int atkBonusDeferred = atkBonus;
-            DeferAttackBoost(Villain, boostNDeferred, () => DrawBoostCards(boostNDeferred, source, BoostKind.Attack, VillainAtk + droneBonusDeferred + atkBonusDeferred)
-                + SmBoostIconsAfterDraw(source));   // v3.3 베놈: 아이덴티티의 뒷면 부스트 카드
+            DeferAttackBoost(Villain, boostNDeferred, () => DrawBoostCards(boostNDeferred, source, BoostKind.Attack, VillainAtk + droneBonusDeferred + atkBonusDeferred, boostForbidden: skipBoost)
+                + SmBoostIconsAfterDraw(source), skipBoost);   // v3.3 베놈: 아이덴티티의 뒷면 부스트 카드
             int dmgBefore = Identity != null ? Identity.Damage : 0;
             MachineGunDamageToIdentityThisAttack = 0;
             // v3.15.10 — 캉 (I)·(III) 강제 난입: 카드 효과로 인한 공격에서도 '위협 1 또는 공격 +2'를 묻는다.
@@ -1409,7 +1473,7 @@ namespace MarvelChampionsPC.Engine
                 ClearPendingDefenseLabelPreAttack(Villain);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
                 SmSandmanAttack(totalAtk, source, mockingbirdPrevent);
             }
-            else if (W72VillainAttackHitsHope())
+            else if (w111Redirected == null && W72VillainAttackHitsHope())
             {
                 // 웨이브7 검수 C — 시니스터의 최후 (3B): 호프를 공격하되 다른 캐릭터가 방어할 수 있다.
                 Say($"{Josa.Iga(Villain.Name)} 호프 서머스를 공격합니다. (피해 {totalAtk})");
@@ -1511,6 +1575,7 @@ namespace MarvelChampionsPC.Engine
                 V192AfterEnemyActivation(attackingVillain);
                 W81AfterEnemyActivation(attackingVillain);
             }
+            W111RestoreHearingRedirect(attackingVillain);   // 잔존 근사 23 — 청각 대상 전환 복원
             Ui.Refresh();
         }
 
@@ -1660,15 +1725,9 @@ namespace MarvelChampionsPC.Engine
                 KangTagCardZone(c);   // 구간11 재검수 C — 교전 상대가 없어져도 진입 시간대로 귀속
                 W95OfferTargetSpotter(c);   // Wave 9 — 표적 관측수(51038) 교전 난입
                 W83OnMinionEntered(c, isRevealed);   // 웨이브8 검수 — 프렐레이트·유니바이크 교전, 동적 키워드
-                // v3.8 — 예비 동작(25035): 하수인과 교전하게 될 때 카드를 버리고 히어로 준비.
-                // v3.15.16 — 교전은 공개 2단계라 반응은 공개가 끝날 때까지 대기한다(RRG p.38).
-                if (!GameEnded && !TryDeferRevealResponse(TriggeredAbility.OptionalResponse(
-                    "예비 동작", "하수인과 교전한 뒤",
-                    () => { V38OfferStandReady(c); return true; })))
-                    V38OfferStandReady(c);
+                // 큰 변경 1 — 예비 동작(25035)·일렉트로(31032) 등 "교전하면"
+                // 반응은 교전 훅(EngagementHook)이 등장 말미에 한 번만 해결한다.
                 W5FRefreshEnemyHp();      // v3.4 즈작스·일렉트로 체력 보정
-                // v3.5 — 31032 일렉트로: 교전한 뒤 손의 [energy] 카드를 장착한다.
-                if (c.Def.Code == "31032") W5FElectroEngage(c, "교전");
 
                 if (c.Def.Code == "01099") { /* 장착 카드 — 하수인 아님 */ }
                 if (c.Def.Code == "01102") c.Status |= Status.Tough;   // 샌드맨
@@ -1686,23 +1745,19 @@ namespace MarvelChampionsPC.Engine
             //   디스패치한다. 그래서 여기에 따로 부르지 않는다(두 번 실행 방지).
             W72GrantMinionToughness(c);   // 웨이브7 검수 C — 뮤턴트 반란(40189) 각 하수인 강인함
             W92OnMinionEntered(c);        // v3.16.14 — 바트록의 여단(50101) 각 하수인 강인함
-            if (!_revealRepeat && Minions.Contains(c)) W91OnMinionEntered(c, isRevealed);   // v3.16.14 — 프리즘 가루(50052)
-            if (!_revealRepeat) W93OnMinionEngaged(c, c.EngagedWith);   // v3.16.14 — 바트록·짜릿한 사랑 교전 난입
-            // 구간53 P6 — 공격 자세(54017)는 EngagedWith 세터 교전 훅(EngagementHook)이
-            // 등장·직접 대입 경로 모두에서 제시한다. 여기서 또 부르면 두 번 뜬다.
-            if (!_revealRepeat && Minions.Contains(c)) W101OnMinionEngaged(c);   // Wave 10 — 항공 엄호(56012)·패트리어트(56041)
+            // 항목28 — 프리즘 가루(50052)·항공 엄호(56012)는 "하수인이 들어온 뒤"
+            // 선택 반응이라 여기서 바로 제시하지 않고 신속(강제 반응) 뒤로 넘긴다
+            // (아래 플러시 뒤 선택 반응 묶음).
+            // 큰 변경 1 — 바트록·짜릿한 사랑·공격 자세 등 "교전하면" 반응은
+            // EngagedWith 세터 교전 훅(EngagementHook)이 등장·직접 대입 경로
+            // 모두에서 해결한다. 여기서 또 부르면 두 번 뜬다.
             if (!_revealRepeat && Minions.Contains(c)) W111OnMinionEngaged(c);   // Wave 11 — 교전 지정 뒤(확장 자리)
             // 가모라(22028) 동료 버리기는 강제 난입이라 진입 전(고유 차단 앞)에서 처리했다.
             OnWave1MinionEnter(c, isRevealed);
             OnWave2MinionEnter(c, isRevealed);
             SmAfterMinionEnter(c);   // v3.3 강인함·심비오트 괴수·모래 분신
             SmWristNavigatorEnter(c);
-            // 웨이브5 재검사 D — 27159 일렉트로: 당신과 교전한 뒤 강제 반응.
-            if (!_revealRepeat && Minions.Contains(c) &&
-                !TryDeferRevealResponse(TriggeredAbility.ForcedResponse(
-                    "일렉트로", "당신과 교전한 뒤",
-                    () => { SmSinisterAssaultEngage(c); return true; })))
-                SmSinisterAssaultEngage(c);
+            // 큰 변경 1 — 27159 일렉트로 교전 강제 반응은 교전 훅이 맡는다.
             // v3.10 — 협동(Teamwork) · 농구장(강인함).
             W6AfterMinionEntered(c);   // 웨이브6 검수 C — 협동은 모듈러를 다른 시나리오에 넣어도 동작해야 한다
             // v2.0 Phase 3 — "각 플레이어"(4.3 A) 하수인의 공개 효과.
@@ -1712,42 +1767,38 @@ namespace MarvelChampionsPC.Engine
             // Wave 10 — 국토 안보·영 어벤져스: 매 라운드 처음 공개되는 하수인 쇄도
             if (!_revealRepeat && isRevealed && Minions.Contains(c)) W104OnMinionRevealed(c);
             if (_revealRepeat) { Ui.Refresh(); return; }
-            // v3.15.16 — 아래 반응들은 공개 2단계(등장·교전)에 격발되므로, 공개 중이면
-            //   1~4단계가 끝날 때까지 대기 큐로 미룬다(RRG p.38). 공개 밖(놓기·직접 호출)은 즉시 해결한다.
-            // v1.9.3 — 매복(13017): 하수인이 교전하게 된 뒤의 자동 반응 창.
-            if (!TryDeferRevealResponse(TriggeredAbility.OptionalResponse(
-                "매복", "하수인과 교전한 뒤",
-                () => { V192OnMinionEnter(c); return true; })))
-                V192OnMinionEnter(c);
-            // 토르 — 하수인과 교전하게 된 뒤 카드 2장 (페이즈당 1회)
-            // v3.14.3 — "덤벼라!"는 히어로 형태의 반응이다. 일상(오딘손) 상태에서 발동해
-            //   페이즈 1회 횟수를 소모하던 것을 막는다.
-            if (!TryDeferRevealResponse(TriggeredAbility.OptionalResponse(
-                "덤벼라!", "하수인과 교전한 뒤",
-                () => OfferThorBringItOn())))
-                OfferThorBringItOn();
-
-            // 호크아이 — 하수인이 등장하면 화살 카운터를 써서 피해 2
+            Ui.Refresh();
+            // 큰 변경 1 — 등장 구간의 교전 반응(하수인 자체 강제·신속·매복·
+            // 덤벼라!·예비 동작·공격 자세·패트리어트·짜릿한 사랑)을 여기서
+            // 한 번만 해결한다. 공개 중이면 훅이 등급 순으로 대기 큐에 넣는다
+            // (RRG p.38·p.5 4a).
+            FlushPendingEngagements();
+            // 항목28 — "하수인이 등장한 뒤" 선택 반응(호크아이 01066/03012·
+            // 아이스맨 38010·프리즘 가루 50052·항공 엄호 56012·위도우의 이빨
+            // 08010)은 신속(강제 반응, 키워드)과 같은 격발 시점이라 강제 반응이
+            // 먼저 해결된다(RRG Appendix IV FAQ 08010과 같은 판정). 종전에는
+            // 호크아이·아이스맨·프리즘 가루·항공 엄호가 플러시보다 먼저 떠서
+            // 체력 2 이하 신속 하수인을 먼저 처치·기절시켜 신속 공격이
+            // 일어나지 않았다. 공개 중에는 대기 큐 등급(강제 41 < 선택 42)이
+            // 이 순서를 만들고, 공개 밖(놓기)에서는 아래 순서가 만든다.
             if (!TryDeferRevealResponse(TriggeredAbility.OptionalResponse(
                 "호크아이", "하수인이 등장한 뒤",
                 () => { OfferHawkeyeOnMinionEnter(c); return true; })))
                 OfferHawkeyeOnMinionEnter(c);
-            // 웨이브6 로그 검수 — 아이스맨(38010) 반응이 연결돼 있지 않았다.
             if (!TryDeferRevealResponse(TriggeredAbility.OptionalResponse(
                 "아이스맨", "하수인이 등장한 뒤",
                 () => { W65OfferIceman(c); return true; })))
                 W65OfferIceman(c);
-            Ui.Refresh();
-            // v1.8.7 — 신속(Quickstrike): 하수인이 필드에 등장(슬라이드)하고 텀을 둔 뒤에 공격한다.
-            // 호크아이 등 반응으로 이미 처치되었다면 공격하지 않는다.
-            // v3.15.16 — 신속은 "교전한 뒤" 강제 반응이라 공개가 끝날 때까지 대기한다(RRG p.38·p.5 4a).
-            if (!TryDeferRevealResponse(TriggeredAbility.ForcedResponse(
-                "신속", "하수인과 교전한 뒤",
-                () => { ResolveQuickstrike(c); return true; })))
-                ResolveQuickstrike(c);
-            // RRG Appendix IV FAQ(08010): 신속(키워드)과 위도우의 이빨(반응)은 같은 격발
-            //   시점이라 키워드가 먼저 해결된다. 공개 중에는 대기 큐 등급(강제 41 < 선택 42)이
-            //   이미 그렇게 정렬하고, 공개 밖(놓기)에서는 이 순서가 그 순서를 만든다.
+            if (Minions.Contains(c) &&
+                !TryDeferRevealResponse(TriggeredAbility.OptionalResponse(
+                    "프리즘 가루", "하수인이 등장한 뒤",
+                    () => { if (Minions.Contains(c)) W91OnMinionEntered(c, isRevealed); return true; })))
+                W91OnMinionEntered(c, isRevealed);
+            if (Minions.Contains(c) &&
+                !TryDeferRevealResponse(TriggeredAbility.OptionalResponse(
+                    "항공 엄호", "하수인이 등장한 뒤",
+                    () => { if (Minions.Contains(c)) W101OnMinionEngaged(c); return true; })))
+                W101OnMinionEngaged(c);
             if (!TryDeferRevealResponse(TriggeredAbility.OptionalResponse(
                 "위도우의 이빨", "하수인이 등장한 뒤",
                 () => { OfferPreparationMinionEnter(c); return true; })))
@@ -1814,19 +1865,32 @@ namespace MarvelChampionsPC.Engine
         /// 신속(Quickstrike) 하수인은 필드에 나온 뒤 곧바로 공격한다(v1.8.7).
         /// 등장 연출이 끝나도록 화면을 한 번 갱신하고 잠깐 기다린 뒤에 공격한다.
         /// </summary>
-        public void ResolveQuickstrike(Card minion)
+        /// <summary>이 하수인이 지금 신속을 가졌는가(인쇄·부여 전부). 교전 훅의 격발 판정도 이걸 쓴다.</summary>
+        public bool HasQuickstrike(Card minion)
         {
-            if (minion == null || GameEnded) return;
-            // 39049 광신도 — 크라켄 신속은 강제 반응 완료(광신도 버림) 뒤에 호출부가 해결한다.
-            if (W66IsQuickstrikeDeferred(minion)) return;
-            bool quick = ((minion.Def.Quickstrike || minion.Def.Code == "01167" || minion.Def.Code == "02038" || minion.Def.Code == "03028") && !IsTextBlanked(minion)) || W6BrotherhoodQuickstrike(minion) // 구간5 재검수 — 하드코드 신속도 본문 무효면 없음
+            if (minion == null || minion.Def == null) return false;
+            return ((minion.Def.Quickstrike || minion.Def.Code == "01167" || minion.Def.Code == "02038" || minion.Def.Code == "03028") && !IsTextBlanked(minion)) || W6BrotherhoodQuickstrike(minion) // 구간5 재검수 — 하드코드 신속도 본문 무효면 없음
                 || (minion.Def.Code == "27121" && SmSymbioteEnvironments().Count > 0)   // 웨이브5 재검사 C — 심비오트 환경이 있는 동안 신속
                 || W72MarauderQuickstrike(minion)   // 웨이브7 검수 B — 뮤턴트 사냥꾼(40101) 신속 부여
                 || (minion.Def.Code == "48027" && !IsTextBlanked(minion)) || W83HasQuickstrike(minion)   // 나이트크롤러 검수 — 아자젤 신속 / 웨이브8 검수 — 동적 신속
                 || W92HasQuickstrike(minion)   // v3.16.14 — 포로 구출(3B) 전문가: 각 하수인 신속
                 || W113EscortKeyword(minion, "quickstrike")   // Wave 11 구간 C — 호위 차량(60130) 속도 6 이상 신속
                 || W66MinionsHaveQuickstrike;   // v3.15 모조 파일(호러)
-            if (!quick) return;
+        }
+
+        public void ResolveQuickstrike(Card minion)
+        {
+            if (minion == null || GameEnded) return;
+            // 교전 상대가 활성 플레이어가 아니면 그 플레이어 기준으로 공격한다
+            // (교전 변경으로 신속이 격발한 경우 — RRG QUICKSTRIKE: 교전한 플레이어를 공격).
+            if (minion.EngagedWith != null && !ReferenceEquals(minion.EngagedWith, Active))
+            {
+                using (As(minion.EngagedWith)) ResolveQuickstrike(minion);
+                return;
+            }
+            // 39049 광신도 — 크라켄 신속은 강제 반응 완료(광신도 버림) 뒤에 호출부가 해결한다.
+            if (W66IsQuickstrikeDeferred(minion)) return;
+            if (!HasQuickstrike(minion)) return;
             if (!Minions.Contains(minion) || minion.Damage >= minion.MaxHp)
             {
                 Say($"{Josa.Eun(minion.Name)} 이미 처치되어 신속 공격을 하지 않습니다.");
@@ -2605,7 +2669,7 @@ namespace MarvelChampionsPC.Engine
             // (퇴거 통지·가족의 응급상황은 쇄도가 있어 손패가 비었거나 이미 기절이어도 부분 해결된다.)
             // 2026-12-15 의무 감사 — 장착된 업그레이드도 "조종하는 업그레이드"다(Play에만 없음).
             var bpUpgradesForChoice = discardUpgrade
-                ? HoodControlledCards(CardType.Upgrade).Where(x => !x.Def.Permanent && (x.Def.Traits ?? "").Contains("Black Panther")).ToList() // 영속 제외
+                ? HoodControlledCards(CardType.Upgrade).Where(x => !x.Def.Permanent && HasTrait(x, "Black Panther")).ToList() // 영속 제외
                 : null;
             bool secondAvailable = discardUpgrade
                 ? bpUpgradesForChoice != null && bpUpgradesForChoice.Count > 0
@@ -2719,7 +2783,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 else if (discardUpgrade)
                 {
-                    var upgrades = bpUpgradesForChoice ?? Play.Where(x => x.Def.Kind == CardType.Upgrade && !x.Def.Permanent && (x.Def.Traits ?? "").Contains("Black Panther")).ToList(); // 영속 제외
+                    var upgrades = bpUpgradesForChoice ?? Play.Where(x => x.Def.Kind == CardType.Upgrade && !x.Def.Permanent && HasTrait(x, "Black Panther")).ToList(); // 영속 제외
                     if (upgrades.Count > 0)
                     {
                         // 코어 재검사 — 강제 버리기라 선택 취소로 우회할 수 없다.

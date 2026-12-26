@@ -256,7 +256,7 @@ namespace MarvelChampionsPC.Engine
                     p.Discard.Remove(c);
                     ResetCard(c);
                     c.Zone = Zone.Hand;
-                    p.Hand.Add(c);
+                    EnterHand(p, c);
                     Shuffle(p.Deck);
                     Say($"평판 17: {Josa.Iga(p.Label)} Planning Ahead로 기록한 {Josa.QEul(c.Name)} 찾아 손에 넣습니다.");
                 }

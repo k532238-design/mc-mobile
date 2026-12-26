@@ -377,6 +377,9 @@ namespace MarvelChampionsPC.Engine
             Villain.MaxHp = Villain.Def.Hp * PlayerCount;
             Villain.Damage = 0;
             if (W112Code(Villain, "60111a")) AddStatus(Villain, Status.Tough, "강인함");
+            // 구간62 E18 — 전문가 시작 면이 블러디 메리(60111b)면, 단계 카드
+            // 60111a로 만들 때 붙은 강인함이 남지 않게 지운다(60111b엔 강인함이 없다).
+            else Villain.Status &= ~Status.Tough;
             Say($"셋업: {Villain.Name} 면으로 공개됩니다. (HP {Villain.MaxHp})");
             if (W112Code(Villain, "60111b") && !IsTextBlanked(Villain))
             {
@@ -514,8 +517,11 @@ namespace MarvelChampionsPC.Engine
         /// <summary>압살 — 전기 충전·"머리부터!"·빗나가지 않는 욕망 ★부스트.</summary>
         public bool W112AttackOverkill(Card enemy)
         {
-            if (enemy == null || enemy != Villain) return false;
-            if (W112ElectricOverkill || W112ForceOverkillNextAttack) return true;
+            if (enemy == null) return false;
+            // 전기 충전·"머리부터!"는 빌런(일렉트로·해머헤드) 공격 전용이다.
+            if (enemy == Villain && (W112ElectricOverkill || W112ForceOverkillNextAttack)) return true;
+            // 구간62 E17 — 빗나가지 않는 욕망(60075) ★부스트는 "이 활성화가
+            // 공격이면"이라 악당 하수인의 공격에도 압살을 준다.
             if (LastBoostKind == BoostKind.Attack &&
                 BoostCards.Any(b => W112Code(b, "60075"))) return true;
             return false;
@@ -571,14 +577,17 @@ namespace MarvelChampionsPC.Engine
             if (enemy == null || enemy.Def == null || IsTextBlanked(enemy)) return 0;
             if (W112Code(enemy, "60091"))
             {
+                // 구간62 P4 — "highest THW value among characters in play"는
+                // 인쇄값이 아니라 보정이 반영된 현재 저지 수치다(61031과 같은 기준).
+                // 일상 형태 아이덴티티는 저지 수치가 없어 세지 않는다.
                 int best = 0;
                 foreach (PlayerState p in PlayersInPlayerOrder())
                 {
                     if (p == null || p.Defeated) continue;
-                    if (p.Identity != null) best = Math.Max(best, p.Identity.Def.Thw);
+                    if (p.Form == Form.Hero) best = Math.Max(best, p.HeroThw);
                     foreach (Card a in p.Play.Where(c => c != null && c.Def != null &&
                                  c.Def.Kind == CardType.Ally && !c.AsMinion))
-                        best = Math.Max(best, a.Def.Thw);
+                        best = Math.Max(best, AllyThw(a));
                 }
                 return best;
             }
@@ -621,9 +630,13 @@ namespace MarvelChampionsPC.Engine
         /// 빌런 피해 조정 — 아다만티움 척추(60068a) 3점 상한+방지분 적립/뒤집기,
         /// 조립 갑옷(60117) 전부 대신 받기/파괴. 강인함이 먼저 막는 경로는 건드리지 않는다.
         /// </summary>
-        public int W112AdjustVillainDamage(Card target, int amount)
+        public int W112AdjustVillainDamage(Card target, int amount, bool unpreventable = false)
         {
-            if (target == null || target != Villain || amount <= 0 || target.Tough) return amount;
+            // 구간62 P2 — 강인함이 먼저다(RRG 피해 순서: 2단계 강인함 →
+            // 3단계 "피해를 받으려 할 때" 능력이라 플레이어 선택이 아니다).
+            // 단, 방지 불가 피해는 강인함을 무시하므로 갑옷이 대신 받는다.
+            if (target == null || target != Villain || amount <= 0) return amount;
+            if (target.Tough && !unpreventable) return amount;
 
             Card armor = W112VillainAttachment("60117");
             if (armor != null)
@@ -638,7 +651,8 @@ namespace MarvelChampionsPC.Engine
             }
 
             Card spine = W112VillainAttachment("60068a");
-            if (spine != null && amount > 3)
+            // 척추는 피해 방지라 방지 불가 피해에는 적용되지 않는다.
+            if (!unpreventable && spine != null && amount > 3)
             {
                 int prevented = amount - 3;
                 spine.Counters += prevented;
@@ -706,9 +720,11 @@ namespace MarvelChampionsPC.Engine
         {
             if (Villain == null || !W112IsMaryVillain(Villain) || IsTextBlanked(Villain))
                 return false;
-            Card psyche = W112Psyche();
+            // 불안정한 정신(60112) 본문이 무효면 토큰·승리 조건도 없다.
+            Card psycheCard = W112Psyche();
+            if (psycheCard != null && IsTextBlanked(psycheCard)) return false;
             W112PsycheDamageTokens++;
-            if (psyche != null) psyche.Counters = W112PsycheDamageTokens + W112PsycheThreatTokens;
+            if (psycheCard != null) psycheCard.Counters = W112PsycheDamageTokens + W112PsycheThreatTokens;
             int total = W112PsycheDamageTokens + W112PsycheThreatTokens;
             Villain.Damage = 0;
             Villain.MaxHp = Villain.Def.Hp * PlayerCount;
@@ -728,7 +744,7 @@ namespace MarvelChampionsPC.Engine
             if (psyche != null) psyche.Counters = total;
             Say($"{source}: 불안정한 정신에 {(threatToken ? "위협" : "피해")} 토큰 1개. (토큰 {total}/3)");
             Ui.Refresh();
-            if (total >= 3 && !GameEnded) Win("불안정한 정신에 토큰이 3개 놓였습니다!");
+            if (total >= 3 && !GameEnded && psyche != null && !IsTextBlanked(psyche)) Win("불안정한 정신에 토큰이 3개 놓였습니다!");
         }
 
         // ────────────────────────────────────────── 단계 종료
@@ -742,7 +758,8 @@ namespace MarvelChampionsPC.Engine
             if (GameEnded || Villain == null) return;
             if (W112VillainAttachment("60113b") != null)
                 W112FlipMaryWalker("메리 워커 (라운드 종료)");
-            if (GameEnded || !W112IsMaryVillain(Villain) || W112Psyche() == null) return;
+            Card psyche = W112Psyche();
+            if (GameEnded || !W112IsMaryVillain(Villain) || psyche == null || IsTextBlanked(psyche)) return;
             string next = W112Code(Villain, "60110a") ? "60110b" :
                           W112Code(Villain, "60110b") ? "60110a" :
                           W112Code(Villain, "60111a") ? "60111b" : "60111a";

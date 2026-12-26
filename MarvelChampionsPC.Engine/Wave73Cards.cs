@@ -28,7 +28,7 @@ namespace MarvelChampionsPC.Engine
             Deck.Remove(found);
             ResetCard(found);
             found.Zone = Zone.Hand;
-            Hand.Add(found);
+            EnterHand(Active, found);
             Say($"{title}: 덱에서 {Josa.QEul(found.Name)} 찾아 손에 넣습니다.");
             Ui.Refresh();
             return found;
@@ -142,7 +142,7 @@ namespace MarvelChampionsPC.Engine
             if (card == null || card.Exhausted) { Ui.Sound(SoundKind.Deny); return; }
             if (!RequirePlayerPhase()) return;
             card.Exhausted = true;
-            Card found = W73SearchDeckToHand("훈련 과정", c => TraitsContain(c.Def.Traits, "Skill"));
+            Card found = W73SearchDeckToHand("훈련 과정", c => HasTrait(c, "Skill"));
             // 웨이브7 검수 — 탐색에 실패해도 히어로 형태면 손에서 1장 버리는 것은 별개 지시다.
             if (Form == Form.Hero && Hand.Count > 0)
             {
@@ -266,8 +266,11 @@ namespace MarvelChampionsPC.Engine
         /// <summary>42003 적응형 깃털 — 엔젤: 위협 3 + 혼란 / 아크엔젤: 피해 4 + 기절.</summary>
         public void W73AdaptivePlumage()
         {
+            // 큰 변경 — 능력 단위 라벨: 엔젤 면은 (thwart), 아크엔젤 면은 (attack).
             if (W73IsAngelFace)
             {
+              using (EventAbilityLabelScope(attack: false, thwart: true))
+              {
                 Card sch = PickSchemeForThreatRemoval(3);
                 if (sch == null) return;
                 Say("적응형 깃털: 위협 3 제거");
@@ -278,9 +281,12 @@ namespace MarvelChampionsPC.Engine
                     AddStatus(t, Status.Confused, "혼란");
                     Say($"적응형 깃털: {Josa.Eul(t.Name)} 혼란 상태로 만듭니다.");
                 }
+              }
             }
             else if (W73IsArchangelFace)
             {
+              using (EventAbilityLabelScope(attack: true, thwart: false))
+              {
                 Card target = PickEnemy("적응형 깃털 — 공격 대상");
                 if (target == null) return;
                 Say("적응형 깃털: 피해 4");
@@ -290,6 +296,7 @@ namespace MarvelChampionsPC.Engine
                     AddStatus(target, Status.Stunned, "기절");
                     Say($"적응형 깃털: {Josa.Eul(target.Name)} 기절 상태로 만듭니다.");
                 }
+              }
             }
             else
             {
@@ -411,7 +418,7 @@ namespace MarvelChampionsPC.Engine
                     Discard.Remove(found);
                     ResetCard(found);
                     found.Zone = Zone.Hand;
-                    Hand.Add(found);
+                    EnterHand(Active, found);
                     Say($"비상하는 마음: {Josa.QEul(found.Name)} 손에 넣습니다.");
                 }
             }
@@ -519,7 +526,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     ResetCard(found);
                     found.Zone = Zone.Hand;
-                    Hand.Add(found);
+                    EnterHand(Active, found);
                     Say($"엑스 벙커: {Josa.QEul(found.Name)} 손에 넣습니다.");
                 }
                 Shuffle(Deck);
@@ -663,7 +670,7 @@ namespace MarvelChampionsPC.Engine
             Deck.Insert(0, handCard);
             ResetCard(top);
             top.Zone = Zone.Hand;
-            Hand.Add(top);
+            EnterHand(Active, top);
             Say($"도미노: {Josa.QEul(handCard.Name)} 덱 맨 위로, {Josa.QEul(top.Name)} 손으로 교환합니다.");
             Ui.Refresh();
         }
