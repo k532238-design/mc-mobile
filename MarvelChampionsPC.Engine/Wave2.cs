@@ -864,7 +864,7 @@ namespace MarvelChampionsPC.Engine
             else if (!IsGmw && !spellEnv && !(Scenario != null && Scenario.Setup == "absorbing_man"
                      && MainScheme != null && MainScheme.Def.Code == "04079" && IsTextBlanked(MainScheme)))
             {   // 구간6 재검수: 아무도 지나갈 수 없다(04079) 본문 무효면 다른 환경 버리기 강제 난입 없음
-                foreach (Card other in AllPlay.Where(x => x != c && KangCardInActiveZone(x) && x.Def.Kind == CardType.Environment && !x.Def.Permanent && !W93IsProtectedEnv(x) && !W113IsProtectedEnv(x) && !HasTrait(x, "Board Member")).ToList())   // v3.16.14 — 구금실·어댑토이드 환경·지원대·이사 환경은 밀려나지 않는다 · Wave 11 구간 C 캠페인/재난/데일리 뷰글/대중의 지지 보호 · 구간6: 2인 전체 영역에서 버린다
+                foreach (Card other in AllPlay.Where(x => x != c && KangCardInActiveZone(x) && x.Def.Kind == CardType.Environment && !x.Def.Permanent && !W93IsProtectedEnv(x) && !W113IsProtectedEnv(x) && !HasTrait(x, "Board Member") && x != TdTower).ToList())   // v3.16.14 — 구금실·어댑토이드 환경·지원대·이사 환경은 밀려나지 않는다 · Wave 11 구간 C 캠페인/재난/데일리 뷰글/대중의 지지 보호 · 구간6: 2인 전체 영역에서 버린다 · 타워 디펜스 어벤져스 타워(TdTower)는 시나리오 패배 조건 환경이라 다른 환경(네메시스 등)이 들어와도 밀려나지 않는다(밀려나면 TdTower 추적만 남아 뒤집힐 때 버린 더미+게임제외 중복)
                 {
                     foreach (PlayerState p in Players) p.Play.Remove(other);
                     other.Zone = Zone.EncounterDiscard;

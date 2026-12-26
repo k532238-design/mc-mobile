@@ -738,7 +738,10 @@ namespace MarvelChampionsPC.Engine
                         if (dc == null) { NoticeNoEncounterDeck(); break; }
                         Active.FacedownEncounters.Add(dc);
                         Card result = W113OfferRobbieResponse(Active, dc);
-                        if (result != null)
+                        // 봇 전 조합(2026-12-26) — 로비 반응 도중 게임이 끝나면
+                        // 카드는 뒷면 조우 목록에 그대로 남긴다(빼서 공개를 시도하면
+                        // RevealDealtEncounterCard 가 종료 상태라 카드를 놓칠 수 있다).
+                        if (result != null && !GameEnded)
                         {
                             Active.FacedownEncounters.Remove(result);
                             RevealDealtEncounterCard(result, i == 0 ? "조우 카드" : "추가 조우 카드(수렁)", Active);

@@ -6299,7 +6299,7 @@ namespace MarvelChampionsPC.Ui
 
             double cdx = (t.X + t.Width / 2) - (a.X + a.Width / 2);
             double cdy = (t.Y + t.Height / 2) - (a.Y + a.Height / 2);
-            double dist = Math.Sqrt(cdx * cdx + cdy * cdy) || 1;
+            double dist = Math.Max(1, Math.Sqrt(cdx * cdx + cdy * cdy));
             double nx = cdx / dist, ny = cdy / dist;
             // 카드의 머리(위쪽)가 대상을 향하도록 하는 회전각 — WPF는 시계 방향이 +각도.
             double angle = Math.Atan2(cdy, cdx) * 180.0 / Math.PI + 90.0;
@@ -7603,7 +7603,7 @@ namespace MarvelChampionsPC.Ui
         private Action PlayTravelFxHold(TravelFx fx, double angle, double dx, double dy, bool heavy, int dmg = 0)
         {
             int tier = DamageTier(dmg > 0 ? dmg : (heavy ? 5 : 2));
-            double dist = Math.Sqrt(dx * dx + dy * dy) || 1;
+            double dist = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
             double nx = dx / dist, ny = dy / dist;
             double dash = heavy ? 300 : 230;
             double liftMs = 125;

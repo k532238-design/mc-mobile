@@ -47,6 +47,12 @@ namespace MarvelChampionsPC.Engine
         {
             if (old == null) return;
             foreach (PlayerState p in Players) if (p != null) p.Play.Remove(old);
+            // 옛 면이 어떤 경로로든 조우 버린 더미/덱에 이미 들어가 있으면 거기서도
+            // 빼야 한다 — 게임제외 목록에만 있어야 하며, 양쪽에 남으면 같은 인스턴스가
+            // 두 구역에 있는 중복이 된다(타워 디펜스 타워가 환경에 밀려 버려진 뒤
+            // 손상 면으로 뒤집히던 사례).
+            EncounterDiscard.Remove(old);
+            EncounterDeck.Remove(old);
             old.Zone = Zone.Removed;
             if (!RemovedFromGame.Contains(old)) RemovedFromGame.Add(old);
         }

@@ -21,6 +21,7 @@ namespace MarvelChampionsPC.Engine
             public int Damage, Counters, MaxHp;
             public Status Status;
             public Card Host;
+            public PlayerState EngagedWith;   // 봇 전 조합(2026-12-26) — 취소 롤백 시 교전 상대도 복원
             public PlayerState Owner;   // 큰 변경 — 플레이 취소 롤백 시 소유자도 복원
             public Card Origin;   // 봇 검수 — 뒷면 드론 원본 카드 연결(취소 롤백 시 복원)
             public List<Card> Attachments;
@@ -93,6 +94,10 @@ namespace MarvelChampionsPC.Engine
             public bool Kang2BInPlay;
             public Phase Phase;
             public Card Villain, MainScheme;
+            // 봇 전 조합(2026-12-26) — 썬더볼트 지원대/장착 하수인 포인터도 롤백 대상.
+            // 안 담으면 취소된 공격이 지원대 하수인을 교전시켜 포인터만 지운 뒤
+            // 장착물 목록만 되돌아와, 하수인이면서 지원대 부착물인 중복 상태가 된다.
+            public Card W93SupportSnap, W93SupportMinionSnap;
             public int LogCount;
         }
 
@@ -106,6 +111,7 @@ namespace MarvelChampionsPC.Engine
                 MainAccel = MainAccel, Kang2BAccel = Kang2BAccel, Kang2BInPlay = Kang2BInPlay, VillainExtraBoostCards = VillainExtraBoostCards,
                 TdAccel0 = TdAccel[0], TdAccel1 = TdAccel[1],
                 Phase = Phase, Villain = Villain, MainScheme = MainScheme,
+                W93SupportSnap = W93Support, W93SupportMinionSnap = W93SupportMinion,
                 LogCount = Log.Count,
                 CollectionSnap = new List<Card>(Collection),
                 VictorySnap = new List<Card>(VictoryDisplay),
@@ -201,7 +207,7 @@ namespace MarvelChampionsPC.Engine
             t.Cards.Add(new CardSnap
             {
                 Card = c, Zone = c.Zone, Exhausted = c.Exhausted, Damage = c.Damage, Counters = c.Counters,
-                MaxHp = c.MaxHpBase, Status = c.Status, Host = c.Host, Owner = c.Owner, Origin = c.Origin, Attachments = new List<Card>(c.Attachments),
+                MaxHp = c.MaxHpBase, Status = c.Status, Host = c.Host, EngagedWith = c.EngagedWith, Owner = c.Owner, Origin = c.Origin, Attachments = new List<Card>(c.Attachments),
                 FacedownBoosts = new List<Card>(c.FacedownBoosts),
                 TempAtk = c.TempAtk, TempThw = c.TempThw, TempDef = c.TempDef, FaceDown = c.FaceDown,
                 AsMinion = c.AsMinion
@@ -292,12 +298,15 @@ namespace MarvelChampionsPC.Engine
             }
             _loadedCrewSet = t.LoadedCrewSetSnap ?? _loadedCrewSet;
             RestorePendingAttackBoosts(t.PendingBoostsSnap);
+            W93Support = t.W93SupportSnap;
+            W93SupportMinion = t.W93SupportMinionSnap;
             foreach (CardSnap s in t.Cards)
             {
                 Card c = s.Card;
                 c.Zone = s.Zone; c.Exhausted = s.Exhausted; c.Damage = s.Damage; c.Counters = s.Counters;
                 // v3.15.10 — 장착물 체력 보정은 기저값만 되돌려야 두 번 더해지지 않는다(MaxHpBase).
                 c.MaxHpBase = s.MaxHp; c.Status = s.Status; c.Host = s.Host; c.Owner = s.Owner; c.Origin = s.Origin;
+                c.SetEngagedWithSilent(s.EngagedWith);   // 취소된 교전 반응 재격발 방지
                 c.Attachments.Clear(); c.Attachments.AddRange(s.Attachments);
                 if (s.FacedownBoosts != null) { c.FacedownBoosts.Clear(); c.FacedownBoosts.AddRange(s.FacedownBoosts); }
                 c.TempAtk = s.TempAtk; c.TempThw = s.TempThw; c.TempDef = s.TempDef;

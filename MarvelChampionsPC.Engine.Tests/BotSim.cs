@@ -1145,7 +1145,7 @@ namespace MarvelChampionsPC.EngineTests
                         sb.AppendLine("── 구역 덤프 (" + m.Groups[1].Value + ") ──");
                         foreach (var (card, zone) in CollectAllCards(g))
                             if (card.Def != null && card.Def.Code == m.Groups[1].Value)
-                                sb.AppendLine($"  {zone} — {card.Name} Zone={card.Zone} Host={(card.Host != null ? card.Host.Name : "-")} Uid={card.Uid}");
+                                sb.AppendLine($"  {zone} — {card.Name} Zone={card.Zone} Host={(card.Host != null ? card.Host.Name + "(" + card.Host.Def.Code + "," + card.Host.Uid + ")" : "-")} Uid={card.Uid} Engaged={(card.EngagedWith != null ? card.EngagedWith.Label : "-")} W93Support={(g.W93Support != null ? g.W93Support.Uid : "-")} W93SupportMinion={(g.W93SupportMinion != null ? g.W93SupportMinion.Name + "(" + g.W93SupportMinion.Uid + ")" : "-")}");
                     }
                 }
                 if (promptCounts != null && promptCounts.Count > 0)

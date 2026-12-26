@@ -349,6 +349,11 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
+        /// <summary>봇 전 조합(2026-12-26) — 취소 롤백 전용 교전 상대 복원.
+        /// 훅을 거치면 취소된 교전이 롤백 대입으로 다시 격발하므로 필드만 되돌린다.
+        /// 취소 구간에서 쌓인 교전 대기는 상대 불일치로 유효성 검사에서 걸러진다.</summary>
+        internal void SetEngagedWithSilent(PlayerState value) { _engagedWith = value; }
+
         /// <summary>
         /// 구간11 재검수 C — 캉 시간대 분리 중 이 카드가 들어온 시간대 index.
         /// Owner 없는 부가 음모·교전 상대 없는 하수인·환경처럼 소속으로 시간대를

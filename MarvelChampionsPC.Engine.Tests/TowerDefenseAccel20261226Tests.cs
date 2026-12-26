@@ -87,5 +87,55 @@ namespace MarvelChampionsPC.EngineTests
             Check(!prompted && g2.MainAccel == 1 && g2.TdAccelTotal == 0,
                 "일반 시나리오 — 선택 창 없이 메인 음모 가속 토큰 1개");
         }
+
+        /// <summary>
+        /// 강화 봇 이상(2026-12-26, maria-hill vs tower_defense expert seed 20757925) —
+        /// 네메시스 환경 지배된 무고한 이들(50032)이 들어오며 어벤져스 타워(21100a)가
+        /// 조우 버린 더미로 밀려났는데 TdTower 추적은 남아, 피해 9점에서 손상 면으로
+        /// 뒤집힐 때 옛 면이 버린 더미와 게임제외 양쪽에 남는 인스턴스 중복이 됐다.
+        /// 타워는 시나리오 패배 조건 환경이라 다른 환경에 밀려나지 않아야 하고,
+        /// 옛 면 보존은 버린 더미 잔재도 함께 치워야 한다.
+        /// </summary>
+        private static void TowerDefenseEnv20261226(StubUi ui)
+        {
+            Section("타워 디펜스 — 다른 환경이 들어와도 어벤져스 타워는 밀려나지 않는다 (2026-12-26)");
+
+            string module = CardDatabase.Scenario("tower_defense").Recommend;
+            Game g = NewSetup(ui, "tower_defense", Difficulty.Expert, module, "maria-hill", 20757925);
+            Card tower = g.TdTower;
+            Check(tower != null && tower.Def.Code == "21100a" && g.AllPlay.Contains(tower),
+                "셋업 — 어벤져스 타워 (요새)가 플레이 영역에 있다");
+
+            // 네메시스 환경 진입 — 타워는 남고 새 환경도 들어온다
+            Card env = g.NewCard("50032");
+            g.PutEnvironment(env);
+            Check(g.AllPlay.Contains(tower) && !g.EncounterDiscard.Contains(tower),
+                "지배된 무고한 이들 진입 후에도 타워가 플레이 영역에 남는다");
+            Check(g.AllPlay.Contains(env), "새 환경도 플레이 영역에 들어온다");
+
+            // 피해가 차서 손상 면으로 뒤집혀도 옛 면은 게임제외 한 곳에만 있다
+            g.TdDamageTower(g.TdTowerCap, "테스트");
+            Check(g.TdTower != null && g.TdTower.Def.Code == "21100" && g.AllPlay.Contains(g.TdTower),
+                "피해 상한 — 손상 면으로 뒤집혀 플레이 영역에 있다");
+            Check(g.RemovedFromGame.Contains(tower) && !g.EncounterDiscard.Contains(tower)
+                  && !g.AllPlay.Contains(tower),
+                "옛 요새 면은 게임제외에만 있고 버린 더미·플레이 영역에 중복되지 않는다");
+
+            // 손상 면도 다른 환경에 밀려나지 않는다(패배 조건 유지)
+            Card damaged = g.TdTower;
+            g.PutEnvironment(g.NewCard("50032"));
+            Check(g.AllPlay.Contains(damaged) && !g.EncounterDiscard.Contains(damaged),
+                "손상 면도 다른 환경 진입에 밀려나지 않는다");
+
+            // 방어선 — 옛 면이 이미 버린 더미에 있어도 보존 시 그 잔재를 치운다
+            Game g2 = NewSetup(ui, "tower_defense", Difficulty.Normal, module, "spider-man", 61237);
+            Card old = g2.TdTower;
+            foreach (PlayerState pl in g2.Players) pl.Play.Remove(old);
+            old.Zone = Zone.EncounterDiscard;
+            g2.EncounterDiscard.Add(old);
+            g2.TdDamageTower(g2.TdTowerCap, "테스트");
+            Check(g2.RemovedFromGame.Contains(old) && !g2.EncounterDiscard.Contains(old),
+                "버린 더미에 있던 옛 면도 뒤집힐 때 게임제외 한 곳으로만 간다");
+        }
     }
 }

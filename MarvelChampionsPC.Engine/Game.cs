@@ -1522,6 +1522,7 @@ namespace MarvelChampionsPC.Engine
 
             Deck.Clear(); Hand.Clear(); Discard.Clear(); Play.Clear();
             EncounterDeck.Clear(); EncounterDiscard.Clear();
+            DealtEncounterCards.Clear();   // 봇 전 조합(2026-12-26) — 지난 판 배분 잔재 정리
             SideSchemes.Clear(); Minions.Clear(); SetAside.Clear();
             Collection.Clear(); VictoryDisplay.Clear();
             GmwInfiniteVillainHp = false; GmwLibraryFlipped = false;

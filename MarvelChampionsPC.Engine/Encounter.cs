@@ -311,7 +311,17 @@ namespace MarvelChampionsPC.Engine
         /// <summary>이미 뽑아 둔(배분된) 조우 카드를 공개·해결한다.</summary>
         public void RevealDealtEncounterCard(Card c, string label, PlayerState target)
         {
-            if (GameEnded) return;
+            if (GameEnded)
+            {
+                // 봇 전 조합(2026-12-26) — 공개 직전 반응(로비 로버트슨 체력 카운터
+                // 제거로 데일리 뷰글 이탈 패배 등)으로 게임이 끝나면, 호출처가 이미
+                // 뒷면 목록에서 뺀 카드가 어느 구역에도 남지 않아 유실됐다.
+                // 배분됐지만 공개 안 된 카드 보관소에 남겨 총량을 보존한다.
+                if (c != null && c.Zone != Zone.Removed && !BoostCards.Contains(c)
+                    && !IsCardInAnyZone(c))
+                    DealtEncounterCards.Add(c);
+                return;
+            }
             // v3.15.16 — 공개 세대: 이번 공개의 When Revealed 장부 키를 구분한다(항목 4).
             //   같은 카드가 다른 공개에서 다시 나와도 새 세대로 해결된다.
             RevealGeneration++;
