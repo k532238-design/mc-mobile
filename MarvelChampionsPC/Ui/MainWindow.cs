@@ -5870,7 +5870,11 @@ namespace MarvelChampionsPC.Ui
                             v.PlayFlash();
                             // DealDamage 를 거치지 않는 피해(타워 등)도 숫자가 뜨게 한다.
                             if (dmg > 0) ShowFloatNumber(v, dmg, false, heavy || dmg >= 5);
-                            ShakeScreen(ScreenShakeFor(dmg, heavy));
+                            {
+                                double sdx, sdy;
+                                ImpactDirOf(uid, out sdx, out sdy);
+                                ShakeScreen(ScreenShakeFor(dmg, heavy), sdx, sdy);
+                            }
                         }
                         break;
                     }
@@ -6150,7 +6154,7 @@ namespace MarvelChampionsPC.Ui
 
             if (playerAttacker)
             {
-                // 적을 때리는 공격 — 피해량에 따라 3단계(1~4 / 5~9 / 10+)로 나누어 연출한다.
+                // 적을 때리는 공격 — 피해량 5단계(DamageTier 1:1~2 · 2:3~4 · 3:5~7 · 4:8~11 · 5:12+)로 연출한다.
                 if (!schemeTarget && dmg > 0)
                 {
                     PlayTieredAttack(attacker, target, dmg);
@@ -6158,11 +6162,24 @@ namespace MarvelChampionsPC.Ui
                 }
 
                 // 저지 — 기존처럼 간결하게: 제자리 확대 → 피해/위협 숫자 → 복귀.
+                double tdx = 0, tdy = 1;
+                if (attacker != null)
+                {
+                    Rect ar = BoundsOf(attacker), tr = BoundsOf(target);
+                    if (!ar.IsEmpty && !tr.IsEmpty)
+                    {
+                        tdx = (tr.X + tr.Width / 2) - (ar.X + ar.Width / 2);
+                        tdy = (tr.Y + tr.Height / 2) - (ar.Y + ar.Height / 2);
+                    }
+                }
+                if (target.Card != null) RecordImpactDir(target.Card.Uid, tdx, tdy);
                 if (attacker != null) attacker.PlayScalePop(heavy ? 1.22 : 1.15);
                 ShowFloatNumber(target, dmg, schemeTarget, heavy);
                 target.PlayShake(heavy ? 12 : Math.Max(3, dmg));
                 target.PlayFlash(schemeTarget ? Theme.Blue : null);
-                ShakeScreen(dmg >= 5 ? 12 : 5);
+                Rect thr = BoundsOf(target);
+                if (!thr.IsEmpty && thr.Width > 4) SpawnImpactBurst(thr, dmg, tdx, tdy);
+                ShakeScreen(ScreenShakeFor(dmg, heavy), tdx, tdy);
                 Audio.Play(heavy ? SoundKind.HitHeavy : SoundKind.HitLight);
                 return;
             }
@@ -6206,7 +6223,7 @@ namespace MarvelChampionsPC.Ui
                     // 순간(Damage/ToughBreak 연출)에 숫자·넉백·화면 흔들림과 함께 복귀한다.
                     // 예전에는 충돌 콜백과 DealDamage 가 각각 숫자·흔들림을 내 이중으로 재생됐다.
                     RecordImpactDir(targetUid, dx, dy);
-                    Action returnGhost = PlayTravelFxHold(fx, angle, dx, dy, heavy);
+                    Action returnGhost = PlayTravelFxHold(fx, angle, dx, dy, heavy, dmg);
                     var ps = new PendingStrike
                     {
                         TargetUid = targetUid,
@@ -6253,14 +6270,13 @@ namespace MarvelChampionsPC.Ui
         }
 
         /// <summary>
-        /// 아군이 적을 때리는 연출. 피해량으로 3단계를 고른다.
-        /// 1) 1~4: 두둥실 → 머리를 적에게 돌리며 쉭-쾅! → 슈웅~ 복귀
-        /// 2) 5~9: 두둥실 + 부르르 진동 → 쉭-쾅! + 화면 흔들림 + 돌덩이 파편 → 슈웅~ 복귀
-        /// 3) 10+: 두둥실 + 격렬한 진동 + 기 모으기 발광 테두리 → 쉭-쾅!! + 강한 흔들림 + 충격파 링 + 파편 폭발 → 슈웅~ 복귀
+        /// 아군이 적을 때리는 연출 — 하스스톤식 5단계 돌진(피해량 DamageTier: 1~2 / 3~4 / 5~7 / 8~11 / 12+).
+        /// ① 예비동작(뒤로 당김·들어올림·확대·기울기) → ② 곡선 가속 돌진 →
+        /// ③ 타격 순간 충격 폭발(AttackImpact) → 히트스톱(피해량 비례 30~75ms) → ④ 반동·탄성 복귀.
         /// </summary>
         private void PlayTieredAttack(CardView attacker, CardView target, int dmg)
         {
-            int tier = dmg >= 10 ? 3 : dmg >= 5 ? 2 : 1;
+            int tier = DamageTier(dmg);   // 1:1~2 2:3~4 3:5~7 4:8~11 5:12+
             HideFocusCardNow();   // v1.9.8 — 공격 연출 중 왼쪽 위 카드 제거
             if (attacker == null) { SimpleImpact(target, dmg, tier); return; }
 
@@ -6268,19 +6284,35 @@ namespace MarvelChampionsPC.Ui
             Rect t = BoundsOf(target);
             if (a.IsEmpty || t.IsEmpty || a.Width < 8 || t.Width < 8) { SimpleImpact(target, dmg, tier); return; }
 
-            double dx = (t.X + t.Width / 2) - (a.X + a.Width / 2);
-            double dy = (t.Y + t.Height / 2) - (a.Y + a.Height / 2);
+            double cdx = (t.X + t.Width / 2) - (a.X + a.Width / 2);
+            double cdy = (t.Y + t.Height / 2) - (a.Y + a.Height / 2);
+            double dist = Math.Sqrt(cdx * cdx + cdy * cdy) || 1;
+            double nx = cdx / dist, ny = cdy / dist;
             // 카드의 머리(위쪽)가 대상을 향하도록 하는 회전각 — WPF는 시계 방향이 +각도.
-            double angle = Math.Atan2(dy, dx) * 180.0 / Math.PI + 90.0;
+            double angle = Math.Atan2(cdy, cdx) * 180.0 / Math.PI + 90.0;
             // 충돌 직후 오는 Damage 연출이 이 방향으로 대상을 밀어낸다.
-            if (target.Card != null) RecordImpactDir(target.Card.Uid, dx, dy);
+            if (target.Card != null) RecordImpactDir(target.Card.Uid, cdx, cdy);
 
-            double floatMs = tier == 3 ? 260 : tier == 2 ? 200 : 140;   // ① 짧은 예열
-            double dashMs = tier == 3 ? 90 : 100;    // ② 쉭-쾅
-            double holdMs = 0;   // 충돌 후 멈춤 없음 — 바로 튕겨 복귀
-            double backMs = tier == 3 ? 300 : tier == 2 ? 260 : 230;    // ③ 빠른 복귀
-            double tImpact = floatMs + dashMs;
-            double tEnd = tImpact + holdMs + backMs;
+            double liftMs = 125;     // ① 예비동작
+            double lungeMs = 92;     // ② 곡선 돌진
+            double backMs = 280;     // ④ 반동·스프링 복귀
+            double holdMs = Math.Min(78, 26 + dmg * 4.1);   // ③ 히트스톱 — 가벼운 타격 ~30ms, 12+ ~75ms
+            double tImpact = liftMs + lungeMs;
+            double tHold = tImpact + holdMs;
+            double tEnd = tHold + backMs;
+
+            // 단계별 확대율 — 1~2 피해는 가볍게, 큰 피해일수록 크게 부풀렸다 내리찍는다.
+            double liftScale = tier == 1 ? 1.10 : tier == 2 ? 1.16 : tier == 3 ? 1.22 : tier == 4 ? 1.26 : 1.30;
+            double hitScale = tier == 1 ? 1.06 : tier == 2 ? 1.11 : tier == 3 ? 1.17 : tier == 4 ? 1.22 : 1.26;
+            double lk = 0.8 + tier * 0.07;   // 1~2단계는 뒤로 덜 당긴다
+            double lx1 = -nx * 26 * lk, ly1 = -ny * 26 * lk - 18;
+            double lx2 = -nx * 30 * lk, ly2 = -ny * 30 * lk - 20;
+            double tiltDeg = Math.Max(-28, Math.Min(28, nx * 34));
+            double curveSign = cdx < -10 ? 1.0 : (cdx > 10 ? -1.0 : 0.6);   // 왼쪽 적을 칠 때 살짝 휘어 돈다
+            double hitK = Math.Max(0.55, Math.Min(0.94, (dist - 46) / dist));
+            double hitX = cdx * hitK, hitY = cdy * hitK;
+            double arcX = hitX * 0.42 + (-ny) * 34 * curveSign;
+            double arcY = hitY * 0.42 + nx * 20 * curveSign;
 
             FrameworkElement aura = null;
             try
@@ -6297,7 +6329,7 @@ namespace MarvelChampionsPC.Ui
 
                 Canvas.SetLeft(ghost, a.X);
                 Canvas.SetTop(ghost, a.Y);
-                Panel.SetZIndex(ghost, tier == 3 ? 960 : 900);
+                Panel.SetZIndex(ghost, tier >= 4 ? 960 : 900);
                 _ghostLayer.Children.Add(ghost);
 
                 var tr = new TranslateTransform(0, 0);
@@ -6310,10 +6342,10 @@ namespace MarvelChampionsPC.Ui
                 group.Children.Add(tr);
                 ghost.RenderTransform = group;
 
-                // ③ 기 모으기 — 강렬한 발광 테두리
-                if (tier == 3)
+                // ⑤ 아주 강한 타격(8+)은 기 모으기 발광 테두리
+                if (tier >= 4)
                 {
-                    aura = ShowChargeAura(a, floatMs + dashMs);
+                    aura = ShowChargeAura(a, liftMs);
                     var glow = new DropShadowEffect
                     {
                         Color = Color.FromRgb(0xFF, 0xD2, 0x4A),
@@ -6323,64 +6355,75 @@ namespace MarvelChampionsPC.Ui
                     };
                     ghost.Effect = glow;
                     glow.BeginAnimation(DropShadowEffect.BlurRadiusProperty,
-                        new DoubleAnimation(10, 54, Ms(floatMs)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } });
+                        new DoubleAnimation(10, 48, Ms(liftMs)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } });
                 }
 
-                // ① 두둥실 — 살짝 떠올랐다 천천히 흔들린다
-                double floatTop = -(22 + tier * 6);
-                var my = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
-                my.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(0)));
-                my.KeyFrames.Add(new EasingDoubleKeyFrame(floatTop, Ms(floatMs * 0.5), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-                my.KeyFrames.Add(new EasingDoubleKeyFrame(floatTop + 7, Ms(floatMs), new SineEase { EasingMode = EasingMode.EaseInOut }));
-                my.KeyFrames.Add(new EasingDoubleKeyFrame(dy * 0.94, Ms(tImpact), new CubicEase { EasingMode = EasingMode.EaseIn }));
-                my.KeyFrames.Add(new LinearDoubleKeyFrame(dy * 0.94, Ms(tImpact + holdMs)));
-                my.KeyFrames.Add(new EasingDoubleKeyFrame(0, Ms(tEnd), new CubicEase { EasingMode = EasingMode.EaseOut }));
+                // ① 예비동작 — 뒤로 살짝 당기며 들어올림(0.65 지점에서 한 번 눌렀다가 끝까지 당김)
+                double tArc = tImpact - lungeMs * 0.5;
+                double bx = hitX * 0.65 - nx * 24, by = hitY * 0.65 - ny * 24;
+                double tBack1 = tHold + backMs * 0.3, tBack2 = tHold + backMs * 0.72;
 
-                // ①-b 부르르 — 1단계는 잔잔한 흔들림, 2·3단계는 격렬한 진동
                 var mx = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
                 mx.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(0)));
-                double vibAmp = tier == 3 ? 10 : tier == 2 ? 6 : 2;
-                double vibStart = tier == 1 ? 60 : 40;
-                double vibStep = tier == 3 ? 42 : tier == 2 ? 46 : 70;
-                int n = 0;
-                for (double tv = vibStart; tv < floatMs - 10; tv += vibStep)
-                {
-                    double sign = n % 2 == 0 ? 1 : -1;
-                    double scale = n % 3 == 2 ? 0.45 : 1.0;
-                    mx.KeyFrames.Add(new LinearDoubleKeyFrame(sign * vibAmp * scale, Ms(tv)));
-                    n++;
-                }
-                mx.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(floatMs)));
-                mx.KeyFrames.Add(new EasingDoubleKeyFrame(dx * 0.94, Ms(tImpact), new CubicEase { EasingMode = EasingMode.EaseIn }));
-                mx.KeyFrames.Add(new LinearDoubleKeyFrame(dx * 0.94, Ms(tImpact + holdMs)));
-                mx.KeyFrames.Add(new EasingDoubleKeyFrame(0, Ms(tEnd), new CubicEase { EasingMode = EasingMode.EaseOut }));
+                mx.KeyFrames.Add(new EasingDoubleKeyFrame(lx1, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                mx.KeyFrames.Add(new EasingDoubleKeyFrame(lx2, Ms(liftMs), new SineEase { EasingMode = EasingMode.EaseOut }));
+                mx.KeyFrames.Add(new EasingDoubleKeyFrame(arcX, Ms(tArc), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+                mx.KeyFrames.Add(new EasingDoubleKeyFrame(hitX, Ms(tImpact), new CubicEase { EasingMode = EasingMode.EaseIn }));
+                mx.KeyFrames.Add(new LinearDoubleKeyFrame(hitX, Ms(tHold)));
+                mx.KeyFrames.Add(new EasingDoubleKeyFrame(bx, Ms(tBack1), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                mx.KeyFrames.Add(new EasingDoubleKeyFrame(-nx * 6, Ms(tBack2), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
+                mx.KeyFrames.Add(new EasingDoubleKeyFrame(0, Ms(tEnd), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
 
-                // ② 머리가 적을 향해 돌아간다 — 예열 중에는 좌우로 흔들었다가 정면을 본다
+                var my = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+                my.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(0)));
+                my.KeyFrames.Add(new EasingDoubleKeyFrame(ly1, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                my.KeyFrames.Add(new EasingDoubleKeyFrame(ly2, Ms(liftMs), new SineEase { EasingMode = EasingMode.EaseOut }));
+                my.KeyFrames.Add(new EasingDoubleKeyFrame(arcY, Ms(tArc), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+                my.KeyFrames.Add(new EasingDoubleKeyFrame(hitY, Ms(tImpact), new CubicEase { EasingMode = EasingMode.EaseIn }));
+                my.KeyFrames.Add(new LinearDoubleKeyFrame(hitY, Ms(tHold)));
+                my.KeyFrames.Add(new EasingDoubleKeyFrame(by, Ms(tBack1), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                my.KeyFrames.Add(new EasingDoubleKeyFrame(-ny * 6, Ms(tBack2), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
+                my.KeyFrames.Add(new EasingDoubleKeyFrame(0, Ms(tEnd), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+
+                // ② 머리가 적을 향해 돌아간다 — 예비동작에서는 뒤로 젖혔다가 돌진하며 기울여 찍는다
                 var ra = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
                 ra.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(0)));
-                if (tier >= 2)
-                {
-                    ra.KeyFrames.Add(new LinearDoubleKeyFrame(-4.0 * tier, Ms(vibStart + 40)));
-                    ra.KeyFrames.Add(new LinearDoubleKeyFrame(4.0 * tier, Ms(vibStart + 80)));
-                    ra.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(floatMs)));
-                }
+                ra.KeyFrames.Add(new EasingDoubleKeyFrame(angle * 0.35 - tiltDeg * 0.5, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                ra.KeyFrames.Add(new EasingDoubleKeyFrame(angle * 0.45 - tiltDeg * 0.65, Ms(liftMs), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                ra.KeyFrames.Add(new EasingDoubleKeyFrame(angle * 0.9 + tiltDeg * 0.3, Ms(tArc), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
                 ra.KeyFrames.Add(new EasingDoubleKeyFrame(angle, Ms(tImpact), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-                ra.KeyFrames.Add(new LinearDoubleKeyFrame(angle, Ms(tImpact + holdMs)));
+                ra.KeyFrames.Add(new LinearDoubleKeyFrame(angle, Ms(tHold)));
+                ra.KeyFrames.Add(new EasingDoubleKeyFrame(angle * 0.7 - tiltDeg * 0.3, Ms(tBack1), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                ra.KeyFrames.Add(new EasingDoubleKeyFrame(angle * 0.25 + tiltDeg * 0.12, Ms(tBack2), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
                 ra.KeyFrames.Add(new EasingDoubleKeyFrame(0, Ms(tEnd), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
 
-                double popIn = tier == 3 ? 1.22 : tier == 2 ? 1.16 : 1.1;
-                var pop = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
-                pop.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, Ms(0)));
-                pop.KeyFrames.Add(new EasingDoubleKeyFrame(popIn, Ms(floatMs), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-                pop.KeyFrames.Add(new LinearDoubleKeyFrame(popIn + 0.06, Ms(tImpact)));
-                pop.KeyFrames.Add(new LinearDoubleKeyFrame(popIn, Ms(tImpact + holdMs)));
-                pop.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, Ms(tEnd), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                // 확대 — 찍는 순간 살짝 납작해지고(hitScale, hitScale*0.87), 스프링처럼 돌아온다
+                var sx = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+                sx.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, Ms(0)));
+                sx.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.97, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                sx.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale, Ms(liftMs), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                sx.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.98, Ms(tArc), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+                sx.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale, Ms(tImpact), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                sx.KeyFrames.Add(new LinearDoubleKeyFrame(hitScale, Ms(tHold)));
+                sx.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.93, Ms(tBack1), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                sx.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.76, Ms(tBack2), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
+                sx.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, Ms(tEnd), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                var sy = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+                sy.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, Ms(0)));
+                sy.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.97, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                sy.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale, Ms(liftMs), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                sy.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.98, Ms(tArc), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+                sy.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.87, Ms(tImpact), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                sy.KeyFrames.Add(new LinearDoubleKeyFrame(hitScale * 0.87, Ms(tHold)));
+                sy.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.93, Ms(tBack1), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                sy.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.76, Ms(tBack2), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
+                sy.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, Ms(tEnd), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
 
                 tr.BeginAnimation(TranslateTransform.XProperty, mx);
                 tr.BeginAnimation(TranslateTransform.YProperty, my);
                 rot.BeginAnimation(RotateTransform.AngleProperty, ra);
-                sc.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
-                sc.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+                sc.BeginAnimation(ScaleTransform.ScaleXProperty, sx);
+                sc.BeginAnimation(ScaleTransform.ScaleYProperty, sy);
 
                 int fxGen = _uiGen;
                 var impact = new DispatcherTimer { Interval = Ms(Math.Max(60, tImpact)) };
@@ -6424,7 +6467,7 @@ namespace MarvelChampionsPC.Ui
             AttackImpact(target, BoundsOf(target), dmg, tier);
         }
 
-        /// <summary>타격 순간 — 흔들림·파편·충격파·숫자.</summary>
+        /// <summary>타격 순간 — 충격 폭발(붉은 블룸·하늘색 충격파 링·뾰족한 스파크) + 타격음.</summary>
         private void AttackImpact(CardView target, Rect t, int dmg, int tier)
         {
             if (target == null) return;
@@ -6434,15 +6477,282 @@ namespace MarvelChampionsPC.Ui
             Audio.Play(tier >= 2 ? SoundKind.HitHeavy : SoundKind.HitLight);
             if (!t.IsEmpty && t.Width > 4)
             {
-                if (tier == 2) SpawnDebris(t, 16, false);
-                if (tier == 3)
-                {
-                    SpawnDebris(t, 36, true);
-                    SpawnShockwave(t);
-                    FlashScreen();
-                    target.PlayFlash(Theme.Gold);
-                }
+                double dx, dy;
+                ImpactDirOf(target.Card != null ? target.Card.Uid : null, out dx, out dy);
+                SpawnImpactBurst(t, dmg, dx, dy);
+                if (tier >= 4) FlashScreen();   // 8+ 아주 강한 타격만 화면 번쩍
             }
+        }
+
+        // ── 하스스톤식 타격감 — 빨간 별 배지 · 충격파 링 · 뾰족한 스파크 ──────────────
+
+        /// <summary>하스스톤 프로토타입 별모양(120×120) — 바깥 별 / 안쪽 별.</summary>
+        private static readonly Geometry HsStarOuter = Geometry.Parse(
+            "M60,4 L72,33 L102,16 L86,45 L117,56 L88,69 L108,97 L75,85 L68,116 L54,87 L26,108 L38,76 L6,70 L33,52 L14,24 L47,36 Z");
+        private static readonly Geometry HsStarInner = Geometry.Parse(
+            "M60,14 L69,37 L92,24 L80,47 L104,56 L82,66 L96,87 L72,78 L66,102 L55,79 L34,94 L43,70 L19,66 L40,51 L25,31 L50,41 Z");
+        /// <summary>뾰족한 스파크(4각 별)와 파편 조각 — 둥근 먼지 원 대신.</summary>
+        private static readonly Geometry HsSparkGeo = Geometry.Parse("M0,-1 L0.24,-0.24 L1,0 L0.24,0.24 L0,1 L-0.24,0.24 L-1,0 L-0.24,-0.24 Z");
+        private static readonly Geometry HsShardGeo = Geometry.Parse("M-0.9,-0.35 L0.95,-0.5 L0.55,0.9 L-0.7,0.45 Z");
+
+        /// <summary>
+        /// 하스스톤식 충격 폭발 — 붉은 블룸(바깥) + 하늘색/흰 충격파(안쪽) 링 + 뾰족한 스파크·파편.
+        /// 둥근 먼지 원은 내지 않는다. 피해량(DamageTier)에 따라 크기·개수가 커진다.
+        /// </summary>
+        private void SpawnImpactBurst(Rect r, int dmg, double dirX, double dirY)
+        {
+            if (_ghostLayer == null || r.IsEmpty || r.Width < 4) return;
+            try
+            {
+                Point c = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+                double scale = Math.Min(1.65, 0.72 + dmg * 0.07);
+                // 1) 붉은 블룸 — 색 rgba(255,58,36,0.9) · 채움 rgba(255,36,20,0.5) · 두께 16×scale
+                SpawnHsRing(c, 14, 92 * scale, 280, Color.FromRgb(0xFF, 0x3A, 0x24), Color.FromRgb(0xFF, 0x24, 0x14), 0.5, 16 * scale);
+                // 2) 하늘색/흰 충격파 — rgba(220,245,255,0.95) · 채움 rgba(180,232,255,0.45) · 두께 8×scale
+                SpawnHsRing(c, 8, 68 * scale, 220, Color.FromRgb(220, 245, 255), Color.FromRgb(180, 232, 255), 0.45, 8 * scale);
+                // 3) 뾰족한 스파크·파편
+                SpawnHsSparks(c, dmg, DamageTier(dmg), scale);
+            }
+            catch { }
+        }
+
+        /// <summary>충격파 링 하나 — 중심에서 r0 → r1 로 퍼지며 테두리가 가늘어지고 사라진다.</summary>
+        private void SpawnHsRing(Point c, double r0, double r1, double durMs, Color strokeColor, Color fillColor, double fillAlpha, double lineW)
+        {
+            try
+            {
+                if (_ghostLayer == null) return;
+                double lw = Math.Max(1.5, lineW);
+                var ring = new System.Windows.Shapes.Ellipse
+                {
+                    Width = r0 * 2,
+                    Height = r0 * 2,
+                    Stroke = new SolidColorBrush(strokeColor),
+                    StrokeThickness = lw,
+                    Fill = Theme.Alpha(fillColor, fillAlpha),
+                    IsHitTestVisible = false
+                };
+                Canvas.SetLeft(ring, c.X - r0);
+                Canvas.SetTop(ring, c.Y - r0);
+                Panel.SetZIndex(ring, 935);
+                _ghostLayer.Children.Add(ring);
+
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                var w = new DoubleAnimation(r0 * 2, r1 * 2, Ms(durMs)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+                var h = new DoubleAnimation(r0 * 2, r1 * 2, Ms(durMs)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+                var l = new DoubleAnimation(c.X - r0, c.X - r1, Ms(durMs)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+                var t = new DoubleAnimation(c.Y - r0, c.Y - r1, Ms(durMs)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+                var st = new DoubleAnimation(lw, 1.0, Ms(durMs)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+                var fade = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                fade.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, Ms(0)));
+                fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.72, Ms(durMs * 0.45)));
+                fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, Ms(durMs)));
+                fade.Completed += (s, e) => RemoveFx(ring);
+                ring.BeginAnimation(FrameworkElement.WidthProperty, w);
+                ring.BeginAnimation(FrameworkElement.HeightProperty, h);
+                ring.BeginAnimation(Canvas.LeftProperty, l);
+                ring.BeginAnimation(Canvas.TopProperty, t);
+                ring.BeginAnimation(System.Windows.Shapes.Shape.StrokeThicknessProperty, st);
+                ring.BeginAnimation(OpacityProperty, fade);
+            }
+            catch { }
+        }
+
+        /// <summary>뾰족한 스파크(4각 별)·파편 조각이 사방으로 튀어 오른다. 둥근 먼지 원 없음.</summary>
+        private void SpawnHsSparks(Point c, int dmg, int tier, double scale)
+        {
+            if (_ghostLayer == null) return;
+            bool strong = tier >= 4;
+            int count = (int)Math.Round((strong ? 30 : 16) * Math.Min(1.4, scale));
+            if (tier >= 5) count = (int)Math.Round(36 * Math.Min(1.4, scale));
+            for (int i = 0; i < count; i++)
+            {
+                try
+                {
+                    double ang = _fxRng.NextDouble() * Math.PI * 2;
+                    double spd = (170 + _fxRng.NextDouble() * 320) * scale;
+                    bool shard = strong && i % 2 == 0;
+                    double size = shard ? 8 + _fxRng.NextDouble() * 8 : 5 + _fxRng.NextDouble() * 6;
+                    Brush fill = shard
+                        ? (i % 4 == 0 ? Theme.Hex("#f7d26a") : Theme.Hex("#4a6e82"))
+                        : (i % 2 == 0 ? Theme.Hex("#fff5be") : Theme.Hex("#ff6b2b"));
+                    var p = new System.Windows.Shapes.Path
+                    {
+                        Data = shard ? HsShardGeo : HsSparkGeo,
+                        Width = size,
+                        Height = size,
+                        Stretch = Stretch.Fill,
+                        Fill = fill,
+                        Stroke = shard ? Theme.Hex("#1b0f05") : null,
+                        StrokeThickness = 1.5,
+                        IsHitTestVisible = false
+                    };
+                    var rt = new RotateTransform(_fxRng.Next(0, 360));
+                    var tr = new TranslateTransform(0, 0);
+                    var grp = new TransformGroup();
+                    grp.Children.Add(rt);
+                    grp.Children.Add(tr);
+                    p.RenderTransform = grp;
+                    Canvas.SetLeft(p, c.X - size / 2);
+                    Canvas.SetTop(p, c.Y - size / 2);
+                    Panel.SetZIndex(p, 940);
+                    _ghostLayer.Children.Add(p);
+
+                    double vx = Math.Cos(ang) * spd * 0.42;
+                    double vy = Math.Sin(ang) * spd * 0.42 - 12;
+                    double dur = 320 + _fxRng.NextDouble() * 300;
+
+                    var mx = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                    mx.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(0)));
+                    mx.KeyFrames.Add(new EasingDoubleKeyFrame(vx * 0.62, Ms(dur * 0.55), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                    mx.KeyFrames.Add(new LinearDoubleKeyFrame(vx, Ms(dur)));
+                    var my = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                    my.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(0)));
+                    my.KeyFrames.Add(new EasingDoubleKeyFrame(vy * 0.62, Ms(dur * 0.55), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                    my.KeyFrames.Add(new EasingDoubleKeyFrame(vy + 46, Ms(dur), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+                    var fade = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                    fade.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, Ms(0)));
+                    fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.95, Ms(dur * 0.55)));
+                    fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, Ms(dur)));
+                    fade.Completed += (s, e) => RemoveFx(p);
+                    tr.BeginAnimation(TranslateTransform.XProperty, mx);
+                    tr.BeginAnimation(TranslateTransform.YProperty, my);
+                    rt.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, (_fxRng.NextDouble() - 0.5) * 560, Ms(dur)));
+                    p.BeginAnimation(OpacityProperty, fade);
+                }
+                catch { }
+            }
+        }
+
+        /// <summary>하스스톤식 빨간 별모양 피해 배지(-N) — 프로토타입과 같은 별·색·스프링 팝(760ms).</summary>
+        private void ShowDamageBurst(Rect r, int amount)
+        {
+            if (_ghostLayer == null || r.Width < 4) return;
+            try
+            {
+                const double box = 120;
+                double mult = Math.Min(1.45, 0.85 + amount * 0.04);
+                var host = new Grid
+                {
+                    Width = box,
+                    Height = box,
+                    IsHitTestVisible = false,
+                    RenderTransformOrigin = new Point(0.5, 0.5)
+                };
+                // 별 두 겹 — 바깥 #c91812 테두리 #450503(둥근 선잇기), 안쪽 #ff4938
+                host.Children.Add(new System.Windows.Shapes.Path
+                {
+                    Data = HsStarOuter,
+                    Stretch = Stretch.Fill,
+                    Width = box,
+                    Height = box,
+                    Fill = Theme.Hex("#c91812"),
+                    Stroke = Theme.Hex("#450503"),
+                    StrokeThickness = 5.5,
+                    StrokeLineJoin = PenLineJoin.Round,
+                    IsHitTestVisible = false,
+                    Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 8, ShadowDepth = 5, Opacity = 0.55 }
+                });
+                host.Children.Add(new System.Windows.Shapes.Path
+                {
+                    Data = HsStarInner,
+                    Stretch = Stretch.Fill,
+                    Width = box,
+                    Height = box,
+                    Fill = Theme.Hex("#ff4938"),
+                    IsHitTestVisible = false
+                });
+                // 흰 -N + #1e0b02 외곽선 — 글자 모양을 도형으로 만들어 외곽선(뒤)과 흰 채움(앞)을 겹친다
+                var ft = new FormattedText("-" + amount, System.Globalization.CultureInfo.InvariantCulture,
+                    FlowDirection.LeftToRight,
+                    new Typeface(Theme.Font, FontStyles.Normal, FontWeights.Black, FontStretches.Normal),
+                    40, Brushes.White, 1.0);
+                Geometry numGeo = ft.BuildGeometry(new Point(0, 0));
+                Rect nb = numGeo.Bounds;
+                if (nb.Width > 1 && nb.Height > 1)
+                {
+                    var numCanvas = new Canvas
+                    {
+                        Width = nb.Width,
+                        Height = nb.Height,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        IsHitTestVisible = false
+                    };
+                    var outline = new System.Windows.Shapes.Path
+                    {
+                        Data = numGeo,
+                        Fill = null,
+                        Stroke = Theme.Hex("#1e0b02"),
+                        StrokeThickness = 7,
+                        StrokeLineJoin = PenLineJoin.Round,
+                        IsHitTestVisible = false
+                    };
+                    Canvas.SetLeft(outline, -nb.X);
+                    Canvas.SetTop(outline, -nb.Y);
+                    numCanvas.Children.Add(outline);
+                    var fillPath = new System.Windows.Shapes.Path
+                    {
+                        Data = numGeo,
+                        Fill = Brushes.White,
+                        IsHitTestVisible = false,
+                        Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 2, ShadowDepth = 4, Opacity = 0.6 }
+                    };
+                    Canvas.SetLeft(fillPath, -nb.X);
+                    Canvas.SetTop(fillPath, -nb.Y);
+                    numCanvas.Children.Add(fillPath);
+                    host.Children.Add(numCanvas);
+                }
+
+                var sc = new ScaleTransform(0.18, 0.18);
+                var rot = new RotateTransform(-14);
+                var tr = new TranslateTransform(0, 0);
+                var group = new TransformGroup();
+                group.Children.Add(sc);
+                group.Children.Add(rot);
+                group.Children.Add(tr);
+                host.RenderTransform = group;
+
+                double cx = r.X + r.Width / 2 + (_fxRng.NextDouble() - 0.5) * 18;
+                double cy = r.Y + r.Height / 2 - 8;
+                Canvas.SetLeft(host, cx - box / 2);
+                Canvas.SetTop(host, cy - box / 2);
+                Panel.SetZIndex(host, 966);
+                _ghostLayer.Children.Add(host);
+
+                // 760ms 스프링 팝: 0.18 → 1.26m → 0.96m → 1.04m → 0.75m(위로 18px) · 회전 -14° → 6° → -2° → 0° → 4°
+                var pop = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                pop.KeyFrames.Add(new LinearDoubleKeyFrame(0.18, Ms(0)));
+                pop.KeyFrames.Add(new EasingDoubleKeyFrame(1.26 * mult, Ms(152), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                pop.KeyFrames.Add(new EasingDoubleKeyFrame(0.96 * mult, Ms(274), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
+                pop.KeyFrames.Add(new EasingDoubleKeyFrame(1.04 * mult, Ms(517), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                pop.KeyFrames.Add(new EasingDoubleKeyFrame(0.75 * mult, Ms(760), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+
+                var spin = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                spin.KeyFrames.Add(new LinearDoubleKeyFrame(-14, Ms(0)));
+                spin.KeyFrames.Add(new EasingDoubleKeyFrame(6, Ms(152), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                spin.KeyFrames.Add(new EasingDoubleKeyFrame(-2, Ms(274), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
+                spin.KeyFrames.Add(new EasingDoubleKeyFrame(0, Ms(517), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                spin.KeyFrames.Add(new EasingDoubleKeyFrame(4, Ms(760), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+
+                var rise = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                rise.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(0)));
+                rise.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(517)));
+                rise.KeyFrames.Add(new EasingDoubleKeyFrame(-18, Ms(760), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+
+                var fade = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                fade.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, Ms(0)));
+                fade.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, Ms(517)));
+                fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, Ms(760)));
+                fade.Completed += (s, e) => RemoveFx(host);
+
+                sc.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+                sc.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+                rot.BeginAnimation(RotateTransform.AngleProperty, spin);
+                tr.BeginAnimation(TranslateTransform.YProperty, rise);
+                host.BeginAnimation(OpacityProperty, fade);
+            }
+            catch { }
         }
 
         /// <summary>기 모으기 테두리 — 공격자 주위에서 금빛 고리가 맥동하며 커진다.</summary>
@@ -6673,7 +6983,7 @@ namespace MarvelChampionsPC.Ui
         }
 
         /// <summary>
-        /// 적 돌진이 닿은 순간 피해 연출과 동기화한다 — 고스트 복귀 + 파편.
+        /// 적 돌진이 닿은 순간 피해 연출과 동기화한다 — 충격 폭발(링·스파크) + 고스트 복귀.
         /// 숫자·흔들림·번쩍임·화면 흔들림은 Damage/ToughBreak 쪽이 한 번만 낸다(이중 재생 방지).
         /// </summary>
         private void FirePendingStrike(string targetUid)
@@ -6682,10 +6992,15 @@ namespace MarvelChampionsPC.Ui
             if (ps == null || ps.Fired || ps.TargetUid != targetUid) return;
             ps.Fired = true;
             _pendingStrike = null;
-            try { if (ps.ReturnGhost != null) ps.ReturnGhost(); } catch { }
             int tier = DamageTier(ps.Dmg);
-            if (!ps.TargetRect.IsEmpty && tier >= 3) SpawnDebris(ps.TargetRect, tier >= 4 ? 26 : 14, tier >= 4);
-            if (!ps.TargetRect.IsEmpty && tier >= 5) { SpawnShockwave(ps.TargetRect); FlashScreen(); }
+            double dx, dy;
+            ImpactDirOf(targetUid, out dx, out dy);
+            if (!ps.TargetRect.IsEmpty && ps.TargetRect.Width > 4)
+            {
+                SpawnImpactBurst(ps.TargetRect, ps.Dmg, dx, dy);
+                if (tier >= 4) FlashScreen();
+            }
+            try { if (ps.ReturnGhost != null) ps.ReturnGhost(); } catch { }
         }
 
         /// <summary>같은 카드에 앞서 큐잉된 번쩍임(강인함 소모 등)을 걷어 낸다 — 한 타격에 한 번만 번쩍인다.</summary>
@@ -6711,15 +7026,16 @@ namespace MarvelChampionsPC.Ui
             if (uid != null) _views.TryGetValue(uid, out v);
             Rect r = v != null ? BoundsOf(v) : Rect.Empty;
             if (!r.IsEmpty) ShowDamageBadge(r, dmg, false, heavy);
+            double dx, dy;
+            ImpactDirOf(uid, out dx, out dy);
             if (v != null)
             {
-                double dx, dy;
-                ImpactDirOf(uid, out dx, out dy);
                 v.PlayKnockback(dx, dy, dmg + (heavy ? 4 : 0));
                 v.PlayFlash();
                 if (_game != null && _game.Identity != null && uid == _game.Identity.Uid) v.PlayBlink(2);
             }
-            ShakeScreen(ScreenShakeFor(dmg, heavy));
+            // 방향성 카메라 셰이크 — 공격 벡터(attacker→target) 방향으로, DamageTier 단계 비례로.
+            ShakeScreen(ScreenShakeFor(dmg, heavy), dx, dy);
             // Refresh 가 곧바로 뷰를 갈아 끼우면 흔들림이 끊기므로, 새 뷰에 이어 얹을 몫을 큐에 남긴다.
             _pending.Add(new PendingAnim { Kind = AnimKind.Damage, Uid = uid, Text = text });
         }
@@ -6968,16 +7284,20 @@ namespace MarvelChampionsPC.Ui
         }
 
         /// <summary>
-        /// 하스스톤식 피해 숫자 배지 — 붉은(위협은 푸른) 배지 위에 흰 숫자가 팝업해 떠오른다.
-        /// 피해 클수록 배지·폰트·팝이 단계별로 커진다.
+        /// 하스스톤식 피해 숫자 배지 — 피해는 빨간 별모양(ShowDamageBurst), 위협 감소는 푸른 배지.
         /// </summary>
         private void ShowDamageBadge(Rect r, int amount, bool threat, bool heavy)
         {
+            if (!threat)
+            {
+                ShowDamageBurst(r, amount);   // 피해는 하스스톤식 빨간 별모양 배지(-N)
+                return;
+            }
             int tier = DamageTier(amount);
             double font = tier == 1 ? 34 : tier == 2 ? 42 : tier == 3 ? 54 : tier == 4 ? 68 : 84;
             if (heavy && tier < 3) font += 6;
-            Brush fill = threat ? Theme.Hex("#1D6FB8") : Theme.Hex("#C1272D");
-            Brush edge = threat ? Theme.Sky : Theme.Hex("#FF8A7A");
+            Brush fill = Theme.Hex("#1D6FB8");
+            Brush edge = Theme.Sky;
             ShowBadgeText(r, "-" + amount, null, fill, font, 0.34, edge, tier);
         }
 
@@ -7264,13 +7584,32 @@ namespace MarvelChampionsPC.Ui
 
         /// <summary>이동 비주얼을 대상까지 날렸다가 각도를 되돌리며 제자리로 돌려놓는다.</summary>
         /// <summary>
-        /// 적 돌진 — 대상까지 가속해 닿은 채로 붙어 있는다. 반환된 액션을 부르면(피해 연출 순간)
-        /// 현재 위치에서 제자리로 복귀한다. 돌진 시간은 엔진의 공격 Pause(260/330ms)에 맞춰
-        /// 충돌과 피해 숫자·넉백이 같은 순간에 일어나게 했다.
+        /// 적 돌진 — 하스스톤식 5단계: ① 예비동작 → ② 곡선 가속 돌진 → 대상 앞에 붙어 대기.
+        /// 반환된 액션을 부르면(피해 연출 순간) ③ 히트스톱만큼 멈췄다가 ④ 반동·탄성 복귀한다.
+        /// 돌진 도착 시각은 엔진의 공격 Pause(260/330ms)에 맞췄다.
         /// </summary>
-        private Action PlayTravelFxHold(TravelFx fx, double angle, double dx, double dy, bool heavy)
+        private Action PlayTravelFxHold(TravelFx fx, double angle, double dx, double dy, bool heavy, int dmg = 0)
         {
-            int dash = heavy ? 300 : 230;
+            int tier = DamageTier(dmg > 0 ? dmg : (heavy ? 5 : 2));
+            double dist = Math.Sqrt(dx * dx + dy * dy) || 1;
+            double nx = dx / dist, ny = dy / dist;
+            double dash = heavy ? 300 : 230;
+            double liftMs = 125;
+            double lungeMs = Math.Max(70, dash - liftMs);       // 105 / 175
+            double hitstopMs = Math.Min(78, 26 + (dmg > 0 ? dmg : 3) * 4.1);
+            double backMs = 280;
+            double hitX = dx * 0.94, hitY = dy * 0.94;
+            double tiltDeg = Math.Max(-28, Math.Min(28, nx * 34));
+            double curveSign = dx < -10 ? 1.0 : (dx > 10 ? -1.0 : 0.6);
+            double arcX = hitX * 0.42 + (-ny) * 34 * curveSign;
+            double arcY = hitY * 0.42 + nx * 20 * curveSign;
+            double liftScale = tier >= 4 ? 1.26 : tier == 3 ? 1.22 : tier == 2 ? 1.16 : 1.10;
+            double hitScale = tier >= 4 ? 1.22 : tier == 3 ? 1.17 : tier == 2 ? 1.11 : 1.06;
+            double lk = 0.8 + tier * 0.07;
+            double lx1 = -nx * 26 * lk, ly1 = -ny * 26 * lk - 18;
+            double lx2 = -nx * 30 * lk, ly2 = -ny * 30 * lk - 20;
+            double tImpact = liftMs + lungeMs;
+
             var tr = new TranslateTransform(0, 0);
             var rot = new RotateTransform(0);
             var sc = new ScaleTransform(1, 1);
@@ -7281,17 +7620,42 @@ namespace MarvelChampionsPC.Ui
             group.Children.Add(tr);
             fx.Ghost.RenderTransform = group;
 
-            var easeIn = new CubicEase { EasingMode = EasingMode.EaseIn };
-            tr.BeginAnimation(TranslateTransform.XProperty,
-                new DoubleAnimation(0, dx * 0.94, Ms(dash)) { EasingFunction = easeIn, FillBehavior = FillBehavior.HoldEnd });
-            tr.BeginAnimation(TranslateTransform.YProperty,
-                new DoubleAnimation(0, dy * 0.94, Ms(dash)) { EasingFunction = easeIn, FillBehavior = FillBehavior.HoldEnd });
-            rot.BeginAnimation(RotateTransform.AngleProperty,
-                new DoubleAnimation(0, angle, Ms(dash)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.HoldEnd });
-            sc.BeginAnimation(ScaleTransform.ScaleXProperty,
-                new DoubleAnimation(1.0, heavy ? 1.2 : 1.1, Ms(dash)) { FillBehavior = FillBehavior.HoldEnd });
-            sc.BeginAnimation(ScaleTransform.ScaleYProperty,
-                new DoubleAnimation(1.0, heavy ? 1.2 : 1.1, Ms(dash)) { FillBehavior = FillBehavior.HoldEnd });
+            var mx = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+            mx.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(0)));
+            mx.KeyFrames.Add(new EasingDoubleKeyFrame(lx1, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            mx.KeyFrames.Add(new EasingDoubleKeyFrame(lx2, Ms(liftMs), new SineEase { EasingMode = EasingMode.EaseOut }));
+            mx.KeyFrames.Add(new EasingDoubleKeyFrame(arcX, Ms(tImpact - lungeMs * 0.5), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+            mx.KeyFrames.Add(new EasingDoubleKeyFrame(hitX, Ms(tImpact), new CubicEase { EasingMode = EasingMode.EaseIn }));
+            var my = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+            my.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(0)));
+            my.KeyFrames.Add(new EasingDoubleKeyFrame(ly1, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            my.KeyFrames.Add(new EasingDoubleKeyFrame(ly2, Ms(liftMs), new SineEase { EasingMode = EasingMode.EaseOut }));
+            my.KeyFrames.Add(new EasingDoubleKeyFrame(arcY, Ms(tImpact - lungeMs * 0.5), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+            my.KeyFrames.Add(new EasingDoubleKeyFrame(hitY, Ms(tImpact), new CubicEase { EasingMode = EasingMode.EaseIn }));
+            var ra = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+            ra.KeyFrames.Add(new LinearDoubleKeyFrame(0, Ms(0)));
+            ra.KeyFrames.Add(new EasingDoubleKeyFrame(angle * 0.35 - tiltDeg * 0.5, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            ra.KeyFrames.Add(new EasingDoubleKeyFrame(angle * 0.45 - tiltDeg * 0.65, Ms(liftMs), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            ra.KeyFrames.Add(new EasingDoubleKeyFrame(angle * 0.9 + tiltDeg * 0.3, Ms(tImpact - lungeMs * 0.5), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+            ra.KeyFrames.Add(new EasingDoubleKeyFrame(angle, Ms(tImpact), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            var sx = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+            sx.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, Ms(0)));
+            sx.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.97, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            sx.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale, Ms(liftMs), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            sx.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.98, Ms(tImpact - lungeMs * 0.5), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+            sx.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale, Ms(tImpact), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            var sy = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+            sy.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, Ms(0)));
+            sy.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.97, Ms(liftMs * 0.65), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            sy.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale, Ms(liftMs), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            sy.KeyFrames.Add(new EasingDoubleKeyFrame(liftScale * 0.98, Ms(tImpact - lungeMs * 0.5), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+            sy.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.87, Ms(tImpact), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+
+            tr.BeginAnimation(TranslateTransform.XProperty, mx);
+            tr.BeginAnimation(TranslateTransform.YProperty, my);
+            rot.BeginAnimation(RotateTransform.AngleProperty, ra);
+            sc.BeginAnimation(ScaleTransform.ScaleXProperty, sx);
+            sc.BeginAnimation(ScaleTransform.ScaleYProperty, sy);
 
             _fxUntil = DateTime.UtcNow.AddMilliseconds(dash + 700);
             StartSourceOpacityGuard(fx, dash + 1600);
@@ -7303,21 +7667,54 @@ namespace MarvelChampionsPC.Ui
                 returned = true;
                 try
                 {
-                    double cx = tr.X, cy = tr.Y, ca = rot.Angle, cs = sc.ScaleX;
-                    var easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
-                    var back = new DoubleAnimation(cx, 0, Ms(210)) { EasingFunction = easeOut, FillBehavior = FillBehavior.HoldEnd };
-                    back.Completed += (s, e) => FinishTravelFx(fx);
-                    tr.BeginAnimation(TranslateTransform.XProperty, back);
-                    tr.BeginAnimation(TranslateTransform.YProperty,
-                        new DoubleAnimation(cy, 0, Ms(210)) { EasingFunction = easeOut, FillBehavior = FillBehavior.HoldEnd });
-                    rot.BeginAnimation(RotateTransform.AngleProperty,
-                        new DoubleAnimation(ca, 0, Ms(210)) { EasingFunction = easeOut, FillBehavior = FillBehavior.HoldEnd });
-                    sc.BeginAnimation(ScaleTransform.ScaleXProperty,
-                        new DoubleAnimation(cs, 1.0, Ms(210)) { EasingFunction = easeOut, FillBehavior = FillBehavior.HoldEnd });
-                    sc.BeginAnimation(ScaleTransform.ScaleYProperty,
-                        new DoubleAnimation(cs, 1.0, Ms(210)) { EasingFunction = easeOut, FillBehavior = FillBehavior.HoldEnd });
-                    _fxUntil = DateTime.UtcNow.AddMilliseconds(420);
-                    StartSourceOpacityGuard(fx, 700);
+                    // ③ 히트스톱 — 대상 앞에 잠깐 멈췄다가 ④ 반동·탄성 복귀
+                    var hold = new DispatcherTimer { Interval = Ms(hitstopMs) };
+                    hold.Tick += (s, e) =>
+                    {
+                        hold.Stop();
+                        try
+                        {
+                            double bx = hitX * 0.65 - nx * 24, by = hitY * 0.65 - ny * 24;
+                            double t1 = backMs * 0.3, t2 = backMs * 0.72;
+                            var oOut = new QuadraticEase { EasingMode = EasingMode.EaseOut };
+                            var oInOut = new QuadraticEase { EasingMode = EasingMode.EaseInOut };
+                            var bxm = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+                            bxm.KeyFrames.Add(new LinearDoubleKeyFrame(hitX, Ms(0)));
+                            bxm.KeyFrames.Add(new EasingDoubleKeyFrame(bx, Ms(t1), oOut));
+                            bxm.KeyFrames.Add(new EasingDoubleKeyFrame(-nx * 6, Ms(t2), oInOut));
+                            bxm.KeyFrames.Add(new EasingDoubleKeyFrame(0, Ms(backMs), oOut));
+                            var bym = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+                            bym.KeyFrames.Add(new LinearDoubleKeyFrame(hitY, Ms(0)));
+                            bym.KeyFrames.Add(new EasingDoubleKeyFrame(by, Ms(t1), oOut));
+                            bym.KeyFrames.Add(new EasingDoubleKeyFrame(-ny * 6, Ms(t2), oInOut));
+                            bym.KeyFrames.Add(new EasingDoubleKeyFrame(0, Ms(backMs), oOut));
+                            var brm = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+                            brm.KeyFrames.Add(new LinearDoubleKeyFrame(angle, Ms(0)));
+                            brm.KeyFrames.Add(new EasingDoubleKeyFrame(angle * 0.7 - tiltDeg * 0.3, Ms(t1), oOut));
+                            brm.KeyFrames.Add(new EasingDoubleKeyFrame(angle * 0.25 + tiltDeg * 0.12, Ms(t2), oInOut));
+                            brm.KeyFrames.Add(new EasingDoubleKeyFrame(0, Ms(backMs), oOut));
+                            var bxs = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+                            bxs.KeyFrames.Add(new LinearDoubleKeyFrame(hitScale, Ms(0)));
+                            bxs.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.93, Ms(t1), oOut));
+                            bxs.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.76, Ms(t2), oInOut));
+                            bxs.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, Ms(backMs), oOut));
+                            var bys = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+                            bys.KeyFrames.Add(new LinearDoubleKeyFrame(hitScale * 0.87, Ms(0)));
+                            bys.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.93, Ms(t1), oOut));
+                            bys.KeyFrames.Add(new EasingDoubleKeyFrame(hitScale * 0.76, Ms(t2), oInOut));
+                            bys.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, Ms(backMs), oOut));
+                            brm.Completed += (s2, e2) => FinishTravelFx(fx);
+                            tr.BeginAnimation(TranslateTransform.XProperty, bxm);
+                            tr.BeginAnimation(TranslateTransform.YProperty, bym);
+                            rot.BeginAnimation(RotateTransform.AngleProperty, brm);
+                            sc.BeginAnimation(ScaleTransform.ScaleXProperty, bxs);
+                            sc.BeginAnimation(ScaleTransform.ScaleYProperty, bys);
+                            _fxUntil = DateTime.UtcNow.AddMilliseconds(backMs + 140);
+                            StartSourceOpacityGuard(fx, backMs + 400);
+                        }
+                        catch { FinishTravelFx(fx); }
+                    };
+                    hold.Start();
                 }
                 catch { FinishTravelFx(fx); }
             };
@@ -7442,15 +7839,35 @@ namespace MarvelChampionsPC.Ui
 
         private void ShakeScreen(double strength)
         {
+            ShakeScreen(strength, 0, 1);
+        }
+
+        /// <summary>
+        /// 방향성 화면 흔들림 — 공격 벡터(attacker→target) 방향으로 쿵 밀었다가 수직으로 떨며 잦아든다.
+        /// 세기는 기존 DamageTier 기준(ScreenShakeFor: 2 / 5 / 11 / 18 / 26)을 그대로 받는다.
+        /// </summary>
+        private void ShakeScreen(double strength, double dirX, double dirY)
+        {
             if (strength <= 0) return;
+            double amp = Math.Min(40, strength);
+            double len = Math.Sqrt(dirX * dirX + dirY * dirY);
+            if (len < 0.001) { dirX = 0; dirY = 1; len = 1; }
+            dirX /= len; dirY /= len;
+            double px = -dirY, py = dirX;   // 공격 벡터의 수직 성분 — 옆으로 떠는 흔들림
+            double[] along = { 0, 1.0, -0.52, 0.34, -0.2, 0.1, 0 };
+            double[] perp = { 0, 0.0, 0.38, -0.3, 0.22, -0.12, 0 };
+            double[] at = { 0, 0.12, 0.3, 0.48, 0.66, 0.82, 1.0 };
+            double dur = 190 + Math.Min(26, strength) * 7.5;   // 2 → 205ms … 26 → 385ms
             var kx = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
             var ky = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
-            double amp = Math.Min(40, strength);
-            double[] seq = { 0, 1, -1, 0.85, -0.7, 0.5, -0.3, 0.12, 0 };
-            for (int i = 0; i < seq.Length; i++)
+            for (int i = 0; i < along.Length; i++)
             {
-                kx.KeyFrames.Add(new LinearDoubleKeyFrame(seq[i] * amp, TimeSpan.FromMilliseconds(i * 32)));
-                ky.KeyFrames.Add(new LinearDoubleKeyFrame(-seq[i] * amp * 0.32, TimeSpan.FromMilliseconds(i * 32)));
+                double ms = dur * at[i];
+                double x = (dirX * along[i] + px * perp[i]) * amp;
+                double y = (dirY * along[i] + py * perp[i]) * amp;
+                var ease = new QuadraticEase { EasingMode = i == 1 ? EasingMode.EaseOut : EasingMode.EaseInOut };
+                kx.KeyFrames.Add(new EasingDoubleKeyFrame(x, TimeSpan.FromMilliseconds(ms), ease));
+                ky.KeyFrames.Add(new EasingDoubleKeyFrame(y, TimeSpan.FromMilliseconds(ms), ease));
             }
             _screenShift.BeginAnimation(TranslateTransform.XProperty, kx);
             _screenShift.BeginAnimation(TranslateTransform.YProperty, ky);

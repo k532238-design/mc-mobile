@@ -1991,6 +1991,26 @@ button.portrait.payable,button.portrait.pay-selected{border-radius:50%!important
 }
 .dmg.big{font-size:calc(var(--u)*30);color:#FFD24A;
   text-shadow:0 3px 14px #000,0 0 18px #f08c00}
+
+/* ── 하스스톤식 타격감 (2026-12-26) — 하얀 먼지 원 없음 ─────────────────── */
+/* 충격파 링: 붉은 블룸(바깥) · 하늘색/흰 충격파(안쪽)가 중심에서 퍼지며 가늘어진다 */
+.hs-ring{position:fixed;z-index:288;pointer-events:none;box-sizing:border-box;
+  border-style:solid;border-radius:50%;transform:translate(-50%,-50%);will-change:width,height,opacity}
+/* 맞은 대상의 흰 섬광 */
+.hs-hitflash{position:fixed;z-index:287;pointer-events:none;background:#fff;border-radius:10px;
+  box-shadow:0 0 22px 6px rgba(255,255,255,.75)}
+/* 뾰족한 스파크(4각 별) · 파편(각진 조각) — 동그란 먼지 없음 */
+.hs-spark{position:fixed;z-index:292;pointer-events:none;display:block;
+  clip-path:polygon(50% 0%,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0% 50%,38% 38%)}
+.hs-spark.shard{clip-path:polygon(10% 35%,95% 16%,72% 100%,4% 72%)}
+/* 빨간 별모양 데미지 배지(-N) — 하스스톤 프로토타입 그대로 */
+.dmg-burst{position:fixed;z-index:294;pointer-events:none;display:flex;align-items:center;justify-content:center;
+  width:118px;height:118px;transform-origin:center;will-change:transform,opacity}
+.dmg-burst svg{position:absolute;inset:0;width:100%;height:100%;
+  filter:drop-shadow(0 5px 8px rgba(0,0,0,.55))}
+.dmg-num{position:relative;z-index:2;font-size:40px;font-weight:900;line-height:1;color:#fff;letter-spacing:-1px;
+  font-variant-numeric:tabular-nums;-webkit-text-stroke:3.5px #1e0b02;paint-order:stroke fill;
+  text-shadow:0 4px 0 rgba(0,0,0,.6)}
 .mv-port{overflow:visible}
 .mv-port>img{border-radius:50%}
 

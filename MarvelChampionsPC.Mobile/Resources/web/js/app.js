@@ -4082,7 +4082,8 @@
       return;
     }
     if (kind === "Damage" || kind === "ToughBreak" || kind === "Defeat" || kind === "Status") {
-      flash(m.target, m.text);
+      // 피해(Damage)만 빨간 별모양 배지로. 강인함(ToughBreak)·상태·격파 문구는 기존 글자 팝업 그대로.
+      flash(m.target, m.text, kind !== "Damage" ? { plain: true } : null);
       // 기절/혼란으로 활성화가 취소되면 화면 가운데에도 크게 띄운다(2026-12-18).
       if (kind === "Status" && /^(기절|혼란)!$/.test(m.text || "")) {
         banner(m.text, "");
@@ -4110,20 +4111,196 @@
     var n = parseInt(String(text || "").replace(/[^0-9-]/g, ""), 10);
     return isFinite(n) ? Math.abs(n) : 0;
   }
-  function screenShake(amount, big) {
+  // ── 하스스톤식 타격감 (2026-12-26) ────────────────────────────────────────
+  // 피해량 5단계 — PC판 DamageTier 와 같은 기준(1:1~2, 2:3~4, 3:5~7, 4:8~11, 5:12+).
+  function damageTier(amount) {
+    var n = num(amount);
+    if (n >= 12) return 5;
+    if (n >= 8) return 4;
+    if (n >= 5) return 3;
+    if (n >= 3) return 2;
+    return 1;
+  }
+  var HS_SHAKE_BY_TIER = [0, 3, 6, 10, 15, 21];   // 단계별 카메라 셰이크 최대 진폭(px)
+  var lastImpactAt = {};   // uid -> 시각. 돌진 타격 직후 오는 Damage 가 이중 폭발하지 않게.
+  var strikeDue = {};      // uid -> { at: 돌진이 닿는 시각(ms) }. 그 전에 오는 Damage 는 닿는 순간으로 미룬다.
+
+  // 방향성 카메라 셰이크 — 공격 벡터(attacker→target) 방향으로 쿵 밀었다가 수직으로 떨며 잦아든다.
+  function screenShake(amount, big, dirX, dirY) {
     var board = $(".board");
     if (!board || !board.animate) return;
-    var amp = Math.min(big ? 16 : 11, 2 + num(amount) * 1.3 + (big ? 4 : 0));
+    var tier = damageTier(amount);
+    var amp = HS_SHAKE_BY_TIER[tier] || 3;
+    if (big && tier < 3) amp += 3;
+    var dx = num(dirX), dy = num(dirY);
+    var len = Math.sqrt(dx * dx + dy * dy);
+    if (!(len > 0.001)) { dx = 0; dy = 1; len = 1; }
+    dx /= len; dy /= len;
+    var px = -dy, py = dx;   // 공격 벡터의 수직 성분
+    var dur = 190 + tier * 42;
+    var f = function (a, p) {
+      return "translate(" + (dx * a + px * p).toFixed(1) + "px," + (dy * a + py * p).toFixed(1) + "px)";
+    };
     board.animate([
       { transform: "translate(0,0)" },
-      { transform: "translate(" + (-amp) + "px," + (amp * 0.45) + "px)" },
-      { transform: "translate(" + (amp * 0.8) + "px," + (-amp * 0.35) + "px)" },
-      { transform: "translate(" + (-amp * 0.55) + "px," + (-amp * 0.2) + "px)" },
-      { transform: "translate(" + (amp * 0.3) + "px," + (amp * 0.15) + "px)" },
+      { transform: f(amp, 0), offset: 0.14 },
+      { transform: f(-amp * 0.52, amp * 0.34), offset: 0.32 },
+      { transform: f(amp * 0.32, -amp * 0.26), offset: 0.52 },
+      { transform: f(-amp * 0.14, amp * 0.1), offset: 0.74 },
       { transform: "translate(0,0)" }
-    ], { duration: big ? 380 : 260, easing: "ease-out" });
+    ], { duration: dur, easing: "ease-out" });
   }
-  function impactFx(targetUid, amount, big) {
+
+  // 충격파 링 하나 — 중심 (cx,cy)에서 r0 → r1 로 퍼지며 테두리가 가늘어지고 사라진다.
+  // 하얀/모래 먼지 원은 내지 않는다(붉은 블룸 · 하늘색 충격파 전용).
+  function hsRing(cx, cy, r0, r1, dur, color, fill, lineW) {
+    try {
+      var el = document.createElement("div");
+      el.className = "hs-ring";
+      el.style.left = cx + "px";
+      el.style.top = cy + "px";
+      el.style.width = (r0 * 2) + "px";
+      el.style.height = (r0 * 2) + "px";
+      el.style.borderColor = color;
+      el.style.borderWidth = Math.max(2, lineW) + "px";
+      if (fill) el.style.background = "radial-gradient(circle," + fill + " 0%," + fill + " 54%,rgba(0,0,0,0) 78%)";
+      document.body.appendChild(el);
+      if (el.animate) {
+        var a = el.animate([
+          { width: (r0 * 2) + "px", height: (r0 * 2) + "px", borderWidth: Math.max(2, lineW) + "px", opacity: 1, offset: 0 },
+          { opacity: 0.85, offset: 0.45 },
+          { width: (r1 * 2) + "px", height: (r1 * 2) + "px", borderWidth: "1px", opacity: 0, offset: 1 }
+        ], { duration: dur, easing: "cubic-bezier(0.2,0.75,0.35,1)", fill: "forwards" });
+        a.onfinish = function () { if (el.parentNode) el.parentNode.removeChild(el); };
+      }
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, dur + 90);
+    } catch (e) {}
+  }
+
+  // 대상 흰 섬광 — 맞은 카드 자리에 흰 오버레이가 번쩍했다 사라진다.
+  function hsWhiteFlash(el) {
+    try {
+      var r = el.getBoundingClientRect();
+      if (!r.width) return;
+      var f = document.createElement("div");
+      f.className = "hs-hitflash";
+      f.style.left = r.left + "px";
+      f.style.top = r.top + "px";
+      f.style.width = r.width + "px";
+      f.style.height = r.height + "px";
+      document.body.appendChild(f);
+      if (f.animate) f.animate([
+        { opacity: 0.95, offset: 0 },
+        { opacity: 0.5, offset: 0.45 },
+        { opacity: 0, offset: 1 }
+      ], { duration: 150, easing: "ease-out" });
+      setTimeout(function () { if (f.parentNode) f.parentNode.removeChild(f); }, 190);
+    } catch (e) {}
+  }
+
+  // 피격 밀림 — 타격 벡터 방향으로 확 밀렸다가 탄성으로 돌아온다.
+  // translate/scale 개별 속성이라 카드 고유 transform(소진 회전 등)을 건드리지 않는다.
+  function hsKnockback(el, dx, dy, tier) {
+    try {
+      if (!el.animate) return;
+      if (window.CSS && CSS.supports && !CSS.supports("translate", "1px 1px")) return;
+      var p = 10 + tier * 3;
+      el.animate([
+        { translate: "0px 0px", scale: "1" },
+        { translate: (dx * p).toFixed(1) + "px " + (dy * p).toFixed(1) + "px", scale: "0.94 1.06", offset: 0.25 },
+        { translate: (-dx * p * 0.36).toFixed(1) + "px " + (-dy * p * 0.36).toFixed(1) + "px", scale: "1.02", offset: 0.65 },
+        { translate: "0px 0px", scale: "1" }
+      ], { duration: 240, easing: "ease-out" });
+    } catch (e) {}
+  }
+
+  // 뾰족한 스파크·파편 — 둥근 먼지 원 대신 각진 별·파편 조각이 튀어 오른다.
+  function hsSparks(cx, cy, dmg, tier, scale) {
+    var strong = tier >= 4;
+    var count = Math.round((strong ? 30 : 16) * Math.min(1.4, scale));
+    if (tier >= 5) count = Math.round(36 * Math.min(1.4, scale));
+    for (var i = 0; i < count; i++) {
+      try {
+        var ang = Math.random() * Math.PI * 2;
+        var spd = (170 + Math.random() * 320) * scale;
+        var shard = strong && (i % 2 === 0);
+        var size = shard ? (8 + Math.random() * 8) : (5 + Math.random() * 6);
+        var s = document.createElement("span");
+        s.className = "hs-spark" + (shard ? " shard" : "");
+        s.style.width = size + "px";
+        s.style.height = size + "px";
+        s.style.left = cx + "px";
+        s.style.top = cy + "px";
+        s.style.background = shard
+          ? (i % 4 === 0 ? "#f7d26a" : "#4a6e82")
+          : (i % 2 === 0 ? "#fff5be" : "#ff6b2b");
+        document.body.appendChild(s);
+        var vx = Math.cos(ang) * spd * 0.42;
+        var vy = Math.sin(ang) * spd * 0.42 - 12;
+        var dur = 320 + Math.random() * 300;
+        var rot = Math.random() * 360;
+        var vrot = (Math.random() - 0.5) * 560;
+        if (s.animate) {
+          s.animate([
+            { transform: "translate(-50%,-50%) rotate(" + rot.toFixed(0) + "deg) scale(1)", opacity: 1, offset: 0 },
+            { transform: "translate(calc(-50% + " + (vx * 0.62).toFixed(1) + "px),calc(-50% + " + (vy * 0.62).toFixed(1) + "px)) rotate(" + (rot + vrot * 0.6).toFixed(0) + "deg) scale(.85)", opacity: 0.95, offset: 0.55 },
+            { transform: "translate(calc(-50% + " + vx.toFixed(1) + "px),calc(-50% + " + (vy + 46).toFixed(1) + "px)) rotate(" + (rot + vrot).toFixed(0) + "deg) scale(.35)", opacity: 0, offset: 1 }
+          ], { duration: dur, easing: "cubic-bezier(.15,.75,.35,1)" });
+        }
+        (function (node) {
+          setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, dur + 80);
+        })(s);
+      } catch (e) {}
+    }
+  }
+
+  // 빨간 별모양 데미지 배지(-N) — 하스스톤 프로토타입 그대로.
+  // 바깥 별 #c91812 / 테두리 #450503, 안쪽 별 #ff4938, 흰 숫자 + #1e0b02 외곽선.
+  var HS_BURST_SVG =
+    '<svg viewBox="0 0 120 120" aria-hidden="true">' +
+      '<polygon points="60,4 72,33 102,16 86,45 117,56 88,69 108,97 75,85 68,116 54,87 26,108 38,76 6,70 33,52 14,24 47,36" fill="#c91812" stroke="#450503" stroke-width="5.5" stroke-linejoin="round"/>' +
+      '<polygon points="60,14 69,37 92,24 80,47 104,56 82,66 96,87 72,78 66,102 55,79 34,94 43,70 19,66 40,51 25,31 50,41" fill="#ff4938"/>' +
+    '</svg>';
+  function showDamageBurst(uid, amount) {
+    try {
+      if (!(amount > 0)) return;
+      var el = uid ? document.querySelector('[data-uid="' + String(uid).replace(/"/g, '\\"') + '"]') : null;
+      var cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+      if (el) {
+        var r = el.getBoundingClientRect();
+        if (r.width) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+      }
+      cx += (Math.random() - 0.5) * 18;
+      cy -= 8;
+      var scale = Math.min(1.45, 0.85 + amount * 0.04);
+      var base = 118;
+      var burst = document.createElement("div");
+      burst.className = "dmg-burst";
+      burst.style.left = cx + "px";
+      burst.style.top = cy + "px";
+      burst.style.width = base + "px";
+      burst.style.height = base + "px";
+      burst.style.marginLeft = (-base / 2) + "px";
+      burst.style.marginTop = (-base / 2) + "px";
+      burst.innerHTML = HS_BURST_SVG + '<div class="dmg-num">-' + Math.round(amount) + '</div>';
+      document.body.appendChild(burst);
+      if (burst.animate) {
+        var a = burst.animate([
+          { transform: "scale(0.18) rotate(-14deg)", opacity: 1, offset: 0 },
+          { transform: "scale(" + (1.26 * scale).toFixed(3) + ") rotate(6deg)", opacity: 1, offset: 0.2 },
+          { transform: "scale(" + (0.96 * scale).toFixed(3) + ") rotate(-2deg)", opacity: 1, offset: 0.36 },
+          { transform: "scale(" + (1.04 * scale).toFixed(3) + ") rotate(0deg)", opacity: 1, offset: 0.68 },
+          { transform: "scale(" + (0.75 * scale).toFixed(3) + ") translateY(-18px) rotate(4deg)", opacity: 0, offset: 1 }
+        ], { duration: 760, easing: "ease-out", fill: "forwards" });
+        a.onfinish = function () { if (burst.parentNode) burst.parentNode.removeChild(burst); };
+      }
+      setTimeout(function () { if (burst.parentNode) burst.parentNode.removeChild(burst); }, 880);
+    } catch (e) {}
+  }
+
+  // 충격 폭발 — 붉은 블룸(바깥) + 하늘색/흰 충격파(안쪽) + 뾰족한 스파크·파편 + 대상 흰 섬광·밀림
+  // + 방향성 카메라 셰이크. 하얀 먼지 원은 없다. 실패해도 게임 진행에는 영향이 없다.
+  function impactFx(targetUid, amount, big, dirX, dirY) {
     try {
       var el = targetUid
         ? document.querySelector('[data-uid="' + String(targetUid).replace(/"/g, '\\"') + '"]')
@@ -4133,41 +4310,27 @@
         var r = el.getBoundingClientRect();
         if (r.width) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
       }
-      screenShake(amount, big);
-      if (big) {
-        var flashEl = document.createElement("div");
-        flashEl.className = "impact-flash";
-        flashEl.style.left = cx + "px";
-        flashEl.style.top = cy + "px";
-        document.body.appendChild(flashEl);
-        setTimeout(function () { if (flashEl.parentNode) flashEl.parentNode.removeChild(flashEl); }, 420);
+      var n = num(amount);
+      var tier = damageTier(n);
+      var scale = Math.min(1.65, 0.72 + n * 0.07);
+      var dx = num(dirX), dy = num(dirY);
+      if (!dx && !dy) { dx = 0; dy = 1; }
+      var dlen = Math.sqrt(dx * dx + dy * dy) || 1;
+      dx /= dlen; dy /= dlen;
+
+      // 1) 붉은 블룸(바깥) + 하늘색/흰 충격파(안쪽)
+      hsRing(cx, cy, 14, 92 * scale, 280, "rgba(255,58,36,0.9)", "rgba(255,36,20,0.5)", 16 * scale);
+      hsRing(cx, cy, 8, 68 * scale, 220, "rgba(220,245,255,0.95)", "rgba(180,232,255,0.45)", 8 * scale);
+      // 2) 뾰족한 스파크·파편 (하얀 먼지 원 없음)
+      hsSparks(cx, cy, n, tier, scale);
+      // 3) 대상 흰 섬광 + 방향성 피격 밀림
+      if (el) {
+        hsWhiteFlash(el);
+        hsKnockback(el, dx, dy, tier);
       }
-      var count = Math.min(big ? 40 : 26, 10 + num(amount) * 3 + (big ? 10 : 0));
-      var colors = ["#FFD24A", "#F08C00", "#FF6B6B", "#FFF3D6", "#E2545C"];
-      for (var i = 0; i < count; i++) {
-        var p = document.createElement("span");
-        p.className = "impact-particle";
-        var size = (big ? 5 : 4) + Math.random() * (big ? 7 : 5);
-        p.style.width = size + "px";
-        p.style.height = size + "px";
-        p.style.left = cx + "px";
-        p.style.top = cy + "px";
-        p.style.background = colors[i % colors.length];
-        document.body.appendChild(p);
-        var ang = Math.random() * Math.PI * 2;
-        var dist = (big ? 70 : 46) + Math.random() * (big ? 110 : 70);
-        var dx = Math.cos(ang) * dist;
-        var dy = Math.sin(ang) * dist * 0.75 + 26;
-        if (p.animate) {
-          p.animate([
-            { transform: "translate(-50%,-50%) scale(1)", opacity: 1 },
-            { transform: "translate(calc(-50% + " + dx + "px),calc(-50% + " + dy + "px)) scale(.25)", opacity: 0 }
-          ], { duration: 380 + Math.random() * 260, easing: "cubic-bezier(.15,.8,.35,1)" });
-        }
-        (function (node) {
-          setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, 700);
-        })(p);
-      }
+      // 4) 방향성 카메라 셰이크 (피해 등급 비례)
+      screenShake(n, big || tier >= 3, dx, dy);
+      if (targetUid) lastImpactAt[targetUid] = Date.now();
     } catch (e) { /* 연출 실패는 무시 */ }
   }
   // 타격 연출 중인 공격자 원본 숨기기. 복제본만 날아가고 원본이 제자리에
@@ -4183,6 +4346,8 @@
     }
   }
   // 원본 DOM은 스냅샷 갱신으로 다시 그려지므로, 복제본을 body에 띄워 움직인다.
+  // 하스스톤 5단계 돌진: ① 예비동작(뒤로 당김·들어올림·확대·기울기) → ② 곡선 가속 돌진 →
+  // ③ 타격 순간 충격 폭발 + 히트스톱(피해량 비례) → ④ 반동·탄성 복귀.
   // 실패해도 게임 진행에는 영향이 없다.
   function strikeFx(attackerUid, targetUid, amount) {
     try {
@@ -4197,7 +4362,7 @@
         atkEl = document.querySelector('#allyRow [data-uid="' + String(attackerUid).replace(/"/g, '\\"') + '"]') ||
                 document.querySelector('[data-uid="' + String(attackerUid).replace(/"/g, '\\"') + '"]');
       var tgtEl = document.querySelector('[data-uid="' + String(targetUid).replace(/"/g, '\\"') + '"]');
-      if (!atkEl || !tgtEl || atkEl === tgtEl) { impactFx(targetUid, amount, amount >= 5); return; }
+      if (!atkEl || !tgtEl || atkEl === tgtEl) { impactFx(targetUid, amount, num(amount) >= 5); return; }
       var a = atkEl.getBoundingClientRect(), t = tgtEl.getBoundingClientRect();
       if (!a.width || !t.width) return;
       var clone = atkEl.cloneNode(true);
@@ -4225,13 +4390,35 @@
       if (attackerUid) strikeHidden[attackerUid] = (strikeHidden[attackerUid] || 0) + 1;
       atkEl.classList.add("strike-src-hidden");
       applyStrikeHidden();
+
       var dx = (t.left + t.width / 2) - (a.left + a.width / 2);
       var dy = (t.top + t.height / 2) - (a.top + a.height / 2);
-      var hitX = dx * 0.82, hitY = dy * 0.82;
-      var finished = false;
+      var dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      var nx = dx / dist, ny = dy / dist;
+      var dmg = num(amount);
+      var tier = damageTier(dmg);
+      var hitK = Math.max(0.55, Math.min(0.94, (dist - 46) / dist));
+      var hitX = dx * hitK, hitY = dy * hitK;
+      var tiltDeg = Math.max(-28, Math.min(28, nx * 34));
+      var curveSign = dx < -10 ? 1 : (dx > 10 ? -1 : 0.6);
+      var arcX = hitX * 0.42 + (-ny) * 34 * curveSign;
+      var arcY = hitY * 0.42 + (nx) * 20 * curveSign;
+      var liftMs = 125, lungeMs = 92, backMs = 280;
+      var hitstopMs = Math.min(78, 26 + dmg * 4.1);   // 가벼운 타격 ~30ms, 12+ ~75ms
+      var LIFT = [0, 1.10, 1.16, 1.22, 1.26, 1.30];
+      var HIT = [0, 1.06, 1.11, 1.17, 1.22, 1.26];
+      var liftScale = LIFT[tier], hitScale = HIT[tier];
+      var lk = 0.8 + tier * 0.07;   // 1~2단계는 뒤로 덜 당긴다
+      var lx1 = -nx * 26 * lk, ly1 = -ny * 26 * lk - 18;
+      var lx2 = -nx * 30 * lk, ly2 = -ny * 30 * lk - 20;
+      var token = { at: Date.now() + liftMs + lungeMs };
+      strikeDue[targetUid] = token;
+      var finished = false, timers = [];
       var done = function () {
         if (finished) return;
         finished = true;
+        for (var ti = 0; ti < timers.length; ti++) clearTimeout(timers[ti]);
+        if (strikeDue[targetUid] === token) delete strikeDue[targetUid];
         if (clone.parentNode) clone.parentNode.removeChild(clone);
         if (attackerUid && strikeHidden[attackerUid]) {
           strikeHidden[attackerUid]--;
@@ -4244,22 +4431,46 @@
         }
         atkEl.classList.remove("strike-src-hidden");
       };
-      // 약 0.3초 대기 → 빠르게 날아가 타격 → 약간 느리게 복귀.
-      var WAIT = 300, FLY = 150, HOLD = 70, BACK = 330;
-      var total = WAIT + FLY + HOLD + BACK;
+      var hitTransform = "translate3d(" + hitX.toFixed(1) + "px," + hitY.toFixed(1) + "px,0) scale(" + hitScale.toFixed(3) + "," + (hitScale * 0.87).toFixed(3) + ") rotate(" + tiltDeg.toFixed(1) + "deg)";
+      var impact = function () {
+        if (strikeDue[targetUid] === token) delete strikeDue[targetUid];
+        impactFx(targetUid, amount, tier >= 3, nx, ny);
+      };
       if (clone.animate) {
-        var anim = clone.animate([
-          { transform: "translate(0,0) scale(1)", offset: 0, easing: "linear" },
-          { transform: "translate(0,0) scale(1.04)", offset: WAIT / total, easing: "cubic-bezier(.55,0,.85,.4)" },
-          { transform: "translate(" + hitX + "px," + hitY + "px) scale(1.1)", offset: (WAIT + FLY) / total, easing: "ease-out" },
-          { transform: "translate(" + hitX + "px," + hitY + "px) scale(0.95)", offset: (WAIT + FLY + HOLD) / total, easing: "cubic-bezier(.25,.7,.35,1)" },
-          { transform: "translate(0,0) scale(1)", offset: 1 }
-        ], { duration: total });
-        anim.onfinish = done;
-        anim.oncancel = done;
+        // ① 예비동작 — 뒤로 살짝 당기며 들어올림·확대·기울기
+        var liftAnim = clone.animate([
+          { transform: "translate3d(0,0,0) scale(1) rotate(0deg)", offset: 0 },
+          { transform: "translate3d(" + lx1.toFixed(1) + "px," + ly1.toFixed(1) + "px,0) scale(" + (liftScale * 0.97).toFixed(3) + ") rotate(" + (-tiltDeg * 0.5).toFixed(1) + "deg)", offset: 0.65 },
+          { transform: "translate3d(" + lx2.toFixed(1) + "px," + ly2.toFixed(1) + "px,0) scale(" + liftScale.toFixed(3) + ") rotate(" + (-tiltDeg * 0.65).toFixed(1) + "deg)", offset: 1 }
+        ], { duration: liftMs, easing: "cubic-bezier(0.22,0.85,0.35,1)", fill: "forwards" });
+        liftAnim.onfinish = function () {
+          if (finished) return;
+          // ② 곡선 가속 돌진 — 중간 지점이 공격 벡터의 수직으로 살짝 휘어 돈다
+          var lungeAnim = clone.animate([
+            { transform: "translate3d(" + lx2.toFixed(1) + "px," + ly2.toFixed(1) + "px,0) scale(" + liftScale.toFixed(3) + ") rotate(" + (-tiltDeg * 0.65).toFixed(1) + "deg)", offset: 0 },
+            { transform: "translate3d(" + arcX.toFixed(1) + "px," + arcY.toFixed(1) + "px,0) scale(" + (liftScale * 0.98).toFixed(3) + ") rotate(" + (tiltDeg * 0.9).toFixed(1) + "deg)", offset: 0.5 },
+            { transform: hitTransform, offset: 1 }
+          ], { duration: lungeMs, easing: "cubic-bezier(0.7,0.04,0.95,0.35)", fill: "forwards" });
+          lungeAnim.onfinish = function () {
+            if (finished) return;
+            impact();
+            // ③ 히트스톱 — 타격 순간 미세 정지(무게감의 핵심) 뒤 ④ 반동·탄성 복귀
+            timers.push(setTimeout(function () {
+              if (finished) return;
+              var retAnim = clone.animate([
+                { transform: hitTransform, offset: 0 },
+                { transform: "translate3d(" + (hitX * 0.65 - nx * 24).toFixed(1) + "px," + (hitY * 0.65 - ny * 24).toFixed(1) + "px,0) scale(" + (hitScale * 0.93).toFixed(3) + ") rotate(" + (-tiltDeg * 0.3).toFixed(1) + "deg)", offset: 0.3 },
+                { transform: "translate3d(" + (-nx * 6).toFixed(1) + "px," + (-ny * 6).toFixed(1) + "px,0) scale(" + (hitScale * 0.76).toFixed(3) + ") rotate(" + (tiltDeg * 0.12).toFixed(1) + "deg)", offset: 0.72 },
+                { transform: "translate3d(0,0,0) scale(1) rotate(0deg)", offset: 1 }
+              ], { duration: backMs, easing: "cubic-bezier(0.2,0.85,0.32,1.15)", fill: "forwards" });
+              retAnim.onfinish = function () { done(); };
+            }, hitstopMs));
+          };
+        };
+      } else {
+        timers.push(setTimeout(impact, liftMs + lungeMs));
       }
-      setTimeout(function () { impactFx(targetUid, amount, amount >= 5); }, WAIT + FLY);
-      setTimeout(done, total + 120);
+      timers.push(setTimeout(done, liftMs + lungeMs + hitstopMs + backMs + 240));
     } catch (e) { /* 연출 실패는 무시 */ }
   }
   function showShuffleFx(isEncounter) {
@@ -4343,23 +4554,40 @@
     } catch (e) { /* 연출 실패는 무시 */ }
   }
 
-  function flash(uid, text) {
+  function flash(uid, text, opts) {
     var raw = String(text || "");
     if (/꽈광|꽝!|쾅!/.test(raw)) { impactFx(uid, 8, true); return; }
     var heavy = raw.charAt(0) === "!";
     var amount = animAmount(raw);
     var label = raw.replace(/^!/, "");
+    var plain = !!(opts && opts.plain);   // 강인함·상태 문구 — 별모양 배지를 쓰지 않는다
+    // 돌진 타격이 아직 닿기 전에 오는 Damage 는, 돌진이 닿는 순간에 맞춰 띄운다.
+    var due = uid ? strikeDue[uid] : null;
+    var dueAt = due ? due.at : 0;
+    var now0 = Date.now();
+    if (dueAt && now0 < dueAt - 6) {
+      setTimeout(function () { flash(uid, text, opts); }, dueAt - now0);
+      return;
+    }
+    // 바로 직전에 돌진 타격(impactFx)이 터졌으면 폭발을 두 번 내지 않는다(숫자·섬광은 이대로).
+    var skipBurst = !!(dueAt && Date.now() <= dueAt + 140) ||
+                    !!(uid && lastImpactAt[uid] && Date.now() - lastImpactAt[uid] < 420);
+    var isNum = !plain && amount > 0 && /^!?\d+$/.test(raw);   // 순수 피해 숫자만 빨간 별모양 배지로
     var el = uid ? document.querySelector('[data-uid="' + String(uid).replace(/"/g, '\\"') + '"]') : null;
     if (!el) {
-      if (amount > 0) impactFx(uid, amount, heavy || amount >= 5);
+      if (amount > 0) {
+        if (!skipBurst) impactFx(uid, amount, heavy || amount >= 5);
+        if (isNum) showDamageBurst(uid, amount);
+      }
       else if (label) toast(label);
       return;
     }
     el.style.transition = "filter .12s";
     el.style.filter = "brightness(" + (heavy || amount >= 5 ? "2.4" : "1.8") + ")";
     setTimeout(function () { el.style.filter = ""; }, heavy || amount >= 5 ? 240 : 160);
-    if (amount > 0) impactFx(uid, amount, heavy || amount >= 5);
-    if (label) {
+    if (amount > 0 && !skipBurst) impactFx(uid, amount, heavy || amount >= 5);
+    if (isNum) showDamageBurst(uid, amount);
+    else if (label) {
       var t = document.createElement("span");
       t.className = "dmg" + (heavy || amount >= 5 ? " big" : "");
       t.textContent = label;
