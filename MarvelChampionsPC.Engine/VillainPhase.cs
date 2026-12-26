@@ -3229,6 +3229,9 @@ namespace MarvelChampionsPC.Engine
                 Ui.Animate(AnimKind.Flash, MainScheme.Uid, null);
                 Ui.Pause(360);
                 PlaceThreat(MainScheme, threat, vname + " 암약", activationThreat: true, sourceCharacter: Villain);   // Wave 11 중앙 검수 — 교통 체증(60189)
+                // 2026-12-26 2차 — 빌런 암약의 위협 상승(+N)을 잠깐 보여 준 뒤 하수인 차례로 넘긴다
+                // (전에는 바로 다음 하수인의 위협과 같은 순간에 겹쳐 한 덩어리로 올랐다).
+                if (!GameEnded) Ui.Pause(460);
                 int w10PlacedThreat = LastPlacedThreatAmount;   // Wave 10 — 다크포스(56196) 판정용
                 GmwAfterVillainSchemed();   // v2.7 — 드랭 (I·II)이 암약하면 바둔 함선 충전
                 GmwAfterVillainActivated(); // 웨이브3 재검사 — 드랭 (III)은 암약 활성화 뒤에도 충전(전에는 공격만)
@@ -3690,6 +3693,7 @@ namespace MarvelChampionsPC.Engine
             threat = W91StealthThreatRedirect(Villain, threat);   // v3.16.14 — 은신: 위협 1을 슈트로
             Say($"{source}: {Villain.Name} 암약 (암약 {VillainScheme + schBonus} + 부스트 {icons} = 위협 {threat})");
             PlaceThreat(MainScheme, threat, source, activationThreat: true, sourceCharacter: Villain);   // Wave 11 중앙 검수 — 교통 체증(60189)
+            if (!GameEnded) Ui.Pause(420);   // 2026-12-26 2차 — 위협 상승(+N) 배지가 보이도록 잠깐 멈춘다
             int w10PlacedThreat = LastPlacedThreatAmount;   // Wave 10 — 다크포스(56196) 판정용
             // 웨이브4 재검사 D — 헬라의 왕관(21147)은 카드 효과 암약 뒤에도 발동한다.
             MtsAfterVillainSchemed(Villain);
@@ -6473,6 +6477,12 @@ namespace MarvelChampionsPC.Engine
             if (minion.Def.Code == "32080" && Villain != null && !IsTextBlanked(minion)) schValue = VillainScheme;   // v3.10 미스티크 (본문 무효면 인쇄값)
             // v3.15.15 — RRG Scheme 2단계: ★능력은 위협을 놓기 전에 해결한다(위와 같은 이유).
             if (villainousScheme) ResolveBoostEffectsPreDamage();
+            // 2026-12-26 2차 — 하수인 암약 차례를 먼저 보여 준다: 하수인이 떠오르며(Charge) "OO 암약!" 배너 → 잠깐 멈춤 →
+            // 실제 위협 상승(+N)이 따로 뜬다(빌런·다른 하수인의 수치와 한 덩어리로 겹치지 않게).
+            Ui.Animate(AnimKind.Charge, minion.Uid, schValue.ToString());
+            Ui.Animate(AnimKind.Banner, null, minion.Name + " 암약!");
+            Ui.Refresh();
+            Ui.Pause(380);
             if (IsWreckingCrew)
             {
                 // 렉킹 크루: 하수인의 암약 위협은 활성 빌런의 부가 음모로 간다.
@@ -6505,6 +6515,8 @@ namespace MarvelChampionsPC.Engine
                     PlaceThreat(MainScheme, schValue, minion.Name, activationThreat: true, sourceCharacter: minion);   // Wave 11 중앙 검수 — 교통 체증(60189)
                 }
             }
+            // 2026-12-26 2차 — 위협 상승(+N) 배지가 보이도록 잠깐 멈춘 뒤 다음 하수인으로 넘어간다.
+            if (!GameEnded) Ui.Pause(420);
             W91AfterMinionSchemes(minion);   // v3.16.14 — 퀘이크(50048)·레비아탄 병사(50062)
             W95AfterMinionSchemes(minion);   // Wave 9 — 함정 수사(51021)
             W106AfterMinionSchemes(minion);   // Wave 10 — 아레스(59036) 뒷면 조우 카드

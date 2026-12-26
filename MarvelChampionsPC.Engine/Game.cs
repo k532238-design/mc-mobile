@@ -4345,7 +4345,8 @@ namespace MarvelChampionsPC.Engine
                 LastPlacedThreatAmount = amount;
                 if (activationThreat) RecordActivationThreat(amount);
                 Say($"메인 음모 '{scheme.Name}'에 위협 {amount} ({(string.IsNullOrEmpty(source) ? "" : source + ", ")}총 {scheme.Threat}/{W113ProtectionThreatCap(scheme)})");
-                Ui.Animate(AnimKind.Flash, scheme.Uid, null);
+                // 2026-12-26 2차 — 위협 상승 수치(+N)를 UI 가 푸른 별모양 배지로 띄운다.
+                Ui.Animate(AnimKind.Flash, scheme.Uid, "+" + amount);
                 Ui.Sound(SoundKind.Bad);
                 W83AfterThreatPlaced(scheme, LastPlacedThreatAmount, source);
                 if (!GameEnded) W113SyncProtectionThreat();
@@ -4358,7 +4359,8 @@ namespace MarvelChampionsPC.Engine
                 LastPlacedThreatAmount = amount;
                 if (activationThreat) RecordActivationThreat(amount);
                 Say($"메인 음모에 위협 {amount} ({(string.IsNullOrEmpty(source) ? "" : source + ", ")}총 {Threat}/{MainSchemeMax})");
-                Ui.Animate(AnimKind.Flash, MainScheme.Uid, null);
+                // 2026-12-26 2차 — 위협 상승 수치(+N)를 UI 가 푸른 별모양 배지로 띄운다.
+                Ui.Animate(AnimKind.Flash, MainScheme.Uid, "+" + amount);
             }
             else if (IsWreckingCrew && CrewSchemes.Contains(scheme) && !IsTextBlanked(scheme))   // 구간9 재검수 — 본문 무효면 강타자 판정 없이 위협만 놓음
             {
@@ -4376,7 +4378,8 @@ namespace MarvelChampionsPC.Engine
                 scheme.Threat += amount;
                 LastPlacedThreatAmount = amount;
                 Say($"{scheme.Name}에 위협 {amount} (총 {scheme.Threat}/{SideSchemeBaseThreat(scheme)})");
-                Ui.Animate(AnimKind.Flash, scheme.Uid, null);
+                // 2026-12-26 2차 — 위협 상승 수치(+N)를 UI 가 푸른 별모양 배지로 띄운다.
+                Ui.Animate(AnimKind.Flash, scheme.Uid, "+" + amount);
             }
             Ui.Sound(SoundKind.Bad);
 
@@ -4821,7 +4824,8 @@ namespace MarvelChampionsPC.Engine
                 if (W113ProtectionSchemes.Count > 0) Threat = W113ProtectionSchemes[0].Threat;
                 cleared = real > 0 && scheme.Threat <= 0;
                 Say($"메인 음모 '{scheme.Name}'에서 위협 {real} 제거 → {scheme.Threat}/{W113ProtectionThreatCap(scheme)}" + (source != null ? $" ({source})" : ""));
-                Ui.Animate(AnimKind.Flash, scheme.Uid, null);
+                // 2026-12-26 2차 — 실제로 제거된 양을 "-N" 으로 보낸다(UI 가 푸른 별모양 배지로 띄운다).
+                Ui.Animate(AnimKind.Flash, scheme.Uid, real > 0 ? "-" + real : null);
                 if (cleared) W111OnLastThreatRemoved(scheme, via);
             }
             else if (scheme == MainScheme)
@@ -4831,7 +4835,8 @@ namespace MarvelChampionsPC.Engine
                 Threat -= real;
                 cleared = real > 0 && Threat <= 0;
                 Say($"메인 음모에서 위협 {real} 제거 → {Threat}/{MainSchemeMax}" + (source != null ? $" ({source})" : ""));
-                Ui.Animate(AnimKind.Flash, MainScheme.Uid, null);
+                // 2026-12-26 2차 — 실제로 제거된 양을 "-N" 으로 보낸다(UI 가 푸른 별모양 배지로 띄운다).
+                Ui.Animate(AnimKind.Flash, MainScheme.Uid, real > 0 ? "-" + real : null);
                 // 구간61 E2 — 메인 음모 마지막 위협 제거도 감각 난입(60002/60003) 대상이다.
                 if (cleared) W111OnLastThreatRemoved(MainScheme, via);
                 // v3.16.14 — 바트록 메인 음모: 마지막 위협 제거 시 진행/구출/승리.
@@ -4849,7 +4854,8 @@ namespace MarvelChampionsPC.Engine
                     if (kz != null && kz.Scheme == scheme) kz.Threat = scheme.Threat;
                 cleared = real > 0 && scheme.Threat <= 0;
                 Say($"{scheme.Name}에서 위협 {real} 제거 → {scheme.Threat}/{SideSchemeBaseThreat(scheme)}" + (source != null ? $" ({source})" : ""));
-                Ui.Animate(AnimKind.Flash, scheme.Uid, null);
+                // 2026-12-26 2차 — 실제로 제거된 양을 "-N" 으로 보낸다(UI 가 푸른 별모양 배지로 띄운다).
+                Ui.Animate(AnimKind.Flash, scheme.Uid, real > 0 ? "-" + real : null);
                 // 구간61 E2 — 마지막 위협 제거 난입은 반응·격파 정리보다 먼저 제시한다.
                 if (cleared) W111OnLastThreatRemoved(scheme, via);
                 // 구간44 E1 — 유전자 풀 위협이 9 미만으로 내려가면 병사 체력 +3 환원·격파.

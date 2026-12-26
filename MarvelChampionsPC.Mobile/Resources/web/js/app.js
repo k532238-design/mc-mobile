@@ -4074,7 +4074,6 @@
     if (kind === "Banner" || kind === "BigBanner" || kind === "PhaseChange") {
       if (/꽈광|꽝!|쾅!/.test(m.text || "")) { impactFx(null, 8, true); return; }
       banner(m.text || kind, "");
-      setTimeout(hideBanner, 1200);
       return;
     }
     if (kind === "PlayerShuffle" || kind === "EncounterShuffle") {
@@ -4087,7 +4086,6 @@
       // 기절/혼란으로 활성화가 취소되면 화면 가운데에도 크게 띄운다(2026-12-18).
       if (kind === "Status" && /^(기절|혼란)!$/.test(m.text || "")) {
         banner(m.text, "");
-        setTimeout(hideBanner, 1200);
       }
       return;
     }
@@ -4103,7 +4101,10 @@
       return;
     }
     if (kind === "Shake") { impactFx(m.target, animAmount(m.text) || 3, animAmount(m.text) >= 5); return; }
-    if (kind === "Flash" || kind === "Charge") flash(m.target, "");
+    // Flash — 위협·카운터 증감이면 엔진이 "+N"/"-N" 숫자를 실어 보낸다(푸른 별모양 배지). 숫자가 없으면 밝아짐만.
+    if (kind === "Flash") { flash(m.target, m.text || ""); return; }
+    // Charge — 적 활성화 예고: 카드가 살짝 떠올랐다 번쩍하며 제자리로(PC Charge 연출의 모바일판).
+    if (kind === "Charge") { actorPulse(m.target); return; }
   }
   // 피해량 표기: 큰 피해는 "!8"처럼 온다. "!"는 텍스트로 보여 주지 않고
   // 강한 파티클·섬광·흔들림으로만 표현한다.
@@ -4254,16 +4255,32 @@
     }
   }
 
-  // 빨간 별모양 데미지 배지(-N) — 하스스톤 프로토타입 그대로.
-  // 바깥 별 #c91812 / 테두리 #450503, 안쪽 별 #ff4938, 흰 숫자 + #1e0b02 외곽선.
+  // 별모양 배지(-N / +N) — 하스스톤 프로토타입 그대로.
+  // 빨간 별(피해): 바깥 별 #c91812 / 테두리 #450503, 안쪽 별 #ff4938, 흰 숫자 + #1e0b02 외곽선.
+  // 파란 별(위협·카운터 감소/증가, 2026-12-26 2차): 바깥 별 #125dc9 / 테두리 #061c45, 안쪽 별 #49a4ff,
+  //   흰 숫자 + #08142b 외곽선(.dmg-burst.threat .dmg-num).
   var HS_BURST_SVG =
     '<svg viewBox="0 0 120 120" aria-hidden="true">' +
       '<polygon points="60,4 72,33 102,16 86,45 117,56 88,69 108,97 75,85 68,116 54,87 26,108 38,76 6,70 33,52 14,24 47,36" fill="#c91812" stroke="#450503" stroke-width="5.5" stroke-linejoin="round"/>' +
       '<polygon points="60,14 69,37 92,24 80,47 104,56 82,66 96,87 72,78 66,102 55,79 34,94 43,70 19,66 40,51 25,31 50,41" fill="#ff4938"/>' +
     '</svg>';
-  function showDamageBurst(uid, amount) {
+  var HS_BURST_BLUE_SVG =
+    '<svg viewBox="0 0 120 120" aria-hidden="true">' +
+      '<polygon points="60,4 72,33 102,16 86,45 117,56 88,69 108,97 75,85 68,116 54,87 26,108 38,76 6,70 33,52 14,24 47,36" fill="#125dc9" stroke="#061c45" stroke-width="5.5" stroke-linejoin="round"/>' +
+      '<polygon points="60,14 69,37 92,24 80,47 104,56 82,66 96,87 72,78 66,102 55,79 34,94 43,70 19,66 40,51 25,31 50,41" fill="#49a4ff"/>' +
+    '</svg>';
+  // 별 크기 곡선 (2026-12-26 2차) — -1 이 기존(0.89)의 50%(0.45), 숫자가 1 커질 때마다 0.07씩 커지고
+  // 16+ 는 1.48 상한. 1:0.45 · 2:0.52 · 3:0.59 · 4:0.66 · 5:0.73 · 6:0.80 · 8:0.94 · 10:1.08 · 12:1.22 · 15:1.43 · 16+:1.48
+  // 숫자·외곽선·별 모두 한 요소에 그려 두고 transform:scale 로 함께 비례한다.
+  function burstScale(amount) {
+    var n = Math.max(1, Math.round(num(amount)));
+    return Math.min(1.48, 0.45 + (n - 1) * 0.07);
+  }
+  // threat=true 면 푸른 별(위협·카운터·환경 카운터), sign 은 "-"(감소·피해) 또는 "+"(증가).
+  function showDamageBurst(uid, amount, threat, sign) {
     try {
-      if (!(amount > 0)) return;
+      var n = Math.round(num(amount));
+      if (!(n > 0)) return;
       var el = uid ? document.querySelector('[data-uid="' + String(uid).replace(/"/g, '\\"') + '"]') : null;
       var cx = window.innerWidth / 2, cy = window.innerHeight / 2;
       if (el) {
@@ -4272,17 +4289,18 @@
       }
       cx += (Math.random() - 0.5) * 18;
       cy -= 8;
-      var scale = Math.min(1.45, 0.85 + amount * 0.04);
+      var scale = burstScale(n);
       var base = 118;
       var burst = document.createElement("div");
-      burst.className = "dmg-burst";
+      burst.className = "dmg-burst" + (threat ? " threat" : "");
       burst.style.left = cx + "px";
       burst.style.top = cy + "px";
       burst.style.width = base + "px";
       burst.style.height = base + "px";
       burst.style.marginLeft = (-base / 2) + "px";
       burst.style.marginTop = (-base / 2) + "px";
-      burst.innerHTML = HS_BURST_SVG + '<div class="dmg-num">-' + Math.round(amount) + '</div>';
+      burst.innerHTML = (threat ? HS_BURST_BLUE_SVG : HS_BURST_SVG) +
+        '<div class="dmg-num">' + (sign || "-") + n + '</div>';
       document.body.appendChild(burst);
       if (burst.animate) {
         var a = burst.animate([
@@ -4557,6 +4575,21 @@
   function flash(uid, text, opts) {
     var raw = String(text || "");
     if (/꽈광|꽝!|쾅!/.test(raw)) { impactFx(uid, 8, true); return; }
+    // 위협·카운터 증감(+N / -N, 2026-12-26 2차) — 파란 별모양 배지. 피해가 아니므로
+    // 붉은 충격파·카메라 셰이크는 내지 않는다(PC 처럼 카드도 잠깐 밝아지게만 한다).
+    if (!(opts && opts.plain) && /^[+-]\d+$/.test(raw)) {
+      var tn = parseInt(raw.slice(1), 10) || 0;
+      if (tn > 0) {
+        var tel = uid ? document.querySelector('[data-uid="' + String(uid).replace(/"/g, '\\"') + '"]') : null;
+        if (tel) {
+          tel.style.transition = "filter .12s";
+          tel.style.filter = "brightness(1.5)";
+          setTimeout(function () { tel.style.filter = ""; }, 180);
+        }
+        showDamageBurst(uid, tn, true, raw.charAt(0));
+      }
+      return;
+    }
     var heavy = raw.charAt(0) === "!";
     var amount = animAmount(raw);
     var label = raw.replace(/^!/, "");
@@ -4594,6 +4627,29 @@
       el.appendChild(t);
       setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 700);
     }
+  }
+
+  // 적 활성화 예고(Charge) — 카드가 살짝 떠올랐다 번쩍하며 제자리로 돌아온다.
+  // 엔진은 Animate(Charge) 직후에 Refresh 를 잇달아 보내므로, 스냅샷으로 새로 그려진
+  // 카드를 잡도록 50ms 뒤에 건다(그 전 DOM 은 곧 갈아 끼워진다).
+  function actorPulse(uid) {
+    if (!uid) return;
+    setTimeout(function () {
+      try {
+        var el = document.querySelector('[data-uid="' + String(uid).replace(/"/g, '\\"') + '"]');
+        if (!el) return;
+        el.style.transition = "filter .12s";
+        el.style.filter = "brightness(1.7)";
+        setTimeout(function () { el.style.filter = ""; }, 220);
+        if (!el.animate) return;
+        if (window.CSS && CSS.supports && !CSS.supports("translate", "1px 1px")) return;
+        el.animate([
+          { translate: "0px 0px", scale: "1" },
+          { translate: "0px -10px", scale: "1.12", offset: 0.45 },
+          { translate: "0px 0px", scale: "1" }
+        ], { duration: 360, easing: "ease-out" });
+      } catch (e) {}
+    }, 50);
   }
 
   // ── 자원 부족 ─────────────────────────────────────────────────────────────
@@ -4691,14 +4747,18 @@
     ST.log.push(msg);
     if (ST.log.length > 200) ST.log.shift();
   }
+  var bannerHideTimer = null;
   function banner(title, sub) {
     if (/카드 버림|버린 카드/.test((title || "") + " " + (sub || ""))) return;
     if (/꽈광|꽝!|쾅!/.test(title || "")) { impactFx(null, 8, true); return; }
     $("#bannerTitle").textContent = stripTags(title || "");
     $("#bannerSub").textContent = stripTags(sub || "");
     $("#banner").classList.add("on");
+    // 배너가 잇달아 뜰 때 앞 배너의 숨김 타이머가 새 배너를 일찍 지우지 않게 하나만 굴린다(2026-12-26 2차).
+    clearTimeout(bannerHideTimer);
+    bannerHideTimer = setTimeout(hideBanner, 1200);
   }
-  function hideBanner() { $("#banner").classList.remove("on"); }
+  function hideBanner() { clearTimeout(bannerHideTimer); bannerHideTimer = null; $("#banner").classList.remove("on"); }
 
   // ── 게임 종료 ─────────────────────────────────────────────────────────────
   function showOver(win, unlockScenario, unlockHero) {

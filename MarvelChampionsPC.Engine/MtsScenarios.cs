@@ -281,7 +281,8 @@ namespace MarvelChampionsPC.Engine
             int after = before + amount;
             if (index == 0) Threat = after; else s.Threat = after;
             Say($"{s.Name}에 위협 {amount} ({source}) → {after}/{TdSchemeCap}");
-            Ui.Animate(AnimKind.Flash, s.Uid, null);
+            // 2026-12-26 2차 — 위협 상승 수치(+N)를 UI 가 푸른 별모양 배지로 띄운다.
+            Ui.Animate(AnimKind.Flash, s.Uid, "+" + amount);
             Ui.Sound(SoundKind.Bad);
             if (after >= TdSchemeCap) TdSchemeOverflow(index);
             Ui.Refresh();
@@ -334,7 +335,8 @@ namespace MarvelChampionsPC.Engine
             int after = before - real;
             if (idx == 0) Threat = after; else scheme.Threat = after;
             Say($"{scheme.Name}에서 위협 {real} 제거 → {after}/{TdSchemeCap}" + (source != null ? $" ({source})" : ""));
-            Ui.Animate(AnimKind.Flash, scheme.Uid, null);
+            // 2026-12-26 2차 — 실제로 제거된 양을 "-N" 으로 보낸다(UI 가 푸른 별모양 배지로 띄운다).
+            Ui.Animate(AnimKind.Flash, scheme.Uid, real > 0 ? "-" + real : null);
             Ui.Sound(SoundKind.Thwart);
             if (real > 0 && after <= 0 && via == ThreatRemovalSource.HeroThwart)
                 V194OfferTotalDomination(scheme, source, via);

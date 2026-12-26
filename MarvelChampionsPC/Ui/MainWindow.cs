@@ -5883,6 +5883,18 @@ namespace MarvelChampionsPC.Ui
                         CardView v;
                         if (uid != null && _views.TryGetValue(uid, out v))
                         {
+                            // 위협·카운터 증감(+N / -N, 2026-12-26 2차) — 엔진 RemoveThreat/PlaceThreat 가
+                            // 숫자를 실어 보내면 푸른 별모양 배지로 그린다(별 크기는 피해 별과 같은 곡선).
+                            string ft = (text ?? "").Trim();
+                            if (ft.Length >= 2 && (ft[0] == '+' || ft[0] == '-'))
+                            {
+                                int tv;
+                                if (int.TryParse(ft.Substring(1), out tv) && tv > 0)
+                                {
+                                    Rect fr = BoundsOf(v);
+                                    if (!fr.IsEmpty) ShowDamageBurst(fr, tv, true, ft.Substring(0, 1));
+                                }
+                            }
                             v.PlayFlash();
                             // v1.8.5 — 히어로가 맞으면 카드가 깜불임한다(v1.9.9 — 끝나면 반드시 제자리 투명도로).
                             if (_game != null && _game.Identity != null && uid == _game.Identity.Uid) v.PlayBlink(3);
@@ -6161,7 +6173,9 @@ namespace MarvelChampionsPC.Ui
                     return;
                 }
 
-                // 저지 — 기존처럼 간결하게: 제자리 확대 → 피해/위협 숫자 → 복귀.
+                // 저지 — 기존처럼 간결하게: 제자리 확대 → 복귀. 위협 숫자(푸른 별 -N)는
+                // 실제로 제거된 뒤 엔진 RemoveThreat 가 보내는 Flash("-N")를 받아 그린다(2026-12-26 2차 —
+                // 예전엔 여기서 저지력 값을 미리 띄워 막힌 저지에도 숫자가 떴고, 이제 실제 제거량만 뜬다).
                 double tdx = 0, tdy = 1;
                 if (attacker != null)
                 {
@@ -6174,7 +6188,6 @@ namespace MarvelChampionsPC.Ui
                 }
                 if (target.Card != null) RecordImpactDir(target.Card.Uid, tdx, tdy);
                 if (attacker != null) attacker.PlayScalePop(heavy ? 1.22 : 1.15);
-                ShowFloatNumber(target, dmg, schemeTarget, heavy);
                 target.PlayShake(heavy ? 12 : Math.Max(3, dmg));
                 target.PlayFlash(schemeTarget ? Theme.Blue : null);
                 Rect thr = BoundsOf(target);
@@ -6624,14 +6637,18 @@ namespace MarvelChampionsPC.Ui
             }
         }
 
-        /// <summary>하스스톤식 빨간 별모양 피해 배지(-N) — 프로토타입과 같은 별·색·스프링 팝(760ms).</summary>
-        private void ShowDamageBurst(Rect r, int amount)
+        /// <summary>하스스톤식 별모양 배지(-N / +N) — 프로토타입과 같은 별·스프링 팝(760ms).
+        /// threat=false: 빨간 별(피해 -N) · threat=true: 푸른 별(위협·카운터, sign "-" 감소 / "+" 증가).</summary>
+        private void ShowDamageBurst(Rect r, int amount, bool threat = false, string sign = "-")
         {
             if (_ghostLayer == null || r.Width < 4) return;
             try
             {
                 const double box = 120;
-                double mult = Math.Min(1.45, 0.85 + amount * 0.04);
+                amount = Math.Max(1, amount);
+                // 별 크기 곡선(2026-12-26 2차) — -1 이 기존(0.89)의 50%(0.45), 숫자가 1 커질 때마다 0.07씩,
+                // 16+ 는 1.48 상한. 1:0.45 · 2:0.52 · 4:0.66 · 6:0.80 · 8:0.94 · 12:1.22 · 16+:1.48 (모바일 burstScale 과 같은 식).
+                double mult = Math.Min(1.48, 0.45 + (amount - 1) * 0.07);
                 var host = new Grid
                 {
                     Width = box,
@@ -6639,15 +6656,16 @@ namespace MarvelChampionsPC.Ui
                     IsHitTestVisible = false,
                     RenderTransformOrigin = new Point(0.5, 0.5)
                 };
-                // 별 두 겹 — 바깥 #c91812 테두리 #450503(둥근 선잇기), 안쪽 #ff4938
+                // 별 두 겹 — 피해는 바깥 #c91812 테두리 #450503(둥근 선잇기)·안쪽 #ff4938,
+                // 위협·카운터는 바깥 #125dc9 테두리 #061c45·안쪽 #49a4ff
                 host.Children.Add(new System.Windows.Shapes.Path
                 {
                     Data = HsStarOuter,
                     Stretch = Stretch.Fill,
                     Width = box,
                     Height = box,
-                    Fill = Theme.Hex("#c91812"),
-                    Stroke = Theme.Hex("#450503"),
+                    Fill = Theme.Hex(threat ? "#125dc9" : "#c91812"),
+                    Stroke = Theme.Hex(threat ? "#061c45" : "#450503"),
                     StrokeThickness = 5.5,
                     StrokeLineJoin = PenLineJoin.Round,
                     IsHitTestVisible = false,
@@ -6659,11 +6677,12 @@ namespace MarvelChampionsPC.Ui
                     Stretch = Stretch.Fill,
                     Width = box,
                     Height = box,
-                    Fill = Theme.Hex("#ff4938"),
+                    Fill = Theme.Hex(threat ? "#49a4ff" : "#ff4938"),
                     IsHitTestVisible = false
                 });
-                // 흰 -N + #1e0b02 외곽선 — 글자 모양을 도형으로 만들어 외곽선(뒤)과 흰 채움(앞)을 겹친다
-                var ft = new FormattedText("-" + amount, System.Globalization.CultureInfo.InvariantCulture,
+                // 흰 -N(+N) + 외곽선 — 글자 모양을 도형으로 만들어 외곽선(뒤)과 흰 채움(앞)을 겹친다
+                // (외곽선: 피해 #1e0b02 · 위협 #08142b)
+                var ft = new FormattedText((sign ?? "-") + amount, System.Globalization.CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
                     new Typeface(Theme.Font, FontStyles.Normal, FontWeights.Black, FontStretches.Normal),
                     40, Brushes.White, 1.0);
@@ -6683,7 +6702,7 @@ namespace MarvelChampionsPC.Ui
                     {
                         Data = numGeo,
                         Fill = null,
-                        Stroke = Theme.Hex("#1e0b02"),
+                        Stroke = Theme.Hex(threat ? "#08142b" : "#1e0b02"),
                         StrokeThickness = 7,
                         StrokeLineJoin = PenLineJoin.Round,
                         IsHitTestVisible = false
@@ -7284,21 +7303,14 @@ namespace MarvelChampionsPC.Ui
         }
 
         /// <summary>
-        /// 하스스톤식 피해 숫자 배지 — 피해는 빨간 별모양(ShowDamageBurst), 위협 감소는 푸른 배지.
+        /// 하스스톤식 피해·위협 숫자 배지 — 피해는 빨간 별모양, 위협 감소도 푸른 별모양(2026-12-26 2차).
         /// </summary>
         private void ShowDamageBadge(Rect r, int amount, bool threat, bool heavy)
         {
-            if (!threat)
-            {
-                ShowDamageBurst(r, amount);   // 피해는 하스스톤식 빨간 별모양 배지(-N)
-                return;
-            }
-            int tier = DamageTier(amount);
-            double font = tier == 1 ? 34 : tier == 2 ? 42 : tier == 3 ? 54 : tier == 4 ? 68 : 84;
-            if (heavy && tier < 3) font += 6;
-            Brush fill = Theme.Hex("#1D6FB8");
-            Brush edge = Theme.Sky;
-            ShowBadgeText(r, "-" + amount, null, fill, font, 0.34, edge, tier);
+            // 위협 감소(저지)도 피해와 같은 별모양·같은 크기 곡선의 푸른 별(-N)로 그린다.
+            // (기존의 둥근 파란 배지는 없앴다. 위협·카운터 증감은 엔진의 Flash "+N"/"-N" 을 받아
+            //  ApplyAnim 에서 바로 ShowDamageBurst(..., true, 부호) 로 그린다.)
+            ShowDamageBurst(r, amount, threat, "-");
         }
 
         private void ShowBadgeText(Rect r, string text, string sub, Brush fill, double font, double yFrac,

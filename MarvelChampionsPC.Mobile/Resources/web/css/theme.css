@@ -2011,6 +2011,8 @@ button.portrait.payable,button.portrait.pay-selected{border-radius:50%!important
 .dmg-num{position:relative;z-index:2;font-size:40px;font-weight:900;line-height:1;color:#fff;letter-spacing:-1px;
   font-variant-numeric:tabular-nums;-webkit-text-stroke:3.5px #1e0b02;paint-order:stroke fill;
   text-shadow:0 4px 0 rgba(0,0,0,.6)}
+/* 파란 별모양 위협 배지(-N / +N, 2026-12-26 2차) — 별 색은 SVG(#125dc9/#061c45/#49a4ff), 숫자 외곽선만 #08142b */
+.dmg-burst.threat .dmg-num{-webkit-text-stroke-color:#08142b}
 .mv-port{overflow:visible}
 .mv-port>img{border-radius:50%}
 

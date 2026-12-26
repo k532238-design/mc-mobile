@@ -1365,7 +1365,8 @@ namespace MarvelChampionsPC.Engine
             int after = before + amount;
             if (index == SmGliderIndex) Threat = after; else s.Threat = after;
             Say($"{s.Name}에 위협 {amount} ({source}) → {after}/{SmSchemeCap(index)}");
-            Ui.Animate(AnimKind.Flash, s.Uid, null);
+            // 2026-12-26 2차 — 위협 상승 수치(+N)를 UI 가 푸른 별모양 배지로 띄운다.
+            Ui.Animate(AnimKind.Flash, s.Uid, "+" + amount);
             if (after >= SmSchemeCap(index)) SmCompleteMainScheme(index, source);
             Ui.Refresh();
         }

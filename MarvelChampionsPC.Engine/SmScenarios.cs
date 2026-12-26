@@ -311,7 +311,8 @@ namespace MarvelChampionsPC.Engine
             int after = before - real;
             if (idx == SmGliderIndex) Threat = after; else scheme.Threat = after;
             Say($"{scheme.Name}에서 위협 {real} 제거 → {after}/{SmSchemeCap(idx)}" + (source != null ? $" ({source})" : ""));
-            Ui.Animate(AnimKind.Flash, scheme.Uid, null);
+            // 2026-12-26 2차 — 실제로 제거된 양을 "-N" 으로 보낸다(UI 가 푸른 별모양 배지로 띄운다).
+            Ui.Animate(AnimKind.Flash, scheme.Uid, real > 0 ? "-" + real : null);
             Ui.Sound(SoundKind.Thwart);
             Ui.Refresh();
         }

@@ -244,7 +244,8 @@ namespace MarvelChampionsPC.Engine
             _crewThreatPlacedDirect = amount;
             scheme.Threat += amount;
             Say($"{scheme.Name}에 위협 {amount} ({source}) → {scheme.Threat}/{CrewHardHitterThreshold}");
-            Ui.Animate(AnimKind.Flash, scheme.Uid, null);
+            // 2026-12-26 2차 — 위협 상승 수치(+N)를 UI 가 푸른 별모양 배지로 띄운다.
+            Ui.Animate(AnimKind.Flash, scheme.Uid, "+" + amount);
             Ui.Sound(SoundKind.Bad);
             // v1.9.11 — 원작: '위협이 10 이상일 때만' 강타자 계열 효과가 발동한다.
             bool hit = false;
