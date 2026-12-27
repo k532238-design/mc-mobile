@@ -7039,7 +7039,7 @@ namespace MarvelChampionsPC.Ui
             bool heavy = (text ?? "").StartsWith("!");
             int dmg = 0;
             int.TryParse((text ?? "").TrimStart('!'), out dmg);
-            if (dmg <= 0) return;
+            if (dmg < 0) return;
             DropPendingFlash(uid);
             FirePendingStrike(uid);   // 적 돌진 고스트를 이 순간에 복귀시킨다
             CardView v = null;

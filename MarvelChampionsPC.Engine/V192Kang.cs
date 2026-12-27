@@ -673,6 +673,7 @@ namespace MarvelChampionsPC.Engine
             Card crest = crestOwner != null
                 ? crestOwner.Play.FirstOrDefault(c => c.Def.Code == "15009" && !c.Exhausted) : null;
 
+            Func<string> boostList = () => string.Join(", ", cards.Select((c, i) => $"'{c.Name}' 아이콘 {cardValue(i)}개"));
             Func<int, string, string, int> pickTarget = (fallback, title, preview) =>
             {
                 if (cards.Count <= 1) return 0;
@@ -696,7 +697,7 @@ namespace MarvelChampionsPC.Engine
                 var pc = new ChoicePrompt
                 {
                     Title = "스칼렛 위치의 문장",
-                    Message = $"부스트 아이콘 {total()}개 — 문장을 소진해 1 늘리거나 줄일까요?",
+                    Message = $"부스트 카드: {boostList()} (합계 {total()}개) — 문장을 소진해 1 늘리거나 줄일까요?",
                     PreviewCode = "15009",
                     Mode = ChoiceMode.Interrupt,
                     CancelLabel = "넘어간다"
@@ -737,7 +738,7 @@ namespace MarvelChampionsPC.Engine
                 var p2 = new ChoicePrompt
                 {
                     Title = "혼돈 통제",
-                    Message = $"부스트 아이콘 {total()}개 — 조우 덱 맨 위 카드를 버리고 그 카드의 아이콘 수로 대신 셀까요?",
+                    Message = $"부스트 카드: {boostList()} (합계 {total()}개) — 조우 덱 맨 위 카드를 버리고 그 카드의 아이콘 수로 대신 셀까요?",
                     PreviewCode = "15001a",
                     Mode = ChoiceMode.Interrupt,
                     CancelLabel = "넘어간다"
@@ -772,7 +773,7 @@ namespace MarvelChampionsPC.Engine
                 var op = new ChoicePrompt
                 {
                     Title = "스칼렛 위치의 문장 · 혼돈 통제 — 순서",
-                    Message = $"부스트 아이콘 {total()}개 — 문장(±1)과 혼돈 통제(대체) 중 어느 쪽을 먼저 정할까요? (넘어가면 둘 다 쓰지 않습니다)",
+                    Message = $"부스트 카드: {boostList()} (합계 {total()}개) — 문장(±1)과 혼돈 통제(대체) 중 어느 쪽을 먼저 정할까요? (넘어가면 둘 다 쓰지 않습니다)",
                     PreviewCode = "15009",
                     Mode = ChoiceMode.Interrupt,
                     CancelLabel = "넘어간다"

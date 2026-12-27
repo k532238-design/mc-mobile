@@ -3579,7 +3579,10 @@
     else if (num(r.cost) > 0) parts.push("자원 " + num(r.cost) + "개");
     else parts.push("자원 0개");
     // 헬리캐리어 할인은 cost에 이미 반영된 표시 전용 값 — 또 빼지 않는다.
-    if (num(r.discountInfo) > 0) parts.push("(헬리캐리어 -" + num(r.discountInfo) + ")");
+    if (num(r.discountInfo) > 0) {
+      var extra = num(r.cost) + num(r.discountInfo) - num(r.printedCost);
+      parts.push("(헬리캐리어 -" + num(r.discountInfo) + (extra > 0 ? ", 비용 +" + extra + " 상쇄" : " 반영") + ")");
+    }
     var msg = stripTags(String(r.message || "").trim());
     if (msg && parts.join(" ").indexOf(msg) < 0) parts.push(msg);
     return parts.join(" ");
@@ -4606,7 +4609,7 @@
     // 바로 직전에 돌진 타격(impactFx)이 터졌으면 폭발을 두 번 내지 않는다(숫자·섬광은 이대로).
     var skipBurst = !!(dueAt && Date.now() <= dueAt + 140) ||
                     !!(uid && lastImpactAt[uid] && Date.now() - lastImpactAt[uid] < 420);
-    var isNum = !plain && amount > 0 && /^!?\d+$/.test(raw);   // 순수 피해 숫자만 빨간 별모양 배지로
+    var isNum = !plain && amount >= 0 && /^!?\d+$/.test(raw);   // 순수 피해 숫자만 빨간 별모양 배지로
     var el = uid ? document.querySelector('[data-uid="' + String(uid).replace(/"/g, '\\"') + '"]') : null;
     if (!el) {
       if (amount > 0) {

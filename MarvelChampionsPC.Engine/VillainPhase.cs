@@ -4774,6 +4774,7 @@ namespace MarvelChampionsPC.Engine
                 W115AugmentedJaws(src, Identity);   // Wave 11 중앙 검수 — 강화된 턱(62031) 전량 방지 시에도
                 W117AfterHeroDefended(src, -1, -1, 0);   // 톤파 보복 지급
                 AfterHeroDefended(src, source, 0); // 구간11 방어 라벨(공중제비)
+                AnimateEnemyStrike(Identity, src, 0); // 전량 방지 — 피해 숫자 0으로 표시
                 Ui.Refresh();
                 Ui.Pause(360);
                 return;

@@ -60,19 +60,38 @@ namespace MarvelChampionsPC.Engine
         private static readonly Lazy<Dictionary<string, Source>> Sources =
             new Lazy<Dictionary<string, Source>>(LoadSources);
 
-        private static readonly HttpClient Http = CreateHttp();
+        private static readonly HttpClient Http = CreateHttp(TimeSpan.FromSeconds(20));
+        private static readonly HttpClient ZipHttp = CreateHttp(TimeSpan.FromSeconds(180));
         private static readonly SemaphoreSlim DownloadGate = new SemaphoreSlim(4);
         private static readonly SemaphoreSlim HohGate = new SemaphoreSlim(2);
         private static readonly SemaphoreSlim ZipGate = new SemaphoreSlim(1);
+        private static readonly object LogLock = new object();
         private static readonly ConcurrentDictionary<string, Task<string>> InFlight =
             new ConcurrentDictionary<string, Task<string>>();
 
-        private static HttpClient CreateHttp()
+        private static HttpClient CreateHttp(TimeSpan timeout)
         {
-            var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            var http = new HttpClient { Timeout = timeout };
             http.DefaultRequestHeaders.UserAgent.ParseAdd(
                 "MarvelChampionsPC/" + AppVersion.Display + " (fan-made card image cache)");
             return http;
+        }
+
+        private static void LogFailure(string code, string reason)
+        {
+            try
+            {
+                string parent = Path.GetDirectoryName(CacheDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (string.IsNullOrEmpty(parent)) parent = CacheDirectory;
+                Directory.CreateDirectory(parent);
+                string logPath = Path.Combine(parent, "cards_failed.log");
+                string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {code}: {reason}{Environment.NewLine}";
+                lock (LogLock)
+                {
+                    File.AppendAllText(logPath, line);
+                }
+            }
+            catch { }
         }
 
         // ───────────────────────── 매핑표 ─────────────────────────
@@ -368,7 +387,8 @@ namespace MarvelChampionsPC.Engine
                 lock (AllLock) { _allDone = done; _allTotal = total; }
                 EmitProgress(new DownloadAllProgress(true, false, done, total, failed));
 
-                // quincarter 10장은 1회 ZIP으로 함께 추출되므로 먼저 처리해 진행률을 깔끔하게 반영한다.
+                // 일반 직결 카드를 먼저 받아 시작 직후부터 진행률이 바로 올라가게 하고,
+                // quincarter ZIP(약 38MB, 10장)은 전용 180초 타임아웃 + 재시도로 뒤에서 처리한다.
                 var quincarterCodes = new List<string>();
                 var directCodes = new List<string>(pending.Count);
                 foreach (string code in pending)
@@ -378,19 +398,6 @@ namespace MarvelChampionsPC.Engine
                         quincarterCodes.Add(code);
                     else
                         directCodes.Add(code);
-                }
-
-                if (quincarterCodes.Count > 0 && !token.IsCancellationRequested)
-                {
-                    await GetOrDownloadAsync(quincarterCodes[0]).ConfigureAwait(false);
-                    foreach (string code in quincarterCodes)
-                    {
-                        if (TryGetCachedPath(code) != null) done++;
-                        else failed++;
-                    }
-                    lock (AllLock) { _allDone = done; _allFailed = failed; }
-                    lastEmit = done + failed;
-                    EmitProgress(new DownloadAllProgress(true, false, done, total, failed));
                 }
 
                 // 기존 DownloadGate(4) · HohGate(2)를 그대로 태우되, 전체 받기 워커도 4개로 제한한다.
@@ -418,7 +425,8 @@ namespace MarvelChampionsPC.Engine
                                     _allDone = done;
                                     _allFailed = failed;
                                     int count = done + failed;
-                                    if (count - lastEmit >= 10 || count >= total)
+                                    int step = (count - already) <= 30 ? 1 : 5;
+                                    if (count - lastEmit >= step || count >= total)
                                     {
                                         lastEmit = count;
                                         emit = new DownloadAllProgress(true, false, done, total, failed);
@@ -430,6 +438,19 @@ namespace MarvelChampionsPC.Engine
                         }));
                     }
                     try { await Task.WhenAll(tasks).ConfigureAwait(false); } catch { }
+                }
+
+                if (quincarterCodes.Count > 0 && !token.IsCancellationRequested)
+                {
+                    await GetOrDownloadAsync(quincarterCodes[0]).ConfigureAwait(false);
+                    foreach (string code in quincarterCodes)
+                    {
+                        if (TryGetCachedPath(code) != null) done++;
+                        else failed++;
+                    }
+                    lock (AllLock) { _allDone = done; _allFailed = failed; }
+                    lastEmit = done + failed;
+                    EmitProgress(new DownloadAllProgress(true, false, done, total, failed));
                 }
 
                 DownloadAllProgress finalSnap;
@@ -487,7 +508,7 @@ namespace MarvelChampionsPC.Engine
                     if (hoh) await HohGate.WaitAsync().ConfigureAwait(false);
                     try
                     {
-                        byte[] bytes = await GetBytesWithBackoffAsync(src.Url).ConfigureAwait(false);
+                        byte[] bytes = await GetBytesWithBackoffAsync(code, src.Url).ConfigureAwait(false);
                         if (bytes == null) return null;
                         return SaveToCache(code, bytes);
                     }
@@ -503,7 +524,7 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        private static async Task<byte[]> GetBytesWithBackoffAsync(string url)
+        private static async Task<byte[]> GetBytesWithBackoffAsync(string code, string url)
         {
             for (int attempt = 0; attempt < 4; attempt++)
             {
@@ -511,19 +532,38 @@ namespace MarvelChampionsPC.Engine
                 {
                     using (HttpResponseMessage resp = await Http.GetAsync(url).ConfigureAwait(false))
                     {
-                        if ((int)resp.StatusCode == 429)
+                        int status = (int)resp.StatusCode;
+                        if (status == 429 || status >= 500)
                         {
+                            if (attempt == 3)
+                            {
+                                LogFailure(code, $"HTTP {status} ({url})");
+                                return null;
+                            }
                             await Task.Delay(1000 * (attempt + 1) * (attempt + 1)).ConfigureAwait(false);
                             continue;
                         }
-                        if (!resp.IsSuccessStatusCode) return null;
+                        if (!resp.IsSuccessStatusCode)
+                        {
+                            LogFailure(code, $"HTTP {status} ({url})");
+                            return null;
+                        }
                         byte[] bytes = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-                        return IsImageBytes(bytes) ? bytes : null;
+                        if (!IsImageBytes(bytes))
+                        {
+                            LogFailure(code, $"non-image response ({bytes?.Length ?? 0}B, {url})");
+                            return null;
+                        }
+                        return bytes;
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    if (attempt == 3) return null;
+                    if (attempt == 3)
+                    {
+                        LogFailure(code, $"{ex.GetType().Name}: {ex.Message} ({url})");
+                        return null;
+                    }
                     await Task.Delay(500 * (attempt + 1)).ConfigureAwait(false);
                 }
             }
@@ -533,6 +573,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>
         /// quincarter fallback 10장: ZIP을 임시 경로에 1회만 받아 해당 코드들만
         /// 캐시로 추출하고 ZIP은 즉시 지운다. 동시 요청은 ZipGate로 1회만 수행한다.
+        /// 약 38MB 파일이라 전용 180초 타임아웃(ZipHttp) + 최대 3회 시도를 사용한다.
         /// </summary>
         private static async Task<string> ExtractFromQuincarterZipAsync(string code, Source src)
         {
@@ -545,14 +586,37 @@ namespace MarvelChampionsPC.Engine
                 if (string.IsNullOrEmpty(src.Url)) return null;
 
                 Directory.CreateDirectory(CacheDirectory);
-                zipPath = Path.Combine(CacheDirectory, ".quincarter-" + Guid.NewGuid().ToString("N") + ".tmp");
-                using (HttpResponseMessage resp = await Http.GetAsync(src.Url).ConfigureAwait(false))
+                bool downloaded = false;
+                for (int attempt = 0; attempt < 3; attempt++)
                 {
-                    if (!resp.IsSuccessStatusCode) return null;
-                    using (Stream input = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                    using (FileStream output = File.Create(zipPath))
-                        await input.CopyToAsync(output).ConfigureAwait(false);
+                    zipPath = Path.Combine(CacheDirectory, ".quincarter-" + Guid.NewGuid().ToString("N") + ".tmp");
+                    try
+                    {
+                        using (HttpResponseMessage resp = await ZipHttp.GetAsync(src.Url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+                        {
+                            if (!resp.IsSuccessStatusCode)
+                            {
+                                LogFailure(code, $"ZIP HTTP {(int)resp.StatusCode} ({src.Url})");
+                                if ((int)resp.StatusCode < 500 && (int)resp.StatusCode != 429) return null;
+                            }
+                            else
+                            {
+                                using (Stream input = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                                using (FileStream output = File.Create(zipPath))
+                                    await input.CopyToAsync(output).ConfigureAwait(false);
+                                downloaded = true;
+                                break;
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        LogFailure(code, $"ZIP attempt {attempt + 1} {ex.GetType().Name}: {ex.Message}");
+                    }
+                    try { if (zipPath != null && File.Exists(zipPath)) File.Delete(zipPath); } catch { }
+                    if (attempt < 2) await Task.Delay(1500 * (attempt + 1)).ConfigureAwait(false);
                 }
+                if (!downloaded || zipPath == null || !File.Exists(zipPath)) return null;
 
                 // 이 ZIP으로 채울 수 있는 코드 전부(매핑표의 quincarter 항목)를 한 번에 추출한다.
                 using (ZipArchive zip = ZipFile.OpenRead(zipPath))

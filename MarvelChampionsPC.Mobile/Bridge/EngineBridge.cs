@@ -1882,6 +1882,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["discount"] = r.Discount;
             // 표시 전용 할인액(헬리캐리어) — Cost에 이미 반영돼 있어 또 빼면 안 된다.
             o["discountInfo"] = r.DiscountInfo;
+            o["printedCost"] = r.Card != null ? r.Card.Cost : -1;
             o["openAmount"] = r.OpenAmount;
             o["minAmount"] = r.MinAmount;
             o["requirePhysical"] = r.RequirePhysical;
