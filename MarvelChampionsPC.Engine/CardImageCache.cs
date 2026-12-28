@@ -23,6 +23,10 @@ namespace MarvelChampionsPC.Engine
     ///    (호출부가 기존 텍스트 폴백을 표시한다. 예외는 밖으로 던지지 않는다.)
     ///  · 코드별 in-flight 중복 방지, 동시 다운로드 제한(HoH는 더 좁게),
     ///    .tmp 원자적 저장, 매직 바이트로 확장자·MIME 판정.
+    ///  · 전체 받기 2패스(2026-12-28): 1차 패스(동시 4장 · 30초 타임아웃)에서 실패·타임아웃된
+    ///    카드는 실패로 세지 않고 보류했다가, 2차 패스(동시 2장 · 90초 타임아웃 · 백오프
+    ///    2→4→8초 · 최대 4회)에서만 재시도한다. 2차까지 실패한 카드만 실패로 집계·로그한다.
+    ///    중지 버튼은 취소 토큰을 진행 중인 HTTP 요청·대기·파일 쓰기까지 전달해 즉시 끊는다.
     /// </summary>
     public static class CardImageCache
     {
@@ -60,7 +64,10 @@ namespace MarvelChampionsPC.Engine
         private static readonly Lazy<Dictionary<string, Source>> Sources =
             new Lazy<Dictionary<string, Source>>(LoadSources);
 
-        private static readonly HttpClient Http = CreateHttp(TimeSpan.FromSeconds(20));
+        // 2026-12-28 — 1차 패스는 30초 타임아웃(Http)으로 빠르게 훑고,
+        // 보류된 카드만 2차 패스에서 90초 타임아웃(RetryHttp)으로 차분히 다시 받는다.
+        private static readonly HttpClient Http = CreateHttp(TimeSpan.FromSeconds(30));
+        private static readonly HttpClient RetryHttp = CreateHttp(TimeSpan.FromSeconds(90));
         private static readonly HttpClient ZipHttp = CreateHttp(TimeSpan.FromSeconds(180));
         private static readonly SemaphoreSlim DownloadGate = new SemaphoreSlim(4);
         private static readonly SemaphoreSlim HohGate = new SemaphoreSlim(2);
@@ -68,6 +75,10 @@ namespace MarvelChampionsPC.Engine
         private static readonly object LogLock = new object();
         private static readonly ConcurrentDictionary<string, Task<string>> InFlight =
             new ConcurrentDictionary<string, Task<string>>();
+
+        // 2차 패스 재시도 정책: 최대 4회 시도, 실패 사이 대기 2초 → 4초 → 8초.
+        private const int RetryPassAttempts = 4;
+        private static readonly int[] RetryPassBackoffMs = { 2000, 4000, 8000 };
 
         private static HttpClient CreateHttp(TimeSpan timeout)
         {
@@ -232,7 +243,7 @@ namespace MarvelChampionsPC.Engine
             string cached = TryGetCachedPath(code);
             if (cached != null) return Task.FromResult(cached);
             string resolved = ResolveDuplicate(code);
-            return InFlight.GetOrAdd(resolved, c => DownloadAndCacheAsync(c));
+            return InFlight.GetOrAdd(resolved, c => DownloadAndCacheAsync(c, CancellationToken.None));
         }
 
         /// <summary>여러 코드를 미리 받아 둔다(덱 이미지 미리 받기). 실패는 무시한다.</summary>
@@ -291,11 +302,41 @@ namespace MarvelChampionsPC.Engine
 
         private static readonly object AllLock = new object();
         private static CancellationTokenSource _allCts;
+        private static int _allRunId;       // 세대 번호 — 이전 실행이 새 실행의 상태를 뒤늦게 덮어쓰지 못하게 한다.
         private static bool _allRunning;
         private static bool _allCanceled;
         private static int _allDone;
         private static int _allTotal;
         private static int _allFailed;
+
+        /// <summary>전체 다운로드 한 번의 실행 동안만 쓰는 진행 카운터(세대별로 분리).</summary>
+        private sealed class DownloadAllRun
+        {
+            public int RunId;
+            public int Total;
+            public int Already;
+            public int Done;
+            public int Failed;
+            public int LastEmit;
+        }
+
+        /// <summary>
+        /// AllLock 안에서 호출. 현재 세대의 실행이 아직 진행 중일 때만 카운트·상태를 갱신하고,
+        /// 진행률 알림 간격(30장 이후는 5장 단위)에 도달했거나 alwaysEmit이면 스냅샷을 만든다.
+        /// </summary>
+        private static DownloadAllProgress? CountLocked(DownloadAllRun run, bool success, bool alwaysEmit)
+        {
+            if (run.RunId != _allRunId || !_allRunning) return null;
+            if (success) run.Done++;
+            else run.Failed++;
+            _allDone = run.Done;
+            _allFailed = run.Failed;
+            int count = run.Done + run.Failed;
+            int step = (count - run.Already) <= 30 ? 1 : 5;
+            if (!alwaysEmit && count - run.LastEmit < step && count < run.Total) return null;
+            run.LastEmit = count;
+            return new DownloadAllProgress(true, false, run.Done, run.Total, run.Failed);
+        }
 
         private static List<string> GetUniqueDownloadCodes()
         {
@@ -319,6 +360,7 @@ namespace MarvelChampionsPC.Engine
             lock (AllLock)
             {
                 if (_allRunning) return;
+                _allRunId++;   // 이전 세대의 실행이 뒤늦게 상태를 덮어쓰지 못하게 한다.
                 _allCanceled = false;
                 _allDone = 0;
                 _allFailed = 0;
@@ -352,15 +394,18 @@ namespace MarvelChampionsPC.Engine
         public static bool StartDownloadAll()
         {
             CancellationToken token;
+            CancellationTokenSource cts;
             List<string> codes;
             DownloadAllProgress startSnap;
+            int runId;
             lock (AllLock)
             {
                 if (_allRunning) return false;
                 codes = GetUniqueDownloadCodes();
-                _allCts?.Dispose();
-                _allCts = new CancellationTokenSource();
-                token = _allCts.Token;
+                cts = new CancellationTokenSource();
+                _allCts = cts;
+                token = cts.Token;
+                runId = ++_allRunId;
                 _allRunning = true;
                 _allCanceled = false;
                 _allTotal = codes.Count;
@@ -370,8 +415,22 @@ namespace MarvelChampionsPC.Engine
             }
             EmitProgress(startSnap);
 
-            Task.Run(async () =>
+            Task.Run(() => RunDownloadAllAsync(runId, cts, codes, token));
+            return true;
+        }
+
+        /// <summary>
+        /// 전체 다운로드 본체. 세대 번호(runId)가 현재와 같을 때만 상태·알림을 건드린다.
+        ///  1) 1차 패스: 동시 4장 · Http(30초). 실패·타임아웃은 failed로 세지 않고 retryCodes에 모은다.
+        ///  2) quincarter ZIP: 기존 180초 타임아웃(ZipHttp) 그대로.
+        ///  3) 2차 패스: 보류 카드만 동시 2장 · RetryHttp(90초) · 백오프 2→4→8초(최대 4회).
+        ///     이 단계까지 실패한 카드만 failed로 세고 LogFailure를 남긴다.
+        /// </summary>
+        private static async Task RunDownloadAllAsync(int runId, CancellationTokenSource cts, List<string> codes, CancellationToken token)
+        {
+            try
             {
+                var run = new DownloadAllRun { RunId = runId, Total = codes.Count };
                 var pending = new List<string>(codes.Count);
                 int already = 0;
                 foreach (string code in codes)
@@ -379,13 +438,22 @@ namespace MarvelChampionsPC.Engine
                     if (TryGetCachedPath(code) != null) already++;
                     else pending.Add(code);
                 }
+                run.Already = already;
+                run.Done = already;
+                run.LastEmit = already;
 
-                int done = already;
-                int failed = 0;
-                int total = codes.Count;
-                int lastEmit = already;
-                lock (AllLock) { _allDone = done; _allTotal = total; }
-                EmitProgress(new DownloadAllProgress(true, false, done, total, failed));
+                DownloadAllProgress? startSnap = null;
+                lock (AllLock)
+                {
+                    if (runId == _allRunId && _allRunning)
+                    {
+                        _allDone = run.Done;
+                        _allTotal = run.Total;
+                        startSnap = new DownloadAllProgress(true, false, run.Done, run.Total, run.Failed);
+                    }
+                }
+                if (!startSnap.HasValue) return;
+                EmitProgress(startSnap.Value);
 
                 // 일반 직결 카드를 먼저 받아 시작 직후부터 진행률이 바로 올라가게 하고,
                 // quincarter ZIP(약 38MB, 10장)은 전용 180초 타임아웃 + 재시도로 뒤에서 처리한다.
@@ -400,7 +468,9 @@ namespace MarvelChampionsPC.Engine
                         directCodes.Add(code);
                 }
 
-                // 기존 DownloadGate(4) · HohGate(2)를 그대로 태우되, 전체 받기 워커도 4개로 제한한다.
+                // ── 1차 패스 ── 동시 4장(workerGate) · Http 30초 · 1회 시도(429·5xx만 1초 뒤 1회 더).
+                // 기존 DownloadGate(4) · HohGate(2)는 다운로드 함수 안에서 그대로 탄다.
+                var retryCodes = new List<string>();
                 using (var workerGate = new SemaphoreSlim(4))
                 {
                     var tasks = new List<Task>(directCodes.Count);
@@ -416,23 +486,31 @@ namespace MarvelChampionsPC.Engine
                             try
                             {
                                 if (token.IsCancellationRequested) return;
-                                string path = await GetOrDownloadAsync(c).ConfigureAwait(false);
-                                DownloadAllProgress? emit = null;
-                                lock (AllLock)
+                                string path;
+                                try
                                 {
-                                    if (path != null || TryGetCachedPath(c) != null) done++;
-                                    else failed++;
-                                    _allDone = done;
-                                    _allFailed = failed;
-                                    int count = done + failed;
-                                    int step = (count - already) <= 30 ? 1 : 5;
-                                    if (count - lastEmit >= step || count >= total)
-                                    {
-                                        lastEmit = count;
-                                        emit = new DownloadAllProgress(true, false, done, total, failed);
-                                    }
+                                    path = await DownloadForBatchAsync(c, token, false).ConfigureAwait(false);
                                 }
-                                if (emit.HasValue) EmitProgress(emit.Value);
+                                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                                {
+                                    return;   // 사용자 중지 — 실패로 세지 않고 로그도 남기지 않는다.
+                                }
+                                catch
+                                {
+                                    path = null;
+                                }
+                                if (token.IsCancellationRequested) return;
+
+                                if (path != null || TryGetCachedPath(c) != null)
+                                {
+                                    DownloadAllProgress? emit = null;
+                                    lock (AllLock) { emit = CountLocked(run, true, false); }
+                                    if (emit.HasValue) EmitProgress(emit.Value);
+                                }
+                                else
+                                {
+                                    lock (retryCodes) retryCodes.Add(c);   // 2차 패스로 보류
+                                }
                             }
                             finally { workerGate.Release(); }
                         }));
@@ -442,42 +520,141 @@ namespace MarvelChampionsPC.Engine
 
                 if (quincarterCodes.Count > 0 && !token.IsCancellationRequested)
                 {
-                    await GetOrDownloadAsync(quincarterCodes[0]).ConfigureAwait(false);
-                    foreach (string code in quincarterCodes)
+                    try
                     {
-                        if (TryGetCachedPath(code) != null) done++;
-                        else failed++;
+                        await DownloadForBatchAsync(quincarterCodes[0], token, false).ConfigureAwait(false);
                     }
-                    lock (AllLock) { _allDone = done; _allFailed = failed; }
-                    lastEmit = done + failed;
-                    EmitProgress(new DownloadAllProgress(true, false, done, total, failed));
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+
+                    if (!token.IsCancellationRequested)
+                    {
+                        int qDone = 0, qFailed = 0;
+                        foreach (string code in quincarterCodes)
+                        {
+                            if (TryGetCachedPath(code) != null) qDone++;
+                            else qFailed++;
+                        }
+                        DownloadAllProgress? emit = null;
+                        lock (AllLock)
+                        {
+                            if (runId == _allRunId && _allRunning)
+                            {
+                                run.Done += qDone;
+                                run.Failed += qFailed;
+                                run.LastEmit = run.Done + run.Failed;
+                                _allDone = run.Done;
+                                _allFailed = run.Failed;
+                                emit = new DownloadAllProgress(true, false, run.Done, run.Total, run.Failed);
+                            }
+                        }
+                        if (emit.HasValue) EmitProgress(emit.Value);
+                    }
                 }
 
-                DownloadAllProgress finalSnap;
+                // ── 2차 패스 ── 1차 보류 카드만 동시 2장(retryGate) · RetryHttp 90초 · 백오프 2→4→8초.
+                if (retryCodes.Count > 0 && !token.IsCancellationRequested)
+                {
+                    using (var retryGate = new SemaphoreSlim(2))
+                    {
+                        var tasks = new List<Task>(retryCodes.Count);
+                        foreach (string code in retryCodes)
+                        {
+                            if (token.IsCancellationRequested) break;
+                            try { await retryGate.WaitAsync(token).ConfigureAwait(false); }
+                            catch (OperationCanceledException) { break; }
+
+                            string c = code;
+                            tasks.Add(Task.Run(async () =>
+                            {
+                                bool ok = false;
+                                try
+                                {
+                                    if (token.IsCancellationRequested) return;
+                                    try
+                                    {
+                                        string path = await DownloadForBatchAsync(c, token, true).ConfigureAwait(false);
+                                        ok = path != null || TryGetCachedPath(c) != null;
+                                    }
+                                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                                    {
+                                        return;   // 사용자 중지 — 실패로 세지 않는다.
+                                    }
+                                    catch
+                                    {
+                                        ok = false;
+                                    }
+                                    if (token.IsCancellationRequested) return;
+
+                                    DownloadAllProgress? emit = null;
+                                    lock (AllLock) { emit = CountLocked(run, ok, true); }
+                                    if (emit.HasValue) EmitProgress(emit.Value);
+                                }
+                                finally { retryGate.Release(); }
+                            }));
+                        }
+                        try { await Task.WhenAll(tasks).ConfigureAwait(false); } catch { }
+                    }
+                }
+
+                DownloadAllProgress? finalSnap = null;
                 lock (AllLock)
                 {
-                    _allRunning = false;
-                    _allCanceled = token.IsCancellationRequested;
-                    _allDone = done;
-                    _allFailed = failed;
-                    _allTotal = total;
-                    finalSnap = new DownloadAllProgress(false, _allCanceled, done, total, failed);
+                    if (runId == _allRunId && _allRunning)
+                    {
+                        _allRunning = false;
+                        _allCanceled = false;
+                        _allDone = run.Done;
+                        _allFailed = run.Failed;
+                        _allTotal = run.Total;
+                        finalSnap = new DownloadAllProgress(false, false, run.Done, run.Total, run.Failed);
+                    }
                 }
-                EmitProgress(finalSnap);
-            });
-            return true;
+                if (finalSnap.HasValue) EmitProgress(finalSnap.Value);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // CancelDownloadAll이 이미 즉시 중지 스냅샷을 보냈다.
+            }
+            catch
+            {
+                // 예기치 못한 예외로 상태가 진행 중으로 남지 않게 한다.
+                DownloadAllProgress? snap = null;
+                lock (AllLock)
+                {
+                    if (runId == _allRunId && _allRunning)
+                    {
+                        _allRunning = false;
+                        _allCanceled = false;
+                        snap = new DownloadAllProgress(false, false, _allDone, _allTotal, _allFailed);
+                    }
+                }
+                if (snap.HasValue) EmitProgress(snap.Value);
+            }
+            finally
+            {
+                try { cts.Dispose(); } catch { }
+            }
         }
 
-        /// <summary>진행 중인 전체 백그라운드 다운로드를 중지한다(이미 받은 파일은 유지되어 이어받기 가능).</summary>
+        /// <summary>
+        /// 진행 중인 전체 백그라운드 다운로드를 중지한다(이미 받은 파일은 유지되어 이어받기 가능).
+        /// 취소 토큰으로 진행 중인 HTTP 요청·대기·파일 쓰기를 즉시 끊고,
+        /// 버튼이 바로 '카드 전부 받기'로 돌아오도록 중지 상태를 곧바로 알린다.
+        /// </summary>
         public static void CancelDownloadAll()
         {
+            CancellationTokenSource cts = null;
+            DownloadAllProgress snap = default;
             lock (AllLock)
             {
-                if (_allRunning && _allCts != null)
-                {
-                    try { _allCts.Cancel(); } catch { }
-                }
+                if (!_allRunning) return;
+                _allRunning = false;
+                _allCanceled = true;
+                cts = _allCts;
+                snap = new DownloadAllProgress(false, true, _allDone, _allTotal, _allFailed);
             }
+            try { cts?.Cancel(); } catch { }
+            EmitProgress(snap);
         }
 
         private static void EmitProgress(DownloadAllProgress p)
@@ -489,7 +666,11 @@ namespace MarvelChampionsPC.Engine
 
         // ───────────────────────── 다운로드 ─────────────────────────
 
-        private static async Task<string> DownloadAndCacheAsync(string code)
+        /// <summary>
+        /// 개별 카드 로딩(GetOrDownloadAsync · PrefetchAsync)용. 전체 다운로드 취소와 분리되어
+        /// CancellationToken.None으로 돌고, 기존 재시도 동작(Http 30초 · 최대 4회)을 유지한다.
+        /// </summary>
+        private static async Task<string> DownloadAndCacheAsync(string code, CancellationToken token)
         {
             try
             {
@@ -498,17 +679,17 @@ namespace MarvelChampionsPC.Engine
                 Source src;
                 if (!Sources.Value.TryGetValue(code, out src)) return null;
                 if (src.Kind == "quincarter")
-                    return await ExtractFromQuincarterZipAsync(code, src).ConfigureAwait(false);
+                    return await ExtractFromQuincarterZipAsync(code, src, token).ConfigureAwait(false);
                 if (string.IsNullOrEmpty(src.Url)) return null;
 
                 bool hoh = src.Kind == "hoh";
-                await DownloadGate.WaitAsync().ConfigureAwait(false);
+                await DownloadGate.WaitAsync(token).ConfigureAwait(false);
                 try
                 {
-                    if (hoh) await HohGate.WaitAsync().ConfigureAwait(false);
+                    if (hoh) await HohGate.WaitAsync(token).ConfigureAwait(false);
                     try
                     {
-                        byte[] bytes = await GetBytesWithBackoffAsync(code, src.Url).ConfigureAwait(false);
+                        byte[] bytes = await GetBytesWithBackoffAsync(code, src.Url, token).ConfigureAwait(false);
                         if (bytes == null) return null;
                         return SaveToCache(code, bytes);
                     }
@@ -516,6 +697,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 finally { DownloadGate.Release(); }
             }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
             catch { return null; }
             finally
             {
@@ -524,13 +706,48 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
-        private static async Task<byte[]> GetBytesWithBackoffAsync(string code, string url)
+        /// <summary>
+        /// 전체 다운로드 워커용 단건 다운로드. InFlight를 거치지 않으므로 다른 화면의 개별 카드 로딩과
+        /// 섞이지 않고, 취소 토큰이 HTTP 요청·대기·파일 쓰기까지 끝까지 전달된다.
+        ///  · retryPass=false → 1차 패스(Http 30초, 1회 시도 + 429·5xx만 1초 뒤 1회 더). 실패 시 null, 로그 없음.
+        ///  · retryPass=true  → 2차 패스(RetryHttp 90초, 최대 4회, 대기 2→4→8초). 최종 실패만 LogFailure.
+        /// 사용자 취소(token)는 OperationCanceledException으로 그대로 전파한다.
+        /// </summary>
+        private static async Task<string> DownloadForBatchAsync(string code, CancellationToken token, bool retryPass)
+        {
+            string cached = TryGetCachedPath(code);
+            if (cached != null) return cached;
+            Source src;
+            if (!Sources.Value.TryGetValue(code, out src)) return null;
+            if (src.Kind == "quincarter")
+                return await ExtractFromQuincarterZipAsync(code, src, token).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(src.Url)) return null;
+
+            bool hoh = src.Kind == "hoh";
+            await DownloadGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                if (hoh) await HohGate.WaitAsync(token).ConfigureAwait(false);
+                try
+                {
+                    byte[] bytes = retryPass
+                        ? await GetBytesRetryPassAsync(code, src.Url, token).ConfigureAwait(false)
+                        : await GetBytesFirstPassAsync(code, src.Url, token).ConfigureAwait(false);
+                    if (bytes == null) return null;
+                    return SaveToCache(code, bytes);
+                }
+                finally { if (hoh) HohGate.Release(); }
+            }
+            finally { DownloadGate.Release(); }
+        }
+
+        private static async Task<byte[]> GetBytesWithBackoffAsync(string code, string url, CancellationToken token)
         {
             for (int attempt = 0; attempt < 4; attempt++)
             {
                 try
                 {
-                    using (HttpResponseMessage resp = await Http.GetAsync(url).ConfigureAwait(false))
+                    using (HttpResponseMessage resp = await Http.GetAsync(url, token).ConfigureAwait(false))
                     {
                         int status = (int)resp.StatusCode;
                         if (status == 429 || status >= 500)
@@ -540,7 +757,7 @@ namespace MarvelChampionsPC.Engine
                                 LogFailure(code, $"HTTP {status} ({url})");
                                 return null;
                             }
-                            await Task.Delay(1000 * (attempt + 1) * (attempt + 1)).ConfigureAwait(false);
+                            await Task.Delay(1000 * (attempt + 1) * (attempt + 1), token).ConfigureAwait(false);
                             continue;
                         }
                         if (!resp.IsSuccessStatusCode)
@@ -548,7 +765,7 @@ namespace MarvelChampionsPC.Engine
                             LogFailure(code, $"HTTP {status} ({url})");
                             return null;
                         }
-                        byte[] bytes = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                        byte[] bytes = await resp.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
                         if (!IsImageBytes(bytes))
                         {
                             LogFailure(code, $"non-image response ({bytes?.Length ?? 0}B, {url})");
@@ -557,6 +774,7 @@ namespace MarvelChampionsPC.Engine
                         return bytes;
                     }
                 }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                 catch (Exception ex)
                 {
                     if (attempt == 3)
@@ -564,9 +782,93 @@ namespace MarvelChampionsPC.Engine
                         LogFailure(code, $"{ex.GetType().Name}: {ex.Message} ({url})");
                         return null;
                     }
-                    await Task.Delay(500 * (attempt + 1)).ConfigureAwait(false);
+                    await Task.Delay(500 * (attempt + 1), token).ConfigureAwait(false);
                 }
             }
+            return null;
+        }
+
+        /// <summary>
+        /// 1차 패스: Http(30초)로 1회 시도하고, 429·5xx만 1초 뒤 1회 더 시도한다.
+        /// 실패·타임아웃은 null로 돌려 보류 목록(retryCodes)으로 넘긴다(이 단계에서는 LogFailure를 남기지 않는다).
+        /// 사용자 취소(token)는 OperationCanceledException으로 그대로 전파한다.
+        /// </summary>
+        private static async Task<byte[]> GetBytesFirstPassAsync(string code, string url, CancellationToken token)
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    using (HttpResponseMessage resp = await Http.GetAsync(url, token).ConfigureAwait(false))
+                    {
+                        int status = (int)resp.StatusCode;
+                        if (status == 429 || status >= 500)
+                        {
+                            if (attempt == 0)
+                            {
+                                await Task.Delay(1000, token).ConfigureAwait(false);
+                                continue;
+                            }
+                            return null;   // 2차 패스로 보류
+                        }
+                        if (!resp.IsSuccessStatusCode) return null;   // 2차 패스에서 영구 실패 확인·기록
+                        byte[] bytes = await resp.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+                        if (!IsImageBytes(bytes)) return null;
+                        return bytes;
+                    }
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch
+                {
+                    return null;   // 타임아웃·네트워크 오류 → 2차 패스로 보류
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 2차 패스: RetryHttp(90초)로 최대 4회 시도, 실패 사이 대기 2초 → 4초 → 8초.
+        /// 429·5xx·예외·타임아웃은 재시도하고, 404 같은 영구 실패와 최종 실패만 LogFailure를 남긴다.
+        /// 사용자 취소(token)는 OperationCanceledException으로 그대로 전파한다.
+        /// </summary>
+        private static async Task<byte[]> GetBytesRetryPassAsync(string code, string url, CancellationToken token)
+        {
+            string lastReason = null;
+            for (int attempt = 0; attempt < RetryPassAttempts; attempt++)
+            {
+                try
+                {
+                    using (HttpResponseMessage resp = await RetryHttp.GetAsync(url, token).ConfigureAwait(false))
+                    {
+                        int status = (int)resp.StatusCode;
+                        if (status == 429 || status >= 500)
+                        {
+                            lastReason = $"HTTP {status}";
+                        }
+                        else if (!resp.IsSuccessStatusCode)
+                        {
+                            LogFailure(code, $"HTTP {status} ({url})");
+                            return null;
+                        }
+                        else
+                        {
+                            byte[] bytes = await resp.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+                            if (IsImageBytes(bytes)) return bytes;
+                            LogFailure(code, $"non-image response ({bytes?.Length ?? 0}B, {url})");
+                            return null;
+                        }
+                    }
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception ex)
+                {
+                    lastReason = $"{ex.GetType().Name}: {ex.Message}";
+                }
+
+                if (attempt < RetryPassBackoffMs.Length)
+                    await Task.Delay(RetryPassBackoffMs[attempt], token).ConfigureAwait(false);
+            }
+            LogFailure(code, $"{lastReason} ({url})");
             return null;
         }
 
@@ -574,10 +876,11 @@ namespace MarvelChampionsPC.Engine
         /// quincarter fallback 10장: ZIP을 임시 경로에 1회만 받아 해당 코드들만
         /// 캐시로 추출하고 ZIP은 즉시 지운다. 동시 요청은 ZipGate로 1회만 수행한다.
         /// 약 38MB 파일이라 전용 180초 타임아웃(ZipHttp) + 최대 3회 시도를 사용한다.
+        /// 사용자 취소(token)는 다운로드·복사·대기·추출 도중 즉시 끊고 임시 ZIP을 지운 뒤 전파한다.
         /// </summary>
-        private static async Task<string> ExtractFromQuincarterZipAsync(string code, Source src)
+        private static async Task<string> ExtractFromQuincarterZipAsync(string code, Source src, CancellationToken token)
         {
-            await ZipGate.WaitAsync().ConfigureAwait(false);
+            await ZipGate.WaitAsync(token).ConfigureAwait(false);
             string zipPath = null;
             try
             {
@@ -592,7 +895,7 @@ namespace MarvelChampionsPC.Engine
                     zipPath = Path.Combine(CacheDirectory, ".quincarter-" + Guid.NewGuid().ToString("N") + ".tmp");
                     try
                     {
-                        using (HttpResponseMessage resp = await ZipHttp.GetAsync(src.Url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+                        using (HttpResponseMessage resp = await ZipHttp.GetAsync(src.Url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false))
                         {
                             if (!resp.IsSuccessStatusCode)
                             {
@@ -601,20 +904,21 @@ namespace MarvelChampionsPC.Engine
                             }
                             else
                             {
-                                using (Stream input = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                                using (Stream input = await resp.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
                                 using (FileStream output = File.Create(zipPath))
-                                    await input.CopyToAsync(output).ConfigureAwait(false);
+                                    await input.CopyToAsync(output, 81920, token).ConfigureAwait(false);
                                 downloaded = true;
                                 break;
                             }
                         }
                     }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                     catch (Exception ex)
                     {
                         LogFailure(code, $"ZIP attempt {attempt + 1} {ex.GetType().Name}: {ex.Message}");
                     }
                     try { if (zipPath != null && File.Exists(zipPath)) File.Delete(zipPath); } catch { }
-                    if (attempt < 2) await Task.Delay(1500 * (attempt + 1)).ConfigureAwait(false);
+                    if (attempt < 2) await Task.Delay(1500 * (attempt + 1), token).ConfigureAwait(false);
                 }
                 if (!downloaded || zipPath == null || !File.Exists(zipPath)) return null;
 
@@ -623,6 +927,7 @@ namespace MarvelChampionsPC.Engine
                 {
                     foreach (KeyValuePair<string, Source> kv in Sources.Value)
                     {
+                        if (token.IsCancellationRequested) throw new OperationCanceledException(token);
                         if (kv.Value.Kind != "quincarter") continue;
                         if (TryGetCachedPath(kv.Key) != null) continue;
                         ZipArchiveEntry entry = FindZipEntry(zip, kv.Key, kv.Value.ZipEntry);
@@ -630,7 +935,7 @@ namespace MarvelChampionsPC.Engine
                         using (Stream input = entry.Open())
                         using (var ms = new MemoryStream())
                         {
-                            await input.CopyToAsync(ms).ConfigureAwait(false);
+                            await input.CopyToAsync(ms, 81920, token).ConfigureAwait(false);
                             byte[] bytes = ms.ToArray();
                             if (IsImageBytes(bytes)) SaveToCache(kv.Key, bytes);
                         }
@@ -638,6 +943,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 return TryGetCachedPath(code);
             }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch { return null; }
             finally
             {
