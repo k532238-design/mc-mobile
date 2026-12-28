@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
@@ -23,10 +24,13 @@ namespace MarvelChampionsPC.Engine
     ///    (호출부가 기존 텍스트 폴백을 표시한다. 예외는 밖으로 던지지 않는다.)
     ///  · 코드별 in-flight 중복 방지, 동시 다운로드 제한(HoH는 더 좁게),
     ///    .tmp 원자적 저장, 매직 바이트로 확장자·MIME 판정.
-    ///  · 전체 받기 2패스(2026-12-28): 1차 패스(동시 4장 · 30초 타임아웃)에서 실패·타임아웃된
-    ///    카드는 실패로 세지 않고 보류했다가, 2차 패스(동시 2장 · 90초 타임아웃 · 백오프
-    ///    2→4→8초 · 최대 4회)에서만 재시도한다. 2차까지 실패한 카드만 실패로 집계·로그한다.
+    ///  · 전체 받기 2패스(2026-12-28): 1차 패스(동시 4장 · 20초 타임아웃)에서 실패·타임아웃된
+    ///    카드는 실패로 세지 않고 보류했다가, 2차 패스(동시 2장 · 30초 타임아웃 · 백오프
+    ///    2초→4초 · 최대 2회)에서만 재시도한다. 2차까지 실패한 카드만 실패로 집계·로그한다.
     ///    중지 버튼은 취소 토큰을 진행 중인 HTTP 요청·대기·파일 쓰기까지 전달해 즉시 끊는다.
+    ///  · 연결 고착 수정(2026-12-28): 요청마다 HTTP/1.1 고정(HttpPool) + 45초 연결 교체 +
+    ///    성공 80회마다 Connection: close + 타임아웃·오류 뒤 새 연결 강제로, ~200장 받은 뒤
+    ///    멈추던 문제(marvelcdb.com Apache keep-alive 고착)를 앱 재시작 없이 없앤다.
     /// </summary>
     public static class CardImageCache
     {
@@ -64,11 +68,12 @@ namespace MarvelChampionsPC.Engine
         private static readonly Lazy<Dictionary<string, Source>> Sources =
             new Lazy<Dictionary<string, Source>>(LoadSources);
 
-        // 2026-12-28 — 1차 패스는 30초 타임아웃(Http)으로 빠르게 훑고,
-        // 보류된 카드만 2차 패스에서 90초 타임아웃(RetryHttp)으로 차분히 다시 받는다.
-        private static readonly HttpClient Http = CreateHttp(TimeSpan.FromSeconds(30));
-        private static readonly HttpClient RetryHttp = CreateHttp(TimeSpan.FromSeconds(90));
-        private static readonly HttpClient ZipHttp = CreateHttp(TimeSpan.FromSeconds(180));
+        // 2026-12-28 — 1차 패스는 20초 타임아웃(Http)으로 빠르게 훑고,
+        // 보류된 카드만 2차 패스에서 30초 타임아웃(RetryHttp)으로 다시 받는다.
+        // quincarter ZIP은 180초 타임아웃(ZipHttp) 그대로.
+        private static readonly HttpPool Http = new HttpPool(TimeSpan.FromSeconds(20));
+        private static readonly HttpPool RetryHttp = new HttpPool(TimeSpan.FromSeconds(30));
+        private static readonly HttpPool ZipHttp = new HttpPool(TimeSpan.FromSeconds(180));
         private static readonly SemaphoreSlim DownloadGate = new SemaphoreSlim(4);
         private static readonly SemaphoreSlim HohGate = new SemaphoreSlim(2);
         private static readonly SemaphoreSlim ZipGate = new SemaphoreSlim(1);
@@ -76,16 +81,140 @@ namespace MarvelChampionsPC.Engine
         private static readonly ConcurrentDictionary<string, Task<string>> InFlight =
             new ConcurrentDictionary<string, Task<string>>();
 
-        // 2차 패스 재시도 정책: 최대 4회 시도, 실패 사이 대기 2초 → 4초 → 8초.
-        private const int RetryPassAttempts = 4;
-        private static readonly int[] RetryPassBackoffMs = { 2000, 4000, 8000 };
+        // 2차 패스 재시도 정책: 최대 2회 시도, 실패 사이 대기 2초 → 4초.
+        private const int RetryPassAttempts = 2;
+        private static readonly int[] RetryPassBackoffMs = { 2000, 4000 };
 
         private static HttpClient CreateHttp(TimeSpan timeout)
         {
-            var http = new HttpClient { Timeout = timeout };
+            // 기본 SocketsHttpHandler(연결 무한 유지 · HTTP/2 멀티플렉싱)로는 marvelcdb.com
+            // (Apache/2.4)의 오래된 연결이 ~100~200요청마다 고착됐다. 연결 수명·유휴 시간을
+            // 짧게 잡고, 요청은 HTTP/1.1로만 보내며(HttpPool), 실패하면 새 연결로 갈아탄다.
+            var handler = new SocketsHttpHandler
+            {
+                PooledConnectionLifetime = TimeSpan.FromSeconds(45),
+                PooledConnectionIdleTimeout = TimeSpan.FromSeconds(20),
+                ConnectTimeout = TimeSpan.FromSeconds(10),
+                MaxConnectionsPerServer = 4,
+                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+            };
+            var http = new HttpClient(handler, disposeHandler: true) { Timeout = timeout };
             http.DefaultRequestHeaders.UserAgent.ParseAdd(
                 "MarvelChampionsPC/" + AppVersion.Display + " (fan-made card image cache)");
             return http;
+        }
+
+        /// <summary>
+        /// HTTP/1.1 연결 풀(2026-12-28). 카드 받기가 ~200장쯤에서 멈추던 연결 고착을 막는다.
+        ///  · 모든 요청을 HTTP/1.1(Version11 · RequestVersionExact)로 보내 HTTP/2 멀티플렉싱을 쓰지 않는다.
+        ///  · 성공 80회마다 한 번 Connection: close를 붙여 Apache MaxKeepAliveRequests 한도(100) 전에
+        ///    미리 연결을 끊고 새 TCP/TLS 연결을 연다.
+        ///  · 타임아웃·네트워크 오류 뒤에는 다음 요청에 Connection: close를 붙여 반쯤 죽은 연결을 버리고,
+        ///    연속 2회 실패하면 HttpClient 자체를 새로 만든다(이전 인스턴스는 dispose하지 않고 GC에 맡겨
+        ///    진행 중인 다른 요청이 끊기지 않게 한다). 앱을 껐다 켤 필요 없이 즉시 복구된다.
+        /// </summary>
+        private sealed class HttpPool
+        {
+            private const int RecycleAfterSuccesses = 80;      // Apache MaxKeepAliveRequests(기본 100) 전에 교체
+            private const int RotateAfterConsecutiveFailures = 2;
+
+            public readonly TimeSpan Timeout;
+            private volatile HttpClient _client;
+            private readonly object _rotateLock = new object();
+            private int _consecutiveFailures;   // Interlocked — 연속 타임아웃·네트워크 오류 수
+            private int _successSinceClose;     // Interlocked — 마지막 연결 교체 뒤 성공 수
+            private int _closeNext;             // 1이면 다음 요청 한 번에 Connection: close
+
+            public HttpPool(TimeSpan timeout)
+            {
+                Timeout = timeout;
+                _client = CreateHttp(timeout);
+            }
+
+            public HttpClient Client => _client;
+
+            /// <summary>요청을 만들며 HTTP/1.1 고정, 필요하면 Connection: close로 새 연결을 연다.</summary>
+            public HttpRequestMessage CreateRequest(string url)
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, url)
+                {
+                    Version = HttpVersion.Version11,
+                    VersionPolicy = HttpVersionPolicy.RequestVersionExact
+                };
+
+                bool close;
+                int failures = Volatile.Read(ref _consecutiveFailures);
+                if (failures >= RotateAfterConsecutiveFailures)
+                {
+                    RotateClient();
+                    close = true;
+                }
+                else if (failures > 0)
+                {
+                    close = true;   // 직전 요청 실패 → 반쯤 죽은 keep-alive 연결은 쓰지 않는다.
+                }
+                else
+                {
+                    close = Interlocked.Exchange(ref _closeNext, 0) == 1;
+                    if (close) Interlocked.Exchange(ref _successSinceClose, 0);
+                }
+                if (close) req.Headers.ConnectionClose = true;
+                return req;
+            }
+
+            public void ReportSuccess()
+            {
+                Interlocked.Exchange(ref _consecutiveFailures, 0);
+                if (Interlocked.Increment(ref _successSinceClose) >= RecycleAfterSuccesses)
+                    Interlocked.Exchange(ref _closeNext, 1);
+            }
+
+            public void ReportFailure()
+            {
+                Interlocked.Increment(ref _consecutiveFailures);
+                Interlocked.Exchange(ref _successSinceClose, 0);
+            }
+
+            private void RotateClient()
+            {
+                lock (_rotateLock)
+                {
+                    if (Volatile.Read(ref _consecutiveFailures) < RotateAfterConsecutiveFailures) return;
+                    _client = CreateHttp(Timeout);
+                    Interlocked.Exchange(ref _consecutiveFailures, 0);
+                    Interlocked.Exchange(ref _closeNext, 0);
+                    Interlocked.Exchange(ref _successSinceClose, 0);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 풀을 거쳐 GET 요청을 보낸다. HTTP 응답을 받으면 연결 정상으로, 타임아웃·네트워크 오류는
+        /// 실패로 기록해 다음 요청이 새 연결을 열게 한다. 사용자 취소(token)는 실패로 세지 않는다.
+        /// </summary>
+        private static async Task<HttpResponseMessage> SendGetAsync(HttpPool pool, string url, HttpCompletionOption completion, CancellationToken token)
+        {
+            HttpRequestMessage req = pool.CreateRequest(url);
+            try
+            {
+                HttpResponseMessage resp = await pool.Client.SendAsync(req, completion, token).ConfigureAwait(false);
+                pool.ReportSuccess();
+                return resp;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;   // 사용자 중지 — 연결 실패로 세지 않는다.
+            }
+            catch
+            {
+                // HttpClient.Timeout 초과(OperationCanceledException) · HttpRequestException · IOException
+                pool.ReportFailure();
+                throw;
+            }
+            finally
+            {
+                req.Dispose();
+            }
         }
 
         private static void LogFailure(string code, string reason)
@@ -308,6 +437,7 @@ namespace MarvelChampionsPC.Engine
         private static int _allDone;
         private static int _allTotal;
         private static int _allFailed;
+        private static string _downloadAllPhase = "";   // 진행 단계 문구(" · 2차 재시도 중 (남은 12)" 등). AllLock으로 보호.
 
         /// <summary>전체 다운로드 한 번의 실행 동안만 쓰는 진행 카운터(세대별로 분리).</summary>
         private sealed class DownloadAllRun
@@ -364,6 +494,7 @@ namespace MarvelChampionsPC.Engine
                 _allCanceled = false;
                 _allDone = 0;
                 _allFailed = 0;
+                _downloadAllPhase = "";
                 _allTotal = GetUniqueDownloadCodes().Count;
                 snap = new DownloadAllProgress(false, false, 0, _allTotal, 0);
             }
@@ -385,6 +516,35 @@ namespace MarvelChampionsPC.Engine
                 if (TryGetCachedPath(code) != null) cached++;
             }
             return new DownloadAllProgress(false, false, cached, codes.Count, 0);
+        }
+
+        /// <summary>
+        /// 진행 중인 전체 다운로드의 현재 단계 문구(예: " · 재시도 대기 37", " · 특수 ZIP 받는 중",
+        /// " · 2차 재시도 중 (남은 37)"). 진행 중이 아니거나 단계 문구가 없으면 빈 문자열.
+        /// Menu의 진행률 텍스트 뒤에 그대로 붙여 쓴다(DownloadAllProgress 시그니처는 그대로 유지).
+        /// </summary>
+        public static string GetDownloadAllPhaseText()
+        {
+            lock (AllLock)
+            {
+                if (!_allRunning) return "";
+                return _downloadAllPhase ?? "";
+            }
+        }
+
+        /// <summary>
+        /// 현재 세대가 진행 중일 때만 단계 문구를 바꾸고, Done/Failed는 그대로 둔 진행 스냅샷을 한 번 알린다.
+        /// </summary>
+        private static void SetPhaseAndEmit(DownloadAllRun run, string phase)
+        {
+            DownloadAllProgress? snap = null;
+            lock (AllLock)
+            {
+                if (run.RunId != _allRunId || !_allRunning) return;
+                _downloadAllPhase = phase ?? "";
+                snap = new DownloadAllProgress(true, false, run.Done, run.Total, run.Failed);
+            }
+            if (snap.HasValue) EmitProgress(snap.Value);
         }
 
         /// <summary>
@@ -411,6 +571,7 @@ namespace MarvelChampionsPC.Engine
                 _allTotal = codes.Count;
                 _allDone = 0;
                 _allFailed = 0;
+                _downloadAllPhase = "";
                 startSnap = new DownloadAllProgress(true, false, 0, _allTotal, 0);
             }
             EmitProgress(startSnap);
@@ -421,9 +582,9 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 전체 다운로드 본체. 세대 번호(runId)가 현재와 같을 때만 상태·알림을 건드린다.
-        ///  1) 1차 패스: 동시 4장 · Http(30초). 실패·타임아웃은 failed로 세지 않고 retryCodes에 모은다.
+        ///  1) 1차 패스: 동시 4장 · Http(20초). 실패·타임아웃은 failed로 세지 않고 retryCodes에 모은다.
         ///  2) quincarter ZIP: 기존 180초 타임아웃(ZipHttp) 그대로.
-        ///  3) 2차 패스: 보류 카드만 동시 2장 · RetryHttp(90초) · 백오프 2→4→8초(최대 4회).
+        ///  3) 2차 패스: 보류 카드만 동시 2장 · RetryHttp(30초) · 백오프 2→4초(최대 2회).
         ///     이 단계까지 실패한 카드만 failed로 세고 LogFailure를 남긴다.
         /// </summary>
         private static async Task RunDownloadAllAsync(int runId, CancellationTokenSource cts, List<string> codes, CancellationToken token)
@@ -468,7 +629,7 @@ namespace MarvelChampionsPC.Engine
                         directCodes.Add(code);
                 }
 
-                // ── 1차 패스 ── 동시 4장(workerGate) · Http 30초 · 1회 시도(429·5xx만 1초 뒤 1회 더).
+                // ── 1차 패스 ── 동시 4장(workerGate) · Http 20초 · 1회 시도(429·5xx만 1초 뒤 1회 더).
                 // 기존 DownloadGate(4) · HohGate(2)는 다운로드 함수 안에서 그대로 탄다.
                 var retryCodes = new List<string>();
                 using (var workerGate = new SemaphoreSlim(4))
@@ -509,7 +670,11 @@ namespace MarvelChampionsPC.Engine
                                 }
                                 else
                                 {
-                                    lock (retryCodes) retryCodes.Add(c);   // 2차 패스로 보류
+                                    lock (retryCodes)
+                                    {
+                                        retryCodes.Add(c);   // 2차 패스로 보류
+                                        SetPhaseAndEmit(run, " · 재시도 대기 " + retryCodes.Count);
+                                    }
                                 }
                             }
                             finally { workerGate.Release(); }
@@ -520,6 +685,7 @@ namespace MarvelChampionsPC.Engine
 
                 if (quincarterCodes.Count > 0 && !token.IsCancellationRequested)
                 {
+                    SetPhaseAndEmit(run, " · 특수 ZIP 받는 중");
                     try
                     {
                         await DownloadForBatchAsync(quincarterCodes[0], token, false).ConfigureAwait(false);
@@ -544,6 +710,7 @@ namespace MarvelChampionsPC.Engine
                                 run.LastEmit = run.Done + run.Failed;
                                 _allDone = run.Done;
                                 _allFailed = run.Failed;
+                                _downloadAllPhase = retryCodes.Count > 0 ? " · 재시도 대기 " + retryCodes.Count : "";
                                 emit = new DownloadAllProgress(true, false, run.Done, run.Total, run.Failed);
                             }
                         }
@@ -551,9 +718,11 @@ namespace MarvelChampionsPC.Engine
                     }
                 }
 
-                // ── 2차 패스 ── 1차 보류 카드만 동시 2장(retryGate) · RetryHttp 90초 · 백오프 2→4→8초.
+                // ── 2차 패스 ── 1차 보류 카드만 동시 2장(retryGate) · RetryHttp 30초 · 백오프 2→4초(최대 2회).
                 if (retryCodes.Count > 0 && !token.IsCancellationRequested)
                 {
+                    int retryRemaining = retryCodes.Count;
+                    SetPhaseAndEmit(run, " · 2차 재시도 중 (남은 " + retryRemaining + ")");
                     using (var retryGate = new SemaphoreSlim(2))
                     {
                         var tasks = new List<Task>(retryCodes.Count);
@@ -585,8 +754,15 @@ namespace MarvelChampionsPC.Engine
                                     }
                                     if (token.IsCancellationRequested) return;
 
+                                    int left = Interlocked.Decrement(ref retryRemaining);
+                                    if (left < 0) left = 0;
                                     DownloadAllProgress? emit = null;
-                                    lock (AllLock) { emit = CountLocked(run, ok, true); }
+                                    lock (AllLock)
+                                    {
+                                        if (run.RunId == _allRunId && _allRunning)
+                                            _downloadAllPhase = left > 0 ? " · 2차 재시도 중 (남은 " + left + ")" : "";
+                                        emit = CountLocked(run, ok, true);
+                                    }
                                     if (emit.HasValue) EmitProgress(emit.Value);
                                 }
                                 finally { retryGate.Release(); }
@@ -606,6 +782,7 @@ namespace MarvelChampionsPC.Engine
                         _allDone = run.Done;
                         _allFailed = run.Failed;
                         _allTotal = run.Total;
+                        _downloadAllPhase = "";
                         finalSnap = new DownloadAllProgress(false, false, run.Done, run.Total, run.Failed);
                     }
                 }
@@ -625,6 +802,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         _allRunning = false;
                         _allCanceled = false;
+                        _downloadAllPhase = "";
                         snap = new DownloadAllProgress(false, false, _allDone, _allTotal, _allFailed);
                     }
                 }
@@ -650,6 +828,7 @@ namespace MarvelChampionsPC.Engine
                 if (!_allRunning) return;
                 _allRunning = false;
                 _allCanceled = true;
+                _downloadAllPhase = "";
                 cts = _allCts;
                 snap = new DownloadAllProgress(false, true, _allDone, _allTotal, _allFailed);
             }
@@ -668,7 +847,7 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 개별 카드 로딩(GetOrDownloadAsync · PrefetchAsync)용. 전체 다운로드 취소와 분리되어
-        /// CancellationToken.None으로 돌고, 기존 재시도 동작(Http 30초 · 최대 4회)을 유지한다.
+        /// CancellationToken.None으로 돌고, 기존 재시도 동작(Http 20초 · 최대 4회)을 유지한다.
         /// </summary>
         private static async Task<string> DownloadAndCacheAsync(string code, CancellationToken token)
         {
@@ -709,8 +888,8 @@ namespace MarvelChampionsPC.Engine
         /// <summary>
         /// 전체 다운로드 워커용 단건 다운로드. InFlight를 거치지 않으므로 다른 화면의 개별 카드 로딩과
         /// 섞이지 않고, 취소 토큰이 HTTP 요청·대기·파일 쓰기까지 끝까지 전달된다.
-        ///  · retryPass=false → 1차 패스(Http 30초, 1회 시도 + 429·5xx만 1초 뒤 1회 더). 실패 시 null, 로그 없음.
-        ///  · retryPass=true  → 2차 패스(RetryHttp 90초, 최대 4회, 대기 2→4→8초). 최종 실패만 LogFailure.
+        ///  · retryPass=false → 1차 패스(Http 20초, 1회 시도 + 429·5xx만 1초 뒤 1회 더). 실패 시 null, 로그 없음.
+        ///  · retryPass=true  → 2차 패스(RetryHttp 30초, 최대 2회, 대기 2→4초). 최종 실패만 LogFailure.
         /// 사용자 취소(token)는 OperationCanceledException으로 그대로 전파한다.
         /// </summary>
         private static async Task<string> DownloadForBatchAsync(string code, CancellationToken token, bool retryPass)
@@ -747,7 +926,7 @@ namespace MarvelChampionsPC.Engine
             {
                 try
                 {
-                    using (HttpResponseMessage resp = await Http.GetAsync(url, token).ConfigureAwait(false))
+                    using (HttpResponseMessage resp = await SendGetAsync(Http, url, HttpCompletionOption.ResponseContentRead, token).ConfigureAwait(false))
                     {
                         int status = (int)resp.StatusCode;
                         if (status == 429 || status >= 500)
@@ -789,7 +968,7 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// 1차 패스: Http(30초)로 1회 시도하고, 429·5xx만 1초 뒤 1회 더 시도한다.
+        /// 1차 패스: Http(20초)로 1회 시도하고, 429·5xx만 1초 뒤 1회 더 시도한다.
         /// 실패·타임아웃은 null로 돌려 보류 목록(retryCodes)으로 넘긴다(이 단계에서는 LogFailure를 남기지 않는다).
         /// 사용자 취소(token)는 OperationCanceledException으로 그대로 전파한다.
         /// </summary>
@@ -799,7 +978,7 @@ namespace MarvelChampionsPC.Engine
             {
                 try
                 {
-                    using (HttpResponseMessage resp = await Http.GetAsync(url, token).ConfigureAwait(false))
+                    using (HttpResponseMessage resp = await SendGetAsync(Http, url, HttpCompletionOption.ResponseContentRead, token).ConfigureAwait(false))
                     {
                         int status = (int)resp.StatusCode;
                         if (status == 429 || status >= 500)
@@ -827,7 +1006,7 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// 2차 패스: RetryHttp(90초)로 최대 4회 시도, 실패 사이 대기 2초 → 4초 → 8초.
+        /// 2차 패스: RetryHttp(30초)로 최대 2회 시도, 실패 사이 대기 2초 → 4초.
         /// 429·5xx·예외·타임아웃은 재시도하고, 404 같은 영구 실패와 최종 실패만 LogFailure를 남긴다.
         /// 사용자 취소(token)는 OperationCanceledException으로 그대로 전파한다.
         /// </summary>
@@ -838,7 +1017,7 @@ namespace MarvelChampionsPC.Engine
             {
                 try
                 {
-                    using (HttpResponseMessage resp = await RetryHttp.GetAsync(url, token).ConfigureAwait(false))
+                    using (HttpResponseMessage resp = await SendGetAsync(RetryHttp, url, HttpCompletionOption.ResponseContentRead, token).ConfigureAwait(false))
                     {
                         int status = (int)resp.StatusCode;
                         if (status == 429 || status >= 500)
@@ -865,7 +1044,7 @@ namespace MarvelChampionsPC.Engine
                     lastReason = $"{ex.GetType().Name}: {ex.Message}";
                 }
 
-                if (attempt < RetryPassBackoffMs.Length)
+                if (attempt + 1 < RetryPassAttempts && attempt < RetryPassBackoffMs.Length)
                     await Task.Delay(RetryPassBackoffMs[attempt], token).ConfigureAwait(false);
             }
             LogFailure(code, $"{lastReason} ({url})");
@@ -895,7 +1074,7 @@ namespace MarvelChampionsPC.Engine
                     zipPath = Path.Combine(CacheDirectory, ".quincarter-" + Guid.NewGuid().ToString("N") + ".tmp");
                     try
                     {
-                        using (HttpResponseMessage resp = await ZipHttp.GetAsync(src.Url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false))
+                        using (HttpResponseMessage resp = await SendGetAsync(ZipHttp, src.Url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false))
                         {
                             if (!resp.IsSuccessStatusCode)
                             {

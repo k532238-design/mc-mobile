@@ -700,6 +700,8 @@ namespace MarvelChampionsPC.Ui
                 Foreground = Theme.Dim,
                 FontSize = 13,
                 HorizontalAlignment = HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 0)
             };
             Border dlAll = null;
@@ -712,6 +714,7 @@ namespace MarvelChampionsPC.Ui
                 if (!p.Running && p.Done >= p.Total && p.Failed == 0) s = "완료 " + s;
                 else if (!p.Running && p.Canceled) s = "중지 " + s;
                 if (p.Failed > 0) s += $" · 실패 {p.Failed:N0}";
+                if (p.Running) s += CardImageCache.GetDownloadAllPhaseText();
                 return s;
             }
 
