@@ -37,6 +37,8 @@ namespace MarvelChampionsPC.Ui
         private readonly SavedDeck[] _duoSaved = new SavedDeck[2];
         /// <summary>타이틀의 SOLO / DUO 두 줄( START GAME 을 누르면 펼쳐진다 ).</summary>
         private StackPanel _modeCol;
+        /// <summary>타이틀의 CREATE / JOIN 두 줄( MULTI 를 누르면 펼쳐진다 — 2026-12-28 모바일과 통일 ).</summary>
+        private StackPanel _multiCol;
         private const double StartItemW = 330;
 
         // v1.8.4 — 영웅·시나리오·모듈러를 클릭할 때마다 화면을 다시 그리면서 스크롤이 맨 위로 튀었다.
@@ -209,8 +211,28 @@ namespace MarvelChampionsPC.Ui
             Canvas.SetLeft(_modeCol, StartItemW + 2);
             Canvas.SetTop(_modeCol, -5);
             sp.Children.Add(startRow);
-            // v3.17.20 — 멀티(M-2): START GAME(SOLO/DUO) 아래 같은 스타일로 MULTI → CREATE / JOIN
-            sp.Children.Add(TitleMenuItem("MULTI", OnTitleMulti, false));
+
+            // 2026-12-28 — 모바일과 통일: START GAME 옆에 SOLO/DUO 가 펼쳐지듯 MULTI 옆에 CREATE / JOIN 두 줄이 펼쳐진다.
+            //  · 펼침이 다른 줄을 밀지 않도록 Canvas 로 겹쳐 둔다.
+            //  · 두 펼침(START GAME / MULTI)은 서로 배타적으로 토글된다.
+            _multiCol = new StackPanel
+            {
+                Orientation = Orientation.Vertical,
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false
+            };
+            _multiCol.Children.Add(TitleMenuItem("CREATE", OnTitleMultiCreate, true, 22, 34, 96, 6));
+            _multiCol.Children.Add(TitleMenuItem("JOIN", OnTitleMultiJoin, false, 22, 34, 96, 6));
+
+            var multiRow = new Canvas { Height = 58, Width = StartItemW, HorizontalAlignment = HorizontalAlignment.Center };
+            var multiItem = TitleMenuItem("MULTI", ToggleMultiMenu, false, 30, 58, StartItemW);
+            multiRow.Children.Add(multiItem);
+            Canvas.SetLeft(multiItem, 0);
+            Canvas.SetTop(multiItem, 0);
+            multiRow.Children.Add(_multiCol);
+            Canvas.SetLeft(_multiCol, StartItemW + 2);
+            Canvas.SetTop(_multiCol, -5);
+            sp.Children.Add(multiRow);
             sp.Children.Add(TitleMenuItem("DECK BUILDER", OpenDeckBuilderFromMenu, false));
             sp.Children.Add(TitleMenuItem("OPTIONS", ShowOptions, false));
             sp.Children.Add(TitleMenuItem("END GAME", () => Application.Current.Shutdown(), false));
@@ -494,6 +516,7 @@ namespace MarvelChampionsPC.Ui
         {
             if (_modeCol == null) return;
             bool show = _modeCol.Visibility != Visibility.Visible;
+            if (show && _multiCol != null) { _multiCol.Visibility = Visibility.Collapsed; _multiCol.IsHitTestVisible = false; }
             _modeCol.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             _modeCol.IsHitTestVisible = show;
             if (!show) return;
@@ -501,6 +524,28 @@ namespace MarvelChampionsPC.Ui
             _modeCol.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(130)));
             var slide = _modeCol.RenderTransform as TranslateTransform;
             if (slide == null) { slide = new TranslateTransform(-10, 0); _modeCol.RenderTransform = slide; }
+            slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-10, 0, TimeSpan.FromMilliseconds(150))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+            });
+        }
+
+        /// <summary>
+        /// 2026-12-28 — 타이틀의 MULTI 옆에서 CREATE / JOIN 두 줄을 펼치고 접는다(START GAME 의 SOLO/DUO 와 같은 방식).
+        /// START GAME 펼침과는 서로 배타적이다 — 하나를 열면 다른 쪽은 접힌다.
+        /// </summary>
+        private void ToggleMultiMenu()
+        {
+            if (_multiCol == null) return;
+            bool show = _multiCol.Visibility != Visibility.Visible;
+            if (show && _modeCol != null) { _modeCol.Visibility = Visibility.Collapsed; _modeCol.IsHitTestVisible = false; }
+            _multiCol.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            _multiCol.IsHitTestVisible = show;
+            if (!show) return;
+            _multiCol.Opacity = 0;
+            _multiCol.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(130)));
+            var slide = _multiCol.RenderTransform as TranslateTransform;
+            if (slide == null) { slide = new TranslateTransform(-10, 0); _multiCol.RenderTransform = slide; }
             slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-10, 0, TimeSpan.FromMilliseconds(150))
             {
                 EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
@@ -727,6 +772,8 @@ namespace MarvelChampionsPC.Ui
 
         private void ShowGameSetup()
         {
+            // 2026-12-28 — 멀티 방(room/starting)에서는 같은 SCENARIO 화면을 멀티 상태에 묶어 재사용한다.
+            if (IsMultiSetupScreen()) { ShowMultiSetupSafe(); return; }
             // v3.8 — 셋업 화면을 그리다 예외가 나면 반쯤 그려진 화면(어두운 단이 위를 덮은 채)만 남아
             //  '게임 스타트 → 솔로에서 멈춘다'처럼 보인다. 그 경우 메인 메뉴로 돌아가고 이유를 알린다.
             try
@@ -1791,6 +1838,8 @@ namespace MarvelChampionsPC.Ui
 
         private void ShowDeckSetup()
         {
+            // 2026-12-28 — 멀티 DECK 화면도 기존 덱 선택 화면을 멀티 상태에 묶어 재사용한다.
+            if (IsMultiSetupScreen()) { ShowMultiDeckSetupSafe(); return; }
             RemoveMenu();
             CardHover.LiveGame = null;   // v1.9.13 — 덱 선택 화면의 카드 상세는 정적 수치
             CardHover.InGame = false;

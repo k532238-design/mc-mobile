@@ -5774,6 +5774,7 @@ namespace MarvelChampionsPC.Ui
             // 메뉴·덱 빌딩·보상창에서는 Esc 로 팝업 닫기 / 한 단계 뒤로.
             if (_menuLayer != null)
             {
+                if (IsMultiSetupScreen()) { HandleMultiSetupEscape(); e.Handled = true; return; }
                 e.Handled = EscapeMenu();
                 return;
             }

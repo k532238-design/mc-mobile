@@ -391,16 +391,38 @@ namespace MarvelChampionsPC.Ui
             return new JsonObject { ["uid"] = uid ?? "" };
         }
 
+        // ── 대납 지원자 차례(2026-12-28) — 지원 바의 카드 이름 버튼을 없앴다.
+        //    PC 자원 결제와 같게 손패·보드 카드를 직접 클릭하면 선택, 다시 클릭하면 취소한다.
+        private bool GuestHelpTurn()
+        {
+            return _multiState != null && _multiState.Overlay != null && _multiState.Overlay.HelpHelperTurn;
+        }
+
+        private MultiHelpOption GuestHelpOptionOf(string uid)
+        {
+            if (!GuestHelpTurn() || string.IsNullOrEmpty(uid)) return null;
+            foreach (MultiHelpOption e in _multiState.HelpEntries())
+            {
+                if (e != null && e.Uid == uid && e.Value > 0) return e;
+            }
+            return null;
+        }
+
         private void AddGuestCardList(WrapPanel host, JsonArray arr, double width, bool interactive, string cmd)
         {
             if (arr == null) return;
+            bool helpTurn = GuestHelpTurn();
             foreach (JsonNode n in arr)
             {
                 JsonObject card = n as JsonObject;
                 if (card == null) continue;
                 string uid = J.Str(card, "uid");
-                bool activatable = interactive && J.Bool(card, "activatable", true);
-                Action click = (interactive && cmd != null) ? (Action)(() => { if (_multiState != null) _multiState.SendGuestCmd(cmd, GuestUidArg(uid)); }) : null;
+                bool helpCard = GuestHelpOptionOf(uid) != null;
+                bool activatable = (interactive && !helpTurn && J.Bool(card, "activatable", true)) || helpCard;
+                Action click;
+                if (helpCard) click = () => { if (_multiState != null) _multiState.ToggleHelpByUid(uid); };
+                else if (helpTurn) click = null;   // 지원자 차례에는 다른 카드 행동을 막는다
+                else click = (interactive && cmd != null) ? (Action)(() => { if (_multiState != null) _multiState.SendGuestCmd(cmd, GuestUidArg(uid)); }) : null;
                 UIElement tile = BuildGuestCardTile(card, width, activatable, click);
                 if (tile is FrameworkElement fe) fe.Margin = new Thickness(0, 0, 6, 6);
                 host.Children.Add(tile);
@@ -471,6 +493,7 @@ namespace MarvelChampionsPC.Ui
                 cap.VerticalAlignment = VerticalAlignment.Top;
                 cap.Margin = new Thickness(0, 0, 10, 0);
                 sp.Children.Add(cap);
+                bool helpTurn = GuestHelpTurn();
                 if (hand != null)
                 {
                     foreach (JsonNode node in hand)
@@ -478,6 +501,7 @@ namespace MarvelChampionsPC.Ui
                         JsonObject card = node as JsonObject;
                         if (card == null) continue;
                         string uid = J.Str(card, "uid");
+                        bool helpCard = GuestHelpOptionOf(uid) != null;
                         Action click;
                         if (mulligan)
                         {
@@ -488,8 +512,10 @@ namespace MarvelChampionsPC.Ui
                                 RenderGuestBoard();
                             };
                         }
+                        else if (helpCard) click = () => { if (_multiState != null) _multiState.ToggleHelpByUid(uid); };
+                        else if (helpTurn) click = null;   // 지원자 차례에는 손패 사용을 막는다
                         else click = myTurn ? (Action)(() => { if (_multiState != null) _multiState.SendGuestCmd("play", GuestUidArg(uid)); }) : null;
-                        UIElement tile = BuildGuestCardTile(card, 104, mulligan || myTurn, click);
+                        UIElement tile = BuildGuestCardTile(card, 104, mulligan || helpCard || (myTurn && !helpTurn), click);
                         if (mulligan && _guestMulliganSel.Contains(uid))
                         {
                             tile = new Border
@@ -563,12 +589,18 @@ namespace MarvelChampionsPC.Ui
             double h = w * 1.396;
             var host = new Grid { Width = w, Height = h };
 
+            // 대납 지원자 차례 — 고를 수 있는 카드는 금색 테두리, 고른 카드는 굵은 금색 + 광택(다시 클릭하면 취소).
+            string cardUid = J.Str(card, "uid");
+            MultiHelpOption helpOpt = GuestHelpOptionOf(cardUid);
+            bool helpSel = helpOpt != null && _multiState.HelpSel.Contains(helpOpt.I);
             var border = new Border
             {
-                Width = w, Height = h, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(2),
-                BorderBrush = interactive ? Theme.Gold : Theme.Line, Background = Theme.PanelBg2,
-                Cursor = interactive ? Cursors.Hand : Cursors.Arrow, ClipToBounds = true, Opacity = exhausted ? 0.45 : 1.0,
+                Width = w, Height = h, CornerRadius = new CornerRadius(7),
+                BorderThickness = new Thickness(helpOpt != null ? (helpSel ? 4 : 2.5) : 2),
+                BorderBrush = (interactive || helpOpt != null) ? Theme.Gold : Theme.Line, Background = Theme.PanelBg2,
+                Cursor = (interactive || helpOpt != null) ? Cursors.Hand : Cursors.Arrow, ClipToBounds = true, Opacity = exhausted ? 0.45 : 1.0,
             };
+            if (helpSel) border.Effect = Theme.Glow(Theme.Gold, 16, 0.55);
             BitmapSource bmp = null;
             if (faceDown)
             {
@@ -1119,6 +1151,8 @@ namespace MarvelChampionsPC.Ui
 
         private UIElement BuildGuestHelpBar(MultiOverlay ov)
         {
+            // 2026-12-28 사용자 피드백 — 카드 이름 버튼 WrapPanel 을 없앴다.
+            //  손패·보드 카드를 직접 클릭해 고르고(다시 클릭하면 취소), 바에는 제목 + have/need + [지원]/[반환] 만 둔다.
             var bar = new Border
             {
                 Background = Theme.Alpha(Theme.Bg, 0.96), BorderBrush = Theme.Justice, BorderThickness = new Thickness(2),
@@ -1136,24 +1170,7 @@ namespace MarvelChampionsPC.Ui
             head.Children.Add(cnt);
             sp.Children.Add(head);
 
-            var wrap = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
-            foreach (MultiHelpOption o in ov.HelpOptions)
-            {
-                MultiHelpOption opt = o;
-                bool sel = _multiState.HelpSel.Contains(opt.I);
-                string label = opt.Name + "  " + opt.Type + " " + opt.Value;
-                Border b = Theme.Button(label, () =>
-                {
-                    if (_multiState != null) _multiState.ToggleHelpOpt(opt.I);
-                }, sel ? Theme.Gold : Theme.Line, 13);
-                b.Margin = new Thickness(0, 0, 6, 6);
-                if (sel) b.Background = Theme.Alpha(Theme.Gold, 0.20);
-                if (opt.Value <= 0) Theme.Enable(b, false);
-                wrap.Children.Add(b);
-            }
-            sp.Children.Add(wrap);
-
-            var acts = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
+            var acts = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
             Border ok = Theme.BigButton("지원", () =>
             {
                 if (_multiState != null) _multiState.SendHelpResult(false);

@@ -14,10 +14,12 @@ using MarvelChampionsPC.Multi;
 namespace MarvelChampionsPC.Ui
 {
     /// <summary>
-    /// 멀티모드 PC WPF 게스트(M-2) — 타이틀 MULTI → CREATE/JOIN · 방 화면 · 네트 모달(버전 불일치/재접속/대체됨/복구).
+    /// 멀티모드 PC WPF — 타이틀 MULTI → CREATE/JOIN 작은 팝업 · 기존 PC SCENARIO/DECK 화면 재사용 · 네트 모달.
+    ///  · 모바일과 같은 흐름: 별도 멀티 로비/방 화면을 두지 않는다. 방 코드 팝업 하나만 띄우고
+    ///    양쪽 접속(room) 즉시 Menu.cs 의 SCENARIO(영웅 | 시나리오+난이도 | 모듈러) → DECK(덱 선택) 화면을
+    ///    멀티 상태에 묶어 그린다. 우하단 같은 자리에 2P 는 [준비], 1P 는 [다음 →]/[게임 시작].
     ///  · 기존 PC 토큰(Theme·MenuChrome·CardView)만 그대로 쓴다 — 새 디자인 언어를 만들지 않는다.
     ///  · 순수 상태 기계(MultiLobbyState)와 릴레이 클라이언트(RelayWsClient)는 Multi/ 의 별 파일.
-    ///  · 화면은 상태가 바뀔 때마다(Changed) 다시 그린다(모바일 render 와 같은 방식).
     /// </summary>
     public sealed partial class MainWindow
     {
@@ -26,10 +28,11 @@ namespace MarvelChampionsPC.Ui
         private RelayWsClient _multiClient;
         private bool _multiRuntimeReady;
         private bool _multiSuppressRender;
+        private bool _multiUiActive;      // 멀티 화면(팝업·셋업·보드)이 화면에 떠 있는가
 
         // ── 레이어 ( _overlay 안 · hover 9000 아래)
-        private Grid _multiLayer;         // 로비 · 방 화면
-        private Grid _multiModalLayer;    // 버전 불일치 · 재접속 · 재시작 · 복구 · 토스트 (게스트 보드 위에도)
+        private Grid _multiLayer;         // CREATE / JOIN 작은 팝업 (타이틀 메뉴 위에 뜬다)
+        private Grid _multiModalLayer;    // 버전 불일치 · 재접속 · 상대 나감 · 토스트 (어떤 화면 위에도)
 
         // ── 토스트
         private string _multiToastMessage = "";
@@ -39,15 +42,17 @@ namespace MarvelChampionsPC.Ui
         private DispatcherTimer _multiTick;
         private TextBlock _multiNetCountdown;
 
-        // ── 화면 다시 그리기 키 — 같은 화면이면 입력칸 포커스를 잃지 않게 동적 부분만 맞춘다
+        // ── 화면 다시 그리기 키 — 같은 팝업이면 입력칸 포커스를 잃지 않게 동적 부분만 맞춘다
         private string _multiScreenKey = "";
         private Border _multiJoinGoButton;
 
-        // ── 로비 입력 상태
+        // ── 릴레이 주소 — 기본 숨김(고정 Render 릴레이). multi_relay.txt 가 있으면 우선 적용한다.
         private const string DefaultMultiRelayUrl = "wss://marvel-champions-relay.onrender.com/ws";
-        private bool _multiRelayEdit;
         private string _multiRelayUrl = DefaultMultiRelayUrl;
-        private string _multiRelayDraft = "";
+
+        // ── 멀티 SCENARIO 화면 스크롤 기억
+        private ScrollViewer _multiHeroScroll, _multiScenScroll, _multiModScroll;
+        private double _multiHeroOffset, _multiScenOffset, _multiModOffset;
 
         private static readonly string[] MultiRoleKeys = { "brawler", "commander", "defender", "peacekeeper" };
         private static readonly string[] MultiRoleKo = { "브롤러", "커맨더", "디펜터", "피스키퍼" };
@@ -79,27 +84,30 @@ namespace MarvelChampionsPC.Ui
             catch { }
         }
 
-        private void SaveMultiRelayUrl(string url)
-        {
-            try { File.WriteAllText(MultiRelayConfigPath(), url ?? ""); } catch { }
-        }
-
-        /// <summary>타이틀 MULTI 클릭 — 타이틀 메뉴를 걷고 멀티 로비를 연다.</summary>
-        private void OnTitleMulti()
+        /// <summary>타이틀 MULTI → CREATE — 방 코드를 자동으로 만들고 작은 팝업을 띄운다(타이틀 메뉴는 그대로 뒤에 둔다).</summary>
+        private void OnTitleMultiCreate()
         {
             EnsureMultiRuntime();
-            RemoveMenu();
             CardHover.LiveGame = null;
             CardHover.InGame = false;
             CardHover.CurrentForm = null;
-            _multiRelayEdit = false;
-            _multiState.OpenMultiFromMenu("");
+            _multiState.OpenMultiFromMenu("create");
+        }
+
+        /// <summary>타이틀 MULTI → JOIN — 방 코드 입력 팝업을 띄운다(타이틀 메뉴는 그대로 뒤에 둔다).</summary>
+        private void OnTitleMultiJoin()
+        {
+            EnsureMultiRuntime();
+            CardHover.LiveGame = null;
+            CardHover.InGame = false;
+            CardHover.CurrentForm = null;
+            _multiState.OpenMultiFromMenu("join");
         }
 
         /// <summary>메인 메뉴로 돌아갈 때(ShowMainMenu 후킹) 멀티 레이어를 걷는다.</summary>
         private void CloseMultiUiForMainMenu()
         {
-            if (!_multiRuntimeReady || _multiState == null) return;
+            if (!_multiRuntimeReady || _multiState == null) { _multiUiActive = false; return; }
             StopMultiHostSession();
             _multiSuppressRender = true;
             try
@@ -110,6 +118,7 @@ namespace MarvelChampionsPC.Ui
             finally { _multiSuppressRender = false; }
             RemoveMultiScreenLayers();
             StopMultiTick();
+            _multiUiActive = false;
         }
 
         private void RemoveMultiScreenLayers()
@@ -120,6 +129,9 @@ namespace MarvelChampionsPC.Ui
             _multiNetCountdown = null;
             _multiScreenKey = "";
             _multiJoinGoButton = null;
+            _multiHeroScroll = null;
+            _multiScenScroll = null;
+            _multiModScroll = null;
         }
 
         private void EnsureMultiRuntime()
@@ -278,87 +290,79 @@ namespace MarvelChampionsPC.Ui
             else if (phase == MultiLobbyState.PhaseRoom && _multiState.AwaitStart)
                 StopMultiHostSession();   // 2026-12-28 — [시나리오 선택]으로 돌아옴: 옛 판 엔진 세션 정리(방은 유지)
             else SyncMultiHostPeer();
-            if (phase == MultiLobbyState.PhaseTitle)
+
+            if (phase == MultiLobbyState.PhaseTitle || phase == MultiLobbyState.PhaseLobbyMenu)
             {
-                bool wasOpen = _multiLayer != null || _guestBoardLayer != null;
+                // 2026-12-28 — lobby.menu 화면은 없다(팝업만). 타이틀로 돌아간다.
+                bool wasOpen = _multiUiActive || _multiLayer != null || _guestBoardLayer != null;
+                _multiUiActive = false;
                 RemoveMultiScreenLayers();
                 StopMultiTick();
                 if (wasOpen) ShowMainMenu();
                 return;
             }
+
+            _multiUiActive = true;
+
             if (phase == MultiLobbyState.PhasePlaying || phase == MultiLobbyState.PhaseEnded)
             {
+                if (_multiLayer != null) { try { _overlay.Children.Remove(_multiLayer); } catch { } _multiLayer = null; _multiScreenKey = ""; _multiJoinGoButton = null; }
+                if (_menuLayer != null) RemoveMenu();   // 멀티 SCENARIO/DECK 화면은 _menuLayer 재사용 — 보드 위에 남기지 않는다
                 ShowGuestBoardScreen();
                 UpdateMultiNetModal();
                 StartMultiTick();
                 return;
             }
-            ShowMultiMenuScreen();
+
+            if (phase == MultiLobbyState.PhaseRoom || phase == MultiLobbyState.PhaseStarting)
+            {
+                ShowMultiSetupScreen();
+                return;
+            }
+
+            ShowMultiPopupScreen();
         }
 
-        private void ShowMultiMenuScreen()
+        private void ShowMultiPopupScreen()
         {
-            RemoveGuestBoardScreen();
+            if (_guestBoardLayer != null) RemoveGuestBoardScreen();
             if (_multiLayer == null)
             {
-                _multiLayer = new Grid { Background = Theme.Bg };
-                Panel.SetZIndex(_multiLayer, 60);
+                _multiLayer = new Grid { Background = Theme.Alpha(Colors.Black, 0.72) };
+                Panel.SetZIndex(_multiLayer, 90);
                 _overlay.Children.Add(_multiLayer);
                 _multiScreenKey = "";
+                _multiJoinGoButton = null;
             }
-            string key = MultiScreenKey();
+            string key = MultiPopupKey();
             if (key != _multiScreenKey)
             {
                 _multiScreenKey = key;
                 _multiJoinGoButton = null;
-                RenderMultiScreen(_multiLayer);
+                RenderMultiPopup(_multiLayer);
             }
             else
             {
-                SyncMultiDynamic();
+                SyncMultiPopupDynamic();
             }
             UpdateMultiNetModal();
             StartMultiTick();
         }
 
-        private string MultiSeatSig()
-        {
-            if (_multiState == null || _multiState.Seats == null) return "";
-            var sb = new System.Text.StringBuilder();
-            foreach (MultiSeatInfo s in _multiState.Seats) sb.Append(s.Seat).Append(s.Connected ? "1" : "0").Append(s.Occupied ? "1" : "0");
-            return sb.ToString();
-        }
-
-        /// <summary>지금 상태를 그대로 그리면 되는지 가르는 키 — 값이 바뀔 때만 화면을 다시 만든다.</summary>
-        private string MultiScreenKey()
+        private string MultiPopupKey()
         {
             MultiLobbyState s = _multiState;
             if (s == null) return "";
             string phase = s.Phase;
-            if (phase == MultiLobbyState.PhaseLobbyMenu) return "menu|" + (_multiRelayEdit ? 1 : 0) + "|" + (_multiRelayUrl ?? "");
-            if (phase == MultiLobbyState.PhaseJoinInput) return "join.input";
-            if (phase == MultiLobbyState.PhaseJoinError) return "join.error|" + s.JoinError;
-            if (phase == MultiLobbyState.PhaseJoinConnecting) return "join.connecting";
             if (phase == MultiLobbyState.PhaseCreateConnecting || phase == MultiLobbyState.PhaseCreateWaiting || phase == MultiLobbyState.PhaseCreateExpired)
-                return "create|" + phase + "|" + s.RoomId + "|" + s.ErrorCode + "|" + MultiSeatSig();
-            if (phase == MultiLobbyState.PhaseRoom || phase == MultiLobbyState.PhaseStarting)
-            {
-                string setupJson = s.Setup != null ? s.Setup.ToJson().ToJsonString() : "";
-                return "room|" + s.Seat + "|" + MultiSeatSig() + "|" + setupJson + "|" + string.Join(",", MultiModeToggles());
-            }
+                return "create|" + phase + "|" + s.RoomId + "|" + s.ErrorCode;
+            if (phase == MultiLobbyState.PhaseJoinInput) return "join.input";
+            if (phase == MultiLobbyState.PhaseJoinConnecting) return "join.connecting";
+            if (phase == MultiLobbyState.PhaseJoinError) return "join.error|" + s.JoinError;
             return phase;
         }
 
-        private List<string> MultiModeToggles()
-        {
-            var list = new List<string>();
-            if (_multiState == null || _multiState.Setup == null) return list;
-            // 모듈러 다중 선택은 setup JSON 에 이미 들어간다 — 여기는 개수 표시용 자리
-            list.Add((_multiState.Setup.Modules != null ? _multiState.Setup.Modules.Count : 0).ToString());
-            return list;
-        }
-
-        private void SyncMultiDynamic()
+        private void SyncMultiPopupDynamic()
         {
             if (_multiState == null) return;
             if (_multiJoinGoButton != null)
@@ -368,247 +372,1026 @@ namespace MarvelChampionsPC.Ui
             }
         }
 
-        private void RenderMultiScreen(Grid host)
+        // ────────────────────────────────────────── CREATE / JOIN 작은 팝업
+
+        private void RenderMultiPopup(Grid host)
         {
-            if (_multiState == null) return;
             host.Children.Clear();
-            MenuChrome.AddBackground(host);
+            if (_multiState == null) return;
             string phase = _multiState.Phase;
-            if (phase == MultiLobbyState.PhaseLobbyMenu) RenderMultiLobbyMenu(host);
-            else if (phase == MultiLobbyState.PhaseCreateConnecting || phase == MultiLobbyState.PhaseCreateWaiting || phase == MultiLobbyState.PhaseCreateExpired) RenderMultiCreateScreen(host);
-            else if (phase == MultiLobbyState.PhaseJoinInput || phase == MultiLobbyState.PhaseJoinConnecting || phase == MultiLobbyState.PhaseJoinError) RenderMultiJoinScreen(host);
-            else RenderMultiRoomScreen(host);
-            BringHoverToFront();
-        }
+            bool create = phase == MultiLobbyState.PhaseCreateConnecting || phase == MultiLobbyState.PhaseCreateWaiting || phase == MultiLobbyState.PhaseCreateExpired;
 
-        private Grid MultiFrame(string title, Action onBack, UIElement right, UIElement body, UIElement foot)
-        {
-            var root = new Grid { Margin = new Thickness(14, 10, 14, 10) };
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            if (foot != null) root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            UIElement backBtn = onBack != null ? (UIElement)MenuChrome.Back(onBack) : null;
-            Grid bar = right != null ? MenuChrome.TopBar(title, Theme.Gold, backBtn, right) : MenuChrome.TopBar(title, Theme.Gold, backBtn);
-            Grid.SetRow(bar, 0);
-            root.Children.Add(bar);
-            Grid.SetRow(body, 1);
-            root.Children.Add(body);
-            if (foot != null) { Grid.SetRow(foot, 2); root.Children.Add(foot); }
-            return root;
-        }
-
-        private static Border MultiRoomCodeTag(string roomId)
-        {
-            Border pill = Theme.Pill("#" + (string.IsNullOrEmpty(roomId) ? "----" : roomId), Theme.Gold, 15);
-            pill.Margin = new Thickness(0);
-            pill.Padding = new Thickness(12, 4, 12, 4);
-            return pill;
-        }
-
-        // ────────────────────────────────────────── 화면 A — MULTI (CREATE / JOIN)
-
-        private void RenderMultiLobbyMenu(Grid host)
-        {
-            var body = new Grid();
-            var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-
-            var title = Theme.Txt("MULTI", 44, Theme.Gold, true);
-            title.HorizontalAlignment = HorizontalAlignment.Center;
-            sp.Children.Add(title);
-
-            // 릴레이 주소 줄
-            string shown = string.IsNullOrEmpty(_multiRelayUrl) ? "릴레이 주소 없음" : _multiRelayUrl;
-            var relayRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
-            var relayTxt = Theme.Txt(shown, 13, string.IsNullOrEmpty(_multiRelayUrl) ? Theme.Red : Theme.Dim);
-            relayTxt.VerticalAlignment = VerticalAlignment.Center;
-            relayRow.Children.Add(relayTxt);
-            Border editBtn = Theme.Button("릴레이", () =>
+            var sp = new StackPanel();
+            var top = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var ttl = Theme.Txt(create ? "ROOM CODE" : "JOIN", 16, Theme.Dim, true);
+            ttl.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(ttl, 0);
+            top.Children.Add(ttl);
+            Border x = Theme.Button("×", () =>
             {
-                _multiRelayEdit = !_multiRelayEdit;
-                _multiRelayDraft = _multiRelayEdit ? (_multiRelayUrl ?? "") : "";
-                RenderMultiScreen(_multiLayer);
-            }, Theme.Line, 13);
-            editBtn.Margin = new Thickness(10, 0, 0, 0);
-            relayRow.Children.Add(editBtn);
-            sp.Children.Add(relayRow);
+                if (_multiState == null) return;
+                if (create) _multiState.UiCancelCreate(); else _multiState.UiBackLobby();
+            }, Theme.Line, 16);
+            x.Width = 36; x.Height = 32; x.Padding = new Thickness(0); x.Margin = new Thickness(0);
+            Grid.SetColumn(x, 1);
+            top.Children.Add(x);
+            sp.Children.Add(top);
 
-            if (_multiRelayEdit)
+            if (create)
             {
-                var box = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
-                var input = new TextBox
+                string code = phase == MultiLobbyState.PhaseCreateConnecting ? "····"
+                    : phase == MultiLobbyState.PhaseCreateExpired ? "----"
+                    : (string.IsNullOrEmpty(_multiState.RoomId) ? "····" : _multiState.RoomId);
+                bool waiting = phase == MultiLobbyState.PhaseCreateWaiting;
+                var codeTxt = Theme.Num(code, 52, waiting ? Theme.Gold : Theme.Dim, true);
+                codeTxt.HorizontalAlignment = HorizontalAlignment.Center;
+                codeTxt.Margin = new Thickness(0, 4, 0, 4);
+                sp.Children.Add(codeTxt);
+
+                string state = phase == MultiLobbyState.PhaseCreateConnecting ? "연결 중"
+                    : phase == MultiLobbyState.PhaseCreateExpired ? "만료" : "대기";
+                var stateTxt = Theme.Txt(state, 15, phase == MultiLobbyState.PhaseCreateExpired ? Theme.Red : Theme.Text, true);
+                stateTxt.HorizontalAlignment = HorizontalAlignment.Center;
+                sp.Children.Add(stateTxt);
+
+                var acts = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 18, 0, 0) };
+                if (phase == MultiLobbyState.PhaseCreateExpired)
                 {
-                    Width = 420, FontSize = 14, FontFamily = Theme.Font, Padding = new Thickness(8, 5, 8, 5),
-                    Background = Theme.PanelBg2, Foreground = Theme.Text, BorderBrush = Theme.Line, BorderThickness = new Thickness(1),
-                    CaretBrush = Theme.Text, Text = _multiRelayDraft ?? "",
-                };
-                input.TextChanged += (s, e) => { _multiRelayDraft = input.Text; };
-                box.Children.Add(input);
-                Border save = Theme.Button("저장", () =>
+                    Border again = Theme.BigButton("다시", () => { if (_multiState != null) _multiState.UiCreate(); }, Theme.Gold, 15);
+                    again.MinWidth = 120; again.Margin = new Thickness(0, 0, 8, 0);
+                    acts.Children.Add(again);
+                }
+                else
                 {
-                    string v = MultiRules.NormalizeRelayUrl(_multiRelayDraft);
-                    _multiRelayUrl = v;
-                    if (_multiClient != null) { _multiClient.RelayUrl = v; _multiClient.RelayUrlRaw = v; }
-                    SaveMultiRelayUrl(v);
-                    _multiRelayEdit = false;
-                    ShowMultiToast(string.IsNullOrEmpty(v) ? "릴레이 비움" : "릴레이 저장");
-                    RenderMultiScreen(_multiLayer);
-                }, Theme.Gold, 13);
-                save.Margin = new Thickness(8, 0, 0, 0);
-                box.Children.Add(save);
-                Border off = Theme.Button("비움", () =>
-                {
-                    _multiRelayUrl = "";
-                    if (_multiClient != null) { _multiClient.RelayUrl = ""; _multiClient.RelayUrlRaw = ""; }
-                    SaveMultiRelayUrl("");
-                    _multiRelayEdit = false;
-                    ShowMultiToast("릴레이 비움");
-                    RenderMultiScreen(_multiLayer);
-                }, Theme.Line, 13);
-                off.Margin = new Thickness(8, 0, 0, 0);
-                box.Children.Add(off);
-                sp.Children.Add(box);
-            }
-
-            var btnCol = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 26, 0, 0) };
-            Border create = Theme.BigButton("CREATE", () => _multiState.UiCreate(), Theme.Gold);
-            create.MinWidth = 300;
-            create.Margin = new Thickness(0, 0, 0, 10);
-            btnCol.Children.Add(create);
-            Border join = Theme.BigButton("JOIN", () => _multiState.UiJoinOpen(), Theme.Blue);
-            join.MinWidth = 300;
-            join.Margin = new Thickness(0, 0, 0, 0);
-            btnCol.Children.Add(join);
-            sp.Children.Add(btnCol);
-
-            var ver = Theme.Txt("v" + AppVersion.Display, 12, Theme.Dim);
-            ver.HorizontalAlignment = HorizontalAlignment.Center;
-            ver.Margin = new Thickness(0, 18, 0, 0);
-            sp.Children.Add(ver);
-
-            body.Children.Add(sp);
-            host.Children.Add(MultiFrame("MULTI", () => _multiState.UiBackTitle(), null, body, null));
-        }
-
-        // ────────────────────────────────────────── 화면 B — 방 생성 (CREATE)
-
-        private void RenderMultiCreateScreen(Grid host)
-        {
-            var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            string phase = _multiState.Phase;
-            if (phase == MultiLobbyState.PhaseCreateConnecting)
-            {
-                var t = Theme.Txt("방 만드는 중…", 24, Theme.Text, true);
-                t.HorizontalAlignment = HorizontalAlignment.Center;
-                sp.Children.Add(t);
-            }
-            else if (phase == MultiLobbyState.PhaseCreateWaiting)
-            {
-                var t = Theme.Txt("ROOM CODE", 16, Theme.Dim, true);
-                t.HorizontalAlignment = HorizontalAlignment.Center;
-                sp.Children.Add(t);
-                var code = Theme.Num(_multiState.RoomId, 64, Theme.Gold, true);
-                code.HorizontalAlignment = HorizontalAlignment.Center;
-                code.Margin = new Thickness(0, 6, 0, 6);
-                sp.Children.Add(code);
-                var wait = Theme.Txt("참가자 기다리는 중…", 16, Theme.Text, true);
-                wait.HorizontalAlignment = HorizontalAlignment.Center;
-                sp.Children.Add(wait);
-                sp.Children.Add(BuildMultiSeatStrip());
+                    Border copy = Theme.BigButton("복사", () =>
+                    {
+                        if (_multiState == null) return;
+                        string rid = _multiState.RoomId ?? "";
+                        if (string.IsNullOrEmpty(rid)) return;
+                        try { Clipboard.SetText(rid); ShowMultiToast("복사"); } catch { }
+                    }, Theme.Gold, 15);
+                    copy.MinWidth = 120; copy.Margin = new Thickness(0, 0, 8, 0);
+                    if (!waiting || string.IsNullOrEmpty(_multiState.RoomId)) Theme.Enable(copy, false);
+                    acts.Children.Add(copy);
+                }
+                Border cancel = Theme.BigButton("취소", () => { if (_multiState != null) _multiState.UiCancelCreate(); }, Theme.Line, 15);
+                cancel.MinWidth = 100;
+                acts.Children.Add(cancel);
+                sp.Children.Add(acts);
             }
             else
             {
-                var t = Theme.Txt("방을 만들지 못했습니다", 24, Theme.Red, true);
-                t.HorizontalAlignment = HorizontalAlignment.Center;
-                sp.Children.Add(t);
-                var err = Theme.Txt(string.IsNullOrEmpty(_multiState.ErrorCode) ? "연결 실패" : _multiState.ErrorCode, 14, Theme.Dim);
-                err.HorizontalAlignment = HorizontalAlignment.Center;
-                err.Margin = new Thickness(0, 8, 0, 0);
-                sp.Children.Add(err);
+                var input = new TextBox
+                {
+                    Width = 260, FontSize = 38, FontFamily = Theme.NumFont, FontWeight = FontWeights.Bold,
+                    TextAlignment = TextAlignment.Center, MaxLength = MultiRules.CodeMax,
+                    CharacterCasing = CharacterCasing.Upper,
+                    Background = Theme.PanelBg2, Foreground = Theme.Gold, BorderBrush = Theme.Line, BorderThickness = new Thickness(1.5),
+                    CaretBrush = Theme.Gold, Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0, 4, 0, 0),
+                    Text = _multiState.JoinInput ?? "",
+                    IsEnabled = phase != MultiLobbyState.PhaseJoinConnecting,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                };
+                input.TextChanged += (s, e) =>
+                {
+                    if (_multiState == null) return;
+                    string sanitized = MultiRules.SanitizeRoomCode(input.Text);
+                    if (input.Text != sanitized)
+                    {
+                        input.Text = sanitized;
+                        input.CaretIndex = sanitized.Length;
+                        return;
+                    }
+                    if (_multiState.Phase == MultiLobbyState.PhaseJoinInput || _multiState.Phase == MultiLobbyState.PhaseJoinError)
+                        _multiState.UiJoinInput(sanitized);
+                };
+                input.KeyDown += (s, e) =>
+                {
+                    if (e.Key == Key.Enter && _multiState != null && _multiState.Phase == MultiLobbyState.PhaseJoinInput && _multiState.JoinInput.Length >= MultiRules.CodeMin)
+                    {
+                        _multiState.UiJoin();
+                        e.Handled = true;
+                    }
+                };
+                sp.Children.Add(input);
+
+                if (phase == MultiLobbyState.PhaseJoinConnecting)
+                {
+                    var t = Theme.Txt("접속 중…", 14, Theme.Text, true);
+                    t.HorizontalAlignment = HorizontalAlignment.Center;
+                    t.Margin = new Thickness(0, 10, 0, 0);
+                    sp.Children.Add(t);
+                }
+                else if (phase == MultiLobbyState.PhaseJoinError && !string.IsNullOrEmpty(_multiState.JoinError))
+                {
+                    var t = Theme.Txt(_multiState.JoinError, 14, Theme.Red, true);
+                    t.HorizontalAlignment = HorizontalAlignment.Center;
+                    t.Margin = new Thickness(0, 10, 0, 0);
+                    sp.Children.Add(t);
+                }
+
+                Border go = Theme.BigButton("참가", () => { if (_multiState != null) _multiState.UiJoin(); }, Theme.Gold, 15);
+                go.MinWidth = 180;
+                go.HorizontalAlignment = HorizontalAlignment.Center;
+                go.Margin = new Thickness(0, 16, 0, 0);
+                Theme.Enable(go, phase == MultiLobbyState.PhaseJoinInput && _multiState.JoinInput.Length >= MultiRules.CodeMin);
+                _multiJoinGoButton = go;
+                sp.Children.Add(go);
+
+                var hint = Theme.Txt("4~6자 · I L O 0 1 제외", 12, Theme.Dim);
+                hint.HorizontalAlignment = HorizontalAlignment.Center;
+                hint.Margin = new Thickness(0, 10, 0, 0);
+                sp.Children.Add(hint);
             }
-            Border cancel = Theme.BigButton("취소", () => _multiState.UiCancelCreate(), Theme.Line);
-            cancel.HorizontalAlignment = HorizontalAlignment.Center;
-            cancel.MinWidth = 220;
-            cancel.Margin = new Thickness(0, 24, 0, 0);
-            sp.Children.Add(cancel);
-            host.Children.Add(MultiFrame("ROOM", () => _multiState.UiCancelCreate(), null, sp, null));
+
+            var panel = new Border
+            {
+                Background = Theme.Alpha(Theme.PanelBg, 0.99), BorderBrush = Theme.Gold, BorderThickness = new Thickness(2),
+                CornerRadius = new CornerRadius(16), Padding = new Thickness(28, 20, 28, 22), MinWidth = 360,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Effect = Theme.Glow(Theme.Gold, 26, 0.35), Child = sp,
+            };
+            host.Children.Add(panel);
+            BringHoverToFront();
         }
 
-        // ────────────────────────────────────────── 화면 C — 방 입장 (JOIN)
+        // ────────────────────────────────────────── 방 화면 → 기존 SCENARIO / DECK 화면 재사용
 
-        private void RenderMultiJoinScreen(Grid host)
+        private bool IsMultiSetupScreen()
         {
-            var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            var label = Theme.Txt("ROOM CODE", 16, Theme.Dim, true);
-            label.HorizontalAlignment = HorizontalAlignment.Center;
-            sp.Children.Add(label);
+            return _multiState != null
+                && (_multiState.Phase == MultiLobbyState.PhaseRoom || _multiState.Phase == MultiLobbyState.PhaseStarting)
+                && (_multiState.Role == "host" || _multiState.Role == "guest");
+        }
 
-            string phase = _multiState.Phase;
-            var input = new TextBox
+        private void ShowMultiSetupSafe()
+        {
+            try { ShowMultiGameSetup(); }
+            catch (Exception ex)
             {
-                Width = 300, FontSize = 40, FontFamily = Theme.NumFont, FontWeight = FontWeights.Bold,
-                TextAlignment = TextAlignment.Center, MaxLength = MultiRules.CodeMax,
-                CharacterCasing = CharacterCasing.Upper,
-                Background = Theme.PanelBg2, Foreground = Theme.Gold, BorderBrush = Theme.Line, BorderThickness = new Thickness(1.5),
-                CaretBrush = Theme.Gold, Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0, 8, 0, 0),
-                Text = _multiState.JoinInput ?? "",
-                IsEnabled = phase != MultiLobbyState.PhaseJoinConnecting,
+                try { ShowMultiToast("화면 오류: " + ex.Message); } catch { }
+                if (_multiState != null && _multiState.Phase != MultiLobbyState.PhaseTitle) _multiState.UiLeaveRoomToTitle();
+            }
+        }
+
+        private void ShowMultiDeckSetupSafe()
+        {
+            try { ShowMultiDeckSetup(); }
+            catch (Exception ex)
+            {
+                try { ShowMultiToast("화면 오류: " + ex.Message); } catch { }
+                if (_multiState != null && _multiState.Phase != MultiLobbyState.PhaseTitle) _multiState.UiLeaveRoomToTitle();
+            }
+        }
+
+        private void HandleMultiSetupEscape()
+        {
+            if (_multiState == null || !IsMultiSetupScreen()) return;
+            string stage = _multiState.Setup != null && !string.IsNullOrEmpty(_multiState.Setup.Stage) ? _multiState.Setup.Stage : "scenario";
+            if (_multiState.Role == "host" && stage == "deck") _multiState.SetupStage("scenario");
+        }
+
+        private void ShowMultiSetupScreen()
+        {
+            if (_multiLayer != null)
+            {
+                try { _overlay.Children.Remove(_multiLayer); } catch { }
+                _multiLayer = null;
+                _multiScreenKey = "";
+                _multiJoinGoButton = null;
+            }
+            RemoveGuestBoardScreen();
+            string stage = _multiState.Setup != null && !string.IsNullOrEmpty(_multiState.Setup.Stage) ? _multiState.Setup.Stage : "scenario";
+            if (stage == "deck") ShowDeckSetup(); else ShowGameSetup();
+            UpdateMultiNetModal();
+            StartMultiTick();
+            BringHoverToFront();
+        }
+
+        private void SaveMultiSetupScroll()
+        {
+            try
+            {
+                if (_multiHeroScroll != null) _multiHeroOffset = _multiHeroScroll.VerticalOffset;
+                if (_multiScenScroll != null) _multiScenOffset = _multiScenScroll.VerticalOffset;
+                if (_multiModScroll != null) _multiModOffset = _multiModScroll.VerticalOffset;
+            }
+            catch { }
+        }
+
+        private void RestoreMultiSetupScroll()
+        {
+            RestoreScroll(_multiHeroScroll, _multiHeroOffset);
+            RestoreScroll(_multiScenScroll, _multiScenOffset);
+            RestoreScroll(_multiModScroll, _multiModOffset);
+        }
+
+        private static Difficulty MultiDifficultyOf(string d)
+        {
+            if (d == "low") return Difficulty.Low;
+            if (d == "expert") return Difficulty.Expert;
+            if (d == "heroic") return Difficulty.Heroic;
+            if (d == "extreme") return Difficulty.Extreme;
+            return Difficulty.Normal;
+        }
+
+        private static string MultiDiffLabel(string scenarioKey, string d)
+        {
+            if (d == "low") return scenarioKey == "loki" ? "ROOKIE" : "SKIRMISH";
+            if (d == "expert") return "EXPERT";
+            if (d == "heroic") return "HEROIC";
+            if (d == "extreme") return "EXTREME";
+            return "STANDARD";
+        }
+
+        // ── 멀티 SCENARIO — 기존 PC SCENARIO 화면과 같은 3패널(영웅 | 시나리오+난이도 | 모듈러)
+
+        private void ShowMultiGameSetup()
+        {
+            SaveMultiSetupScroll();
+            RemoveMenu();
+            CardHover.LiveGame = null;
+            CardHover.InGame = false;
+            CardHover.CurrentForm = null;
+            if (_progress == null) _progress = Progress.CreateNew();
+
+            var layer = new Grid { Background = Theme.Bg };
+            _menuLayer = layer;
+            _overlay.Children.Add(layer);
+            MenuChrome.AddBackground(layer);
+
+            MultiLobbyState s = _multiState;
+            if (s == null) return;
+            MultiSetup setup = s.Setup;
+            MultiCatalog d = s.Catalog ?? new MultiCatalog();
+            int seat = s.Seat == 1 ? 1 : 0;
+            bool isHost = s.Role == "host";
+            string roomId = s.RoomId ?? "";
+
+            var root = new Grid { Margin = new Thickness(14, 10, 14, 10) };
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            Border roomTag = Theme.Pill("#" + (string.IsNullOrEmpty(roomId) ? "----" : roomId), Theme.Gold, 13);
+            roomTag.Margin = new Thickness(0, 0, 10, 0);
+            roomTag.Padding = new Thickness(12, 4, 12, 4);
+            Border back = MenuChrome.Back(() => { if (_multiState != null) _multiState.UiLeaveRoom(); });
+            Grid bar = MenuChrome.TopBar("SCENARIO", Theme.Gold, roomTag, back);
+            Grid.SetRow(bar, 0);
+            root.Children.Add(bar);
+
+            if (setup == null)
+            {
+                var wait = Theme.Txt("불러오는 중…", 22, Theme.Text, true);
+                wait.HorizontalAlignment = HorizontalAlignment.Center;
+                wait.VerticalAlignment = VerticalAlignment.Center;
+                var waitHost = new Grid();
+                waitHost.Children.Add(wait);
+                var waitPanel = MenuChrome.Panel(waitHost, new Thickness(0, 12, 0, 0));
+                Grid.SetRow(waitPanel, 1);
+                root.Children.Add(waitPanel);
+                layer.Children.Add(root);
+                BringHoverToFront();
+                return;
+            }
+
+            var body = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(368) });
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(368) });
+            Grid.SetRow(body, 1);
+            root.Children.Add(body);
+
+            // ① 영웅 — 기존 SCENARIO 화면과 같은 2열 컴팩트 카드(각자 자기 영웅만 · P1/P2 태그)
+            var heroWrap = new System.Windows.Controls.Primitives.UniformGrid
+            {
+                Columns = 2,
+                Width = (HeroPickCardW + HeroPickGap) * 2,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Top
             };
-            input.TextChanged += (s, e) =>
+            string myHero = setup.Seats != null && setup.Seats.Length > seat && setup.Seats[seat] != null ? setup.Seats[seat].HeroKey : "";
+            string otherHero = setup.Seats != null && setup.Seats.Length > (1 - seat) && setup.Seats[1 - seat] != null ? setup.Seats[1 - seat].HeroKey : "";
+            foreach (MultiHero mh in d.Heroes)
+            {
+                if (mh == null) continue;
+                bool isMine = mh.Key == myHero;
+                bool isOther = mh.Key == otherHero;
+                if (!mh.Unlocked && !isMine && !isOther) continue;
+                heroWrap.Children.Add(MultiHeroPickTile(mh, setup, seat, isMine, isOther));
+            }
+            var heroScroll = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                Content = heroWrap
+            };
+            _multiHeroScroll = heroScroll;
+
+            var heroHead = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
+            string h0 = setup.Seats[0].HeroKey, h1 = setup.Seats[1].HeroKey;
+            Border p1 = Theme.Pill("P1 " + (string.IsNullOrEmpty(h0) ? "—" : HeroKoOf(h0, d)), Theme.Blue, 12);
+            p1.Margin = new Thickness(0, 0, 6, 4);
+            p1.Padding = new Thickness(10, 3, 10, 3);
+            heroHead.Children.Add(p1);
+            Border p2 = Theme.Pill("P2 " + (string.IsNullOrEmpty(h1) ? "—" : HeroKoOf(h1, d)), Theme.Red, 12);
+            p2.Margin = new Thickness(0, 0, 0, 4);
+            p2.Padding = new Thickness(10, 3, 10, 3);
+            heroHead.Children.Add(p2);
+            bool campFixedMine = setup.Campaign && setup.CampHeroAuto != null && setup.CampHeroAuto.Length > seat && !string.IsNullOrEmpty(setup.CampHeroAuto[seat]);
+            if (campFixedMine)
+            {
+                var keep = Theme.Txt(MultiSetupRules.CampaignKeepLabel, 12, Theme.Gold, true);
+                keep.VerticalAlignment = VerticalAlignment.Center;
+                keep.Margin = new Thickness(4, 0, 0, 0);
+                heroHead.Children.Add(keep);
+            }
+
+            var heroGrid = new Grid();
+            heroGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            heroGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            Grid.SetRow(heroHead, 0);
+            heroGrid.Children.Add(heroHead);
+            Grid.SetRow(heroScroll, 1);
+            heroGrid.Children.Add(heroScroll);
+            var heroPanel = MenuChrome.Panel(heroGrid, new Thickness(0, 0, 12, 0), new Thickness(32, 34, 32, 26));
+            Grid.SetColumn(heroPanel, 0);
+            body.Children.Add(heroPanel);
+
+            // ② 시나리오 — 난이도(위 고정) + 팩별 빌런 카드(방장만 조작, 게스트는 읽기 전용)
+            MultiScenario cur = d.ScenarioOf(setup.ScenarioKey);
+            var scenTop = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+            if (cur != null && cur.Campaign)
+            {
+                var campRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+                if (isHost)
+                {
+                    Border campTog = Theme.Button("캠페인", () =>
+                    {
+                        if (_multiState == null) return;
+                        Audio.Play(SoundKind.Click);
+                        _multiState.SetupCampaign(!setup.Campaign);
+                    }, setup.Campaign ? Theme.Gold : Theme.Line, 13);
+                    if (setup.Campaign) campTog.Background = Theme.Alpha(Theme.Gold, 0.20);
+                    campRow.Children.Add(campTog);
+                }
+                else if (setup.Campaign)
+                {
+                    Border campBadge = Theme.Pill("캠페인", Theme.Gold, 12);
+                    campBadge.Margin = new Thickness(0, 0, 6, 0);
+                    campRow.Children.Add(campBadge);
+                }
+                string campText = MultiSetupRules.CampStageText(setup, cur, d);
+                if (!string.IsNullOrEmpty(campText))
+                {
+                    var ct = Theme.Txt(campText, 13, Theme.Gold, true);
+                    ct.Margin = new Thickness(4, 0, 0, 0);
+                    campRow.Children.Add(ct);
+                }
+                if (campRow.Children.Count > 0) scenTop.Children.Add(campRow);
+            }
+            var diffRow = new WrapPanel();
+            string lockedD = cur != null && !string.IsNullOrEmpty(cur.VillainExpert) ? cur.VillainExpert : "";
+            foreach (string dk in MultiSetupRules.DiffOptions(cur))
+            {
+                string k = dk;
+                bool sel = setup.Difficulty == k;
+                bool blocked = !string.IsNullOrEmpty(lockedD) && MultiSetupRules.IsExpertBase(k) != (lockedD == "expert");
+                Border b = Theme.BigButton(MultiDiffLabel(setup.ScenarioKey, k), () =>
+                {
+                    if (_multiState == null) return;
+                    Audio.Play(SoundKind.Click);
+                    _multiState.SetupDifficulty(k);
+                }, sel ? Theme.Gold : Theme.Line, 15);
+                b.MinWidth = DifficultyRules.HasLowHeroic(setup.ScenarioKey) ? 118 : 150;
+                b.Margin = new Thickness(0, 0, 8, 6);
+                b.Background = sel ? Theme.Alpha(Theme.Gold, 0.22) : Theme.Alpha(Theme.PanelBg, 0.9);
+                if (!isHost || blocked) Theme.Enable(b, false);
+                diffRow.Children.Add(b);
+            }
+            if (!string.IsNullOrEmpty(lockedD))
+            {
+                var note = Theme.Txt("🔒 캠페인 빌런 난이도 고정: " + (lockedD == "expert" ? "EXPERT" : "STANDARD"), 12.5, Theme.Gold);
+                note.VerticalAlignment = VerticalAlignment.Center;
+                note.Margin = new Thickness(0, 0, 0, 6);
+                diffRow.Children.Add(note);
+            }
+            scenTop.Children.Add(diffRow);
+
+            var scenBody = new StackPanel();
+            foreach (string pack in ScenarioPackOrder())
+            {
+                List<MultiScenario> inPack = d.Scenarios
+                    .Where(x => x != null && (x.Pack ?? "") == pack && x.Open && !x.CampDone)
+                    .ToList();
+                if (inPack.Count == 0) continue;
+                scenBody.Children.Add(SectionLabel(PackName(pack)));
+                var scenRow = new WrapPanel();
+                foreach (MultiScenario item in inPack) scenRow.Children.Add(MultiScenarioPickCard(item, setup, isHost));
+                scenBody.Children.Add(scenRow);
+            }
+            if (scenBody.Children.Count == 0)
+            {
+                var none = Theme.Txt("열린 시나리오가 없습니다.", 13, Theme.Dim);
+                none.Margin = new Thickness(2, 6, 0, 0);
+                scenBody.Children.Add(none);
+            }
+            var rightScroll = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = scenBody
+            };
+            _multiScenScroll = rightScroll;
+
+            var rightFixed = new Grid();
+            rightFixed.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            rightFixed.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            Grid.SetRow(scenTop, 0);
+            rightFixed.Children.Add(scenTop);
+            Grid.SetRow(rightScroll, 1);
+            rightFixed.Children.Add(rightScroll);
+            var scenPanel = MenuChrome.Panel(rightFixed, new Thickness(0, 0, 12, 0));
+            Grid.SetColumn(scenPanel, 1);
+            body.Children.Add(scenPanel);
+
+            // ③ 모듈러 — 기존 SCENARIO 화면과 같은 대표 카드 타일(2열)
+            var modInner = new StackPanel();
+            if (cur != null && cur.HasCwMain)
+            {
+                var cwHead = Theme.Txt("메인 음모", 15, Theme.Blue, true);
+                cwHead.Margin = new Thickness(2, 0, 0, 6);
+                modInner.Children.Add(cwHead);
+                modInner.Children.Add(BuildMultiMainSchemePicker(cur, setup, isHost, 1));
+                modInner.Children.Add(BuildMultiMainSchemePicker(cur, setup, isHost, 2));
+            }
+            var modLabel = Theme.Txt("모듈러", 15, Theme.Blue, true);
+            modLabel.Margin = new Thickness(2, cur != null && cur.HasCwMain ? 10 : 0, 0, 10);
+            modInner.Children.Add(modLabel);
+
+            if (cur == null)
+            {
+                var mn = Theme.Txt("시나리오 정보를 불러오지 못했습니다.", 12.5, Theme.Dim);
+                mn.Margin = new Thickness(2, 4, 2, 4);
+                modInner.Children.Add(mn);
+            }
+            else if (cur.Fixed != null && cur.Fixed.Count > 0)
+            {
+                var fixedSp = new StackPanel { Margin = new Thickness(2, 4, 2, 4) };
+                fixedSp.Children.Add(Theme.Txt("원작 구성대로 고정됩니다", 12.5, Theme.Gold));
+                foreach (string mk in cur.Fixed)
+                {
+                    var nm2 = Theme.Txt("· " + ModuleLabelKo(mk), 12.5, Theme.Text);
+                    nm2.Margin = new Thickness(2, 3, 0, 0);
+                    fixedSp.Children.Add(nm2);
+                }
+                modInner.Children.Add(fixedSp);
+            }
+            else if (cur.NoMods)
+            {
+                var noneMod = Theme.Txt("모듈러 사용 X", 12.5, Theme.Gold);
+                noneMod.Margin = new Thickness(2, 4, 2, 4);
+                modInner.Children.Add(noneMod);
+            }
+            else if (MultiSetupRules.IsMultiMod(cur))
+            {
+                int need = MultiSetupRules.MultiNeed(cur, 2);
+                int have = setup.Modules != null ? setup.Modules.Count : 0;
+                var cnt = Theme.Txt("선택 " + have + " / " + need, 12.5, have == need ? Theme.Gold : Theme.Dim, true);
+                cnt.Margin = new Thickness(2, 0, 0, 8);
+                modInner.Children.Add(cnt);
+                var modWrap = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, HorizontalAlignment = HorizontalAlignment.Center };
+                foreach (MultiModule mm in MultiSetupRules.MultiPool(cur, d))
+                {
+                    MultiModule m = mm;
+                    bool sel = setup.Modules != null && setup.Modules.Contains(m.Key);
+                    modWrap.Children.Add(MultiModuleTile(m, sel, false, isHost, () =>
+                    {
+                        if (_multiState == null) return;
+                        Audio.Play(SoundKind.Click);
+                        _multiState.SetupModToggle(m.Key);
+                    }));
+                }
+                modInner.Children.Add(modWrap);
+            }
+            else
+            {
+                var modWrap = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, HorizontalAlignment = HorizontalAlignment.Center };
+                foreach (MultiModule mm in MultiSetupRules.ModulesFor(cur, d))
+                {
+                    MultiModule m = mm;
+                    bool sel = setup.Module == m.Key;
+                    bool rec = m.Key == cur.Recommend;
+                    modWrap.Children.Add(MultiModuleTile(m, sel, rec, isHost, () =>
+                    {
+                        if (_multiState == null) return;
+                        Audio.Play(SoundKind.Click);
+                        _multiState.SetupModule(m.Key);
+                    }));
+                }
+                modInner.Children.Add(modWrap);
+            }
+            var modScroll = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                Content = modInner
+            };
+            _multiModScroll = modScroll;
+            var modPanel = MenuChrome.Panel(modScroll, null, new Thickness(32, 34, 32, 26));
+            Grid.SetColumn(modPanel, 2);
+            body.Children.Add(modPanel);
+
+            // ── 발걸음 — 우하단: 2P [준비], 1P [다음 →](2P 준비 완료 시 활성)
+            var foot = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+            if (cur != null && MultiSetupRules.IsMutGen(cur))
+                foot.Children.Add(BuildMultiRoleRow(setup, cur, seat));
+
+            var footRow = new Grid();
+            footRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            footRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            footRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            StackPanel seats = BuildMultiSeatStrip();
+            seats.HorizontalAlignment = HorizontalAlignment.Left;
+            seats.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(seats, 0);
+            footRow.Children.Add(seats);
+            Border act = BuildMultiScenarioActionButton(setup, d, isHost, seat);
+            act.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(act, 2);
+            footRow.Children.Add(act);
+            foot.Children.Add(footRow);
+
+            Grid.SetRow(foot, 2);
+            root.Children.Add(foot);
+
+            layer.Children.Add(root);
+            BringHoverToFront();
+            RestoreMultiSetupScroll();
+        }
+
+        private UIElement MultiHeroPickTile(MultiHero hero, MultiSetup setup, int seat, bool isMine, bool isOther)
+        {
+            HeroDeckInfo hd = CardDatabase.HeroDeck(hero.Key);
+            string cardCode = hd != null && !string.IsNullOrEmpty(hd.Hero) ? hd.Hero : hero.Key;
+            bool campAuto = setup.CampHeroAuto != null
+                && ((setup.CampHeroAuto.Length > 0 && setup.CampHeroAuto[0] == hero.Key)
+                    || (setup.CampHeroAuto.Length > 1 && setup.CampHeroAuto[1] == hero.Key));
+            int owner = setup.Seats[0] != null && setup.Seats[0].HeroKey == hero.Key ? 0
+                : (setup.Seats[1] != null && setup.Seats[1].HeroKey == hero.Key ? 1 : -1);
+            bool sel = owner == seat;
+            bool canPick = hero.Unlocked && !campAuto && owner < 0;
+
+            CardView cv = new CardView(new Card(CardDatabase.Get(cardCode)), HeroPickCardW, false, true, CardCrop.Hand)
+            {
+                OverlayZoom = true,
+                VerticalAlignment = VerticalAlignment.Top
+            };
+            cv.Hovered += v =>
+            {
+                CardHover.CurrentForm = null;
+                CardHover.InGame = false;
+                if (CardHover.Host != null) CardHover.Host.Show(new Card(CardDatabase.Get(cardCode)), cv);
+            };
+            cv.Unhovered += v => { if (CardHover.Host != null) CardHover.Host.Hide(); };
+
+            var cell = new Grid
+            {
+                Width = HeroPickCardW,
+                Height = cv.Height,
+                Margin = new Thickness(HeroPickGap / 2),
+                VerticalAlignment = VerticalAlignment.Top,
+                Cursor = canPick ? Cursors.Hand : Cursors.Arrow,
+                Background = Brushes.Transparent
+            };
+            cell.Children.Add(cv);
+
+            if (sel)
+            {
+                cell.Children.Add(new Border
+                {
+                    BorderBrush = Theme.Gold,
+                    BorderThickness = new Thickness(2.5),
+                    CornerRadius = new CornerRadius(7),
+                    Background = Theme.Alpha(Theme.Gold, 0.10),
+                    IsHitTestVisible = false,
+                    Effect = Theme.Glow(Theme.Gold, 16, 0.5)
+                });
+            }
+            if (owner >= 0)
+            {
+                cell.Children.Add(new Border
+                {
+                    Background = Theme.Alpha(Theme.Bg, 0.86),
+                    BorderBrush = owner == 0 ? Theme.Blue : Theme.Red,
+                    BorderThickness = new Thickness(1.2),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(5, 0, 5, 1),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(3),
+                    IsHitTestVisible = false,
+                    Child = Theme.Num(owner == 0 ? "P1" : "P2", 10.5, owner == 0 ? Theme.Blue : Theme.Red)
+                });
+            }
+            if (campAuto)
+            {
+                cell.Children.Add(new Border
+                {
+                    Background = Theme.Alpha(Theme.Bg, 0.72),
+                    CornerRadius = new CornerRadius(7),
+                    IsHitTestVisible = false,
+                    Child = Theme.Txt("고정", 11, Theme.Dim, true)
+                });
+            }
+            else if (!hero.Unlocked)
+            {
+                cell.Children.Add(new Border
+                {
+                    Background = Theme.Alpha(Theme.Bg, 0.72),
+                    CornerRadius = new CornerRadius(7),
+                    IsHitTestVisible = false,
+                    Child = Theme.Txt("잠김", 11, Theme.Dim, true)
+                });
+            }
+            if (canPick)
+            {
+                string key = hero.Key;
+                cell.MouseLeftButtonUp += (s, e) =>
+                {
+                    if (_multiState == null) return;
+                    Audio.Play(SoundKind.Click);
+                    _multiState.SetupHero(key);
+                    e.Handled = true;
+                };
+            }
+            return cell;
+        }
+
+        private UIElement MultiModuleTile(MultiModule m, bool sel, bool recommended, bool enabled, Action onClick)
+        {
+            ModuleInfo mi = null;
+            try { mi = CardDatabase.Module(m.Key); } catch { }
+            string code = RepresentativeCardCode(mi);
+            var sp = new StackPanel { Width = ModuleCardW };
+            if (!string.IsNullOrEmpty(code))
+            {
+                var box = new Grid
+                {
+                    Width = ModuleCardW,
+                    Height = ModuleCardH,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    ClipToBounds = true,
+                    Background = Brushes.Transparent
+                };
+                var cv = new CardView(new Card(CardDatabase.Get(code)), ModuleCardW, false, true, CardCrop.Full)
+                {
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    OverlayZoom = true
+                };
+                cv.Hovered += v =>
+                {
+                    CardHover.CurrentForm = null;
+                    if (CardHover.Host != null) CardHover.Host.Show(new Card(CardDatabase.Get(code)), cv);
+                };
+                cv.Unhovered += v => { if (CardHover.Host != null) CardHover.Host.Hide(); };
+                box.Children.Add(cv);
+                sp.Children.Add(box);
+            }
+            var name = Theme.Txt(m.Ko, 12.5, sel ? Theme.Gold : Theme.Text, true);
+            name.HorizontalAlignment = HorizontalAlignment.Center;
+            name.TextAlignment = TextAlignment.Center;
+            name.TextWrapping = TextWrapping.Wrap;
+            name.Margin = new Thickness(0, 6, 0, 0);
+            sp.Children.Add(name);
+            if (recommended)
+            {
+                var star = Theme.Pill("추천", Theme.Gold, 11);
+                star.HorizontalAlignment = HorizontalAlignment.Center;
+                star.Margin = new Thickness(0, 4, 0, 0);
+                sp.Children.Add(star);
+            }
+            var b = new Border
+            {
+                Background = sel ? Theme.Alpha(Theme.Gold, 0.16) : Theme.Alpha(Theme.PanelBg2, 0.85),
+                BorderBrush = sel ? Theme.Gold : Theme.Line,
+                BorderThickness = new Thickness(sel ? 2.5 : 1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(6),
+                Margin = new Thickness(3, 3, 3, 3),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Cursor = enabled ? Cursors.Hand : Cursors.Arrow,
+                Child = sp
+            };
+            if (!enabled) b.Opacity = sel ? 0.95 : 0.55;
+            if (enabled)
+            {
+                b.MouseLeftButtonUp += (s, e) =>
+                {
+                    if (onClick != null) onClick();
+                    e.Handled = true;
+                };
+            }
+            return b;
+        }
+
+        private Border MultiScenarioPickCard(MultiScenario item, MultiSetup setup, bool isHost)
+        {
+            ScenarioInfo sc = null;
+            try { sc = CardDatabase.Scenario(item.Key); } catch { }
+            bool sel = setup.ScenarioKey == item.Key;
+            Difficulty cardDiff = MultiDifficultyOf(setup.Difficulty);
+            string code = sc != null ? sc.Villains(cardDiff).FirstOrDefault() : null;
+            CardDef def = !string.IsNullOrEmpty(code) && CardDatabase.All.ContainsKey(code) ? CardDatabase.Get(code) : null;
+
+            var sp = new StackPanel();
+            if (def != null)
+            {
+                var cv = new CardView(new Card(def), 186, false, true, CardCrop.Villain) { OverlayZoom = true };
+                cv.Hovered += v =>
+                {
+                    CardHover.CurrentForm = null;
+                    if (CardHover.Host != null) CardHover.Host.Show(new Card(def), cv);
+                };
+                cv.Unhovered += v => { if (CardHover.Host != null) CardHover.Host.Hide(); };
+                sp.Children.Add(cv);
+            }
+            var nameRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 5, 0, 1) };
+            var nameTxt = Theme.Txt(item.Ko, 13.5, sel ? Theme.Gold : Theme.Text, true);
+            nameTxt.VerticalAlignment = VerticalAlignment.Center;
+            nameRow.Children.Add(nameTxt);
+            sp.Children.Add(nameRow);
+
+            var b = new Border
+            {
+                Background = sel ? Theme.Alpha(Theme.Gold, 0.16) : Theme.Alpha(Theme.PanelBg, 0.9),
+                BorderBrush = sel ? Theme.Gold : Theme.Line,
+                BorderThickness = new Thickness(sel ? 3 : 1),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(6),
+                Margin = new Thickness(0, 0, 12, 12),
+                Cursor = isHost ? Cursors.Hand : Cursors.Arrow,
+                Child = sp
+            };
+            if (isHost)
+            {
+                string key = item.Key;
+                b.MouseLeftButtonUp += (s2, e) =>
+                {
+                    if (_multiState == null) return;
+                    if (!sel)
+                    {
+                        Audio.Play(SoundKind.Click);
+                        _multiState.SetupScenario(key);
+                    }
+                    e.Handled = true;
+                };
+            }
+            return b;
+        }
+
+        private UIElement BuildMultiMainSchemePicker(MultiScenario cur, MultiSetup setup, bool isHost, int stage)
+        {
+            List<MultiCwOption> list = stage == 1 ? cur.CwStage1 : cur.CwStage2;
+            string curCode = stage == 1 ? setup.MainScheme1 : setup.MainScheme2;
+            var sp = new StackPanel { Margin = new Thickness(0, 2, 0, 4) };
+            var lbl = Theme.Txt(stage == 1 ? "1단계" : "2단계", 12, Theme.Dim, true);
+            lbl.Margin = new Thickness(2, 0, 0, 4);
+            sp.Children.Add(lbl);
+            var wrap = new WrapPanel();
+            foreach (MultiCwOption o in list)
+            {
+                string code = o.Code;
+                bool sel = curCode == code;
+                Border b = Theme.Button(CardLabelKo(code), () =>
+                {
+                    if (_multiState == null) return;
+                    Audio.Play(SoundKind.Click);
+                    _multiState.SetupMainScheme(stage, code);
+                }, sel ? Theme.Gold : Theme.Line, 12);
+                b.Margin = new Thickness(0, 0, 6, 6);
+                if (sel) b.Background = Theme.Alpha(Theme.Gold, 0.20);
+                if (!isHost) Theme.Enable(b, false);
+                wrap.Children.Add(b);
+            }
+            sp.Children.Add(wrap);
+            return sp;
+        }
+
+        private Border BuildMultiScenarioActionButton(MultiSetup setup, MultiCatalog d, bool isHost, int seat)
+        {
+            if (isHost)
+            {
+                bool canNext = _multiState != null && _multiState.Phase == MultiLobbyState.PhaseRoom
+                    && setup.Seats != null && setup.Seats.Length > 1 && setup.Seats[1].Ready
+                    && MultiSetupRules.CanProceedScenario(setup, d);
+                Border next = Theme.Button("다음 →", () =>
+                {
+                    if (_multiState == null) return;
+                    Audio.Play(SoundKind.Click);
+                    _multiState.SetupStage("deck");
+                }, Theme.Gold, 22);
+                next.MinWidth = 260;
+                next.Padding = new Thickness(30, 14, 30, 14);
+                next.CornerRadius = new CornerRadius(11);
+                next.Margin = new Thickness(0);
+                Theme.Enable(next, canNext);
+                return next;
+            }
+            bool ready = setup.Seats != null && setup.Seats.Length > 1 && setup.Seats[1].Ready;
+            bool canPress = _multiState != null && _multiState.Phase == MultiLobbyState.PhaseRoom
+                && setup.Seats != null && setup.Seats.Length > 1 && !string.IsNullOrEmpty(setup.Seats[1].HeroKey);
+            Border rb = Theme.Button(ready ? "준비 취소" : "준비", () =>
             {
                 if (_multiState == null) return;
-                string sanitized = MultiRules.SanitizeRoomCode(input.Text);
-                if (input.Text != sanitized)
-                {
-                    input.Text = sanitized;
-                    input.CaretIndex = sanitized.Length;
-                    return;
-                }
-                if (_multiState.Phase == MultiLobbyState.PhaseJoinInput || _multiState.Phase == MultiLobbyState.PhaseJoinError)
-                    _multiState.UiJoinInput(sanitized);
-            };
-            input.KeyDown += (s, e) =>
-            {
-                if (e.Key == Key.Enter && _multiState != null && _multiState.Phase == MultiLobbyState.PhaseJoinInput && _multiState.JoinInput.Length >= MultiRules.CodeMin)
-                {
-                    _multiState.UiJoin();
-                    e.Handled = true;
-                }
-            };
-            sp.Children.Add(input);
+                Audio.Play(SoundKind.Click);
+                _multiState.SetupReady(!ready);
+            }, ready ? Theme.Gold : Theme.Blue, 22);
+            rb.MinWidth = 260;
+            rb.Padding = new Thickness(30, 14, 30, 14);
+            rb.CornerRadius = new CornerRadius(11);
+            rb.Margin = new Thickness(0);
+            if (ready && canPress) rb.Background = Theme.Alpha(Theme.Gold, 0.20);
+            Theme.Enable(rb, canPress);
+            return rb;
+        }
 
-            if (phase == MultiLobbyState.PhaseJoinConnecting)
+        // ── 멀티 DECK — 기존 PC 덱 선택 화면 재사용(자기 덱만 선택)
+
+        private void ShowMultiDeckSetup()
+        {
+            RemoveMenu();
+            CardHover.LiveGame = null;
+            CardHover.InGame = false;
+            CardHover.CurrentForm = null;
+            if (_progress == null) _progress = Progress.CreateNew();
+
+            var layer = new Grid { Background = Theme.Bg };
+            _menuLayer = layer;
+            _overlay.Children.Add(layer);
+            MenuChrome.AddBackground(layer);
+
+            MultiLobbyState s = _multiState;
+            if (s == null) return;
+            MultiSetup setup = s.Setup;
+            MultiCatalog d = s.Catalog ?? new MultiCatalog();
+            int seat = s.Seat == 1 ? 1 : 0;
+            bool isHost = s.Role == "host";
+            string roomId = s.RoomId ?? "";
+
+            var root = new Grid { Margin = new Thickness(14, 10, 14, 10) };
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            Border roomTag = Theme.Pill("#" + (string.IsNullOrEmpty(roomId) ? "----" : roomId), Theme.Gold, 13);
+            roomTag.Margin = new Thickness(0, 0, 10, 0);
+            roomTag.Padding = new Thickness(12, 4, 12, 4);
+            var barRight = new List<UIElement>();
+            barRight.Add(roomTag);
+            if (isHost) barRight.Add(MenuChrome.Back(() => { if (_multiState != null) _multiState.SetupStage("scenario"); }));
+            Grid bar = MenuChrome.TopBar("덱 선택", Theme.Gold, barRight.ToArray());
+            Grid.SetRow(bar, 0);
+            root.Children.Add(bar);
+
+            if (setup == null)
             {
-                var t = Theme.Txt("접속 중…", 15, Theme.Text, true);
-                t.HorizontalAlignment = HorizontalAlignment.Center;
-                t.Margin = new Thickness(0, 12, 0, 0);
-                sp.Children.Add(t);
+                var wait = Theme.Txt("불러오는 중…", 22, Theme.Text, true);
+                wait.HorizontalAlignment = HorizontalAlignment.Center;
+                wait.VerticalAlignment = VerticalAlignment.Center;
+                var waitHost = new Grid();
+                waitHost.Children.Add(wait);
+                var waitPanel = MenuChrome.Panel(waitHost, new Thickness(0, 12, 0, 0));
+                Grid.SetRow(waitPanel, 1);
+                root.Children.Add(waitPanel);
+                layer.Children.Add(root);
+                BringHoverToFront();
+                return;
             }
-            else if (phase == MultiLobbyState.PhaseJoinError && !string.IsNullOrEmpty(_multiState.JoinError))
+
+            string myHeroKey = setup.Seats != null && setup.Seats.Length > seat && setup.Seats[seat] != null ? setup.Seats[seat].HeroKey : "";
+            HeroDeckInfo hero = CardDatabase.HeroDeck(myHeroKey);
+
+            var bodyInner = new StackPanel();
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 0, 8) };
+            head.Children.Add(Theme.Num(seat == 0 ? "1P" : "2P", 15, Theme.Gold));
+            var nm = Theme.Txt("  " + (hero != null ? hero.Ko : (myHeroKey ?? "")), 15, Theme.Text, true);
+            nm.VerticalAlignment = VerticalAlignment.Center;
+            head.Children.Add(nm);
+            bool campFixedMine = setup.Campaign && setup.CampHeroAuto != null && setup.CampHeroAuto.Length > seat && !string.IsNullOrEmpty(setup.CampHeroAuto[seat]);
+            if (campFixedMine)
             {
-                var t = Theme.Txt(_multiState.JoinError, 15, Theme.Red, true);
-                t.HorizontalAlignment = HorizontalAlignment.Center;
-                t.Margin = new Thickness(0, 12, 0, 0);
-                sp.Children.Add(t);
+                var keep = Theme.Txt("  " + MultiSetupRules.CampaignKeepLabel, 12.5, Theme.Gold, true);
+                keep.VerticalAlignment = VerticalAlignment.Center;
+                head.Children.Add(keep);
+            }
+            bodyInner.Children.Add(head);
+
+            if (hero == null)
+            {
+                var noneHero = Theme.Txt("영웅을 먼저 선택하세요.", 13, Theme.Dim);
+                noneHero.Margin = new Thickness(2, 4, 0, 0);
+                bodyInner.Children.Add(noneHero);
+            }
+            else
+            {
+                var deckRow = new WrapPanel();
+                string picked = setup.Seats[seat].DeckPath ?? "";
+                List<SavedDeck> saved = DeckStore.List()
+                    .Where(x => x != null && x.Deck != null && x.Deck.HeroKey == myHeroKey)
+                    .ToList();
+                foreach (SavedDeck sd in saved)
+                {
+                    SavedDeck dk = sd;
+                    bool sel = picked == (dk.Path ?? "");
+                    deckRow.Children.Add(DeckChoiceCard(hero, string.IsNullOrWhiteSpace(dk.Name) ? "내 덱" : dk.Name, dk.Deck, dk.Total, sel, () =>
+                    {
+                        if (_multiState == null) return;
+                        Audio.Play(SoundKind.Click);
+                        _multiState.SetupDeck(dk.Path ?? "");
+                    }));
+                }
+                int total = CardDatabase.DeckCards(hero.Deck).Count;
+                bool recSel = string.IsNullOrEmpty(picked);
+                deckRow.Children.Add(DeckChoiceCard(hero, "추천 기본 덱", null, total, recSel, () =>
+                {
+                    if (_multiState == null) return;
+                    Audio.Play(SoundKind.Click);
+                    _multiState.SetupDeck("");
+                }));
+                bodyInner.Children.Add(deckRow);
             }
 
-            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 18, 0, 0) };
-            Border go = Theme.BigButton("JOIN", () => _multiState.UiJoin(), Theme.Gold);
-            go.MinWidth = 200;
-            Theme.Enable(go, phase == MultiLobbyState.PhaseJoinInput && _multiState.JoinInput.Length >= MultiRules.CodeMin);
-            _multiJoinGoButton = go;
-            row.Children.Add(go);
-            Border backL = Theme.BigButton("BACK", () => _multiState.UiBackLobby(), Theme.Line);
-            backL.MinWidth = 160;
-            backL.Margin = new Thickness(10, 0, 0, 0);
-            row.Children.Add(backL);
-            sp.Children.Add(row);
+            var bodyScroll = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = bodyInner
+            };
+            var bodyPanel = MenuChrome.Panel(bodyScroll, new Thickness(0, 12, 0, 0));
+            Grid.SetRow(bodyPanel, 1);
+            root.Children.Add(bodyPanel);
 
-            var hint = Theme.Txt("4~6자 · I L O 0 1 제외", 12, Theme.Dim);
-            hint.HorizontalAlignment = HorizontalAlignment.Center;
-            hint.Margin = new Thickness(0, 12, 0, 0);
-            sp.Children.Add(hint);
+            var foot = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+            foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            StackPanel seats = BuildMultiSeatStrip();
+            seats.HorizontalAlignment = HorizontalAlignment.Left;
+            seats.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(seats, 0);
+            foot.Children.Add(seats);
+            Border act = BuildMultiDeckActionButton(setup, d, isHost, seat);
+            act.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(act, 2);
+            foot.Children.Add(act);
+            Grid.SetRow(foot, 2);
+            root.Children.Add(foot);
 
-            host.Children.Add(MultiFrame("JOIN", () => _multiState.UiBackLobby(), null, sp, null));
+            layer.Children.Add(root);
+            BringHoverToFront();
+        }
+
+        private Border BuildMultiDeckActionButton(MultiSetup setup, MultiCatalog d, bool isHost, int seat)
+        {
+            if (isHost)
+            {
+                bool canStart = _multiState != null && _multiState.Phase == MultiLobbyState.PhaseRoom && MultiSetupRules.CanStart(setup, d);
+                Border start = Theme.Button("게임 시작", () =>
+                {
+                    if (_multiState == null) return;
+                    Audio.Play(SoundKind.Click);
+                    _multiState.UiStart();
+                }, Theme.Gold, 22);
+                start.MinWidth = 260;
+                start.Padding = new Thickness(30, 14, 30, 14);
+                start.CornerRadius = new CornerRadius(11);
+                start.Margin = new Thickness(0);
+                Theme.Enable(start, canStart);
+                return start;
+            }
+            bool ready = setup.Seats != null && setup.Seats.Length > 1 && setup.Seats[1].Ready;
+            bool canPress = _multiState != null && _multiState.Phase == MultiLobbyState.PhaseRoom
+                && setup.Seats != null && setup.Seats.Length > 1 && !string.IsNullOrEmpty(setup.Seats[1].HeroKey);
+            Border rb = Theme.Button(ready ? "준비 취소" : "준비", () =>
+            {
+                if (_multiState == null) return;
+                Audio.Play(SoundKind.Click);
+                _multiState.SetupReady(!ready);
+            }, ready ? Theme.Gold : Theme.Blue, 22);
+            rb.MinWidth = 260;
+            rb.Padding = new Thickness(30, 14, 30, 14);
+            rb.CornerRadius = new CornerRadius(11);
+            rb.Margin = new Thickness(0);
+            if (ready && canPress) rb.Background = Theme.Alpha(Theme.Gold, 0.20);
+            Theme.Enable(rb, canPress);
+            return rb;
         }
 
         // ────────────────────────────────────────── 좌석 표시 (P1 / P2 · ✓ ○ ✕ —)
@@ -643,207 +1426,6 @@ namespace MarvelChampionsPC.Ui
             return strip;
         }
 
-        private static string MultiDiffLabel(string scenarioKey, string d)
-        {
-            if (d == "low") return scenarioKey == "loki" ? "ROOKIE" : "SKIRMISH";
-            if (d == "expert") return "EXPERT";
-            if (d == "heroic") return "HEROIC";
-            if (d == "extreme") return "EXTREME";
-            return "STANDARD";
-        }
-
-        // ────────────────────────────────────────── 방 화면 (ROOM)
-
-        private void RenderMultiRoomScreen(Grid host)
-        {
-            MultiSetup setup = _multiState.Setup;
-            string roomId = _multiState.RoomId;
-            if (setup == null)
-            {
-                var wait = Theme.Txt(_multiState.Role == "host" ? "방 준비 중…" : "호스트를 기다리는 중…", 22, Theme.Text, true);
-                wait.HorizontalAlignment = HorizontalAlignment.Center;
-                wait.VerticalAlignment = VerticalAlignment.Center;
-                host.Children.Add(MultiFrame("ROOM", () => _multiState.UiLeaveRoom(), MultiRoomCodeTag(roomId), wait, null));
-                return;
-            }
-            MultiCatalog d = _multiState.Catalog ?? new MultiCatalog();
-            int seat = _multiState.Seat == 1 ? 1 : 0;
-            bool isHost = seat == 0;
-            MultiScenario sc = d.ScenarioOf(setup.ScenarioKey);
-
-            var body = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            // ── 왼쪽: SCENARIO (방장 조작 / 게스트는 P1 잠금 표시 + 읽기 전용)
-            UIElement scenPanel = BuildMultiScenarioPanel(setup, sc, d, isHost);
-            Grid.SetColumn(scenPanel, 0);
-            body.Children.Add(scenPanel);
-
-            // ── 오른쪽: HERO (각자 자기 영웅·덱만)
-            UIElement heroPanel = BuildMultiHeroPanel(setup, sc, d, seat);
-            Grid.SetColumn(heroPanel, 2);
-            body.Children.Add(heroPanel);
-
-            // ── 아래: 역할(뮤턴트 제네시스) + 준비 상태 + 버튼
-            var foot = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            if (sc != null && MultiSetupRules.IsMutGen(sc)) foot.Children.Add(BuildMultiRoleRow(setup, sc, seat));
-            foot.Children.Add(BuildMultiRoomFoot(setup, sc, d, seat, isHost));
-
-            host.Children.Add(MultiFrame("ROOM", () => _multiState.UiLeaveRoom(), MultiRoomCodeTag(roomId), body, foot));
-        }
-
-        private UIElement BuildMultiScenarioPanel(MultiSetup setup, MultiScenario sc, MultiCatalog d, bool isHost)
-        {
-            var sp = new StackPanel();
-            var head = new StackPanel { Orientation = Orientation.Horizontal };
-            head.Children.Add(Theme.Txt("SCENARIO", 20, Theme.Gold, true));
-            if (!isHost)
-            {
-                Border lockPill = Theme.Pill("P1", Theme.Blue, 12);
-                lockPill.Margin = new Thickness(8, 0, 0, 0);
-                head.Children.Add(lockPill);
-            }
-            // 6단계 — 캠페인 토글(방장·캠페인 시나리오일 때) / 캠페인 배지(게스트). 모바일 menu.js campHead.
-            bool campOn = setup.Campaign;
-            if (isHost && sc != null && sc.Campaign)
-            {
-                Border campTog = Theme.Button("캠페인", () => { _multiState.SetupCampaign(!campOn); }, campOn ? Theme.Gold : Theme.Line, 13);
-                campTog.Margin = new Thickness(10, 0, 0, 0);
-                if (campOn) campTog.Background = Theme.Alpha(Theme.Gold, 0.20);
-                head.Children.Add(campTog);
-            }
-            else if (!isHost && campOn)
-            {
-                Border campBadge = Theme.Pill("캠페인", Theme.Gold, 12);
-                campBadge.Margin = new Thickness(8, 0, 0, 0);
-                head.Children.Add(campBadge);
-            }
-            sp.Children.Add(head);
-            // 6단계 — 캠페인 스테이지 문구("팩 이름 · 1/5"). 모바일 ml-campinfo.
-            string campStageText = MultiSetupRules.CampStageText(setup, sc, d);
-            if (!string.IsNullOrEmpty(campStageText))
-            {
-                var campInfo = Theme.Txt(campStageText, 13, Theme.Gold, true);
-                campInfo.Margin = new Thickness(0, 6, 0, 0);
-                sp.Children.Add(campInfo);
-            }
-
-            // 난이도
-            var diffRow = new WrapPanel { Margin = new Thickness(0, 10, 0, 6) };
-            List<string> opts = MultiSetupRules.DiffOptions(sc);
-            foreach (string dkey in opts)
-            {
-                string k = dkey;
-                bool sel = setup.Difficulty == k;
-                Border b = Theme.Button(MultiDiffLabel(setup.ScenarioKey, k), () => { _multiState.SetupDifficulty(k); }, sel ? Theme.Gold : Theme.Line, 13);
-                b.Margin = new Thickness(0, 0, 6, 6);
-                if (!isHost) Theme.Enable(b, false);
-                else if (sel) b.Background = Theme.Alpha(Theme.Gold, 0.20);
-                diffRow.Children.Add(b);
-            }
-            sp.Children.Add(diffRow);
-
-            // 시나리오 목록 (해금된 것만)
-            var scenWrap = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
-            foreach (MultiScenario item in d.Scenarios)
-            {
-                if (!item.Open || item.CampDone) continue;
-                MultiScenario it = item;
-                bool sel = it.Key == setup.ScenarioKey;
-                Border b = Theme.Button(it.Ko, () => { _multiState.SetupScenario(it.Key); }, sel ? Theme.Gold : Theme.Line, 13);
-                b.Margin = new Thickness(0, 0, 6, 6);
-                if (!isHost) Theme.Enable(b, false);
-                else if (sel) b.Background = Theme.Alpha(Theme.Gold, 0.20);
-                scenWrap.Children.Add(b);
-            }
-            sp.Children.Add(scenWrap);
-
-            // 시빌 워 메인 음모 선택 (리더 시나리오 · 방장 전용)
-            if (sc != null && sc.HasCwMain)
-            {
-                sp.Children.Add(Theme.Txt("메인 음모", 13, Theme.Dim, true));
-                var row1 = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-                foreach (MultiCwOption o in sc.CwStage1)
-                {
-                    string code = o.Code;
-                    string label = CardLabelKo(code);
-                    Border b = Theme.Button(label, () => { _multiState.SetupMainScheme(1, code); }, setup.MainScheme1 == code ? Theme.Gold : Theme.Line, 12);
-                    b.Margin = new Thickness(0, 0, 6, 6);
-                    if (!isHost) Theme.Enable(b, false);
-                    row1.Children.Add(b);
-                }
-                sp.Children.Add(row1);
-                var row2 = new WrapPanel { Margin = new Thickness(0, 0, 0, 0) };
-                foreach (MultiCwOption o in sc.CwStage2)
-                {
-                    string code = o.Code;
-                    string label = CardLabelKo(code);
-                    Border b = Theme.Button(label, () => { _multiState.SetupMainScheme(2, code); }, setup.MainScheme2 == code ? Theme.Gold : Theme.Line, 12);
-                    b.Margin = new Thickness(0, 0, 6, 6);
-                    if (!isHost) Theme.Enable(b, false);
-                    row2.Children.Add(b);
-                }
-                sp.Children.Add(row2);
-            }
-
-            // 모듈러
-            var modHead = Theme.Txt("모듈러", 13, Theme.Dim, true);
-            modHead.Margin = new Thickness(0, 8, 0, 4);
-            sp.Children.Add(modHead);
-            var modWrap = new WrapPanel();
-            if (sc != null && sc.Fixed != null && sc.Fixed.Count > 0)
-            {
-                var names = new List<string>();
-                foreach (string mk in sc.Fixed) names.Add(ModuleLabelKo(mk));
-                modWrap.Children.Add(Theme.Txt(string.Join(" · ", names), 14, Theme.Text));
-            }
-            else if (sc != null && sc.NoMods)
-            {
-                modWrap.Children.Add(Theme.Txt("모듈러 없음", 13, Theme.Dim));
-            }
-            else if (sc != null && MultiSetupRules.IsMultiMod(sc))
-            {
-                int need = MultiSetupRules.MultiNeed(sc, 2);
-                var cnt = Theme.Txt("선택 " + (setup.Modules != null ? setup.Modules.Count : 0) + " / " + need, 12, Theme.Dim);
-                cnt.HorizontalAlignment = HorizontalAlignment.Right;
-                modWrap.Children.Add(cnt);
-                foreach (MultiModule m in MultiSetupRules.MultiPool(sc, d))
-                {
-                    MultiModule mm = m;
-                    bool sel = setup.Modules != null && setup.Modules.Contains(mm.Key);
-                    Border b = Theme.Button(mm.Ko, () => { _multiState.SetupModToggle(mm.Key); }, sel ? Theme.Gold : Theme.Line, 13);
-                    b.Margin = new Thickness(0, 0, 6, 6);
-                    if (!isHost) Theme.Enable(b, false);
-                    else if (sel) b.Background = Theme.Alpha(Theme.Gold, 0.20);
-                    modWrap.Children.Add(b);
-                }
-            }
-            else if (sc != null)
-            {
-                foreach (MultiModule m in MultiSetupRules.ModulesFor(sc, d))
-                {
-                    MultiModule mm = m;
-                    bool sel = setup.Module == mm.Key;
-                    Border b = Theme.Button(mm.Ko, () => { _multiState.SetupModule(mm.Key); }, sel ? Theme.Gold : Theme.Line, 13);
-                    b.Margin = new Thickness(0, 0, 6, 6);
-                    if (!isHost) Theme.Enable(b, false);
-                    else if (sel) b.Background = Theme.Alpha(Theme.Gold, 0.20);
-                    modWrap.Children.Add(b);
-                }
-            }
-            sp.Children.Add(modWrap);
-
-            var scroll = new ScrollViewer
-            {
-                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Content = sp,
-            };
-            return MenuChrome.Panel(scroll, new Thickness(0), new Thickness(24, 22, 24, 18));
-        }
-
         private static string CardLabelKo(string code)
         {
             try
@@ -864,170 +1446,6 @@ namespace MarvelChampionsPC.Ui
             }
             catch { }
             return key;
-        }
-
-        private UIElement BuildMultiHeroPanel(MultiSetup setup, MultiScenario sc, MultiCatalog d, int seat)
-        {
-            var root = new Grid();
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-            var head = new StackPanel { Orientation = Orientation.Horizontal };
-            head.Children.Add(Theme.Txt("HERO", 20, Theme.Gold, true));
-            string h0 = HeroKoOf(setup.Seats[0].HeroKey, d);
-            string h1 = HeroKoOf(setup.Seats[1].HeroKey, d);
-            Border p1 = Theme.Pill("P1 " + (string.IsNullOrEmpty(h0) ? "—" : h0), Theme.Blue, 12);
-            p1.Margin = new Thickness(10, 0, 4, 0);
-            head.Children.Add(p1);
-            Border p2 = Theme.Pill("P2 " + (string.IsNullOrEmpty(h1) ? "—" : h1), Theme.Red, 12);
-            p2.Margin = new Thickness(0);
-            head.Children.Add(p2);
-            // 6단계 — 캠페인 추가 카드 유지 라벨(자동 영웅 좌석). 모바일 ml-campkeep.
-            if (setup.Campaign && setup.CampHeroAuto != null && seat >= 0 && seat < 2 && !string.IsNullOrEmpty(setup.CampHeroAuto[seat]))
-            {
-                var keep = Theme.Txt(MultiSetupRules.CampaignKeepLabel, 12, Theme.Gold, true);
-                keep.Margin = new Thickness(10, 0, 0, 0);
-                keep.VerticalAlignment = VerticalAlignment.Center;
-                head.Children.Add(keep);
-            }
-            Grid.SetRow(head, 0);
-            root.Children.Add(head);
-
-            // 영웅 타일 (자기 좌석만 조작 · 상대가 고른 영웅은 P1/P2 배지 + 잠금)
-            string myHero = setup.Seats[seat].HeroKey;
-            string otherHero = setup.Seats[1 - seat].HeroKey;
-            bool campFixed = setup.CampHeroAuto != null && seat >= 0 && seat < 2 && !string.IsNullOrEmpty(setup.CampHeroAuto[seat]);
-            var wrap = new WrapPanel { VerticalAlignment = VerticalAlignment.Top };
-            foreach (MultiHero mh in d.Heroes)
-            {
-                MultiHero hero = mh;
-                bool isMine = myHero == hero.Key;
-                bool isOther = otherHero == hero.Key;
-                if (!hero.Unlocked && !isMine && !isOther) continue;      // 잠긴 영웅은 아예 보이지 않는다(PC 메뉴와 같다)
-                if (isOther) continue;                                     // 상대가 고른 영웅은 타일 대신 위 좌석 칩으로 보여 준다
-                wrap.Children.Add(BuildMultiHeroTile(hero, isMine, campFixed, seat));
-            }
-            var heroScroll = new ScrollViewer
-            {
-                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                Content = wrap,
-            };
-            Grid.SetRow(heroScroll, 1);
-            root.Children.Add(heroScroll);
-
-            // 덱 선택 (내 영웅의 추천 기본 덱 + 저장한 덱)
-            var deckArea = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-            var deckHead = new StackPanel { Orientation = Orientation.Horizontal };
-            deckHead.Children.Add(Theme.Txt("덱", 13, Theme.Dim, true));
-            if (!string.IsNullOrEmpty(myHero))
-            {
-                var hn = Theme.Txt(HeroKoOf(myHero, d), 13, Theme.Text, true);
-                hn.Margin = new Thickness(8, 0, 0, 0);
-                deckHead.Children.Add(hn);
-            }
-            deckArea.Children.Add(deckHead);
-            var deckWrap = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-            bool recSel = string.IsNullOrEmpty(setup.Seats[seat].DeckPath);
-            Border recBtn = Theme.Button("추천 기본 덱", () => { _multiState.SetupDeck(""); }, recSel ? Theme.Gold : Theme.Line, 13);
-            recBtn.Margin = new Thickness(0, 0, 6, 6);
-            if (recSel) recBtn.Background = Theme.Alpha(Theme.Gold, 0.20);
-            if (string.IsNullOrEmpty(myHero)) Theme.Enable(recBtn, false);
-            deckWrap.Children.Add(recBtn);
-            foreach (MultiDeck dk in d.Decks)
-            {
-                if (dk.HeroKey != myHero) continue;
-                MultiDeck deck = dk;
-                bool sel = setup.Seats[seat].DeckPath == deck.Path;
-                Border b = Theme.Button(string.IsNullOrEmpty(deck.Name) ? Path.GetFileNameWithoutExtension(deck.Path) : deck.Name,
-                    () => { _multiState.SetupDeck(deck.Path); }, sel ? Theme.Gold : Theme.Line, 13);
-                b.Margin = new Thickness(0, 0, 6, 6);
-                if (sel) b.Background = Theme.Alpha(Theme.Gold, 0.20);
-                deckWrap.Children.Add(b);
-            }
-            deckArea.Children.Add(deckWrap);
-            Grid.SetRow(deckArea, 2);
-            root.Children.Add(deckArea);
-
-            return MenuChrome.Panel(root, new Thickness(0), new Thickness(24, 22, 24, 18));
-        }
-
-        private UIElement BuildMultiHeroTile(MultiHero hero, bool selected, bool campFixed, int seat)
-        {
-            const double W = 92;
-            var cell = new Grid { Margin = new Thickness(4), Cursor = Cursors.Hand, Background = Brushes.Transparent };
-            cell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            cell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-            var cardHost = new Grid { Width = W, VerticalAlignment = VerticalAlignment.Top };
-            double cardH = 128;
-            CardView cv = null;
-            try
-            {
-                cv = new CardView(new Card(CardDatabase.Get(hero.Key)), W, false, true, CardCrop.Hand) { OverlayZoom = true };
-                cv.Hovered += v =>
-                {
-                    CardHover.CurrentForm = null;
-                    CardHover.InGame = false;
-                    if (CardHover.Host != null) CardHover.Host.Show(new Card(CardDatabase.Get(hero.Key)), cv);
-                };
-                cv.Unhovered += v => { if (CardHover.Host != null) CardHover.Host.Hide(); };
-                cardH = cv.Height;
-                cardHost.Children.Add(cv);
-            }
-            catch
-            {
-                cardHost.Children.Add(new Border
-                {
-                    Width = W, Height = cardH, Background = Theme.PanelBg2, BorderBrush = Theme.Line, BorderThickness = new Thickness(1),
-                    Child = Theme.Txt(hero.Ko, 12, Theme.Text, true),
-                });
-            }
-            cardHost.Height = cardH;
-
-            if (selected)
-            {
-                cardHost.Children.Add(new Border
-                {
-                    BorderBrush = Theme.Gold, BorderThickness = new Thickness(2.5), CornerRadius = new CornerRadius(7),
-                    Background = Theme.Alpha(Theme.Gold, 0.10), IsHitTestVisible = false, Effect = Theme.Glow(Theme.Gold, 16, 0.5),
-                });
-            }
-            if (!hero.Unlocked)
-            {
-                cardHost.Children.Add(new Border
-                {
-                    Background = Theme.Alpha(Theme.Bg, 0.72), CornerRadius = new CornerRadius(7), IsHitTestVisible = false,
-                    Child = Theme.Txt("잠김", 12, Theme.Dim, true),
-                });
-            }
-            if (campFixed && !selected)
-            {
-                cardHost.Children.Add(new Border
-                {
-                    Background = Theme.Alpha(Theme.Bg, 0.72), CornerRadius = new CornerRadius(7), IsHitTestVisible = false,
-                    Child = Theme.Txt("고정", 12, Theme.Dim, true),
-                });
-            }
-            Grid.SetRow(cardHost, 0);
-            cell.Children.Add(cardHost);
-
-            var name = Theme.Txt(hero.Ko, 11.5, selected ? Theme.Gold : Theme.Text, selected);
-            name.HorizontalAlignment = HorizontalAlignment.Center;
-            name.TextAlignment = TextAlignment.Center;
-            name.Margin = new Thickness(0, 3, 0, 0);
-            Grid.SetRow(name, 1);
-            cell.Children.Add(name);
-
-            cell.MouseLeftButtonUp += (s, e) =>
-            {
-                if (!hero.Unlocked) return;
-                _multiState.SetupHero(hero.Key);
-                e.Handled = true;
-            };
-            return cell;
         }
 
         private static string HeroKoOf(string key, MultiCatalog d)
@@ -1055,7 +1473,12 @@ namespace MarvelChampionsPC.Ui
                 int who = setup.Seats[0].Role == key ? 0 : (setup.Seats[1].Role == key ? 1 : -1);
                 bool locked = who >= 0 ? who != seat : setup.RoleTurn != seat;
                 bool mine = who == seat;
-                Border b = Theme.Button(label + (who == 0 ? "  P1" : (who == 1 ? "  P2" : "")), () => { _multiState.SetupRole(key); }, mine ? Theme.Gold : Theme.Line, 13);
+                Border b = Theme.Button(label + (who == 0 ? "  P1" : (who == 1 ? "  P2" : "")), () =>
+                {
+                    if (_multiState == null) return;
+                    Audio.Play(SoundKind.Click);
+                    _multiState.SetupRole(key);
+                }, mine ? Theme.Gold : Theme.Line, 13);
                 b.Margin = new Thickness(0, 0, 6, 0);
                 if (mine) b.Background = Theme.Alpha(Theme.Gold, 0.20);
                 if (locked) Theme.Enable(b, false);
@@ -1065,58 +1488,8 @@ namespace MarvelChampionsPC.Ui
             return sp;
         }
 
-        private UIElement BuildMultiRoomFoot(MultiSetup setup, MultiScenario sc, MultiCatalog d, int seat, bool isHost)
-        {
-            var row = new Grid();
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            StackPanel seats = BuildMultiSeatStrip();
-            seats.HorizontalAlignment = HorizontalAlignment.Left;
-            seats.Margin = new Thickness(0, 0, 0, 0);
-            seats.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(seats, 0);
-            row.Children.Add(seats);
-
-            var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            if (isHost && setup.Stage == "scenario")
-            {
-                // 2026-12-28 — 종료 뒤 [시나리오 선택]으로 돌아온 상태: 모바일 호스트의 [다음 →] 자리.
-                // 누르면 setup.stage:"deck" 로비 스냅샷이 나가 모바일 게스트가 DECK 화면으로 넘어간다.
-                Border next = Theme.BigButton("다음 →", () => _multiState.SetupStage("deck"), Theme.Gold);
-                next.MinWidth = 190;
-                Theme.Enable(next, MultiSetupRules.CanProceedScenario(setup, d));
-                acts.Children.Add(next);
-            }
-            else if (isHost)
-            {
-                Border start = Theme.BigButton("게임 시작", () => _multiState.UiStart(), Theme.Gold);
-                start.MinWidth = 190;
-                Theme.Enable(start, MultiSetupRules.CanStart(setup, d));
-                acts.Children.Add(start);
-            }
-            else
-            {
-                bool ready = setup.Seats[1].Ready;
-                bool canPress = !string.IsNullOrEmpty(setup.Seats[1].HeroKey);
-                Border rb = Theme.BigButton(ready ? "준비 취소" : "준비", () => _multiState.SetupReady(!ready), ready ? Theme.Gold : Theme.Blue);
-                rb.MinWidth = 190;
-                Theme.Enable(rb, canPress);
-                if (ready && canPress) rb.Background = Theme.Alpha(Theme.Gold, 0.20);
-                acts.Children.Add(rb);
-            }
-            Border leave = Theme.BigButton("방 나가기", () => _multiState.UiLeaveRoom(), Theme.Line);
-            leave.MinWidth = 140;
-            leave.Margin = new Thickness(10, 0, 0, 0);
-            acts.Children.Add(leave);
-            Grid.SetColumn(acts, 2);
-            row.Children.Add(acts);
-            return row;
-        }
-
         // ══════════════════════════════════════════════════════════════════════
-        //  네트 모달 · 토스트 (게스트 보드 위에도 공통)
+        //  네트 모달 · 토스트 (어떤 화면 위에도)
         // ══════════════════════════════════════════════════════════════════════
 
         private void ShowMultiToast(string msg)
@@ -1330,7 +1703,7 @@ namespace MarvelChampionsPC.Ui
             }
         }
 
-        /// <summary>멀티 화면(로비·방·게스트 보드)에서의 Esc / Tab — MainWindow.OnKey 에서 먼저 부른다.</summary>
+        /// <summary>멀티 화면(팝업·게스트 보드)에서의 Esc / Tab — MainWindow.OnKey 에서 먼저 부른다.</summary>
         private bool OnMultiKey(KeyEventArgs e)
         {
             if (_multiState == null) return false;
@@ -1358,9 +1731,9 @@ namespace MarvelChampionsPC.Ui
                 MultiModal modal = _multiState.CurrentModal();
                 if (modal != null && modal.Kind == "versionMismatch") { _multiState.UiModalClose(); e.Handled = true; return true; }
                 string phase = _multiState.Phase;
-                if (phase == MultiLobbyState.PhaseJoinInput || phase == MultiLobbyState.PhaseJoinError) _multiState.UiBackLobby();
-                else if (phase == MultiLobbyState.PhaseLobbyMenu) _multiState.UiBackTitle();
+                if (phase == MultiLobbyState.PhaseJoinInput || phase == MultiLobbyState.PhaseJoinError || phase == MultiLobbyState.PhaseJoinConnecting) _multiState.UiBackLobby();
                 else if (phase == MultiLobbyState.PhaseCreateConnecting || phase == MultiLobbyState.PhaseCreateWaiting || phase == MultiLobbyState.PhaseCreateExpired) _multiState.UiCancelCreate();
+                else if (phase == MultiLobbyState.PhaseLobbyMenu) _multiState.UiBackTitle();
                 e.Handled = true;
                 return true;
             }

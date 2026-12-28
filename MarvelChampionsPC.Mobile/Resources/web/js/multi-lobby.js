@@ -721,15 +721,20 @@
       case "game.restart":
         if (s.phase === "ended") s.phase = "playing";
         break;
-      case "ui.leaveRoom":
-        if (s.phase === "room" || s.phase === "starting" || s.phase === "playing" || s.phase === "ended") {
+      case "ui.leaveRoom": {
+        // 2026-12-28 — 상대 나감(peerGone)·만료/삭제/방 없음·lobby.* 등 어떤 비-타이틀 상태에서도
+        //  [방 나가기]가 확실히 동작하도록 phase 조건을 없앤다. 깨끗이 비우고 팝업·모달을 닫는다.
+        if (s.phase !== "title" || s.modal || s.role || s.roomId || s.snap || s.ov) {
           s.phase = "title"; s.role = ""; s.roomId = ""; s.seat = -1; s.seatToken = "";
           s.seats = null; s.setup = null; s.setupVersion = 0; s.graceDeadline = null; s.modal = null;
           s.errorCode = ""; s.viewedSeat = null; s.snap = null; s.ov = null;
           s.helpSel = {}; s.helpSeq = -1; s.netModalDismissed = false; s.modalMuteKind = "";
           s.guestDeckJson = null; s.helpPromptOptions = null; s.helpPromptId = null; s.awaitStart = false;
+          s.joinInput = ""; s.joinError = ""; s.reconnecting = false; s.relayEdit = false; s.relayDraft = "";
+          s.actionPending = null; s.breakPromptId = null; s.breakStartedAt = 0;
         }
         break;
+      }
     }
     return s;
   }
@@ -1432,12 +1437,16 @@
   }
 
   function goLobbyIfMenuHidden() {
-    if (window.MCMenu && MCMenu.isOpen && !MCMenu.isOpen()) {
-      MCMenu.open();
-      var ms = menuState();
-      if (ms) { ms.screen = "title"; MCMenu.render(); }
-      var over = byId("overSheet"); if (over) over.classList.remove("on");
-    }
+    // 2026-12-28 — SCENARIO/DECK 화면 중(메뉴가 이미 열려 있을 때) 상대 나감 → 방 나가기가 타이틀로
+    //  돌아가지 못하던 문제: 메뉴가 열려 있든 닫혀 있든 항상 타이틀 복귀까지 마친다.
+    if (window.MCMenu && MCMenu.isOpen && !MCMenu.isOpen()) MCMenu.open();
+    var ms = menuState();
+    if (ms && ms.screen !== "title") { ms.screen = "title"; if (window.MCMenu && MCMenu.render) MCMenu.render(); }
+    var over = byId("overSheet"); if (over) over.classList.remove("on");
+    var net = byId("netModal"); if (net) { net.classList.remove("on"); net.setAttribute("aria-hidden", "true"); }
+    if (window.MCBoardView && window.MCBoardView.restore) { try { window.MCBoardView.restore(); } catch (e) { } }
+    renderPopup();
+    renderNetModal(null);
   }
 
   // 2026-12-28 — 종료 화면에서 기존 SCENARIO 화면(셋업)으로 돌아갈 때의 공통 화면 전환

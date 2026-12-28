@@ -639,7 +639,7 @@ namespace MarvelChampionsPC.Multi
                 st.ScenarioKey = pick.Key;
                 ApplyScenarioDefaults(st, pick, d);
             }
-            st.Stage = "deck";   // W-13 — PC 한 화면 방: 모바일 게스트는 DECK 화면으로
+            st.Stage = "scenario";   // 2026-12-28 — 모바일과 같은 흐름: 접속 즉시 SCENARIO 화면부터, [다음 →] 후 DECK
             st.Version = 1;
             return st;
         }
@@ -1542,11 +1542,18 @@ namespace MarvelChampionsPC.Multi
 
         private void DoLeaveRoom(bool toTitle = false)
         {
-            if (Phase != PhaseRoom && Phase != PhaseStarting && Phase != PhasePlaying && Phase != PhaseEnded && Phase != PhaseCreateWaiting) return;
+            // 2026-12-28 — 상대 나감(peerGone)·만료/삭제/방 없음 등 어떤 상태에서도 [방 나가기]가
+            //  확실히 동작하도록 early return 을 없앤다. 타이틀에 아무 상태도 없을 때만 아무 일도 안 한다.
+            bool peerGone = (StateModal != null && StateModal.Kind == "peerGone")
+                || (Overlay != null && Overlay.Modal != null && Overlay.Modal.Kind == "peerGone")
+                || (Overlay != null && Overlay.ModalRaw == "peerGone");
+            bool nothing = Phase == PhaseTitle && StateModal == null && string.IsNullOrEmpty(RoomId) && string.IsNullOrEmpty(Role);
+            if (nothing) return;
             IsLocalHost = false;
             AwaitStart = false;
             string code = RoomId, token = SeatToken, beforeRole = Role;
-            Phase = toTitle ? PhaseTitle : PhaseLobbyMenu; Role = ""; RoomId = ""; Seat = -1; SeatToken = ""; Seats = null; Setup = null; SetupVersion = 0;
+            // 상대 나감에서 나가는 것은 확실히 타이틀(PhaseTitle)로 복귀한다.
+            Phase = (toTitle || peerGone) ? PhaseTitle : PhaseLobbyMenu; Role = ""; RoomId = ""; Seat = -1; SeatToken = ""; Seats = null; Setup = null; SetupVersion = 0;
             GraceDeadline = null; StateModal = null; ErrorCode = ""; ViewedSeat = null; Snapshot = null; Overlay = null;
             HelpSel.Clear(); NetModalDismissed = false; ModalMuteKind = ""; ActionPending = null; PendingPrompt = null; Reconnecting = false; LastWelcome = null;
             BreakPromptId = null; BreakStartedAt = 0; BreakBase = 0; BreakAt = 0;
@@ -1939,6 +1946,11 @@ namespace MarvelChampionsPC.Multi
                 if (code == MultiErr.VersionMismatch)
                     StateModal = new MultiModal { Kind = "versionMismatch", Mine = FirstNonEmpty(J.Str(p, "actual"), J.Str(p, "mine"), MyVersion), Theirs = J.Str(p, "expected") };
             }
+            else if (Phase == PhaseCreateWaiting)
+            {
+                // 2026-12-28 — 모바일과 같게: 방 코드 대기 중 받은 치명적 오류(방 소실 등)는 '만료' 팝업([다시]/[취소])으로 바꾼다.
+                if (fatal) { ErrorCode = code; Phase = PhaseCreateExpired; }
+            }
             else if (Phase == PhaseJoinConnecting)
             {
                 ErrorCode = code;
@@ -2255,6 +2267,34 @@ namespace MarvelChampionsPC.Multi
             o.NetBadge = badge;
 
             o.HelpHelperTurn = o.HelpPhase == "helperTurn" && o.HelpHelper == viewerIndex;
+            // 2026-12-28 — 스냅샷 help.options 가 비어 있어도 지원자에게 온 엔진 pay 프롬프트(source:"help" 옵션)의
+            //  uid/value 로 손패·보드 카드를 직접 클릭해 고를 수 있게 폴백 후보로 채운다(모바일 helpPromptOptions).
+            if (o.HelpHelperTurn && (o.HelpOptions == null || o.HelpOptions.Count == 0) && PendingPrompt != null && J.Str(PendingPrompt, "t") == "pay")
+            {
+                JsonArray popts = J.Arr(PendingPrompt, "options");
+                if (popts != null)
+                {
+                    bool hasHelp = false;
+                    for (int i = 0; i < popts.Count; i++)
+                    {
+                        JsonObject po = popts[i] as JsonObject;
+                        if (po != null && J.Str(po, "source") == "help") { hasHelp = true; break; }
+                    }
+                    if (hasHelp)
+                    {
+                        for (int i = 0; i < popts.Count; i++)
+                        {
+                            JsonObject po = popts[i] as JsonObject;
+                            if (po == null) continue;
+                            o.HelpOptions.Add(new MultiHelpOption
+                            {
+                                I = J.Int(po, "i", i), Uid = J.Str(po, "uid"), Code = J.Str(po, "code"), Name = J.Str(po, "name"),
+                                Type = J.Str(po, "type"), Value = J.Int(po, "value"), Source = J.Str(po, "source"),
+                            });
+                        }
+                    }
+                }
+            }
             o.HelpLocked = (o.HelpPhase == "requested" || o.HelpPhase == "helperTurn") && o.HelpRequester == viewerIndex;
             bool helpAvailable = o.Help != null && !(J.HasBool(o.Help, "available") && !J.Bool(o.Help, "available", true));
             o.HelpCanRequest = o.Help != null && (o.HelpPhase == "" || o.HelpPhase == "idle") && helpAvailable
