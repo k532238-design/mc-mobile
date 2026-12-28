@@ -18,7 +18,8 @@
   var Cfg = {
     protocol: 1,
     relayUrl: "",                    // 5단계: 실제 릴레이 WS 주소. "" 면 Mock(오프라인 시뮬)
-    defaultRelayUrl: "",             // 기본 릴레이 주소(예: "ws://192.168.0.10:5088/ws"). 비우면 Mock
+    defaultRelayUrl: "wss://marvel-champions-relay.onrender.com/ws", // 정식 Render 무료 릴레이 서버
+    showRelayButton: false,          // 정식 서버 고정 후 기본 숨김 (?relay= 쿼리·localStorage 로 재정의 가능)
     appVersionFallback: "",          // 미리보기(메뉴 덤프에 appVersion 없음)용. 실앱은 menu.appVersion 사용
     roomCodeAlphabet: "ABCDEFGHJKMNPQRSTUVWXYZ23456789",   // 2단계 RelayConfig 와 같은 31자(혼동 문자 제외)
     codeMin: 4,
@@ -1462,6 +1463,7 @@
       '</div></div>';
   }
   function relayFootHtml() {
+    if (!Cfg.showRelayButton) return "";
     return '<div class="ml-poprelay"><span class="ml-relay' + (Cfg.relayUrl ? " on" : "") + '" id="mlRelayNow">' + esc(shortRelay(Cfg.relayUrl)) + '</span>' +
       '<button class="ml-ghost ml-relaybtn" data-ml="relayEdit">' + (S.relayEdit ? "닫기" : "릴레이") + '</button></div>';
   }

@@ -44,8 +44,9 @@ namespace MarvelChampionsPC.Ui
         private Border _multiJoinGoButton;
 
         // ── 로비 입력 상태
+        private const string DefaultMultiRelayUrl = "wss://marvel-champions-relay.onrender.com/ws";
         private bool _multiRelayEdit;
-        private string _multiRelayUrl = "";
+        private string _multiRelayUrl = DefaultMultiRelayUrl;
         private string _multiRelayDraft = "";
 
         private static readonly string[] MultiRoleKeys = { "brawler", "commander", "defender", "peacekeeper" };
@@ -65,11 +66,15 @@ namespace MarvelChampionsPC.Ui
 
         private void LoadMultiRelayUrl()
         {
-            if (!string.IsNullOrEmpty(_multiRelayUrl)) return;
+            if (string.IsNullOrEmpty(_multiRelayUrl)) _multiRelayUrl = DefaultMultiRelayUrl;
             try
             {
                 string path = MultiRelayConfigPath();
-                if (File.Exists(path)) _multiRelayUrl = MultiRules.NormalizeRelayUrl(File.ReadAllText(path));
+                if (File.Exists(path))
+                {
+                    string saved = MultiRules.NormalizeRelayUrl(File.ReadAllText(path));
+                    if (!string.IsNullOrEmpty(saved)) _multiRelayUrl = saved;
+                }
             }
             catch { }
         }
