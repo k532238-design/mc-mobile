@@ -20,6 +20,8 @@ namespace MarvelChampionsPC.Ui
     public sealed partial class MainWindow : Window, IUi, IBatchBoostUi
     {
         private Game _game;
+        /// <summary>보드 렌더러(Refresh*)가 읽는 창 — 로컬은 _game 래퍼, 멀티(호스트·게스트)는 호스트 스냅샷(BoardView.cs).</summary>
+        private BoardView _bv;
 
         // 메뉴 상태
         private Grid _menuLayer;
@@ -75,6 +77,8 @@ namespace MarvelChampionsPC.Ui
 
         private bool _engineBusy;
         private bool _logOpen;
+        /// <summary>상단 바 오른쪽 버튼 두 개 — 멀티 보드에서는 문구·동작을 바꾼다(전투 로그 / 방 나가기).</summary>
+        private Border _btnTopLog, _btnTopMenu;
         private bool _handDown;
         private bool _handDownPrev;
         private bool _startDraw;          // 게임 시작 손패 — 받은 뒤 한 번에 날아오게
@@ -246,7 +250,11 @@ namespace MarvelChampionsPC.Ui
             BuildLayout();
 
             // v3.17.7 — 카드 이미지 다운로드가 끝나면 게임 화면을 다시 그린다.
-            CardView.OnImageDownloaded = () => { if (_game != null && _menuLayer == null && !_game.GameEnded) Refresh(); };
+            CardView.OnImageDownloaded = () =>
+            {
+                if (_guestBoardLayer != null) { try { RenderGuestBoard(); } catch { } return; }
+                if (_game != null && _menuLayer == null && !_game.GameEnded) Refresh();
+            };
 
             _game = new Game(new GameUiGate(this, _uiGen));
 
@@ -344,8 +352,11 @@ namespace MarvelChampionsPC.Ui
             topGrid.Children.Add(mid);
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            right.Children.Add(Theme.Button("전투 로그", ToggleLog, Theme.Blue, 13));
-            right.Children.Add(Theme.Button("메뉴", ShowGameMenu, Theme.Gold, 13));
+            // 멀티 보드에서는 같은 버튼 자리가 [전투 로그](스냅샷 로그) / [방 나가기] 로 바뀐다(GuestBoardView.cs).
+            _btnTopLog = Theme.Button("전투 로그", ToggleLog, Theme.Blue, 13);
+            _btnTopMenu = Theme.Button("메뉴", OnTopMenuClick, Theme.Gold, 13);
+            right.Children.Add(_btnTopLog);
+            right.Children.Add(_btnTopMenu);
             Grid.SetColumn(right, 2);
             topGrid.Children.Add(right);
 
@@ -765,15 +776,12 @@ namespace MarvelChampionsPC.Ui
             StartGame(_setup ?? new GameSetup());
         }
 
-        /// <summary>멀리건 — 메인 창의 최상위 오버레이에 띄운다. 호버 확대가 창 경계에 잘리지 않는다.</summary>
-        private List<Card> ShowMulligan(PlayerState player = null)
+        /// <summary>
+        /// 멀리건 창(딤 + 가운데 패널 + 140px 카드 줄 + [시작]) — 로컬 ShowMulligan 과 멀티 보드(호스트 로컬·게스트)가
+        /// <b>같은 메서드</b>를 쓴다. 카드를 누르면 빨간 테두리·흑백으로 고르고, [시작]으로 확정한다.
+        /// </summary>
+        private Grid BuildMulliganOverlay(IList<Card> hand, int seatIndex, HashSet<string> selectedUids, Action<List<Card>> onConfirm)
         {
-            var selected = new List<Card>();
-            // v3.8 — 멀리건 창은 한 번에 하나만. (두 번 열리면 먼저 열린 대기가 영원히 남는다.)
-            if (_mulliganOpen || OverlaysBlocked) return selected;
-            _mulliganOpen = true;
-            try
-            {
             var dim = new Border { Background = Theme.Alpha(Colors.Black, 0.66), IsHitTestVisible = true };
 
             var panel = new Border
@@ -790,12 +798,12 @@ namespace MarvelChampionsPC.Ui
             var outer = new StackPanel();
             panel.Child = outer;
 
-            if (player != null)
+            if (seatIndex >= 0)
             {
                 // 듀오 — 지금 어느 플레이어의 손패를 고르는지 제목 옆에 번호로만 붙인다.
                 var head = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
                 head.Children.Add(Theme.Txt("멀리건", 24, Theme.Blue, true));
-                var who = Theme.Num(" · P" + (player.Index + 1), 20, Theme.Gold);
+                var who = Theme.Num(" · P" + (seatIndex + 1), 20, Theme.Gold);
                 who.Margin = new Thickness(6, 0, 0, 0);
                 head.Children.Add(who);
                 outer.Children.Add(head);
@@ -806,8 +814,7 @@ namespace MarvelChampionsPC.Ui
             }
 
             var wrap = new WrapPanel { Margin = new Thickness(0, 14, 0, 0), MaxWidth = 1400 };
-            var cells = new Dictionary<Card, Border>();
-            foreach (Card c in (player != null ? player.Hand : _game.Hand))
+            foreach (Card c in hand)
             {
                 var cv = new CardView(c, 140, false, true, CardCrop.Hand);
                 var cell = new Border
@@ -820,22 +827,32 @@ namespace MarvelChampionsPC.Ui
                 };
                 Card card = c;
                 CardView view = cv;
+                if (selectedUids != null && selectedUids.Contains(card.Uid))
+                {
+                    cell.BorderBrush = Theme.Red;
+                    view.SetGrayscale(true);
+                }
                 cv.Clicked += v =>
                 {
-                    if (selected.Contains(card)) selected.Remove(card);
-                    else selected.Add(card);
-                    bool on = selected.Contains(card);
+                    if (selectedUids.Contains(card.Uid)) selectedUids.Remove(card.Uid);
+                    else selectedUids.Add(card.Uid);
+                    bool on = selectedUids.Contains(card.Uid);
                     cell.BorderBrush = on ? Theme.Red : Brushes.Transparent;
                     view.SetGrayscale(on);          // 교체할 카드는 흑백으로
                     Audio.Play(SoundKind.Click);
                 };
-                cells[card] = cell;
                 wrap.Children.Add(cell);
             }
             outer.Children.Add(wrap);
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-            var startBtn = Theme.BigButton("시작", () => Release(), Theme.Green);
+            var startBtn = Theme.BigButton("시작", () =>
+            {
+                if (onConfirm == null) return;
+                var picked = new List<Card>();
+                foreach (Card c in hand) if (selectedUids != null && selectedUids.Contains(c.Uid)) picked.Add(c);
+                onConfirm(picked);
+            }, Theme.Green);
             startBtn.Margin = new Thickness(0);
             startBtn.MinWidth = 180;
             buttons.Children.Add(startBtn);
@@ -844,18 +861,37 @@ namespace MarvelChampionsPC.Ui
             var root = new Grid();
             root.Children.Add(dim);
             root.Children.Add(panel);
-            _overlay.Children.Add(root);
-            BringHoverToFront();
-            CardHover.Host = _hover;
-            CardHover.CurrentForm = Form.AlterEgo;
-            Audio.Play(SoundKind.Reveal);
+            return root;
+        }
 
-            Pump();
+        /// <summary>멀리건 — 메인 창의 최상위 오버레이에 띄운다. 호버 확대가 창 경계에 잘리지 않는다.</summary>
+        private List<Card> ShowMulligan(PlayerState player = null)
+        {
+            var selected = new List<Card>();
+            // v3.8 — 멀리건 창은 한 번에 하나만. (두 번 열리면 먼저 열린 대기가 영원히 남는다.)
+            if (_mulliganOpen || OverlaysBlocked) return selected;
+            _mulliganOpen = true;
+            try
+            {
+                var picked = new HashSet<string>();
+                IList<Card> hand = player != null ? player.Hand : _game.Hand;
+                Grid root = BuildMulliganOverlay(hand, player != null ? player.Index : -1, picked, list =>
+                {
+                    selected = list;
+                    Release();
+                });
+                _overlay.Children.Add(root);
+                BringHoverToFront();
+                CardHover.Host = _hover;
+                CardHover.CurrentForm = Form.AlterEgo;
+                Audio.Play(SoundKind.Reveal);
 
-            _overlay.Children.Remove(root);
-            if (_hover != null) _hover.Hide();
-            CardHover.Host = _hover;
-            return selected;
+                Pump();
+
+                _overlay.Children.Remove(root);
+                if (_hover != null) _hover.Hide();
+                CardHover.Host = _hover;
+                return selected;
             }
             finally
             {
@@ -867,6 +903,7 @@ namespace MarvelChampionsPC.Ui
 
         public void Refresh()
         {
+            _bv = BoardView.Live(_game);   // 보드 렌더러는 _bv 만 본다(로컬은 _game 래퍼, 멀티는 스냅샷 — BoardView.cs)
             CardHover.InGame = true;      // 인게임 — 지금 폼 효과만 컬러로
             CardHover.LiveGame = _game;   // v1.9.13 — 카드 상세가 보드의 실제 수치(아이언맨 손패 등)를 읽는다
             // v2.0 P4 — 카드 상세도 '보고 있는 플레이어' 기준으로 읽는다(1인이면 -1 = Active).
@@ -1174,40 +1211,40 @@ namespace MarvelChampionsPC.Ui
 
         private void RefreshTop()
         {
-            if (_game == null || _game.MainScheme == null) return;
-            if (_game.GameEnded)
+            if (_bv == null || _bv.MainScheme == null) return;
+            if (_bv.GameEnded)
             {
-                _roundText.Text = "라운드 " + _game.Round;
-                _phaseText.Text = _game.PlayerWon ? "승리!" : "패배";
-                _phaseText.Foreground = _game.PlayerWon ? Theme.Gold : Theme.Red;
+                _roundText.Text = "라운드 " + _bv.Round;
+                _phaseText.Text = _bv.PlayerWon ? "승리!" : "패배";
+                _phaseText.Foreground = _bv.PlayerWon ? Theme.Gold : Theme.Red;
                 return;
             }
-            _roundText.Text = "라운드 " + _game.Round;
-            bool player = _game.Phase == Phase.Player;
+            _roundText.Text = "라운드 " + _bv.Round;
+            bool player = _bv.Phase == Phase.Player;
             _phaseText.Text = player ? "플레이어 단계" : "빌런 단계";
             _phaseText.Foreground = player ? Theme.Green : Theme.Red;
-            if (_game.Log.Count > 0) _statusText.Text = RichText.Plain(_game.Log[_game.Log.Count - 1]);
+            if (_bv.Log.Count > 0) _statusText.Text = RichText.Plain(_bv.Log[_bv.Log.Count - 1]);
         }
 
         private void RefreshHero()
         {
             UiTree.Clear(_heroStack);
             // v3.5 — 진행도 초기화 등 게임이 아직/더 이상 없는 상태에서의 null 참조 방지.
-            if (_game == null || _game.Identity == null || _game.HeroDef == null || _game.AlterDef == null) return;
+            if (_bv == null || _bv.Identity == null || _bv.HeroDef == null || _bv.AlterDef == null) return;
 
-            bool hero = _game.Form == Form.Hero;
-            string code = hero ? _game.HeroDef.Code : _game.AlterDef.Code;
+            bool hero = _bv.Form == Form.Hero;
+            string code = hero ? _bv.HeroDef.Code : _bv.AlterDef.Code;
             var def = CardDatabase.Get(code);
             var identityCard = new Card(def)
             {
-                Uid = _game.Identity.Uid,
+                Uid = _bv.Identity.Uid,
                 MaxHp = def.Hp,
-                Damage = _game.Identity.Damage,
-                Exhausted = _game.Identity.Exhausted,
-                Status = _game.Identity.Status,
-                Counters = _game.Identity.Counters,
-                StunCards = _game.Identity.StunCards,
-                ConfuseCards = _game.Identity.ConfuseCards,
+                Damage = _bv.Identity.Damage,
+                Exhausted = _bv.Identity.Exhausted,
+                Status = _bv.Identity.Status,
+                Counters = _bv.Identity.Counters,
+                StunCards = _bv.Identity.StunCards,
+                ConfuseCards = _bv.Identity.ConfuseCards,
                 Zone = Zone.Play
             };
             var view = new CardView(identityCard, 214, false, true, CardCrop.Hand) { HorizontalAlignment = HorizontalAlignment.Center };
@@ -1222,14 +1259,14 @@ namespace MarvelChampionsPC.Ui
             //  영웅 카드 밑이 아니라 플레이 영역의 '업그레이드' 칸에 보여 준다(오상 님 요청: "업글칸에 있어야지").
             //  동료에게 붙은 장착 카드는 그 동료 밑 탭으로 그대로 남는다.
             //  업그레이드가 아닌 아이덴티티 장착 카드가 있으면 예전처럼 영웅 카드 아래에 보여 준다.
-            var nonUpgradeAttach = _game.Identity.Attachments.Where(a => a.Def == null || a.Def.Kind != CardType.Upgrade).ToList();
+            var nonUpgradeAttach = _bv.Identity.Attachments.Where(a => a.Def == null || a.Def.Kind != CardType.Upgrade).ToList();
             // 구간16 P5 — 복종의 물약·독은 "아무 플레이어나" 해제할 수 있어, 다른 플레이어
             // 아이덴티티에 붙어 있어도 내 턴에 눌러 해제할 수 있게 함께 보여 준다.
-            foreach (var other in _game.Players)
+            foreach (var other in _bv.Players)
             {
-                if (other == null || other == _game.Active || other.Identity == null) continue;
+                if (other == null || other == _bv.Active || other.Identity == null) continue;
                 foreach (Card a in other.Identity.Attachments)
-                    if (_game.IsAnyPlayerRemovableAttachment(a) && !nonUpgradeAttach.Contains(a))
+                    if (_bv.IsAnyPlayerRemovableAttachment(a) && !nonUpgradeAttach.Contains(a))
                         nonUpgradeAttach.Add(a);
             }
             if (nonUpgradeAttach.Count > 0)
@@ -1252,7 +1289,7 @@ namespace MarvelChampionsPC.Ui
             }
 
             // v3.8 — 아이덴티티 위에 뒷면으로 놓인 부스트 카드(베놈 '우리 좀 내버려 둬!') — 주황 뒷면으로
-            if (_game.Active.SmIdentityBoosts.Count > 0)
+            if (_bv.Active.SmIdentityBoosts.Count > 0)
             {
                 var identityBoosts = new WrapPanel
                 {
@@ -1260,7 +1297,7 @@ namespace MarvelChampionsPC.Ui
                     HorizontalAlignment = HorizontalAlignment.Center,
                     Margin = new Thickness(0, 4, 0, 0)
                 };
-                foreach (Card b in _game.Active.SmIdentityBoosts)
+                foreach (Card b in _bv.Active.SmIdentityBoosts)
                 {
                     Border plate = CardView.BackPlate(true, 30, 30 / 0.7161, 4);
                     plate.Margin = new Thickness(2, 0, 2, 2);
@@ -1271,8 +1308,8 @@ namespace MarvelChampionsPC.Ui
 
             // v1.8.3 — 카드 밑 이름 텍스트는 표시하지 않는다.
 
-            int max = _game.Identity.MaxHp;
-            int dmg = _game.Identity.Damage;
+            int max = _bv.Identity.MaxHp;
+            int dmg = _bv.Identity.Damage;
             int hp = max - dmg;
             // v1.9.5 — 영웅 체력바는 영웅 카드 가로폭(214)에 딱 맞춰 바로 아래에 붙인다(확정 스펙).
             double ratio = max > 0 ? Math.Max(0, (double)hp / max) : 0;
@@ -1302,8 +1339,8 @@ namespace MarvelChampionsPC.Ui
             //  기본 특성(스펙트럼 21001a)과 카드로 얻은 특성(묠니르 06009 · 레비테이션 망토 09009 · 스카이 사이클 04015 ·
             //  코스믹 플라이트 01017 등 → Aerial 프로퍼티)을 모두 포함한다.
             {
-                bool flying = _game.Identity != null &&
-                    (_game.HasTrait(_game.Identity, "Aerial") || (_game.Active != null && _game.Active.Aerial));
+                bool flying = _bv.Identity != null &&
+                    (_bv.HasTrait(_bv.Identity, "Aerial") || (_bv.Active != null && _bv.Active.Aerial));
                 if (flying)
                 {
                     var fly = Theme.Pill("비행", Theme.Sky);
@@ -1315,7 +1352,7 @@ namespace MarvelChampionsPC.Ui
                 }
             }
             // 명예 어벤져 등으로 얻은 특성
-            foreach (string tr in _game.Identity.GrantedTraits)
+            foreach (string tr in _bv.Identity.GrantedTraits)
             {
                 // v3.15.1 — [[비행]] 은 위의 하늘색 알약으로만 보여 준다(금색 알약과 중복 금지).
                 if (string.Equals(tr, "Aerial", StringComparison.OrdinalIgnoreCase)) continue;
@@ -1324,81 +1361,105 @@ namespace MarvelChampionsPC.Ui
                 pill.ToolTip = Theme.Tip("획득 특성", $"다른 카드의 효과로 [[{Game.TraitNameKo(tr)}]] 특성을 얻었습니다.", Theme.Gold);
                 stats.Children.Add(pill);
             }
-            if (_game.Identity.Exhausted) stats.Children.Add(Theme.Pill("소진", Theme.Dim));
+            if (_bv.Identity.Exhausted) stats.Children.Add(Theme.Pill("소진", Theme.Dim));
             // v3.1 — 워 머신 탄약 · 비전 밀도 형태 · 발키리 죽음의 빛
-            if (_game.IsWarMachine)
+            if (_bv.IsWarMachine)
             {
-                var ammo = Theme.Pill("탄약 " + _game.WmAmmo, Theme.Gold);
+                var ammo = Theme.Pill("탄약 " + _bv.WmAmmo, Theme.Gold);
                 ammo.Margin = new Thickness(0, 0, 4, 4);
                 stats.Children.Add(ammo);
             }
-            if (_game.IsVision)
+            if (_bv.IsVision)
             {
-                var dens = Theme.Pill(_game.VisionDense ? "밀집" : "비실체", Theme.Sky);
+                var dens = Theme.Pill(_bv.VisionDense ? "밀집" : "비실체", Theme.Sky);
                 dens.Margin = new Thickness(0, 0, 4, 4);
                 stats.Children.Add(dens);
             }
             // v3.9 — 섀도우캣 질량 형태 · 콜로서스 강인함 장수
-            if (_game.IsShadowcat)
+            if (_bv.IsShadowcat)
             {
-                var mass = Theme.Pill(_game.W6Phased ? "위상 상태" : "고체 상태", Theme.Sky);
+                var mass = Theme.Pill(_bv.W6Phased ? "위상 상태" : "고체 상태", Theme.Sky);
                 mass.Margin = new Thickness(0, 0, 4, 4);
                 stats.Children.Add(mass);
             }
-            if (_game.IsPhoenix && _game.W63ForceFront != null)   // v3.12 피닉스 포스 — 억제/해방 + 파워 카운터
+            if (_bv.IsPhoenix && _bv.W63ForceFront != null)   // v3.12 피닉스 포스 — 억제/해방 + 파워 카운터
             {
-                var pf = Theme.Pill((_game.W63Unleashed ? "해방 " : "억제 ") + _game.W63ForceFront.Counters, Theme.Gold);
+                var pf = Theme.Pill((_bv.W63Unleashed ? "해방 " : "억제 ") + _bv.W63ForceFront.Counters, Theme.Gold);
                 pf.Margin = new Thickness(0, 0, 4, 4);
                 stats.Children.Add(pf);
             }
-            if (_game.IsColossus && _game.Identity != null && _game.Identity.ToughCards > 1)
+            if (_bv.IsColossus && _bv.Identity != null && _bv.Identity.ToughCards > 1)
             {
-                var tpill = Theme.Pill("강인함 " + _game.Identity.ToughCards, Theme.Gold);
+                var tpill = Theme.Pill("강인함 " + _bv.Identity.ToughCards, Theme.Gold);
                 tpill.Margin = new Thickness(0, 0, 4, 4);
                 stats.Children.Add(tpill);
             }
             // v3.4 — 아이언하트 진척 카운터 · 스파이더햄 카툰 카운터
-            if (_game.IsIronheart)
+            if (_bv.IsIronheart)
             {
-                var pg = Theme.Pill("진척 " + _game.W5FProgress, Theme.Gold);
+                var pg = Theme.Pill("진척 " + _bv.W5FProgress, Theme.Gold);
                 pg.Margin = new Thickness(0, 0, 4, 4);
                 stats.Children.Add(pg);
             }
-            if (_game.IsSpiderHam)
+            if (_bv.IsSpiderHam)
             {
-                var tn = Theme.Pill("카툰 " + _game.W5FToon, Theme.Gold);
+                var tn = Theme.Pill("카툰 " + _bv.W5FToon, Theme.Gold);
                 tn.Margin = new Thickness(0, 0, 4, 4);
                 stats.Children.Add(tn);
             }
             // v1.8.5 — 상태가 없어도 같은 높이의 빈 칸을 둔다(버튼이 위아래로 움직이지 않는다).
             _heroStack.Children.Add(stats);
             // v3.13 — 스톰: 지금 날씨와 날씨 덱 상태를 한 줄로(설명 없이 이름만).
-            if (_game.IsStorm) _heroStack.Children.Add(WeatherStrip());
+            if (_bv.IsStorm) _heroStack.Children.Add(WeatherStrip());
 
             // 행동 — 히어로 카드를 클릭해 보드에서 직접 조작한다. 변신·회복·고유 능력은 버튼.
             // v2.0 P4 — 듀오에서 다른 플레이어의 매트를 보고 있으면 그 플레이어의 버튼은 쓸 수 없다.
-            bool playerPhase = _game.Phase == Phase.Player && !_game.GameEnded && ViewingActive;
+            bool playerPhase = _bv.Phase == Phase.Player && !_bv.GameEnded && ViewingActive;
             var actions = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
 
-            if (_game.IsThreeForm)
+            if (_bv.IsGuest)
+            {
+                // ── 멀티(PC 호스트 로컬 · PC 게스트) — 같은 ActionButton·같은 자리. 누르면 엔진 대신 호스트로 명령이 간다.
+                bool usedForm = _bv.FormChangedThisRound;
+                _btnFlip = ActionButton("변신", GuestHeroFlip, Theme.Purple, usedForm, playerPhase && !usedForm);
+                _btnFlip.ToolTip = Theme.Tip("변신",
+                    "이번 라운드에 한 번만 형태를 바꿀 수 있습니다.", Theme.Purple);
+                actions.Children.Add(_btnFlip);
+                // 고유 능력 — 이름은 스냅샷이 지금 폼 본문에서 뽑아 준 이름(heroPowerName).
+                if (_bv.GuestPowerAvailable)
+                {
+                    string label = !string.IsNullOrEmpty(_bv.GuestPowerName) ? _bv.GuestPowerName : (hero ? "영능" : "일상 능력");
+                    bool usedPower = _bv.GuestPowerUsed;
+                    var abtn = ActionButton(label, () => GuestSendCmd(hero ? "heroAbility" : "alterAbility"), Theme.Sky, usedPower, playerPhase && !usedPower);
+                    actions.Children.Add(abtn);
+                }
+                if (!hero)
+                {
+                    bool canHeal = playerPhase && !_bv.Identity.Exhausted && _bv.Identity.Damage > 0;
+                    var heal = ActionButton("회복", () => GuestSendCmd("recover"), Theme.Green, false, canHeal);
+                    heal.ToolTip = Theme.Tip("회복", $"피해를 {_bv.HeroRec}점 치료합니다. (회복력 {_bv.HeroRec}, 일상 형태)", Theme.Green);
+                    actions.Children.Add(heal);
+                }
+            }
+            else if (_bv.IsThreeForm)
             {
                 // v1.9.2 — 3면 영웅(앤트맨·와스프): 현재 면을 뺀 나머지 2개 버튼만 보여 준다.
-                bool usedForm = _game.FormChangedThisRound;
-                if (_game.Form == Form.AlterEgo || _game.Size == HeroSize.Tiny)
+                bool usedForm = _bv.FormChangedThisRound;
+                if (_bv.Form == Form.AlterEgo || _bv.Size == HeroSize.Tiny)
                 {
                     var giantBtn = ActionButton("자이언트", () => Do(() => _game.ChangeHeroForm(true)), Theme.Purple,
                         false, playerPhase && !usedForm);
                     giantBtn.ToolTip = Theme.Tip("자이언트", "자이언트 히어로 형태로 전환합니다. (턴당 1회)", Theme.Purple);
                     actions.Children.Add(giantBtn);
                 }
-                if (_game.Form == Form.AlterEgo || _game.Size == HeroSize.Giant)
+                if (_bv.Form == Form.AlterEgo || _bv.Size == HeroSize.Giant)
                 {
                     var tinyBtn = ActionButton("타이니", () => Do(() => _game.ChangeHeroForm(false)), Theme.Purple,
                         false, playerPhase && !usedForm);
                     tinyBtn.ToolTip = Theme.Tip("타이니", "타이니 히어로 형태로 전환합니다. (턴당 1회)", Theme.Purple);
                     actions.Children.Add(tinyBtn);
                 }
-                if (_game.Form == Form.Hero)
+                if (_bv.Form == Form.Hero)
                 {
                     var alterBtn = ActionButton("일상", () => Do(() => _game.ChangeToAlterEgo()), Theme.Blue,
                         false, playerPhase && !usedForm);
@@ -1407,12 +1468,12 @@ namespace MarvelChampionsPC.Ui
                 }
                 _btnFlip = null;
             }
-            else if (_game.IsAngelThreeForm)
+            else if (_bv.IsAngelThreeForm)
             {
                 // v3.16.2 — 엔젤(일상 / 엔젤 / 아크엔젤): 현재 면을 뺀 나머지 두 면 버튼만 보여 준다.
-                bool usedForm = _game.FormChangedThisRound;
-                string now = _game.Form == Form.AlterEgo ? "alter"
-                    : _game.HeroDef != null && _game.HeroDef.Code == "42001c" ? "archangel" : "angel";
+                bool usedForm = _bv.FormChangedThisRound;
+                string now = _bv.Form == Form.AlterEgo ? "alter"
+                    : _bv.HeroDef != null && _bv.HeroDef.Code == "42001c" ? "archangel" : "angel";
                 if (now != "angel")
                 {
                     var angelBtn = ActionButton("엔젤", () => Do(() => _game.ChangeAngelForm("angel")), Theme.Purple,
@@ -1439,29 +1500,32 @@ namespace MarvelChampionsPC.Ui
             else
             {
                 _btnFlip = ActionButton("변신", () => Do(() => _game.FlipForm()), Theme.Purple,
-                    _game.FormChangedThisRound, playerPhase && !_game.FormChangedThisRound);
+                    _bv.FormChangedThisRound, playerPhase && !_bv.FormChangedThisRound);
                 _btnFlip.ToolTip = Theme.Tip("변신",
                     "이번 라운드에 한 번만 형태를 바꿀 수 있습니다.", Theme.Purple);
                 actions.Children.Add(_btnFlip);
             }
 
-            // 고유 능력 — 폼별로 버튼을 자동으로 붙인다(v1.8.2에서 누락된 영웅 능력 버튼 전수 연결).
-            foreach (var ab in AbilityButtons(hero))
+            if (!_bv.IsGuest)
             {
-                var btn = ActionButton(ab.Label, ab.Action, ab.Accent, ab.Used, playerPhase && !ab.Used);
-                actions.Children.Add(btn);
-            }
-            if (!hero)
-            {
-                // 회복 — 일상 형태일 때만 나타난다(클릭하면 회복).
-                bool canHeal = playerPhase && !_game.Identity.Exhausted && _game.Identity.Damage > 0;
-                var heal = ActionButton("회복", () => Do(() => _game.Recover()), Theme.Green, false, canHeal);
-                heal.ToolTip = Theme.Tip("회복", $"피해를 {_game.HeroRec}점 치료합니다. (회복력 {_game.HeroRec}, 일상 형태)", Theme.Green);
-                actions.Children.Add(heal);
+                // 고유 능력 — 폼별로 버튼을 자동으로 붙인다(v1.8.2에서 누락된 영웅 능력 버튼 전수 연결).
+                foreach (var ab in AbilityButtons(hero))
+                {
+                    var btn = ActionButton(ab.Label, ab.Action, ab.Accent, ab.Used, playerPhase && !ab.Used);
+                    actions.Children.Add(btn);
+                }
+                if (!hero)
+                {
+                    // 회복 — 일상 형태일 때만 나타난다(클릭하면 회복).
+                    bool canHeal = playerPhase && !_bv.Identity.Exhausted && _bv.Identity.Damage > 0;
+                    var heal = ActionButton("회복", () => Do(() => _game.Recover()), Theme.Green, false, canHeal);
+                    heal.ToolTip = Theme.Tip("회복", $"피해를 {_bv.HeroRec}점 치료합니다. (회복력 {_bv.HeroRec}, 일상 형태)", Theme.Green);
+                    actions.Children.Add(heal);
+                }
             }
             _heroStack.Children.Add(actions);
 
-            _btnEnd = Theme.Button(TurnEndLabel(), () => Do(() => _game.EndPlayerPhase()), Theme.Gold, 16);
+            _btnEnd = Theme.Button(TurnEndLabel(), OnEndTurnClick, Theme.Gold, 16);
             _btnEnd.Margin = new Thickness(0, 10, 0, 0);
             _btnEnd.Padding = new Thickness(16, 12, 16, 12);
             _heroStack.Children.Add(_btnEnd);
@@ -1470,17 +1534,17 @@ namespace MarvelChampionsPC.Ui
             var piles = new Grid { Margin = new Thickness(0, 8, 0, 0) };
             piles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             piles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            _btnDeck = Theme.Button("덱 (" + _game.Deck.Count + ")", OpenDeckPile, Theme.Line, 14);
+            _btnDeck = Theme.Button("덱 (" + _bv.DeckCount + ")", OpenDeckPile, Theme.Line, 14);
             _btnDeck.Margin = new Thickness(0, 0, 4, 0);
             // v3.8 피드백 — 덱 버튼 앞의 파란 뒷면 썸네일은 넣지 않는다(예전의 깔끔한 버튼 그대로).
             piles.Children.Add(_btnDeck);
-            _btnDiscard = Theme.Button("버린 카드 (" + _game.Discard.Count + ")", OpenDiscardPileList, Theme.Line, 14);
+            _btnDiscard = Theme.Button("버린 카드 (" + _bv.DiscardCount + ")", OpenDiscardPileList, Theme.Line, 14);
             _btnDiscard.Margin = new Thickness(4, 0, 0, 0);
             Grid.SetColumn(_btnDiscard, 1);
             piles.Children.Add(_btnDiscard);
             _heroStack.Children.Add(piles);
             // v3.16.9 — 매직: "덱 맨 위 카드를 앞면으로 두고 플레이한다"를 화면에 보여 준다.
-            if (_game.W82MagikTopFaceup(_game.Active) && _game.Deck.Count > 0)
+            if (_bv.HasMagikTop && _bv.MagikTopCard != null)
             {
                 var topRow = new StackPanel
                 {
@@ -1490,28 +1554,28 @@ namespace MarvelChampionsPC.Ui
                 var topTitle = Theme.Txt("덱 맨 위", 12.5, Theme.Blue, true);
                 topTitle.HorizontalAlignment = HorizontalAlignment.Center;
                 topRow.Children.Add(topTitle);
-                var topView = new CardView(_game.Deck[0], 96, false, true, CardCrop.Tight)
+                var topView = new CardView(_bv.MagikTopCard, 96, false, true, CardCrop.Tight)
                 {
                     HorizontalAlignment = HorizontalAlignment.Center
                 };
                 AttachHover(topView);
                 topRow.Children.Add(topView);
-                _views[_game.Deck[0].Uid] = topView;
+                _views[_bv.MagikTopCard.Uid] = topView;
                 _heroStack.Children.Add(topRow);
             }
             // v1.8.5 — 닥터 스트레인지의 [[인보케이션]] 덱은 '덱 | 버린 카드' 밑에 둔다(설명 없이 제목 + 카드 이미지만).
             // v1.8.6 — 인보케이션 덱은 가운데 정렬. 버린 더미는 보드에 따로 띄우지 않고
             //          '버린 카드' 창의 '인보케이션 버린 더미' 칸에서 본다.
             // v3.7 (0-21) — 발키리 '죽음의 빛'처럼 덱 밖에 따로 놓는 특수 카드도 같은 자리에 그린다.
-            var outOfDeck = _game.OutOfDeckPlayerCards;
-            if (_game.InvocationTop != null || _game.InvocationDiscard.Count > 0 || outOfDeck.Count > 0)
+            var outOfDeck = _bv.OutOfDeckPlayerCards;
+            if (_bv.InvocationTop != null || _bv.InvocationDiscard.Count > 0 || outOfDeck.Count > 0)
             {
                 var inv = new StackPanel
                 {
                     Margin = new Thickness(0, 10, 0, 0),
                     HorizontalAlignment = HorizontalAlignment.Center
                 };
-                if (_game.InvocationTop != null || _game.InvocationDiscard.Count > 0)
+                if (_bv.InvocationTop != null || _bv.InvocationDiscard.Count > 0)
                 {
                     var invTitle = Theme.Txt("인보케이션 덱", 12.5, Theme.Blue, true);
                     invTitle.HorizontalAlignment = HorizontalAlignment.Center;
@@ -1523,15 +1587,15 @@ namespace MarvelChampionsPC.Ui
                     HorizontalAlignment = HorizontalAlignment.Center,
                     Margin = new Thickness(0, 4, 0, 0)
                 };
-                if (_game.InvocationTop != null)
+                if (_bv.InvocationTop != null)
                 {
-                    var iv = new CardView(_game.InvocationTop, 96, false, true, CardCrop.Tight)
+                    var iv = new CardView(_bv.InvocationTop, 96, false, true, CardCrop.Tight)
                     {
                         HorizontalAlignment = HorizontalAlignment.Center
                     };
                     AttachHover(iv);
                     invRow.Children.Add(iv);
-                    _views[_game.InvocationTop.Uid] = iv;
+                    _views[_bv.InvocationTop.Uid] = iv;
                 }
                 foreach (Card special in outOfDeck)
                 {
@@ -1835,7 +1899,7 @@ namespace MarvelChampionsPC.Ui
             UiTree.Clear(_boardStack);
             if (_boardTop != null) UiTree.Clear(_boardTop);
             // v3.5 — 게임/아이덴티티가 없는 상태(진행도 초기화 등)에서는 그릴 것이 없다.
-            if (_game == null || _game.Identity == null) return;
+            if (_bv == null || _bv.Identity == null) return;
 
             // ── 카드 줄 — 오른쪽부터 순서 고정: 빌런(+장착물) ← 메인 음모 ← 부가 음모 ← 하수인
             // 카드가 늘거나 줄어도 기존 카드(특히 빌런·메인 음모)는 제자리를 지킨다.
@@ -1851,21 +1915,21 @@ namespace MarvelChampionsPC.Ui
             // v3.8 피드백 — 조우 덱은 뒷면 더미 그림 대신 **장수만 작은 알약**으로 왼쪽 위에 표시한다.
             //  (플레이매트 카드들을 가리지 않게, 칸 폭을 차지하지 않고 그 위에 겹쳐 놓는다.)
             // 구간52 A1 — 팔콘 앞면 공개도 구역 스캔과 같은 배지로 맨 위를 보여 준다.
-            string sectorTop = (_game.Players.Any(p => p.SectorScanThisRound) || _game.W97EncounterTopFaceUp()) && _game.EncounterDeck.Count > 0
-                ? _game.EncounterDeck[0].Name : null;
+            string sectorTop = (_bv.Players.Any(p => p.SectorScanThisRound) || _bv.W97EncounterTopFaceUp()) && _bv.EncounterDeck.Count > 0
+                ? _bv.EncounterDeck[0].Name : null;
             var deckBadges = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top
             };
-            deckBadges.Children.Add(BuildEncounterDeckBadge(_game.EncounterDeck.Count, sectorTop));
+            deckBadges.Children.Add(BuildEncounterDeckBadge(_bv.EncounterDeck.Count, sectorTop));
             // 승리 영역은 환경 카드 옆에 카드를 늘어놓지 않고, 조우 덱 오른쪽 숫자 버튼으로 접어 둔다.
-            if (_game.VictoryDisplay.Count > 0)
-                deckBadges.Children.Add(BuildVictoryDisplayButton(_game.VictoryDisplay.Count));
+            if (_bv.VictoryDisplay.Count > 0)
+                deckBadges.Children.Add(BuildVictoryDisplayButton(_bv.VictoryDisplay.Count));
             // 구간11 근사5 — 게임에서 제거 영역: 장수만 보여 주는 표시(확인 버튼 없음, 사용자 결정).
-            if (_game.RemovedFromGame.Count > 0)
-                deckBadges.Children.Add(BuildRemovedAreaBadge(_game.RemovedFromGame.Count));
+            if (_bv.RemovedFromGame.Count > 0)
+                deckBadges.Children.Add(BuildRemovedAreaBadge(_bv.RemovedFromGame.Count));
             Grid.SetColumn(deckBadges, 0);
             topRow.Children.Add(deckBadges);
 
@@ -1874,14 +1938,14 @@ namespace MarvelChampionsPC.Ui
 
             // ── 빌런 카드 (맨 오른쪽) — 렉킹 크루·네 기사는 4명, 타워 디펜스는 빌런 2명 + 메인 음모 2장을 한 줄로
             //   네 기사(four_horsemen)는 기사별 연결 음모가 없어 체력바·장착물·활성 표시만 같은 칸에 그린다.
-            if (_game.IsWreckingCrew || _game.IsTowerDefense || _game.IsSinisterSix || _game.IsFourHorsemen)
+            if (_bv.IsWreckingCrew || _bv.IsTowerDefense || _bv.IsSinisterSix || _bv.IsFourHorsemen)
             {
                 // v1.9.11 — 렉킹 크루 전용 배치.
                 //   빌런 4명을 한 줄로 세우고, 각 빌런 '바로 아래'에 자기 체력바 · 자기 장착 카드 ·
                 //   자기 부가 음모(+위협바)를 묶어 한 칸으로 보여 준다. 누구 체력/장착물인지 한눈에 보이게.
                 //   (전에는 체력바가 위쪽 띠에 따로 모여 있고 장착 카드가 왼쪽 칸에 뭉쳐 있었다.)
                 // v3.3 — 시니스터 식스는 6명이라 칸 폭을 줄인다(가로 스크롤 없이 한 줄).
-                double crewCell = _game.IsSinisterSix ? 122 : 160;
+                double crewCell = _bv.IsSinisterSix ? 122 : 160;
                 double CrewInner = crewCell - 16;   // 카드·바 폭(테두리 2 + 여백 3 + 좌우 간격)
                 var crewBox = new StackPanel
                 {
@@ -1890,22 +1954,22 @@ namespace MarvelChampionsPC.Ui
                     Margin = new Thickness(0, 2, 0, 6)
                 };
                 var crewRow = new Grid { HorizontalAlignment = HorizontalAlignment.Right };
-                int crewCells = _game.IsTowerDefense
-                    ? Math.Max(_game.CrewVillains.Count, _game.TdSchemes.Count)
-                    : _game.IsWreckingCrew
-                        ? Math.Max(_game.CrewVillains.Count, _game.CrewSchemes.Count)
-                        : _game.CrewVillains.Count;
+                int crewCells = _bv.IsTowerDefense
+                    ? Math.Max(_bv.CrewVillains.Count, _bv.TdSchemes.Count)
+                    : _bv.IsWreckingCrew
+                        ? Math.Max(_bv.CrewVillains.Count, _bv.CrewSchemes.Count)
+                        : _bv.CrewVillains.Count;
                 for (int i = 0; i < crewCells; i++)
                     crewRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(crewCell) });
 
-                for (int i = 0; i < _game.CrewVillains.Count; i++)
+                for (int i = 0; i < _bv.CrewVillains.Count; i++)
                 {
-                    Card v = _game.CrewVillains[i];
+                    Card v = _bv.CrewVillains[i];
                     // 연결 음모는 렉킹 크루(CrewSchemes)·타워 디펜스(TdSchemes)만 — 시니스터 식스·네 기사는 없음.
-                    Card scheme = _game.IsTowerDefense
-                        ? (i < _game.TdSchemes.Count ? _game.TdSchemes[i] : null)
-                        : _game.IsWreckingCrew && i < _game.CrewSchemes.Count ? _game.CrewSchemes[i] : null;
-                    bool active = v == _game.ActiveCrewVillain;
+                    Card scheme = _bv.IsTowerDefense
+                        ? (i < _bv.TdSchemes.Count ? _bv.TdSchemes[i] : null)
+                        : _bv.IsWreckingCrew && i < _bv.CrewSchemes.Count ? _bv.CrewSchemes[i] : null;
+                    bool active = v == _bv.ActiveCrewVillain;
                     double inner = CrewInner;
 
                     var stack = new StackPanel();
@@ -1917,7 +1981,7 @@ namespace MarvelChampionsPC.Ui
                     var cardHost = new Grid();
                     cardHost.Children.Add(cv);
                     // 익스트림 — A 아래 B가 있으면 오른쪽 위에 B 배지.
-                    if (i < _game.CrewUnderVillains.Count && _game.CrewUnderVillains[i] != null)
+                    if (i < _bv.CrewUnderVillains.Count && _bv.CrewUnderVillains[i] != null)
                     {
                         var underPill = Theme.Pill("B", Theme.Red, 10);
                         underPill.HorizontalAlignment = HorizontalAlignment.Right;
@@ -1987,12 +2051,12 @@ namespace MarvelChampionsPC.Ui
                         sv.Clicked += OnCardClicked;
                         AttachHover(sv);
                         // 타워 디펜스 — 가속 토큰 배지는 토큰이 놓인 음모 카드에만 붙인다.
-                        if (_game.IsTowerDefense && _game.TdAccelOf(scheme) > 0)
+                        if (_bv.IsTowerDefense && _bv.TdAccelOf(scheme) > 0)
                         {
                             var hostGrid = new Grid();
                             hostGrid.Children.Add(sv);
                             // v3.13.3 — 카드 위쪽 가운데 큰 금색 배지(가시성 보강).
-                            var accelPill = Theme.Pill("가속 +" + _game.TdAccelOf(scheme), Theme.Gold, 15);
+                            var accelPill = Theme.Pill("가속 +" + _bv.TdAccelOf(scheme), Theme.Gold, 15);
                             accelPill.Background = Theme.Hex("#FA10121A");
                             accelPill.BorderBrush = Theme.Gold;
                             accelPill.BorderThickness = new Thickness(2);
@@ -2010,8 +2074,8 @@ namespace MarvelChampionsPC.Ui
                         }
                         _views[scheme.Uid] = sv;
                         // 원작: 이 음모는 위협이 10 이상일 때만 강타자 계열 효과가 발동하고 3만 남는다.
-                        int threatMax = _game.IsTowerDefense ? _game.TdSchemeCap : Game.CrewHardHitterThreshold;
-                        int threatNow = _game.IsTowerDefense && i == 0 ? _game.Threat : scheme.Threat;
+                        int threatMax = _bv.IsTowerDefense ? _bv.TdSchemeCap : Game.CrewHardHitterThreshold;
+                        int threatNow = _bv.IsTowerDefense && i == 0 ? _bv.Threat : scheme.Threat;
                         var sbar = Theme.Bar(inner, 18, threatMax > 0 ? (double)threatNow / threatMax : 0, Theme.ThreatBar,
                             threatNow + " / " + threatMax, Theme.Text);
                         sbar.Margin = new Thickness(0, 3, 0, 0);
@@ -2058,21 +2122,21 @@ namespace MarvelChampionsPC.Ui
                 };
 
                 // v2.0 P5 (D-3) — 캉 시간대 분리 중에는 지금 보고 있는 시간대만 한 줄로 알린다(부가 설명 없음).
-                if (_game.KangTimeSplit)
+                if (_bv.KangTimeSplit)
                 {
                     TextBlock zoneLine = BuildKangZoneLine();
                     if (zoneLine != null) villainCol.Children.Add(zoneLine);
                 }
 
                 // 빌런 카드 — 영웅 카드와 같은 크기(214)의 컴팩트 크롭(하단 특성 글자 밑에서 자른다)
-                var villainView = new CardView(_game.Villain, 214, false, true, CardCrop.Villain)
+                var villainView = new CardView(_bv.Villain, 214, false, true, CardCrop.Villain)
                 {
                     HorizontalAlignment = HorizontalAlignment.Right
                 };
                 villainView.Clicked += OnCardClicked;
                 AttachHover(villainView);
                 villainCol.Children.Add(villainView);
-                _views[_game.Villain.Uid] = villainView;
+                _views[_bv.Villain.Uid] = villainView;
 
                 // 빌런 체력바 — 카드 바로 아래에 붙여 카드 폭 214 에 딱 맞춘다(확정 스펙).
                 var vBar = new Border
@@ -2088,7 +2152,7 @@ namespace MarvelChampionsPC.Ui
                 villainCol.Children.Add(vBar);
 
                 // v3.8 — 빌런 위에 뒷면으로 쌓인 부스트 카드(폭력적 성향 등) — 주황 뒷면으로 보여 준다.
-                if (_game.Villain.FacedownBoosts.Count > 0)
+                if (_bv.Villain.FacedownBoosts.Count > 0)
                 {
                     var boostRow = new StackPanel
                     {
@@ -2096,7 +2160,7 @@ namespace MarvelChampionsPC.Ui
                         HorizontalAlignment = HorizontalAlignment.Right,
                         Margin = new Thickness(0, 4, 0, 0)
                     };
-                    foreach (Card b in _game.Villain.FacedownBoosts)
+                    foreach (Card b in _bv.Villain.FacedownBoosts)
                     {
                         Border plate = CardView.BackPlate(true, 30, 30 / 0.7161, 4);
                         plate.Margin = new Thickness(0, 0, 3, 0);
@@ -2111,15 +2175,15 @@ namespace MarvelChampionsPC.Ui
                 {
                     // 폭 214 안에서 카드가 많으면 가로로 겹쳐 한 줄 유지(오른쪽 정렬 · 선반 높이 고정).
                     // 전에는 ScrollViewer 안 가로 StackPanel이라 넘치는 카드가 잘려 클릭할 수 없었다.
-                    var shelf = BuildAttachmentShelf(_game.Villain.Attachments, 214, VillainAttachW, 4,
+                    var shelf = BuildAttachmentShelf(_bv.Villain.Attachments, 214, VillainAttachW, 4,
                         VillainAttachShelfH, true, (a, av) =>
                         {
                             if (a.Def.Code == "01098") av.ShowHpBar = false;
-                            if (_game.IsRemovableAttachment(a))
+                            if (_bv.IsRemovableAttachment(a))
                             {
                                 av.SetActionable(true);
                                 av.ToolTip = Theme.Tip(a.Name + " 해제",
-                                    "히어로 형태에서 " + _game.AttachmentRequirement(a) + "를 소모해 버립니다.", Theme.Gold);
+                                    "히어로 형태에서 " + _bv.AttachmentRequirement(a) + "를 소모해 버립니다.", Theme.Gold);
                                 ToolTipService.SetInitialShowDelay(av, 120);
                                 ToolTipService.SetShowDuration(av, 20000);
                             }
@@ -2135,7 +2199,7 @@ namespace MarvelChampionsPC.Ui
 
             // ── 메인 음모 (빌런 왼쪽) — 모든 메인 음모는 가로형 원본 그대로(Full)
             // v1.9.5 — 위협바는 카드 '아래'에 카드 가로 길이(240)에 딱 맞춰 붙인다(주황 연속 바).
-            if (_game.IsTowerDefense)
+            if (_bv.IsTowerDefense)
             {
                 // v3.0 — 타워 디펜스: 메인 음모 2장은 각 빌런 칸에 있으므로, 이 자리에는 어벤져스 타워를 둔다.
                 var towerCell = new StackPanel
@@ -2144,18 +2208,18 @@ namespace MarvelChampionsPC.Ui
                     HorizontalAlignment = HorizontalAlignment.Right,
                     Margin = new Thickness(0, 2, 8, 6)
                 };
-                if (_game.TdTower != null)
+                if (_bv.TdTower != null)
                 {
-                    var tv = new CardView(_game.TdTower, 240, false, true, CardCrop.Scheme)
+                    var tv = new CardView(_bv.TdTower, 240, false, true, CardCrop.Scheme)
                     {
                         HorizontalAlignment = HorizontalAlignment.Right
                     };
                     tv.Clicked += OnCardClicked;
                     AttachHover(tv);
                     towerCell.Children.Add(tv);
-                    _views[_game.TdTower.Uid] = tv;
-                    int cap = _game.TdTowerCap;
-                    int dmg = _game.TdTower.Damage;
+                    _views[_bv.TdTower.Uid] = tv;
+                    int cap = _bv.TdTowerCap;
+                    int dmg = _bv.TdTower.Damage;
                     var tb = Theme.Bar(240, 24, cap > 0 ? (double)dmg / cap : 0, Theme.HealthBar,
                         dmg + " / " + cap, Theme.Text);
                     tb.Margin = new Thickness(0, 4, 0, 0);
@@ -2172,7 +2236,7 @@ namespace MarvelChampionsPC.Ui
                 HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(0, 2, 8, 6)
             };
-            var schemeView = new CardView(_game.MainScheme, 240, false, true, CardCrop.Full)
+            var schemeView = new CardView(_bv.MainScheme, 240, false, true, CardCrop.Full)
             {
                 HorizontalAlignment = HorizontalAlignment.Right
             };
@@ -2180,13 +2244,13 @@ namespace MarvelChampionsPC.Ui
             AttachHover(schemeView);
             // v3.7 — 조우 덱을 다시 섞어 쌓인 **가속 토큰**을 메인 음모 카드 위에 배지로 보여 준다.
             UIElement schemeHost = schemeView;
-            if (_game.MainAccel > 0)
+            if (_bv.MainAccel > 0)
             {
                 var hostGrid = new Grid { HorizontalAlignment = HorizontalAlignment.Right };
                 hostGrid.Children.Add(schemeView);
                 // v3.13.3 — 가속은 메인 음모의 위협 증가라 놓치면 안 된다. 카드 위쪽 가운데에
                 //  큰 금색 배지로 띄운다(거의 불투명한 남검정 + 2px 금색 테두리 + 굵은 글씨).
-                var accel = Theme.Pill("가속 +" + _game.MainAccel, Theme.Gold, 16);
+                var accel = Theme.Pill("가속 +" + _bv.MainAccel, Theme.Gold, 16);
                 accel.Background = Theme.Hex("#FA10121A");
                 accel.BorderBrush = Theme.Gold;
                 accel.BorderThickness = new Thickness(2);
@@ -2200,9 +2264,9 @@ namespace MarvelChampionsPC.Ui
                 schemeHost = hostGrid;
             }
             schemeCell.Children.Add(schemeHost);
-            double msRatio = _game.MainSchemeMax > 0 ? (double)_game.Threat / _game.MainSchemeMax : 0;
+            double msRatio = _bv.MainSchemeMax > 0 ? (double)_bv.Threat / _bv.MainSchemeMax : 0;
             var msBar = Theme.Bar(240, 24, msRatio, Theme.ThreatBar,
-                _game.Threat + " / " + _game.MainSchemeMax, Theme.Text);
+                _bv.Threat + " / " + _bv.MainSchemeMax, Theme.Text);
             msBar.Margin = new Thickness(0, 4, 0, 0);
             msBar.ToolTip = Theme.Tip("메인 음모 위협", "0이 되면 승리합니다.", Theme.ThreatBar);
             schemeCell.Children.Add(msBar);
@@ -2210,7 +2274,7 @@ namespace MarvelChampionsPC.Ui
             // 결정8(2026-12-24) — 캉 시간의 지배자(2B) 실물 카드를 메인 음모 칸에
             // 함께 그린다. 중앙 영역 메인 음모라 자기 시간대 3B와 나란히 있고,
             // 위협(—)은 쌓이지 않으며 다른 음모로 갈 가속 토큰만 이곳에 모인다.
-            Card kang2b = _game.Kang2BCardInPlay();
+            Card kang2b = _bv.Kang2BCardInPlay();
             if (kang2b != null)
             {
                 var kangCell = new StackPanel
@@ -2226,7 +2290,7 @@ namespace MarvelChampionsPC.Ui
                 AttachHover(kangView);
                 kangCell.Children.Add(kangView);
                 var kangBar = Theme.Bar(152, 20, 0, Theme.ThreatBar,
-                    "위협 " + kang2b.Threat + " · 가속 " + _game.Kang2BAccel, Theme.Text);
+                    "위협 " + kang2b.Threat + " · 가속 " + _bv.Kang2BAccel, Theme.Text);
                 kangBar.Margin = new Thickness(0, 3, 0, 0);
                 kangBar.ToolTip = Theme.Tip("시간의 지배자 (2B)",
                     "중앙 영역 메인 음모입니다. 다른 음모에 놓일 가속 토큰이 대신 이곳에 놓입니다.",
@@ -2242,7 +2306,7 @@ namespace MarvelChampionsPC.Ui
             //    남는 높이(≈ 70px) 안에서만 쓰므로, 장수가 늘어도 _boardTop 높이가 커지지 않는다(동료/서포트 줄 고정).
             //  · 한 줄 가로 배치 — 폭을 넘치면 오른쪽을 기준으로 겹쳐 놓는다.
             {
-                int fdCount = _game.Active != null ? _game.Active.FacedownEncounters.Count : 0;
+                int fdCount = _bv.Active != null ? _bv.Active.FacedownEncounters.Count : 0;
                 if (fdCount > 0)
                 {
                     var fdShelf = new Canvas
@@ -2269,7 +2333,7 @@ namespace MarvelChampionsPC.Ui
             }
 
             // v3.13.7 — 메인 음모에 장착된 카드(감시 아래 06031 등)를 메인 음모 아래에 보여 준다.
-            if (_game.MainScheme != null && _game.MainScheme.Attachments.Count > 0)
+            if (_bv.MainScheme != null && _bv.MainScheme.Attachments.Count > 0)
             {
                 var msAttachWrap = new WrapPanel
                 {
@@ -2277,7 +2341,7 @@ namespace MarvelChampionsPC.Ui
                     HorizontalAlignment = HorizontalAlignment.Right,
                     Margin = new Thickness(0, 4, 0, 0)
                 };
-                foreach (Card att in _game.MainScheme.Attachments)
+                foreach (Card att in _bv.MainScheme.Attachments)
                 {
                     var av = new CardView(att, 64, false, false, CardCrop.Full);
                     av.Margin = new Thickness(0, 0, 4, 4);
@@ -2291,9 +2355,9 @@ namespace MarvelChampionsPC.Ui
 
             // v1.9.12 — 렉킹 크루: 크루 전용 4종 외에 '추가 부가 음모'가 나오면 메인 음모 '아래'에 붙인다.
             //   (빌런 칸(오른쪽)에 붙는 자기 부가 음모 4장과 섞이지 않게 메인 음모 아래 한 칸으로 둔다.)
-            if (_game.IsWreckingCrew)
+            if (_bv.IsWreckingCrew)
             {
-                var extraSchemes = _game.SideSchemes.Where(s => !_game.CrewSchemes.Contains(s)).ToList();
+                var extraSchemes = _bv.SideSchemes.Where(s => !_bv.CrewSchemes.Contains(s)).ToList();
                 if (extraSchemes.Count > 0)
                 {
                     var extraWrap = new WrapPanel
@@ -2314,7 +2378,7 @@ namespace MarvelChampionsPC.Ui
                             AttachHover(sv);
                             var cell = new StackPanel { Margin = new Thickness(0, 0, 8, 6) };
                             cell.Children.Add(sv);
-                            int baseThreat = _game.SideSchemeBaseThreat(sc);   // 웨이브1 검수 A — 인당 시작 위협이면 분모도 인원 곱한 총량
+                            int baseThreat = _bv.SideSchemeBaseThreat(sc);   // 웨이브1 검수 A — 인당 시작 위협이면 분모도 인원 곱한 총량
                             double r = baseThreat > 0 ? (double)sc.Threat / baseThreat : 0;
                             var bar = Theme.Bar(152, 20, r, Theme.ThreatBar, sc.Threat + " / " + baseThreat, Theme.Text);
                             bar.Margin = new Thickness(0, 3, 0, 0);
@@ -2329,7 +2393,7 @@ namespace MarvelChampionsPC.Ui
             }
             Grid.SetColumn(schemeCell, 3);
             topRow.Children.Add(schemeCell);
-            _views[_game.MainScheme.Uid] = schemeView;
+            _views[_bv.MainScheme.Uid] = schemeView;
             }
 
             // ── 부가 음모 (메인 음모 왼쪽, 넘치면 다음 줄로)
@@ -2337,8 +2401,8 @@ namespace MarvelChampionsPC.Ui
             // v1.9.12 — 렉킹 크루의 '추가 부가 음모'는 메인 음모 아래에 그린다(위 crew 분기).
             // v3.7 (2-1 확정 규칙) — 해결 전까지 필드에 남는 의무 카드(11018~11021 · 세상의 무게 등)도
             //  이 **부가 음모 칸**에 함께 놓는다.
-            var obligationCards = _game.Play.Where(c => c.Def.Kind == CardType.Obligation).ToList();
-            if ((!_game.IsWreckingCrew && _game.SideSchemes.Count > 0) || obligationCards.Count > 0)
+            var obligationCards = _bv.Play.Where(c => c.Def.Kind == CardType.Obligation).ToList();
+            if ((!_bv.IsWreckingCrew && _bv.SideSchemes.Count > 0) || obligationCards.Count > 0)
             {
                 var sideWrap = new WrapPanel
                 {
@@ -2359,10 +2423,10 @@ namespace MarvelChampionsPC.Ui
                     sideWrap.Children.Add(obCell);
                     _views[ob.Uid] = ov;
                 }
-                foreach (Card sc in _game.SideSchemes)
+                foreach (Card sc in _bv.SideSchemes)
                 {
-                    if (sc == _game.MainScheme) continue;   // 구간11 근사6 — 목록에 든 자기 시간대 3B는 메인 음모 칸에 이미 있다(다른 시간대 3B는 여기 보인다)
-                    if (_game.IsWreckingCrew && _game.CrewSchemes.Contains(sc)) continue;   // 크루 음모는 빌런 칸에
+                    if (sc == _bv.MainScheme) continue;   // 구간11 근사6 — 목록에 든 자기 시간대 3B는 메인 음모 칸에 이미 있다(다른 시간대 3B는 여기 보인다)
+                    if (_bv.IsWreckingCrew && _bv.CrewSchemes.Contains(sc)) continue;   // 크루 음모는 빌런 칸에
                     var sv = new CardView(sc, 152, false, true, CardCrop.Scheme)
                     {
                         VerticalAlignment = VerticalAlignment.Top
@@ -2375,8 +2439,8 @@ namespace MarvelChampionsPC.Ui
                     cell.Children.Add(sv);
                     // v1.9.11 — 부가 음모 위협바: 렉킹 크루 크루 음모는 최대 10 기준
                     //   (인쇄 위협을 최대값으로 쓰면 5~6에서 이미 꽉 차 10을 넘기는 것이 보이지 않았다.)
-                    int baseThreat = _game.SideSchemeBaseThreat(sc);   // 웨이브1 검수 A — 인당 시작 위협이면 분모도 인원 곱한 총량
-                    bool crewScheme = _game.IsWreckingCrew && _game.CrewSchemes.Contains(sc);
+                    int baseThreat = _bv.SideSchemeBaseThreat(sc);   // 웨이브1 검수 A — 인당 시작 위협이면 분모도 인원 곱한 총량
+                    bool crewScheme = _bv.IsWreckingCrew && _bv.CrewSchemes.Contains(sc);
                     int barMax = crewScheme ? Game.CrewHardHitterThreshold : baseThreat;
                     double r = barMax > 0 ? (double)sc.Threat / barMax : 0;
                     string barText = crewScheme ? sc.Threat + " / " + Game.CrewHardHitterThreshold : sc.Threat.ToString();
@@ -2394,7 +2458,7 @@ namespace MarvelChampionsPC.Ui
 
             // ── 하수인 (메인 음모 왼쪽)
             // v1.9.12 — 렉킹 크루도 하수인을 여기(메인 음모 왼쪽)에 그린다(예전에는 빌런 칸 아래).
-            if (_game.Minions.Count > 0)
+            if (_bv.Minions.Count > 0)
             {
                 var minionCol = new StackPanel
                 {
@@ -2408,7 +2472,7 @@ namespace MarvelChampionsPC.Ui
                 minionCol.Children.Add(head);
                 // v1.8.5 — 한 줄에 더 많이 놓이도록 폭을 넓게 쓰고(빈칸까지 채운다), 새 하수인은 오른쪽 밖에서 들어온다.
                 var wrap = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
-                foreach (Card m in _game.Minions)
+                foreach (Card m in _bv.Minions)
                 {
                     var mv = new CardView(m, 118, false, true, CardCrop.Hand) { ShowHpBar = true };
                     mv.RefreshVisual();
@@ -2426,7 +2490,7 @@ namespace MarvelChampionsPC.Ui
                     UIElement minionBadges = null;
                     {
                         // v3.13 — 인쇄 공격력이 X(-1)인 하수인은 -(-1)이 +1 배지로 새지 않게 한다.
-                        int matk = m.Def.Atk < 0 ? _game.MinionAtk(m) : Math.Max(0, _game.MinionAtk(m) - m.Def.Atk);
+                        int matk = m.Def.Atk < 0 ? _bv.MinionAtk(m) : Math.Max(0, _bv.MinionAtk(m) - m.Def.Atk);
                         minionBadges = BonusBadges(matk, m.TempThw, m.TempDef);
                     }
                     if (m.Attachments.Count > 0 || minionBadges != null)
@@ -2454,7 +2518,7 @@ namespace MarvelChampionsPC.Ui
             else _boardStack.Children.Add(topRow);
 
             // 이번 갱신에 사라진 하수인은 기억에서 지운다(다시 등장하면 슬라이드 연출을 새로 한다).
-            var liveMinions = new HashSet<string>(_game.Minions.Select(m => m.Uid));
+            var liveMinions = new HashSet<string>(_bv.Minions.Select(m => m.Uid));
             foreach (string uid in _knownMinions.Where(u => !liveMinions.Contains(u)).ToList()) _knownMinions.Remove(uid);
 
             // ── 플레이 영역: 동료 / 업그레이드 / 서포트 칸 분리
@@ -2494,16 +2558,16 @@ namespace MarvelChampionsPC.Ui
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             var allies = BuildZoneRow("동료", Theme.Red,
-                _game.Play.Where(c => c.Def.Kind == CardType.Ally), AllyCardW, true);
+                _bv.Play.Where(c => c.Def.Kind == CardType.Ally), AllyCardW, true);
             // v3.13.3 — 아이덴티티에 장착된 업그레이드(명예 어벤져 등)도 업그레이드 칸에 함께 놓는다.
-            var upgradeCards = _game.Play.Where(c => c.Def.Kind == CardType.Upgrade &&
+            var upgradeCards = _bv.Play.Where(c => c.Def.Kind == CardType.Upgrade &&
                     !(c.FaceDown && (Game.IsDensityForm(c.Def.Code) || Game.IsMassForm(c.Def.Code) || Game.IsPhoenixForceCard(c.Def.Code))))
-                .Concat(_game.Identity != null
-                    ? _game.Identity.Attachments.Where(a => a.Def != null && a.Def.Kind == CardType.Upgrade)
+                .Concat(_bv.Identity != null
+                    ? _bv.Identity.Attachments.Where(a => a.Def != null && a.Def.Kind == CardType.Upgrade)
                     : Enumerable.Empty<Card>());
             var upgrades = BuildZoneRow("업그레이드", Theme.Blue, upgradeCards, TightCardW, false);
             var supports = BuildZoneRow("서포트", Theme.Green,
-                _game.Play.Where(c => c.Def.Kind == CardType.Support), TightCardW, false);
+                _bv.Play.Where(c => c.Def.Kind == CardType.Support), TightCardW, false);
 
             Grid.SetColumn(allies, 0);
             Grid.SetColumn(upgrades, 2);
@@ -2519,12 +2583,12 @@ namespace MarvelChampionsPC.Ui
             // UI 버튼 전수 점검(2026-12-26) — 환경 카드는 공개된 플레이어 영역에 들어가므로
             // 활성 플레이어 영역만 보면 2인 게임에서 상대 턴에 환경 카드가 화면에서 사라지고
             // 행동 있는 환경(네뷸라의 함선 등)을 상대가 쓸 수 없었다. 전 영역에서 모은다.
-            var envs = _game.AllPlay.Where(c => c.Def.Kind == CardType.Environment).Distinct().ToList();
+            var envs = _bv.AllPlay.Where(c => c.Def.Kind == CardType.Environment).Distinct().ToList();
             var outer = new StackPanel();
             outer.Children.Add(row);
             // v3.15.1 — 뒷면 조우 카드는 이제 메인 음모 아래(고정 높이 선반)에 놓는다.
             //  메인 음모 칸이 없는 배치(렌킹 크루 · 타워 디펜스 · 시니스터 식스)에서만 예전처럼 이 줄에 남긴다.
-            bool showFacedownHere = _game.IsWreckingCrew || _game.IsTowerDefense || _game.IsSinisterSix;
+            bool showFacedownHere = _bv.IsWreckingCrew || _bv.IsTowerDefense || _bv.IsSinisterSix;
             var extraPanel = BuildExtraAreaRow(envs, showFacedownHere);
             if (extraPanel != null) outer.Children.Add(extraPanel);
             return outer;
@@ -2547,7 +2611,7 @@ namespace MarvelChampionsPC.Ui
             //    메인 음모 칸이 없는 배치(크루·타워·시니스터 식스)에서만 이 자리에 남긴다.
             if (showFacedown)
             {
-                foreach (Card f in _game.Active.FacedownEncounters)
+                foreach (Card f in _bv.Active.FacedownEncounters)
                 {
                     Border plate = CardView.BackPlate(true, 54, 54 / 0.7161, 6);
                     plate.Margin = new Thickness(0, 0, 6, 6);
@@ -2568,27 +2632,27 @@ namespace MarvelChampionsPC.Ui
                     var av = new CardView(a, 70, false, true, CardCrop.Tight) { Margin = new Thickness(0, 0, 6, 6) };
                     av.Clicked += OnCardClicked;
                     AttachHover(av);
-                    if (_game.IsRemovableAttachment(a))
+                    if (_bv.IsRemovableAttachment(a))
                     {
                         av.SetActionable(true);
                         av.ToolTip = Theme.Tip(a.Name + " 해제",
-                            "히어로 형태에서 " + _game.AttachmentRequirement(a) + "를 소모해 버립니다.", Theme.Gold);
+                            "히어로 형태에서 " + _bv.AttachmentRequirement(a) + "를 소모해 버립니다.", Theme.Gold);
                     }
                     line.Children.Add(av);
                     _views[a.Uid] = av;
                 }
             }
             // 2) 수집품(컬렉션) — v2.7 갤럭시의 수배자들. 카드를 누르면 1B 히어로 행동.
-            if (_game.Collection.Count > 0) line.Children.Add(ExtraAreaLabel("수집품", line.Children.Count > 0));
-            foreach (Card c in _game.Collection)
+            if (_bv.Collection.Count > 0) line.Children.Add(ExtraAreaLabel("수집품", line.Children.Count > 0));
+            foreach (Card c in _bv.Collection)
             {
                 var v = new CardView(c, 70, false, true, CardCrop.Tight) { Margin = new Thickness(0, 0, 6, 6) };
                 Card captured = c;
-                if (_game.GmwCollectionActionAvailable)
+                if (_bv.GmwCollectionActionAvailable)
                 {
                     v.SetActionable(true);
                     v.ToolTip = Theme.Tip("수집품에서 버리기", "히어로를 소진해 이 카드를 소유자의 버린 더미로 보냅니다. (플레이어당 라운드 1회)", Theme.Gold);
-                    v.Clicked += _ => { _game.GmwCollectionAction(captured); Refresh(); };
+                    v.Clicked += _ => { _bv.GmwCollectionAction(captured); Refresh(); };
                 }
                 AttachHover(v);
                 line.Children.Add(v);
@@ -2598,7 +2662,7 @@ namespace MarvelChampionsPC.Ui
             //    이름표 + 카드 한 줄로, 체력바와 붙은 카드까지 함께 그린다.
             //    임무 동료는 플레이어 통제 밖이라 클릭해도 조준이 시작되지 않고
             //    (Play에 없음), 임무 하수인도 Enemies 밖이라 공격 대상으로 잡히지 않는다.
-            var missionCards = _game.W83MissionAllies.Concat(_game.W83MissionMinions).ToList();
+            var missionCards = _bv.W83MissionAllies.Concat(_bv.W83MissionMinions).ToList();
             if (missionCards.Count > 0)
                 line.Children.Add(ExtraAreaLabel("임무 지역", line.Children.Count > 0));
             foreach (Card c in missionCards)
@@ -2676,10 +2740,10 @@ namespace MarvelChampionsPC.Ui
         private void HeroBonuses(out int atk, out int thw, out int def)
         {
             atk = 0; thw = 0; def = 0;
-            if (_game == null || _game.HeroDef == null) return;
-            atk = _game.HeroAtk - _game.HeroDef.Atk;
-            thw = _game.HeroThw - _game.HeroDef.Thw;
-            def = _game.HeroDef_ - _game.HeroDef.Def;
+            if (_bv == null || _bv.HeroDef == null) return;
+            atk = _bv.HeroAtk - _bv.HeroDef.Atk;
+            thw = _bv.HeroThw - _bv.HeroDef.Thw;
+            def = _bv.HeroDef_ - _bv.HeroDef.Def;
         }
 
         /// <summary>
@@ -2769,8 +2833,8 @@ namespace MarvelChampionsPC.Ui
                 UIElement allyBadges = null;
                 if (allyRow)
                 {
-                    int aatk = Math.Max(0, _game.AllyAtk(c) - c.Def.Atk);
-                    int athw = Math.Max(0, _game.AllyThw(c) - c.Def.Thw);
+                    int aatk = Math.Max(0, _bv.AllyAtk(c) - c.Def.Atk);
+                    int athw = Math.Max(0, _bv.AllyThw(c) - c.Def.Thw);
                     allyBadges = BonusBadges(aatk, athw, 0);
                 }
 
@@ -2883,8 +2947,13 @@ namespace MarvelChampionsPC.Ui
                 // 탭은 전부 클릭으로 발동하고, 상세는 호버로 본다(선반 카드와 같은 방식).
                 tab.MouseLeftButtonUp += (s, e) =>
                 {
-                    if (attach.Def != null && _game.CanActivate(attach) &&
-                        _game.Phase == Phase.Player && !_engineBusy && !_game.GameEnded &&
+                    if (_bv.IsGuest)
+                    {
+                        if (attach.Def != null && _bv.CanActivate(attach)) GuestSendCmd("activate", GuestUidArg(attach.Uid));
+                        else ShowCardDetail(attach, tab);
+                    }
+                    else if (attach.Def != null && _bv.CanActivate(attach) &&
+                        _bv.Phase == Phase.Player && !_engineBusy && !_bv.GameEnded &&
                         _pay == null && _choice == null)
                         Do(() => _game.ActivateCard(attach));
                     else
@@ -2898,14 +2967,14 @@ namespace MarvelChampionsPC.Ui
         /// <summary>빌런 체력바 — 빌런 카드 위에 붙는 형태(이름 텍스트 없이 상태 표시 + 체력/방어막).</summary>
         private UIElement BuildVillainBar()
         {
-            int max = _game.Villain.MaxHp;
-            int hp = Math.Max(0, max - _game.Villain.Damage);
+            int max = _bv.Villain.MaxHp;
+            int hp = Math.Max(0, max - _bv.Villain.Damage);
 
             var sp = new StackPanel();
 
             var pills = new WrapPanel();
             // 보복 등 인쇄 키워드 — 빌런 보드에도 표시한다(v1.8.3)
-            int ret = _game.VillainRetaliate;
+            int ret = _bv.VillainRetaliate;
             if (ret > 0)
             {
                 var rp = Theme.Pill("보복 " + ret, Theme.Red, 11);
@@ -2923,12 +2992,12 @@ namespace MarvelChampionsPC.Ui
                 sp.Children.Add(pills);
             }
 
-            double hpRatio = _game.Villain.NoHitPoints ? 1 : (max > 0 ? (double)hp / max : 0);
-            string hpLabel = _game.Villain.NoHitPoints ? "∞" : hp + " / " + max;
+            double hpRatio = _bv.Villain.NoHitPoints ? 1 : (max > 0 ? (double)hp / max : 0);
+            string hpLabel = _bv.Villain.NoHitPoints ? "∞" : hp + " / " + max;
 
             // v1.9.5 — 피해 흡수 장착(강화 라이노 슈트 01098 · 크로스본즈의 방어구 04065)이 있으면
             //   체력바를 140 으로 줄이고 오른쪽에 방어막바 68 을 나란히 놓아 합이 빌런 카드 폭 214 가 되게 한다.
-            List<Card> shields = _game.Villain.Attachments
+            List<Card> shields = _bv.Villain.Attachments
                 .Where(a => a.Def.Code == "01098" || a.Def.Code == "04065").ToList();
             if (shields.Count > 0)
             {
@@ -3017,8 +3086,8 @@ namespace MarvelChampionsPC.Ui
         private void RefreshHand()
         {
             UiTree.Clear(_handStack);
-            if (_game == null || _game.Identity == null) return;
-            _handDown = _game.Phase == Phase.Villain && !_game.GameEnded;
+            if (_bv == null || _bv.Identity == null) return;
+            _handDown = _bv.Phase == Phase.Villain && !_bv.GameEnded;
             bool animate = _handDown != _handDownPrev;
             // v2.0 P4 — 다른 플레이어의 매트를 보는 동안에는 그 손패를 어둡게 표시한다(8.1 D-6).
             bool dimHand = IsDuo && !ViewingActive;
@@ -3027,7 +3096,7 @@ namespace MarvelChampionsPC.Ui
             var freshDelay = new List<int>();
             var seen = new HashSet<string>();
             HashSet<string> prev = _lastHandIds;
-            foreach (Card c in _game.Hand)
+            foreach (Card c in _bv.Hand)
             {
                 var cv = new CardView(c, 150, false, true, CardCrop.Hand) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 2, 0) };
                 cv.Clicked += OnCardClicked;
@@ -3077,7 +3146,7 @@ namespace MarvelChampionsPC.Ui
                 seen.Add(c.Uid);
             }
 
-            if (_game.Hand.Count == 0)
+            if (_bv.Hand.Count == 0)
             {
                 var none = Theme.Txt("손패가 없습니다.", 12, Theme.Dim);
                 none.Margin = new Thickness(10);
@@ -3232,9 +3301,17 @@ namespace MarvelChampionsPC.Ui
 
         private void ToggleLog()
         {
+            if (_guestBoardLayer != null) { ToggleGuestLog(); return; }
             _logOpen = !_logOpen;
             _logPanel.Visibility = _logOpen ? Visibility.Visible : Visibility.Collapsed;
             if (_logOpen) _logScroll.ScrollToEnd();
+        }
+
+        /// <summary>상단 [메뉴] 버튼 — 멀티 보드에서는 [방 나가기]로 바뀌어 확인 창을 띄운다.</summary>
+        private void OnTopMenuClick()
+        {
+            if (_guestBoardLayer != null) { RequestGuestLeave(); return; }
+            ShowGameMenu();
         }
 
         // v1.8.5 — 상단 '소리' 버튼은 없어졌다. 소리는 인게임 [메뉴] → 설정에서 켜고 끈다.
@@ -3244,6 +3321,8 @@ namespace MarvelChampionsPC.Ui
         private void OnCardClicked(CardView view)
         {
             if (view == null || view.Card == null) return;
+            // 멀티 보드(PC 호스트 로컬 · PC 게스트) — 같은 카드 클릭을 호스트 명령으로 보낸다(GuestBoardView.cs).
+            if (_guestBoardLayer != null) { GuestOnCardClicked(view); return; }
 
             // 1) 결제 중
             if (_pay != null)
@@ -4834,12 +4913,12 @@ namespace MarvelChampionsPC.Ui
         /// <summary>덱 / 버린 카드 버튼의 숫자를 갱신한다.</summary>
         private void RefreshPileButtons()
         {
-            if (_game == null) return;
-            if (_btnDeck != null) SetButtonText(_btnDeck, "덱 (" + _game.Deck.Count + ")");
+            if (_bv == null) return;
+            if (_btnDeck != null) SetButtonText(_btnDeck, "덱 (" + _bv.DeckCount + ")");
             if (_btnDiscard != null)
             {
-                SetButtonText(_btnDiscard, "버린 카드 (" + _game.Discard.Count + ")");
-                bool playable = _game.CanPlayLockjawFromDiscard;
+                SetButtonText(_btnDiscard, "버린 카드 (" + _bv.DiscardCount + ")");
+                bool playable = _bv.CanPlayLockjawFromDiscard;
                 _btnDiscard.BorderBrush = playable ? Theme.Gold : Theme.Line;
                 _btnDiscard.BorderThickness = new Thickness(playable ? 1.5 : 1);
             }
@@ -6023,25 +6102,25 @@ namespace MarvelChampionsPC.Ui
             if (card == null || anchor == null || _hover == null) return;
             BringHoverToFront();
             CardHover.Host = _hover;
-            CardHover.CurrentForm = _game != null ? _game.Form : (Form?)null;
+            CardHover.CurrentForm = _bv != null ? _bv.Form : (Form?)null;
             // v3.7 (4-7) — 비전 밀도 형태는 마우스를 올리면 두 면을 함께 보여 준다.
             CardHover.PairCard = null;
-            if (_game != null && card.Def != null && Game.IsDensityForm(card.Def.Code))
+            if (_bv != null && card.Def != null && Game.IsDensityForm(card.Def.Code))
             {
                 string other = card.Def.Code == "26002" ? "26002b" : "26002";
-                CardHover.PairCard = _game.Play.FirstOrDefault(x => x.Def != null && x.Def.Code == other) ?? new Card(CardDatabase.Get(other));
+                CardHover.PairCard = _bv.Play.FirstOrDefault(x => x.Def != null && x.Def.Code == other) ?? new Card(CardDatabase.Get(other));
             }
             // v3.9 — 섀도우캣 질량 형태도 두 면을 함께 보여 준다.
-            if (_game != null && card.Def != null && Game.IsMassForm(card.Def.Code))
+            if (_bv != null && card.Def != null && Game.IsMassForm(card.Def.Code))
             {
                 string other = card.Def.Code == "32031a" ? "32031b" : "32031a";
-                CardHover.PairCard = _game.Play.FirstOrDefault(x => x.Def != null && x.Def.Code == other) ?? new Card(CardDatabase.Get(other));
+                CardHover.PairCard = _bv.Play.FirstOrDefault(x => x.Def != null && x.Def.Code == other) ?? new Card(CardDatabase.Get(other));
             }
             // v3.12 — 피닉스 포스(억제/해방)도 두 면을 함께 보여 준다.
-            if (_game != null && card.Def != null && Game.IsPhoenixForceCard(card.Def.Code))
+            if (_bv != null && card.Def != null && Game.IsPhoenixForceCard(card.Def.Code))
             {
                 string other = card.Def.Code == "34002a" ? "34002b" : "34002a";
-                CardHover.PairCard = _game.Play.FirstOrDefault(x => x.Def != null && x.Def.Code == other) ?? new Card(CardDatabase.Get(other));
+                CardHover.PairCard = _bv.Play.FirstOrDefault(x => x.Def != null && x.Def.Code == other) ?? new Card(CardDatabase.Get(other));
             }
             _hover.Show(card, anchor);
         }

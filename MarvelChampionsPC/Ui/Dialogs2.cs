@@ -1180,6 +1180,14 @@ namespace MarvelChampionsPC.Ui
         /// <summary>덱 (N장) — 고유카드 → 성향 → 공용, 각 그룹 안에서 종류 → 코스트 순.</summary>
         private void OpenDeckPile()
         {
+            if (_guestBoardLayer != null)
+            {
+                // 멀티 보드 — 상대 덱은 비공개, 내 덱도 호스트만 안다(장수만 보여 준다).
+                if (_bv == null) return;
+                Audio.Play(SoundKind.Click);
+                ShowCardPile($"덱 ({_bv.DeckCount}장)", new List<Card>(), false);
+                return;
+            }
             if (_game == null) return;
             Audio.Play(SoundKind.Click);
             // v2.0 P4 — 보고 있는 플레이어의 덱을 보여 준다.
@@ -1195,6 +1203,18 @@ namespace MarvelChampionsPC.Ui
         /// <summary>버린 카드 (N장) — 카드 목록만. 인보케이션 버린 더미는 아래 칸으로 붙는다(v1.8.6).</summary>
         private void OpenDiscardPileList()
         {
+            if (_guestBoardLayer != null)
+            {
+                if (_bv == null) return;
+                Audio.Play(SoundKind.Click);
+                var gsections = new List<KeyValuePair<string, List<Card>>>();
+                if (_bv.InvocationDiscard.Count > 0)
+                    gsections.Add(new KeyValuePair<string, List<Card>>(
+                        $"인보케이션 버린 더미 ({_bv.InvocationDiscard.Count}장)",
+                        _bv.InvocationDiscard.ToList()));
+                ShowCardPile($"버린 카드 ({_bv.DiscardCount}장)", _bv.Discard.ToList(), false, gsections);
+                return;
+            }
             if (_game == null) return;
             Audio.Play(SoundKind.Click);
             // v2.0 P4 — 보고 있는 플레이어의 버린 더미를 보여 준다.
@@ -1213,6 +1233,13 @@ namespace MarvelChampionsPC.Ui
         /// <summary>승리 (N장) — 조우 덱 오른쪽 숫자 버튼으로 여는 카드 목록(보기 전용).</summary>
         private void OpenVictoryDisplay()
         {
+            if (_guestBoardLayer != null)
+            {
+                if (_bv == null) return;
+                Audio.Play(SoundKind.Click);
+                ShowCardPile($"승리 ({_bv.VictoryDisplay.Count}장)", _bv.VictoryDisplay.ToList(), false);
+                return;
+            }
             if (_game == null) return;
             Audio.Play(SoundKind.Click);
             ShowCardPile($"승리 ({_game.VictoryDisplay.Count}장)", _game.VictoryDisplay.ToList(), false);

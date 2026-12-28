@@ -13,27 +13,34 @@ using MarvelChampionsPC.Multi;
 namespace MarvelChampionsPC.Ui
 {
     /// <summary>
-    /// 멀티모드 PC WPF 게스트(M-2) — 호스트 state(GuestNet 스냅샷) JSON 을 PC 보드 모양으로 그리는 읽기 전용 보드 화면.
-    ///  · 내 매트: 호스트 스냅샷의 top-level(hero·hand·allies·upgrades·supports·events·deckCount·discardCount).
-    ///  · ◀/▶ 상대 매트 전환: opponent 블록(+캉 시간대 분리 시 상대 시간대)을 같은 자리에 읽기 전용으로 그린다.
-    ///    전환 자체는 어떤 action 도 보내지 않는다. 상대 손패는 장수만(뒷면) — 관전(spectating)이면 공개.
-    ///  · 카드 상세 hover/peek 허용(모든 카드 타일 — 상대 매트 포함).
-    ///  · 행동은 기존 명령 이름 그대로 릴레이 action 으로 보낸다(play · activate · attackTarget · thwartTarget · flip · heroAbility · recover · endTurn · answer · pay · cancel).
-    ///  · 기존 PC 토큰(Theme·CardView.LoadImage·LoadBackImage)만 쓴다 — 새 디자인 언어 없음.
+    /// 멀티모드 PC 보드(PC 호스트 로컬 + PC 게스트) — 2026-12-28 전면 재사용 개편.
+    ///
+    ///  · 새 보드/새 멀리건/새 텍스트 프리뷰를 만들지 않는다. 화면의 보드는 **MainWindow 의 실제 듀오 보드**
+    ///    (`_content` — BuildLayout 의 패널/히어로 패널/보드 패널/손패 줄/상태바)를 그대로 쓰고,
+    ///    호스트 스냅샷을 <see cref="BoardView"/>(BoardView.cs)로 풀어 기존 렌더러
+    ///    `RefreshTop`·`RefreshHero`·`RefreshMatBar`·`RefreshBoard`·`RefreshHand`·`RefreshPileButtons` 를 **직접 호출**한다.
+    ///  · 마우스오버 카드 그림은 기존 `AttachHover` → `ShowCardDetail` → `CardHoverLayer.Show`(300px 카드 이미지 + 설명)를 그대로 쓴다.
+    ///  · 멀리건 창은 기존 `ShowMulligan` 과 같은 빌더 `BuildMulliganOverlay`(딤 + 파란 테두리 패널 + 140px 카드 줄 + [시작])를 그대로 쓴다.
+    ///  · 멀티 전용으로 얹는 것은 최소 오버레이뿐이다 —
+    ///    상단 [방 나가기] / 전투 로그(스냅샷 로그) · 대납 바([지원]/[반환], 카드는 직접 클릭 선택) ·
+    ///    쉬는 시간 44046 카드 창 · 승리/패배 [시나리오 선택]/[나가기] · 선택/결제/부스트 확인 창 · 방 나가기 확인.
     /// </summary>
     public sealed partial class MainWindow
     {
+        // 멀티 전용 오버레이 레이어 — 아래의 _content(진짜 듀오 보드)를 가리지 않는 투명 레이어.
         private Grid _guestBoardLayer;
-        private Grid _guestRoot;
         private Grid _guestOverlay;
-        private Border _guestPeek;
         private TextBlock _guestBreakBadgeText;
         private TextBlock _guestBreakTimerText;
         private readonly HashSet<int> _guestPaySel = new HashSet<int>();
         private int _guestPayPromptId = -1;
         private readonly HashSet<string> _guestMulliganSel = new HashSet<string>();
+        private bool _guestMulliganSent;
+        private bool _guestMulliganShown;
         private bool _guestLogOpen;
         private bool _guestLeaveConfirm;
+        private string _guestArmedUid = "";
+        private bool _guestArmedHero;
 
         // ══════════════════════════════════════════════════════════════════════
         //  레이어 · 진입/이탈
@@ -55,20 +62,23 @@ namespace MarvelChampionsPC.Ui
         private void EnsureGuestBoardLayers()
         {
             if (_guestBoardLayer != null) return;
-            _guestBoardLayer = new Grid { Background = Theme.Bg };
+            // Background=null — 빈 곳은 클릭이 아래의 진짜 보드(_content)로 그대로 통과한다.
+            _guestBoardLayer = new Grid { Background = null };
             Panel.SetZIndex(_guestBoardLayer, 60);
-            _guestRoot = new Grid();
             _guestOverlay = new Grid { Background = null };
-            _guestBoardLayer.Children.Add(_guestRoot);
             _guestBoardLayer.Children.Add(_guestOverlay);
             _overlay.Children.Add(_guestBoardLayer);
             _guestBreakBadgeText = null;
             _guestBreakTimerText = null;
-            _guestPeek = null;
             _guestLogOpen = false;
             _guestLeaveConfirm = false;
             _guestPaySel.Clear();
             _guestPayPromptId = -1;
+            _guestMulliganSel.Clear();
+            _guestMulliganSent = false;
+            _guestMulliganShown = false;
+            _guestArmedUid = "";
+            _guestArmedHero = false;
         }
 
         private void RemoveGuestBoardScreen()
@@ -78,17 +88,26 @@ namespace MarvelChampionsPC.Ui
                 try { _overlay.Children.Remove(_guestBoardLayer); } catch { }
                 _guestBoardLayer = null;
             }
-            _guestRoot = null;
             _guestOverlay = null;
-            _guestPeek = null;
             _guestBreakBadgeText = null;
             _guestBreakTimerText = null;
             _guestLogOpen = false;
             _guestLeaveConfirm = false;
+            _guestMulliganSent = false;
+            _guestMulliganShown = false;
+            _guestMulliganSel.Clear();
+            _guestPaySel.Clear();
+            _guestArmedUid = "";
+            _guestArmedHero = false;
+            if (_btnTopLog != null) SetButtonText(_btnTopLog, "전투 로그");
+            if (_btnTopMenu != null) SetButtonText(_btnTopMenu, "메뉴");
+            if (_logPanel != null) _logPanel.Visibility = Visibility.Collapsed;
+            _logOpen = false;
+            if (_hover != null) _hover.Hide();
         }
 
         // ══════════════════════════════════════════════════════════════════════
-        //  보드 본문
+        //  보드 본문 — 스냅샷을 BoardView 로 풀어 실제 듀오 보드 렌더러를 그대로 부른다
         // ══════════════════════════════════════════════════════════════════════
 
         private void RenderGuestBoard()
@@ -97,293 +116,288 @@ namespace MarvelChampionsPC.Ui
             EnsureGuestBoardLayers();
             JsonObject snap = _multiState.Snapshot;
             MultiOverlay ov = _multiState.Overlay ?? new MultiOverlay();
-            _guestRoot.Children.Clear();
+
+            BoardView bv = BoardView.FromSnapshot(snap, ov);
+            if (bv == null) return;
+            _bv = bv;
+
+            // 호버 카드 그림 — 실제 PC 카드 상세 레이어(CardHoverLayer)가 스냅샷 카드를 보여 준다.
+            CardHover.InGame = true;
+            CardHover.LiveGame = null;
+            CardHover.CurrentForm = bv.Form;
+            CardHover.Host = _hover;
+            CardHover.Main = _hover;
+            if (_hover != null) _hover.Hide();
+
+            _views.Clear();
+            _refreshErrors.Clear();
             _guestOverlay.Children.Clear();
-            _guestPeek = null;
             _guestBreakBadgeText = null;
             _guestBreakTimerText = null;
+            if (_statusText != null) _statusText.Text = "";
 
-            var root = new Grid { Margin = new Thickness(10, 6, 10, 4) };
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(178) });
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) });
+            // 상단 바 — 같은 버튼 자리의 문구만 멀티용으로 바꾼다(전투 로그 / 방 나가기).
+            SetButtonText(_btnTopLog, _guestLogOpen ? "로그 닫기" : "전투 로그");
+            SetButtonText(_btnTopMenu, "방 나가기");
 
-            UIElement top = BuildGuestTopBar(snap, ov);
-            Grid.SetRow(top, 0);
-            root.Children.Add(top);
+            // ── 실제 듀오 보드 렌더러 그대로 호출(로컬 Refresh() 와 같은 메서드·같은 순서) ──
+            SafeRefresh(RefreshTop, "상단");
+            SafeRefresh(RefreshHero, "영웅");
+            SafeRefresh(RefreshMatBar, "매트");
+            SafeRefresh(RefreshBoard, "보드");
+            SafeRefresh(RefreshHand, "손패");
+            SafeRefresh(RefreshPileButtons, "더미");
 
-            var body = new Grid { Margin = new Thickness(0, 8, 0, 4) };
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(288) });
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            UIElement heroPanel = BuildGuestHeroPanel(snap, ov);
-            Grid.SetColumn(heroPanel, 0);
-            body.Children.Add(heroPanel);
-            UIElement boardPanel = BuildGuestBoardPanel(snap, ov);
-            Grid.SetColumn(boardPanel, 1);
-            body.Children.Add(boardPanel);
-            Grid.SetRow(body, 1);
-            root.Children.Add(body);
+            // 멀리건 중에는 실제 게임(StartGameCore)과 같게 손패 줄을 숨긴다 — 멀리건 창 안에 손패가 크게 보인다.
+            bool mulligan = J.Bool(snap, "mulligan") && !ov.ViewingOpp && !bv.Spectating;
+            if (_handBox != null) _handBox.Visibility = mulligan ? Visibility.Collapsed : Visibility.Visible;
 
-            UIElement handRow = BuildGuestHandRow(snap, ov);
-            Grid.SetRow(handRow, 2);
-            root.Children.Add(handRow);
+            // 대납 지원 선택 · 조준 대상 — 실제 CardView 하이라이트(Selected/Target)를 그대로 쓴다.
+            ApplyGuestBoardHighlights(snap, ov, bv);
 
-            UIElement status = BuildGuestStatusBar(snap, ov);
-            Grid.SetRow(status, 3);
-            root.Children.Add(status);
+            // 렌더 한 구역이라도 실패했으면 상태바에 남긴다(보드가 비어 보이는 원인을 바로 알 수 있게).
+            if (_refreshErrors.Count > 0 && _statusText != null) _statusText.Text = "화면 갱신 오류: " + string.Join(" / ", _refreshErrors);
 
-            _guestRoot.Children.Add(root);
-            RenderGuestOverlays(snap, ov);
+            // 멀티 전용 최소 오버레이(멀리건 창 · 대납 바 · 쉬는 시간 · 승패 · 선택/결제 창 · 방 나가기 확인)
+            RenderGuestOverlays(snap, ov, bv);
+            RefreshGuestLogPanel(snap);
         }
 
-        private static string GuestPhaseLabel(string phase)
+        private bool GuestBoardMyTurn()
         {
-            if (phase == "Player") return "플레이어 단계";
-            if (phase == "Villain") return "빌런 단계";
-            return phase;
+            return _multiState != null && _bv != null && _bv.IsGuest && _bv.ViewerTurn && !_bv.Spectating
+                && !_bv.IsViewingOpp && _bv.Phase == Phase.Player && !_bv.GameEnded;
         }
 
-        private UIElement BuildGuestTopBar(JsonObject snap, MultiOverlay ov)
+        private static bool IsGuestEnemy(Card c)
         {
-            var bar = new Border
-            {
-                Background = Theme.PanelBg, BorderBrush = Theme.Line, BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 0, 14, 0),
-            };
-            var g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            left.Children.Add(Theme.Num("라운드 " + J.Int(snap, "round", 1), 17, Theme.Text, true));
-            var ph = Theme.Txt(GuestPhaseLabel(J.Str(snap, "phase")), 15, Theme.Green, true);
-            ph.Margin = new Thickness(14, 0, 0, 0);
-            left.Children.Add(ph);
-            string turnTxt = "P" + (J.Int(snap, "activePlayer") + 1) + " 턴";
-            if (ov.ViewingOpp) turnTxt += "  ·  보는 중: P" + (ov.ViewedSeat + 1);
-            var tt = Theme.Txt(turnTxt, 13, Theme.Dim, true);
-            tt.Margin = new Thickness(14, 0, 0, 0);
-            left.Children.Add(tt);
-            Grid.SetColumn(left, 0);
-            g.Children.Add(left);
-
-            var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            if (ov.BreakActive)
-            {
-                Border bb = Theme.Pill("쉬는 시간 " + MultiMmss(_multiState.BreakSeconds()), Theme.Gold, 13);
-                bb.Margin = new Thickness(0, 0, 8, 0);
-                _guestBreakBadgeText = bb.Child as TextBlock;
-                right.Children.Add(bb);
-            }
-            else if (!string.IsNullOrEmpty(ov.NetBadge))
-            {
-                Border bp = Theme.Pill(ov.NetBadge, Theme.Gold, 13);
-                bp.Margin = new Thickness(0, 0, 8, 0);
-                right.Children.Add(bp);
-            }
-            Border logBtn = Theme.Button(_guestLogOpen ? "로그 닫기" : "로그", () =>
-            {
-                _guestLogOpen = !_guestLogOpen;
-                RenderGuestBoard();
-            }, Theme.Blue, 13);
-            logBtn.Margin = new Thickness(0, 0, 4, 0);
-            right.Children.Add(logBtn);
-            Border leaveBtn = Theme.Button("방 나가기", () =>
-            {
-                _guestLeaveConfirm = true;
-                RefreshGuestOverlays();
-            }, Theme.Line, 13);
-            leaveBtn.Margin = new Thickness(0);
-            right.Children.Add(leaveBtn);
-            Grid.SetColumn(right, 2);
-            g.Children.Add(right);
-
-            bar.Child = g;
-            return bar;
+            return c != null && c.Def != null && (c.Def.Kind == CardType.Villain || c.Def.Kind == CardType.Minion);
         }
 
-        // ────────────────────────────────────────── 왼쪽: 히어로 패널
-
-        private UIElement BuildGuestHeroPanel(JsonObject snap, MultiOverlay ov)
+        private static bool IsGuestScheme(Card c)
         {
-            bool opp = ov.ViewingOpp;
-            bool spectating = J.Obj(snap, "viewer") != null && J.Bool(J.Obj(snap, "viewer"), "spectating");
-            JsonObject op = J.Obj(snap, "opponent");
-            JsonObject hero = opp && op != null ? (J.Obj(op, "hero") ?? J.Obj(snap, "hero")) : J.Obj(snap, "hero");
-            JsonObject stats = opp && op != null ? J.Obj(op, "heroStats") : J.Obj(snap, "heroStats");
-            int hp = hero != null ? J.Int(hero, "hp") : 0;
-            int maxHp = hero != null ? J.Int(hero, "maxHp") : 0;
-            if (opp && op != null) { hp = J.Int(op, "hp"); maxHp = J.Int(op, "maxHp"); }
-            bool exhausted = opp && op != null ? J.Bool(op, "heroExhausted") : J.Bool(snap, "heroExhausted");
-            bool heroForm = hero != null && J.Bool(hero, "heroForm", true);
-            if (!opp) heroForm = J.Bool(snap, "heroForm", true);
-            string heroName = hero != null ? J.Str(hero, "name") : "";
-            string alterName = opp && op != null ? J.Str(op, "alterKo") : J.Str(snap, "alterName");
-            int seatIdx = opp ? ov.OpponentSeat : ov.ViewerIndex;
-            bool myTurn = J.Bool(snap, "myTurn") && !ov.OverMulti;
-
-            var sp = new StackPanel();
-            var head = new StackPanel { Orientation = Orientation.Horizontal };
-            head.Children.Add(Theme.Num("P" + (seatIdx + 1) + " 매트", 16, opp ? Theme.Blue : Theme.Gold, true));
-            Border tag = Theme.Pill(opp ? "읽기 전용" : (spectating ? "관전" : "내 매트"), opp ? Theme.Dim : Theme.Green, 11);
-            tag.Margin = new Thickness(8, 0, 0, 0);
-            head.Children.Add(tag);
-            sp.Children.Add(head);
-
-            if (hero != null)
-            {
-                UIElement heroTile = BuildGuestCardTile(hero, 160, false, null);
-                if (heroTile is FrameworkElement fe) { fe.HorizontalAlignment = HorizontalAlignment.Center; fe.Margin = new Thickness(0, 8, 0, 0); }
-                sp.Children.Add(heroTile);
-            }
-            if (!string.IsNullOrEmpty(heroName))
-            {
-                var nm = Theme.Txt(heroName + (string.IsNullOrEmpty(alterName) ? "" : "  ·  " + alterName), 14, Theme.Text, true);
-                nm.HorizontalAlignment = HorizontalAlignment.Center;
-                nm.Margin = new Thickness(0, 8, 0, 0);
-                sp.Children.Add(nm);
-            }
-            var hpBar = Theme.Bar(236, 20, maxHp > 0 ? (double)hp / maxHp : 0, Theme.HealthBar, hp + " | " + maxHp, Brushes.White);
-            hpBar.HorizontalAlignment = HorizontalAlignment.Center;
-            hpBar.Margin = new Thickness(0, 8, 0, 0);
-            sp.Children.Add(hpBar);
-
-            if (stats != null)
-            {
-                var st = Theme.Txt("THW " + J.Int(stats, "thw") + "  ·  ATK " + J.Int(stats, "atk") + "  ·  DEF " + J.Int(stats, "def")
-                                   + "  ·  REC " + J.Int(stats, "rec") + "  ·  HAND " + J.Int(stats, "hand"), 12.5, Theme.Dim, true);
-                st.HorizontalAlignment = HorizontalAlignment.Center;
-                st.Margin = new Thickness(0, 6, 0, 0);
-                sp.Children.Add(st);
-            }
-            var formTxt = Theme.Txt((heroForm ? "히어로" : "일터에고") + (exhausted ? "  ·  소진" : "  ·  준비"), 12.5, exhausted ? Theme.Dim : Theme.Green, true);
-            formTxt.HorizontalAlignment = HorizontalAlignment.Center;
-            formTxt.Margin = new Thickness(0, 4, 0, 0);
-            sp.Children.Add(formTxt);
-
-            if (!opp && myTurn && !spectating)
-            {
-                var btnRow = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
-                btnRow.Children.Add(GuestCmdButton("형태 전환", "flip", Theme.Blue));
-                btnRow.Children.Add(GuestCmdButton("영능", "heroAbility", Theme.Gold));
-                btnRow.Children.Add(GuestCmdButton("회복", "recover", Theme.Green));
-                btnRow.Children.Add(GuestCmdButton("턴 종료", "endTurn", Theme.Gold));
-                sp.Children.Add(btnRow);
-            }
-            else if (opp)
-            {
-                var note = Theme.Txt("상대 매트 — 조작 없음 (카드 상세만 볼 수 있음)", 11.5, Theme.Dim);
-                note.HorizontalAlignment = HorizontalAlignment.Center;
-                note.Margin = new Thickness(0, 10, 0, 0);
-                sp.Children.Add(note);
-            }
-
-            return MenuChrome.Panel(sp, new Thickness(0, 0, 8, 0), new Thickness(16, 14, 16, 12));
+            return c != null && c.Def != null && (c.Def.Kind == CardType.MainScheme || c.Def.Kind == CardType.SideScheme
+                || c.Def.Kind == CardType.PlayerSideScheme);
         }
 
-        private Border GuestCmdButton(string label, string cmd, Brush accent)
+        private void ApplyGuestBoardHighlights(JsonObject snap, MultiOverlay ov, BoardView bv)
         {
-            Border b = Theme.Button(label, () =>
+            if (bv == null) return;
+            if (ov.HelpHelperTurn)
             {
-                if (_multiState == null) return;
-                _multiState.SendGuestCmd(cmd);
-            }, accent, 13);
-            b.Margin = new Thickness(0, 0, 6, 6);
-            return b;
+                // 대납 지원자 차례 — 고를 수 있는 카드는 초록(Payable), 고른 카드는 금색(Selected) — PC 결제 화면과 같은 하이라이트.
+                foreach (MultiHelpOption e in _multiState.HelpEntries())
+                {
+                    CardView v;
+                    if (e == null || e.Value <= 0 || string.IsNullOrEmpty(e.Uid)) continue;
+                    if (_views.TryGetValue(e.Uid, out v) && v != null)
+                        v.SetHighlight(_multiState.HelpSel.Contains(e.I) ? HighlightKind.Selected : HighlightKind.Payable);
+                }
+                return;
+            }
+            if (GuestBoardMyTurn() && !string.IsNullOrEmpty(_guestArmedUid))
+            {
+                foreach (KeyValuePair<string, CardView> kv in _views)
+                {
+                    CardView v = kv.Value;
+                    Card c = v != null ? v.Card : null;
+                    if (c == null || kv.Key == _guestArmedUid) continue;
+                    if (IsGuestEnemy(c) || IsGuestScheme(c)) v.SetHighlight(HighlightKind.Target);
+                }
+            }
         }
 
-        // ────────────────────────────────────────── 오른쪽: 보드 패널 (빌런 · 음모 · 하수인 · 플레이 영역)
+        // ══════════════════════════════════════════════════════════════════════
+        //  카드 클릭 — 로컬 OnCardClicked 자리에서 호스트 명령으로 보낸다
+        // ══════════════════════════════════════════════════════════════════════
 
-        private UIElement BuildGuestBoardPanel(JsonObject snap, MultiOverlay ov)
+        private void GuestSendCmd(string cmd, JsonObject args = null)
         {
-            bool opp = ov.ViewingOpp;
-            bool spectating = J.Obj(snap, "viewer") != null && J.Bool(J.Obj(snap, "viewer"), "spectating");
-            bool myTurn = J.Bool(snap, "myTurn") && !ov.OverMulti && !opp && !spectating;
-            JsonObject op = J.Obj(snap, "opponent");
-            JsonObject kang = J.Obj(snap, "kang");
-            JsonObject kangZone = null;
-            if (opp && kang != null && J.Bool(kang, "split"))
+            if (_multiState == null || string.IsNullOrEmpty(cmd)) return;
+            _multiState.SendGuestCmd(cmd, args ?? new JsonObject());
+        }
+
+        private void GuestHeroFlip()
+        {
+            GuestClearArmed();
+            GuestSendCmd("flip");
+        }
+
+        private void OnEndTurnClick()
+        {
+            if (_guestBoardLayer != null && _bv != null && _bv.IsGuest)
             {
-                JsonArray zones = J.Arr(kang, "zones");
-                int oz = J.Int(kang, "opponentZone", -1);
-                if (zones != null && oz >= 0 && oz < zones.Count) kangZone = zones[oz] as JsonObject;
+                if (!GuestBoardMyTurn()) { Audio.Play(SoundKind.Deny); return; }
+                GuestClearArmed();
+                GuestSendCmd("endTurn");
+                return;
+            }
+            Do(() => _game.EndPlayerPhase());
+        }
+
+        private void GuestArm(string uid, bool hero)
+        {
+            _guestArmedUid = uid;
+            _guestArmedHero = hero;
+            Audio.Play(SoundKind.Click);
+            CardView v;
+            if (_views.TryGetValue(uid, out v) && v != null) v.PlayFloat(true);
+            if (_bv != null && _bv.Ov != null) ApplyGuestBoardHighlights(_bv.Snap, _bv.Ov, _bv);
+            if (_statusText != null)
+                _statusText.Text = hero
+                    ? "행동 대기 — 빛나는 적을 클릭하면 공격, 음모를 클릭하면 저지, 히어로 카드를 다시 클릭하면 취소"
+                    : "행동 대기 — 빛나는 적을 클릭하면 공격, 음모를 클릭하면 저지, 같은 동료를 다시 클릭하면 능력 (다시 클릭으로 취소)";
+        }
+
+        private void GuestClearArmed()
+        {
+            string old = _guestArmedUid;
+            _guestArmedUid = "";
+            _guestArmedHero = false;
+            CardView v;
+            if (!string.IsNullOrEmpty(old) && _views.TryGetValue(old, out v) && v != null) v.PlayFloat(false);
+            foreach (KeyValuePair<string, CardView> kv in _views)
+            {
+                CardView cv = kv.Value;
+                Card c = cv != null ? cv.Card : null;
+                if (c == null) continue;
+                if (IsGuestEnemy(c) || IsGuestScheme(c)) cv.SetHighlight(HighlightKind.None);
+            }
+        }
+
+        private void GuestOnCardClicked(CardView view)
+        {
+            if (view == null || view.Card == null || _multiState == null || _bv == null || !_bv.IsGuest) return;
+            Card c = view.Card;
+            MultiOverlay ov = _multiState.Overlay ?? new MultiOverlay();
+            string uid = c.Uid ?? "";
+
+            // 1) 대납 지원자 차례 — 지원 후보 카드를 직접 클릭해 고르고(다시 클릭하면 취소) [지원]/[반환]은 바에서 누른다.
+            if (ov.HelpHelperTurn)
+            {
+                MultiHelpOption hit = null;
+                foreach (MultiHelpOption e in _multiState.HelpEntries())
+                    if (e != null && e.Value > 0 && e.Uid == uid) { hit = e; break; }
+                if (hit != null) { _multiState.ToggleHelpByUid(uid); Audio.Play(SoundKind.Click); }
+                else Audio.Play(SoundKind.Deny);
+                return;
+            }
+            if (!GuestBoardMyTurn()) { Audio.Play(SoundKind.Deny); return; }
+            // 선택·결제 창이 떠 있으면 카드 클릭 대신 창의 버튼으로 응답한다(창 뒤 카드 오클릭 방지).
+            if (_multiState.PendingPrompt != null) { Audio.Play(SoundKind.Deny); return; }
+
+            GuestCardInfo info = _bv.InfoOf(uid);
+            string role = info != null ? info.Role : "";
+            bool heroCard = c.Def != null && (c.Def.Kind == CardType.Hero || c.Def.Kind == CardType.AlterEgo);
+
+            // 2) 조준 중 — 같은 카드를 다시 누르면 취소(동료는 능력), 적이면 공격, 음모면 저지.
+            if (!string.IsNullOrEmpty(_guestArmedUid))
+            {
+                if (uid == _guestArmedUid)
+                {
+                    bool heroArmed = _guestArmedHero;
+                    GuestClearArmed();
+                    if (!heroArmed && _bv.CanActivate(c) && !c.Exhausted) { GuestSendCmd("activate", GuestUidArg(uid)); return; }
+                    Audio.Play(SoundKind.Click);
+                    return;
+                }
+                if (IsGuestEnemy(c))
+                {
+                    bool heroArmed = _guestArmedHero;
+                    string actor = _guestArmedUid;
+                    GuestClearArmed();
+                    if (heroArmed) GuestSendCmd("attackTarget", GuestUidArg(uid));
+                    else GuestSendCmd("allyAttack", new JsonObject { ["uid"] = actor, ["targetUid"] = uid });
+                    return;
+                }
+                if (IsGuestScheme(c))
+                {
+                    bool heroArmed = _guestArmedHero;
+                    string actor = _guestArmedUid;
+                    GuestClearArmed();
+                    if (heroArmed) GuestSendCmd("thwartTarget", GuestUidArg(uid));
+                    else GuestSendCmd("allyThwart", new JsonObject { ["uid"] = actor, ["targetUid"] = uid });
+                    return;
+                }
+                // 다른 카드를 누르면 조준을 풀고 그 카드의 클릭을 이어서 처리한다(로컬 보드와 같다).
+                GuestClearArmed();
             }
 
-            JsonObject villain = opp && kangZone != null ? J.Obj(kangZone, "villain") : J.Obj(snap, "villain");
-            JsonObject mainScheme = opp && kangZone != null ? J.Obj(kangZone, "scheme") : J.Obj(snap, "mainScheme");
-            int mainThreat = opp && kangZone != null ? J.Int(kangZone, "threat") : J.Int(snap, "mainThreat");
-            int mainMax = opp && kangZone != null ? J.Int(kangZone, "threatMax") : J.Int(snap, "mainMax");
-
-            var scroll = new ScrollViewer
+            // 3) 히어로 카드 — 히어로 면이면 공격/저지 대기, 일상이면 안내만(로컬과 같다).
+            if (heroCard)
             {
-                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            };
-            var sp = new StackPanel();
-
-            // 빌런 + 메인 음모
-            var topRow = new StackPanel { Orientation = Orientation.Horizontal };
-            if (villain != null)
-            {
-                var vCol = new StackPanel { Margin = new Thickness(0, 0, 18, 0) };
-                var vEven = Theme.Txt("빌런", 12, Theme.Dim, true);
-                vCol.Children.Add(vEven);
-                string vUid = J.Str(villain, "uid");
-                Action vClick = myTurn ? (Action)(() => _multiState.SendGuestCmd("attackTarget", GuestUidArg(vUid))) : null;
-                vCol.Children.Add(BuildGuestCardTile(villain, 112, myTurn, vClick));
-                int vhp = J.Int(villain, "hp"), vmax = J.Int(villain, "maxHp");
-                vCol.Children.Add(Theme.Bar(112, 16, vmax > 0 ? (double)vhp / vmax : 0, Theme.HealthBar, vhp + " | " + vmax, Brushes.White));
-                topRow.Children.Add(vCol);
-            }
-            if (mainScheme != null)
-            {
-                var mCol = new StackPanel { Margin = new Thickness(0, 0, 18, 0) };
-                mCol.Children.Add(Theme.Txt("메인 음모", 12, Theme.Dim, true));
-                string mUid = J.Str(mainScheme, "uid");
-                Action mClick = myTurn ? (Action)(() => _multiState.SendGuestCmd("thwartTarget", GuestUidArg(mUid))) : null;
-                mCol.Children.Add(BuildGuestCardTile(mainScheme, 112, myTurn, mClick));
-                mCol.Children.Add(Theme.Bar(112, 16, mainMax > 0 ? (double)mainThreat / mainMax : 0, Theme.ThreatBar, mainThreat + " / " + mainMax, Brushes.White));
-                topRow.Children.Add(mCol);
+                if (_bv.Form == Form.Hero)
+                {
+                    if (_bv.Identity != null && _bv.Identity.Exhausted)
+                    {
+                        Audio.Play(SoundKind.Deny);
+                        if (_statusText != null) _statusText.Text = "이미 소진되었습니다.";
+                        return;
+                    }
+                    GuestArm(uid, true);
+                }
+                else
+                {
+                    if (_statusText != null) _statusText.Text = "일상 형태입니다. 회복은 [회복] 버튼으로, 변신은 [변신] 버튼으로 합니다.";
+                    view.PlayPulse();
+                    Audio.Play(SoundKind.Click);
+                }
+                return;
             }
 
-            // 부가 음모 · 하수인
-            var sideWrap = new WrapPanel { Margin = new Thickness(12, 0, 0, 0), Width = 420 };
-            AddGuestCardList(sideWrap, J.Arr(snap, "sideSchemes"), 92, myTurn, "thwartTarget");
-            AddGuestCardList(sideWrap, J.Arr(snap, "minions"), 96, myTurn, "attackTarget");
-            AddGuestCardList(sideWrap, J.Arr(snap, "missionMinions"), 84, myTurn, "attackTarget");
-            AddGuestCardList(sideWrap, J.Arr(snap, "missionAllies"), 84, myTurn, "activate");
-            topRow.Children.Add(sideWrap);
-            sp.Children.Add(topRow);
+            // 4) 손패 — 낼 수 있으면 play(비용은 호스트가 결제 창으로 묻는다).
+            if (c.Zone == Zone.Hand || role == "hand")
+            {
+                if (info != null && !info.Playable)
+                {
+                    Audio.Play(SoundKind.Deny);
+                    if (_statusText != null) _statusText.Text = string.IsNullOrEmpty(info.BlockReason) ? "지금은 낼 수 없습니다." : info.BlockReason;
+                    return;
+                }
+                if (info != null && !info.CanAfford && info.EffectiveCost > 0)
+                {
+                    Audio.Play(SoundKind.Deny);
+                    if (_statusText != null) _statusText.Text = "자원이 부족합니다.";
+                    return;
+                }
+                Audio.Play(SoundKind.Click);
+                GuestSendCmd("play", GuestUidArg(uid));
+                return;
+            }
 
-            // 환경 · 특수 카드
-            var envWrap = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-            AddGuestCardList(envWrap, J.Arr(snap, "environments"), 76, false, null);
-            AddGuestCardList(envWrap, J.Arr(snap, "specialCards"), 76, false, null);
-            if (envWrap.Children.Count > 0) sp.Children.Add(envWrap);
+            // 5) 동료 — 소진이면 능력이 있을 때만, 아니면 공격/저지 대기.
+            if (c.Def != null && c.Def.Kind == CardType.Ally)
+            {
+                if (c.Exhausted)
+                {
+                    if (_bv.CanActivate(c)) { GuestSendCmd("activate", GuestUidArg(uid)); return; }
+                    Audio.Play(SoundKind.Deny);
+                    if (_statusText != null) _statusText.Text = "이미 소진된 동료입니다.";
+                    return;
+                }
+                GuestArm(uid, false);
+                return;
+            }
 
-            // 플레이 영역 (내 매트 또는 상대 공개 매트)
-            JsonObject mat = opp && op != null ? op : snap;
-            var playHead = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 4) };
-            playHead.Children.Add(Theme.Txt(opp ? "P" + (ov.OpponentSeat + 1) + " 플레이 영역" : "플레이 영역", 14, Theme.Dim, true));
-            int deckCount = J.Int(mat, "deckCount"), discardCount = J.Int(mat, "discardCount");
-            var counts = Theme.Txt("덱 " + deckCount + "  ·  버림 " + discardCount, 12.5, Theme.Dim, true);
-            counts.Margin = new Thickness(12, 0, 0, 0);
-            playHead.Children.Add(counts);
-            sp.Children.Add(playHead);
-
-            var playWrap = new WrapPanel();
-            AddGuestCardList(playWrap, J.Arr(mat, "allies"), 82, myTurn, "activate");
-            AddGuestCardList(playWrap, J.Arr(mat, "upgrades"), 72, myTurn, "activate");
-            AddGuestCardList(playWrap, J.Arr(mat, "supports"), 72, myTurn, "activate");
-            AddGuestCardList(playWrap, J.Arr(mat, "events"), 66, false, null);
-            if (playWrap.Children.Count == 0)
-                playWrap.Children.Add(Theme.Txt("—", 13, Theme.Dim));
-            sp.Children.Add(playWrap);
-
-            scroll.Content = sp;
-            return MenuChrome.Panel(scroll, new Thickness(0), new Thickness(16, 14, 16, 10));
+            // 6) 업그레이드·서포트·환경·장착물 — 발동 가능하면 activate.
+            if (info != null && info.Activatable)
+            {
+                GuestSendCmd("activate", GuestUidArg(uid));
+                return;
+            }
+            if (IsGuestEnemy(c) || IsGuestScheme(c))
+            {
+                if (_statusText != null) _statusText.Text = "내 히어로나 동료를 먼저 클릭한 뒤 공격·저지할 대상을 클릭합니다.";
+                view.PlayPulse();
+                return;
+            }
+            if (info != null && !string.IsNullOrEmpty(info.BlockReason))
+            {
+                Audio.Play(SoundKind.Deny);
+                if (_statusText != null) _statusText.Text = info.BlockReason;
+                return;
+            }
+            view.PlayPulse();
         }
 
         private static JsonObject GuestUidArg(string uid)
@@ -391,397 +405,32 @@ namespace MarvelChampionsPC.Ui
             return new JsonObject { ["uid"] = uid ?? "" };
         }
 
-        // ── 대납 지원자 차례(2026-12-28) — 지원 바의 카드 이름 버튼을 없앴다.
-        //    PC 자원 결제와 같게 손패·보드 카드를 직접 클릭하면 선택, 다시 클릭하면 취소한다.
-        private bool GuestHelpTurn()
-        {
-            return _multiState != null && _multiState.Overlay != null && _multiState.Overlay.HelpHelperTurn;
-        }
-
-        private MultiHelpOption GuestHelpOptionOf(string uid)
-        {
-            if (!GuestHelpTurn() || string.IsNullOrEmpty(uid)) return null;
-            foreach (MultiHelpOption e in _multiState.HelpEntries())
-            {
-                if (e != null && e.Uid == uid && e.Value > 0) return e;
-            }
-            return null;
-        }
-
-        private void AddGuestCardList(WrapPanel host, JsonArray arr, double width, bool interactive, string cmd)
-        {
-            if (arr == null) return;
-            bool helpTurn = GuestHelpTurn();
-            foreach (JsonNode n in arr)
-            {
-                JsonObject card = n as JsonObject;
-                if (card == null) continue;
-                string uid = J.Str(card, "uid");
-                bool helpCard = GuestHelpOptionOf(uid) != null;
-                bool activatable = (interactive && !helpTurn && J.Bool(card, "activatable", true)) || helpCard;
-                Action click;
-                if (helpCard) click = () => { if (_multiState != null) _multiState.ToggleHelpByUid(uid); };
-                else if (helpTurn) click = null;   // 지원자 차례에는 다른 카드 행동을 막는다
-                else click = (interactive && cmd != null) ? (Action)(() => { if (_multiState != null) _multiState.SendGuestCmd(cmd, GuestUidArg(uid)); }) : null;
-                UIElement tile = BuildGuestCardTile(card, width, activatable, click);
-                if (tile is FrameworkElement fe) fe.Margin = new Thickness(0, 0, 6, 6);
-                host.Children.Add(tile);
-            }
-        }
-
-        // ────────────────────────────────────────── 손패 + ◀ ▶ (상대 매트 전환 · 읽기 전용)
-
-        private UIElement BuildGuestHandRow(JsonObject snap, MultiOverlay ov)
-        {
-            bool opp = ov.ViewingOpp;
-            bool spectating = J.Obj(snap, "viewer") != null && J.Bool(J.Obj(snap, "viewer"), "spectating");
-            bool myTurn = J.Bool(snap, "myTurn") && !ov.OverMulti && !opp && !spectating;
-
-            var row = new Grid();
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            Border prev = GuestMatArrow("◀", -1);
-            prev.VerticalAlignment = VerticalAlignment.Center;
-            prev.Margin = new Thickness(2, 0, 8, 0);
-            Theme.Enable(prev, ov.CanViewOpp);
-            if (ov.CanViewOpp) prev.Background = Theme.Alpha(Theme.Gold, 0.18);
-            Grid.SetColumn(prev, 0);
-            row.Children.Add(prev);
-
-            Border panel = Theme.Panel(BuildGuestHandContent(snap, ov, myTurn, spectating), Theme.Line, 10);
-            Grid.SetColumn(panel, 1);
-            row.Children.Add(panel);
-
-            Border next = GuestMatArrow("▶", +1);
-            next.VerticalAlignment = VerticalAlignment.Center;
-            next.Margin = new Thickness(8, 0, 2, 0);
-            Theme.Enable(next, ov.CanViewOpp);
-            if (ov.CanViewOpp) next.Background = Theme.Alpha(Theme.Gold, 0.18);
-            Grid.SetColumn(next, 2);
-            row.Children.Add(next);
-            return row;
-        }
-
-        private Border GuestMatArrow(string glyph, int dir)
-        {
-            Border b = Theme.Button(glyph, () =>
-            {
-                if (_multiState != null) _multiState.SwitchMat(dir);
-            }, Theme.Gold, 26);
-            b.Width = 58;
-            b.Height = 46;
-            b.MinWidth = 58;
-            b.Padding = new Thickness(0);
-            b.CornerRadius = new CornerRadius(10);
-            b.BorderThickness = new Thickness(2);
-            b.ToolTip = Theme.Tip(dir < 0 ? "내 매트" : "상대 매트", "상대 매트는 읽기 전용입니다 (카드 상세만 볼 수 있음).", Theme.Line);
-            return b;
-        }
-
-        private UIElement BuildGuestHandContent(JsonObject snap, MultiOverlay ov, bool myTurn, bool spectating)
-        {
-            bool opp = ov.ViewingOpp;
-            var sp = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            if (!opp)
-            {
-                JsonArray hand = J.Arr(snap, "hand");
-                int n = hand != null ? hand.Count : 0;
-                bool mulligan = J.Bool(snap, "mulligan");
-                var cap = Theme.Txt(mulligan ? "멀리건 — 바꿀 카드 선택 " + _guestMulliganSel.Count + "장" : "내 손패 " + n + "장", 12, Theme.Dim, true);
-                cap.VerticalAlignment = VerticalAlignment.Top;
-                cap.Margin = new Thickness(0, 0, 10, 0);
-                sp.Children.Add(cap);
-                bool helpTurn = GuestHelpTurn();
-                if (hand != null)
-                {
-                    foreach (JsonNode node in hand)
-                    {
-                        JsonObject card = node as JsonObject;
-                        if (card == null) continue;
-                        string uid = J.Str(card, "uid");
-                        bool helpCard = GuestHelpOptionOf(uid) != null;
-                        Action click;
-                        if (mulligan)
-                        {
-                            click = () =>
-                            {
-                                if (_guestMulliganSel.Contains(uid)) _guestMulliganSel.Remove(uid);
-                                else _guestMulliganSel.Add(uid);
-                                RenderGuestBoard();
-                            };
-                        }
-                        else if (helpCard) click = () => { if (_multiState != null) _multiState.ToggleHelpByUid(uid); };
-                        else if (helpTurn) click = null;   // 지원자 차례에는 손패 사용을 막는다
-                        else click = myTurn ? (Action)(() => { if (_multiState != null) _multiState.SendGuestCmd("play", GuestUidArg(uid)); }) : null;
-                        UIElement tile = BuildGuestCardTile(card, 104, mulligan || helpCard || (myTurn && !helpTurn), click);
-                        if (mulligan && _guestMulliganSel.Contains(uid))
-                        {
-                            tile = new Border
-                            {
-                                BorderBrush = Theme.Gold, BorderThickness = new Thickness(3),
-                                CornerRadius = new CornerRadius(9), Child = tile,
-                            };
-                        }
-                        if (tile is FrameworkElement fe) fe.Margin = new Thickness(4, 0, 4, 0);
-                        sp.Children.Add(tile);
-                    }
-                }
-            }
-            else
-            {
-                JsonObject op = J.Obj(snap, "opponent");
-                int n = op != null ? J.Int(op, "handCount") : 0;
-                var cap = Theme.Txt("P" + (ov.OpponentSeat + 1) + " 손패 " + n + "장" + (spectating ? " (관전 공개)" : " · 뒷면"), 12, Theme.Dim, true);
-                cap.VerticalAlignment = VerticalAlignment.Top;
-                cap.Margin = new Thickness(0, 0, 10, 0);
-                sp.Children.Add(cap);
-                JsonArray handArr = (op != null && spectating) ? J.Arr(op, "hand") : null;
-                if (handArr != null)
-                {
-                    foreach (JsonNode node in handArr)
-                    {
-                        JsonObject card = node as JsonObject;
-                        if (card == null) continue;
-                        UIElement tile = BuildGuestCardTile(card, 88, false, null);
-                        if (tile is FrameworkElement fe) fe.Margin = new Thickness(4, 0, 4, 0);
-                        sp.Children.Add(tile);
-                    }
-                }
-                else
-                {
-                    for (int i = 0; i < n && i < 12; i++)
-                    {
-                        UIElement back = BuildGuestCardBack(88);
-                        if (back is FrameworkElement fe) fe.Margin = new Thickness(4, 0, 4, 0);
-                        sp.Children.Add(back);
-                    }
-                }
-            }
-            return sp;
-        }
-
-        private UIElement BuildGuestStatusBar(JsonObject snap, MultiOverlay ov)
-        {
-            bool opp = ov.ViewingOpp;
-            JsonObject mat = opp && J.Obj(snap, "opponent") != null ? J.Obj(snap, "opponent") : snap;
-            int deckCount = J.Int(mat, "deckCount"), discardCount = J.Int(mat, "discardCount");
-            JsonObject op = J.Obj(snap, "opponent");
-            int oppHand = op != null ? J.Int(op, "handCount") : 0;
-            string txt = "덱 " + deckCount + "  ·  버림 " + discardCount + "  ·  상대 손패 " + oppHand + "장  ·  방 코드 #" + (_multiState.RoomId ?? "") + "  ·  v" + (_multiState.Version ?? "");
-            var tb = Theme.Txt(txt, 11.5, Theme.Dim);
-            tb.VerticalAlignment = VerticalAlignment.Center;
-            tb.Margin = new Thickness(8, 0, 0, 0);
-            return tb;
-        }
-
         // ══════════════════════════════════════════════════════════════════════
-        //  카드 타일 · 뒷면 · hover/peek
+        //  멀티 전용 최소 오버레이
         // ══════════════════════════════════════════════════════════════════════
 
-        private UIElement BuildGuestCardTile(JsonObject card, double width, bool interactive, Action onClick)
-        {
-            string code = J.Str(card, "code");
-            bool faceDown = J.Bool(card, "faceDown");
-            bool exhausted = J.Bool(card, "exhausted");
-            double w = Math.Max(40, width);
-            double h = w * 1.396;
-            var host = new Grid { Width = w, Height = h };
-
-            // 대납 지원자 차례 — 고를 수 있는 카드는 금색 테두리, 고른 카드는 굵은 금색 + 광택(다시 클릭하면 취소).
-            string cardUid = J.Str(card, "uid");
-            MultiHelpOption helpOpt = GuestHelpOptionOf(cardUid);
-            bool helpSel = helpOpt != null && _multiState.HelpSel.Contains(helpOpt.I);
-            var border = new Border
-            {
-                Width = w, Height = h, CornerRadius = new CornerRadius(7),
-                BorderThickness = new Thickness(helpOpt != null ? (helpSel ? 4 : 2.5) : 2),
-                BorderBrush = (interactive || helpOpt != null) ? Theme.Gold : Theme.Line, Background = Theme.PanelBg2,
-                Cursor = (interactive || helpOpt != null) ? Cursors.Hand : Cursors.Arrow, ClipToBounds = true, Opacity = exhausted ? 0.45 : 1.0,
-            };
-            if (helpSel) border.Effect = Theme.Glow(Theme.Gold, 16, 0.55);
-            BitmapSource bmp = null;
-            if (faceDown)
-            {
-                try { bmp = CardView.LoadBackImage(false); } catch { bmp = null; }
-            }
-            else if (!string.IsNullOrEmpty(code))
-            {
-                try { bmp = CardView.LoadImage(code); } catch { bmp = null; }
-            }
-            if (bmp != null)
-            {
-                var img = new Image { Source = bmp, Stretch = Stretch.UniformToFill };
-                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                border.Child = img;
-            }
-            else
-            {
-                string nm = faceDown ? "?" : (J.Str(card, "name") is string s && s.Length > 0 ? s : code);
-                var fb = Theme.Txt(nm, Math.Max(9, w * 0.14), Theme.Text, true);
-                fb.TextAlignment = TextAlignment.Center;
-                fb.Margin = new Thickness(4);
-                border.Child = fb;
-            }
-            host.Children.Add(border);
-
-            // 체력/위협 게이지 · 카운터 · 소진 표시
-            int maxHp = J.Int(card, "maxHp"), hp = J.Int(card, "hp");
-            int threatMax = J.Int(card, "threatMax"), threat = J.Int(card, "threat");
-            int counters = J.Int(card, "counters");
-            if (!faceDown && (maxHp > 0 || threatMax > 0))
-            {
-                StackPanel bars = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(3, 0, 3, 3), IsHitTestVisible = false };
-                if (maxHp > 0) bars.Children.Add(Theme.Bar(w - 8, 14, (double)hp / Math.Max(1, maxHp), Theme.HealthBar, hp + "/" + maxHp, Brushes.White));
-                if (threatMax > 0 && J.Str(card, "role") != "main") bars.Children.Add(Theme.Bar(w - 8, 14, (double)threat / Math.Max(1, threatMax), Theme.ThreatBar, threat + "/" + threatMax, Brushes.White));
-                host.Children.Add(bars);
-            }
-            if (!faceDown && counters > 0)
-            {
-                var cb = new Border
-                {
-                    Background = Theme.Alpha(Theme.Bg, 0.86), BorderBrush = Theme.Gold, BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(6), Padding = new Thickness(4, 0, 4, 1),
-                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(3),
-                    IsHitTestVisible = false, Child = Theme.Num(counters.ToString(), 11, Theme.Gold),
-                };
-                host.Children.Add(cb);
-            }
-            if (!faceDown && exhausted)
-            {
-                var ex = new Border
-                {
-                    Background = Theme.Alpha(Theme.Bg, 0.80), CornerRadius = new CornerRadius(6), Padding = new Thickness(4, 0, 4, 1),
-                    HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(3),
-                    IsHitTestVisible = false, Child = Theme.Txt("소진", 10, Theme.Dim, true),
-                };
-                host.Children.Add(ex);
-            }
-            if (exhausted)
-            {
-                // Theme.Bar 는 위 StackPanel 바깥이라 타일 전체 흐림만 적용
-            }
-
-            host.MouseEnter += (s, e) => { if (!faceDown) ShowGuestPeek(card, host); };
-            host.MouseLeave += (s, e) => { HideGuestPeek(); };
-            if (onClick != null)
-            {
-                host.MouseLeftButtonUp += (s, e) =>
-                {
-                    onClick();
-                    e.Handled = true;
-                };
-            }
-            return host;
-        }
-
-        private UIElement BuildGuestCardBack(double width)
-        {
-            double w = Math.Max(40, width);
-            double h = w * 1.396;
-            var border = new Border { Width = w, Height = h, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(2), BorderBrush = Theme.Line, Background = Theme.PanelBg2, ClipToBounds = true };
-            BitmapSource bmp = null;
-            try { bmp = CardView.LoadBackImage(false); } catch { bmp = null; }
-            if (bmp != null)
-            {
-                var img = new Image { Source = bmp, Stretch = Stretch.UniformToFill };
-                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                border.Child = img;
-            }
-            else
-            {
-                border.Child = Theme.Txt("?", 20, Theme.Dim, true);
-            }
-            return border;
-        }
-
-        private void ShowGuestPeek(JsonObject card, FrameworkElement anchor)
-        {
-            if (_guestOverlay == null || card == null) return;
-            HideGuestPeek();
-            string name = J.Str(card, "name");
-            string type = J.Str(card, "type");
-            string faction = J.Str(card, "faction");
-            string traits = J.Str(card, "traits");
-            string text = J.Str(card, "text");
-            string boost = J.Str(card, "boostText");
-            int hp = J.Int(card, "hp"), maxHp = J.Int(card, "maxHp");
-            int atk = J.Int(card, "atk"), thw = J.Int(card, "thw"), def = J.Int(card, "def");
-            int threat = J.Int(card, "threat");
-
-            var sp = new StackPanel { Width = 330 };
-            var nm = Theme.Txt(string.IsNullOrEmpty(name) ? J.Str(card, "code") : name, 17, Theme.Gold, true);
-            sp.Children.Add(nm);
-            var meta = Theme.Txt(JoinNonEmpty(" · ", type, faction, traits), 12, Theme.Dim, true);
-            meta.Margin = new Thickness(0, 3, 0, 0);
-            sp.Children.Add(meta);
-            string statLine = "";
-            if (maxHp > 0) statLine += "체력 " + hp + " / " + maxHp + "   ";
-            if (threat > 0) statLine += "위협 " + threat + "   ";
-            if (atk > 0 || thw > 0 || def > 0) statLine += "ATK " + atk + " · THW " + thw + " · DEF " + def;
-            if (!string.IsNullOrEmpty(statLine))
-            {
-                var st = Theme.Txt(statLine.Trim(), 12.5, Theme.Text, true);
-                st.Margin = new Thickness(0, 5, 0, 0);
-                sp.Children.Add(st);
-            }
-            if (!string.IsNullOrEmpty(text))
-            {
-                var tx = Theme.Txt(text, 12.5, Theme.Text);
-                tx.Margin = new Thickness(0, 8, 0, 0);
-                sp.Children.Add(tx);
-            }
-            if (!string.IsNullOrEmpty(boost))
-            {
-                var bt = Theme.Txt("★ " + boost, 12, Theme.Dim);
-                bt.Margin = new Thickness(0, 6, 0, 0);
-                sp.Children.Add(bt);
-            }
-            var box = new Border
-            {
-                Background = Theme.Alpha(Theme.Bg, 0.97), BorderBrush = Theme.Gold, BorderThickness = new Thickness(1.5),
-                CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10, 14, 12), Child = sp,
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 24, 0), IsHitTestVisible = false, Effect = Theme.Glow(Theme.Gold, 20, 0.35),
-            };
-            _guestPeek = box;
-            _guestOverlay.Children.Add(box);
-        }
-
-        private void HideGuestPeek()
-        {
-            if (_guestPeek != null && _guestOverlay != null)
-            {
-                try { _guestOverlay.Children.Remove(_guestPeek); } catch { }
-            }
-            _guestPeek = null;
-        }
-
-        private static string JoinNonEmpty(string sep, params string[] parts)
-        {
-            var list = new List<string>();
-            foreach (string p in parts) if (!string.IsNullOrEmpty(p)) list.Add(p);
-            return string.Join(sep, list);
-        }
-
-        // ══════════════════════════════════════════════════════════════════════
-        //  인게임 오버레이 — 선택/결제 창 · 대납 지원 바 · 쉬는 시간(44046) 창 · 종료/나가기 · 로그
-        // ══════════════════════════════════════════════════════════════════════
-
-        private void RefreshGuestOverlays()
+        private void RefreshGuestOverlaysOnly()
         {
             if (_multiState == null || _multiState.Snapshot == null || _guestOverlay == null) return;
             JsonObject snap = _multiState.Snapshot;
             MultiOverlay ov = _multiState.Overlay ?? new MultiOverlay();
+            BoardView bv = _bv != null && _bv.IsGuest ? _bv : BoardView.FromSnapshot(snap, ov);
             _guestOverlay.Children.Clear();
-            _guestPeek = null;
+            _guestBreakBadgeText = null;
             _guestBreakTimerText = null;
-            RenderGuestOverlays(snap, ov);
+            RenderGuestOverlays(snap, ov, bv);
         }
 
-        private void RenderGuestOverlays(JsonObject snap, MultiOverlay ov)
+        private void RequestGuestLeave()
         {
+            _guestLeaveConfirm = true;
+            RenderGuestBoard();
+        }
+
+        private void RenderGuestOverlays(JsonObject snap, MultiOverlay ov, BoardView bv)
+        {
+            if (_guestOverlay == null) return;
+
             // 방 나가기 확인
             if (_guestLeaveConfirm)
             {
@@ -789,20 +438,42 @@ namespace MarvelChampionsPC.Ui
                 return;
             }
 
-            // 로그 패널
-            if (_guestLogOpen) _guestOverlay.Children.Add(BuildGuestLogPanel(snap));
-
-            // 멀리건 확정 바 — 바꿀 카드를 손패에서 고르고 확정한다(안 고르면 그대로 유지).
-            if (J.Bool(snap, "mulligan") && !ov.ViewingOpp)
+            // 멀리건 창 — 실제 게임 ShowMulligan 과 **같은 빌더**(BuildMulliganOverlay)로 그린다.
+            bool mulligan = J.Bool(snap, "mulligan") && !ov.ViewingOpp && !(bv != null && bv.Spectating);
+            if (mulligan)
             {
-                _guestOverlay.Children.Add(BuildGuestMulliganBar(ov));
+                IList<Card> hand = bv != null ? bv.Hand : new List<Card>();
+                int seat = ov.ViewerIndex;
+                Grid mroot = BuildMulliganOverlay(hand, seat, _guestMulliganSel, picks =>
+                {
+                    if (_guestMulliganSent) return;
+                    _guestMulliganSent = true;
+                    var uids = new JsonArray();
+                    foreach (Card p in picks) uids.Add(p.Uid);
+                    var pickArr = new JsonArray { new JsonObject { ["player"] = seat, ["uids"] = uids } };
+                    GuestSendCmd("mulligan", new JsonObject { ["picks"] = pickArr });
+                });
+                _guestOverlay.Children.Add(mroot);
+                if (!_guestMulliganShown)
+                {
+                    _guestMulliganShown = true;
+                    BringHoverToFront();
+                    CardHover.Host = _hover;
+                    CardHover.CurrentForm = Form.AlterEgo;
+                    Audio.Play(SoundKind.Reveal);
+                }
+            }
+            else
+            {
+                if (_guestMulliganSel.Count > 0) _guestMulliganSel.Clear();
+                _guestMulliganSent = false;
+                _guestMulliganShown = false;
             }
 
             // 쉬는 시간(44046) — 프롬프트 창이 열려 있으면 44046 카드 이미지가 있는 기존 선택/타이머 창
             JsonObject prompt = _multiState.PendingPrompt;
             bool promptIsBreak = prompt != null && J.Str(prompt, "t") == "prompt" && J.Bool(prompt, "breakTimer");
-            // 대납 지원 차례에는 지원 바(help.options)가 부분 결제를 맡는다 — 같은 옵션의
-            // 결제 창을 겹쳐 띄우지 않는다(후보가 없을 때만 결제 창이 폴백).
+            // 대납 지원 차례에는 지원 바(help.options)가 부분 결제를 맡는다 — 같은 옵션의 결제 창을 겹쳐 띄우지 않는다.
             bool helpBarCoversPay = ov.HelpHelperTurn && ov.HelpOptions != null && ov.HelpOptions.Count > 0
                 && prompt != null && J.Str(prompt, "t") == "pay";
             if (prompt != null && J.HasNumber(prompt, "boostId"))
@@ -837,14 +508,58 @@ namespace MarvelChampionsPC.Ui
             }
             else if (ov.BreakActive)
             {
-                // 상대 화면 배지 — 이미 top bar 에 있다(전환 중에도 보이게 한 번 더)
                 var bb = Theme.Pill("쉬는 시간 " + MultiMmss(_multiState.BreakSeconds()), Theme.Gold, 13);
                 bb.HorizontalAlignment = HorizontalAlignment.Center;
                 bb.VerticalAlignment = VerticalAlignment.Top;
                 bb.Margin = new Thickness(0, 60, 0, 0);
                 bb.IsHitTestVisible = false;
+                _guestBreakBadgeText = bb.Child as TextBlock;
                 _guestOverlay.Children.Add(bb);
             }
+        }
+
+        private void ToggleGuestLog()
+        {
+            _guestLogOpen = !_guestLogOpen;
+            SetButtonText(_btnTopLog, _guestLogOpen ? "로그 닫기" : "전투 로그");
+            if (_guestLogOpen)
+            {
+                if (_multiState != null && _multiState.Snapshot != null) RefreshGuestLogPanel(_multiState.Snapshot);
+                if (_logPanel != null) _logPanel.Visibility = Visibility.Visible;
+                if (_logScroll != null) _logScroll.ScrollToEnd();
+            }
+            else if (_logPanel != null)
+            {
+                _logPanel.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void RefreshGuestLogPanel(JsonObject snap)
+        {
+            if (_logPanel == null || _logText == null) return;
+            if (!_guestLogOpen) { _logPanel.Visibility = Visibility.Collapsed; return; }
+            _logPanel.Visibility = Visibility.Visible;
+            JsonArray log = snap != null ? J.Arr(snap, "log") : null;
+            var lines = new List<string>();
+            if (log != null)
+            {
+                int from = Math.Max(0, log.Count - 80);
+                for (int i = from; i < log.Count; i++)
+                {
+                    JsonNode node = log[i];
+                    string s = "";
+                    if (node is JsonValue v) { try { s = v.GetValue<string>() ?? ""; } catch { s = ""; } }
+                    else if (node is JsonObject jo) s = J.Str(jo, "t");
+                    if (string.IsNullOrEmpty(s)) continue;
+                    lines.Add(RichText.Plain(s));
+                }
+            }
+            _logText.Inlines.Clear();
+            _logLineInlines.Clear();
+            _logSynced = 0;
+            _logTail = null;
+            _logText.Inlines.Add(new System.Windows.Documents.Run(string.Join("\n", lines)));
+            if (_logScroll != null) _logScroll.ScrollToEnd();
         }
 
         private UIElement GuestModalShell(StackPanel content, Brush border, double maxWidth = 620)
@@ -861,37 +576,6 @@ namespace MarvelChampionsPC.Ui
             return dim;
         }
 
-        private UIElement BuildGuestMulliganBar(MultiOverlay ov)
-        {
-            var bar = new Border
-            {
-                Background = Theme.Alpha(Theme.Bg, 0.96), BorderBrush = Theme.Gold, BorderThickness = new Thickness(2),
-                CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 10, 16, 12),
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 62, 0, 0), Effect = Theme.Glow(Theme.Gold, 24, 0.35),
-            };
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            var t = Theme.Txt("멀리건 — 바꿀 카드를 손패에서 고르세요 (" + _guestMulliganSel.Count + "장)", 15, Theme.Gold, true);
-            t.VerticalAlignment = VerticalAlignment.Center;
-            row.Children.Add(t);
-            Border ok = Theme.BigButton("확정", () =>
-            {
-                var uids = new JsonArray();
-                foreach (string uid in _guestMulliganSel) uids.Add(uid);
-                var picks = new JsonArray
-                {
-                    new JsonObject { ["player"] = ov.ViewerIndex, ["uids"] = uids }
-                };
-                _guestMulliganSel.Clear();
-                if (_multiState != null) _multiState.SendGuestCmd("mulligan", new JsonObject { ["picks"] = picks });
-            }, Theme.Gold, 15);
-            ok.MinWidth = 110;
-            ok.Margin = new Thickness(14, 0, 0, 0);
-            row.Children.Add(ok);
-            bar.Child = row;
-            return bar;
-        }
-
         /// <summary>부스트·공개 확인 창 — [확인]을 눌러야 엔진이 다음으로 진행한다(M-13).</summary>
         private UIElement BuildGuestBoostAckWindow(JsonObject m)
         {
@@ -904,13 +588,17 @@ namespace MarvelChampionsPC.Ui
             sp.Children.Add(t);
             if (card != null)
             {
-                UIElement tile = BuildGuestCardTile(card, 150, false, null);
-                if (tile is FrameworkElement fe)
+                Card bc = BoardView.StandaloneCard(card, "boost");
+                if (bc != null)
                 {
-                    fe.HorizontalAlignment = HorizontalAlignment.Center;
-                    fe.Margin = new Thickness(0, 12, 0, 0);
+                    var cv = new CardView(bc, 150, false, true, CardCrop.Hand)
+                    {
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        Margin = new Thickness(0, 12, 0, 0)
+                    };
+                    AttachHover(cv);
+                    sp.Children.Add(cv);
                 }
-                sp.Children.Add(tile);
                 string name = J.Str(card, "name");
                 if (!string.IsNullOrEmpty(name))
                 {
@@ -923,7 +611,7 @@ namespace MarvelChampionsPC.Ui
             Border ok = Theme.BigButton("확인", () =>
             {
                 if (_multiState != null) _multiState.SendGuestCmd("boostAck", new JsonObject { ["id"] = boostId });
-                RefreshGuestOverlays();
+                RefreshGuestOverlaysOnly();
             }, Theme.Gold, 15);
             ok.MinWidth = 140;
             ok.HorizontalAlignment = HorizontalAlignment.Center;
@@ -1092,7 +780,7 @@ namespace MarvelChampionsPC.Ui
                     Border b = Theme.Button(label, () =>
                     {
                         if (_guestPaySel.Contains(idx)) _guestPaySel.Remove(idx); else _guestPaySel.Add(idx);
-                        RefreshGuestOverlays();
+                        RefreshGuestOverlaysOnly();
                     }, sel ? Theme.Gold : Theme.Line, 13);
                     b.Margin = new Thickness(0, 0, 6, 6);
                     if (sel) { b.Background = Theme.Alpha(Theme.Gold, 0.20); have += val; }
@@ -1151,8 +839,7 @@ namespace MarvelChampionsPC.Ui
 
         private UIElement BuildGuestHelpBar(MultiOverlay ov)
         {
-            // 2026-12-28 사용자 피드백 — 카드 이름 버튼 WrapPanel 을 없앴다.
-            //  손패·보드 카드를 직접 클릭해 고르고(다시 클릭하면 취소), 바에는 제목 + have/need + [지원]/[반환] 만 둔다.
+            // 카드 이름 버튼 WrapPanel 은 없다 — 손패·보드 카드를 직접 클릭해 고르고(다시 클릭하면 취소), 바에는 제목 + have/need + [지원]/[반환] 만 둔다.
             var bar = new Border
             {
                 Background = Theme.Alpha(Theme.Bg, 0.96), BorderBrush = Theme.Justice, BorderThickness = new Thickness(2),
@@ -1204,8 +891,7 @@ namespace MarvelChampionsPC.Ui
                 r.Margin = new Thickness(0, 6, 0, 0);
                 sp.Children.Add(r);
             }
-            // 2026-12-28 확정 — 기존 승리창 그대로, 멀티 종료 버튼은 [시나리오 선택] / [나가기] 둘뿐.
-            // 게스트 종료 요약·배지(M-5b)는 삭제됐다(모바일과 같은 형태).
+            // 기존 승리창 그대로, 멀티 종료 버튼은 [시나리오 선택] / [나가기] 둘뿐.
             var acts = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 16, 0, 0) };
             Border scenario = Theme.BigButton("시나리오 선택", () =>
             {
@@ -1245,52 +931,13 @@ namespace MarvelChampionsPC.Ui
             Border cancel = Theme.BigButton("취소", () =>
             {
                 _guestLeaveConfirm = false;
-                RefreshGuestOverlays();
+                RenderGuestBoard();
             }, Theme.Line, 15);
             cancel.MinWidth = 110;
             cancel.Margin = new Thickness(8, 0, 0, 0);
             acts.Children.Add(cancel);
             sp.Children.Add(acts);
             return GuestModalShell(sp, Theme.Gold, 420);
-        }
-
-        private UIElement BuildGuestLogPanel(JsonObject snap)
-        {
-            var sp = new StackPanel();
-            var head = Theme.Txt("전투 로그", 15, Theme.Blue, true);
-            sp.Children.Add(head);
-            JsonArray log = J.Arr(snap, "log");
-            var lines = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-            if (log != null)
-            {
-                int from = Math.Max(0, log.Count - 60);
-                for (int i = log.Count - 1; i >= from; i--)
-                {
-                    JsonNode node = log[i];
-                    string s = "";
-                    if (node is JsonValue v) { string str; if (v.TryGetValue<string>(out str)) s = str ?? ""; }
-                    else if (node is JsonObject jo) s = J.Str(jo, "t");
-                    if (string.IsNullOrEmpty(s)) continue;
-                    var line = Theme.Txt(s, 12, Theme.Text);
-                    line.Margin = new Thickness(0, 1, 0, 1);
-                    lines.Children.Add(line);
-                }
-            }
-            else lines.Children.Add(Theme.Txt("—", 12, Theme.Dim));
-            var scroll = new ScrollViewer
-            {
-                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Height = 360, Content = lines,
-            };
-            sp.Children.Add(scroll);
-            var panel = new Border
-            {
-                Background = Theme.Alpha(Theme.Bg, 0.95), BorderBrush = Theme.Line, BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10, 14, 10), Width = 380,
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 60, 16, 0), Child = sp,
-            };
-            return panel;
         }
 
         private void OnGuestBoardTick()

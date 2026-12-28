@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using MarvelChampionsPC.Engine;
+using MarvelChampionsPC.Multi;
 
 namespace MarvelChampionsPC.Ui
 {
@@ -41,16 +42,17 @@ namespace MarvelChampionsPC.Ui
         /// <summary>지금 Refresh 가 화면용으로 ActiveIndex 를 잠시 바꿔 둔 상태인가.</summary>
         private bool _inViewScope;
 
-        /// <summary>2인 게임인가(1인이면 모든 듀오 UI 는 예전 그대로 동작한다).</summary>
-        private bool IsDuo { get { return _game != null && _game.PlayerCount > 1; } }
+        /// <summary>2인 게임인가(1인이면 모든 듀오 UI 는 예전 그대로 동작한다). 멀티 보드(호스트·게스트)는 스냅샷의 playerCount 를 본다.</summary>
+        private bool IsDuo { get { return _bv != null && _bv.PlayerCount > 1; } }
 
-        /// <summary>지금 화면에 보이는 플레이어(0-based). 1인은 항상 0.</summary>
+        /// <summary>지금 화면에 보이는 플레이어(0-based). 1인은 항상 0. 멀티 보드는 호스트가 알려 준 보고 있는 좌석.</summary>
         private int ViewIndex
         {
             get
             {
-                if (_game == null || _game.PlayerCount <= 1) return 0;
-                if (_viewIndex < 0 || _viewIndex >= _game.PlayerCount) _viewIndex = _game.ActiveIndex;
+                if (_bv == null || _bv.PlayerCount <= 1) return 0;
+                if (_bv.IsGuest) return _bv.ViewSeat;
+                if (_viewIndex < 0 || _viewIndex >= _bv.PlayerCount) _viewIndex = _bv.ActiveIndex;
                 return _viewIndex;
             }
         }
@@ -61,8 +63,8 @@ namespace MarvelChampionsPC.Ui
         /// </summary>
         public void FocusPlayer(int index)
         {
-            if (!IsDuo || _game == null) return;
-            if (index < 0 || index >= _game.PlayerCount) return;
+            if (!IsDuo || _bv == null || _bv.IsGuest) return;
+            if (index < 0 || index >= _bv.PlayerCount) return;
             if (_menuLayer != null) return;
             if (ViewIndex == index && !_inViewScope) return;
             _viewIndex = index;
@@ -75,8 +77,15 @@ namespace MarvelChampionsPC.Ui
         {
             get
             {
-                if (!IsDuo || _game.GameEnded) return false;
-                if (_game.Phase == Phase.Player) return true;
+                if (!IsDuo || _bv == null) return false;
+                if (_bv.IsGuest)
+                {
+                    // 멀티 보드(호스트·게스트) — 상대 매트가 있고 게임이 끝나지 않았으면 언제든 넘겨 본다.
+                    MultiOverlay ov = _multiState != null ? _multiState.Overlay : null;
+                    return ov != null && ov.CanViewOpp && !ov.OverMulti;
+                }
+                if (_bv.GameEnded) return false;
+                if (_bv.Phase == Phase.Player) return true;
                 if (_choice != null) return true;     // 확인·선택 창 예외(8.1 D-4)
                 if (_peekHidden > 0) return true;     // 플레이매트 보기(□) 중
                 return false;
@@ -88,9 +97,10 @@ namespace MarvelChampionsPC.Ui
         {
             get
             {
-                if (_game == null) return 0;
-                int i = _inViewScope ? _actingIndex : _game.ActiveIndex;
-                if (i < 0 || i >= _game.PlayerCount) i = 0;
+                if (_bv == null) return 0;
+                if (_bv.IsGuest) return _bv.ActiveIndex;
+                int i = _inViewScope ? _actingIndex : _bv.ActiveIndex;
+                if (i < 0 || i >= _bv.PlayerCount) i = 0;
                 return i;
             }
         }
@@ -98,7 +108,13 @@ namespace MarvelChampionsPC.Ui
         /// <summary>화면에 보이는 플레이어. 카드·버튼 조작은 이 플레이어가 차례일 때만 된다.</summary>
         private bool ViewingActive
         {
-            get { return !IsDuo || ViewIndex == ActingIndex; }
+            get
+            {
+                if (!IsDuo) return true;
+                if (_bv != null && _bv.IsGuest)
+                    return _bv.ViewerTurn && _bv.ViewSeat == _bv.ViewerSeat;   // 내 차례 · 내 매트일 때만 조작
+                return ViewIndex == ActingIndex;
+            }
         }
 
         // ────────────────────────────────────────────── 매트 전환 줄
@@ -209,7 +225,7 @@ namespace MarvelChampionsPC.Ui
             for (int i = 0; i < 2; i++)
             {
                 bool isViewed = i == viewed;
-                bool isActing = i == acting && !_game.GameEnded;
+                bool isActing = i == acting && !_bv.GameEnded;
                 _matNum[i].Foreground = isViewed ? Theme.Gold : Theme.Text;
                 _matCell[i].Background = isViewed ? Theme.Alpha(Theme.Gold, 0.18) : Brushes.Transparent;
                 _matCell[i].BorderBrush = isViewed ? Theme.Gold : Theme.Line;
@@ -233,8 +249,8 @@ namespace MarvelChampionsPC.Ui
         private void OrderMatCells()
         {
             if (_matBar == null || _matBar.Children.Count < 2) return;
-            int first = _game.FirstPlayerIndex;
-            if (first < 0 || first >= _game.PlayerCount) first = 0;
+            int first = _bv != null ? _bv.FirstPlayerIndex : 0;
+            if (_bv == null || first < 0 || first >= _bv.PlayerCount) first = 0;
             int left = first == 0 ? 0 : 1;
             int right = 1 - left;
             if (ReferenceEquals(_matBar.Children[0], _matCell[left])) return;
@@ -254,13 +270,21 @@ namespace MarvelChampionsPC.Ui
         private int Wrap(int index)
         {
             if (!IsDuo) return 0;
-            int n = _game.PlayerCount;
+            int n = _bv.PlayerCount;
             return ((index % n) + n) % n;
         }
 
         private void ShiftView(int dir)
         {
             if (!IsDuo) return;
+            if (_bv.IsGuest)
+            {
+                // 멀티 보드 — 상태 기계가 보고 있는 좌석을 바꾸고 스냅샷을 다시 그린다(어떤 action 도 보내지 않는다).
+                if (!CanSwitchMat || _multiState == null) { Audio.Play(SoundKind.Deny); return; }
+                if (_hover != null) _hover.Hide();
+                _multiState.SwitchMat(dir);
+                return;
+            }
             if (!CanSwitchMat) { Audio.Play(SoundKind.Deny); return; }
             int next = Wrap(ViewIndex + dir);
             if (next == ViewIndex) return;
@@ -272,7 +296,13 @@ namespace MarvelChampionsPC.Ui
         private void SetView(int index)
         {
             if (!IsDuo) return;
-            if (index < 0 || index >= _game.PlayerCount) return;
+            if (_bv.IsGuest)
+            {
+                if (index == ViewIndex) return;
+                ShiftView(index > ViewIndex ? 1 : -1);
+                return;
+            }
+            if (index < 0 || index >= _bv.PlayerCount) return;
             if (index == _viewIndex) return;
             _viewIndex = index;
             DisarmAlly();
@@ -283,8 +313,8 @@ namespace MarvelChampionsPC.Ui
         /// <summary>지금 엔진이 처리 중인 플레이어의 매트로 돌아간다(턴 종료 D-7 · 창이 닫힌 뒤 D-4).</summary>
         private void FollowActive()
         {
-            if (!IsDuo) return;
-            _viewIndex = Math.Max(0, Math.Min(_game.PlayerCount - 1, _game.ActiveIndex));
+            if (!IsDuo || _bv == null || _bv.IsGuest) return;
+            _viewIndex = Math.Max(0, Math.Min(_bv.PlayerCount - 1, _bv.ActiveIndex));
         }
 
         /// <summary>
@@ -294,7 +324,7 @@ namespace MarvelChampionsPC.Ui
         private T InView<T>(Func<T> read)
         {
             if (read == null) return default(T);
-            if (!IsDuo) return read();
+            if (!IsDuo || _bv == null || _bv.IsGuest) return read();
             int saved = _game.ActiveIndex;
             _game.ActiveIndex = ViewIndex;
             try { return read(); }
@@ -304,7 +334,7 @@ namespace MarvelChampionsPC.Ui
         /// <summary>□ 로 창을 접었는지/폈는지 — 접는 동안에만 매트를 넘겨 볼 수 있다(8.1 D-4).</summary>
         private void SetPeekHidden(bool hidden)
         {
-            if (!IsDuo) return;
+            if (!IsDuo || _bv == null || _bv.IsGuest) return;
             _peekHidden = Math.Max(0, _peekHidden + (hidden ? 1 : -1));
             if (!hidden) FollowActive();   // 진행을 재개하면 지금 대상 플레이어로 복귀
             Refresh();
@@ -315,10 +345,10 @@ namespace MarvelChampionsPC.Ui
         /// <summary>이 카드를 가진 플레이어(0-based). 없으면 -1.</summary>
         private int OwnerIndex(Card c)
         {
-            if (c == null || _game == null) return -1;
-            for (int i = 0; i < _game.PlayerCount; i++)
+            if (c == null || _bv == null) return -1;
+            for (int i = 0; i < _bv.PlayerCount; i++)
             {
-                PlayerState p = _game.Players[i];
+                PlayerState p = _bv.Players[i];
                 if (p.Identity != null)
                 {
                     if (p.Identity.Uid == c.Uid) return i;
@@ -337,7 +367,7 @@ namespace MarvelChampionsPC.Ui
         private bool OtherMatHasReaction(int other)
         {
             if (!IsDuo || _choice == null) return false;
-            if (other < 0 || other >= _game.PlayerCount) return false;
+            if (other < 0 || other >= _bv.PlayerCount) return false;
             if (other == ViewIndex) return false;
             foreach (Choice o in _choice.Options)
             {
@@ -379,7 +409,7 @@ namespace MarvelChampionsPC.Ui
         /// </summary>
         private TextBlock BuildKangZoneLine()
         {
-            if (!IsDuo || _game == null || !_game.KangTimeSplit) return null;
+            if (!IsDuo || _bv == null || _bv.IsGuest || !_bv.KangTimeSplit) return null;
             int view = ViewIndex;
             string label = _game.KangZoneLabel(view);
             if (string.IsNullOrEmpty(label)) return null;
