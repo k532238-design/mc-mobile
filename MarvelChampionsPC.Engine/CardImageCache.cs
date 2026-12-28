@@ -31,6 +31,10 @@ namespace MarvelChampionsPC.Engine
     ///  · 연결 고착 수정(2026-12-28): 요청마다 HTTP/1.1 고정(HttpPool) + 45초 연결 교체 +
     ///    성공 80회마다 Connection: close + 타임아웃·오류 뒤 새 연결 강제로, ~200장 받은 뒤
     ///    멈추던 문제(marvelcdb.com Apache keep-alive 고착)를 앱 재시작 없이 없앤다.
+    ///  · 속도 제한 자동 대응(2026-12-28): 1차 패스 동시 2장 · 요청 시작 간격 200ms, 2차 패스는
+    ///    1장씩 · 300ms로 나눠 보내고, 직결 카드 요청 실패(타임아웃·연결 오류)가 연속 3회면 공유
+    ///    8초 쿨다운 · 6회 이상이면 15초 쿨다운에 들어가 모든 워커의 다음 요청을 늦춘다(성공 1건이면
+    ///    해제). 쿨다운 중에는 단계 문구가 " · 서버 제한 대기 중 (Ns)"를 우선 표시한다.
     /// </summary>
     public static class CardImageCache
     {
@@ -84,6 +88,21 @@ namespace MarvelChampionsPC.Engine
         // 2차 패스 재시도 정책: 최대 2회 시도, 실패 사이 대기 2초 → 4초.
         private const int RetryPassAttempts = 2;
         private static readonly int[] RetryPassBackoffMs = { 2000, 4000 };
+
+        // 2026-12-28 — marvelcdb.com이 연속 동시 요청(4장)에 PC 공인 IP를 일시 쓰로틀링(타임아웃)하므로
+        // 배치 동시 수와 요청 간격을 줄이고, 연속 실패가 쌓이면 공유 쿨다운(서킷 브레이커)에 들어간다.
+        private const int FirstPassConcurrency = 2;
+        private const int RetryPassConcurrency = 1;
+        private const int FirstPassRequestGapMs = 200;
+        private const int RetryPassRequestGapMs = 300;
+        private const int CooldownFailThresholdShort = 3;    // 연속 3회 실패 → 8초 쿨다운
+        private const int CooldownFailThresholdLong = 6;     // 연속 6회 이상 실패 → 15초 쿨다운(최대 15초)
+        private const int CooldownShortMs = 8000;
+        private const int CooldownLongMs = 15000;
+        private const int CooldownTickIntervalMs = 500;   // 쿨다운 중 남은 초 표시 갱신 간격
+        private static int _consecutiveDirectFailures;   // Interlocked — 직결 카드 요청 연속 타임아웃·연결 실패 수
+        private static long _cooldownUntilUtcTicks;      // Interlocked — 공유 쿨다운 만료 시각(UTC Ticks, 0 = 없음)
+        private static long _nextRequestStartUtcTicks;   // Interlocked — 다음 직결 요청을 시작해도 되는 시각(UTC Ticks)
 
         private static HttpClient CreateHttp(TimeSpan timeout)
         {
@@ -194,11 +213,16 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         private static async Task<HttpResponseMessage> SendGetAsync(HttpPool pool, string url, HttpCompletionOption completion, CancellationToken token)
         {
+            // 직결 카드 요청(ZIP 제외)은 공유 쿨다운이 끝날 때까지 기다린 뒤 보낸다(취소 시 즉시 종료).
+            bool direct = !ReferenceEquals(pool, ZipHttp);
+            if (direct) await WaitForCooldownAsync(token).ConfigureAwait(false);
+
             HttpRequestMessage req = pool.CreateRequest(url);
             try
             {
                 HttpResponseMessage resp = await pool.Client.SendAsync(req, completion, token).ConfigureAwait(false);
                 pool.ReportSuccess();
+                if (direct) RegisterDirectSuccess();
                 return resp;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -209,11 +233,112 @@ namespace MarvelChampionsPC.Engine
             {
                 // HttpClient.Timeout 초과(OperationCanceledException) · HttpRequestException · IOException
                 pool.ReportFailure();
+                if (direct) RegisterDirectFailure();
                 throw;
             }
             finally
             {
                 req.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// 직결 카드 요청 성공: 연속 실패 수를 0으로 되돌리고 공유 쿨다운을 해제한다.
+        /// </summary>
+        private static void RegisterDirectSuccess()
+        {
+            Interlocked.Exchange(ref _consecutiveDirectFailures, 0);
+            Interlocked.Exchange(ref _cooldownUntilUtcTicks, 0);
+        }
+
+        /// <summary>
+        /// 직결 카드 요청 실패(타임아웃·연결 실패): 연속 실패 수를 올리고, 3회부터 8초 ·
+        /// 6회부터 15초 공유 쿨다운을 건다. 여러 워커가 동시에 실패해도 만료 시각은 가장 늦은
+        /// 쪽으로만 늘어나 대기 시간이 중복 누적되지 않는다(Interlocked).
+        /// </summary>
+        private static void RegisterDirectFailure()
+        {
+            int fail = Interlocked.Increment(ref _consecutiveDirectFailures);
+            if (fail < CooldownFailThresholdShort) return;
+            int cooldownMs = fail >= CooldownFailThresholdLong ? CooldownLongMs : CooldownShortMs;
+            long until = DateTime.UtcNow.Ticks + TimeSpan.FromMilliseconds(cooldownMs).Ticks;
+            while (true)
+            {
+                long current = Volatile.Read(ref _cooldownUntilUtcTicks);
+                long next = current > until ? current : until;
+                if (Interlocked.CompareExchange(ref _cooldownUntilUtcTicks, next, current) == current) break;
+            }
+        }
+
+        /// <summary>연속 실패 누적·공유 쿨다운·요청 간격을 새 전체 다운로드 시작 시 초기화한다.</summary>
+        private static void ResetDirectThrottle()
+        {
+            Interlocked.Exchange(ref _consecutiveDirectFailures, 0);
+            Interlocked.Exchange(ref _cooldownUntilUtcTicks, 0);
+            Interlocked.Exchange(ref _nextRequestStartUtcTicks, 0);
+        }
+
+        /// <summary>남은 공유 쿨다운(없으면 0).</summary>
+        private static TimeSpan GetRemainingCooldown()
+        {
+            long until = Volatile.Read(ref _cooldownUntilUtcTicks);
+            if (until == 0) return TimeSpan.Zero;
+            long remainingTicks = until - DateTime.UtcNow.Ticks;
+            return remainingTicks > 0 ? TimeSpan.FromTicks(remainingTicks) : TimeSpan.Zero;
+        }
+
+        /// <summary>
+        /// 공유 쿨다운 만료 시각까지 대기한다. 대기 중에도 남은 초 표시가 줄어들도록 진행 스냅샷을
+        /// 주기적으로 알리고, 성공으로 해제되면 바로 빠져나온다. 취소 토큰은 즉시 전파한다.
+        /// </summary>
+        private static async Task WaitForCooldownAsync(CancellationToken token)
+        {
+            while (true)
+            {
+                TimeSpan remaining = GetRemainingCooldown();
+                if (remaining <= TimeSpan.Zero) return;
+                // Task.Delay(TimeSpan)은 1ms 미만을 0으로 잘라 즉시 반환하므로 정수 ms로 올림해 최소 1ms를 기다린다.
+                int waitMs = (int)Math.Ceiling(remaining.TotalMilliseconds);
+                if (waitMs > CooldownTickIntervalMs) waitMs = CooldownTickIntervalMs;
+                if (waitMs < 1) waitMs = 1;
+                await Task.Delay(waitMs, token).ConfigureAwait(false);
+                EmitCooldownTick();
+            }
+        }
+
+        /// <summary>쿨다운 중 메뉴의 " · 서버 제한 대기 중 (Ns)" 표시를 갱신하기 위한 진행 스냅샷 알림.</summary>
+        private static void EmitCooldownTick()
+        {
+            DownloadAllProgress snap;
+            lock (AllLock)
+            {
+                if (!_allRunning) return;
+                snap = new DownloadAllProgress(true, false, _allDone, _allTotal, _allFailed);
+            }
+            EmitProgress(snap);
+        }
+
+        /// <summary>
+        /// 요청 시작 간격 페이스메이커(배치 패스 전용). 직전 요청 시작 시각에서 gapMs가 지날 때까지
+        /// 기다린 뒤 슬롯을 차지한다. 여러 워커가 동시에 깨어나도 CAS로 한 요청만 슬롯을 얻으므로
+        /// 요청 시작 간격이 gapMs 이상으로 유지된다. 취소 토큰은 즉시 전파한다.
+        /// </summary>
+        private static async Task WaitRequestPacingAsync(int gapMs, CancellationToken token)
+        {
+            long gapTicks = TimeSpan.FromMilliseconds(gapMs).Ticks;
+            while (true)
+            {
+                long now = DateTime.UtcNow.Ticks;
+                long prev = Volatile.Read(ref _nextRequestStartUtcTicks);
+                long waitTicks = prev + gapTicks - now;
+                if (waitTicks <= 0)
+                {
+                    if (Interlocked.CompareExchange(ref _nextRequestStartUtcTicks, now, prev) == prev) return;
+                    continue;
+                }
+                int waitMs = (int)((waitTicks + TimeSpan.TicksPerMillisecond - 1) / TimeSpan.TicksPerMillisecond);
+                if (waitMs < 1) waitMs = 1;
+                await Task.Delay(waitMs, token).ConfigureAwait(false);
             }
         }
 
@@ -528,6 +653,13 @@ namespace MarvelChampionsPC.Engine
             lock (AllLock)
             {
                 if (!_allRunning) return "";
+                // 쿨다운 중이면 다른 단계 문구보다 "서버 제한 대기 중 (Ns)"를 우선 표시한다(남은 초는 올림).
+                TimeSpan cooldown = GetRemainingCooldown();
+                if (cooldown > TimeSpan.Zero)
+                {
+                    int sec = (int)((cooldown.Ticks + TimeSpan.TicksPerSecond - 1) / TimeSpan.TicksPerSecond);
+                    return " · 서버 제한 대기 중 (" + sec + "s)";
+                }
                 return _downloadAllPhase ?? "";
             }
         }
@@ -572,6 +704,7 @@ namespace MarvelChampionsPC.Engine
                 _allDone = 0;
                 _allFailed = 0;
                 _downloadAllPhase = "";
+                ResetDirectThrottle();   // 새 실행은 이전 실행의 실패 누적·쿨다운·요청 간격을 이어받지 않는다.
                 startSnap = new DownloadAllProgress(true, false, 0, _allTotal, 0);
             }
             EmitProgress(startSnap);
@@ -582,9 +715,10 @@ namespace MarvelChampionsPC.Engine
 
         /// <summary>
         /// 전체 다운로드 본체. 세대 번호(runId)가 현재와 같을 때만 상태·알림을 건드린다.
-        ///  1) 1차 패스: 동시 4장 · Http(20초). 실패·타임아웃은 failed로 세지 않고 retryCodes에 모은다.
+        ///  1) 1차 패스: 동시 2장 · Http(20초) · 요청 시작 간격 200ms. 실패·타임아웃은 failed로 세지 않고 retryCodes에 모은다.
         ///  2) quincarter ZIP: 기존 180초 타임아웃(ZipHttp) 그대로.
-        ///  3) 2차 패스: 보류 카드만 동시 2장 · RetryHttp(30초) · 백오프 2→4초(최대 2회).
+        ///  3) 2차 패스: 보류 카드만 1장씩 · RetryHttp(30초) · 300ms 간격 · 백오프 2→4초(최대 2회).
+        ///     직결 요청 연속 실패가 3회면 8초 · 6회 이상이면 15초 공유 쿨다운(성공 1건이면 해제).
         ///     이 단계까지 실패한 카드만 failed로 세고 LogFailure를 남긴다.
         /// </summary>
         private static async Task RunDownloadAllAsync(int runId, CancellationTokenSource cts, List<string> codes, CancellationToken token)
@@ -629,10 +763,10 @@ namespace MarvelChampionsPC.Engine
                         directCodes.Add(code);
                 }
 
-                // ── 1차 패스 ── 동시 4장(workerGate) · Http 20초 · 1회 시도(429·5xx만 1초 뒤 1회 더).
+                // ── 1차 패스 ── 동시 2장(workerGate) · Http 20초 · 요청 시작 간격 200ms · 1회 시도(429·5xx만 1초 뒤 1회 더).
                 // 기존 DownloadGate(4) · HohGate(2)는 다운로드 함수 안에서 그대로 탄다.
                 var retryCodes = new List<string>();
-                using (var workerGate = new SemaphoreSlim(4))
+                using (var workerGate = new SemaphoreSlim(FirstPassConcurrency))
                 {
                     var tasks = new List<Task>(directCodes.Count);
                     foreach (string code in directCodes)
@@ -650,6 +784,8 @@ namespace MarvelChampionsPC.Engine
                                 string path;
                                 try
                                 {
+                                    // 요청 간 200ms 간격 — 직전 요청 시작 뒤 200ms가 지나야 다음 요청을 보낸다.
+                                    await WaitRequestPacingAsync(FirstPassRequestGapMs, token).ConfigureAwait(false);
                                     path = await DownloadForBatchAsync(c, token, false).ConfigureAwait(false);
                                 }
                                 catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -718,12 +854,12 @@ namespace MarvelChampionsPC.Engine
                     }
                 }
 
-                // ── 2차 패스 ── 1차 보류 카드만 동시 2장(retryGate) · RetryHttp 30초 · 백오프 2→4초(최대 2회).
+                // ── 2차 패스 ── 1차 보류 카드만 1장씩(retryGate) · RetryHttp 30초 · 요청 간격 300ms · 백오프 2→4초(최대 2회).
                 if (retryCodes.Count > 0 && !token.IsCancellationRequested)
                 {
                     int retryRemaining = retryCodes.Count;
                     SetPhaseAndEmit(run, " · 2차 재시도 중 (남은 " + retryRemaining + ")");
-                    using (var retryGate = new SemaphoreSlim(2))
+                    using (var retryGate = new SemaphoreSlim(RetryPassConcurrency))
                     {
                         var tasks = new List<Task>(retryCodes.Count);
                         foreach (string code in retryCodes)
@@ -741,6 +877,8 @@ namespace MarvelChampionsPC.Engine
                                     if (token.IsCancellationRequested) return;
                                     try
                                     {
+                                        // 2차 패스는 한 장씩 300ms 간격 — 직전 요청 시작 뒤 300ms가 지나야 다음 요청을 보낸다.
+                                        await WaitRequestPacingAsync(RetryPassRequestGapMs, token).ConfigureAwait(false);
                                         string path = await DownloadForBatchAsync(c, token, true).ConfigureAwait(false);
                                         ok = path != null || TryGetCachedPath(c) != null;
                                     }
@@ -764,6 +902,10 @@ namespace MarvelChampionsPC.Engine
                                         emit = CountLocked(run, ok, true);
                                     }
                                     if (emit.HasValue) EmitProgress(emit.Value);
+                                }
+                                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                                {
+                                    return;   // 대기 간격 도중 사용자 중지 — 실패로 세지 않는다.
                                 }
                                 finally { retryGate.Release(); }
                             }));
