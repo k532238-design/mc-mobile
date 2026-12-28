@@ -16,6 +16,22 @@
      없는 환경에서는 무시). 네이티브 쪽 AppDelegate 도 .ambient 로 둔다.
    · WebAudio 를 못 쓰는 환경(file:// 디버그 폴백 등)에서만 옛 <audio>
      경로로 떨어진다.
+
+   백그라운드 복귀 무음 수정 (2026-12-29):
+   · iOS WKWebView 는 앱을 내렸다 올리면 ① AudioContext 가 state 는
+     "running" 인데 currentTime(시계)이 멈춘 채 돌아오거나(WebKit 263627·
+     276016·291892), ② "interrupted" 로 남아 제스처 밖 resume() 이 무시되고
+     (281955·281566), ③ 우리 suspend() 가 늦게 끝나 running 으로 보이다
+     다시 잠기기도 한다. 옛 코드는 state === "running" 이면 곧바로 건강한
+     것으로 보고 return 해서 이 상태를 영영 고치지 못했다 — 그래서 한 번
+     내렸다 오면 그때부터 소리가 안 났다.
+   · 그래서 ① 250ms 마다 ctx.currentTime 이 실제로 움직이는지 감시하고
+     (멈췄으면 suspend→resume 한 번, 그래도 안 되면 제스처에서 컨텍스트
+     재생성), ② iOS 가 사용자 활성화로 세는 이벤트(touchend·pointerup·
+     click·keydown)에서만 재생성하고, ③ interrupted 도 직접 suspend 해
+     두어 평범한 resume 으로 돌아오게 하고, ④ 복귀 1회당 재생성은 3번까지
+     허용한다. 시계가 멈춘 동안에는 소리를 예약하지 않는다(복귀 때 몰아
+     울림 방지).
    ─────────────────────────────────────────────────────────────────────────── */
 (function () {
   "use strict";
@@ -38,10 +54,19 @@
     Impact: "sounds/phase_slam.wav",
     DeckAdd: "sounds/deck_add.wav",
     DeckRemove: "sounds/deck_remove.wav",
-    Click: "sounds/click.wav"
+    Click: "sounds/click.wav",
+    CardSnap: "sounds/card_snap.wav"
   };
   var BGM_SRC = "sounds/bgm.mp3";
   var BGM_RATIO = 0.18;   // PC판 Audio.BgmVolume
+
+  // ── 복귀 감시·복구 상수 (2026-12-29) ─────────────────────────────────────
+  var BEAT_MS = 250;         // 컨텍스트 시계 감시 간격
+  var FROZEN_MS = 2000;      // 이만큼 앱을 내려둔 사이 페이지가 멈춰 우리 suspend 가 못 돌았다면 running 이어도 의심
+  var STILL_TICKS = 3;       // running 인데 시계가 안 움직인 채 이만큼(0.75초) → suspend→resume 한 번
+  var RESUME_TICKS = 8;      // running 이 아닌 채 이만큼(2초) → 다음 단계(제스처에서 재생성 대기)
+  var PAUSE_TICKS = 2;       // cycle 의 suspend 뒤 resume 까지(0.5초)
+  var MAX_REBUILDS = 3;      // 복귀 1회당 컨텍스트 재생성 상한
 
   // 페이지 오디오 세션을 ambient 로 고정 — 무음 스위치를 따르고
   // 다른 앱 음악을 끊지 않으며 "재생 중" 위젯에 뜨지 않는다.
@@ -77,45 +102,67 @@
   var buffers = {};     // 파일 경로 → Promise<AudioBuffer|null>
   var bgmSource = null; // 재생 중인 BGM 버퍼 소스
   var bgmWanted = false;
-  // 백그라운드 복귀 복구 상태 (2026-12-19: 내렸다 올리면 사운드가 사라짐)
-  // iOS WKWebView 는 앱을 내리면 컨텍스트를 "suspended" 가 아니라
-  // 비표준 상태 "interrupted" 로 만들 수 있다. 옛 코드는 suspended 일 때만
-  // resume() 을 불러서 interrupted 에서는 영원히 멈춘 채 남았고, 첫 터치
-  // 해제 리스너도 once 라 다시 탭해도 복구되지 않았다.
-  var resumeFailed = false;   // resume() 을 불러도 running 이 안 됐음
-  var rebuildTried = false;   // 이번 복귀에서 컨텍스트 재생성을 이미 했음
-  var resumeCheckPending = false;
+
+  // 복구 상태 (2026-12-29)
+  var beatTimer = null;     // 컨텍스트 시계 감시 타이머
+  var suspending = false;   // 우리가 건 suspend() 가 아직 안 끝났다 — state 가 running 으로 보여도 resume 이 필요
+  var hiddenAt = 0;         // 앱을 내린 시각
+  var suspect = false;      // 시스템이 소리를 가져갔다(interrupted) — running 이 되어도 한 번 cycle 해 본다
+  var step = "watch";       // watch → pause → cycled → ask → (제스처에서) 새 컨텍스트
+  var still = 0;            // 이 단계에서 시계가 안 움직인 tick 수
+  var clock = -1;           // 직전 ctx.currentTime
+  var frozen = false;       // 시계가 멈췄다 — 지금 소리를 예약하면 복귀 때 한꺼번에 울린다
+  var tapped = false;       // 시계가 마지막으로 움직인 뒤 제스처가 resume 을 요청했는가
+  var tappedAt = 0;         // 그 제스처 시각 — 같은 탭의 뒤따라오는 이벤트(pointerup→touchend→click)로 바로 재생성하지 않게
+  var rebuilds = 0;         // 이번 복귀에서 컨텍스트를 새로 만든 횟수
+
+  function enterStep(s) { step = s; still = 0; }
 
   function ensureCtx() {
     if (ctx || !AC) return ctx;
     try {
-      ctx = new AC();
-      master = ctx.createGain();
+      var c = new AC();
+      ctx = c;
+      master = c.createGain();
       master.gain.value = volume / 100;
-      master.connect(ctx.destination);
-      bgmGain = ctx.createGain();
+      master.connect(c.destination);
+      bgmGain = c.createGain();
       bgmGain.gain.value = BGM_RATIO;
       bgmGain.connect(master);
-      ctx.onstatechange = function () {
-        if (!ctx) return;
-        if (ctx.state === "running") {
-          resumeFailed = false;
-          if (appActive && unlocked && bgmWanted && !bgmSource) playBgm();
-        } else if (appActive && unlocked) {
-          // 통화 등 포그라운드 인터럽트로 멈춘 경우도 복구 대상으로 본다.
-          scheduleResumeCheck();
-        }
-      };
+      c.onstatechange = function () { if (ctx === c) onStateChange(); };
+      suspending = false;
+      clock = -1;
+      frozen = false;
     } catch (e) {
       ctx = null;
+      master = null;
+      bgmGain = null;
     }
     return ctx;
   }
 
-  // 상태가 무엇이든(suspended/interrupted) running 이 아니면 resume 을 건다.
+  function ensureBeat() {
+    if (beatTimer || !AC) return;
+    beatTimer = setInterval(beat, BEAT_MS);
+  }
+
+  // 1샘플 무음 버퍼 — 제스처 안에서 iOS 컨텍스트를 깨우는 데 도움이 된다.
+  function startSilence() {
+    if (!ctx || ctx.state === "closed") return;
+    try {
+      var b = ctx.createBuffer(1, 1, 22050);
+      var s = ctx.createBufferSource();
+      s.buffer = b;
+      s.connect(ctx.destination);
+      if (s.start) s.start(0); else if (s.noteOn) s.noteOn(0);
+    } catch (e) { }
+  }
+
+  // 상태가 무엇이든(suspended/interrupted) running 이 아니면 — 또는 우리 suspend 가
+  // 아직 끝나지 않았으면 — resume 을 건다.
   function resumeCtx() {
-    if (!ctx || ctx.state === "running" || ctx.state === "closed")
-      return Promise.resolve();
+    if (!ctx || ctx.state === "closed") return Promise.resolve();
+    if (ctx.state === "running" && !suspending) return Promise.resolve();
     try {
       var p = ctx.resume();
       if (p && p.catch) p.catch(function () { });
@@ -125,77 +172,96 @@
     }
   }
 
-  // resume 을 걸어 둔 뒤에도 running 이 아니면 실패로 표시한다.
-  // (interrupted 에서는 resume() 프로미스가 영원히 안 끝날 수도 있어
-  //  프로미스가 아니라 타이머로 확인한다.)
-  function scheduleResumeCheck() {
-    if (resumeCheckPending || !ctx) return;
-    resumeCheckPending = true;
+  // suspend — suspended 뿐 아니라 interrupted 도 재워 둔다(그래야 다시 올 때 평범한 resume 으로 살아난다).
+  function suspendCtx() {
+    if (!ctx || ctx.state === "closed" || ctx.state === "suspended") return;
     var c = ctx;
-    setTimeout(function () {
-      resumeCheckPending = false;
-      if (ctx !== c || !appActive) return;
-      if (c.state === "running") {
-        resumeFailed = false;
-        if (unlocked && bgmWanted && !bgmSource) playBgm();
-      } else {
-        resumeFailed = true;
-      }
-    }, 350);
+    suspending = true;
+    var done = function (slept) {
+      if (ctx !== c) return;
+      suspending = false;
+      if (slept) suspect = false;
+      // 늦게 끝난 suspend — 마지막으로 원한 상태(앱 활성)가 이긴다.
+      if (appActive && unlocked && volume > 0 && step !== "pause" && c.state !== "running") wakeCtx();
+    };
+    try {
+      var p = c.suspend();
+      if (p && p.then) p.then(function () { done(true); }, function () { done(false); });
+      else done(true);
+    } catch (e) {
+      suspending = false;
+    }
   }
 
-  // resume 으로도 안 살아나는 컨텍스트는 버리고 새로 만든다.
-  // 새 컨텍스트는 사용자 제스처 안에서 만들어야 running 으로 시작하므로
-  // 탭 핸들러에서만 부른다. 버퍼는 옛 컨텍스트 디코드분이라 버리고
-  // 다시 디코드한다(팩 안 로컬 파일이라 빠르다). BGM 은 처음부터 다시.
-  function rebuildCtx() {
-    rebuildTried = true;
-    resumeFailed = false;
-    var old = ctx;
-    ctx = null;
-    master = null;
-    bgmGain = null;
-    bgmSource = null;
-    buffers = {};
-    if (old) { try { old.close(); } catch (e) { } }
-    if (ensureCtx()) {
+  function wakeCtx() {
+    if (!ctx || ctx.state === "closed") return;
+    if (ctx.state !== "running" || suspending) resumeCtx();
+  }
+
+  // 시계가 멈췄거나 소리가 안 나올 때: 한 번 재웠다가 다시 깨운다(제스처 없이).
+  function cycleCtx() {
+    if (!ctx) return;
+    suspect = false;
+    enterStep("pause");
+    suspendCtx();
+  }
+
+  // 250ms 마다: 시계가 실제로 움직이는지 보고, 아니면 단계적으로 복구한다.
+  function beat() {
+    if (!ctx || !unlocked || !appActive || volume <= 0) return;
+    if (step === "pause") {
+      if (++still < PAUSE_TICKS) return;
+      enterStep("cycled");
       resumeCtx();
-      Object.keys(FILES).forEach(function (k) { loadBuffer(FILES[k]); });
+      return;
     }
-    if (volume > 0) playBgm();
+    var running = ctx.state === "running";
+    var nowClock = ctx.currentTime;
+    var moves = running && nowClock !== clock;
+    clock = nowClock;
+    if (moves) {
+      enterStep("watch");
+      frozen = false;
+      tapped = false;
+      if (suspect) { suspect = false; cycleCtx(); return; }
+      if (bgmWanted && !bgmSource) playBgm();
+      return;
+    }
+    if (++still > 1) frozen = true;
+    if (step === "ask" || still < (running ? STILL_TICKS : RESUME_TICKS)) return;
+    if (step === "watch") cycleCtx();
+    else enterStep("ask");
   }
 
-  // 백그라운드 복귀·인터럽트 뒤 사운드 복구. fromGesture 면 탭 안에서
-  // 부른 것이라, resume 이 이미 실패한 컨텍스트는 그 자리에서 재생성한다.
-  function recoverAudio(fromGesture) {
-    if (!unlocked || !appActive) return;
-    pinAmbient();
-    if (!ensureCtx()) {
-      if (fbBgm && fbBgm.paused && volume > 0) fallbackBgm();
+  function onStateChange() {
+    if (!ctx) return;
+    var st = ctx.state;
+    if (st === "interrupted") suspect = true;
+    if (!appActive || !unlocked) {
+      // 앱을 내린 뒤 도착한 resume — 다시 재운다(복구 중 pause 는 예외).
+      if (st === "running" && !suspending && step !== "pause") suspendCtx();
       return;
     }
-    if (ctx.state === "running") {
-      resumeFailed = false;
+    if (st === "running") {
+      frozen = false;   // 다시 running 이 됐다 — 시계가 정말 움직이는지는 beat 가 이어서 확인한다
+      if (suspect) { suspect = false; cycleCtx(); return; }
       if (bgmWanted && !bgmSource && volume > 0) playBgm();
-      return;
+    } else if (st !== "closed" && step !== "pause") {
+      // 통화·포그라운드 인터럽트로 멈춘 경우 등 — 스스로 깨우고, 안 되면 beat 가 단계를 올린다.
+      wakeCtx();
     }
-    if (fromGesture && resumeFailed && !rebuildTried) {
-      rebuildCtx();
-      return;
-    }
-    resumeCtx();
-    scheduleResumeCheck();
   }
 
   function loadBuffer(src) {
     if (buffers[src]) return buffers[src];
-    if (!ensureCtx() || typeof fetch !== "function") {
+    if (!ctx || typeof fetch !== "function") {
       buffers[src] = Promise.resolve(null);
       return buffers[src];
     }
+    var c = ctx;
     buffers[src] = fetch(src)
       .then(function (r) { return r.arrayBuffer(); })
-      .then(function (ab) { return ctx.decodeAudioData(ab); })
+      .then(function (ab) { return c.decodeAudioData(ab); })
       .catch(function () { return null; });
     return buffers[src];
   }
@@ -203,11 +269,14 @@
   function startBgm() {
     bgmWanted = true;
     if (!ensureCtx() || bgmSource || volume <= 0 || !appActive) return;
+    var c = ctx;
     loadBuffer(BGM_SRC).then(function (buf) {
       if (!buf) { fallbackBgm(); return; }
-      if (!bgmWanted || bgmSource || volume <= 0 || !appActive) return;
+      if (ctx !== c || !bgmWanted || bgmSource || volume <= 0 || !appActive) return;
+      // running 일 때만 실제로 시작 — 멈춘 컨텍스트에 걸어 두면 복귀 때 뒤늦게 끼어든다.
+      if (c.state !== "running" || frozen) return;
       try {
-        var src = ctx.createBufferSource();
+        var src = c.createBufferSource();
         src.buffer = buf;
         src.loop = true;
         src.connect(bgmGain);
@@ -216,7 +285,6 @@
       } catch (e) { }
     });
   }
-
 
   function playBgm() {
     if (volume <= 0) return;
@@ -259,52 +327,147 @@
     unlocked = true;
     pinAmbient();
     if (ensureCtx()) {
+      ensureBeat();
+      startSilence();
       resumeCtx();
       Object.keys(FILES).forEach(function (k) { loadBuffer(FILES[k]); });
+      loadBuffer(BGM_SRC);
     }
     playBgm();
   }
-  // 첫 터치는 해제, 그 뒤 터치는 복귀 복구용으로 계속 듣는다.
-  // (once 로 끊으면 백그라운드 복귀 뒤 탭해도 interrupted 가 안 풀린다.)
-  function onGesture() {
-    if (!unlocked) unlock();
-    else recoverAudio(true);
-  }
-  document.addEventListener("pointerdown", onGesture);
-  document.addEventListener("touchstart", onGesture);
 
-  // 앱을 내리면(백그라운드) BGM·효과음을 멈추고, 돌아오면 BGM만 다시 재생한다.
+  // 복구용 컨텍스트 재생성 — iOS 가 사용자 활성화로 세는 제스처 안에서만 부른다.
+  // 버퍼는 옛 컨텍스트 디코드분이라 버리고 다시 디코드한다(팩 안 로컬 파일이라 빠르다). BGM 은 처음부터 다시.
+  function rebuildCtx() {
+    rebuilds++;
+    var old = ctx;
+    ctx = null;
+    master = null;
+    bgmGain = null;
+    bgmSource = null;
+    buffers = {};
+    suspending = false;
+    clock = -1;
+    frozen = false;
+    suspect = false;
+    enterStep("watch");
+    if (old) { try { old.close(); } catch (e) { } }
+    pinAmbient();
+    if (ensureCtx()) {
+      ensureBeat();
+      startSilence();
+      resumeCtx();
+      Object.keys(FILES).forEach(function (k) { loadBuffer(FILES[k]); });
+    }
+    if (volume > 0) playBgm();
+  }
+
+  // 제스처 복구. activating 은 iOS 가 사용자 활성화로 인정하는 이벤트(touchend·pointerup·
+  // click·keydown)인가 — pointerdown·touchstart 는 활성화로 세지 않으므로 재생성 판단에 쓰지 않는다.
+  function gestureRecover(activating) {
+    if (!appActive) return;
+    pinAmbient();
+    if (volume <= 0) return;   // 음소거 중엔 깨우지 않는다
+    if (!ensureCtx()) {
+      if (fbBgm && fbBgm.paused && volume > 0) fallbackBgm();
+      return;
+    }
+    ensureBeat();
+    if (step === "pause") return;
+    if (ctx.state === "closed") {
+      if (rebuilds < MAX_REBUILDS) rebuildCtx();
+      return;
+    }
+    var done = ctx.state === "running";
+    // 이미 여러 번 시도했는데도 안 살아난 컨텍스트는 활성화 제스처 안에서 새로 만든다.
+    if (step === "ask" && (done || tapped) && rebuilds < MAX_REBUILDS) { rebuildCtx(); return; }
+    // 앞선 탭에서 resume 을 걸었는데도 아직 안 살아났다 — 이번 탭(0.4초 이상 뒤)에서 바로 새로 만든다.
+    if (activating && !done && tapped && Date.now() - tappedAt > 400 && rebuilds < MAX_REBUILDS) { rebuildCtx(); return; }
+    if (done) {
+      frozen = false;
+      if (suspect) { suspect = false; cycleCtx(); return; }
+      if (bgmWanted && !bgmSource && volume > 0) playBgm();
+      return;
+    }
+    startSilence();
+    if (activating) { tapped = true; tappedAt = Date.now(); }
+    if (step === "ask") enterStep("cycled");
+    wakeCtx();
+    if (bgmWanted && !bgmSource && volume > 0) playBgm();
+  }
+
+  // 첫 터치는 해제, 그 뒤 터치는 계속 복귀 복구용으로 듣는다(capture — 화면 쪽 핸들러가
+  // stopPropagation 해도 막히지 않게).
+  function onGesture(e) {
+    var type = e && e.type;
+    var activating = !(type === "pointerdown" || type === "touchstart");
+    if (!unlocked) { unlock(); return; }
+    gestureRecover(activating);
+  }
+  ["pointerdown", "touchstart", "pointerup", "touchend", "click", "keydown"].forEach(function (t) {
+    document.addEventListener(t, onGesture, { capture: true, passive: true });
+  });
+
+  // 앱을 내리면(백그라운드) 소리를 재우고, 돌아오면 복구한다.
   function setAppActive(active) {
-    appActive = !!active;
-    if (!appActive) {
-      // 다음 복귀에서 재생성 복구를 다시 쓸 수 있게 초기화한다.
-      resumeFailed = false;
-      rebuildTried = false;
-      // BGM 소스는 살려 두고 컨텍스트만 멈춘다 — 돌아오면 듣던 자리에서 이어진다.
+    active = !!active;
+    if (!active) {
+      if (appActive) hiddenAt = Date.now();
+      appActive = false;
+      enterStep("watch");
+      frozen = false;
+      tapped = false;
       if (fbBgm && !fbBgm.paused) fbBgm.pause();
-      if (ctx && ctx.state === "running") {
-        var p = ctx.suspend();
-        if (p && p.catch) p.catch(function () { });
-      }
       Object.keys(fbCache).forEach(function (k) {
         if (!fbCache[k].paused) fbCache[k].pause();
       });
-    } else if (unlocked) {
-      // suspended 든 interrupted 든 resume 을 걸고, 포그라운드 전환이
-      // 끝나기 전이라 실패할 수 있어 잠시 뒤 한 번 더 건다.
-      recoverAudio(false);
-      setTimeout(function () {
-        if (appActive && unlocked && ctx && ctx.state !== "running") {
-          resumeCtx();
-          scheduleResumeCheck();
-        }
-      }, 600);
-      if (volume > 0) playBgm();
+      // BGM 소스는 살려 두고 컨텍스트만 멈춘다 — 돌아오면 듣던 자리에서 이어진다.
+      // suspended 뿐 아니라 interrupted 여도 suspend 해 둔다(평범한 resume 으로 돌아오게).
+      if (ctx && !suspending) suspendCtx();
+      return;
     }
+
+    var wasAway = !appActive;
+    appActive = true;
+    if (wasAway) {
+      var away = hiddenAt ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
+      rebuilds = 0;
+      tapped = false;
+      if (step === "ask") enterStep("watch");
+      // 오래 내려둔 사이 페이지가 멈춰 우리 suspend 가 못 돌았다면 state 가 running 이어도
+      // 소리가 안 나는 컨텍스트일 수 있다(시계 감시가 한 번 더 확인한다).
+      if (away > FROZEN_MS && ctx && ctx.state === "running") suspect = true;
+    }
+    if (!unlocked) return;
+    pinAmbient();
+    if (volume <= 0) return;
+    if (!ctx) {
+      if (fbBgm && fbBgm.paused && volume > 0) fallbackBgm();
+      return;
+    }
+    ensureBeat();
+    if (step === "pause") return;
+    if (suspect && ctx.state === "running") { suspect = false; cycleCtx(); return; }
+    if (ctx.state === "running" && !suspending) {
+      if (bgmWanted && !bgmSource && volume > 0) playBgm();
+      return;
+    }
+    // suspended 든 interrupted 든 resume 을 걸고, 포그라운드 전환이 아직 끝나기 전이라
+    // 거절될 수 있어 잠시 뒤 한 번 더 건다. 그래도 안 되면 beat 타이머가 단계를 올린다.
+    wakeCtx();
+    if (bgmWanted && !bgmSource && volume > 0) playBgm();
+    setTimeout(function () {
+      if (!appActive || !unlocked || !ctx) return;
+      if (step === "pause") return;
+      if (ctx.state !== "running" || suspending) wakeCtx();
+    }, 600);
   }
   document.addEventListener("visibilitychange", function () { setAppActive(!document.hidden); });
   window.addEventListener("pagehide", function () { setAppActive(false); });
   window.addEventListener("pageshow", function () { setAppActive(true); });
+  // 홈 화면 앱은 visibilitychange 없이 돌아올 때가 있어 focus 도 복귀 신호로 받는다.
+  window.addEventListener("focus", function () { setAppActive(true); });
 
   function play(kind) {
     if (volume <= 0 || !appActive) return;
@@ -315,25 +478,36 @@
     if (gap && lastAt[k] && now - lastAt[k] < gap) return;
     lastAt[k] = now;
     var src = FILES[k];
+    if (!AC) { fallbackPlay(src); return; }
+    if (!unlocked) return;   // 첫 제스처 전에는 컨텍스트를 만들지도 울리지도 않는다
     if (!ensureCtx()) { fallbackPlay(src); return; }
-    if (ctx.state !== "running" && unlocked) recoverAudio(false);
+    ensureBeat();
+    if (ctx.state !== "running" && step !== "pause") wakeCtx();
+    var c = ctx;
     loadBuffer(src).then(function (buf) {
       if (!buf) { fallbackPlay(src); return; }
+      var started = false;
       var start = function () {
+        if (started) return;
         // 디코드가 늦어 한참 지난 소리는 뒤늦게 울리지 않는다.
         if (Date.now() - now > 800 || !appActive || volume <= 0) return;
-        // 멈춘 컨텍스트에 start() 하면 소리가 쌓였다가 복귀 때 한꺼번에
-        // 울리므로, running 일 때만 실제로 시작한다.
-        if (!ctx || ctx.state !== "running") return;
+        // 멈춘 컨텍스트에 start() 하면 소리가 쌓였다가 복귀 때 한꺼번에 울리므로,
+        // running 이고 시계가 움직일 때만 실제로 시작한다.
+        if (!ctx || ctx !== c || c.state !== "running" || frozen) return;
+        started = true;
         try {
-          var node = ctx.createBufferSource();
+          var node = c.createBufferSource();
           node.buffer = buf;
           node.connect(master);
           node.start();
         } catch (e) { }
       };
-      if (ctx.state === "running") start();
-      else resumeCtx().then(start);
+      if (c.state === "running") start();
+      else {
+        // resume 프로미스가 영영 안 끝나는 경우(WebKit 281566)가 있어 타이머로도 확인한다.
+        resumeCtx().then(start);
+        setTimeout(start, 120);
+      }
     });
   }
 
@@ -345,10 +519,21 @@
     if (volume <= 0) {
       // WebAudio 쪽은 master 게인 0으로 충분하다(BGM 위치 유지).
       if (fbBgm && !fbBgm.paused) fbBgm.pause();
+      enterStep("watch");
+      frozen = false;
     } else if (unlocked && appActive) {
       // 복귀 뒤 멈춘 컨텍스트면 볼륨을 만지는 김에 복구도 건다.
-      recoverAudio(false);
-      if (!bgmSource) playBgm();
+      if (ctx) {
+        ensureBeat();
+        if (ctx.state === "running" && !suspending) {
+          if (!bgmSource) playBgm();
+        } else if (step !== "pause") {
+          wakeCtx();
+          if (!bgmSource) playBgm();
+        }
+      } else {
+        playBgm();
+      }
     }
     return volume;
   }
@@ -357,6 +542,8 @@
     play: play,
     setVolume: setVolume,
     getVolume: function () { return volume; },
-    setAppActive: setAppActive
+    setAppActive: setAppActive,
+    onForeground: function () { setAppActive(true); },
+    onBackground: function () { setAppActive(false); }
   };
 })();

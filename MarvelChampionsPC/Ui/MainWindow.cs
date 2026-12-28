@@ -839,7 +839,7 @@ namespace MarvelChampionsPC.Ui
                     bool on = selectedUids.Contains(card.Uid);
                     cell.BorderBrush = on ? Theme.Red : Brushes.Transparent;
                     view.SetGrayscale(on);          // 교체할 카드는 흑백으로
-                    Audio.Play(SoundKind.Click);
+                    Audio.Play(SoundKind.CardSnap);   // 카드 클릭음(2026-12-29)
                 };
                 wrap.Children.Add(cell);
             }
@@ -3396,6 +3396,7 @@ namespace MarvelChampionsPC.Ui
                 // 얼어붙음 21158·유혹 25032 등)과 형태 무관 행동(억제 목걸이 40092·제거 대상
                 // 지정 32107)까지 히어로 형태를 요구해 일상 형태에서는 PC에서 버릴 수 없었다.
                 // 형태 판정은 엔진 ActivateAttachment가 카드별로 한다.
+                Audio.Play(SoundKind.CardSnap);
                 Do(() => _game.ActivateAttachment(c));
                 return;
             }
@@ -3417,6 +3418,7 @@ namespace MarvelChampionsPC.Ui
                 // 클릭만으로 능력을 쓴다(두 번 클릭을 기다리지 않는다).
                 if (c.Exhausted && IsAllyActivatable(c))
                 {
+                    Audio.Play(SoundKind.CardSnap);
                     Do(() => _game.ActivateCard(c));
                     return;
                 }
@@ -3426,6 +3428,7 @@ namespace MarvelChampionsPC.Ui
             if (_game.CanActivate(c) || IsActivatable(c))
             {
                 // v3.6 — 다른 플레이어의 카드면 소유자를 밝혀 발동한다.
+                Audio.Play(SoundKind.CardSnap);   // 업그레이드·서포트 등 보드 카드 클릭음(2026-12-29)
                 bool help = _game.CanHelpActivate(c);
                 Do(() => { if (help) _game.ActivateHelpCard(c); else _game.ActivateCard(c); });
                 return;
@@ -3464,6 +3467,7 @@ namespace MarvelChampionsPC.Ui
 
         private void PlayHandCard(Card c)
         {
+            Audio.Play(SoundKind.CardSnap);   // 손패 카드 클릭음(2026-12-29)
             // v3.5 — 21185 시스템 충격: 손에서 클릭하면 일상 행동(자원을 내고 게임에서 제거).
             if (c.Def != null && c.Def.Code == "21185")
             {
@@ -3506,7 +3510,7 @@ namespace MarvelChampionsPC.Ui
             _statusText.Text = IsAllyActivatable(_armedAlly)
                 ? $"{_armedAlly.Name} 행동 대기 — 빛나는 적을 클릭하면 공격, 음모를 클릭하면 저지, 같은 카드를 다시 클릭하면 능력 (우클릭으로 취소)"
                 : $"{_armedAlly.Name} 행동 대기 — 빛나는 적을 클릭하면 공격, 음모를 클릭하면 저지 (우클릭으로 취소)";
-            Audio.Play(SoundKind.Click);
+            Audio.Play(SoundKind.CardSnap);   // 동료 카드 클릭음(2026-12-29)
         }
 
         /// <summary>히어로 카드 클릭 — 히어로는 붕 떠서 공격/저지 대기, 일상은 아무 것도 하지 않는다(회복은 버튼만).</summary>
@@ -3523,7 +3527,7 @@ namespace MarvelChampionsPC.Ui
                 else
                 {
                     _statusText.Text = "일상 형태입니다. 회복은 [회복] 버튼으로, 변신은 [변신!] 버튼으로 합니다.";
-                    Audio.Play(SoundKind.Click);
+                    Audio.Play(SoundKind.CardSnap);   // 영웅 카드 클릭음(2026-12-29)
                 }
                 if (view != null) view.PlayPulse();
                 return;
@@ -3541,7 +3545,7 @@ namespace MarvelChampionsPC.Ui
             view.PlayFloat(true);
             HighlightAttackables(true);
             _statusText.Text = $"{_game.HeroName} 행동 대기 — 빛나는 적을 클릭하면 공격, 음모를 클릭하면 저지 (우클릭으로 취소)";
-            Audio.Play(SoundKind.Click);
+            Audio.Play(SoundKind.CardSnap);   // 영웅 카드 클릭음(2026-12-29)
         }
 
         private void DisarmAlly()
@@ -5224,6 +5228,7 @@ namespace MarvelChampionsPC.Ui
                 int idx;
                 if (_choiceMap.TryGetValue(view.Card.Uid, out idx))
                 {
+                    Audio.Play(SoundKind.CardSnap);   // 선택 대상 카드 클릭(2026-12-29)
                     _choiceResult = idx;
                     Release();
                 }
@@ -5395,6 +5400,7 @@ namespace MarvelChampionsPC.Ui
                 int ci = p.IndexOfTag(crossTag);
                 if (ci >= 0 && p.Options[ci].Enabled)
                 {
+                    Audio.Play(SoundKind.CardSnap);   // 방어 카드 클릭(2026-12-29)
                     if (c.Def != null && c.Def.Kind == CardType.Ally) p.PickedCard = c;
                     _choiceResult = ci;
                     int owner = OwnerIndex(c);
@@ -5410,6 +5416,7 @@ namespace MarvelChampionsPC.Ui
                 int i = p.IndexOfTag("hero");
                 if (i >= 0 && p.Options[i].Enabled)
                 {
+                    Audio.Play(SoundKind.CardSnap);
                     _choiceResult = i;
                     Release();
                     return;
@@ -5418,6 +5425,7 @@ namespace MarvelChampionsPC.Ui
                 int none = p.IndexOfTag("none");
                 if (none >= 0 && p.Options[none].Enabled)
                 {
+                    Audio.Play(SoundKind.CardSnap);
                     _choiceResult = none;
                     Release();
                 }
@@ -5426,7 +5434,7 @@ namespace MarvelChampionsPC.Ui
             if (c.Zone == Zone.Hand && c.Def.Code == "01003")
             {
                 int i = p.IndexOfTag("backflip");
-                if (i >= 0 && p.Options[i].Enabled) { _choiceResult = i; Release(); }
+                if (i >= 0 && p.Options[i].Enabled) { Audio.Play(SoundKind.CardSnap); _choiceResult = i; Release(); }
                 return;
             }
             if (c.Def.Kind == CardType.Ally && _game.Play.Contains(c))
@@ -5434,6 +5442,7 @@ namespace MarvelChampionsPC.Ui
                 int i = p.IndexOfTag("ally");
                 if (i >= 0 && p.Options[i].Enabled && !c.Exhausted)
                 {
+                    Audio.Play(SoundKind.CardSnap);
                     p.PickedCard = c;
                     _choiceResult = i;
                     Release();
@@ -5758,7 +5767,7 @@ namespace MarvelChampionsPC.Ui
                 if (addable.Count == 0) return;
                 foreach (ResourceOption o in addable) _pay.Selected.Add(o.Id);
             }
-            Audio.Play(SoundKind.Click);
+            Audio.Play(SoundKind.CardSnap);   // 결제 카드 클릭/토글(2026-12-29)
             ApplyPaymentHighlights();
             UpdatePayText();
         }

@@ -72,6 +72,7 @@ namespace MarvelChampionsPC.Ui
                 case SoundKind.DeckAdd: return "deck_add.wav";
                 case SoundKind.DeckRemove: return "deck_remove.wav";
                 case SoundKind.Shuffle: return "shuffle.wav";
+                case SoundKind.CardSnap: return "card_snap.wav";
                 default: return "click.wav";
             }
         }

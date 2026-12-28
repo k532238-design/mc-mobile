@@ -28,6 +28,8 @@
     });
   }
   function num(v) { return (typeof v === "number" && isFinite(v)) ? v : 0; }
+  // 카드 클릭음(2026-12-29) — PC판 SoundKind.CardSnap 과 같은 파일.
+  function cardSnap() { if (window.MCSound) MCSound.play("CardSnap"); }
 
   // 한국어 조사 받침 판정 (엔진 Josa 헬퍼와 같은 규칙: 한글 종성·숫자/영문 읽기).
   function josaJong(v) {
@@ -1620,6 +1622,7 @@
         return;
       }
       if (resourceShortage(c)) { showResourceAlarm(); return; }
+      cardSnap();
       lowerHand();
       API.play(uid);
       return;
@@ -1627,10 +1630,11 @@
     if (c.role === "ally") {
       if (c.exhausted) {
         // PC 방식: 소진 동료라도 행동 능력이 가능하면(소진 비용이 아닌 능력 등) 발동한다.
-        if (c.activatable) API.activate(uid);
+        if (c.activatable) { cardSnap(); API.activate(uid); }
         else toast(josaEun(c.name) + " 이미 소진됐어요.");
         return;
       }
+      cardSnap();
       startAllyAim(c);
       return;
     }
@@ -1643,6 +1647,7 @@
     // 장착 더미를 눌러 펼친 뒤 카드를 다시 누르면 행동이 발동하고,
     // 상세는 꾹 누르기(롱프레스)로 본다. 전에는 확대 창만 열렸다.
     if (c.activatable) {
+      cardSnap();
       closeFan();
       API.activate(uid);
       return;
@@ -2187,6 +2192,7 @@
   function activateFieldCard(c) {
     if (!c) return;
     if (!c.activatable) { toast(c.blockReason || "지금은 사용할 수 없어요."); return; }
+    cardSnap();
     clearAimState(); refreshPickDim();
     closeFan();
     API.activate(c.uid);
@@ -2267,7 +2273,7 @@
     b.setAttribute("aria-label", c.name + (c.playableFromDiscard ? " — 탭하면 비용을 지불하고 플레이합니다" : ""));
     b.innerHTML = art(c, { cls: "art", name: false, crop: "hand" });
     b.addEventListener("click", function () {
-      if (c.playableFromDiscard && !(typeof boardPeek !== "undefined" && boardPeek)) { clearAimState(); refreshPickDim(); closeAllSheets(); API.playFromDiscard(c.uid); return; }
+      if (c.playableFromDiscard && !(typeof boardPeek !== "undefined" && boardPeek)) { cardSnap(); clearAimState(); refreshPickDim(); closeAllSheets(); API.playFromDiscard(c.uid); return; }
       openCardModal(c);
     });
     return b;
@@ -3535,6 +3541,7 @@
       var eb = document.querySelector('#pbExtras .pb-extra[data-i="' + o.i + '"], #pbExtras .pb-orgcard[data-i="' + o.i + '"]');
       if (eb) eb.classList.toggle("on", next);
     });
+    cardSnap();   // 결제 카드 클릭/토글(2026-12-29)
     updatePayTotal();
     markPayCards();
   }
@@ -3949,6 +3956,7 @@
     var sel = mulliganSel[mulliganTab] || (mulliganSel[mulliganTab] = {});
     if (sel[uid]) delete sel[uid]; else sel[uid] = true;
     b.setAttribute("aria-pressed", sel[uid] ? "true" : "false");
+    cardSnap();   // 멀리건 카드 클릭(2026-12-29)
   });
   $("#mullOk").addEventListener("click", function () {
     var picks = [];
@@ -4042,6 +4050,9 @@
       }
     }
     openSheet("#reveal");
+    // 부스트 공개 창은 엔진이 Reveal 효과음을 보내지 않는다(PC판 ShowBoost/ShowBoosts 는 직접 울림) —
+    // 모바일도 부스트 창이 실제로 뜰 때 조우 카드 소리를 한 번 낸다(2026-12-29).
+    if (isBoost && window.MCSound) MCSound.play("Reveal");
     clearTimeout(revealTimer);
     // 공개/확인 창은 자동으로 넘어가지 않는다 — 화면을 탭하면 그때 엔진이 다음
     // 단계로 진행한다(boostAck). 게임이 끝나도 종료 화면은 탭한 뒤에야 뜬다.
@@ -4919,27 +4930,30 @@
       return;
     }
     if (targeting) {
-      if (targeting.mode === "Defense") { if (ST.hero) defenseTap(ST.hero); return; }
+      if (targeting.mode === "Defense") { if (ST.hero) { cardSnap(); defenseTap(ST.hero); } return; }
       var hUid2 = ST.hero && ST.hero.uid;
       if (hUid2 && targeting.uids[hUid2]) {
         var tt = targeting;
         var idx2 = optionIndexForUid(tt.id, hUid2);
+        cardSnap();
         clearTargeting();
         prompt = null;
         API.answer(tt.id, idx2);
         return;
       }
       if (targeting.mandatory) return;   // 의무 선택 중 영웅 탭으로 취소되지 않게
-      var t = targeting; clearTargeting(); API.cancel(t.id); return;
+      var t = targeting; cardSnap(); clearTargeting(); API.cancel(t.id); return;
     }
-    if (aim && aimAlly) { startAim(); return; }
-    if (aim) { cancelAim(); return; }
+    if (aim && aimAlly) { cardSnap(); startAim(); return; }
+    if (aim) { cardSnap(); cancelAim(); return; }
     if (!ST.heroForm) {
       if (ST.heroExhausted) { toast("이미 소진됐어요. 다음 라운드에 준비됩니다."); return; }
+      cardSnap();
       API.recover();
       return;
     }
     if (ST.heroExhausted) { toast("이미 소진됐어요. 다음 라운드에 준비됩니다."); return; }
+    cardSnap();
     startAim();
   });
   $("#heroBtn").addEventListener("contextmenu", function (e) { e.preventDefault(); });

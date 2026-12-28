@@ -487,6 +487,7 @@ namespace MarvelChampionsPC.Ui
                 {
                     int i = usable[0];
                     if (i < 0) return;
+                    Audio.Play(SoundKind.CardSnap);   // 카드 클릭 선택(2026-12-29)
                     if (prompt.BreakTimer)
                         prompt.TimerElapsedSeconds = (int)(DateTime.UtcNow - breakStarted).TotalSeconds;
                     result = i;
@@ -669,7 +670,7 @@ namespace MarvelChampionsPC.Ui
                 cell.MouseLeftButtonUp += (s, e) =>
                 {
                     if (!opt.Enabled) return;
-                    Audio.Play(SoundKind.Click);
+                    Audio.Play(SoundKind.CardSnap);   // 난입 창 카드 선택(2026-12-29)
                     if (picked.Contains(idx)) picked.Remove(idx);
                     else picked.Add(idx);
                     refresh();
@@ -1030,9 +1031,9 @@ namespace MarvelChampionsPC.Ui
                 cv.Clicked += v =>
                 {
                     if (!opt.Enabled) return;
+                    Audio.Play(SoundKind.CardSnap);   // 카드 선택 클릭(2026-12-29)
                     if (prompt.AllowMulti)
                     {
-                        Audio.Play(SoundKind.Click);
                         if (picked.Contains(idx)) picked.Remove(idx);
                         else
                         {
@@ -1325,6 +1326,7 @@ namespace MarvelChampionsPC.Ui
                 cv.Clicked += v =>
                 {
                     if (!playable || !_game.CanPlayFromDiscard(card)) return;
+                    Audio.Play(SoundKind.CardSnap);   // 버린 더미 카드 클릭 사용(2026-12-29)
                     CloseDiscardPile();
                     Do(() => _game.PlayFromDiscard(card));
                 };

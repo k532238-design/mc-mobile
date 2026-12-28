@@ -41,6 +41,8 @@ namespace MarvelChampionsPC.Ui
         private bool _guestLeaveConfirm;
         private string _guestArmedUid = "";
         private bool _guestArmedHero;
+        // 부스트 확인 창(boostId)마다 Reveal 을 한 번만 울리게 — 오버레이가 다시 그려져도 중복 재생 없음(2026-12-29).
+        private int _guestBoostRevealId = -1;
 
         // ══════════════════════════════════════════════════════════════════════
         //  레이어 · 진입/이탈
@@ -79,6 +81,7 @@ namespace MarvelChampionsPC.Ui
             _guestMulliganShown = false;
             _guestArmedUid = "";
             _guestArmedHero = false;
+            _guestBoostRevealId = -1;
         }
 
         private void RemoveGuestBoardScreen()
@@ -99,6 +102,7 @@ namespace MarvelChampionsPC.Ui
             _guestPaySel.Clear();
             _guestArmedUid = "";
             _guestArmedHero = false;
+            _guestBoostRevealId = -1;
             if (_btnTopLog != null) SetButtonText(_btnTopLog, "전투 로그");
             if (_btnTopMenu != null) SetButtonText(_btnTopMenu, "메뉴");
             if (_logPanel != null) _logPanel.Visibility = Visibility.Collapsed;
@@ -239,7 +243,7 @@ namespace MarvelChampionsPC.Ui
         {
             _guestArmedUid = uid;
             _guestArmedHero = hero;
-            Audio.Play(SoundKind.Click);
+            Audio.Play(SoundKind.CardSnap);   // 동료·영웅 카드 클릭(2026-12-29)
             CardView v;
             if (_views.TryGetValue(uid, out v) && v != null) v.PlayFloat(true);
             if (_bv != null && _bv.Ov != null) ApplyGuestBoardHighlights(_bv.Snap, _bv.Ov, _bv);
@@ -278,7 +282,7 @@ namespace MarvelChampionsPC.Ui
                 MultiHelpOption hit = null;
                 foreach (MultiHelpOption e in _multiState.HelpEntries())
                     if (e != null && e.Value > 0 && e.Uid == uid) { hit = e; break; }
-                if (hit != null) { _multiState.ToggleHelpByUid(uid); Audio.Play(SoundKind.Click); }
+                if (hit != null) { _multiState.ToggleHelpByUid(uid); Audio.Play(SoundKind.CardSnap); }
                 else Audio.Play(SoundKind.Deny);
                 return;
             }
@@ -297,8 +301,8 @@ namespace MarvelChampionsPC.Ui
                 {
                     bool heroArmed = _guestArmedHero;
                     GuestClearArmed();
-                    if (!heroArmed && _bv.CanActivate(c) && !c.Exhausted) { GuestSendCmd("activate", GuestUidArg(uid)); return; }
-                    Audio.Play(SoundKind.Click);
+                    if (!heroArmed && _bv.CanActivate(c) && !c.Exhausted) { Audio.Play(SoundKind.CardSnap); GuestSendCmd("activate", GuestUidArg(uid)); return; }
+                    Audio.Play(SoundKind.CardSnap);
                     return;
                 }
                 if (IsGuestEnemy(c))
@@ -340,7 +344,7 @@ namespace MarvelChampionsPC.Ui
                 {
                     if (_statusText != null) _statusText.Text = "일상 형태입니다. 회복은 [회복] 버튼으로, 변신은 [변신] 버튼으로 합니다.";
                     view.PlayPulse();
-                    Audio.Play(SoundKind.Click);
+                    Audio.Play(SoundKind.CardSnap);
                 }
                 return;
             }
@@ -360,7 +364,7 @@ namespace MarvelChampionsPC.Ui
                     if (_statusText != null) _statusText.Text = "자원이 부족합니다.";
                     return;
                 }
-                Audio.Play(SoundKind.Click);
+                Audio.Play(SoundKind.CardSnap);   // 손패 카드 사용(2026-12-29)
                 GuestSendCmd("play", GuestUidArg(uid));
                 return;
             }
@@ -370,7 +374,7 @@ namespace MarvelChampionsPC.Ui
             {
                 if (c.Exhausted)
                 {
-                    if (_bv.CanActivate(c)) { GuestSendCmd("activate", GuestUidArg(uid)); return; }
+                    if (_bv.CanActivate(c)) { Audio.Play(SoundKind.CardSnap); GuestSendCmd("activate", GuestUidArg(uid)); return; }
                     Audio.Play(SoundKind.Deny);
                     if (_statusText != null) _statusText.Text = "이미 소진된 동료입니다.";
                     return;
@@ -382,6 +386,7 @@ namespace MarvelChampionsPC.Ui
             // 6) 업그레이드·서포트·환경·장착물 — 발동 가능하면 activate.
             if (info != null && info.Activatable)
             {
+                Audio.Play(SoundKind.CardSnap);   // 보드 카드 클릭(2026-12-29)
                 GuestSendCmd("activate", GuestUidArg(uid));
                 return;
             }
@@ -478,6 +483,13 @@ namespace MarvelChampionsPC.Ui
                 && prompt != null && J.Str(prompt, "t") == "pay";
             if (prompt != null && J.HasNumber(prompt, "boostId"))
             {
+                // PC 멀티(호스트 로컬·게스트)는 엔진 sfx 를 받지 않으므로, 부스트 창이 뜰 때 직접 조우 카드 소리를 낸다(2026-12-29).
+                int boostRevealId = J.Int(prompt, "boostId", -1);
+                if (boostRevealId != _guestBoostRevealId)
+                {
+                    _guestBoostRevealId = boostRevealId;
+                    Audio.Play(SoundKind.Reveal);
+                }
                 _guestOverlay.Children.Add(BuildGuestBoostAckWindow(prompt));
             }
             else if (prompt != null && promptIsBreak)
@@ -492,6 +504,7 @@ namespace MarvelChampionsPC.Ui
             else if (prompt == null)
             {
                 _guestPayPromptId = -1;
+                _guestBoostRevealId = -1;
                 _guestPaySel.Clear();
             }
 

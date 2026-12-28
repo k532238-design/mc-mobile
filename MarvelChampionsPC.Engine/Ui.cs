@@ -507,6 +507,8 @@ namespace MarvelChampionsPC.Engine
         /// <summary>덱에서 카드를 뺄 때(v1.8.2).</summary>
         DeckRemove,
         /// <summary>덱을 다시 섞을 때.</summary>
-        Shuffle
+        Shuffle,
+        /// <summary>카드 클릭(손패 사용·결제 토글·보드 카드 클릭·멀리건·대납) — 2026-12-29.</summary>
+        CardSnap
     }
 }

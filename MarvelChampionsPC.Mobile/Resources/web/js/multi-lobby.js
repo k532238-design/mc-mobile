@@ -2255,7 +2255,7 @@
     if (!cel) return;
     if (cel.closest(".mcsheet,.modal,.list-sheet,.reveal,.over,.center-modal,.menu-root,#fanOverlay")) return;
     e.preventDefault(); e.stopPropagation();
-    if (window.MCSound) MCSound.play("Click");
+    if (window.MCSound) MCSound.play("CardSnap");   // 대납 카드 클릭(2026-12-29)
     toggleHelpByUid(cel.getAttribute("data-uid"));
   }, true);
   document.addEventListener("click", function (e) {
