@@ -28,7 +28,31 @@ namespace MarvelChampionsPC.Mobile.Bridge
         private readonly IWebPresenter _web;
         private readonly object _gate = new object();
         private Session _session;
+        private MultiHostState _multi;
+
+        /// <summary>멀티 호스트 전송을 붙인다(null 이면 해제). 게스트 스냅샷 방송·창 주인 분기가 켜진다.</summary>
+        public void AttachMultiHost(IMultiTransport transport)
+        {
+            _multi = transport == null ? null : new MultiHostState { Transport = transport };
+            if (_multi != null) Refresh(_session);
+        }
+        public bool MultiHostActive { get { return _multi != null && _multi.Active; } }
         private int _catalogSent;
+
+        // ── W-1 PC 호스트 주입 지점(2026-12-28) — PC 앱이 이 브리지를 호스트 엔진으로 쓸 때
+        //    진행도·덱 저장 위치가 모바일(MobileStore)과 달라서 바깥에서 갈아 끼운다.
+        //    모바일은 아무것도 설정하지 않으므로 기존 경로 그대로다.
+        /// <summary>진행도 저장 훅. 설정하면 MobileStore 대신 이쪽으로 저장한다(PC: ProgressStore.Save).</summary>
+        public Action<Progress> ProgressSaver;
+        /// <summary>저장 덱 찾기 훅(경로 기준). 설정하면 MobileStore 목록보다 먼저 본다(PC: DeckStore).</summary>
+        public Func<string, SavedDeck> DeckFinder;
+
+        /// <summary>바깥(PC)이 들고 있는 진행도 객체를 그대로 쓴다(호스트 기록이 PC 진행도에 남게).</summary>
+        public void SetHostProgress(Progress progress)
+        {
+            if (progress == null) return;
+            lock (_menuLock) { _progress = progress; }
+        }
 
         // ── 메뉴·덱 빌딩(게임 밖 화면) — 진행도와 편집 중인 덱을 여기서 들고 있다.
         private Progress _progress;
@@ -115,11 +139,19 @@ namespace MarvelChampionsPC.Mobile.Bridge
             if (cmd == "deckImport") { DeckImportStart(Str(o, "input")); return; }
             if (cmd == "deck") { PostDeck(o); return; }
             if (cmd == "campaignBuy") { CampaignBuy(Str(o, "hero"), Str(o, "code"), Int(o, "player")); return; }
+            if (cmd == "campaignRefund") { CampaignRefund(Str(o, "hero"), Str(o, "code"), Int(o, "player")); return; }
             if (cmd == "campaignRole") { CampaignRole(Str(o, "hero"), Int(o, "player"), Str(o, "role")); return; }
             if (cmd == "chooseHero") { ChooseHeroReward(Str(o, "pack"), Str(o, "hero")); return; }
             if (cmd == "unlockAll") { UnlockAll(); return; }
             if (cmd == "resetProgress") { ResetProgress(); return; }
             if (cmd == "quit") { QuitToMenu(); return; }
+            if (cmd == "multiHostOn") { AttachMultiHost(new JsMultiTransport(_web)); return; }
+            if (cmd == "multiHostOff") { AttachMultiHost(null); return; }
+            if (cmd == "multiGuestAction") { OnGuestAction(o["payload"] as JsonObject); return; }
+            if (cmd == "multiGuestFrame") { OnMultiFrame(Str(o, "type"), o["payload"] as JsonObject, MultiHostState.GuestSeat); return; }
+            if (cmd == "multiHostFrame") { OnMultiFrame(Str(o, "type"), o["payload"] as JsonObject, MultiHostState.HostSeat); return; }
+            if (cmd == "multiResync") { if (_multi != null) { _multi.LastGuestSnapshot = ""; Refresh(_session); } return; }
+            if (cmd == "multiPeer") { if (_multi != null) { _multi.PeerOnline = Bool(o, "online"); _multi.LastGuestSnapshot = ""; Refresh(_session); } return; }
             // v3.17.7 — 카드 이미지 기기 캐시 비우기 / 백그라운드 전체 다운로드(이어받기).
             if (cmd == "clearImageCache") { CardImageCache.ClearCache(); return; }
             if (cmd == "downloadAllImages") { CardImageCache.StartDownloadAll(); return; }
@@ -139,7 +171,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 return;
             }
             if (cmd == "cancel") { SubmitCancel(Int(o, "id")); return; }
-            if (cmd == "boostAck") { SubmitBoostAck(Int(o, "id")); return; }
+            if (cmd == "boostAck") { SubmitBoostAck(Int(o, "id"), MultiHostState.HostSeat); return; }
+            if (cmd == "helpRequest") { SubmitHelpRequest(Int(o, "id"), MultiHostState.HostSeat); return; }
             if (cmd == "pay") { SubmitPayment(Int(o, "id"), IntArray(o, "indexes")); return; }
             if (cmd == "payAuto") { SubmitPaymentAuto(Int(o, "id")); return; }
 
@@ -198,10 +231,13 @@ namespace MarvelChampionsPC.Mobile.Bridge
             public Thread Worker;
             public volatile bool Dead;
             public bool MulliganOpen;
+            // 멀티 — 좌석별 멀리건 확정 여부(양쪽 다 확정해야 셋업 능력으로 넘어간다).
+            public readonly bool[] MulliganDoneSeats = new bool[2];
 
             public int Seq;
             public int PendingId = -1;
             public string PendingKind = "";       // "choice" / "pay"
+            public int PendingOwner = -1;         // 멀티: 창 주인 좌석(-1 = 로컬/공용)
             public ChoicePrompt Prompt;
             public PaymentRequest Pay;
             public int ChoiceResult = -1;
@@ -210,6 +246,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
             public PaymentResult PayResult;
             public readonly ManualResetEventSlim Answer = new ManualResetEventSlim(false);
             public int PendingBoostId = -1;   // 부스트 화면 확인(탭) 대기 중인 id
+            public int PendingBoostOwner = -1; // 멀티 M-13 — 확인 창을 넘길 차례 플레이어
+            public bool HelpRequested;        // 멀티 M-7 — 결제 중 [요청하기] 신호
             public readonly ManualResetEventSlim BoostAnswer = new ManualResetEventSlim(false);
             public readonly object AnswerLock = new object();
             public int Busy;   // 지금 실행 중인 명령 수(0 = 쉬는 중)
@@ -318,6 +356,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 if (si != null) setup.ModuleKey = si.Recommend;
             }
             int players = Int(req, "players");
+            setup.MultiHostSession = IsMultiStartRequest(req);
             if (players >= 2)
             {
                 setup.PlayerCount = 2;
@@ -348,6 +387,18 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     setup.CustomDeck2Name = sd.Name;
                 }
             }
+            // 멀티 M-4/M-5a — 게스트 자기 덱 JSON이 오면 호스트 기기의 덱 경로보다 우선한다.
+            // 캠페인 추가 카드는 덱에 섞지 않고 캠페인 기록에서 셋업 때 따로 얹는다.
+            string guestDeckJson = GuestDeckJson(req);
+            if (setup.PlayerCount >= 2 && !string.IsNullOrWhiteSpace(guestDeckJson))
+            {
+                DeckCheck chk = DeckStore.ParseGuestDeckJson(guestDeckJson, out DeckDefinition guestDeck, setup.HeroKey2);
+                if (chk.Valid && guestDeck != null)
+                {
+                    setup.CustomDeck2 = guestDeck.Expand();
+                    setup.CustomDeck2Name = guestDeck.Name;
+                }
+            }
             return setup;
         }
 
@@ -360,9 +411,13 @@ namespace MarvelChampionsPC.Mobile.Bridge
         }
 
         /// <summary>저장된 덱 찾기(경로 기준).</summary>
-        private static SavedDeck FindDeck(string path)
+        private SavedDeck FindDeck(string path)
         {
             if (string.IsNullOrEmpty(path)) return null;
+            if (DeckFinder != null)
+            {
+                try { SavedDeck hit = DeckFinder(path); if (hit != null) return hit; } catch { }
+            }
             foreach (SavedDeck sd in MobileStore.Decks())
                 if (sd != null && string.Equals(sd.Path, path, StringComparison.Ordinal)) return sd;
             return null;
@@ -388,13 +443,15 @@ namespace MarvelChampionsPC.Mobile.Bridge
 
             int players = Int(req, "players");
             bool duo = players >= 2;
+            bool multi = IsMultiStartRequest(req);
             string hero2 = Str(req, "hero2");
             if (duo)
             {
                 HeroDeckInfo hd2 = MenuState.SafeHero(hero2);
                 if (hd2 == null || hd2.Key != hero2) return "두 번째 플레이어의 영웅을 골라 주세요.";
                 if (hero2 == hero && string.IsNullOrEmpty(DeckPathOf(req, 1))) return "두 플레이어는 서로 다른 영웅을 골라 주세요.";
-                if (!p.IsHeroUnlocked(hero2)) return "아직 열리지 않은 영웅(2P)입니다.";
+                // 멀티 M-18 — 게스트 해금은 게스트 본인 기준이라 호스트 진행도로 막지 않는다.
+                if (!multi && !p.IsHeroUnlocked(hero2)) return "아직 열리지 않은 영웅(2P)입니다.";
             }
 
             bool open;
@@ -406,7 +463,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 try { if (p.IsCampaignCompleted(hero, sc.CampaignKey)) return "이미 클리어한 캠페인입니다."; } catch { }
                 bool conflict = false;
                 try { conflict = p.CampaignModeConflict(hero, sc, duo); } catch { }
-                if (!conflict && duo && !string.IsNullOrEmpty(hero2))
+                // 멀티 M-5a — 캠페인 진행도는 호스트만 저장하므로 게스트 슬롯 충돌은 보지 않는다.
+                if (!conflict && duo && !multi && !string.IsNullOrEmpty(hero2))
                 {
                     try { conflict = p.CampaignModeConflict(hero2, sc, true); } catch { }
                 }
@@ -425,6 +483,18 @@ namespace MarvelChampionsPC.Mobile.Bridge
             // 내 덱 검증
             for (int i = 0; i < (duo ? 2 : 1); i++)
             {
+                if (i == 1)
+                {
+                    string guestDeckJson = GuestDeckJson(req);
+                    if (!string.IsNullOrWhiteSpace(guestDeckJson))
+                    {
+                        // 게스트 본인 해금 기준은 호스트가 알 수 없어 progress 없이 검증한다.
+                        DeckCheck guestChk = DeckStore.ParseGuestDeckJson(guestDeckJson, out _, hero2);
+                        if (!guestChk.Valid)
+                            return "게스트 덱을 사용할 수 없습니다.\n" + guestChk.Summary;
+                        continue;
+                    }
+                }
                 string path = DeckPathOf(req, i);
                 if (string.IsNullOrEmpty(path)) continue;
                 SavedDeck sd = FindDeck(path);
@@ -446,6 +516,23 @@ namespace MarvelChampionsPC.Mobile.Bridge
         {
             List<string> list = StrArray(req, "decks");
             return list != null && list.Count > index ? list[index] : "";
+        }
+
+        private bool IsMultiStartRequest(JsonObject req)
+        {
+            return (_multi != null && _multi.Active) || Bool(req, "multi") || Bool(req, "multiHost");
+        }
+
+        /// <summary>게스트 덱 JSON — 문자열 또는 객체 그대로 받을 수 있다(guestDeckJson/deckJson2).</summary>
+        private static string GuestDeckJson(JsonObject req)
+        {
+            if (req == null) return "";
+            JsonNode node = req["guestDeckJson"] ?? req["deckJson2"];
+            if (node == null) return "";
+            JsonObject obj = node as JsonObject;
+            if (obj != null) return obj.ToJsonString();
+            try { return node.GetValue<string>() ?? ""; }
+            catch { return ""; }
         }
 
         private static string SafeRequirement(Progress p, string scenarioKey)
@@ -475,7 +562,12 @@ namespace MarvelChampionsPC.Mobile.Bridge
 
         private void SaveProgressNow()
         {
-            try { MobileStore.SaveProgress(_progress); } catch { }
+            try
+            {
+                if (ProgressSaver != null && _progress != null) ProgressSaver(_progress);
+                else MobileStore.SaveProgress(_progress);
+            }
+            catch { }
         }
 
         /// <summary>
@@ -833,6 +925,26 @@ namespace MarvelChampionsPC.Mobile.Bridge
             }
         }
 
+        /// <summary>마켓 롤백 — 이번 단계 구매분만 취소·환불.</summary>
+        private void CampaignRefund(string heroKey, string code, int player)
+        {
+            lock (_menuLock)
+            {
+                Progress p = Progress;
+                string hk = string.IsNullOrEmpty(heroKey) ? MenuState.FirstUnlockedHero(p) : heroKey;
+                string playerKey = null;
+                if (player >= 1)
+                {
+                    string h2 = LastSetup != null ? Str(LastSetup, "hero2") : "";
+                    playerKey = string.IsNullOrEmpty(h2) ? null : (h2 == hk ? h2 + "#2" : h2);
+                }
+                bool ok = false;
+                try { ok = p.GmwRefundMarket(hk, code, playerKey); } catch (Exception ex) { PostError("구매를 취소하지 못했습니다: " + ex.Message); }
+                if (ok) SaveProgressNow();
+                PostCampaign(hk, Str(LastSetup ?? new JsonObject(), "scenario"));
+            }
+        }
+
         /// <summary>뮤턴트 제네시스 캠페인 — 플레이어 역할(브롤러·커맨더·디펜더·피스키퍼) 선택.</summary>
         private void CampaignRole(string heroKey, int player, string role)
         {
@@ -1070,14 +1182,34 @@ namespace MarvelChampionsPC.Mobile.Bridge
         }
 
         /// <summary>부스트 화면을 탭해 확인했다는 답 — 기다리던 엔진 스레드를 깨운다.</summary>
-        private void SubmitBoostAck(int id)
+        private void SubmitBoostAck(int id, int fromSeat = -1)
         {
             Session s = _session;
             if (s == null) return;
             lock (s.AnswerLock)
             {
                 if (s.PendingBoostId != id) return;
+                // 멀티 M-13 — 공개 확인 창은 그 차례 플레이어만 넘긴다.
+                if (_multi != null && _multi.Active && fromSeat >= 0
+                    && s.PendingBoostOwner >= 0 && s.PendingBoostOwner != fromSeat) return;
                 s.BoostAnswer.Set();
+            }
+        }
+
+        /// <summary>멀티 M-7 — 결제 창 주인의 [요청하기]. Pay 루프를 깨워 지원자 부분 결제로 넘긴다.</summary>
+        private bool SubmitHelpRequest(int id, int fromSeat)
+        {
+            Session s = _session;
+            if (s == null) return false;
+            lock (s.AnswerLock)
+            {
+                if (s.PendingKind != "pay") return false;
+                if (id > 0 && s.PendingId != id) return false;
+                if (s.PendingOwner != fromSeat) return false;
+                if (s.Pay == null || !s.Pay.HelpRequestAllowed) return false;
+                s.HelpRequested = true;
+                s.Answer.Set();
+                return true;
             }
         }
 
@@ -1149,21 +1281,264 @@ namespace MarvelChampionsPC.Mobile.Bridge
         {
             if (s == null || s.Dead) return;
             JsonObject o;
-            try { o = BoardSnapshot.Build(s.Game, s.PendingId, s.MulliganOpen); }
+            try
+            {
+                MultiHostState m = _multi;
+                if (m != null && m.Active && s.Game != null)
+                {
+                    // W-2(2026-12-28) — 멀티 호스트 본인 화면도 net/help/pending 등 멀티 블록이
+                    // 실린 HostLocal 스냅샷으로 보낸다. Local(Build)이면 화면이 멀티 인게임으로
+                    // 인식하지 못해 대납·배지·재시작·종료 버튼이 전부 꺼진다.
+                    o = BoardSnapshot.BuildFor(s.Game, ViewerMode.HostLocal, MultiHostState.HostSeat,
+                        s.PendingId, s.MulliganOpen, MakeSnapshotContext(m, s, "host", m.StateVersion));
+                }
+                else o = BoardSnapshot.Build(s.Game, s.PendingId, s.MulliganOpen);
+            }
             catch (Exception ex)
             {
                 PostError("화면 상태를 만들지 못했습니다: " + ex.Message);
                 return;
             }
             string json = o.ToJsonString();
-            if (json == s.LastSnapshot) return;
-            s.LastSnapshot = json;
-            _web.Post(json);
+            if (json != s.LastSnapshot)
+            {
+                s.LastSnapshot = json;
+                _web.Post(json);
+            }
+            BroadcastGuestSnapshot(s);
+        }
+
+        /// <summary>호스트/게스트 스냅샷 공용 컨텍스트 — 역할(net.role)만 시점 기준으로 갈린다.</summary>
+        private static SnapshotViewerContext MakeSnapshotContext(MultiHostState m, Session s, string role, int stateVersion)
+        {
+            return new SnapshotViewerContext
+            {
+                StateVersion = stateVersion,
+                PendingOwner = s.PendingOwner >= 0 ? (int?)s.PendingOwner : null,
+                PendingKind = s.PendingKind ?? "",
+                MulliganDone = s.MulliganDoneSeats,
+                Help = new SnapshotHelpState
+                {
+                    Phase = m.HelpPhase, Requester = m.HelpRequester, Helper = m.HelpHelper,
+                    Title = m.HelpTitle, Need = m.HelpNeed, Paid = m.HelpPaid, Seq = m.HelpSeq,
+                    Options = m.HelpOptions, Available = m.HelpAvailable,
+                    Result = m.HelpResult, Picked = m.HelpPicked,
+                },
+                RestartRequest = new SnapshotRestartRequest
+                {
+                    State = m.RestartState, From = m.RestartFrom, Seq = m.RestartSeq,
+                },
+                Net = new SnapshotNetState
+                {
+                    Role = role,
+                    PeerOnline = m.PeerOnline,
+                    SeatConnected = new[] { true, m.PeerOnline },
+                },
+            };
         }
 
         private void RefreshNow()
         {
             Refresh(_session);
+        }
+
+        /// <summary>게스트 시점(GuestNet) 스냅샷을 릴레이로 방송한다. 바뀔 때만 보낸다.</summary>
+        private void BroadcastGuestSnapshot(Session s)
+        {
+            MultiHostState m = _multi;
+            if (m == null || !m.Active || s == null || s.Dead || s.Game == null) return;
+            try
+            {
+                // 게스트 시점 스냅샷의 net.role 은 받는 쪽 기준 "guest" 다(W-1 완료 기준).
+                var ctx = MakeSnapshotContext(m, s, "guest", m.StateVersion + 1);
+                JsonObject o = BoardSnapshot.BuildFor(s.Game, ViewerMode.GuestNet, MultiHostState.GuestSeat, s.PendingId, s.MulliganOpen, ctx);
+                string json = o.ToJsonString();
+                if (json == m.LastGuestSnapshot) return;
+                m.LastGuestSnapshot = json;
+                m.StateVersion++;
+                m.SendSnapshot(o);
+            }
+            catch (Exception ex) { PostError("게스트 스냅샷을 만들지 못했습니다: " + ex.Message); }
+        }
+
+        /// <summary>
+        /// 게스트 action 수신 — 답(선택·결제·취소·확인)은 창 주인이 게스트일 때만,
+        /// 행동 명령은 게스트 차례일 때만 엔진에 넣는다. 나머지는 ack 로 거절한다.
+        /// </summary>
+        public void OnGuestAction(JsonObject ap)
+        {
+            MultiHostState m = _multi;
+            if (m == null || ap == null) return;
+            string kind = Str(ap, "kind");
+            string actionId = Str(ap, "actionId");
+            Session s = _session;
+            if (s == null || s.Game == null) { m.SendAck(actionId, false, "no-game"); return; }
+            int id = Int(ap, "id");
+            bool ownerGuest;
+            lock (s.AnswerLock) ownerGuest = s.PendingOwner == MultiHostState.GuestSeat;
+            switch (kind)
+            {
+                case "answer":
+                    if (!ownerGuest) { m.SendAck(actionId, false, "not-owner"); return; }
+                    if (ap["indexes"] is JsonArray) SubmitAnswerMulti(id, IntArray(ap, "indexes"));
+                    else SubmitAnswer(id, Int(ap, "index"));
+                    break;
+                case "pay":
+                    if (!ownerGuest) { m.SendAck(actionId, false, "not-owner"); return; }
+                    if (Bool(ap, "auto")) SubmitPaymentAuto(id);
+                    else SubmitPayment(id, IntArray(ap, "indexes"));
+                    break;
+                case "cancel":
+                    if (!ownerGuest) { m.SendAck(actionId, false, "not-owner"); return; }
+                    SubmitCancel(id);
+                    break;
+                case "ack":
+                    SubmitBoostAck(id, MultiHostState.GuestSeat);
+                    break;
+                case "help":
+                    if (!OnHelpFrame(ap, MultiHostState.GuestSeat))
+                    { m.SendAck(actionId, false, "help-not-pending"); return; }
+                    break;
+                case "restart":
+                    OnRestartFrame(ap, MultiHostState.GuestSeat);
+                    break;
+                case "action":
+                    {
+                        string cmd = Str(ap, "cmd");
+                        if (cmd == "mulligan")
+                        {
+                            Enqueue(s, () =>
+                            {
+                                Game g = s.Game;
+                                if (g == null) return;
+                                JsonArray picks = ap["picks"] as JsonArray;
+                                // 게스트 멀리건만 반영하고 호스트는 그대로 유지한다.
+                                var guestPicks = new JsonArray();
+                                if (picks != null) foreach (JsonNode n in picks)
+                                {
+                                    JsonObject po = n as JsonObject;
+                                    if (po != null && Int(po, "player") == MultiHostState.GuestSeat) guestPicks.Add(po.DeepClone());
+                                }
+                                MulliganPerPlayer(g, s, guestPicks);
+                            });
+                            break;
+                        }
+                        if (s.Game.ActiveIndex != MultiHostState.GuestSeat)
+                        { m.SendAck(actionId, false, "not-your-turn"); return; }
+                        string uid = Str(ap, "uid");
+                        string targetUid = Str(ap, "targetUid");
+                        Enqueue(s, () =>
+                        {
+                            Game g = s.Game;
+                            if (g == null || g.ActiveIndex != MultiHostState.GuestSeat) return;
+                            switch (cmd)
+                            {
+                                case "play": { Card c = FindCard(g, uid); if (c != null && g.Players[1].Hand.Contains(c)) g.PlayCard(c); break; }
+                                case "playFromDiscard": { Card c = FindCard(g, uid); if (c != null && g.CanPlayFromDiscard(c)) g.PlayFromDiscard(c); break; }
+                                case "activate": { Card c = FindCard(g, uid); if (c != null) g.ActivateCard(c); break; }
+                                case "allyAttack": { Card c = FindCard(g, uid); if (c != null) g.AllyAttack(c, FindCard(g, targetUid)); break; }
+                                case "allyThwart": { Card c = FindCard(g, uid); if (c != null) g.AllyThwart(c, FindCard(g, targetUid)); break; }
+                                case "attack": g.HeroBasicAttack(); break;
+                                case "attackTarget": { Card c = FindCard(g, uid); if (c != null) g.HeroAttackTarget(c); break; }
+                                case "thwart": g.HeroBasicThwart(); break;
+                                case "thwartTarget": { Card c = FindCard(g, uid); if (c != null) g.HeroThwartTarget(c); break; }
+                                case "recover": g.Recover(); break;
+                                case "flip": if (g.IsAngelThreeForm) g.ChooseAngelFormVoluntary(); else g.FlipForm(); break;
+                                case "heroAbility": g.HeroSpecial(); break;
+                                case "alterAbility": g.AlterEgoSpecial(); break;
+                                case "endTurn": g.EndPlayerPhase(); break;
+                                case "pick": PickByUid(s, Int(ap, "id"), uid); break;
+                            }
+                        });
+                        break;
+                    }
+                default:
+                    m.SendAck(actionId, false, "unknown-kind");
+                    return;
+            }
+            m.SendAck(actionId, true, "");
+        }
+
+        /// <summary>릴레이 help/restart 프레임 수신(게스트→호스트 JS 경유, 또는 호스트 로컬 UI).</summary>
+        public void OnMultiFrame(string type, JsonObject payload, int fromSeat)
+        {
+            if (payload == null) return;
+            if (type == "help") OnHelpFrame(payload, fromSeat);
+            else if (type == "restart") OnRestartFrame(payload, fromSeat);
+        }
+
+        private bool OnHelpFrame(JsonObject ap, int fromSeat)
+        {
+            string phase = Str(ap, "phase");
+            if (phase == "requested")
+                return SubmitHelpRequest(Int(ap, "id"), fromSeat);
+            if (phase == "returned")
+            {
+                Session s = _session;
+                if (s == null) return false;
+                int pendingId, owner;
+                lock (s.AnswerLock) { pendingId = s.PendingId; owner = s.PendingOwner; }
+                if (owner != fromSeat) return false;
+                // picked = 지원 부분 결제 옵션 인덱스. 빈 목록/return = 그대로 반환(취소).
+                List<int> picked = IntArray(ap, "picked");
+                if (Str(ap, "result") == "return" || picked.Count == 0)
+                    SubmitPayment(pendingId, new List<int>());
+                else
+                    SubmitPayment(pendingId, picked);
+                return true;
+            }
+            return false;
+        }
+
+        private void OnRestartFrame(JsonObject ap, int fromSeat)
+        {
+            MultiHostState m = _multi;
+            if (m == null || !m.Active) return;
+            string decision = Str(ap, "decision");
+            if (decision == "request")
+            {
+                if (m.RestartState == "asked") return;
+                m.RestartState = "asked"; m.RestartFrom = fromSeat; m.RestartSeq++;
+            }
+            else if (decision == "accept")
+            {
+                if (m.RestartState != "asked" || m.RestartFrom == fromSeat) return;
+                m.RestartState = "accepted";
+                RelayRestartFrame(m, ap, fromSeat);
+                Refresh(_session);
+                // 양쪽 동의 — 같은 셋업으로 새 판. 재시작 상태는 새 판에서 초기화한다.
+                m.RestartState = "none"; m.RestartFrom = -1;
+                if (LastSetup != null) StartGame((JsonObject)LastSetup.DeepClone());
+                return;
+            }
+            else if (decision == "decline")
+            {
+                if (m.RestartState != "asked" || m.RestartFrom == fromSeat) return;
+                m.RestartState = "declined";
+            }
+            else if (decision == "cancel")
+            {
+                if (m.RestartFrom != fromSeat) return;
+                m.RestartState = "none"; m.RestartFrom = -1;
+            }
+            else return;
+            RelayRestartFrame(m, ap, fromSeat);
+            Refresh(_session);
+        }
+
+        /// <summary>재시작 프레임을 반대쪽 화면에 반영한다(게스트 발신은 호스트 JS로, 호스트 발신은 릴레이로).</summary>
+        private void RelayRestartFrame(MultiHostState m, JsonObject ap, int fromSeat)
+        {
+            JsonObject payload = (JsonObject)ap.DeepClone();
+            payload["by"] = fromSeat;
+            if (fromSeat == MultiHostState.GuestSeat)
+            {
+                JsonObject o = new JsonObject();
+                o["t"] = "multi"; o["kind"] = "frame";
+                o["frame"] = new JsonObject { ["type"] = "restart", ["payload"] = payload };
+                _web.Post(o.ToJsonString());
+            }
+            else m.SendFrame("restart", payload);
         }
 
         /// <summary>uid 로 아무 구역의 카드나 찾는다.</summary>
@@ -1256,21 +1631,34 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 Mulligan(g, s, new List<int>(), new List<string>());
                 return;
             }
+            bool multi = _multi != null && _multi.Active;
             for (int i = 0; i < g.PlayerCount; i++)
             {
                 PlayerState q = g.Players[i];
                 if (q == null) continue;
                 List<string> uids;
-                List<Card> picks2 = want.TryGetValue(i, out uids) ? PicksOf(q, uids, null) : new List<Card>();
+                bool has = want.TryGetValue(i, out uids);
+                // 멀티에서는 확정(picks 에 실린 좌석)한 쪽만 교체한다 — 먼저 확정한 쪽이
+                // 상대 멀리건을 '그대로 유지'로 닫아 버리지 않게 양쪽 확정을 기다린다.
+                if (multi && !has) continue;
+                if (multi && i < s.MulliganDoneSeats.Length && s.MulliganDoneSeats[i]) continue;
+                List<Card> picks2 = has ? PicksOf(q, uids, null) : new List<Card>();
                 if (i == g.Players.IndexOf(g.Active))
                     g.Mulligan(picks2.Count > 0 ? picks2 : null);
                 else
                     g.MulliganFor(q, picks2.Count > 0 ? picks2 : null);
+                if (i < s.MulliganDoneSeats.Length) s.MulliganDoneSeats[i] = true;
             }
-            g.ResolvePlayerSetupAbilities();
-            g.SmApplyPendingSetupThreat();
-            s.MulliganOpen = false;
-            MobileStore.SaveProgress(Progress);
+            bool allDone = true;
+            for (int i = 0; i < g.PlayerCount && i < s.MulliganDoneSeats.Length; i++)
+                if (!s.MulliganDoneSeats[i]) allDone = false;
+            if (!multi || allDone)
+            {
+                g.ResolvePlayerSetupAbilities();
+                g.SmApplyPendingSetupThreat();
+                s.MulliganOpen = false;
+            }
+            SaveProgressNow();
             Refresh(s);
         }
 
@@ -1343,7 +1731,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             g.ResolvePlayerSetupAbilities();
             g.SmApplyPendingSetupThreat();
             s.MulliganOpen = false;
-            MobileStore.SaveProgress(Progress);
+            SaveProgressNow();
             Refresh(s);
         }
 
@@ -1462,6 +1850,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     id = ++S.Seq;
                     S.PendingId = id;
                     S.PendingKind = "choice";
+                    S.PendingOwner = p.PlayerIndex >= 0 ? p.PlayerIndex : (S.Game != null ? S.Game.ActiveIndex : -1);
                     S.Prompt = p;
                     S.ChoiceResult = -1;
                     S.Multi.Clear();
@@ -1480,6 +1869,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 {
                     S.PendingId = -1;
                     S.PendingKind = "";
+                    S.PendingOwner = -1;
                     S.Prompt = null;
                     if (p.AllowMulti && S.MultiAnswered)
                     {
@@ -1497,14 +1887,78 @@ namespace MarvelChampionsPC.Mobile.Bridge
             public PaymentResult Pay(PaymentRequest r)
             {
                 if (S.Dead) { PaymentResult c = new PaymentResult(); c.Cancelled = true; return c; }
+                PaymentResult res = WaitPay(r);
+                // 멀티 M-7 — [요청하기] 신호면 지원자 부분 결제 → 남은 결제 순으로 이어 간다.
+                // 소비는 엔진 ApplyPayment 한 번뿐이라, 지원 뒤 요청자가 취소하면 전체 취소다.
+                if (res == null && B._multi != null && B._multi.Active && r.HelpRequestAllowed)
+                {
+                    int helper = 1 - r.PlayerIndex;
+                    PaymentRequest sub = S.Game != null ? S.Game.MakeHelpSubRequest(r, helper) : null;
+                    if (sub != null)
+                    {
+                        MultiHostState m = B._multi;
+                        m.HelpPhase = "helperTurn"; m.HelpRequester = r.PlayerIndex; m.HelpHelper = helper;
+                        m.HelpTitle = r.Title ?? ""; m.HelpNeed = r.Cost; m.HelpPaid = 0; m.HelpSeq++;
+                        // W-3 — 지원 후보를 스냅샷 help.options 와 helperTurn 프레임 양쪽에 싣는다.
+                        // i 는 지원 부분 결제(sub.Options) 인덱스 그대로라 [지원] picked 가 바로 결제 인덱스가 된다.
+                        m.HelpOptions = HelpOptionsOf(sub);
+                        m.HelpAvailable = true; m.HelpResult = ""; m.HelpPicked = new List<int>();
+                        JsonObject hf = new JsonObject
+                        {
+                            ["phase"] = "helperTurn", ["requester"] = r.PlayerIndex,
+                            ["helper"] = helper, ["need"] = r.Cost, ["title"] = r.Title ?? "",
+                            ["options"] = HelpOptionsJson(m.HelpOptions), ["available"] = true
+                        };
+                        if (helper == MultiHostState.GuestSeat) m.SendFrame("help", hf);
+                        else B.PostMultiFrameToWeb("help", hf);
+                        B.Refresh(S);
+                        PaymentResult help = WaitPay(sub);
+                        if (help == null) { help = new PaymentResult(); help.Cancelled = true; }
+                        int helped = help.Cancelled ? 0 : help.HelpTotal;
+                        m.HelpPhase = "returned"; m.HelpPaid = helped; m.HelpSeq++;
+                        m.HelpResult = helped <= 0 ? "return" : (helped >= r.Cost ? "all" : "some");
+                        m.HelpPicked = HelpPickedOf(sub, help);
+                        var pickedArr = new JsonArray();
+                        foreach (int pi in m.HelpPicked) pickedArr.Add(pi);
+                        JsonObject rf = new JsonObject
+                        {
+                            ["phase"] = "returned", ["requester"] = r.PlayerIndex, ["helper"] = helper,
+                            ["result"] = m.HelpResult, ["picked"] = pickedArr,
+                            ["need"] = r.Cost, ["title"] = r.Title ?? ""
+                        };
+                        if (r.PlayerIndex == MultiHostState.GuestSeat) m.SendFrame("help", rf);
+                        else B.PostMultiFrameToWeb("help", rf);
+                        PaymentRequest rest = S.Game.RemainingRequestAfterHelp(r, help);
+                        PaymentResult final = WaitPay(rest);
+                        m.HelpPhase = final != null && !final.Cancelled ? "settled" : "cancelled";
+                        m.HelpSeq++;
+                        B.Refresh(S);
+                        if (final == null || final.Cancelled)
+                        {
+                            PaymentResult c = new PaymentResult(); c.Cancelled = true; return c;
+                        }
+                        if (!help.Cancelled) final.Used.AddRange(help.Used);
+                        return final;
+                    }
+                    res = WaitPay(r);   // 지원할 자원이 없으면 원래 결제로 복귀
+                }
+                if (res == null) { res = new PaymentResult(); res.Cancelled = true; }
+                return res;
+            }
+
+            /// <summary>결제 창 하나를 띄우고 답을 기다린다. [요청하기] 신호면 null.</summary>
+            private PaymentResult WaitPay(PaymentRequest r)
+            {
                 int id;
                 lock (S.AnswerLock)
                 {
                     id = ++S.Seq;
                     S.PendingId = id;
                     S.PendingKind = "pay";
+                    S.PendingOwner = r.PlayerIndex >= 0 ? r.PlayerIndex : (S.Game != null ? S.Game.ActiveIndex : -1);
                     S.Pay = r;
                     S.PayResult = null;
+                    S.HelpRequested = false;
                     S.Answer.Reset();
                 }
                 B.Refresh(S);
@@ -1514,10 +1968,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 {
                     S.PendingId = -1;
                     S.PendingKind = "";
+                    S.PendingOwner = -1;
                     S.Pay = null;
+                    if (S.HelpRequested) { S.HelpRequested = false; return null; }
                     PaymentResult res = S.PayResult;
                     S.PayResult = null;
-                    if (res == null) { res = new PaymentResult(); res.Cancelled = true; }
                     return res;
                 }
             }
@@ -1578,23 +2033,37 @@ namespace MarvelChampionsPC.Mobile.Bridge
             private void PostAndWaitAck(JsonObject o)
             {
                 int id;
+                int owner = S.Game != null ? S.Game.ActiveIndex : -1;
                 lock (S.AnswerLock)
                 {
                     id = ++S.Seq;
                     S.PendingBoostId = id;
+                    S.PendingBoostOwner = owner;
                     S.BoostAnswer.Reset();
                 }
                 try
                 {
                     o["boostId"] = id;
-                    B._web.Post(o.ToJsonString());
+                    o["owner"] = owner;
+                    // 멀티 M-13 — 차례가 게스트면 게스트가 넘긴다. 호스트 화면은 대기 표시만.
+                    MultiHostState m = B._multi;
+                    if (m != null && m.Active && owner == MultiHostState.GuestSeat)
+                    {
+                        m.SendPrompt(o);
+                        JsonObject w = new JsonObject();
+                        w["t"] = "multiWaiting";
+                        w["owner"] = owner;
+                        w["title"] = o["caption"] != null ? o["caption"].DeepClone() : "";
+                        B._web.Post(w.ToJsonString());
+                    }
+                    else B._web.Post(o.ToJsonString());
                     S.BoostAnswer.Wait();
                 }
                 finally
                 {
                     lock (S.AnswerLock)
                     {
-                        if (S.PendingBoostId == id) S.PendingBoostId = -1;
+                        if (S.PendingBoostId == id) { S.PendingBoostId = -1; S.PendingBoostOwner = -1; }
                     }
                 }
             }
@@ -1740,9 +2209,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
             public void FocusPlayer(int index) { }
         }
 
-        private void PostPrompt(int id, ChoicePrompt p)
+        private JsonObject PostPrompt(int id, ChoicePrompt p)
         {
-            if (p == null) return;
+            if (p == null) return null;
             JsonObject o = new JsonObject();
             o["t"] = "prompt";
             o["id"] = id;
@@ -1865,12 +2334,92 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 stars.Add(new JsonObject { ["card"] = n.CardName ?? "", ["text"] = n.Text ?? "" });
             }
             o["boostStars"] = stars;
+            RoutePrompt(o, p.PlayerIndex);
+            return o;
+        }
+
+        /// <summary>W-3 — 지원 부분 결제 옵션 → 스냅샷 help.options 항목(i = 결제 인덱스).</summary>
+        private static List<SnapshotHelpOption> HelpOptionsOf(PaymentRequest sub)
+        {
+            var list = new List<SnapshotHelpOption>();
+            if (sub == null) return list;
+            for (int i = 0; i < sub.Options.Count; i++)
+            {
+                ResourceOption ro = sub.Options[i];
+                if (ro == null) continue;
+                list.Add(new SnapshotHelpOption
+                {
+                    I = i,
+                    Uid = ro.Card != null ? ro.Card.Uid : "",
+                    Code = ro.Card != null && ro.Card.Def != null ? ro.Card.Def.Code : "",
+                    Name = ro.Card != null && ro.Card.Def != null ? ro.Card.Def.Ko : "",
+                    Type = ro.Type ?? "wild",
+                    Value = ro.Value,
+                    Source = ro.Source ?? "help",
+                    Label = Game.Ko(ro.Label ?? ""),
+                });
+            }
+            return list;
+        }
+
+        private static JsonArray HelpOptionsJson(List<SnapshotHelpOption> options)
+        {
+            var arr = new JsonArray();
+            if (options != null)
+                foreach (SnapshotHelpOption op in options)
+                {
+                    if (op == null) continue;
+                    arr.Add(new JsonObject
+                    {
+                        ["i"] = op.I, ["uid"] = op.Uid ?? "", ["code"] = op.Code ?? "",
+                        ["name"] = op.Name ?? "", ["type"] = op.Type ?? "", ["value"] = op.Value,
+                        ["source"] = op.Source ?? "", ["label"] = op.Label ?? ""
+                    });
+                }
+            return arr;
+        }
+
+        /// <summary>지원자가 실제로 낸 옵션의 인덱스 목록(취소면 빈 목록).</summary>
+        private static List<int> HelpPickedOf(PaymentRequest sub, PaymentResult help)
+        {
+            var picked = new List<int>();
+            if (sub == null || help == null || help.Cancelled) return picked;
+            foreach (ResourceOption used in help.Used)
+            {
+                int idx = sub.Options.IndexOf(used);
+                if (idx >= 0 && !picked.Contains(idx)) picked.Add(idx);
+            }
+            picked.Sort();
+            return picked;
+        }
+
+        private void PostMultiFrameToWeb(string type, JsonObject payload)
+        {
+            JsonObject o = new JsonObject();
+            o["t"] = "multi"; o["kind"] = "frame";
+            o["frame"] = new JsonObject { ["type"] = type, ["payload"] = payload.DeepClone() };
             _web.Post(o.ToJsonString());
         }
 
-        private void PostPay(int id, PaymentRequest r)
+        /// <summary>창 주인 분기 — 게스트 창은 릴레이 prompt 로, 호스트 창은 로컬 화면으로.</summary>
+        private void RoutePrompt(JsonObject o, int owner)
         {
-            if (r == null) return;
+            MultiHostState m = _multi;
+            if (m != null && m.Active && owner == MultiHostState.GuestSeat)
+            {
+                m.SendPrompt(o);
+                JsonObject w = new JsonObject();
+                w["t"] = "multiWaiting";
+                w["owner"] = owner;
+                w["title"] = o["title"] != null ? o["title"].DeepClone() : "";
+                _web.Post(w.ToJsonString());
+            }
+            else _web.Post(o.ToJsonString());
+        }
+
+        private JsonObject PostPay(int id, PaymentRequest r)
+        {
+            if (r == null) return null;
             JsonObject o = new JsonObject();
             o["t"] = "pay";
             o["id"] = id;
@@ -1894,6 +2443,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["cancelable"] = r.Cancelable;
             o["cancelLabel"] = Game.Ko(r.CancelLabel ?? "취소");
             o["playingUid"] = r.PlayingCard != null ? r.PlayingCard.Uid : "";
+            // 멀티 M-7 — 결제 창 주인·[요청하기] 가능 여부(요청형 대납 UI용).
+            o["playerIndex"] = r.PlayerIndex;
+            o["helpRequestAllowed"] = r.HelpRequestAllowed;
             JsonArray opts = new JsonArray();
             for (int i = 0; i < r.Options.Count; i++)
             {
@@ -1920,7 +2472,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 opts.Add(co);
             }
             o["options"] = opts;
-            _web.Post(o.ToJsonString());
+            RoutePrompt(o, r.PlayerIndex);
+            return o;
         }
 
         // ─────────────────────────────────────────── JSON 도우미

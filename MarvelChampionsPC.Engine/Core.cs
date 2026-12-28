@@ -760,6 +760,7 @@ namespace MarvelChampionsPC.Engine
             other.ExpertII = ExpertII;
             other.MainSchemeStage1 = MainSchemeStage1 ?? "";
             other.MainSchemeStage2 = MainSchemeStage2 ?? "";
+            other.MultiHostSession = MultiHostSession;
         }
 
         /// <summary>
@@ -782,6 +783,12 @@ namespace MarvelChampionsPC.Engine
         /// <summary>두 번째 플레이어의 커스텀 덱.</summary>
         public List<string> CustomDeck2 { get; set; }
         public string CustomDeck2Name { get; set; } = "";
+        /// <summary>
+        /// 멀티 호스트 세션인가. 참이면 2P는 게스트라 해금(M-18)은 게스트 본인
+        /// 기준으로 이미 확인된 것으로 보고 호스트 진행도로 다시 막지 않는다.
+        /// 캠페인 진행도는 호스트(1P) 슬롯에만 저장한다(M-5a).
+        /// </summary>
+        public bool MultiHostSession { get; set; }
 
         /// <summary>2인 게임인가.</summary>
         public bool IsDuo { get { return PlayerCount >= 2; } }

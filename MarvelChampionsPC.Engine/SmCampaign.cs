@@ -192,6 +192,7 @@ namespace MarvelChampionsPC.Engine
         public void ResetSm(string heroKey)
         {
             Data.SmCampaigns[heroKey] = new SmCampaign();
+            ClearCampaignDuoHeroes(SmCampaignKey, heroKey);
         }
 
         public SmVictory ApplySmVictory(string heroKey, ScenarioInfo s, int reputation, List<string> conditions,
@@ -249,6 +250,7 @@ namespace MarvelChampionsPC.Engine
             if (target <= 0)
             {
                 Data.SmCampaigns[heroKey] = new SmCampaign();
+                ClearCampaignDuoHeroes(SmCampaignKey, heroKey);
                 return Data.SmCampaigns[heroKey];
             }
             if (c.Snapshots.TryGetValue(target, out SmSnapshot snap) && snap != null)

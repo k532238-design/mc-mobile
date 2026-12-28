@@ -168,6 +168,127 @@ namespace MarvelChampionsPC.Engine
             }
         }
 
+
+        // ══════════════════════════════════════════════ 멀티 M-7 요청형 대납
+
+        /// <summary>
+        /// 멀티 M-7 — [요청하기]를 눌렀을 때 지원자에게 넘길 부분 결제 요청을 만든다.
+        /// 지원자 본인 자원(대납 선택지)만 담고, 전부/일부/0(그대로 반환)을 모두 허용한다.
+        /// 엔진 상태를 바꾸지 않는 순수 변환이다 — 실제 소비는 요청자가 최종 확정한 뒤
+        /// ApplyPayment 한 번으로만 일어난다. 그래서 지원 뒤 요청자가 취소하면
+        /// 지원자 자원은 아직 소비된 적이 없어 원자적으로 전체 취소가 성립한다
+        /// (카드 플레이는 PlayCard의 SnapshotPlay/RestorePlay가 추가로 전체를 되돌린다).
+        /// </summary>
+        public PaymentRequest MakeHelpSubRequest(PaymentRequest req, int helperIndex)
+        {
+            if (req == null) return null;
+            PlayerState helper = Players.FirstOrDefault(p => p.Index == helperIndex);
+            if (helper == null || helper.Defeated || helperIndex == req.PlayerIndex) return null;
+            var sub = new PaymentRequest
+            {
+                Title = req.Title + " — 지원",
+                Message = "팀원의 비용을 대신 내줄 만큼 고르세요. 안 내고 그대로 반환할 수도 있습니다.",
+                CardKo = req.CardKo,
+                Card = req.Card,
+                PlayingCard = req.PlayingCard,
+                Cost = req.Cost,
+                OpenAmount = true,
+                MinAmount = 0,
+                RequireMix = req.RequireMix ?? "",
+                RequirePhysical = req.RequirePhysical,
+                PhysicalNeeded = req.PhysicalNeeded,
+                RequireEnergy = req.RequireEnergy,
+                EnergyNeeded = req.EnergyNeeded,
+                CancelLabel = "그대로 반환",
+                ConfirmLabel = "지원",
+                PlayerIndex = helperIndex,
+                HelpRequestAllowed = false
+            };
+            sub.Options.AddRange(req.Options.Where(o => o != null && o.Source == "help" &&
+                                                        o.HelpFromIndex == helperIndex && o.Value > 0));
+            return sub.Options.Count > 0 ? sub : null;
+        }
+
+        /// <summary>
+        /// 멀티 M-7 — 지원자가 낸 몫을 빼고 요청자가 이어서 낼 남은 결제 요청.
+        /// 지원 몫이 전부면 Cost 0 요청이 되고, 요청자는 확정만 하면 된다.
+        /// 남은 요청에는 대납 선택지를 다시 넣지 않는다(요청은 한 번의 제어권 이전으로 끝난다).
+        /// </summary>
+        public PaymentRequest RemainingRequestAfterHelp(PaymentRequest req, PaymentResult help)
+        {
+            if (req == null) return null;
+            int helped = help == null || help.Cancelled ? 0 : help.HelpTotal;
+            var usedCards = new HashSet<Card>(
+                (help?.Used ?? new List<ResourceOption>()).Where(o => o?.Card != null).Select(o => o.Card));
+            var rest = new PaymentRequest
+            {
+                Title = req.Title,
+                Message = req.Message,
+                CardKo = req.CardKo,
+                Card = req.Card,
+                PlayingCard = req.PlayingCard,
+                Cost = Math.Max(0, req.Cost - helped),
+                DiscountInfo = req.DiscountInfo,
+                RequireMix = RemainingMixAfterHelp(req.RequireMix, help),
+                RequirePhysical = req.RequirePhysical,
+                PhysicalNeeded = Math.Max(0, req.PhysicalNeeded -
+                    (help?.Used.Where(o => o.Type == "physical" || o.Type == "wild").Sum(o => o.Value) ?? 0)),
+                RequireEnergy = req.RequireEnergy,
+                EnergyNeeded = Math.Max(0, req.EnergyNeeded -
+                    (help?.Used.Where(o => o.Type == "energy" || o.Type == "wild").Sum(o => o.Value) ?? 0)),
+                CancelLabel = req.CancelLabel,
+                ConfirmLabel = req.ConfirmLabel,
+                DiscountAllowed = req.DiscountAllowed,
+                PlayerIndex = req.PlayerIndex,
+                HelpRequestAllowed = false
+            };
+            rest.Options.AddRange(req.Options.Where(o => o != null && o.Source != "help" &&
+                                                         (o.Card == null || !usedCards.Contains(o.Card))));
+            return rest;
+        }
+
+        /// <summary>지원 몫으로 채워진 요구 칸을 뺀 나머지 혼합 조건(PaymentRules.Score와 같은 배분).</summary>
+        private static string RemainingMixAfterHelp(string mix, PaymentResult help)
+        {
+            if (string.IsNullOrEmpty(mix)) return "";
+            int e = 0, m = 0, p = 0, w = 0;
+            if (help != null && !help.Cancelled)
+                foreach (ResourceOption o in help.Used)
+                {
+                    if (o == null) continue;
+                    if (o.Type == "energy") e += o.Value;
+                    else if (o.Type == "mental" || o.Type == "metal") m += o.Value;
+                    else if (o.Type == "physical") p += o.Value;
+                    else if (o.Type == "wild") w += o.Value;
+                }
+            var left = new List<char>();
+            foreach (char ch in mix)
+            {
+                bool filled = false;
+                if (ch == 'e') { if (e > 0) { e--; filled = true; } }
+                else if (ch == 'm') { if (m > 0) { m--; filled = true; } }
+                else if (ch == 'p') { if (p > 0) { p--; filled = true; } }
+                if (!filled && ch != 'a' && ch != 'w' && w > 0) { w--; filled = true; }
+                if (!filled) left.Add(ch);
+            }
+            // 종류 무관/만능 칸은 남은 자원으로 채운다.
+            var rest = new List<char>();
+            foreach (char ch in left)
+            {
+                bool filled = false;
+                if (ch == 'a')
+                {
+                    if (e > 0) { e--; filled = true; }
+                    else if (m > 0) { m--; filled = true; }
+                    else if (p > 0) { p--; filled = true; }
+                    else if (w > 0) { w--; filled = true; }
+                }
+                else if (ch == 'w' && w > 0) { w--; filled = true; }
+                if (!filled) rest.Add(ch);
+            }
+            return new string(rest.ToArray());
+        }
+
         /// <summary>v3.6 — 대납으로 낸 카드를 그 플레이어의 손패에서 버린다.</summary>
         public void ApplyHelpPayment(ResourceOption o)
         {
@@ -256,7 +377,7 @@ namespace MarvelChampionsPC.Engine
                     };
                     req.Options.AddRange(own);
                     PaymentResult pay;
-                    using (As(payer)) pay = Ui.Pay(req);
+                    using (As(payer)) pay = Pay(req);
                     if (pay != null && !pay.Cancelled && PaymentMeets(req, pay))
                     {
                         using (As(payer)) ApplyPayment(pay, cost);
@@ -294,7 +415,7 @@ namespace MarvelChampionsPC.Engine
                     };
                     req.Options.AddRange(PartnerHandOptions(requested));
                     PaymentResult pay;
-                    using (As(requested)) pay = Ui.Pay(req);
+                    using (As(requested)) pay = Pay(req);
                     if (pay != null && !pay.Cancelled && PaymentMeets(req, pay))
                     {
                         using (As(requested)) ApplyPayment(pay, cost);
@@ -349,7 +470,11 @@ namespace MarvelChampionsPC.Engine
             }
             PlayerState owner = ControllerOf(c);
             Say($"{owner.Label}의 {Josa.Eul(c.Name)} 내 턴에 발동합니다.");
-            ActivateCard(c);
+            // 멀티 M-6 — 도움 활성화는 일반 활성화와 구분해 한 번만 기록한다.
+            LogAction("activate-help", c);
+            SuppressActivateLog++;
+            try { ActivateCard(c); }
+            finally { SuppressActivateLog--; }
         }
 
 

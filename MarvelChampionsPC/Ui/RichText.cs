@@ -61,6 +61,7 @@ namespace MarvelChampionsPC.Ui
             new[] { "순찰", "이 하수인과 교전하는 동안에는 메인 음모를 저지할 수 없습니다." },
             // v1.8.9 — 간접 피해 키워드 설명(공식 룰)
             new[] { "간접 피해", "피해를 받는 플레이어가 자신이 조종하는 캐릭터들에게 나누어 받는 피해입니다." },
+            new[] { "확고", "기절하거나 혼란 상태가 될 수 없습니다." },
         };
 
         private static readonly Regex Token =

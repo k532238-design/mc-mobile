@@ -220,6 +220,9 @@ namespace MarvelChampionsPC.Engine
         {
             if (d == null) return false;
             if (d.Linked) return false;   // v3.16.3 — 연결 카드는 덱에 넣지 못한다(셋업에서 따로 빼 둔다)
+            // 멀티 M-5a — 캠페인 추가 카드는 교체 덱에 넣는 카드가 아니라
+            // 캠페인 기록에서 셋업 때 따로 얹는다. 덱에도 넣으면 중복된다.
+            if (d.CampaignOnly || d.Faction == Faction.Campaign) return false;
             if (d.Faction == Faction.Hero || d.Faction == Faction.Encounter) return false;
             switch (d.Kind)
             {
@@ -1350,6 +1353,73 @@ namespace MarvelChampionsPC.Engine
                 w.WriteEndObject();
             }
             return path;
+        }
+
+
+        /// <summary>
+        /// 멀티 M-4 — 게스트가 지참한 덱 JSON을 엄격히 검증한다.
+        /// 형식은 DeckStore.Save와 같다: { name, hero, aspectKey, cards:[{code,n}] }
+        /// (cards는 영웅 고유 15장을 뺀 성향·공용 항목만 담는다).
+        /// 로컬 Load와 달리 알 수 없는 영웅을 기본 영웅으로 바꾸거나 깨진 항목을
+        /// 조용히 건너뛰지 않는다 — 전부 문제 목록으로 돌려줘 호스트가 거절할 수 있게 한다.
+        /// expectedHeroKey를 주면 선택한 영웅과 덱 영웅이 같은지도 본다.
+        /// progress를 주면 게스트 본인 해금(M-18) 기준으로 미해금 카드도 문제로 표시한다.
+        /// </summary>
+        public static DeckCheck ParseGuestDeckJson(string json, out DeckDefinition deck,
+                                                   string expectedHeroKey = null, Progress progress = null)
+        {
+            deck = null;
+            var r = new DeckCheck();
+            if (string.IsNullOrWhiteSpace(json)) { r.Problems.Add("덱 JSON이 비어 있습니다."); return r; }
+            JsonDocument doc;
+            try { doc = JsonDocument.Parse(json); }
+            catch (Exception ex) { r.Problems.Add("덱 JSON을 읽을 수 없습니다: " + ex.Message); return r; }
+            using (doc)
+            {
+                JsonElement root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                { r.Problems.Add("덱 JSON 최상위가 객체가 아닙니다."); return r; }
+                string hero = Str(root, "hero");
+                if (string.IsNullOrEmpty(hero)) r.Problems.Add("덱 JSON에 영웅(hero)이 없습니다.");
+                else if (CardDatabase.HeroDeck(hero) == null) r.Problems.Add($"알 수 없는 영웅입니다: {hero}");
+                else if (!string.IsNullOrEmpty(expectedHeroKey) && hero != expectedHeroKey)
+                    r.Problems.Add($"선택한 영웅({expectedHeroKey})과 덱 영웅({hero})이 다릅니다.");
+                if (!root.TryGetProperty("cards", out JsonElement arr) || arr.ValueKind != JsonValueKind.Array)
+                { r.Problems.Add("덱 JSON에 카드 목록(cards)이 없습니다."); return r; }
+
+                deck = new DeckDefinition
+                {
+                    Name = Str(root, "name"),
+                    HeroKey = hero,
+                    AspectKey = Str(root, "aspectKey")
+                };
+                if (string.IsNullOrEmpty(deck.Name)) deck.Name = "게스트 덱";
+                foreach (JsonElement e in arr.EnumerateArray())
+                {
+                    if (e.ValueKind != JsonValueKind.Object)
+                    { r.Problems.Add("카드 항목이 객체가 아닙니다."); continue; }
+                    string code = Str(e, "code");
+                    if (string.IsNullOrEmpty(code)) { r.Problems.Add("카드 코드가 없는 항목이 있습니다."); continue; }
+                    if (!e.TryGetProperty("n", out JsonElement ne) || ne.ValueKind != JsonValueKind.Number ||
+                        !ne.TryGetInt32(out int n))
+                    { r.Problems.Add($"{code}: 장수(n)가 정수가 아닙니다."); continue; }
+                    if (n <= 0) { r.Problems.Add($"{code}: 장수는 1 이상이어야 합니다 (현재 {n})."); continue; }
+                    // 재판 카드는 대표 카드로 모은다(로컬 Load와 같은 규칙).
+                    code = CardDatabase.Canonical(code);
+                    if (!CardDatabase.All.ContainsKey(code))
+                    { r.Problems.Add($"알 수 없는 카드 {code}"); continue; }
+                    deck.Set(code, deck.CountOf(code) + n);
+                }
+                if (string.IsNullOrEmpty(deck.AspectKey) && !deck.IsDoubleAgent)
+                    deck.AspectKey = DeckDefinition.AspectKeyOf(DeckRules.PrimaryAspectOf(deck));
+                DeckCheck chk = DeckRules.Check(deck, progress);
+                r.Total = chk.Total;
+                r.Aspect = chk.Aspect;
+                foreach (string prob in chk.Problems)
+                    if (!r.Problems.Contains(prob)) r.Problems.Add(prob);
+                r.Valid = r.Problems.Count == 0;
+                return r;
+            }
         }
 
         public static DeckDefinition Load(string path)

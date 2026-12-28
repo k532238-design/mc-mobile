@@ -476,10 +476,14 @@ namespace MarvelChampionsPC.Engine
                 if (!Progress.IsCampaignScenarioOpen(key1, Scenario))
                     throw new InvalidOperationException(
                         $"캠페인 {Scenario.CampaignOrder}번째 시나리오입니다: {Scenario.Ko} — 1P가 앞 시나리오를 먼저 클리어해야 합니다.");
-                if (!Progress.CanStartDuoCampaign(key1))
+                if (!Progress.CanStartDuoCampaign(key1) ||
+                    Progress.CampaignModeConflict(key1, Scenario, true))
                     throw new InvalidOperationException(
                         $"1P({CardDatabase.HeroDeck(key1)?.Ko})가 이미 솔로 캠페인을 진행 중입니다. 2인 캠페인은 다른 1P 영웅을 고르거나 그 캠페인을 새로 시작해야 합니다.");
                 Progress.MarkCampaignDuo(key1);
+                // 멀티 M-5a — 호스트 슬롯 하나에 진행도를 저장하되, 다음 로비에서
+                // 2P 영웅을 자동 선택할 수 있게 영웅 쌍도 호스트 진행도에 남긴다.
+                Progress.RecordCampaignDuoHeroes(Scenario.CampaignKey, key1, Setup.HeroKeyFor(1));
             }
 
             // v3.16.40 — 캠페인 빌런 난이도는 처음 정한 값으로 고정(1P 슬롯 기준, 조우 덱보다 먼저).
@@ -507,7 +511,9 @@ namespace MarvelChampionsPC.Engine
                     if (!scenarioOpen)
                         throw new InvalidOperationException(
                             $"아직 해금되지 않은 시나리오입니다: {Scenario.Ko} ({Progress.UnlockRequirementText(Setup.ScenarioKey)})");
-                    if (!Progress.IsHeroUnlocked(hd.Key))
+                    // 멀티 M-18 — 게스트(2P) 해금은 게스트 본인 기준이라
+                    // 호스트 진행도에 잠겨 있어도 호스트 엔진이 다시 막지 않는다.
+                    if (!(setup.MultiHostSession && i == 1) && !Progress.IsHeroUnlocked(hd.Key))
                         throw new InvalidOperationException("아직 해금되지 않은 영웅입니다: " + hd.Ko);
                 }
                 p.HeroDeck = hd;

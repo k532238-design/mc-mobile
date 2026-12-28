@@ -90,5 +90,5 @@ $DN exec "$CSC" -nologo -noconfig -nostdlib -target:winexe -langversion:12 -null
   -out:"$OUT/MarvelChampionsPC.dll" \
   @"$OUT/core.rsp" @"$OUT/wd.rsp" \
   -r:"$OUT/MarvelChampionsPC.Engine.dll" \
-  "$PROJ"/MarvelChampionsPC/*.cs "$PROJ"/MarvelChampionsPC/Ui/*.cs
+  "$PROJ"/MarvelChampionsPC/*.cs "$PROJ"/MarvelChampionsPC/Ui/*.cs "$PROJ"/MarvelChampionsPC/Multi/*.cs
 echo "wpf OK  →  $OUT/MarvelChampionsPC.dll"

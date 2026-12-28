@@ -444,7 +444,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
     }
 
     [CardHandler("14004", Trigger = CardTrigger.Event, Pack = "v192")]
-    // 14004 이중 시간 — 두 가지 선택
+    // 14004 두 배로 — 두 가지 선택
     public sealed class V192Event_14004 : IEventCardHandler
     {
         public void ResolveEvent(CardRuntime rt, Card card, PaymentResult pay)
@@ -454,7 +454,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 var p = new ChoicePrompt
                 {
-                    Title = "이중 시간",
+                    Title = "두 배로",
                     Message = $"다음 중 하나를 합니다. ({k + 1}/2)",
                     Mode = ChoiceMode.Dialog,
                     Cancelable = false
@@ -464,13 +464,13 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 int i = g.Choose(p);
                 if (i == 0)
                 {
-                    Card t = g.PickEnemy("이중 시간 — 피해 2", true, true, true);
-                    if (t != null) g.DealDamage(t, 2, false, "이중 시간");
+                    Card t = g.PickEnemy("두 배로 — 피해 2", true, true, true);
+                    if (t != null) g.DealDamage(t, 2, false, "두 배로");
                 }
                 else
                 {
                     Card sch = g.PickSchemeForThreatRemoval(2);
-                    if (sch != null) g.RemoveThreat(sch, 2, "이중 시간");
+                    if (sch != null) g.RemoveThreat(sch, 2, "두 배로");
                 }
             }
             return;
@@ -539,7 +539,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                                 Cost = extra
                             };
                             req.Options.AddRange(g.BuildPaymentOptions(null));
-                            PaymentResult px = g.Ui.Pay(req);
+                            PaymentResult px = g.Pay(req);
                             if (px == null || px.Cancelled)
                             {
                                 if (basePaid <= 0) { g.AbortPlayIfCanceled(-1); return; }
@@ -691,7 +691,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     CancelLabel = "취소"
                 };
                 req.Options.AddRange(g.BuildPaymentOptions(pick));
-                PaymentResult pay2 = g.Ui.Pay(req);
+                PaymentResult pay2 = g.Pay(req);
                 if (pay2 == null || pay2.Cancelled || pay2.Total < penalty)
                 {
                     g.Say("혼돈 마법: 추가 비용을 내지 않아 플레이하지 않습니다.");

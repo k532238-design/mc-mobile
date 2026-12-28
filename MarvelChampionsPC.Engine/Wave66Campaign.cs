@@ -109,6 +109,7 @@ namespace MarvelChampionsPC.Engine
         public void ResetMojo(string heroKey)
         {
             Data.MojoCampaigns[heroKey] = new MojoCampaign();
+            ClearCampaignDuoHeroes(MojoCampaignKey, heroKey);
         }
 
         /// <summary>
@@ -160,6 +161,7 @@ namespace MarvelChampionsPC.Engine
             if (target <= 0)
             {
                 Data.MojoCampaigns[heroKey] = new MojoCampaign();
+                ClearCampaignDuoHeroes(MojoCampaignKey, heroKey);
                 return Data.MojoCampaigns[heroKey];
             }
             if (c.Snapshots.TryGetValue(target, out MojoSnapshot snap) && snap != null)

@@ -9,6 +9,8 @@ namespace MarvelChampionsPC.Engine
     {
         public int Stage { get; set; }
         public bool Completed { get; set; }
+        /// <summary>멀티 M-5a — 이 슬롯이 듀오 캠페인인가(구세이브는 PartyHp 2개로 추론).</summary>
+        public bool Duo { get; set; }
         public bool Failed { get; set; }
         public bool? ExpertCampaign { get; set; }
         /// <summary>v3.16.40 — 캠페인 빌런 난이도 고정값(true=익스퍼트, false=스탠다드, null=아직 정하지 않음). 처음 시작 때 정해 캠페인 내내 유지한다.</summary>
@@ -32,7 +34,7 @@ namespace MarvelChampionsPC.Engine
         {
             var c = new W72Campaign
             {
-                Stage = Stage, Completed = Completed, Failed = Failed, ExpertCampaign = ExpertCampaign, VillainExpert = VillainExpert,
+                Stage = Stage, Completed = Completed, Duo = Duo, Failed = Failed, ExpertCampaign = ExpertCampaign, VillainExpert = VillainExpert,
                 MorlocksSaved = MorlocksSaved,
                 Earned = new List<string>(Earned), EncounterCards = new List<string>(EncounterCards),
                 MaraudersDefeated = new List<string>(MaraudersDefeated), PartyHp = new List<int>(PartyHp)
@@ -137,7 +139,11 @@ namespace MarvelChampionsPC.Engine
             W72Campaign c = FindNe(heroKey);
             if (c == null) return false;
             c.Stage = Math.Max(0, Math.Min(c.Stage, target - 1));
-            if (c.Stage <= 0 && target <= 1) { c.ExpertCampaign = null; c.VillainExpert = null; }
+            if (c.Stage <= 0 && target <= 1)
+            {
+                c.ExpertCampaign = null; c.VillainExpert = null; c.Duo = false;
+                ClearCampaignDuoHeroes(NeCampaignKey, heroKey);
+            }
             c.Completed = false;
             c.Failed = false;
             return true;

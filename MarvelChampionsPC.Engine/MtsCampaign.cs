@@ -127,6 +127,7 @@ namespace MarvelChampionsPC.Engine
         public void ResetMts(string heroKey)
         {
             Data.MtsCampaigns[heroKey] = new MtsCampaign();
+            ClearCampaignDuoHeroes(MtsCampaignKey, heroKey);
         }
 
         /// <summary>캠페인 승리를 기록한다. 순서대로 깼을 때만 단계가 오른다.</summary>
@@ -180,6 +181,7 @@ namespace MarvelChampionsPC.Engine
             if (target <= 0)
             {
                 Data.MtsCampaigns[heroKey] = new MtsCampaign();
+                ClearCampaignDuoHeroes(MtsCampaignKey, heroKey);
                 return Data.MtsCampaigns[heroKey];
             }
             if (c.Snapshots.TryGetValue(target, out MtsSnapshot snap) && snap != null)

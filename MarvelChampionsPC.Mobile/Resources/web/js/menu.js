@@ -365,6 +365,128 @@
   }
 
   // ══════════════════════════════════════════════════════════════════════════
+  //  멀티(기존 화면 재사용) — SCENARIO/DECK 화면을 MCMulti 셋업 뷰로 그린다
+  //  · 별도 멀티 로비/방 화면 없음. 방장=권위, 게스트=자기 영웅·덱·준비만 조작.
+  // ══════════════════════════════════════════════════════════════════════════
+  var ROLE_KEYS = ["brawler", "commander", "defender", "peacekeeper"];
+  var ROLE_KO = { brawler: "브롤러", commander: "커맨더", defender: "디펜더", peacekeeper: "피스키퍼" };
+  function multiView() {
+    var mm = window.MCMulti;
+    if (!mm || typeof mm.setupView !== "function") return null;
+    try { return mm.setupView(); } catch (e) { return null; }
+  }
+  function isMutGenScen(sc) {
+    if (!sc) return false;
+    return sc.campKey === "mut_gen" || sc.pack === "mut_gen" || String(sc.packName || "").indexOf("뮤턴트 제네시스") === 0;
+  }
+  function multiCampText(st, sc) {
+    if (!st || !st.campaign || !sc || !sc.campaign) return "";
+    var list = (M.data && M.data.scenarios) || [];
+    var total = 0;
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].campaign && list[i].pack === sc.pack) total++;
+    var order = num(sc.order) > 0 ? num(sc.order) : 1;
+    var nm = sc.packName || sc.ko || "";
+    return (nm ? nm + " · " : "") + order + (total > 1 ? "/" + total : "");
+  }
+  function multiHeroTiles(mv) {
+    var st = mv.setup, seat = mv.seat, list = unlockedHeroes();
+    var s0 = st.seats[0].heroKey, s1 = st.seats[1].heroKey;
+    var auto = st.campHeroAuto || ["", ""];
+    var out = "";
+    list.forEach(function (h) {
+      var cls = "hero-tile icononly";
+      var tags = "";
+      var p0 = s0 === h.key, p1 = s1 === h.key;
+      if (p0) { cls += " p1"; tags += '<span class="ptag p1">1P</span>'; }
+      if (p1) { cls += " p2"; tags += '<span class="ptag p2">2P</span>'; }
+      var isOther = (seat === 0 && p1) || (seat === 1 && p0);
+      var autoSeat = -1;
+      if (auto[0] === h.key) autoSeat = 0; else if (auto[1] === h.key) autoSeat = 1;
+      var locked = false, lockText = "";
+      if (autoSeat >= 0) cls += " campauto";
+      if (autoSeat === seat) { locked = true; lockText = '<span class="ml-locktext">고정</span>'; }
+      else if (h.unlocked === false) { locked = true; lockText = '<span class="ml-locktext">잠김</span>'; }
+      else if (isOther) locked = true;
+      if (autoSeat >= 0) tags += '<span class="ml-camp">캠페인</span>';
+      if (locked) cls += " locked";
+      out += '<button class="' + cls + '" data-act="hero" data-key="' + esc(h.key) + '" data-heropeek="' + esc(h.key) + '" aria-label="' + esc(h.ko) + '"' + (locked ? ' aria-disabled="true"' : "") + '>' + tags +
+        '<span class="face">' + pimg(h.code, "pt") + '</span>' + lockText + '</button>';
+    });
+    return out || '<span class="note">해금된 영웅이 없습니다.</span>';
+  }
+  function multiRoleRow(st, sc, seat) {
+    if (!isMutGenScen(sc)) return "";
+    var turn = st.roleTurn;
+    var turnText = turn === 0 ? "P1 차례" : turn === 1 ? "P2 차례" : "고정";
+    var r0 = st.seats[0].role, r1 = st.seats[1].role;
+    var btns = ROLE_KEYS.map(function (k) {
+      var who = r0 === k ? 0 : (r1 === k ? 1 : -1);
+      var cls = "ml-role";
+      if (who === 0) cls += " on p1"; else if (who === 1) cls += " on p2";
+      var locked = who < 0 && turn !== seat;
+      if (who >= 0 && who !== seat) locked = true;
+      if (locked) cls += " locked";
+      var tag = who === 0 ? '<span class="ptag p1">P1</span>' : (who === 1 ? '<span class="ptag p2">P2</span>' : "");
+      return '<button class="' + cls + '" data-act="multi-role" data-key="' + k + '"' + (locked ? ' aria-disabled="true"' : "") + '>' + ROLE_KO[k] + tag + '</button>';
+    }).join("");
+    return '<div class="ml-roles"><div class="ml-rolehead"><b>역할</b><span>' + turnText + '</span></div><div class="ml-rolebtns">' + btns + '</div></div>';
+  }
+  function mirrorMultiSetup(st, sc) {
+    M.mode = 2;
+    M.hero = st.seats[0].heroKey; M.hero2 = st.seats[1].heroKey;
+    M.scenario = st.scenarioKey; M.difficulty = st.difficulty;
+    M.module = st.module || ""; M.mods = (st.modules || []).slice();
+    M.mainScheme1 = st.mainScheme1 || ""; M.mainScheme2 = st.mainScheme2 || "";
+    if (sc && (sc.hood || num(sc.pick) > 0)) M.modMode = sc.hood ? "hood" : "pick";
+    else M.modMode = "single";
+    M.extraMods = []; M.standardII = false; M.expertII = false;
+  }
+  function renderMultiSetup(mv) {
+    if (mv.waiting || !mv.setup) {
+      var wfoot = '<div class="foot"><span class="sp"></span><button class="go" data-act="next" disabled>다음 →</button></div>';
+      layer.innerHTML = screenFrame("setup multi-setup multi-wait", "SCENARIO", "multi-leave", "", '<div class="col-panel" style="flex:1"><div class="scroll"><span class="note">불러오는 중…</span></div></div>', wfoot);
+      return;
+    }
+    var st = mv.setup, seat = mv.seat, isHost = mv.isHost;
+    var campOn = !!st.campaign;
+    var sc = scenOf(st.scenarioKey);
+    mirrorMultiSetup(st, sc);
+    var campText = multiCampText(st, sc);
+    var campHead = "";
+    if (isHost) {
+      if (sc && sc.campaign) campHead = '<button class="barbtn gold ml-camptog' + (campOn ? " on" : "") + '" data-act="campaign" aria-pressed="' + (campOn ? "true" : "false") + '">캠페인</button>';
+    } else if (campOn) campHead = '<span class="ml-campbadge">캠페인</span>';
+    var keepLabel = (campOn && st.campHeroAuto && st.campHeroAuto[seat]) ? '<span class="ml-campkeep" id="mlCampKeep">캠페인 추가 카드 유지</span>' : "";
+    var body = '<div class="col-panel" style="width:calc(var(--u)*208)">' +
+      '<div class="head">영웅' + keepLabel + '</div>' +
+      '<div class="scroll"><div class="hero-grid">' + multiHeroTiles(mv) + '</div></div>' +
+      '</div>' +
+      '<div class="col-panel ml-setup-scen' + (isHost ? "" : " ml-locked") + '" style="flex:1">' +
+      '<div class="head">SCENARIO' + (isHost ? "" : '<span class="ml-lock p1">P1</span>') + '</div>' +
+      (campText ? '<div class="ml-campinfo" id="mlCampInfo">' + esc(campText) + '</div>' : "") +
+      diffRow(sc) +
+      '<div class="scroll">' + scenarioList() + '</div>' +
+      '</div>' +
+      '<div class="col-panel' + (isHost ? "" : " ml-locked") + '" style="width:calc(var(--u)*206)">' +
+      '<div class="head">' + (sc && sc.cwMain ? '메인 음모 · 모듈러' : '모듈러') + campHead + '</div>' +
+      '<div class="scroll">' + mainSchemeList(sc) +
+      (sc && sc.cwMain ? '<div class="modhead" style="margin-top:calc(var(--u)*8)"><span class="mu-gold">모듈러</span></div>' : '') +
+      moduleList(sc, true) + '</div>' +
+      '</div>';
+    var footBtn;
+    if (isHost) {
+      var canNext = !!(mv.canNext && st.seats[1].ready);
+      footBtn = '<button class="go" data-act="next" id="nextBtn"' + (canNext ? "" : " disabled") + '>다음 →</button>';
+    } else {
+      var rdy = !!st.seats[1].ready;
+      footBtn = '<button class="go' + (rdy ? " on" : "") + '" data-act="multi-ready" id="nextBtn"' + (st.seats[1].heroKey ? "" : " disabled") + '>' + (rdy ? "준비 취소" : "준비") + '</button>';
+    }
+    var foot = '<div class="foot"><span class="sp"></span>' + footBtn + '</div>';
+    layer.innerHTML = screenFrame("setup multi-setup", "SCENARIO", "multi-leave", "", body, multiRoleRow(st, sc, seat) + foot);
+    scrollSelectedIntoView();
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
   //  타이틀
   // ══════════════════════════════════════════════════════════════════════════
   function renderTitle() {
@@ -383,6 +505,13 @@
       '<button class="titem" data-act="mode" data-mode="2">DUO</button>' +
       '</div>' +
       '</div>' +
+      '<div class="row">' +
+      '<button class="titem" data-act="multi-menu">MULTI</button>' +
+      '<div class="tmodes" id="tMultiModes">' +
+      '<button class="titem" data-act="multi-create">CREATE</button>' +
+      '<button class="titem" data-act="multi-join">JOIN</button>' +
+      '</div>' +
+      '</div>' +
       '<button class="titem" data-act="deckbuilder">DECK BUILDER</button>' +
       '<button class="titem" data-act="options">OPTIONS</button>' +
       '</div>' +
@@ -394,7 +523,13 @@
   }
 
   function toggleModes() {
-    var el = $("#tModes");
+    var el = $("#tModes"), m = $("#tMultiModes");
+    if (m) m.classList.remove("on");
+    if (el) el.classList.toggle("on");
+  }
+  function toggleMultiModes() {
+    var el = $("#tMultiModes"), s = $("#tModes");
+    if (s) s.classList.remove("on");
     if (el) el.classList.toggle("on");
   }
 
@@ -402,6 +537,8 @@
   //  새 게임 설정 — 영웅 | 시나리오+난이도 | 모듈러
   // ══════════════════════════════════════════════════════════════════════════
   function renderSetup() {
+    var mv = multiView();
+    if (mv) return renderMultiSetup(mv);
     var sc = scenOf(M.scenario);
 
     var body = '<div class="col-panel" style="width:calc(var(--u)*208)">' +
@@ -723,19 +860,19 @@
     return out + '</div>';
   }
 
-  function moduleList(sc) {
+  function moduleList(sc, isMulti) {
     if (!sc) return '<span class="note">시나리오를 먼저 고르세요.</span>';
     if (sc.fixed && sc.fixed.length) {
       var names = sc.fixed.map(function (n) { return "· " + esc(n); }).join("<br>");
-      return '<div class="fixednote">원작 구성대로 고정됩니다<br>' + names + '</div>' + extraModulePanel(sc) + replacementPanel(sc);
+      return '<div class="fixednote">원작 구성대로 고정됩니다<br>' + names + '</div>' + (isMulti ? "" : extraModulePanel(sc) + replacementPanel(sc));
     }
     if (sc.noMods) return '<div class="fixednote">모듈러 사용 X</div>';
-    if (M.modMode !== "single") return multiModulePanel(sc) + extraModulePanel(sc) + replacementPanel(sc);
+    if (M.modMode !== "single") return multiModulePanel(sc, isMulti) + (isMulti ? "" : extraModulePanel(sc) + replacementPanel(sc));
     var list = modulesFor(sc);
-    var head = '<div class="modhead">' +
+    var head = isMulti ? "" : ('<div class="modhead">' +
       '<span class="mu-sm">' + list.length + '</span>' +
       '<button class="barbtn" data-act="random">무작위</button>' +
-      '</div>';
+      '</div>');
     var out = "";
     list.forEach(function (m) {
       var sel = m.key === M.module ? " on" : "";
@@ -744,7 +881,7 @@
         '<span class="face">' + cimg(m.rep, "ct") + '</span>' +
         '<b>' + esc(m.ko) + '</b><span>' + (m._tier === 0 ? "추천" : m._tier === 1 ? "팩 동봉" : "") + '</span></button>';
     });
-    return head + '<div class="modgrid">' + out + '</div>' + extraModulePanel(sc) + replacementPanel(sc);
+    return head + '<div class="modgrid">' + out + '</div>' + (isMulti ? "" : extraModulePanel(sc) + replacementPanel(sc));
   }
 
   // ── 시빌 워 메인 음모 선택 — 같은 진영 1단계/2단계 각 4종, 사전 구성에 '추천' ──
@@ -779,7 +916,7 @@
       stage("메인 음모 2단계", sc.cwMain.stage2 || [], M.mainScheme2, "mainscheme2");
   }
 
-  function multiModulePanel(sc) {
+  function multiModulePanel(sc, isMulti) {
     var pool = multiPool(sc);
     var need = multiNeed(sc);
     var min = multiMin(sc), max = multiMax(sc);
@@ -787,7 +924,7 @@
       ? M.mods.length + "/7 선택 — 전체 모듈러 중 7종"
       : M.mods.length + "/" + need + " 선택 — " + (sc.key === "thunderbolts" ? "썬더볼트 모듈러" : "장르 모듈러");
     var head = '<div class="modhead"><span class="mu-gold">' + esc(note) + '</span>' +
-      '<button class="barbtn" data-act="randommods">무작위</button></div>';
+      (isMulti ? "" : '<button class="barbtn" data-act="randommods">무작위</button>') + '</div>';
     var out = "";
     var checked = mojoChecked(sc);
     pool.forEach(function (m) {
@@ -827,7 +964,41 @@
   // ══════════════════════════════════════════════════════════════════════════
   //  덱 선택(2단계)
   // ══════════════════════════════════════════════════════════════════════════
+  function renderMultiDeckSetup(mv) {
+    var st = mv.setup, seat = mv.seat, isHost = mv.isHost;
+    var heroKey = st.seats[seat].heroKey;
+    var h = heroOf(heroKey) || {};
+    var pick = st.seats[seat].deckPath || "";
+    var campOn = !!st.campaign;
+    var keep = (campOn && st.campHeroAuto && st.campHeroAuto[seat]) ? '<span class="ml-campkeep" id="mlCampKeep">캠페인 추가 카드 유지</span>' : "";
+    var out = '<div class="head" style="padding-left:0">' + (seat === 0 ? "1P " : "2P ") + esc(h.ko || "") + keep + '</div>' +
+      '<div class="deckrow" style="margin-bottom:calc(var(--u)*8)">';
+    decksOf(heroKey).forEach(function (d) {
+      var sel = pick === d.path ? " on" : "";
+      out += '<button class="decktile' + sel + '" data-act="pickdeck" data-i="' + seat + '" data-path="' + esc(d.path) + '">' +
+        '<span class="art">' + cimg(h.code, "cardart") + '</span>' +
+        '<b>' + esc(d.name) + '</b>' +
+        '<span>' + esc(d.aspect) + ' · ' + num(d.total) + '장</span>' +
+        (d.valid ? "" : '<span class="mu-red">' + esc(d.summary) + '</span>') +
+        '</button>';
+    });
+    out += '<button class="decktile' + (pick === "" ? " on" : "") + '" data-act="pickdeck" data-i="' + seat + '" data-path="">' +
+      '<span class="art">' + cimg(h.code, "cardart") + '</span>' +
+      '<b>추천 기본 덱</b><span>' + esc(h.faction || "") + ' · 기본 40장</span></button>';
+    out += '</div>';
+    var body = '<div class="col-panel" style="flex:1"><div class="scroll">' + out + '</div></div>';
+    var footBtn;
+    if (isHost) {
+      footBtn = '<button class="go" data-act="gostart" id="startBtn"' + (mv.canStart ? "" : " disabled") + '>게임 시작</button>';
+    } else {
+      var rdy = !!st.seats[1].ready;
+      footBtn = '<button class="go' + (rdy ? " on" : "") + '" data-act="multi-ready" id="nextBtn">' + (rdy ? "준비 취소" : "준비") + '</button>';
+    }
+    layer.innerHTML = screenFrame("decksetup multi-deck", "덱 선택", isHost ? "back-setup" : "multi-noop", "", body, '<div class="foot"><span class="sp"></span>' + footBtn + '</div>');
+  }
   function renderDeckSetup() {
+    var mv = multiView();
+    if (mv && mv.setup) return renderMultiDeckSetup(mv);
     var right = "";
 
     var body = '<div class="col-panel" style="flex:1">' +
@@ -1261,13 +1432,20 @@
       (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div></div>';
   }
 
+  function renderCampaignRefresh() {
+    var m = layer.querySelector(".modal");
+    if (m) m.remove();
+    renderCampaign();
+  }
+
   /// 캠페인 상세 — 단계·모드 + (캠페인별) 마켓·평판·역할.
   function renderCampaign() {
     var c = M.campaign;
     var html = "";
     if (!c || !c.ok) html = '<p>캠페인 정보를 읽지 못했습니다.</p>';
     else {
-      html = '<p>' + esc(c.scenario) + ' — ' + num(c.order) + '번째 단계' + (c.done ? ' · 완료' : '') + '</p>' +
+      var isMarket = (c.units != null || c.market);
+      html = isMarket ? "" : '<p>' + esc(c.scenario) + ' — ' + num(c.order) + '번째 단계' + (c.done ? ' · 완료' : '') + '</p>' +
         '<div class="campmeta">' +
         '<span>캠페인 모드 <b>' + (c.campaignExpert === "expert" ? "익스퍼트" : c.campaignExpert === "normal" ? "스탠다드" : "1단계 시작 때") + '</b></span>' +
         '<span>빌런 난이도 <b>' + (c.villainExpert === "expert" ? "EXPERT" : c.villainExpert === "normal" ? "STANDARD" : "시작 때 고정") + '</b></span>' +
@@ -1277,6 +1455,7 @@
           return '<div class="stage-row">' + num(s.order) + '. ' + esc(s.ko) +
             '<span class="st">' + (s.cleared ? "클리어" : s.open ? "도전 가능" : "잠김") + '</span></div>';
         }).join("") + '</div>';
+      if (isMarket) html = "";
 
       if (c.units != null || c.market) {
         // PC판 ShowCampaignPanel 과 같은 모습 — 왼쪽 상단 '유닛 비용: X', 좌석별 보유/구매 목록.
@@ -1288,14 +1467,31 @@
         html = '<div class="unitcost">유닛 비용: ' + unitParts.join(" · ") + '</div>' + html;
         html += '<div class="campsec"><h4>마켓</h4>' + seats.map(function (s) {
           var who = seats.length > 1 ? esc(s.label) + " " + esc(s.hero || "") + " · " : "";
+          var owned = (s.owned || []).map(function (o) { return typeof o === "string" ? { name: o } : o; });
+          var showOwned = M.showOwned === num(s.i);
+          var ownedHtml = "";
+          if (showOwned) {
+            ownedHtml = '<div class="market ownedgrid">' + (owned.length ? owned.map(function (m) {
+              return '<div class="mktcard owned">' +
+                '<button class="mktimg" data-act="camppeek" data-code="' + esc(m.code || "") + '" data-mktpeek="' + esc(m.code || "") + '">' +
+                cimg(m.code, "ct") + '</button>' +
+                '<b>' + esc(m.name) + '</b><span>유닛 ' + num(m.cost) + '</span>' +
+                (m.refundable
+                  ? '<button class="refund" data-act="camprefund" data-code="' + esc(m.code) + '" data-player="' + num(s.i) + '">구매 취소</button>'
+                  : '<span class="mu-sm">취소 불가</span>') +
+                '</div>';
+            }).join("") : '<span class="mu-sm">보유한 마켓 카드가 없습니다.</span>') + '</div>';
+          }
           return '<div class="seat"><b>' + who + '유닛 ' + num(s.units) + '</b>' +
-            ((s.owned || []).length ? '<span class="own">보유: ' + esc(s.owned.join(", ")) + '</span>' : '') + '</div>' +
+            '<button class="ownbtn" data-act="campowned" data-player="' + num(s.i) + '">보유 카드' +
+            (owned.length ? " " + owned.length + "장" : "") + '</button></div>' + ownedHtml +
             '<div class="market">' + ((c.market || []).length ? (c.market || []).map(function (m) {
               var can = num(s.units) >= num(m.cost);
-              // 구매 불가도 disabled 로 막지 않는다 — 어둡게만 하고 탭/길게 누르기 상세는 유지한다.
-              return '<button class="mkt' + (can ? " can" : " dim") + '" data-act="campbuy" data-code="' + esc(m.code) +
+              return '<div class="mktcard' + (can ? " can" : " dim") + '">' +
+                '<button class="mktimg" data-act="campbuy" data-code="' + esc(m.code) +
                 '" data-player="' + num(s.i) + '" data-can="' + (can ? "1" : "0") + '" data-mktpeek="' + esc(m.code) + '">' +
-                '<b>' + esc(m.name) + ' · 유닛 ' + num(m.cost) + '</b></button>';
+                cimg(m.code, "ct") + '</button>' +
+                '<b>' + esc(m.name) + '</b><span>유닛 ' + num(m.cost) + '</span></div>';
             }).join("") : '<span class="mu-sm">살 수 있는 마켓 카드가 없습니다.</span>') + '</div>';
         }).join("") + '</div>';
       }
@@ -1398,7 +1594,8 @@
     ["영속", "이 카드는 플레이를 떠날 수 없습니다. (캠페인 전용 강화)"],
     ["선동", "이 카드가 공개될 때 메인 음모에 위협을 X만큼 놓습니다."],
     ["순찰", "이 하수인과 교전하는 동안에는 메인 음모를 저지할 수 없습니다."],
-    ["간접 피해", "피해를 받는 플레이어가 자신이 조종하는 캐릭터들에게 나누어 받는 피해입니다."]
+    ["간접 피해", "피해를 받는 플레이어가 자신이 조종하는 캐릭터들에게 나누어 받는 피해입니다."],
+    ["확고", "기절하거나 혼란 상태가 될 수 없습니다."]
   ];
   // 키워드 이름 색 — PC판 RichText.KeywordBrush 계열 구분 그대로.
   var KEYWORD_CAT = {
@@ -1469,8 +1666,17 @@
       sec("히어로", h.heroName, h.heroStats, h.heroText, h.heroTraits);
   }
 
+  function marketAllCards() {
+    var c = M.campaign || {};
+    var list = (c.market || []).slice();
+    (c.seats || []).forEach(function (s) {
+      (s.owned || []).forEach(function (o) { if (o && typeof o === "object") list.push(o); });
+    });
+    return list;
+  }
+
   function showMarketPeek(code) {
-    var list = (M.campaign && M.campaign.market) || [];
+    var list = marketAllCards();
     var m = null;
     for (var i = 0; i < list.length; i++) if (list[i].code === code) m = list[i];
     if (!m) return;
@@ -1527,7 +1733,7 @@
       inner = '<div class="lprow"><span class="bigart">' + cimg(h.code, "ct") + '</span>' +
         '<div class="peekinfo"><b>' + esc(h.ko) + '</b>' + heroDetailHtml(h) + '</div></div>';
     } else if (kind === "market") {
-      var list = (M.campaign && M.campaign.market) || [];
+      var list = marketAllCards();
       var m = null;
       for (var i = 0; i < list.length; i++) if (list[i].code === code) m = list[i];
       if (!m) return;
@@ -1980,6 +2186,10 @@
     if (act === "modalstop") { e.stopPropagation(); return; }
 
     switch (act) {
+      case "multi": if (window.MCMulti) window.MCMulti.openMulti(); break;
+      case "multi-menu": toggleMultiModes(); break;
+      case "multi-create": if (window.MCMulti) window.MCMulti.openMulti("create"); break;
+      case "multi-join": if (window.MCMulti) window.MCMulti.openMulti("join"); break;
       case "start-menu": toggleModes(); break;
       case "mode": beginSetup(Number(el.getAttribute("data-mode")) || 1); break;
       case "deckbuilder": openDeckList("deckList"); break;
@@ -1995,24 +2205,44 @@
       case "cancelcache": send({ cmd: "cancelDownloadAllImages" }); break;
       case "clearcache": send({ cmd: "clearImageCache" }); break;
       case "back-title":
+        if (multiView() && window.MCMulti && window.MCMulti.leaveRoom) { window.MCMulti.leaveRoom(); break; }
         if (M.inGameOptions) { M.inGameOptions = false; hide(); break; }
         M.screen = "title"; M.modal = null; render(); break;
-      case "back-setup": M.screen = "setup"; M.modal = null; render(); break;
+      case "back-setup":
+        if (multiView() && window.MCMulti && window.MCMulti.setupBack) { window.MCMulti.setupBack(); break; }
+        M.screen = "setup"; M.modal = null; render(); break;
       case "back-decklist": openDeckList(M.deckReturn); break;
+      case "multi-leave": if (window.MCMulti && window.MCMulti.leaveRoom) window.MCMulti.leaveRoom(); break;
+      case "multi-noop": break;
+      case "multi-ready": if (multiView() && window.MCMulti && window.MCMulti.setupReadyToggle) window.MCMulti.setupReadyToggle(); break;
+      case "multi-role": if (multiView() && window.MCMulti) window.MCMulti.setupAct({ t: "setup.role", key: el.getAttribute("data-key") }); break;
 
       case "player": M.player = Number(el.getAttribute("data-i")) || 0; render(); break;
-      case "hero": pickHero(el.getAttribute("data-key")); break;
+      case "hero":
+        if (multiView()) { if (window.MCMulti) window.MCMulti.setupAct({ t: "setup.hero", key: el.getAttribute("data-key") }); break; }
+        pickHero(el.getAttribute("data-key")); break;
       case "diff": {
+        if (multiView()) { if (window.MCMulti) window.MCMulti.setupAct({ t: "setup.difficulty", d: el.getAttribute("data-d") }); break; }
         var lockedD = lockedDifficulty(scenOf(M.scenario));
         var wantD = el.getAttribute("data-d");
         if (!lockedD || diffExpertBase(wantD) === (lockedD === "expert")) M.difficulty = wantD;
         render(); break;
       }
-      case "scenario": pickScenario(el.getAttribute("data-key")); break;
-      case "module": M.module = el.getAttribute("data-key"); render(); break;
-      case "mainscheme1": M.mainScheme1 = el.getAttribute("data-key"); render(); break;
-      case "mainscheme2": M.mainScheme2 = el.getAttribute("data-key"); render(); break;
-      case "modtoggle": toggleMod(el.getAttribute("data-key")); break;
+      case "scenario":
+        if (multiView()) { if (window.MCMulti) window.MCMulti.setupAct({ t: "setup.scenario", key: el.getAttribute("data-key") }); break; }
+        pickScenario(el.getAttribute("data-key")); break;
+      case "module":
+        if (multiView()) { if (window.MCMulti) window.MCMulti.setupAct({ t: "setup.module", key: el.getAttribute("data-key") }); break; }
+        M.module = el.getAttribute("data-key"); render(); break;
+      case "mainscheme1":
+        if (multiView()) { if (window.MCMulti) window.MCMulti.setupAct({ t: "setup.mainscheme", stage: 1, code: el.getAttribute("data-key") }); break; }
+        M.mainScheme1 = el.getAttribute("data-key"); render(); break;
+      case "mainscheme2":
+        if (multiView()) { if (window.MCMulti) window.MCMulti.setupAct({ t: "setup.mainscheme", stage: 2, code: el.getAttribute("data-key") }); break; }
+        M.mainScheme2 = el.getAttribute("data-key"); render(); break;
+      case "modtoggle":
+        if (multiView()) { if (window.MCMulti) window.MCMulti.setupAct({ t: "setup.modToggle", key: el.getAttribute("data-key") }); break; }
+        toggleMod(el.getAttribute("data-key")); break;
       case "extratoggle": {
         var ek = el.getAttribute("data-key");
         var ei = M.extraMods.indexOf(ek);
@@ -2027,6 +2257,7 @@
       case "randommods": randomModule(); break;
       case "random": randomModule(); break;
       case "campaign":
+        if (multiView()) { if (window.MCMulti && window.MCMulti.setupToggleCampaign) window.MCMulti.setupToggleCampaign(); break; }
         M.modal = "campaign";
         send({ cmd: "campaign", hero: M.hero, scenario: M.scenario });
         break;
@@ -2035,12 +2266,17 @@
         M.modal = "campaign";
         send({ cmd: "campaign", hero: M.hero, scenario: el.getAttribute("data-key") || M.scenario });
         break;
-      case "next": goDeckSetup(); break;
+      case "next":
+        if (multiView()) { if (window.MCMulti && window.MCMulti.setupNext) window.MCMulti.setupNext(); break; }
+        goDeckSetup(); break;
       case "pickdeck":
+        if (multiView()) { if (window.MCMulti && window.MCMulti.setupDeck) window.MCMulti.setupDeck(el.getAttribute("data-path") || ""); break; }
         M.deckPick[Number(el.getAttribute("data-i")) || 0] = el.getAttribute("data-path") || "";
         render();
         break;
-      case "gostart": startGame(); break;
+      case "gostart":
+        if (multiView()) { if (window.MCMulti && window.MCMulti.startGameHost) window.MCMulti.startGameHost(); break; }
+        startGame(); break;
 
       case "decknew": M.deckReturn = M.screen; openDeckEditor("new", ""); break;
       case "deckopen": openDeckEditor("open", el.getAttribute("data-path")); break;
@@ -2129,6 +2365,16 @@
         }
         send({ cmd: "campaignBuy", hero: M.hero, code: el.getAttribute("data-code"), player: Number(el.getAttribute("data-player")) || 0 });
         break;
+      case "campowned":
+        M.showOwned = M.showOwned === (Number(el.getAttribute("data-player")) || 0) ? -1 : (Number(el.getAttribute("data-player")) || 0);
+        renderCampaignRefresh();
+        break;
+      case "camppeek":
+        showMarketPeek(el.getAttribute("data-code"));
+        break;
+      case "camprefund":
+        send({ cmd: "campaignRefund", hero: M.hero, code: el.getAttribute("data-code"), player: Number(el.getAttribute("data-player")) || 0 });
+        break;
       case "camprole":
         send({ cmd: "campaignRole", hero: M.hero, player: Number(el.getAttribute("data-player")) || 0, role: el.getAttribute("data-role") });
         break;
@@ -2176,6 +2422,7 @@
   // ══════════════════════════════════════════════════════════════════════════
   function onMessage(m) {
     if (!m) return;
+    if (window.MCMulti && window.MCMulti.onMessage && window.MCMulti.onMessage(m)) return;
     switch (m.t) {
       case "menu":
         M.data = m;
@@ -2445,6 +2692,7 @@
     open: open,
     openOptions: openOptions,
     hide: hide,
+    render: render,
     onMessage: onMessage,
     isOpen: function () { return M.open; },
     screen: function () { return M.screen; },

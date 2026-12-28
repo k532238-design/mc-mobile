@@ -11,6 +11,7 @@
 <title>마블 챔피언스</title>
 <link rel="stylesheet" href="css/theme.css">
 <link rel="stylesheet" href="css/menu.css">
+<link rel="stylesheet" href="css/multi-lobby.css">
 </head>
 <body>
 <!-- ═══════════════════════════════════════════════════════════════════════
@@ -188,6 +189,7 @@
           <div class="acts">
             <button class="mcb" id="payOk">지불하기</button>
             <button class="mcl" id="payAuto">자동 지불</button>
+            <button class="mcl" id="payHelpBtn" hidden>요청하기</button>
             <button class="mcl" id="payCancel">취소</button>
           </div>
         </div>
@@ -212,10 +214,27 @@
           <div class="unlock" id="overUnlockScenario" hidden>새 시나리오 해금!</div>
           <div class="unlock" id="overUnlockHero" hidden>새 영웅 해금!</div>
           <div class="acts">
+            <button class="again2" id="overRestart" hidden>재시작</button>
+            <button class="again2" id="overCancelRestart" hidden>취소</button>
             <button class="again2" id="overMenu">시작 화면</button>
           </div>
         </div>
       </div>
+
+      <!-- ── 멀티(4단계): 확인 대기·쉬는 시간 배지 · 매트 전환 화살표(화면 세로 중간 양끝 ‹ › — 실제 플레이매트를 상대 보드로 전환) ── -->
+      <div class="ml-hud" id="mlHud" aria-live="polite" hidden>
+        <div class="ml-hudrow">
+          <span class="chip ml-badge" id="netBadge" hidden><i class="ml-dot"></i><span id="netBadgeText">대기</span></span>
+          <span class="chip ml-badge" id="breakBadge" hidden><span>쉬는 시간</span><b id="breakBadgeTime">00:00</b></span>
+        </div>
+      </div>
+      <button type="button" class="ml-arrow left" id="matPrev" data-ml="matprev" aria-label="이전 매트" hidden><svg class="ic"><use href="#i-chev"/></svg></button>
+      <button type="button" class="ml-arrow right" id="matNext" data-ml="matnext" aria-label="다음 매트" hidden><svg class="ic"><use href="#i-chev"/></svg></button>
+
+      <!-- ── 멀티(4단계): 공용 가운데 창 — 버전 불일치 · 재시작 · 연결 끊김 · 복구 ── -->
+      <div class="center-modal ml-net" id="netModal" aria-hidden="true"></div>
+      <!-- ── 멀티(기존화면 재사용): CREATE/JOIN 작은 팝업 — 방 코드+[복사] / 코드 입력+[참가] ── -->
+      <div class="center-modal ml-pop" id="mlPopup" aria-hidden="true"></div>
 
       <!-- ── 메뉴(타이틀 · 새 게임 설정 · 덱 빌더 · 옵션) — PC판 Ui/Menu.cs 흐름 -->
       <div class="menu-root" id="menuRoot" aria-hidden="false">
@@ -253,6 +272,7 @@
 <script src="js/board_preview.js"></script>
 <script src="js/menu_preview.js"></script>
 <script src="js/menu.js"></script>
+<script src="js/multi-lobby.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

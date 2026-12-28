@@ -1,0 +1,18 @@
+# 마딱 멀티 릴레이(RelayHost) — Render Blueprint (무료 플랜, 카드 등록 불필요)
+#
+# 이 파일은 저장소 루트(= MarvelChampionsPC.sln 이 있는 폴더)에 둔다.
+# Render 대시보드: New → Blueprint → 저장소 선택 → render.yaml 자동 인식 → Apply.
+# 아래 경로는 모두 저장소 루트 기준이다.
+
+services:
+  - type: web
+    name: marvel-champions-relay             # 서비스 이름 → 주소 https://<name>.onrender.com (전 세계 고유. 이미 쓰이면 뒤에 -k5 등 붙여 바꾼다)
+    runtime: docker
+    plan: free                               # 무료: 0.5 CPU · 512MB · 월 750시간 · 카드 등록 없음
+    region: singapore                        # 한국에서 가장 가까운 Render 리전
+    dockerfilePath: ./MarvelChampionsPC.Relay/Dockerfile
+    dockerContext: ./MarvelChampionsPC.Relay # RelayHost 가 ..\RelayCore 를 참조하므로 두 폴더를 함께 담는 이 폴더가 컨텍스트
+    healthCheckPath: /health                 # RelayHost Program.cs 의 GET /health → 200 {"status":"ok",...}
+    envVars:
+      - key: PORT
+        value: 10000                         # Render 기본값과 같다. Dockerfile CMD 가 RELAY_URL=http://0.0.0.0:${PORT:-5088} 로 넘긴다

@@ -54,6 +54,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>플레이어 페이즈 종료 → 모든 카드 준비 + 손패 상한까지 드로우 → 빌런 페이즈.</summary>
         public void EndPlayerPhase()
         {
+            LogAction("end-turn", Identity);
             if (GameEnded || Phase != Phase.Player) return;
             // v2.0 Phase 2 — 2인에서는 '지금 플레이어의 턴 종료'다(3.3).
             // 모두 끝났을 때만 페이즈를 닫고 빌런 페이즈로 넘어간다. 1인 경로는 예전과 같다.
@@ -2981,7 +2982,7 @@ namespace MarvelChampionsPC.Engine
                                     CancelLabel = "취소"
                                 };
                                 req.Options.AddRange(res);
-                                PaymentResult pay = Ui.Pay(req);
+                                PaymentResult pay = Pay(req);
                                 if (pay != null && !pay.Cancelled && PaymentMeets(req, pay))
                                 {
                                     ApplyPayment(pay, 1);
@@ -5162,17 +5163,7 @@ namespace MarvelChampionsPC.Engine
                     // 웨이브5 검수 A — 스파이더 UK(27012) 난입: 방어할 때 공격한 적에게
                     //   [[웹 워리어]] 수만큼 피해. 공격자가 격파되면 공격은 여기서 끝난다.
                     if (SmSpiderUkInterrupt(ally, src)) { DiscardPendingAttackBoost(src); W95AfterAllyDefended(); Ui.Refresh(); return; }   // 구간51 P5 — 공격이 일찍 끝나도 방어한 것이다
-                    // 구간13 — 스칼렛 위치(14002) 동료 기본 방어(DEF) 난입: 조우 덱 맨 위를
-                    // 버리고 부스트 아이콘만큼 이번 방어에 +한다(공격·저지와 같은 반응).
-                    if (ally.Def.Code == "14002")
-                    {
-                        int swDefBonus = V192SWAllyBonus(ally, "defense");
-                        if (swDefBonus > 0)
-                        {
-                            amount = Math.Max(0, amount - swDefBonus);
-                            Say($"스칼렛 위치: 방어 +{swDefBonus} (남은 공격 피해 {amount})");
-                        }
-                    }
+                    // 스칼렛 위치(14002) 동료는 기본 방어 능력이 없어 방어 시 부스트 능력이 발동하지 않는다(2026-12-27 수정).
                     // 구간5B — 방어 동료 선언 뒤 부스트 공개·★ 해결. ★로 동료가 격파되면
                     // 남은 공격은 방어되지 않은 공격으로 해결된다.
                     RevealPendingAttackBoost(ref amount, ref overkill, src);
@@ -5836,7 +5827,7 @@ namespace MarvelChampionsPC.Engine
                                 Cost = cost
                             };
                             req.Options.AddRange(BuildPaymentOptions(tentacle));
-                            pay = Ui.Pay(req);
+                            pay = Pay(req);
                             if (pay == null || pay.Cancelled) return false;
                             ApplyPayment(pay, cost, tentacle);
                         }

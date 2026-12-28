@@ -143,7 +143,24 @@ namespace MarvelChampionsPC.EngineTests
 
             // ────────────────────────────── 0. v2.0 Phase 0 — 1인용 골든 해시(테스트 개수에 영향 없음)
             if (args.Length > 0 && args[0] == "--golden-solo") return GoldenSolo.Run(args);
+            if (args.Length > 0 && args[0] == "--multi-stage3")
+            {
+                var onlyUi = new StubUi();
+                MultiStage3_20261227(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
             // v2.0 Phase 2 — 2인 스모크(개발용, 테스트 개수에 영향 없음)
+            if (args.Length > 0 && args[0] == "--multi-host")
+            {
+                MultiHost_20261227();
+                MultiPcHost_20261228();
+                MultiGuestDeck_20261228();
+                MultiCampaignPc_20261228();
+                MultiGameOverPc_20261228();
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
             if (args.Length > 0 && args[0] == "--duo-smoke") return DuoSmoke.Run(args);
             // v2.1 — 카드 단위 회귀 그물(이관 전후 동작 대조용, 테스트 개수에 영향 없음)
             if (args.Length > 0 && args[0] == "--card-golden") return CardGolden.Run(args);
@@ -4988,6 +5005,7 @@ namespace MarvelChampionsPC.EngineTests
             ScenarioAudit1_20261226(ui); // 시나리오 구성 전수조사 구간1 피클 보고서 검수(2026-12-26)
             Decision20261226(ui); // 결정 사안 15·16·17·18·20·21 처리(2026-12-26)
             DecisionGameplay20261226(ui); // 결정 사안 게임플레이 4·7·9·10·11·19 처리(2026-12-26)
+            MultiStage3_20261227(ui); // 멀티 3단계 입력 로그 재생·M-7 대납·M-4 게스트 덱(2026-12-27)
             DecisionDifficulty20261226(ui); // 결정 사안 난이도 5·6 맨션 스커미시/히로익·로키 루키/히로익(2026-12-26)
             DecisionReplacement20261226(ui); // 결정 사안 13 표준 II·전문가 II 대체 세트 토글(2026-12-26)
             RoleBuilding20261226(ui); // 뮤턴트 제네시스 역할 선택·역할 빌딩(2026-12-26)

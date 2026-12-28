@@ -5758,6 +5758,8 @@ namespace MarvelChampionsPC.Ui
 
         private void OnKey(object sender, KeyEventArgs e)
         {
+            // v3.17.20 — 멀티 화면(로비·방·게스트 보드)이 떠 있으면 멀티 키 처리(Esc/Tab)만 한다.
+            if ((_multiLayer != null || _guestBoardLayer != null) && OnMultiKey(e)) return;
             // v2.0.1 — Tab = 매트 전환 오른쪽 화살표(2인). Shift+Tab 은 왼쪽.
             //  메뉴·덱 빌딩·결과창이 떠 있을 때는 건드리지 않는다(다른 창의 Tab 포커스 이동 보존).
             if (e.Key == Key.Tab && IsDuo && _menuLayer == null && _gameOverLayer == null)
@@ -5797,6 +5799,7 @@ namespace MarvelChampionsPC.Ui
         /// <summary>인게임 우클릭 — 공격/저지/타겟팅/결제 등 선택을 한 단계씩 취소한다.</summary>
         private void OnRightClick(object sender, MouseButtonEventArgs e)
         {
+            if (_multiLayer != null || _guestBoardLayer != null) return;   // v3.17.20 — 멀티 화면에서는 우클릭을 쓰지 않는다
             if (_menuLayer != null) return;          // 메뉴에서는 우클릭을 쓰지 않는다
             if (_esc.Count > 0) { if (EscapePopup()) { e.Handled = true; return; } }
             if (_discardLayer != null) { CloseDiscardPile(); e.Handled = true; return; }

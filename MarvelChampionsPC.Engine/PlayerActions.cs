@@ -19,6 +19,7 @@ namespace MarvelChampionsPC.Engine
             public Zone Zone;
             public bool Exhausted;
             public int Damage, Counters, MaxHp;
+            public int Threat;   // 부가 음모 위협 — 취소 롤백 복원(2026-12-28)
             public Status Status;
             public Card Host;
             public PlayerState EngagedWith;   // 봇 전 조합(2026-12-26) — 취소 롤백 시 교전 상대도 복원
@@ -206,7 +207,7 @@ namespace MarvelChampionsPC.Engine
             if (c == null || !seen.Add(c.Uid)) return;
             t.Cards.Add(new CardSnap
             {
-                Card = c, Zone = c.Zone, Exhausted = c.Exhausted, Damage = c.Damage, Counters = c.Counters,
+                Card = c, Zone = c.Zone, Exhausted = c.Exhausted, Damage = c.Damage, Counters = c.Counters, Threat = c.Threat,
                 MaxHp = c.MaxHpBase, Status = c.Status, Host = c.Host, EngagedWith = c.EngagedWith, Owner = c.Owner, Origin = c.Origin, Attachments = new List<Card>(c.Attachments),
                 FacedownBoosts = new List<Card>(c.FacedownBoosts),
                 TempAtk = c.TempAtk, TempThw = c.TempThw, TempDef = c.TempDef, FaceDown = c.FaceDown,
@@ -303,7 +304,7 @@ namespace MarvelChampionsPC.Engine
             foreach (CardSnap s in t.Cards)
             {
                 Card c = s.Card;
-                c.Zone = s.Zone; c.Exhausted = s.Exhausted; c.Damage = s.Damage; c.Counters = s.Counters;
+                c.Zone = s.Zone; c.Exhausted = s.Exhausted; c.Damage = s.Damage; c.Counters = s.Counters; c.Threat = s.Threat;
                 // v3.15.10 — 장착물 체력 보정은 기저값만 되돌려야 두 번 더해지지 않는다(MaxHpBase).
                 c.MaxHpBase = s.MaxHp; c.Status = s.Status; c.Host = s.Host; c.Owner = s.Owner; c.Origin = s.Origin;
                 c.SetEngagedWithSilent(s.EngagedWith);   // 취소된 교전 반응 재격발 방지
@@ -1830,6 +1831,7 @@ namespace MarvelChampionsPC.Engine
         /// 호출처가 이 반환값으로 구분한다. 기존 호출처는 반환값을 무시해도 된다.</summary>
         public bool PlayCard(Card card)
         {
+            LogAction("play", card);
             if (GameEnded || card == null || !Hand.Contains(card)) return PlayCardCore(card);
             PlayTxn txn = SnapshotPlay();
             _playTxn = txn;
@@ -2158,7 +2160,7 @@ namespace MarvelChampionsPC.Engine
                     req.Options.AddRange(BuildPaymentOptions(card).Where(o => o.Type == "physical" || o.Type == "wild"));
                 }
                 else req.Options.AddRange(BuildPaymentOptions(card));
-                pay = Ui.Pay(req);
+                pay = Pay(req);
                 if (pay == null || pay.Cancelled)
                 {
                     // v3.14.4 — 결제창에서 취소. 이 시점에는 제한 초과로 카드를 버렸을 수 있으므로
@@ -2621,7 +2623,7 @@ namespace MarvelChampionsPC.Engine
                     DiscountAllowed = true      // v1.8.7 — 버린 카드 더미에서 플레이하는 행동 타이밍
                 };
                 req.Options.AddRange(BuildPaymentOptions(card));
-                PaymentResult pay = Ui.Pay(req);
+                PaymentResult pay = Pay(req);
                 if (pay == null || pay.Cancelled)
                 {
                     Say("버린 카드 더미에서 플레이 취소");
@@ -3978,7 +3980,7 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = "취소"
             };
             req.Options.AddRange(BuildPaymentOptions(null));
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) { Say("해제 취소"); return; }
             if (!PaymentMeets(req, pay))
             {
@@ -4112,6 +4114,7 @@ namespace MarvelChampionsPC.Engine
 
         public void HeroBasicAttack()
         {
+            LogAction("hero-attack", Identity);
             if (!RequirePlayerPhase()) return;
             if (Form != Form.Hero) { Say("일상 형태에서는 공격할 수 없습니다."); Ui.Sound(SoundKind.Deny); return; }
             if (VisionCannotAttack) { Say("비실체: 비전은 공격할 수 없습니다."); Ui.Sound(SoundKind.Deny); return; }
@@ -4465,7 +4468,7 @@ namespace MarvelChampionsPC.Engine
                     Cost = cost
                 };
                 req.Options.AddRange(BuildPaymentOptions(ev));
-                PaymentResult pay = Ui.Pay(req);
+                PaymentResult pay = Pay(req);
                 // 2026-12-24 — 결제 재검증: UI가 돌려준 지불이 비용·자원 종류 조건을
                 // 실제로 충족하는지 엔진이 다시 확인한다(다른 카드들과 동일).
                 if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) return;
@@ -4488,6 +4491,7 @@ namespace MarvelChampionsPC.Engine
 
         public void HeroBasicThwart()
         {
+            LogAction("hero-thwart", Identity);
             if (!RequirePlayerPhase()) return;
             if (ThwartBlockedByZemo) { Say("바론 제모와 교전 중이라 저지할 수 없습니다."); Ui.Sound(SoundKind.Deny); return; }
             if (W6IdentityActionBlocked("저지")) return;
@@ -4601,7 +4605,7 @@ namespace MarvelChampionsPC.Engine
                 if (en.Count == 0) { Say("거대 괴수 습격: 저지하려면 [energy] 자원 1개가 필요합니다."); Ui.Sound(SoundKind.Bad); return; }
                 var reqE = new PaymentRequest { Title = "거대 괴수 습격", Message = "저지 추가 비용: [energy] 자원 1개를 소비합니다.", Cost = 1, RequireEnergy = true, EnergyNeeded = 1 };
                 reqE.Options.AddRange(en);
-                PaymentResult payE = Ui.Pay(reqE);
+                PaymentResult payE = Pay(reqE);
                 if (payE == null || payE.Cancelled || !payE.HasType("energy")) { Say("거대 괴수 습격: 저지를 취소합니다."); return; }
                 ApplyPayment(payE, 1);
             }            V192OfferRapidGrowth(false);
@@ -4695,7 +4699,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             var reqE = new PaymentRequest { Title = "화려한 등장", CardKo = "화려한 등장", Card = entrance.Def, PlayingCard = entrance, Cost = cCost };
                             reqE.Options.AddRange(BuildPaymentOptions(entrance));
-                            PaymentResult payE = Ui.Pay(reqE);
+                            PaymentResult payE = Pay(reqE);
                             if (payE != null && !payE.Cancelled) { ApplyPayment(payE, cCost, entrance); DiscardFromHand(entrance); thwValue += 2; wave3HealAfter = true; Say("화려한 등장: 이번 저지 저지 +2"); }
                         }
                         else { ConsumeOneShotDiscounts(entrance); DiscardFromHand(entrance); thwValue += 2; wave3HealAfter = true; Say("화려한 등장: 이번 저지 저지 +2"); }
@@ -4748,6 +4752,7 @@ namespace MarvelChampionsPC.Engine
 
         public void Recover()
         {
+            LogAction("recover", Identity);
             if (!RequirePlayerPhase()) return;
             if (W6IdentityActionBlocked("회복")) return;
             if (Form != Form.AlterEgo) { Say("일상 형태에서만 회복할 수 있습니다."); return; }
@@ -4796,6 +4801,7 @@ namespace MarvelChampionsPC.Engine
 
         public void FlipForm()
         {
+            LogAction("flip-form", Identity);
             if (!RequirePlayerPhase()) return;
             // Wave 11 구간 C — 투옥됨(60150)·베어 허그(60164): 일상 형태로 바꿀 수 없다.
             if (Form == Form.Hero && W113CannotChangeForm())
@@ -5055,7 +5061,7 @@ namespace MarvelChampionsPC.Engine
                 EnergyNeeded = 1
             };
             req.Options.AddRange(energy);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return;
             ApplyPayment(pay, 1);
             LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("01010a", "rechannel"), Identity, Active);
@@ -5282,6 +5288,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>동료 공격. target 을 미리 고르면 확인 창 없이 바로 그 적을 친다(보드 직접 조작).</summary>
         public void AllyAttack(Card ally, Card target)
         {
+            LogAction("ally-attack", ally, target);
             if (!RequirePlayerPhase()) return;
             if (ally == null || !Play.Contains(ally)) return;
             if (ally.Def.Kind != CardType.Ally) return;
@@ -5405,7 +5412,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         var reqThor = new PaymentRequest { Title = "토르", CardKo = "토르", Message = "[energy] 자원 1개를 소비하세요.", Cost = 1, RequireEnergy = true, EnergyNeeded = 1 };
                         reqThor.Options.AddRange(enOpts);
-                        PaymentResult payThor = Ui.Pay(reqThor);
+                        PaymentResult payThor = Pay(reqThor);
                         if (payThor != null && !payThor.Cancelled && payThor.HasType("energy"))
                         {
                             ApplyPayment(payThor, 1);
@@ -5746,6 +5753,7 @@ namespace MarvelChampionsPC.Engine
         /// <summary>동료 저지. scheme 을 미리 고르면 확인 창 없이 바로 그 음모의 위협을 지운다.</summary>
         public void AllyThwart(Card ally, Card scheme)
         {
+            LogAction("ally-thwart", ally, scheme);
             if (!RequirePlayerPhase()) return;
             // v3.15.19 — 바론 제모(03028)는 "you cannot thwart"라 아이덴티티의 저지만 막는다.
             //  동료의 기본 저지는 막지 않는다. (전에는 동료 저지까지 막았다.)
@@ -5893,7 +5901,7 @@ namespace MarvelChampionsPC.Engine
                 if (en.Count == 0) { Say("거대 괴수 습격: 저지하려면 [energy] 자원 1개가 필요합니다."); Ui.Sound(SoundKind.Bad); if (fandralThw) MtsIgnoreCrisis = prevFandralCrisis; return; }
                 var reqE = new PaymentRequest { Title = "거대 괴수 습격", Message = "저지 추가 비용: [energy] 자원 1개를 소비합니다.", Cost = 1, RequireEnergy = true, EnergyNeeded = 1 };
                 reqE.Options.AddRange(en);
-                PaymentResult payE = Ui.Pay(reqE);
+                PaymentResult payE = Pay(reqE);
                 if (payE == null || payE.Cancelled || !payE.HasType("energy")) { Say("거대 괴수 습격: 저지를 취소합니다."); if (fandralThw) MtsIgnoreCrisis = prevFandralCrisis; return; }
                 ApplyPayment(payE, 1);
             }
@@ -6713,6 +6721,9 @@ namespace MarvelChampionsPC.Engine
 
         // ────────────────────────────────────────── 능력 사용
 
+        // 멀티 M-6 — ActivateHelpCard가 activate-help로 이미 기록한 경우 안쪽 기록을 막는다.
+        internal int SuppressActivateLog;
+
         public void ActivateCard(Card c)
         {
             if (!RequirePlayerPhase()) return;
@@ -6745,6 +6756,8 @@ namespace MarvelChampionsPC.Engine
                 Ui.Sound(SoundKind.Deny);
                 return;
             }
+            // 멀티 M-6 — 실제로 발동을 시도하는 카드 활성화 명령을 남긴다.
+            if (SuppressActivateLog <= 0) LogAction("activate", c);
             // v1.9.1 (원칙 1) — 발동 도중 취소하면 발동 전 상태로 되돌린다.
             // (카드 플레이와 같은 스냅샷을 쓴다. 이미 카드 플레이 트랜잭션 안이면 그쪽이 되돌린다.)
             bool ownTxn = _playTxn == null;

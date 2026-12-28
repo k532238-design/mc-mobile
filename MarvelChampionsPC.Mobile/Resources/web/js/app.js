@@ -146,7 +146,8 @@
     ["영속", "이 카드는 플레이를 떠날 수 없습니다. (캠페인 전용 강화)"],
     ["선동", "이 카드가 공개될 때 메인 음모에 위협을 X만큼 놓습니다."],
     ["순찰", "이 하수인과 교전하는 동안에는 메인 음모를 저지할 수 없습니다."],
-    ["간접 피해", "피해를 받는 플레이어가 자신이 조종하는 캐릭터들에게 나누어 받는 피해입니다."]
+    ["간접 피해", "피해를 받는 플레이어가 자신이 조종하는 캐릭터들에게 나누어 받는 피해입니다."],
+    ["확고", "기절하거나 혼란 상태가 될 수 없습니다."]
   ];
   // 키워드 이름 색 — PC판 RichText.KeywordBrush 계열 구분 그대로.
   var KEYWORD_CAT = {
@@ -389,6 +390,9 @@
 
   // ── 상태 ──────────────────────────────────────────────────────────────────
   var ST = emptyState();
+  // 멀티 4단계 — 상대 매트 보기: ST 는 지금 보드에 그린 스냅샷, realST 는 그동안 내 실제 스냅샷.
+  // (MCBoardView.show 가 상대 매트 스냅샷을 ST 에 넣고 내 스냅샷을 realST 에 잡아 둔다)
+  var realST = null;
   var targeting = null;
   var prompt = null;
   var promptTapIndex = null;   // 확인만 있는 알람/조우: 화면 터치로 답할 선택지 번호
@@ -848,6 +852,7 @@
       case "heroChoice":
       case "startFail":
       case "quit":
+      case "multi":
         if (window.MCMenu) MCMenu.onMessage(m);
         break;
       case "sfx":
@@ -857,6 +862,8 @@
   };
 
   function applySnapshot(m) {
+    // 상대 매트를 보는 중 새 스냅샷이 왔다 — 먼저 내 실제 스냅샷으로 반영하고, 마지막에 다시 상대 매트를 그린다
+    if (realST != null) { ST = realST; realST = null; }
     var wasMulligan = ST.mulligan;
     // 드로우 연출 대상 — 직전 손패에 없던 카드가 새로 들어온 경우만(PC판
     // RefreshHand의 isNew 판정과 같다). 멀리건 중에는 미루고, 멀리건이
@@ -871,6 +878,7 @@
         drawFresh = (m.hand || []).filter(function (c) { return c && c.uid && !prevHandUids[c.uid]; });
     }
     ST = m;
+    if (window.MCMulti) window.MCMulti.onState(ST);
     window.MCState = function () { return ST; };
     if (!ST.discard) ST.discard = [];
     ST.deckCards = [];   // 내 덱 목록은 보여 주지 않는다(남은 장수만)
@@ -903,6 +911,8 @@
     }
     renderAll();
     if (drawFresh.length) playDrawFx(drawFresh);
+    // 멀티: 상대 매트를 보고 있으면 방금 받은 스냅샷으로 상대 매트를 다시 그린다(아니면 내 매트 그대로)
+    if (window.MCMulti && window.MCMulti.syncBoardView) window.MCMulti.syncBoardView();
   }
 
   // ── 렌더 ──────────────────────────────────────────────────────────────────
@@ -3066,6 +3076,9 @@
     // 브리지가 창을 띄운 시점부터 [회복한다]를 누를 때까지 재서 엔진에
     // 돌려주므로, 여기 표시는 그 측정과 같은 시작점에서 센다.
     if (p.breakTimer) {
+      if (!p.previewUid) p.previewUid = "44046";
+      if (!p.effectSourceCode) p.effectSourceCode = "44046";
+      if (!p.effectSource) p.effectSource = "쉬는 시간";
       var breakPid = p.id, breakStart = Date.now();
       var breakBase = stripTags(msg);
       var breakTick = function () {
@@ -4799,6 +4812,7 @@
   // 뜨자마자 닿은 탭(부스트 확인 탭 등)으로 해금 문구를 못 보고 넘어가지 않게 잠깐 막는다.
   $("#overSheet").addEventListener("click", function (e) {
     e.stopPropagation();   // 종료 화면 탭이 보드 빈 공간 취소로 새지 않게
+    if (window.MCMulti && window.MCMulti.isMultiActive()) return;   // 멀티: 버튼으로만 닫는다(재대결 동의 흐름)
     if (Date.now() - overShownAt < 350) return;
     // 캠페인 보상 선택이 남아 있으면 종료 화면을 닫지 않는다(선택 뒤에 닫힌다).
     if ((prompt && prompt.afterGame) || (heldPrompt && heldPrompt.afterGame)) return;
@@ -4815,6 +4829,47 @@
 
   // ── 메뉴 ──────────────────────────────────────────────────────────────────
   window.MCPreviewStart = function () { if (!MCBridge.live) loadPreview(); };
+
+  // ── 멀티 4단계 대납 지원 훅 — 지원자도 솔로 지불과 같은 #payBar·올라온 손패를 쓴다 ──
+  window.MCEnsurePayBar = ensurePayBar;
+  window.MCRaiseHand = raiseHand;
+
+  // ── 멀티 4단계 상대 매트 보기 — 실제 플레이매트 렌더러(renderAll) 그대로 다른 좌석의 스냅샷을 그린다 ──
+  //  · show(snap): 내 스냅샷을 realST 에 잡아 두고 snap(상대 매트 표준 스냅샷)을 ST 에 넣어 renderAll()
+  //  · restore(): 내 스냅샷으로 되돌린다  · viewing(): 상대 매트를 보는 중인가
+  //  · 보는 동안 보드·손패 조작은 막고, 읽기용 UI(메뉴·로그·조우/승리 칩·목록·창·‹› 화살표)만 통과시킨다
+  window.MCBoardView = {
+    viewing: function () { return realST != null; },
+    show: function (snap) {
+      if (snap == null) { this.restore(); return; }
+      if (realST == null) realST = ST;
+      ST = snap;
+      if (handUp) lowerHand();
+      ["#listSheet", "#fanOverlay", "#modal"].forEach(function (s) { if ($(s).classList.contains("on")) closeSheet(s); });
+      renderAll();
+    },
+    restore: function () {
+      if (realST == null) return;
+      ST = realST; realST = null;
+      renderAll();
+    }
+  };
+  function viewReadOnlyTarget(t) {
+    return !!(t && t.closest && t.closest(".menu-root,#menuBtn,#logBtn,.vcorner.left,.ml-arrow,#scrim,#netModal,.center-modal,.over,.list-sheet,.modal,.reveal,.mcsheet,.fan-overlay,#toast,#banner,#hint,#cardPeek"));
+  }
+  function viewPeekPointerTarget(t) {
+    return !!(t && t.closest && !t.closest("#handDock") && t.closest("[data-uid],[data-peek],[data-optpeek],[data-paypeek]"));
+  }
+  ["click", "pointerdown", "pointerup", "pointermove", "contextmenu"].forEach(function (evt) {
+    document.addEventListener(evt, function (e) {
+      if (realST == null) return;
+      if (viewReadOnlyTarget(e.target)) return;
+      if (evt !== "click" && evt !== "contextmenu" && viewPeekPointerTarget(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    }, true);
+  });
 
   // ── 구역 표시 ─────────────────────────────────────────────────────────────
   function setZones(on) {

@@ -8,6 +8,10 @@ namespace MarvelChampionsPC.Engine
     {
         public readonly IUi Ui;
         public readonly Random Rng;
+        /// <summary>멀티 0단계 — 이 판의 시드. 입력 로그와 함께 리플레이 복구에 쓴다.</summary>
+        public readonly int Seed;
+        /// <summary>멀티 0단계 — 입력 로그(선택·결제 결과). 시드와 함께 보관하면 동일 상태 재현 가능.</summary>
+        public readonly List<string> InputLog = new List<string>();
 
         // ── 플레이어
         // v2.0 Phase 1 — 플레이어 수(PlayerCount) · 카드 구역(Deck/Hand/Discard/Play)은
@@ -99,7 +103,8 @@ namespace MarvelChampionsPC.Engine
         public Game(IUi ui, int? seed = null)
         {
             Ui = ui;
-            Rng = seed.HasValue ? new Random(seed.Value) : new Random();
+            Seed = seed ?? Environment.TickCount;
+            Rng = new Random(Seed);
             LimitUsage = new Cards.LimitUsage(this);   // v3.15.16 — Limit once per 공용 사용량
             ResolveLedger = new Cards.ResolveLedger(this);   // v3.15.16 — 능력/카드 해결 공용 장부
             EnsurePlayers();
@@ -4929,7 +4934,7 @@ namespace MarvelChampionsPC.Engine
                         CancelLabel = "취소"
                     };
                     req.Options.AddRange(BuildPaymentOptions(null));
-                    PaymentResult pay = Ui.Pay(req);
+                    PaymentResult pay = Pay(req);
                     if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) SmDiscardRandomFromHand("골목 강도");
                     else ApplyPayment(pay, 1);
                 }
@@ -6489,12 +6494,37 @@ namespace MarvelChampionsPC.Engine
                 p.EffectSource = p.SourceName;
         }
 
+        /// <summary>멀티 0단계 — 결제 공용 경로. 결제자 기본값을 채우고 입력 로그에 남긴다.</summary>
+        public PaymentResult Pay(PaymentRequest req)
+        {
+            if (req.PlayerIndex < 0) req.PlayerIndex = ActiveIndex;
+            // 멀티 M-7 — 대납 선택지가 실제로 실린 결제만 [요청하기] 대상이다.
+            if (!req.HelpRequestAllowed && req.Options.Any(o => o != null && o.Source == "help" && o.Value > 0))
+                req.HelpRequestAllowed = true;
+            PaymentResult r = Ui.Pay(req);
+            string used = r == null || r.Cancelled ? "" :
+                " used[" + string.Join(",", r.Used.Where(o => o != null).Select(o =>
+                    (o.Card != null ? o.Card.Uid + ":" + (o.Card.Def != null ? o.Card.Def.Code : "?") : o.Id) +
+                    "/" + o.Source + "/" + o.Type + "x" + o.Value)) + "]";
+            InputLog.Add($"pay p{req.PlayerIndex} '{req.Title}' cost{req.Cost} -> {(r == null || r.Cancelled ? "cancel" : r.Total.ToString())}{used}");
+            return r;
+        }
+
+        /// <summary>멀티 M-6 — 행동 명령 기록. 리플레이가 같은 순서로 재실행할 핵심 명령만 남긴다.</summary>
+        public void LogAction(string action, Card card = null, Card target = null)
+        {
+            string c = card == null ? "" : " " + card.Uid + ":" + (card.Def != null ? card.Def.Code : "?");
+            string t = target == null ? "" : " -> " + target.Uid + ":" + (target.Def != null ? target.Def.Code : "?");
+            InputLog.Add($"act p{ActiveIndex} {action}{c}{t}");
+        }
+
         public int Choose(ChoicePrompt p)
         {
             if (Abandoned) throw new GameAbandonedException();
             W6FlushShapeshifterHandTriggers();   // 구간31 A2 — 드로우 아닌 경로로 손에 들어온 잠입·변신자의 기습
             if (Abandoned) throw new GameAbandonedException();
             FillEffectSource(p);
+            if (p.PlayerIndex < 0) p.PlayerIndex = ActiveIndex; // 멀티 0단계 — 창 주인 기본값은 활성 플레이어
             if (GameEnded && p.Title != "게임 종료" && !p.AfterGame) return p.Options.Count > 0 ? p.Options.Count - 1 : -1;
             // v3.5 — 21185 시스템 충격: 손에 있는 동안 플레이어가 골라 버릴 수 없다.
             //  (다른 선택지가 하나도 없으면 막을 수가 없으니 그때는 그대로 둔다.)
@@ -6510,6 +6540,11 @@ namespace MarvelChampionsPC.Engine
             }
             int r = Ui.Choose(p);
             if (Abandoned) throw new GameAbandonedException();
+            // 멀티 M-6 — 다중 선택은 고른 순서 그대로, 빈 확정도 multi[]로 남긴다.
+            // 단일 선택 폴백(MultiAnswered=false, MultiPicked 비어 있음)은 기존 형식 그대로다.
+            string multi = (p.MultiAnswered || p.HasMultiPick)
+                ? " multi[" + string.Join(",", p.MultiPicked) + "]" : "";
+            InputLog.Add($"choose p{p.PlayerIndex} '{p.Title}' -> {r}{multi}");
             LastChoiceCancelled = r < 0;
             return r;
         }

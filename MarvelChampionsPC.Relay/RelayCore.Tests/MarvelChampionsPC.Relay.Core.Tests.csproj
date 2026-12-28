@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    2단계 릴레이 코어 자체 테스트 — 외부 패키지 0개(콘솔 실행, PASS/FAIL 출력, 실패 시 종료 코드 1).
+    실행: MarvelChampionsPC.Relay/RelayCore.Tests 폴더에서 dotnet run (저장소 루트에서는 프로젝트 옵션으로 지정)
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>MarvelChampionsPC.Relay.Tests</RootNamespace>
+    <AssemblyName>MarvelChampionsPC.Relay.Core.Tests</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RelayCore\MarvelChampionsPC.Relay.Core.csproj" />
+  </ItemGroup>
+
+</Project>

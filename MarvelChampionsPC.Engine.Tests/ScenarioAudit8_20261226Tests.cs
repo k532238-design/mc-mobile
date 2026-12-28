@@ -32,6 +32,7 @@ namespace MarvelChampionsPC.EngineTests
             camp0.Stage = scenario == "on_the_run" ? 1
                 : scenario == "juggernaut" ? 2
                 : scenario == "mister_sinister" ? 3 : 0;
+            camp0.Duo = duo;
             if (prep != null) prep(camp0);
             g.NewGame(setup);
             return g;

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    마딱 멀티모드 2단계 릴레이 코어 — 엔진 참조 0개, 외부 패키지 0개 (net8.0 BCL만 사용).
+    기존 MarvelChampionsPC.sln / csproj와 무관한 독립 폴더다.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>MarvelChampionsPC.Relay</RootNamespace>
+    <AssemblyName>MarvelChampionsPC.Relay.Core</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+</Project>

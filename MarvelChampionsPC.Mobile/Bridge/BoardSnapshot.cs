@@ -1374,5 +1374,909 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["modules"] = mods;
             return o;
         }
+
+        // ─────────────────────────────────────────── 멀티 · BuildFor (1단계 · 2026-12-27)
+        //
+        // 설계: downloads/마딱_멀티모드_1단계_BuildFor_스냅샷설계_20261227.md §4~§8.
+        //  · Local              — 현행 Build(g, pendingId, mulliganOpen) 를 그대로 탄다(키·값·순서 100% 동일).
+        //  · HostLocal/GuestNet — viewer 좌석 기준 매트 + 상대 공개 매트(opponent) + 신설 블록.
+        //  · Spectator          — 탈락 후 관전. 생존자 매트·손패 공개(확정), 조작 판정 없음(activatable=false).
+        // 엔진에 아직 없는 값(LogSeq·BreakTimer·RestartRequest·Help·Net·StateVersion·PendingOwner)은
+        // SnapshotViewerContext 로 받는다. null 이면 안전한 기본값으로 채운다.
+        // Local 경로는 기존 Build 코드를 한 줄도 바꾸지 않는다(회귀 방어).
+
+        /// <summary>멀티모드 스냅샷. Local 은 현행 <see cref="Build"/> 와 같은 코드 경로다.</summary>
+        public static JsonObject BuildFor(Game g, ViewerMode mode, int viewerIndex, int pendingId, bool mulliganOpen, SnapshotViewerContext ctx = null)
+        {
+            if (mode == ViewerMode.Local) return Build(g, pendingId, mulliganOpen);
+            return BuildMulti(g, mode, viewerIndex, pendingId, mulliganOpen, ctx ?? new SnapshotViewerContext());
+        }
+
+        private static JsonObject BuildMulti(Game g, ViewerMode mode, int viewerIndex, int pendingId, bool mulliganOpen, SnapshotViewerContext ctx)
+        {
+            JsonObject o = new JsonObject();
+            o["t"] = "snapshot";
+            if (g == null)
+            {
+                o["loaded"] = false;
+                return o;
+            }
+            o["loaded"] = true;
+
+            int pc = g.Players != null ? g.Players.Count : 0;
+            int viewer = pc > 0 ? Math.Max(0, Math.Min(viewerIndex, pc - 1)) : -1;
+            bool spectating = mode == ViewerMode.Spectator;
+            int matIndex = spectating ? SurvivingSeat(g, viewer) : viewer;
+            PlayerState viewerP = viewer >= 0 ? g.Players[viewer] : null;
+            PlayerState p = matIndex >= 0 ? g.Players[matIndex] : null;
+            int otherSeat = !spectating && pc >= 2 && viewer >= 0 ? OtherSeat(viewer, pc) : -1;
+            PlayerState otherP = otherSeat >= 0 ? g.Players[otherSeat] : null;
+            PlayerState activeP = pc > 0 ? g.Players[Math.Max(0, Math.Min(g.ActiveIndex, pc - 1))] : null;
+
+            // 차례·조작 판정의 단일 입력(§6.7). 관전(탈락)·상대 차례는 false.
+            bool myTurn = !spectating && viewer >= 0 && g.ActiveIndex == viewer
+                && g.Phase == MarvelChampionsPC.Engine.Phase.Player && !g.GameEnded
+                && viewerP != null && !viewerP.Defeated;
+
+            o["round"] = g.Round;
+            o["phase"] = g.Phase.ToString();
+            o["stage"] = g.StageLabel ?? "";
+            bool mulliganViewer = mulliganOpen && !spectating &&
+                !(ctx.MulliganDone != null && viewer >= 0 && viewer < ctx.MulliganDone.Length && ctx.MulliganDone[viewer]);
+            o["mulligan"] = mulliganViewer;
+            o["pendingId"] = pendingId;   // 아래 pending 블록에서 주인(viewer) 기준으로 덮어쓴다
+            o["gameOver"] = g.GameEnded;
+            o["win"] = g.PlayerWon;
+            o["endReason"] = g.EndReason ?? "";
+            VictoryReport rep = g.PlayerWon ? g.LastVictory : null;
+            o["unlockScenario"] = rep != null && rep.HasUnlock;
+            o["unlockHero"] = rep != null && (rep.UnlockedHeroes.Count > 0 || rep.HeroChoicePending);
+            o["activePlayer"] = g.ActiveIndex;
+            o["playerCount"] = g.PlayerCount;
+            o["scenario"] = g.Scenario != null ? g.Scenario.Ko : "";
+            o["scenarioKey"] = g.Setup != null ? g.Setup.ScenarioKey : "";
+            o["difficulty"] = DifficultyRules.Key(g.Setup != null ? g.Setup.Difficulty : Difficulty.Normal);
+
+            // 캉 시간대 분리(M-10) — top-level 빌런·음모·위협은 viewer(관전이면 생존자)의 시간대 기준.
+            bool kangSplit = SafeFlag(() => g.KangTimeSplit);
+            Game.KangZoneState myZone = null;
+            int kangThreatMax = 0;
+            if (kangSplit)
+            {
+                int z = matIndex >= 0 ? SafeInt(() => g.KangZoneOf(matIndex)) : -1;
+                if (g.KangZones != null && z >= 0 && z < g.KangZones.Length) myZone = g.KangZones[z];
+                kangThreatMax = KangZoneThreatMax(g);
+            }
+            Card activeVillain = SafeCard(() => g.Villain);
+            Card villainCard = myZone != null && myZone.Villain != null ? myZone.Villain : activeVillain;
+
+            // 빌런
+            JsonObject villain = villainCard != null ? Card(villainCard, g, "villain") : null;
+            // Card() 의 빌런 수치는 활성 시간대(g.Villain) 기준이라 다른 시간대 빌런은 따로 계산한다.
+            if (villain != null && kangSplit && !ReferenceEquals(villainCard, activeVillain))
+                OverrideVillainStats(villain, g, villainCard);
+            o["villain"] = villain;
+
+            // 메인 음모
+            Card mainCard = myZone != null && myZone.Scheme != null ? myZone.Scheme : SafeCard(() => g.MainScheme);
+            JsonObject main = null;
+            if (mainCard != null)
+            {
+                main = Card(mainCard, g, "main");
+                if (kangSplit && myZone != null) OverrideZoneScheme(main, g, myZone, kangThreatMax);
+            }
+            o["mainScheme"] = main;
+            if (kangSplit && myZone != null)
+            {
+                o["mainThreat"] = myZone.Threat;
+                o["mainMax"] = kangThreatMax;
+                o["mainAccel"] = g.MainAccel;
+            }
+            else
+            {
+                o["mainThreat"] = g.Threat;
+                o["mainMax"] = g.MainSchemeMax;
+                o["mainAccel"] = g.IsTowerDefense ? g.TdAccelOf(g.MainScheme) : g.MainAccel;
+            }
+            // 타워 디펜스 음모별 가속 토큰 [1B, 2B].
+            o["tdAccel"] = new JsonArray(g.TdAccel[0], g.TdAccel[1]);
+
+            // 뒷면 조우(공개 뒷면 — activePlayerIndex·cards 는 차례 플레이어 기준, 현행 그대로) · 다중 빌런.
+            o["facedownEncounters"] = FacedownEncountersOf(g, activeP);
+            JsonObject multiVillain = MultiVillainOf(g);
+            MaskUnderCode(multiVillain);   // 익스트림 A 아래 숨김 B 코드 마스킹(멀티 모드 §7.3)
+            o["multiVillain"] = multiVillain;
+
+            // 조우 영역(공용) — 현행 Build 와 같은 목록·같은 순서.
+            o["minions"] = CardList(g.Minions, g, "minion");
+            o["missionAllies"] = CardList(g.W83MissionAllies, g, "missionAlly");
+            o["missionMinions"] = CardList(g.W83MissionMinions, g, "missionMinion");
+            // 자기 시간대 3B 는 메인 음모와 같은 카드라 빼고, 다른 시간대 3B 는 부가 음모 칸에 보인다.
+            var sideList = g.SideSchemes.Where(s => s != mainCard).ToList();
+            Card kang2b = g.Kang2BCardInPlay();
+            if (kang2b != null && !sideList.Contains(kang2b)) sideList.Insert(0, kang2b);
+            o["sideSchemes"] = CardList(sideList, g, "scheme");
+            o["kang2bAccel"] = g.Kang2BInPlay ? g.Kang2BAccel : 0;
+            o["removedCount"] = g.RemovedFromGame != null ? g.RemovedFromGame.Count : 0;
+            var envList = new List<Card>();
+            foreach (Card c in g.AllPlay)
+                if (c != null && c.Def != null && c.Def.Kind == CardType.Environment && !envList.Contains(c))
+                    envList.Add(c);
+            o["environments"] = CardList(envList, g, "env");
+            var spList = new List<Card>();
+            if (g.InvocationTop != null) spList.Add(g.InvocationTop);
+            if (g.OutOfDeckPlayerCards != null)
+                foreach (Card c in g.OutOfDeckPlayerCards)
+                    if (c != null) spList.Add(c);
+            o["specialCards"] = CardList(spList, g, "special");
+            o["invocationCount"] = p != null && p.InvocationDeck != null ? p.InvocationDeck.Count : 0;
+            o["encounterCount"] = g.EncounterDeck != null ? g.EncounterDeck.Count : 0;
+            bool sectorScan = (g.Players != null && g.Players.Any(pl => pl != null && pl.SectorScanThisRound))
+                              || g.W97EncounterTopFaceUp();
+            o["sectorScanTop"] = sectorScan && g.EncounterDeck != null && g.EncounterDeck.Count > 0
+                ? CardList(new List<Card> { g.EncounterDeck[0] }, g, "sector") : new JsonArray();
+            o["encounterDiscard"] = g.EncounterDiscard != null ? g.EncounterDiscard.Count : 0;
+            o["encounterDiscardCards"] = CardList(g.EncounterDiscard, g, "encdiscard");
+            o["victory"] = CardList(g.VictoryDisplay, g, "victory");
+            o["victoryCount"] = g.VictoryDisplay != null ? g.VictoryDisplay.Count : 0;
+            o["collection"] = CardList(g.Collection, g, "collection");
+            o["collectionCount"] = g.Collection != null ? g.Collection.Count : 0;
+
+            // 플레이어 영역 — viewer 매트(관전이면 생존자 매트, 손패 공개 · 조작 판정 없음).
+            AppendMat(g, o, p, !spectating, myTurn);
+
+            // 플레이어별 요약 + 멀티 신설 필드(seat·connected·ready·facedownCount).
+            // 멀리건 손패는 viewer 것 하나만(관전은 빈 목록) — 상대 손패 비공개.
+            JsonArray players = new JsonArray();
+            JsonArray mulliganHands = new JsonArray();
+            bool[] seatConnected = ctx.Net != null ? ctx.Net.SeatConnected : null;
+            bool[] seatReady = ctx.Net != null ? ctx.Net.SeatReady : null;
+            if (g.Players != null)
+            {
+                for (int i = 0; i < g.Players.Count; i++)
+                {
+                    PlayerState q = g.Players[i];
+                    if (q == null) continue;
+                    JsonObject po = new JsonObject
+                    {
+                        ["i"] = i,
+                        ["label"] = q.Label ?? "",
+                        ["heroKo"] = q.HeroDef != null ? q.HeroDef.Ko : "",
+                        ["alterKo"] = q.AlterDef != null ? q.AlterDef.Ko : "",
+                        ["heroForm"] = q.Form == Form.Hero,
+                        ["hp"] = q.Identity != null ? q.Identity.MaxHp - q.Identity.Damage : 0,
+                        ["maxHp"] = q.Identity != null ? q.Identity.MaxHp : 0,
+                        ["handCount"] = q.Hand != null ? q.Hand.Count : 0,
+                        ["deckCount"] = q.Deck != null ? q.Deck.Count : 0,
+                        ["defeated"] = q.Defeated,
+                        ["active"] = i == g.ActiveIndex,
+                        ["seat"] = i,
+                        ["connected"] = SeatFlag(seatConnected, i, true),
+                        ["ready"] = SeatFlag(seatReady, i, false),
+                        ["facedownCount"] = q.FacedownEncounters != null ? q.FacedownEncounters.Count : 0
+                    };
+                    players.Add(po);
+
+                    if (!spectating && mulliganViewer && i == viewer && q.Hand != null)
+                    {
+                        JsonArray handCards = new JsonArray();
+                        foreach (Card c in q.Hand)
+                        {
+                            JsonObject co = Card(c, g, "hand");
+                            if (co != null) handCards.Add(co);
+                        }
+                        mulliganHands.Add(new JsonObject
+                        {
+                            ["i"] = i,
+                            ["label"] = q.Label ?? "",
+                            ["heroKo"] = q.HeroDef != null ? q.HeroDef.Ko : "",
+                            ["alterKo"] = q.AlterDef != null ? q.AlterDef.Ko : "",
+                            ["hand"] = handCards
+                        });
+                    }
+                }
+            }
+            o["players"] = players;
+            o["mulliganHands"] = mulliganHands;
+
+            // 로그(최근 160줄) — M-9 가림 없음(전체 공개). logCards 형식도 현행 그대로.
+            JsonArray log = new JsonArray();
+            JsonObject logCards = new JsonObject();
+            if (g.Log != null)
+            {
+                int from = Math.Max(0, g.Log.Count - 160);
+                for (int i = from; i < g.Log.Count; i++)
+                {
+                    var refs = g.LogRefsAt(i);
+                    if (refs.Count == 0) { log.Add(g.Log[i]); continue; }
+                    JsonArray ra = new JsonArray();
+                    foreach (LogCardRef r in refs)
+                    {
+                        ra.Add(new JsonObject
+                        {
+                            ["s"] = r.Start,
+                            ["l"] = r.Length,
+                            ["code"] = r.Code,
+                            ["uid"] = r.Uid
+                        });
+                        if (!string.IsNullOrEmpty(r.Code) && !logCards.ContainsKey(r.Code))
+                        {
+                            try
+                            {
+                                JsonObject co = Card(new Card(CardDatabase.Get(r.Code)), g, "log");
+                                if (co != null) logCards[r.Code] = co;
+                            }
+                            catch { }
+                        }
+                    }
+                    log.Add(new JsonObject { ["t"] = g.Log[i], ["refs"] = ra });
+                }
+            }
+            o["log"] = log;
+            o["logCards"] = logCards;
+            // 로그 증분(M-9 §6.8) — logSeq: 지금까지 쌓인 총 줄 수(엔진 Game.LogSeq 가 생기면 ctx.LogSeq 로 넘긴다),
+            // logStart: 이번 log[0] 이 몇 번째 줄인지. 되감기로 줄면 logEpoch 를 올려 전체 재수신.
+            int logCount = g.Log != null ? g.Log.Count : 0;
+            int logFrom = Math.Max(0, logCount - 160);
+            int logTotal = ctx.LogSeq.HasValue ? Math.Max(0, ctx.LogSeq.Value) : logCount;
+            o["logSeq"] = logTotal;
+            o["logStart"] = Math.Max(0, logTotal - (logCount - logFrom));
+            o["logEpoch"] = ctx.LogEpoch;
+
+            // viewer(§6.7) — 누구의 시선인가. spectating 은 탈락 후 관전(Spectator) 여부.
+            o["viewer"] = new JsonObject
+            {
+                ["mode"] = mode.ToString(),
+                ["index"] = viewer,
+                ["seat"] = viewer,
+                ["label"] = viewerP != null ? (viewerP.Label ?? "") : "",
+                ["spectating"] = spectating
+            };
+            o["stateVersion"] = ctx.StateVersion;
+            o["myTurn"] = myTurn;
+
+            // net(§6.7) — 2단계 릴레이가 채운다. 1단계에서는 ctx 가 없으면 기본값.
+            SnapshotNetState net = ctx.Net ?? new SnapshotNetState();
+            string netRole = !string.IsNullOrEmpty(net.Role) ? net.Role : (mode == ViewerMode.HostLocal ? "host" : "guest");
+            string appVersion = !string.IsNullOrEmpty(net.AppVersion) ? net.AppVersion : MarvelChampionsPC.Engine.AppVersion.Display;
+            o["net"] = new JsonObject
+            {
+                ["role"] = netRole,
+                ["appVersion"] = appVersion,
+                ["peerOnline"] = net.PeerOnline,
+                ["graceLeftSec"] = Math.Max(0, net.GraceLeftSec),
+                ["reconnecting"] = net.Reconnecting,
+                ["replay"] = new JsonObject
+                {
+                    ["active"] = net.ReplayActive,
+                    ["done"] = net.ReplayDone,
+                    ["total"] = net.ReplayTotal
+                }
+            };
+
+            // pending(§6.3) — 지금 열려 있는 창의 주인. 주인이 viewer 일 때만 id 를 준다.
+            int pendingOwner = ctx.PendingOwner ?? -1;
+            string pendingKind = NormalizePendingKind(ctx.PendingKind, pendingId);
+            int pendingViewerId = pendingOwner >= 0 && pendingOwner == viewer && pendingId >= 0 ? pendingId : -1;
+            o["pendingId"] = pendingViewerId;
+            o["pending"] = new JsonObject
+            {
+                ["id"] = pendingViewerId,
+                ["kind"] = pendingKind,
+                ["owner"] = pendingOwner,
+                ["public"] = ctx.PendingPublic,
+                ["title"] = ctx.PendingTitle ?? ""
+            };
+
+            // breakTimer(§6.4, M-21) — 쉬는 시간(44046) 양쪽 동시 표시.
+            SnapshotBreakTimer bt = ctx.BreakTimer;
+            o["breakTimer"] = new JsonObject
+            {
+                ["active"] = bt != null && bt.Active,
+                ["by"] = bt != null ? bt.By : -1,
+                ["elapsedSec"] = bt != null ? Math.Max(0, bt.ElapsedSec) : 0,
+                ["healPerMinute"] = bt != null ? bt.HealPerMinute : 1
+            };
+
+            // restartRequest(§6.5, M-14) — 재시작 동의/거절.
+            SnapshotRestartRequest rr = ctx.RestartRequest;
+            string rrState = rr != null && (rr.State == "asked" || rr.State == "accepted" || rr.State == "declined") ? rr.State : "none";
+            o["restartRequest"] = new JsonObject
+            {
+                ["state"] = rrState,
+                ["from"] = rr != null ? rr.From : -1,
+                ["seq"] = rr != null ? rr.Seq : 0
+            };
+
+            // help(§6.6, M-7) — 요청형 대납 상태.
+            // W-3(2026-12-28): 지원 후보 options 를 스냅샷에 싣는다. 후보는 지원자 본인
+            // 손패·보드 카드라 지원자 시점(viewer == helper)에만 실어 상대에게 새지 않게 한다.
+            SnapshotHelpState hs = ctx.Help;
+            JsonArray helpOptions = new JsonArray();
+            if (hs != null && hs.Options != null && viewer >= 0 && viewer == hs.Helper)
+            {
+                foreach (SnapshotHelpOption op in hs.Options)
+                {
+                    if (op == null) continue;
+                    helpOptions.Add(new JsonObject
+                    {
+                        ["i"] = op.I,
+                        ["uid"] = op.Uid ?? "",
+                        ["code"] = op.Code ?? "",
+                        ["name"] = op.Name ?? "",
+                        ["type"] = op.Type ?? "",
+                        ["value"] = op.Value,
+                        ["source"] = op.Source ?? "",
+                        ["label"] = op.Label ?? ""
+                    });
+                }
+            }
+            JsonArray helpPicked = new JsonArray();
+            if (hs != null && hs.Picked != null)
+                foreach (int pi in hs.Picked) helpPicked.Add(pi);
+            o["help"] = new JsonObject
+            {
+                ["phase"] = hs != null && !string.IsNullOrEmpty(hs.Phase) ? hs.Phase : "idle",
+                ["requester"] = hs != null ? hs.Requester : -1,
+                ["helper"] = hs != null ? hs.Helper : -1,
+                ["title"] = hs != null ? (hs.Title ?? "") : "",
+                ["need"] = hs != null ? hs.Need : 0,
+                ["paid"] = hs != null ? hs.Paid : 0,
+                ["seq"] = hs != null ? hs.Seq : 0,
+                ["options"] = helpOptions,
+                ["available"] = hs == null || hs.Available,
+                ["result"] = hs != null ? (hs.Result ?? "") : "",
+                ["picked"] = helpPicked
+            };
+
+            // opponent(§6.1, M-10 (b)) — 상대 공개 매트. HostLocal·GuestNet 에만(관전은 생존자가 top-level 이라 없음).
+            if (!spectating)
+            {
+                o["opponent"] = otherP != null
+                    ? OpponentOf(g, otherP, otherSeat, SeatFlag(seatConnected, otherSeat, true), otherSeat == g.ActiveIndex)
+                    : null;
+            }
+
+            // kang(§6.2, M-10 캉) — 시간대 분리 중에만 싣는다(아니면 키 자체가 없다).
+            if (kangSplit) o["kang"] = KangOf(g, matIndex, otherSeat, viewerP, otherP, spectating);
+
+            // 숨김/마스킹(§7) — HostLocal·GuestNet·Spectator 에만. Local(Build)은 현행 유지.
+            MaskFaceDown(o);
+            // 차례가 아니거나 관전이면 모든 행동 판정 비활성(§4.3·§8).
+            if (!myTurn) SetAllInactive(o);
+            return o;
+        }
+
+        // ─────────────────────────────────────────── 멀티 보조 빌더
+
+        /// <summary>매트 한 벌(영웅·손패·플레이 영역·버린 더미·영능)을 top-level 이름 그대로 o 에 쓴다.
+        /// own=false(관전)면 손패는 공개하되 playable 등 조작 판정 키를 붙이지 않는다.</summary>
+        private static void AppendMat(Game g, JsonObject o, PlayerState p, bool own, bool myTurn)
+        {
+            JsonObject hero = null;
+            JsonArray hand = new JsonArray();
+            int deckCount = 0, discardCount = 0;
+            string heroName = "", alterName = "";
+            bool heroForm = true, exhausted = false;
+            int heroThw = 0, heroAtk = 0, heroDef = 0, heroRec = 0, handSize = 0;
+            if (p != null)
+            {
+                hero = p.Identity != null ? Card(p.Identity, g, "hero") : null;
+                heroName = p.HeroDef != null ? p.HeroDef.Ko : "";
+                alterName = p.AlterDef != null ? p.AlterDef.Ko : "";
+                heroForm = p.Form == Form.Hero;
+                exhausted = p.Identity != null && p.Identity.Exhausted;
+                try { heroThw = p.HeroThw; } catch { }
+                try { heroAtk = p.HeroAtk; } catch { }
+                try { heroDef = p.HeroDef_; } catch { }
+                try { heroRec = p.HeroRec; } catch { }
+                try { handSize = p.MaxHandSize; } catch { }
+                deckCount = p.Deck != null ? p.Deck.Count : 0;
+                discardCount = p.Discard != null ? p.Discard.Count : 0;
+                if (p.Hand != null)
+                    foreach (Card c in p.Hand)
+                    {
+                        JsonObject co = Card(c, g, "hand");
+                        if (co == null) continue;
+                        if (own)
+                        {
+                            // 조작 판정은 viewer 이고 차례일 때만 계산한다(§5·§8).
+                            int eff = EffectiveCostOf(g, c, p);
+                            co["playable"] = myTurn && PlayableOf(g, c);
+                            co["blockReason"] = myTurn ? SafePlayBlock(g, c) : "";
+                            co["effectiveCost"] = eff;
+                            co["costDiscount"] = c.Def != null && c.Def.Cost >= 0 && eff >= 0 ? c.Def.Cost - eff : 0;
+                            co["availableResources"] = myTurn ? AvailableResourcesOf(g, c) : 0;
+                            co["canAfford"] = myTurn && CanAffordOf(g, c, eff);
+                        }
+                        hand.Add(co);
+                    }
+            }
+            o["hero"] = hero;
+            o["heroName"] = heroName;
+            o["alterName"] = alterName;
+            o["heroForm"] = heroForm;
+            o["heroExhausted"] = exhausted;
+
+            string powerName;
+            bool powerExists = HeroPowerOf(p, out powerName);
+            bool powerUsed = powerExists && PowerUsedOf(g, p);
+            o["heroPowerAvailable"] = powerExists;
+            o["heroPowerName"] = powerName;
+            o["powerUsed"] = powerUsed;
+            // 주의: Phase 를 맨이름으로 쓰면 iOS 빌드가 깨진다 — 전체 이름 필수(위 canPower 주석).
+            o["canPower"] = own && myTurn && powerExists && !powerUsed
+                && g.Phase == MarvelChampionsPC.Engine.Phase.Player && !g.GameEnded;
+            o["flippedThisTurn"] = p != null && p.FormChangedThisRound;
+            o["canFlip"] = own && myTurn && CanFlipOf(g, p);
+            o["heroStats"] = new JsonObject
+            {
+                ["thw"] = heroThw,
+                ["atk"] = heroAtk,
+                ["def"] = heroDef,
+                ["rec"] = heroRec,
+                ["hand"] = handSize
+            };
+            o["hand"] = hand;
+
+            JsonArray allies, upgrades, supports, events;
+            BuildPlayLists(g, p, own && myTurn, out allies, out upgrades, out supports, out events);
+            o["allies"] = allies;
+            o["upgrades"] = upgrades;
+            o["supports"] = supports;
+            o["events"] = events;
+            o["deckCount"] = deckCount;
+            // 매직 덱 맨 위 앞면 — 규칙상 공개(현행 조건 그대로).
+            o["magikTop"] = p != null && p.Deck != null && p.Deck.Count > 0 && g.W82MagikTopFaceup(p)
+                ? Card(p.Deck[0], g, "magiktop") : null;
+            o["discardCount"] = discardCount;
+            o["playerLabel"] = p != null ? p.Label : "";
+            o["playerDefeated"] = p != null && p.Defeated;
+
+            JsonArray discard = new JsonArray();
+            if (p != null && p.Discard != null)
+            {
+                foreach (Card c in p.Discard)
+                {
+                    JsonObject co = Card(c, g, "discard");
+                    if (co == null) continue;
+                    bool fromDiscard = false;
+                    if (own && myTurn) { try { fromDiscard = g.CanPlayFromDiscard(c); } catch { fromDiscard = false; } }
+                    co["playableFromDiscard"] = fromDiscard;
+                    discard.Add(co);
+                }
+            }
+            o["discard"] = discard;
+            JsonArray invocationDiscard = new JsonArray();
+            if (p != null && p.InvocationDiscard != null)
+            {
+                foreach (Card c in p.InvocationDiscard)
+                {
+                    JsonObject co = Card(c, g, "discard");
+                    if (co != null) invocationDiscard.Add(co);
+                }
+            }
+            o["invocationDiscard"] = invocationDiscard;
+            o["deckCards"] = new JsonArray();
+        }
+
+        /// <summary>플레이 영역(동료·업그레이드·서포트·이벤트) + 아이덴티티 장착물. canAct=false 면 activatable=false.</summary>
+        private static void BuildPlayLists(Game g, PlayerState q, bool canAct,
+            out JsonArray allies, out JsonArray upgrades, out JsonArray supports, out JsonArray events)
+        {
+            allies = new JsonArray();
+            upgrades = new JsonArray();
+            supports = new JsonArray();
+            events = new JsonArray();
+            if (q == null) return;
+            if (q.Play != null)
+                foreach (Card c in q.Play)
+                {
+                    if (c.Def == null) continue;
+                    // 환경 카드는 위쪽 envShelf(environments)에만 표시한다(현행 Build 와 같은 규칙).
+                    if (c.Def.Kind == CardType.Environment) continue;
+                    string role = "upgrade";
+                    if (c.Def.Kind == CardType.Ally) role = "ally";
+                    else if (c.Def.Kind == CardType.Support) role = "support";
+                    else if (c.Def.Kind == CardType.Event) role = "event";
+                    JsonObject co = Card(c, g, role);
+                    if (co == null) continue;
+                    co["activatable"] = canAct && ActivatableOf(g, c);
+                    co["blockReason"] = canAct ? SafeAbilityBlock(g, c) : "";
+                    if (role == "ally") allies.Add(co);
+                    else if (role == "support") supports.Add(co);
+                    else if (role == "event") events.Add(co);
+                    else upgrades.Add(co);
+                }
+            if (q.Identity != null && q.Identity.Attachments != null)
+                foreach (Card c in q.Identity.Attachments)
+                {
+                    if (c == null || c.Def == null) continue;
+                    if (c.Def.Kind != CardType.Upgrade && c.Def.Kind != CardType.Attachment) continue;
+                    if (c.FaceDown) continue;   // 뒷면으로 끼운 카드는 히어로 밑 배지로
+                    if (q.Play != null && q.Play.Contains(c)) continue;   // 중복 방지
+                    JsonObject co = Card(c, g, "upgrade");
+                    if (co == null) continue;
+                    co["activatable"] = canAct && ActivatableOf(g, c);
+                    co["blockReason"] = canAct ? SafeAbilityBlock(g, c) : "";
+                    upgrades.Add(co);
+                }
+        }
+
+        /// <summary>opponent(§6.1) — 상대 공개 매트. 손패 배열·조작 판정·영능·magikTop·invocationDiscard 없음.
+        /// 모든 카드 activatable=false(읽기 전용).</summary>
+        private static JsonObject OpponentOf(Game g, PlayerState q, int seat, bool connected, bool active)
+        {
+            if (q == null) return null;
+            JsonArray allies, upgrades, supports, events;
+            BuildPlayLists(g, q, false, out allies, out upgrades, out supports, out events);
+            JsonArray discard = new JsonArray();
+            if (q.Discard != null)
+                foreach (Card c in q.Discard)
+                {
+                    JsonObject co = Card(c, g, "discard");
+                    if (co != null) discard.Add(co);
+                }
+            int thw = 0, atk = 0, def = 0, rec = 0, handSize = 0;
+            try { thw = q.HeroThw; } catch { }
+            try { atk = q.HeroAtk; } catch { }
+            try { def = q.HeroDef_; } catch { }
+            try { rec = q.HeroRec; } catch { }
+            try { handSize = q.MaxHandSize; } catch { }
+            JsonObject opp = new JsonObject
+            {
+                ["i"] = seat,
+                ["seat"] = seat,
+                ["label"] = q.Label ?? "",
+                ["connected"] = connected,
+                ["heroKo"] = q.HeroDef != null ? q.HeroDef.Ko : "",
+                ["alterKo"] = q.AlterDef != null ? q.AlterDef.Ko : "",
+                ["heroForm"] = q.Form == Form.Hero,
+                ["hero"] = q.Identity != null ? Card(q.Identity, g, "hero") : null,
+                ["heroExhausted"] = q.Identity != null && q.Identity.Exhausted,
+                ["heroStats"] = new JsonObject
+                {
+                    ["thw"] = thw,
+                    ["atk"] = atk,
+                    ["def"] = def,
+                    ["rec"] = rec,
+                    ["hand"] = handSize
+                },
+                ["hp"] = q.Identity != null ? q.Identity.MaxHp - q.Identity.Damage : 0,
+                ["maxHp"] = q.Identity != null ? q.Identity.MaxHp : 0,
+                ["handCount"] = q.Hand != null ? q.Hand.Count : 0,
+                ["deckCount"] = q.Deck != null ? q.Deck.Count : 0,
+                ["discardCount"] = q.Discard != null ? q.Discard.Count : 0,
+                ["allies"] = allies,
+                ["upgrades"] = upgrades,
+                ["supports"] = supports,
+                ["events"] = events,
+                ["discard"] = discard,
+                ["defeated"] = q.Defeated,
+                ["active"] = active,
+                ["facedownCount"] = q.FacedownEncounters != null ? q.FacedownEncounters.Count : 0
+            };
+            SetAllInactive(opp);
+            return opp;
+        }
+
+        /// <summary>kang(§6.2) — 시간대 분리 중 두 시간대의 빌런·음모·위협 + 내/상대 시간대·교차 차단.</summary>
+        private static JsonObject KangOf(Game g, int matIndex, int otherSeat, PlayerState viewerP, PlayerState otherP, bool spectating)
+        {
+            int tmax = KangZoneThreatMax(g);
+            Card activeVillain = SafeCard(() => g.Villain);
+            JsonArray zones = new JsonArray();
+            if (g.KangZones != null)
+            {
+                for (int k = 0; k < g.KangZones.Length; k++)
+                {
+                    Game.KangZoneState z = g.KangZones[k];
+                    if (z == null) continue;
+                    JsonObject vo = z.Villain != null ? Card(z.Villain, g, "villain") : null;
+                    if (vo != null && !ReferenceEquals(z.Villain, activeVillain)) OverrideVillainStats(vo, g, z.Villain);
+                    JsonObject so = z.Scheme != null ? Card(z.Scheme, g, "main") : null;
+                    if (so != null) OverrideZoneScheme(so, g, z, tmax);
+                    zones.Add(new JsonObject
+                    {
+                        ["zone"] = k,
+                        ["playerIndex"] = z.PlayerIndex,
+                        ["regionIndex"] = z.RegionIndex,
+                        ["regionName"] = SafeStr(() => g.KangZoneRegionName(z.PlayerIndex)),
+                        ["villain"] = vo,
+                        ["scheme"] = so,
+                        ["threat"] = z.Threat,
+                        ["threatMax"] = tmax,
+                        ["cleared"] = z.Cleared,
+                        ["label"] = SafeStr(() => g.KangZoneLabel(z.PlayerIndex)),
+                        ["playerCount"] = SafeInt(() => g.KangZonePlayerCount(z.PlayerIndex))
+                    });
+                }
+            }
+            return new JsonObject
+            {
+                ["split"] = true,
+                ["zones"] = zones,
+                ["myZone"] = matIndex >= 0 ? SafeInt(() => g.KangZoneOf(matIndex)) : -1,
+                ["opponentZone"] = otherSeat >= 0 ? SafeInt(() => g.KangZoneOf(otherSeat)) : -1,
+                ["crossBlocked"] = !spectating && viewerP != null && otherP != null && SafeFlag(() => g.KangCrossZoneBlocked(viewerP, otherP))
+            };
+        }
+
+        /// <summary>분리 중 시간대 메인 음모의 위협 임계치 — MainStages[MainStageIndex].Threat × KangSchemeScale(분리 중 1).</summary>
+        private static int KangZoneThreatMax(Game g)
+        {
+            try
+            {
+                if (g.MainStages == null || g.MainStages.Count == 0) return 7;
+                int i = Math.Max(0, Math.Min(g.MainStageIndex, g.MainStages.Count - 1));
+                if (g.MainStages[i].NoThreshold) return 999;
+                return g.MainStages[i].Threat * g.KangSchemeScale;
+            }
+            catch { return 0; }
+        }
+
+        /// <summary>활성 시간대가 아닌 빌런의 공격·암약·stats 를 그 빌런 기준으로 다시 계산한다(다중 빌런과 같은 방식).</summary>
+        private static void OverrideVillainStats(JsonObject vo, Game g, Card v)
+        {
+            if (vo == null || v == null) return;
+            int atk = CrewAtkOf(g, v, false);
+            int sch = CrewSchOf(g, v, false);
+            vo["atk"] = atk;
+            vo["sch"] = sch;
+            vo["stats"] = VillainStatsOf(v, atk, sch);
+        }
+
+        /// <summary>시간대 3B 음모의 threat·threatMax·stats 를 그 시간대 기준으로 덮는다.</summary>
+        private static void OverrideZoneScheme(JsonObject so, Game g, Game.KangZoneState z, int threatMax)
+        {
+            if (so == null || z == null) return;
+            int threat = z.Threat;
+            so["threat"] = threat;
+            so["threatMax"] = threatMax;
+            JsonArray stats = new JsonArray();
+            stats.Add("위협 " + threat + " / " + threatMax);
+            int accel = SafeInt(() => g.MainAccel);
+            if (accel > 0) stats.Add("가속 " + accel);
+            so["stats"] = stats;
+        }
+
+        /// <summary>익스트림 A 아래 숨김 B(underCode) 마스킹 — 멀티 모드에서는 코드를 빼고 underHidden 만 둔다(§7.3).</summary>
+        private static void MaskUnderCode(JsonObject multiVillain)
+        {
+            if (multiVillain == null) return;
+            JsonArray villains = multiVillain["villains"] as JsonArray;
+            if (villains == null) return;
+            foreach (JsonNode n in villains)
+            {
+                JsonObject vo = n as JsonObject;
+                if (vo == null) continue;
+                string uc = "";
+                JsonNode codeNode;
+                if (vo.TryGetPropertyValue("underCode", out codeNode) && codeNode is JsonValue cv)
+                {
+                    try { uc = cv.GetValue<string>() ?? ""; } catch { uc = ""; }
+                }
+                vo.Remove("underCode");
+                vo["underHidden"] = uc.Length > 0;
+            }
+        }
+
+        /// <summary>뒷면 카드(faceDown=true, uid 있음)는 화이트리스트 키만 남긴다(M-22·§7.2).
+        /// Card() 가 Def 의 code/name/text 등을 그대로 싣기 때문에 멀티 모드에서는 반드시 이 마스킹을 거친다.</summary>
+        private static readonly HashSet<string> FaceDownWhitelist = new HashSet<string>
+        {
+            "uid", "faceDown", "role", "ownerIndex", "ownerLabel", "note", "tucked", "hidden"
+        };
+
+        private static void MaskFaceDown(JsonNode node)
+        {
+            if (node == null) return;
+            JsonObject obj = node as JsonObject;
+            if (obj != null)
+            {
+                bool faceDown = false;
+                JsonNode fd;
+                if (obj.TryGetPropertyValue("faceDown", out fd) && fd is JsonValue fv)
+                {
+                    try { faceDown = fv.GetValue<bool>(); } catch { faceDown = false; }
+                }
+                if (faceDown && obj.ContainsKey("uid"))
+                {
+                    var keep = new List<KeyValuePair<string, JsonNode>>();
+                    foreach (var kv in obj)
+                        if (FaceDownWhitelist.Contains(kv.Key)) keep.Add(new KeyValuePair<string, JsonNode>(kv.Key, kv.Value != null ? kv.Value.DeepClone() : null));
+                    obj.Clear();
+                    foreach (var kv in keep) obj[kv.Key] = kv.Value;
+                    obj["hidden"] = true;
+                    return;
+                }
+                var children = new List<JsonNode>();
+                foreach (var kv in obj) children.Add(kv.Value);
+                foreach (JsonNode child in children) MaskFaceDown(child);
+                return;
+            }
+            JsonArray arr = node as JsonArray;
+            if (arr != null)
+                for (int i = 0; i < arr.Count; i++) MaskFaceDown(arr[i]);
+        }
+
+        /// <summary>카드 객체의 activatable=false · blockReason="" 로 일괄 비활성(차례 아님·관전·상대 매트).</summary>
+        private static void SetAllInactive(JsonNode node)
+        {
+            if (node == null) return;
+            JsonObject obj = node as JsonObject;
+            if (obj != null)
+            {
+                if (obj.ContainsKey("activatable")) obj["activatable"] = false;
+                if (obj.ContainsKey("blockReason")) obj["blockReason"] = "";
+                var children = new List<JsonNode>();
+                foreach (var kv in obj) children.Add(kv.Value);
+                foreach (JsonNode child in children) SetAllInactive(child);
+                return;
+            }
+            JsonArray arr = node as JsonArray;
+            if (arr != null)
+                for (int i = 0; i < arr.Count; i++) SetAllInactive(arr[i]);
+        }
+
+        /// <summary>관전(Spectator)에서 top-level 매트가 될 생존자 좌석 — viewer 가 아닌 미패배 좌석 우선.</summary>
+        private static int SurvivingSeat(Game g, int viewer)
+        {
+            int pc = g.Players != null ? g.Players.Count : 0;
+            if (pc <= 0) return -1;
+            for (int i = 0; i < pc; i++)
+                if (i != viewer && g.Players[i] != null && !g.Players[i].Defeated) return i;
+            for (int i = 0; i < pc; i++)
+                if (g.Players[i] != null && !g.Players[i].Defeated) return i;
+            return OtherSeat(viewer, pc);
+        }
+
+        /// <summary>2인 고정 — 상대 좌석. 3인 이상이면 viewer 가 아닌 첫 좌석.</summary>
+        private static int OtherSeat(int viewer, int pc)
+        {
+            if (pc <= 1) return -1;
+            if (pc == 2) return 1 - Math.Max(0, Math.Min(viewer, 1));
+            for (int i = 0; i < pc; i++) if (i != viewer) return i;
+            return -1;
+        }
+
+        private static string NormalizePendingKind(string kind, int pendingId)
+        {
+            string k = (kind ?? "").Trim().ToLowerInvariant();
+            if (k == "choice" || k == "pay") return pendingId >= 0 ? k : "none";
+            if (k == "ack") return "ack";
+            return "none";
+        }
+
+        private static bool SeatFlag(bool[] flags, int seat, bool fallback)
+        {
+            if (flags == null || seat < 0 || seat >= flags.Length) return fallback;
+            return flags[seat];
+        }
+
+        private static string SafeStr(Func<string> f) { try { return f() ?? ""; } catch { return ""; } }
+
+        private static Card SafeCard(Func<Card> f) { try { return f(); } catch { return null; } }
+    }
+
+    /// <summary>멀티 스냅샷을 누구의 시선으로 만드는가(설계서 §4.1).</summary>
+    public enum ViewerMode
+    {
+        /// <summary>솔로·로컬 듀오 — 현행 Build 와 100% 동일.</summary>
+        Local,
+        /// <summary>호스트(모바일 호스트) 화면 — viewerIndex = 호스트 좌석(0).</summary>
+        HostLocal,
+        /// <summary>네트워크 게스트에게 보내는 JSON — viewerIndex = 게스트 좌석(1).</summary>
+        GuestNet,
+        /// <summary>탈락 후 관전 — viewerIndex = 탈락한 좌석, 생존자 손패 공개.</summary>
+        Spectator
+    }
+
+    /// <summary>
+    /// 멀티 스냅샷 신설 블록의 입력(1단계 · 설계서 §6). 엔진에 아직 없는 값(시드·입력 로그·
+    /// 0단계 작업)을 Bridge 가 받아 넘긴다. 전부 선택값이며 없으면 안전한 기본값을 쓴다.
+    /// </summary>
+    public sealed class SnapshotViewerContext
+    {
+        /// <summary>호스트 시점 상태 버전(M-15) — 스냅샷이 실제로 바뀔 때 +1.</summary>
+        public int StateVersion;
+        /// <summary>넷 상태(역할·앱 버전·유예·리플레이·좌석 접속/준비).</summary>
+        public SnapshotNetState Net;
+        /// <summary>지금 열려 있는 창의 주인 좌석(§6.3, M-13). -1/null = 없음·공용.</summary>
+        public int? PendingOwner;
+        /// <summary>"choice" | "pay" | "ack" | "".</summary>
+        public string PendingKind = "";
+        /// <summary>공개 확인 창인가(모두가 읽어야 하는 창).</summary>
+        public bool PendingPublic;
+        /// <summary>공개 창 표시용 제목(제목만).</summary>
+        public string PendingTitle = "";
+        /// <summary>좌석별 멀리건 완료 여부 — 있으면 뷰어의 멀리건 창을 끝난 뒤 닫는다.</summary>
+        public bool[] MulliganDone;
+        /// <summary>쉬는 시간(44046) 타이머(M-21).</summary>
+        public SnapshotBreakTimer BreakTimer;
+        /// <summary>재시작 동의/거절(M-14).</summary>
+        public SnapshotRestartRequest RestartRequest;
+        /// <summary>요청형 대납(M-7).</summary>
+        public SnapshotHelpState Help;
+        /// <summary>Game.LogSeq(0단계 엔진 예정) — null 이면 g.Log.Count 로 계산한다.</summary>
+        public int? LogSeq;
+        /// <summary>로그 되감기 세대(로그가 줄어 이어붙이기 불가일 때 +1).</summary>
+        public int LogEpoch;
+    }
+
+    /// <summary>net 블록 입력(§6.7).</summary>
+    public sealed class SnapshotNetState
+    {
+        /// <summary>"host" | "guest" — 비면 모드에서 유추.</summary>
+        public string Role = "";
+        /// <summary>AppVersion.Display — 비면 엔진 현재 버전.</summary>
+        public string AppVersion = "";
+        /// <summary>상대 소켓이 살아 있는가.</summary>
+        public bool PeerOnline = true;
+        /// <summary>상대 오프라인 유예 남은 초(M-8).</summary>
+        public int GraceLeftSec;
+        /// <summary>내 쪽 재접속 시도 중.</summary>
+        public bool Reconnecting;
+        /// <summary>M-6 리플레이 복구 진행.</summary>
+        public bool ReplayActive;
+        public int ReplayDone;
+        public int ReplayTotal;
+        /// <summary>좌석별 접속 여부(없으면 true).</summary>
+        public bool[] SeatConnected;
+        /// <summary>좌석별 준비 여부(없으면 false).</summary>
+        public bool[] SeatReady;
+    }
+
+    /// <summary>breakTimer 블록(§6.4, M-21).</summary>
+    public sealed class SnapshotBreakTimer
+    {
+        public bool Active;
+        /// <summary>쉬는 시간을 쓴 좌석.</summary>
+        public int By = -1;
+        public int ElapsedSec;
+        public int HealPerMinute = 1;
+    }
+
+    /// <summary>restartRequest 블록(§6.5, M-14).</summary>
+    public sealed class SnapshotRestartRequest
+    {
+        /// <summary>"none" | "asked" | "accepted" | "declined".</summary>
+        public string State = "none";
+        public int From = -1;
+        public int Seq;
+    }
+
+    /// <summary>help 블록(§6.6, M-7).</summary>
+    public sealed class SnapshotHelpState
+    {
+        /// <summary>"idle" | "requested" | "helperTurn" | "returned" | "settled" | "cancelled".</summary>
+        public string Phase = "idle";
+        public int Requester = -1;
+        public int Helper = -1;
+        public string Title = "";
+        public int Need;
+        public int Paid;
+        public int Seq;
+        /// <summary>W-3 — 지원 후보(MakeHelpSubRequest 옵션). 지원자 시점 스냅샷에만 실린다.</summary>
+        public List<SnapshotHelpOption> Options;
+        /// <summary>대납 요청 가능 여부(화면 [요청하기] 표시 판정). 기본 true.</summary>
+        public bool Available = true;
+        /// <summary>"return" | "some" | "all" | ""(아직 반환 전).</summary>
+        public string Result = "";
+        /// <summary>지원자가 고른 후보 인덱스(Options 의 i).</summary>
+        public List<int> Picked;
+    }
+
+    /// <summary>help.options 한 건 — i 는 지원 부분 결제(PaymentRequest.Options) 인덱스와 같다.</summary>
+    public sealed class SnapshotHelpOption
+    {
+        public int I;
+        public string Uid = "";
+        public string Code = "";
+        public string Name = "";
+        public string Type = "";
+        public int Value;
+        public string Source = "";
+        public string Label = "";
     }
 }

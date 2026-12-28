@@ -287,7 +287,7 @@ namespace MarvelChampionsPC.Engine
                                 window.Host = Villain;
                                 Villain.Attachments.Add(window);
                                 Say("드랭의 창을 찾아 공개하고 드랭에게 장착합니다. (조우 덱을 섞습니다)");
-                                extras.Add("16064");
+                                // 드랭의 창은 공개 창에 같이 보여주지 않는다 — 빌런 카드만(2026-12-27).
                             }
                             Shuffle(EncounterDeck);
                         }
@@ -621,7 +621,7 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = "취소"
             };
             req.Options.AddRange(options);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return false;
             if (!PaymentMeets(req, pay)) return false;
             milano.Exhausted = true;

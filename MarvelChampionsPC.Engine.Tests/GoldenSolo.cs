@@ -277,7 +277,7 @@ namespace MarvelChampionsPC.EngineTests
         }
 
         /// <summary>최종 상태를 정규 문자열로 — 목록 순서까지 포함해 아주 민감하게 만든다.</summary>
-        private static string Canonical(Game g)
+        internal static string Canonical(Game g)
         {
             var sb = new StringBuilder();
             sb.Append("scenario=").Append(g.Setup != null ? g.Setup.ScenarioKey : "?").Append('\n');

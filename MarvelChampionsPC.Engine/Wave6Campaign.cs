@@ -178,6 +178,7 @@ namespace MarvelChampionsPC.Engine
         public void ResetW6(string heroKey)
         {
             Data.W6Campaigns[heroKey] = new W6Campaign();
+            ClearCampaignDuoHeroes(W6CampaignKey, heroKey);
         }
 
         public bool W6SideSchemeRecorded(string heroKey, string scenarioKey)
@@ -252,6 +253,7 @@ namespace MarvelChampionsPC.Engine
             if (target <= 0)
             {
                 Data.W6Campaigns[heroKey] = new W6Campaign();
+                ClearCampaignDuoHeroes(W6CampaignKey, heroKey);
                 return Data.W6Campaigns[heroKey];
             }
             if (c.Snapshots.TryGetValue(target, out W6Snapshot snap) && snap != null)

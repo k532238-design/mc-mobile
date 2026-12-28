@@ -130,6 +130,7 @@ namespace MarvelChampionsPC.Ui
                 ResetGameplayUi();
             }
             RemoveMenu();
+            CloseMultiUiForMainMenu();   // v3.17.20 — 멀티(M-2) 레이어 정리
             _nav.Reset(MenuScreen.MainMenu);
             _lockedHint = "";
             CardHover.LiveGame = null;   // v1.9.13 — 메뉴에서는 보드 수치를 쓰지 않는다
@@ -208,6 +209,8 @@ namespace MarvelChampionsPC.Ui
             Canvas.SetLeft(_modeCol, StartItemW + 2);
             Canvas.SetTop(_modeCol, -5);
             sp.Children.Add(startRow);
+            // v3.17.20 — 멀티(M-2): START GAME(SOLO/DUO) 아래 같은 스타일로 MULTI → CREATE / JOIN
+            sp.Children.Add(TitleMenuItem("MULTI", OnTitleMulti, false));
             sp.Children.Add(TitleMenuItem("DECK BUILDER", OpenDeckBuilderFromMenu, false));
             sp.Children.Add(TitleMenuItem("OPTIONS", ShowOptions, false));
             sp.Children.Add(TitleMenuItem("END GAME", () => Application.Current.Shutdown(), false));

@@ -277,6 +277,10 @@ namespace MarvelChampionsPC.Engine
     /// <summary>결제 요청.</summary>
     public sealed class PaymentRequest
     {
+        /// <summary>멀티 0단계 — 이 결제 창의 주인(0-based). -1 이면 활성 플레이어.</summary>
+        public int PlayerIndex { get; set; } = -1;
+        /// <summary>멀티 M-7 — 대납 선택지가 실려 [요청하기] 대상인 결제인가.</summary>
+        public bool HelpRequestAllowed { get; set; }
         public string Title { get; set; } = "비용 지불";
         public string Message { get; set; } = "";
         public string CardKo { get; set; } = "";
@@ -328,6 +332,16 @@ namespace MarvelChampionsPC.Engine
     /// <summary>결제 결과.</summary>
     public sealed class PaymentResult
     {
+        /// <summary>멀티 M-7 — 이 결제에서 대납(Source == "help")으로 낸 자원의 합.</summary>
+        public int HelpTotal
+        {
+            get
+            {
+                int t = 0;
+                foreach (ResourceOption o in Used) if (o != null && o.Source == "help") t += o.Value;
+                return t;
+            }
+        }
         public bool Cancelled { get; set; }
         /// <summary>결제 중에 사용한 비용 감소(헬리캐리어 등).</summary>
         public int Discount { get; set; }

@@ -431,6 +431,31 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         }
                         catch { }
                         so["camp"] = camp;
+                        // 멀티 M-5a — 호스트 진행도에 저장된 듀오 캠페인 영웅 쌍.
+                        // campHeroes는 지금 메뉴 영웅 기준, campHeroesByHero는 호스트 영웅별 전체다.
+                        try
+                        {
+                            List<string> pair = p.CampaignDuoHeroPair(sc.CampaignKey, heroKey);
+                            if (pair != null && pair.Count == 2)
+                            {
+                                JsonArray campHeroes = new JsonArray();
+                                foreach (string h in pair) campHeroes.Add(h);
+                                so["campHeroes"] = campHeroes;
+                            }
+                            Dictionary<string, List<string>> pairs = p.CampaignDuoHeroPairs(sc.CampaignKey);
+                            if (pairs.Count > 0)
+                            {
+                                JsonObject byHero = new JsonObject();
+                                foreach (KeyValuePair<string, List<string>> kv in pairs)
+                                {
+                                    JsonArray arr = new JsonArray();
+                                    foreach (string h in kv.Value) arr.Add(h);
+                                    byHero[kv.Key] = arr;
+                                }
+                                so["campHeroesByHero"] = byHero;
+                            }
+                        }
+                        catch { }
                     }
 
                     JsonArray villains = new JsonArray();
@@ -1009,7 +1034,28 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         ["playerKey"] = pk
                     };
                     JsonArray own = new JsonArray();
-                    try { foreach (string code in (rec != null ? rec.Market : (i == 0 ? g.Market : new List<string>()))) own.Add(CardName(code)); } catch { }
+                    try
+                    {
+                        foreach (string code in (rec != null ? rec.Market : (i == 0 ? g.Market : new List<string>())))
+                        {
+                            CardDef od = null;
+                            try { od = CardDatabase.Get(code); } catch { }
+                            bool refundable = rec != null && rec.MarketStages != null
+                                && rec.MarketStages.TryGetValue(code, out int bs) && bs == g.Stage;
+                            own.Add(new JsonObject
+                            {
+                                ["code"] = code, ["name"] = CardName(code),
+                                ["cost"] = Progress.GmwMarketCost(code),
+                                ["type"] = od != null ? od.TypeName : "",
+                                ["text"] = od != null ? (od.Text ?? "") : "",
+                                ["traits"] = BoardSnapshot.TraitsKo(od),
+                                ["atkBonus"] = BoardSnapshot.AtkBonusOf(od),
+                                ["schBonus"] = BoardSnapshot.SchBonusOf(od),
+                                ["refundable"] = refundable
+                            });
+                        }
+                    }
+                    catch { }
                     so["owned"] = own;
                     seats.Add(so);
                 }

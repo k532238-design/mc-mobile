@@ -1,0 +1,18 @@
+# 빌드 컨텍스트 = MarvelChampionsPC.Relay/ (Dockerfile 이 있는 폴더)
+# 이미지에 필요 없는 것만 뺀다. RelayCore/ · RelayHost/ 소스와 csproj 는 반드시 컨텍스트에 남는다.
+**/bin/
+**/obj/
+**/.vs/
+**/.idea/
+**/*.user
+**/.DS_Store
+.relay-out/
+scripts/
+RelayCore.Tests/
+RelayHost.Tests/
+README.md
+*.md
+Dockerfile
+.dockerignore
+.git
+.gitignore

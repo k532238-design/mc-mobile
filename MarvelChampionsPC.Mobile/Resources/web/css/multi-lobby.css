@@ -1,0 +1,261 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   멀티모드 4단계 — 로비(Create/Join) · 방 화면(셋업) · 인게임 멀티 오버레이
+   · 기준 v3.17.20 · 새 파일(독립 모듈). theme.css / menu.css 변수·토큰만 재사용한다.
+   · UX 원칙: 부가 설명 문구 없이 제목만 · 스크롤바 없음 · 작은 버튼(34u·13u)
+     · 2D 플랫 · 각진 모따기 · Pretendard.
+   · 이 파일은 menu.css 뒤에 로드된다(index.html). 기존 클래스 규칙은 덮지 않는다.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* [hidden] 은 항상 숨김 — .chip(display:inline-flex) 등 작성 규칙이 UA hidden 규칙을
+   덮지 않도록 새 요소에만 명시한다(기존 요소는 건드리지 않는다). */
+#netBadge[hidden],#breakBadge[hidden],#matPrev[hidden],#matNext[hidden],#mlHud[hidden],
+#overRestart[hidden],#overCancelRestart[hidden],#payHelpBtn[hidden],
+#payBarHelp[hidden]{display:none!important}
+
+/* ── 화면 A/B/C — 로비 ──────────────────────────────────────────────────── */
+.ml-ver{margin-left:auto;font-size:calc(var(--u)*11);color:rgba(255,255,255,.55);font-weight:700;letter-spacing:.02em}
+.ml-lobby{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*10)}
+/* .titem.primary 는 theme.css 의 인게임 .primary(flex:1·빨강 알약)와 이름이 겹친다 —
+   세로 flex 안에서 flex:1 이 높이를 늘리므로 여기서 되돌린다. */
+.ml-lobby .ml-big{flex:0 0 auto;min-height:0;border-radius:0;background:none;box-shadow:none;color:#FFF3D6;
+  font-size:calc(var(--u)*22);padding:calc(var(--u)*6) calc(var(--u)*30);letter-spacing:.04em;text-align:center}
+.ml-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*8)}
+.ml-codehead{font-size:calc(var(--u)*10.5);font-weight:900;letter-spacing:.1em;color:var(--mut)}
+.ml-code{font-size:calc(var(--u)*56);font-weight:900;color:var(--gold);letter-spacing:.12em;line-height:1;
+  font-variant-numeric:tabular-nums;padding-left:.12em;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ml-code.dim{color:var(--dim)}
+.ml-state{font-size:calc(var(--u)*12);font-weight:800;color:var(--mut);min-height:calc(var(--u)*16);letter-spacing:.06em}
+.ml-ghost{height:calc(var(--u)*34);min-width:calc(var(--u)*88);padding:0 calc(var(--u)*14);border:1px solid var(--line);
+  border-radius:calc(var(--u)*8);background:rgba(15,18,26,.8);color:var(--ink);
+  font-size:calc(var(--u)*13);font-weight:900;text-align:center}
+.ml-ghost.gold{border-color:var(--gold);color:var(--gold)}
+.ml-ghost:disabled{opacity:.4}
+
+/* JOIN 코드 입력 — 4칸(4자리) · 6자리 확장 코드는 칸이 6개가 된다 */
+.ml-cells{position:relative;display:flex;gap:calc(var(--u)*10);cursor:text}
+.ml-cell{position:relative;width:calc(var(--u)*52);height:calc(var(--u)*52);display:grid;place-items:center;
+  border:1px solid var(--line);border-radius:calc(var(--u)*8);background:rgba(22,26,36,.85);
+  font-size:calc(var(--u)*26);font-weight:900;color:var(--gold);line-height:1;
+  font-variant-numeric:tabular-nums;text-transform:uppercase}
+.ml-cells.focus .ml-cell{border-color:#3d4458}
+.ml-cell.on{border-color:var(--gold)}
+.ml-cells.complete .ml-cell{border-color:var(--gold);box-shadow:0 0 calc(var(--u)*8) rgba(242,193,78,.35)}
+.ml-cell.caret::after{content:"";position:absolute;width:calc(var(--u)*2);height:calc(var(--u)*26);
+  background:var(--gold);animation:ml-blink 1s steps(1) infinite}
+@keyframes ml-blink{50%{opacity:0}}
+.ml-codeinput{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;border:0;
+  background:transparent;color:transparent;caret-color:transparent;outline:none;letter-spacing:1px}
+.ml-joinerr{min-height:calc(var(--u)*16);font-size:calc(var(--u)*12);font-weight:800;color:var(--red2);text-align:center}
+
+/* ── 방 화면(ROOM) — 두 패널(SCENARIO · HERO) ───────────────────────────── */
+.ml-roomcode{margin-left:auto;height:calc(var(--u)*26);display:inline-flex;align-items:center;padding:0 calc(var(--u)*11);
+  border:1px solid var(--line);border-radius:calc(var(--u)*7);background:rgba(20,24,34,.8);
+  font-size:calc(var(--u)*11.5);font-weight:900;color:var(--mut);
+  font-variant-numeric:tabular-nums;letter-spacing:.06em}
+.ml-lock{margin-left:auto;font-size:calc(var(--u)*8.5);font-weight:900;color:var(--mut);
+  border:1px solid var(--line);border-radius:calc(var(--u)*4);padding:0 calc(var(--u)*4);letter-spacing:.02em}
+.ml-lock.p1{color:#9FC3F5;border-color:var(--blue)}
+.ml-lock.p2{color:#9FCBF7;border-color:#4EA3F2}
+.ml-scen-panel{width:calc(var(--u)*250);flex:none}
+.ml-scen-wrap{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 calc(var(--u)*8) calc(var(--u)*8)}
+.ml-scen-wrap .diffrow{padding:0 0 calc(var(--u)*5)}
+.ml-scen-wrap .packlabel{margin-top:calc(var(--u)*6)}
+.ml-scen-wrap .modgrid{gap:calc(var(--u)*4)}
+.ml-scen-wrap .modhead{margin-top:calc(var(--u)*6)}
+/* 게스트(읽기 전용) 패널 — 시나리오·난이도·모듈러 비활성 + P1 배지 */
+.ml-locked .scen,.ml-locked .mod,.ml-locked .diffrow button{opacity:.55;filter:grayscale(.8);pointer-events:none}
+.ml-hero-panel{flex:1;min-width:0}
+.ml-seatchips{margin-left:auto;display:flex;gap:calc(var(--u)*5);min-width:0}
+.ml-seatp{font-size:calc(var(--u)*9);font-weight:900;border:1px solid var(--line);border-radius:calc(var(--u)*4);
+  padding:calc(var(--u)*1) calc(var(--u)*5);color:var(--mut);white-space:nowrap;
+  max-width:calc(var(--u)*130);overflow:hidden;text-overflow:ellipsis}
+.ml-seatp.p1{border-color:var(--gold);color:var(--gold)}
+.ml-seatp.p2{border-color:#4EA3F2;color:#9FCBF7}
+.ml-hero-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 calc(var(--u)*8) calc(var(--u)*4)}
+.ml-hero-panel .hero-grid{gap:calc(var(--u)*4)}
+.hero-tile.locked{opacity:.42;filter:grayscale(.9)}
+.hero-tile .ml-locktext{position:absolute;left:calc(var(--u)*2);bottom:calc(var(--u)*1);
+  font-size:calc(var(--u)*6.5);font-weight:900;color:var(--mut);letter-spacing:-.02em}
+.hero-tile .ml-camp{position:absolute;left:calc(var(--u)*2);top:calc(var(--u)*1);
+  font-size:calc(var(--u)*6.5);font-weight:900;color:#231A02;background:var(--gold);
+  border-radius:calc(var(--u)*3);padding:0 calc(var(--u)*3)}
+/* 덱 선택 영역 — 내 영웅의 저장 덱(게스트 자기 덱 지참 M-4) + 추천 기본 덱 */
+.ml-deck-area{flex:none;border-top:1px solid var(--line);padding-bottom:calc(var(--u)*2)}
+.ml-deck-area .head{padding-top:calc(var(--u)*4)}
+.ml-deckhero{color:var(--gold);font-size:calc(var(--u)*10);font-weight:900;letter-spacing:0}
+.ml-deckrow{display:flex;gap:calc(var(--u)*6);overflow-x:auto;padding:0 calc(var(--u)*8) calc(var(--u)*2);min-height:calc(var(--u)*2)}
+.ml-deckrow .decktile{width:calc(var(--u)*104);flex:none;padding:calc(var(--u)*5);gap:calc(var(--u)*1)}
+.ml-deckrow .decktile .art{height:calc(var(--u)*30)}
+.ml-deckrow .decktile b{font-size:calc(var(--u)*10)}
+.ml-deckrow .decktile span{font-size:calc(var(--u)*8.5)}
+.ml-deckempty{font-size:calc(var(--u)*10);color:var(--dim);font-weight:700;padding:calc(var(--u)*4) 0}
+
+/* 뮤턴트 제네시스 역할 줄(M-17) — foot 바로 위. position:relative 필수
+   (없으면 static 이라 .screen .bgveil 뒤로 깔려 안 보인다). */
+.ml-roles{position:relative;z-index:1;flex:none;display:flex;align-items:center;gap:calc(var(--u)*6);margin-top:calc(var(--u)*5);
+  padding:calc(var(--u)*4) calc(var(--u)*8);border:1px solid var(--line);border-radius:calc(var(--u)*9);
+  background:rgba(18,21,30,.88)}
+.ml-rolehead{display:flex;flex-direction:column;gap:calc(var(--u)*1);flex:none;min-width:calc(var(--u)*46)}
+.ml-rolehead b{font-size:calc(var(--u)*10.5);font-weight:900;letter-spacing:.08em;color:var(--mut)}
+.ml-rolehead span{font-size:calc(var(--u)*9.5);font-weight:900;color:var(--gold)}
+.ml-rolebtns{display:flex;gap:calc(var(--u)*5);flex:1;min-width:0}
+.ml-role{position:relative;flex:1;height:calc(var(--u)*28);border:1px solid var(--line);border-radius:calc(var(--u)*6);
+  background:rgba(22,26,36,.85);font-size:calc(var(--u)*10.5);font-weight:900;color:var(--mut)}
+.ml-role.on.p1{border-color:var(--gold);color:var(--gold);background:rgba(242,193,78,.14)}
+.ml-role.on.p2{border-color:#4EA3F2;color:#9FCBF7;background:rgba(78,163,242,.14)}
+.ml-role.locked{opacity:.45}
+.ml-role .ptag{position:absolute;top:calc(var(--u)*-5);right:calc(var(--u)*3);font-size:calc(var(--u)*8);
+  font-weight:900;border-radius:calc(var(--u)*4);padding:0 calc(var(--u)*4);border:1px solid;line-height:1.25}
+.ml-role .ptag.p1{color:#231A02;background:var(--gold);border-color:var(--gold)}
+.ml-role .ptag.p2{color:#06121F;background:#4EA3F2;border-color:#4EA3F2}
+
+/* foot — 좌석 2개 준비 표시 (P1 ✓ · P2 ○/✓/✕/—) */
+.ml-ready{display:inline-flex;align-items:center;height:calc(var(--u)*24);padding:0 calc(var(--u)*9);border-radius:99px;
+  border:1px solid var(--line);font-size:calc(var(--u)*11.5);font-weight:900;color:var(--mut);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.ml-ready.p1.ok{border-color:var(--green);color:var(--green)}
+.ml-ready.p2.ok{border-color:var(--green);color:var(--green)}
+.ml-ready.p2.off{border-color:var(--red2);color:var(--red2)}
+.ml-ready.p2.wait{color:var(--mut)}
+.go.on{border-color:var(--green);color:#DFF7EA;background:linear-gradient(180deg,rgba(87,190,140,.28),rgba(87,190,140,.08))}
+
+/* ── 인게임 오버레이 — 확인 대기/쉬는 시간 배지 · 상대 매트 바 ──────────── */
+.ml-hud{position:absolute;top:calc(var(--u)*4);left:50%;transform:translateX(-50%);z-index:40;
+  display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*4);pointer-events:none}
+.ml-hudrow{display:flex;gap:calc(var(--u)*6);align-items:center}
+.ml-hud .chip{height:calc(var(--u)*32);pointer-events:none;font-weight:900}
+.ml-badge{border-color:var(--gold);color:var(--gold)}
+#netBadge{border-color:var(--gold);color:var(--gold);animation:ml-pulse-soft 1.6s ease-in-out infinite}
+@keyframes ml-pulse-soft{50%{box-shadow:0 0 calc(var(--u)*10) rgba(242,193,78,.45)}}
+#breakBadge{border-color:var(--gold);color:var(--gold);font-variant-numeric:tabular-nums}
+#breakBadge b{font-weight:900;color:#FFF3D6}
+.ml-dot{width:calc(var(--u)*8);height:calc(var(--u)*8);border-radius:50%;background:var(--gold);
+  animation:ml-pulse 1s ease-in-out infinite;flex:none}
+@keyframes ml-pulse{50%{opacity:.25}}
+/* 매트 전환 화살표 — 화면 세로 중간 라인(top:50%) 양끝 `‹` `›` · 반투명 2D 플랫 */
+.ml-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:38;
+  width:calc(var(--u)*24);height:calc(var(--u)*58);display:grid;place-items:center;padding:0;
+  border:1px solid rgba(255,255,255,.14);border-radius:calc(var(--u)*8);
+  background:rgba(15,18,26,.42);color:rgba(232,235,242,.72);
+  -webkit-tap-highlight-color:transparent;backdrop-filter:blur(4px)}
+.ml-arrow.left{left:calc(var(--u)*3 + var(--safe-l))}
+.ml-arrow.right{right:calc(var(--u)*3 + var(--safe-r))}
+.ml-arrow .ic{width:calc(var(--u)*15);height:calc(var(--u)*15);stroke-width:2.6}
+.ml-arrow.left .ic{transform:rotate(180deg)}
+.ml-arrow:active{background:rgba(15,18,26,.72);color:#fff}
+
+/* 상대 매트를 보는 동안 — 별도 오버레이 없이 같은 실제 플레이매트(app.js renderAll)를 상대 데이터로 그린다.
+   버튼·손패·지불 조작만 비활성하고, 보드 위 앞면 카드 롱프레스 상세(#cardPeek)와 읽기용 UI(로그·메뉴·조우/승리 칩·목록·창·‹ › 화살표)는 동작한다. */
+.board.ml-viewing-opp .deckbtns,
+.board.ml-viewing-opp .railfoot,
+.board.ml-viewing-opp #handDock,
+.board.ml-viewing-opp #payBar{pointer-events:none}
+.board.ml-viewing-opp #endTurnBtn,.board.ml-viewing-opp #powerBtn,.board.ml-viewing-opp #flipBtn,
+.board.ml-viewing-opp .deckbtns,.board.ml-viewing-opp #payBar{opacity:.38}
+
+/* ── 공용 가운데 창 #netModal — 버전 불일치 · 재시작 · 연결 끊김 · 복구 ── */
+#netModal.ml-net{z-index:96}
+#netModal.ml-net.on{background:rgba(6,8,12,.55)}
+.ml-net .net-box{display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*8);
+  min-width:calc(var(--u)*240);max-width:calc(var(--u)*380);padding:calc(var(--u)*16) calc(var(--u)*18);
+  border-radius:calc(var(--u)*16);background:rgba(20,24,34,.98);border:2px solid var(--gold);
+  box-shadow:0 0 calc(var(--u)*28) rgba(242,193,78,.35),0 calc(var(--u)*16) calc(var(--u)*40) rgba(0,0,0,.8)}
+.ml-net .net-box h3{margin:0;font-size:calc(var(--u)*15);font-weight:900;color:var(--gold);
+  letter-spacing:.04em;text-align:center}
+.ml-net .net-box h3.red{color:var(--red2)}
+.ml-net .net-val{display:flex;flex-direction:column;gap:calc(var(--u)*4);font-size:calc(var(--u)*13);
+  font-variant-numeric:tabular-nums}
+.ml-net .net-row{display:flex;justify-content:space-between;gap:calc(var(--u)*16);min-width:calc(var(--u)*196)}
+.ml-net .net-row span{color:var(--mut);font-weight:700}
+.ml-net .net-row b{color:var(--ink);font-weight:900}
+.ml-net .net-big{font-size:calc(var(--u)*34);font-weight:900;color:var(--ink);line-height:1;
+  font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.ml-net .net-wait{font-size:calc(var(--u)*13);font-weight:800;color:var(--mut);letter-spacing:.06em}
+.ml-net .net-dots{display:flex;gap:calc(var(--u)*6);height:calc(var(--u)*14);align-items:center}
+.ml-net .net-dots i{width:calc(var(--u)*8);height:calc(var(--u)*8);border-radius:50%;background:var(--gold);
+  animation:ml-pulse 1s ease-in-out infinite}
+.ml-net .net-dots i:nth-child(2){animation-delay:.18s}
+.ml-net .net-dots i:nth-child(3){animation-delay:.36s}
+.ml-net .net-acts{display:flex;gap:calc(var(--u)*6)}
+.ml-net .net-acts button{height:calc(var(--u)*34);padding:0 calc(var(--u)*14);border-radius:calc(var(--u)*8);
+  border:1px solid var(--line);background:#0F121A;color:var(--ink);font-size:calc(var(--u)*13);font-weight:900}
+.ml-net .net-acts button.gold{border-color:var(--gold);color:var(--gold);
+  background:rgba(242,193,78,.12)}
+.ml-net .net-acts button.red{border-color:var(--red2);color:var(--red2)}
+
+/* ── 대납 요청·지원 (M-7) — 솔로 자원 지불(#payBar + 손패 카드 직접 탭)을 그대로 쓴다 ── */
+#payHelpBtn{border-color:var(--blue);color:#9FC3F5}
+#payBarHelp{border-color:var(--blue);color:#9FC3F5}
+#paySheet.ml-helpwait .mcbox .opts,#paySheet.ml-helpwait .mcbox .acts{opacity:.38;pointer-events:none}
+
+/* ── 판 종료 — #overSheet [시나리오 선택] / [나가기] (2026-12-28 기존 승리창 + 2버튼) ── */
+#overRestart{border:1px solid var(--gold);color:var(--gold);background:rgba(15,18,26,.9)}
+#overCancelRestart{background:#0F121A;border:1px solid var(--line);color:var(--ink)}
+
+/* ── 5단계 — 로비의 릴레이 주소(기본값·변경) ─────────────────────────────── */
+.ml-relay{font-size:calc(var(--u)*10.5);font-weight:800;color:var(--dim);letter-spacing:.01em;
+  max-width:calc(var(--u)*260);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;align-self:center}
+.ml-relay.on{color:var(--mut)}
+.ml-relaybtn{height:calc(var(--u)*26);min-width:calc(var(--u)*56);padding:0 calc(var(--u)*10);font-size:calc(var(--u)*11)}
+.ml-relaybox{display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*5);width:calc(var(--u)*300);max-width:92%}
+.ml-relayinput{width:100%;height:calc(var(--u)*30);padding:0 calc(var(--u)*9);border:1px solid var(--line);
+  border-radius:calc(var(--u)*7);background:rgba(15,18,26,.9);color:var(--ink);
+  font-size:calc(var(--u)*13);font-weight:700;letter-spacing:.01em;outline:none}
+.ml-relayinput:focus{border-color:var(--gold)}
+.ml-relayacts{display:flex;gap:calc(var(--u)*6)}
+
+/* ── 6단계 — 캠페인 방 셋업(토글·배지·스테이지·추가 카드 유지) ── */
+.ml-camptog{margin-left:auto;height:calc(var(--u)*22);padding:0 calc(var(--u)*7);border:1px solid var(--line);
+  border-radius:calc(var(--u)*6);background:rgba(15,18,26,.8);color:var(--mut);
+  font-size:calc(var(--u)*9.5);font-weight:900;letter-spacing:.02em}
+.ml-camptog.on{border-color:var(--gold);color:var(--gold);background:rgba(242,193,78,.12)}
+.ml-campbadge{margin-left:auto;height:calc(var(--u)*22);display:inline-flex;align-items:center;padding:0 calc(var(--u)*7);
+  border:1px solid var(--gold);border-radius:calc(var(--u)*6);color:#231A02;background:var(--gold);
+  font-size:calc(var(--u)*9.5);font-weight:900;letter-spacing:.02em}
+.ml-campbadge + .ml-lock{margin-left:calc(var(--u)*4)}
+.ml-campinfo{flex:none;padding:calc(var(--u)*3) calc(var(--u)*8) 0;font-size:calc(var(--u)*10.5);font-weight:900;
+  color:var(--gold);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ml-seatp.camp{box-shadow:inset 0 0 0 1px var(--gold)}
+.ml-campkeep{margin-left:auto;font-size:calc(var(--u)*8.5);font-weight:900;color:var(--gold);
+  border:1px solid var(--gold);border-radius:calc(var(--u)*4);padding:0 calc(var(--u)*4);white-space:nowrap}
+.hero-tile.campauto.on{opacity:1}
+.hero-tile.campauto .ml-locktext{color:var(--gold)}
+
+
+/* ── 2026-12-28 — 기존 화면 재사용: CREATE/JOIN 작은 팝업(#mlPopup) ────────────
+   · 별도 멀티 로비·방 화면 없음. 팝업은 방 코드+[복사] / 코드 입력+[참가] 하나뿐.
+   · 접속되면 곧바로 menu.js 의 SCENARIO(setup) → DECK(deckSetup) 화면으로 간다. */
+#mlPopup.ml-pop{z-index:95}
+#mlPopup.ml-pop.on{background:rgba(6,8,12,.6)}
+.ml-popbox{position:relative;display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*6);
+  width:calc(var(--u)*280);max-width:94%;padding:calc(var(--u)*12) calc(var(--u)*16) calc(var(--u)*10);
+  border-radius:calc(var(--u)*14);background:rgba(20,24,34,.98);border:2px solid var(--gold);
+  box-shadow:0 0 calc(var(--u)*24) rgba(242,193,78,.28),0 calc(var(--u)*14) calc(var(--u)*36) rgba(0,0,0,.8)}
+.ml-poptop{display:flex;align-items:center;width:100%;min-height:calc(var(--u)*18)}
+.ml-popttl{font-size:calc(var(--u)*10.5);font-weight:900;letter-spacing:.12em;color:var(--mut)}
+.ml-popx{margin-left:auto;width:calc(var(--u)*24);height:calc(var(--u)*24);border:1px solid var(--line);
+  border-radius:calc(var(--u)*6);background:rgba(15,18,26,.8);color:var(--mut);font-size:calc(var(--u)*14);font-weight:900;line-height:1}
+.ml-popcode{font-size:calc(var(--u)*42);font-weight:900;color:var(--gold);letter-spacing:.14em;line-height:1;
+  font-variant-numeric:tabular-nums;padding-left:.14em;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ml-popcode.dim{color:var(--dim)}
+.ml-popstate{font-size:calc(var(--u)*11.5);font-weight:800;color:var(--mut);letter-spacing:.06em;min-height:calc(var(--u)*15)}
+.ml-popacts{display:flex;align-items:center;gap:calc(var(--u)*6)}
+.ml-codefield{width:calc(var(--u)*150);height:calc(var(--u)*40);padding:0 calc(var(--u)*10);text-align:center;
+  border:1px solid var(--line);border-radius:calc(var(--u)*8);background:rgba(15,18,26,.92);color:var(--gold);
+  font-size:calc(var(--u)*22);font-weight:900;letter-spacing:.12em;text-transform:uppercase;outline:none}
+.ml-codefield:focus{border-color:var(--gold)}
+.ml-codefield::placeholder{color:var(--dim);font-size:calc(var(--u)*13);letter-spacing:.04em}
+.ml-poprelay{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*8);width:100%;
+  margin-top:calc(var(--u)*2);padding-top:calc(var(--u)*5);border-top:1px solid var(--line)}
+.ml-poptop .ml-relay{margin-right:auto}
+.ml-popbox .ml-relay{max-width:calc(var(--u)*170)}
+.ml-popbox .ml-ghost{height:calc(var(--u)*30);min-width:calc(var(--u)*60);padding:0 calc(var(--u)*12);font-size:calc(var(--u)*12.5)}
+.ml-popbox .go{height:calc(var(--u)*30);min-width:calc(var(--u)*92);padding:0 calc(var(--u)*16);font-size:calc(var(--u)*13)}
+.ml-popbox .ml-relaybox{width:100%}
+.ml-popbox .ml-joinerr{width:100%}
+/* 게스트 DECK 화면의 BACK은 막는다(화면 단계는 방장이 함께 옮긴다) */
+.topbar .back[data-act="multi-noop"]{opacity:.35;pointer-events:none}
+/* SCENARIO 화면(기존 menu.js 화면)의 캠페인 유지 라벨·잠금 표시가 헤드 안에서 자연스럽게 붙는다 */
+.ml-setup-scen .ml-campinfo{padding:0 calc(var(--u)*9) calc(var(--u)*2)}
+.screen.multi-setup .ml-campkeep{font-size:calc(var(--u)*7.5)}

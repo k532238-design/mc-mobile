@@ -19,6 +19,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MarvelChampionsPC.Engine\MarvelChampionsPC.Engine.csproj" />
+    <!-- W-1(2026-12-28) PC 호스트 — 모바일 호스트 엔진 브리지를 소스 링크로 함께 컴파일한다
+         (엔진 테스트 프로젝트와 같은 방식. 모바일 프로젝트 자체는 참조하지 않는다). -->
+    <Compile Include="..\MarvelChampionsPC.Mobile\Bridge\BoardSnapshot.cs" Link="Multi\Bridge\BoardSnapshot.cs" />
+    <Compile Include="..\MarvelChampionsPC.Mobile\Bridge\EngineBridge.cs" Link="Multi\Bridge\EngineBridge.cs" />
+    <Compile Include="..\MarvelChampionsPC.Mobile\Bridge\MenuState.cs" Link="Multi\Bridge\MenuState.cs" />
+    <Compile Include="..\MarvelChampionsPC.Mobile\Bridge\DeckImport.cs" Link="Multi\Bridge\DeckImport.cs" />
+    <Compile Include="..\MarvelChampionsPC.Mobile\Bridge\IWebPresenter.cs" Link="Multi\Bridge\IWebPresenter.cs" />
+    <Compile Include="..\MarvelChampionsPC.Mobile\Bridge\MultiHost.cs" Link="Multi\Bridge\MultiHost.cs" />
   </ItemGroup>
 
   <ItemGroup>

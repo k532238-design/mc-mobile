@@ -360,6 +360,14 @@ namespace MarvelChampionsPC.Engine
         /// 못했다면"에 해당해 할인을 적용한다.
         /// </summary>
         public bool? LastGameWon { get; set; }
+        /// <summary>
+        /// 멀티 M-5a — 듀오 캠페인 영웅 쌍. 키는 "캠페인키|호스트(1P) 영웅키",
+        /// 값은 [호스트 영웅키, 게스트(2P) 영웅키]다. 캠페인 진행도는 호스트 슬롯
+        /// 하나에만 저장되므로, 다음 시나리오 로비에서 2P 영웅을 자동 선택하려면
+        /// 쌍 자체를 호스트 진행도에 따로 남겨야 한다. 구세이브에는 없으므로 빈 사전이다.
+        /// </summary>
+        public Dictionary<string, List<string>> CampaignDuoHeroes { get; set; } =
+            new Dictionary<string, List<string>>(StringComparer.Ordinal);
     }
 
     /// <summary>승리 한 판의 진행도 결과 — 새 기록과 새 해금.</summary>
@@ -1644,6 +1652,7 @@ namespace MarvelChampionsPC.Engine
         {
             HeroProgress hp = HeroRecord(heroKey);
             hp.Campaign = new CampaignSave();
+            ClearCampaignDuoHeroes(RedSkullCampaign, heroKey);
         }
 
         /// <summary>
@@ -1710,6 +1719,7 @@ namespace MarvelChampionsPC.Engine
             {
                 // k=1 → 0단계(스냅샷 없음). 새 캠페인으로 깨끗하게 되돌린다.
                 hp.Campaign = new CampaignSave();
+                ClearCampaignDuoHeroes(RedSkullCampaign, heroKey);
                 result.SnapshotExisted = true;
                 result.SnapshotRestored = true;
                 result.Applied = true;
@@ -2010,23 +2020,25 @@ namespace MarvelChampionsPC.Engine
                     if (kv.Value.Campaign != null && kv.Value.Campaign.Completed)
                     {
                         kv.Value.Campaign = new CampaignSave();
+                        ClearCampaignDuoHeroes(RedSkullCampaign, kv.Key);
                         reset++;
                     }
                 }
-            if (Want(GmwCampaignKey)) reset += ResetCompletedSlots(Data.GmwCampaigns, c => c.Completed, () => new GmwCampaign(), Hero);
-            if (Want(MtsCampaignKey)) reset += ResetCompletedSlots(Data.MtsCampaigns, c => c.Completed, () => new MtsCampaign(), Hero);
-            if (Want(SmCampaignKey)) reset += ResetCompletedSlots(Data.SmCampaigns, c => c.Completed, () => new SmCampaign(), Hero);
-            if (Want(W6CampaignKey)) reset += ResetCompletedSlots(Data.W6Campaigns, c => c.Completed, () => new W6Campaign(), Hero);
-            if (Want(NeCampaignKey)) reset += ResetCompletedSlots(Data.W72Campaigns, c => c.Completed, () => new W72Campaign(), Hero);
-            if (Want(AoACampaignKey)) reset += ResetCompletedSlots(Data.AoACampaigns, c => c.Completed, () => new AoACampaign(), Hero);
-            if (Want(AoSCampaignKey)) reset += ResetCompletedSlots(Data.AoSCampaigns, c => c.Completed, () => new AoSCampaign(), Hero);
-            if (Want(FneCampaignKey)) reset += ResetCompletedSlots(Data.FneCampaigns, c => c.Completed, () => new FneCampaign(), Hero);
-            if (Want(MojoCampaignKey)) reset += ResetCompletedSlots(Data.MojoCampaigns, c => c.Completed, () => new MojoCampaign(), Hero);
+            if (Want(GmwCampaignKey)) reset += ResetCompletedSlots(Data.GmwCampaigns, c => c.Completed, () => new GmwCampaign(), Hero, h => ClearCampaignDuoHeroes(GmwCampaignKey, h));
+            if (Want(MtsCampaignKey)) reset += ResetCompletedSlots(Data.MtsCampaigns, c => c.Completed, () => new MtsCampaign(), Hero, h => ClearCampaignDuoHeroes(MtsCampaignKey, h));
+            if (Want(SmCampaignKey)) reset += ResetCompletedSlots(Data.SmCampaigns, c => c.Completed, () => new SmCampaign(), Hero, h => ClearCampaignDuoHeroes(SmCampaignKey, h));
+            if (Want(W6CampaignKey)) reset += ResetCompletedSlots(Data.W6Campaigns, c => c.Completed, () => new W6Campaign(), Hero, h => ClearCampaignDuoHeroes(W6CampaignKey, h));
+            if (Want(NeCampaignKey)) reset += ResetCompletedSlots(Data.W72Campaigns, c => c.Completed, () => new W72Campaign(), Hero, h => ClearCampaignDuoHeroes(NeCampaignKey, h));
+            if (Want(AoACampaignKey)) reset += ResetCompletedSlots(Data.AoACampaigns, c => c.Completed, () => new AoACampaign(), Hero, h => ClearCampaignDuoHeroes(AoACampaignKey, h));
+            if (Want(AoSCampaignKey)) reset += ResetCompletedSlots(Data.AoSCampaigns, c => c.Completed, () => new AoSCampaign(), Hero, h => ClearCampaignDuoHeroes(AoSCampaignKey, h));
+            if (Want(FneCampaignKey)) reset += ResetCompletedSlots(Data.FneCampaigns, c => c.Completed, () => new FneCampaign(), Hero, h => ClearCampaignDuoHeroes(FneCampaignKey, h));
+            if (Want(MojoCampaignKey)) reset += ResetCompletedSlots(Data.MojoCampaigns, c => c.Completed, () => new MojoCampaign(), Hero, h => ClearCampaignDuoHeroes(MojoCampaignKey, h));
             return reset;
         }
 
         private static int ResetCompletedSlots<T>(Dictionary<string, T> slots,
-            Func<T, bool> completed, Func<T> fresh, Func<string, bool> hero) where T : class
+            Func<T, bool> completed, Func<T> fresh, Func<string, bool> hero,
+            Action<string> onReset = null) where T : class
         {
             if (slots == null) return 0;
             int reset = 0;
@@ -2036,57 +2048,65 @@ namespace MarvelChampionsPC.Engine
                 T slot = slots[key];
                 if (slot == null || !completed(slot)) continue;
                 slots[key] = fresh();
+                if (onReset != null) onReset(key);
                 reset++;
             }
             return reset;
         }
 
-        /// <summary>v3.7 — 그 영웅이 그 캠페인을 2인(듀오)으로 진행 중인가.</summary>
+        /// <summary>v3.7 — 그 영웅이 그 캠페인을 2인(듀오)으로 진행 중인가.
+        /// 일부 구세이브는 Duo 표시가 없어 플레이어별 체력 2개로도 추론한다.</summary>
         public bool IsCampaignDuo(string heroKey, string campaignKey)
         {
             if (string.IsNullOrEmpty(campaignKey)) return false;
             if (campaignKey == GmwCampaignKey)
             {
                 GmwCampaign g = FindGmw(heroKey);
-                return g != null && g.Duo;
+                return g != null && (g.Duo || (g.PartyHp != null && g.PartyHp.Count > 1));
             }
             if (campaignKey == MtsCampaignKey)
             {
                 MtsCampaign m = FindMts(heroKey);
-                return m != null && m.Duo;
+                return m != null && (m.Duo || (m.PartyHp != null && m.PartyHp.Count > 1));
             }
             if (campaignKey == SmCampaignKey)
             {
                 SmCampaign s = FindSm(heroKey);
-                return s != null && s.Duo;
+                return s != null && (s.Duo || (s.PartyHp != null && s.PartyHp.Count > 1));
             }
             if (campaignKey == W6CampaignKey)
             {
                 W6Campaign w = FindW6(heroKey);
-                return w != null && w.Duo;
+                return w != null && (w.Duo || (w.PartyHp != null && w.PartyHp.Count > 1));
+            }
+            if (campaignKey == NeCampaignKey)
+            {
+                W72Campaign n = FindNe(heroKey);
+                // 구세이브에는 Duo 표시가 없어, 플레이어별 체력 2개로 듀오 진행을 추론한다.
+                return n != null && (n.Duo || (n.PartyHp != null && n.PartyHp.Count > 1));
             }
             if (campaignKey == AoACampaignKey)
             {
                 AoACampaign a = FindAoA(heroKey);
-                return a != null && a.Duo;
+                return a != null && (a.Duo || (a.PartyHp != null && a.PartyHp.Count > 1));
             }
             if (campaignKey == AoSCampaignKey)   // v3.16.14
             {
                 AoSCampaign a = FindAoS(heroKey);
-                return a != null && a.Duo;
+                return a != null && (a.Duo || (a.PartyHp != null && a.PartyHp.Count > 1));
             }
             if (campaignKey == FneCampaignKey)   // Wave 11
             {
                 FneCampaign a = FindFne(heroKey);
-                return a != null && a.Duo;
+                return a != null && (a.Duo || (a.PartyHp != null && a.PartyHp.Count > 1));
             }
             if (campaignKey == MojoCampaignKey)
             {
                 MojoCampaign a = FindMojo(heroKey);
-                return a != null && a.Duo;
+                return a != null && (a.Duo || (a.PartyHp != null && a.PartyHp.Count > 1));
             }
             CampaignSave c = FindCampaign(heroKey);
-            return c != null && c.Duo;
+            return c != null && (c.Duo || (c.PartyHp != null && c.PartyHp.Count > 1));
         }
 
         /// <summary>
@@ -2100,6 +2120,119 @@ namespace MarvelChampionsPC.Engine
             int stage = CampaignStageFor(heroKey, s.CampaignKey);
             if (stage <= 0) return false;
             return IsCampaignDuo(heroKey, s.CampaignKey) != duo;
+        }
+
+        private static string CampaignDuoHeroKey(string campaignKey, string hostHeroKey)
+        {
+            return (campaignKey ?? "") + "|" + (hostHeroKey ?? "");
+        }
+
+        /// <summary>
+        /// 멀티 M-5a — 듀오 캠페인 시작 때 호스트(1P)·게스트(2P) 영웅 쌍을
+        /// 호스트 진행도에 기록하고, 해당 캠페인 슬롯도 듀오로 표시한다.
+        /// 게스트 기기에는 캠페인 진행도를 저장하지 않는다. 게스트의 보상·마켓·
+        /// 의무 같은 플레이어별 기록은 기존처럼 호스트 슬롯 안의 게스트 영웅 키
+        /// 기록(CampaignPlayerKey)으로 들어간다.
+        /// </summary>
+        public void RecordCampaignDuoHeroes(string campaignKey, string hostHeroKey, string guestHeroKey)
+        {
+            if (string.IsNullOrEmpty(campaignKey) || string.IsNullOrEmpty(hostHeroKey) ||
+                string.IsNullOrEmpty(guestHeroKey)) return;
+            if (Data.CampaignDuoHeroes == null)
+                Data.CampaignDuoHeroes = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            Data.CampaignDuoHeroes[CampaignDuoHeroKey(campaignKey, hostHeroKey)] =
+                new List<string> { hostHeroKey, guestHeroKey };
+            SetCampaignDuoFlag(campaignKey, hostHeroKey);
+        }
+
+        private void SetCampaignDuoFlag(string campaignKey, string hostHeroKey)
+        {
+            if (campaignKey == GmwCampaignKey) { GmwOf(hostHeroKey).Duo = true; return; }
+            if (campaignKey == MtsCampaignKey) { MtsOf(hostHeroKey).Duo = true; return; }
+            if (campaignKey == SmCampaignKey) { SmOf(hostHeroKey).Duo = true; return; }
+            if (campaignKey == W6CampaignKey) { W6Of(hostHeroKey).Duo = true; return; }
+            if (campaignKey == NeCampaignKey) { NeOf(hostHeroKey).Duo = true; return; }
+            if (campaignKey == AoACampaignKey) { AoAOf(hostHeroKey).Duo = true; return; }
+            if (campaignKey == AoSCampaignKey) { AoSOf(hostHeroKey).Duo = true; return; }
+            if (campaignKey == FneCampaignKey) { FneOf(hostHeroKey).Duo = true; return; }
+            if (campaignKey == MojoCampaignKey) { MojoOf(hostHeroKey).Duo = true; return; }
+            CampaignOf(hostHeroKey).Duo = true;
+        }
+
+        /// <summary>캠페인 초기화·완료 자동 초기화 때 저장된 듀오 영웅 쌍도 지운다.</summary>
+        public void ClearCampaignDuoHeroes(string campaignKey, string hostHeroKey)
+        {
+            if (Data.CampaignDuoHeroes == null) return;
+            Data.CampaignDuoHeroes.Remove(CampaignDuoHeroKey(campaignKey, hostHeroKey));
+        }
+
+        /// <summary>
+        /// 멀티 M-5a — 이 호스트 영웅 슬롯의 듀오 캠페인 영웅 쌍 [호스트, 게스트].
+        /// 저장된 쌍이 없으면 구세이브 폴백으로 레드 스컬·GMW의 플레이어별 기록
+        /// 키에서 게스트 영웅을 추론한다. 솔로로 진행 중인 슬롯에서는 돌려주지 않는다.
+        /// </summary>
+        public List<string> CampaignDuoHeroPair(string campaignKey, string hostHeroKey)
+        {
+            if (string.IsNullOrEmpty(campaignKey) || string.IsNullOrEmpty(hostHeroKey)) return null;
+            int stage = CampaignStageFor(hostHeroKey, campaignKey);
+            bool duo = IsCampaignDuo(hostHeroKey, campaignKey);
+            if (stage > 0 && !duo) return null;
+
+            List<string> pair;
+            if (Data.CampaignDuoHeroes != null &&
+                Data.CampaignDuoHeroes.TryGetValue(CampaignDuoHeroKey(campaignKey, hostHeroKey), out pair) &&
+                pair != null && pair.Count == 2 && pair[0] == hostHeroKey &&
+                !string.IsNullOrEmpty(pair[1]))
+                return new List<string>(pair);
+
+            if (!duo) return null;
+            string guest = null;
+            if (campaignKey == RedSkullCampaign)
+            {
+                CampaignSave save = FindCampaign(hostHeroKey);
+                if (save != null) guest = GuestHeroFromRecordKeys(save.Players.Keys, hostHeroKey);
+            }
+            else if (campaignKey == GmwCampaignKey)
+            {
+                GmwCampaign save = FindGmw(hostHeroKey);
+                if (save != null) guest = GuestHeroFromRecordKeys(save.Players.Keys, hostHeroKey);
+            }
+            return string.IsNullOrEmpty(guest) ? null : new List<string> { hostHeroKey, guest };
+        }
+
+        private static string GuestHeroFromRecordKeys(IEnumerable<string> keys, string hostHeroKey)
+        {
+            string sameHeroGuest = null;
+            foreach (string key in keys ?? Enumerable.Empty<string>())
+            {
+                if (string.IsNullOrEmpty(key) || key == hostHeroKey) continue;
+                if (key == hostHeroKey + "#2") { sameHeroGuest = hostHeroKey; continue; }
+                return key.EndsWith("#2", StringComparison.Ordinal)
+                    ? key.Substring(0, key.Length - 2) : key;
+            }
+            return sameHeroGuest;
+        }
+
+        /// <summary>캠페인 키의 호스트 영웅별 듀오 영웅 쌍(메뉴 campHeroesByHero용).</summary>
+        public Dictionary<string, List<string>> CampaignDuoHeroPairs(string campaignKey)
+        {
+            var result = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            if (string.IsNullOrEmpty(campaignKey)) return result;
+            var hosts = new HashSet<string>(StringComparer.Ordinal);
+            if (Data.CampaignDuoHeroes != null)
+            {
+                string prefix = campaignKey + "|";
+                foreach (string key in Data.CampaignDuoHeroes.Keys)
+                    if (key != null && key.StartsWith(prefix, StringComparison.Ordinal))
+                        hosts.Add(key.Substring(prefix.Length));
+            }
+            foreach (string host in Data.Heroes.Keys) hosts.Add(host);
+            foreach (string host in hosts)
+            {
+                List<string> pair = CampaignDuoHeroPair(campaignKey, host);
+                if (pair != null && pair.Count == 2) result[host] = pair;
+            }
+            return result;
         }
 
         /// <summary>
@@ -3100,6 +3233,18 @@ namespace MarvelChampionsPC.Engine
                 foreach (KeyValuePair<string, int> kv in d.Campaigns) w.WriteNumber(kv.Key, kv.Value);
                 w.WriteEndObject();
 
+                // 멀티 M-5a — 듀오 캠페인 영웅 쌍(호스트 슬롯 기준).
+                w.WriteStartObject("campaignDuoHeroes");
+                if (d.CampaignDuoHeroes != null)
+                    foreach (KeyValuePair<string, List<string>> kv in d.CampaignDuoHeroes)
+                    {
+                        if (kv.Value == null || kv.Value.Count != 2) continue;
+                        w.WriteStartArray(kv.Key);
+                        foreach (string hero in kv.Value) w.WriteStringValue(hero ?? "");
+                        w.WriteEndArray();
+                    }
+                w.WriteEndObject();
+
                 // v2.7 — 갤럭시의 수배자들 캠페인(레드 스컬 CampaignSave 와 분리된 슬롯).
                 w.WriteStartObject("gmwCampaigns");
                 foreach (KeyValuePair<string, GmwCampaign> gkv in d.GmwCampaigns)
@@ -3603,6 +3748,7 @@ namespace MarvelChampionsPC.Engine
                     w.WriteStartObject(nkv.Key);
                     w.WriteNumber("stage", nc.Stage);
                     w.WriteBoolean("completed", nc.Completed);
+                    w.WriteBoolean("duo", nc.Duo);
                     w.WriteBoolean("failed", nc.Failed);
                     if (nc.ExpertCampaign.HasValue) w.WriteBoolean("expertCampaign", nc.ExpertCampaign.Value);
                     if (nc.VillainExpert.HasValue) w.WriteBoolean("villainExpert", nc.VillainExpert.Value);
@@ -3664,6 +3810,18 @@ namespace MarvelChampionsPC.Engine
                 foreach (JsonProperty p in cp.EnumerateObject())
                     if (p.Value.ValueKind == JsonValueKind.Number) d.Campaigns[p.Name] = p.Value.GetInt32();
 
+            // 멀티 M-5a — 듀오 캠페인 영웅 쌍(구세이브에는 없음).
+            if (root.TryGetProperty("campaignDuoHeroes", out JsonElement cdh) && cdh.ValueKind == JsonValueKind.Object)
+                foreach (JsonProperty p in cdh.EnumerateObject())
+                {
+                    if (p.Value.ValueKind != JsonValueKind.Array) continue;
+                    var pair = new List<string>();
+                    foreach (JsonElement e in p.Value.EnumerateArray())
+                        if (e.ValueKind == JsonValueKind.String) pair.Add(e.GetString());
+                    if (pair.Count == 2 && !string.IsNullOrEmpty(pair[0]) && !string.IsNullOrEmpty(pair[1]))
+                        d.CampaignDuoHeroes[p.Name] = pair;
+                }
+
             // v3.16.10 — 에이지 오브 아포칼립스 캠페인 슬롯.
             if (root.TryGetProperty("aoaCampaigns", out JsonElement acp) && acp.ValueKind == JsonValueKind.Object)
             {
@@ -3710,6 +3868,7 @@ namespace MarvelChampionsPC.Engine
                     {
                         Stage = Int(n.Value, "stage"),
                         Completed = Bool(n.Value, "completed"),
+                        Duo = Bool(n.Value, "duo"),
                         Failed = Bool(n.Value, "failed"),
                         ExpertCampaign = BoolOrNull(n.Value, "expertCampaign"),
                         VillainExpert = BoolOrNull(n.Value, "villainExpert"),

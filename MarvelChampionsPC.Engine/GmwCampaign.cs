@@ -16,7 +16,9 @@ namespace MarvelChampionsPC.Engine
     {
         public int Units { get; set; }
         public List<string> Market { get; set; } = new List<string>();
-        public GmwPlayerRecord Clone() => new GmwPlayerRecord { Units = Units, Market = new List<string>(Market) };
+        /// <summary>구매 시점의 클리어 단계(코드→Stage). 이번 단계 구매분만 롤백 가능(2026-12-27). 옛 세이브는 비어 있어 롤백 불가.</summary>
+        public Dictionary<string, int> MarketStages { get; set; } = new Dictionary<string, int>();
+        public GmwPlayerRecord Clone() => new GmwPlayerRecord { Units = Units, Market = new List<string>(Market), MarketStages = new Dictionary<string, int>(MarketStages ?? new Dictionary<string, int>()) };
     }
 
     public sealed class GmwCampaign
@@ -219,6 +221,7 @@ namespace MarvelChampionsPC.Engine
         public void ResetGmw(string heroKey)
         {
             Data.GmwCampaigns[heroKey] = new GmwCampaign();
+            ClearCampaignDuoHeroes(GmwCampaignKey, heroKey);
         }
 
         /// <summary>k번 시나리오부터 되돌린다(k=1 이면 처음부터).</summary>
@@ -232,6 +235,7 @@ namespace MarvelChampionsPC.Engine
             if (target <= 0)
             {
                 Data.GmwCampaigns[heroKey] = new GmwCampaign();
+                ClearCampaignDuoHeroes(GmwCampaignKey, heroKey);
                 return Data.GmwCampaigns[heroKey];
             }
             if (c.Snapshots.TryGetValue(target, out GmwSnapshot snap) && snap != null)
@@ -342,6 +346,24 @@ namespace MarvelChampionsPC.Engine
             if (rec.Units < cost) return false;
             rec.Units -= cost;
             rec.Market.Add(code);
+            if (rec.MarketStages == null) rec.MarketStages = new Dictionary<string, int>();
+            rec.MarketStages[code] = c.Stage;
+            c.SyncLegacy(heroKey);
+            if (c.Stage >= 1) c.Snapshots[c.Stage] = GmwSnapshotOf(c);
+            return true;
+        }
+
+        /// <summary>마켓 롤백 — 이번 단계(마지막 클리어 이후)에 산 카드만 취소하고 유닛 환불. 시나리오를 깨고 넘어간 구매분은 불가.</summary>
+        public bool GmwRefundMarket(string heroKey, string code, string playerKey = null)
+        {
+            GmwCampaign c = GmwOf(heroKey);
+            GmwPlayerRecord rec = c.FindRecord(string.IsNullOrEmpty(playerKey) ? heroKey : playerKey);
+            if (rec == null || rec.Market == null || !rec.Market.Contains(code)) return false;
+            if (rec.MarketStages == null || !rec.MarketStages.TryGetValue(code, out int boughtStage) || boughtStage != c.Stage) return false;
+            int cost = GmwMarketCost(code);
+            rec.Market.Remove(code);
+            rec.MarketStages.Remove(code);
+            rec.Units += cost;
             c.SyncLegacy(heroKey);
             if (c.Stage >= 1) c.Snapshots[c.Stage] = GmwSnapshotOf(c);
             return true;
@@ -734,38 +756,44 @@ namespace MarvelChampionsPC.Engine
             {
                 string playerKey = CampaignPlayerKey(pl.Index);
                 GmwPlayerRecord rec = save.RecordFor(playerKey);
+                // 장바구니 방식(2026-12-27): 카드를 눌러 고르고, '그만 산다'를 누르면 고른 것들이 한꺼번에 구매된다.
+                var cart = new List<string>();
                 int guard = 0;
-                // v3.11 — 승리 처리(Win) 뒤에 부르므로 GameEnded 는 이미 true다.
-                while (guard++ < 30 && rec.Units > 0)
+                while (guard++ < 60)
                 {
-                    // 그룹 전체 한도: 누가 보유한 마켓 카드든 풀에서 뺀다(레거시 기록 포함).
+                    int cartCost = cart.Sum(c => Progress.GmwMarketCost(c));
                     var pool = Progress.GmwMarketPool()
                         .Where(code => !(save.Market != null && save.Market.Contains(code)))
                         .Where(code => !save.Players.Values.Any(r => r != null && r.Market != null && r.Market.Contains(code)))
-                        .Where(code => Progress.GmwMarketCost(code) <= rec.Units)
+                        .Where(code => cart.Contains(code) || Progress.GmwMarketCost(code) <= rec.Units - cartCost)
                         .ToList();
                     if (pool.Count == 0) break;
                     var p = new ChoicePrompt
                     {
                         Title = "마켓",
-                        Message = $"{pl.Label} — 유닛 {rec.Units} — 살 카드를 고르세요. (건너뛰면 남은 유닛은 다음 시나리오로)",
+                        Message = $"{pl.Label} — 유닛 {rec.Units} (고른 합계 {cartCost}) — 카드를 눌러 고르세요. '그만 산다'를 누르면 고른 카드가 구매됩니다.",
                         CancelLabel = "그만 산다",
-                        AfterGame = true   // v3.11 — 승리 처리 뒤에 물어야 Choose 가 취소로 끝나지 않는다
+                        AfterGame = true
                     };
                     p.PlayerIndex = pl.Index;
                     p.PlayerLabel = pl.Label;
                     foreach (string code in pool)
                     {
                         CardDef d = CardDatabase.Get(code);
-                        p.Add(d.Ko, code, $"유닛 {Progress.GmwMarketCost(code)} · {d.TypeName}");
+                        string mark = cart.Contains(code) ? "✓ " : "";
+                        p.Add(mark + d.Ko, code, $"유닛 {Progress.GmwMarketCost(code)} · {d.TypeName}" + (cart.Contains(code) ? " · 고른 카드 (다시 누르면 취소)" : ""));
                         p.Options[p.Options.Count - 1].CardCode = code;
                     }
                     int pick = Choose(p);
                     if (pick < 0 || pick >= pool.Count) break;
                     string chosen = pool[pick];
-                    if (Progress.GmwBuyMarket(Setup.HeroKey, chosen, playerKey))
-                        Say($"마켓: {Josa.Iga(pl.Label)} {Josa.Eul(CardDatabase.Get(chosen).Ko)} 구입했습니다. (남은 유닛 {rec.Units})");
-                    else break;
+                    if (cart.Contains(chosen)) cart.Remove(chosen);
+                    else cart.Add(chosen);
+                }
+                foreach (string code in cart)
+                {
+                    if (Progress.GmwBuyMarket(Setup.HeroKey, code, playerKey))
+                        Say($"마켓: {Josa.Iga(pl.Label)} {Josa.Eul(CardDatabase.Get(code).Ko)} 구입했습니다. (남은 유닛 {rec.Units})");
                 }
                 if (rec.Market.Count > 0)
                     Say($"{pl.Label} 캠페인 마켓 카드: {string.Join(", ", rec.Market.Select(c => CardDatabase.Get(c).Ko))} · 남은 유닛 {rec.Units}");
