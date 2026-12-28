@@ -44,8 +44,8 @@ const HANDLER_CS = join(ROOT, 'MarvelChampionsPC.Mobile', 'Pack', 'PackSchemeHan
 const DEFAULT_OUT = join(ROOT, 'MarvelChampionsPC.Mobile', 'web.pak');
 const OBFUSCATOR_VERSION = '4.1.1';
 
-const JS_FILES = ['js/bridge.js', 'js/sound.js', 'js/menu.js', 'js/app.js'];
-const CSS_FILES = ['css/theme.css', 'css/menu.css'];
+const JS_FILES = ['js/bridge.js', 'js/sound.js', 'js/menu.js', 'js/app.js', 'js/multi-lobby.js'];
+const CSS_FILES = ['css/theme.css', 'css/menu.css', 'css/multi-lobby.css'];
 const PREVIEW_JS = ['js/preview.js', 'js/board_preview.js', 'js/menu_preview.js'];
 // 팩 바이트에 이 평문이 보이면 암호화가 새는 것이다(자체 검증용 표본).
 const PLAINTEXT_MARKERS = [
