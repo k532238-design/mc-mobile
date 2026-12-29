@@ -65,6 +65,27 @@ namespace MarvelChampionsPC.EngineTests
             return m;
         }
 
+        // 빌런 간접 공격(샌드맨) 테스트용 — 시나리오 게임. 부스트 아이콘 0인 카드를 덱 맨 위에 둔다.
+        private static Game IADVillainGame(StubUi ui, string scenario, Difficulty diff, string module, string hero, int seed)
+        {
+            Game g = NewSetup(ui, scenario, diff, module, hero, seed);
+            g.Form = Form.Hero;
+            g.Play.Clear(); g.Minions.Clear(); g.Hand.Clear();
+            g.Identity.Exhausted = false;
+            g.Identity.Damage = 0;
+            g.Identity.Status = 0;
+            g.EncounterDeck.Insert(0, g.NewCard("01186"));   // 부스트 아이콘 0
+            return g;
+        }
+
+        // ★부스트 27122(심비오트 괴수)를 조우 덱 맨 위에 둔다 (부스트 아이콘 3 + 간접 전환).
+        private static void IADStackBoost(Game g, string code)
+        {
+            Card boost = g.NewCard(code);
+            boost.Zone = Zone.EncounterDeck;
+            g.EncounterDeck.Insert(0, boost);
+        }
+
         private static void IndirectAttackDefense20261229(StubUi ui)
         {
             Section("2026-12-29 — 간접 피해 하수인 공격의 방어 선언 (스타샤크 16137)");
@@ -195,6 +216,195 @@ namespace MarvelChampionsPC.EngineTests
                 Check(g.Identity.Damage == idDmg + 1 && ally.Damage == 1,
                     "6) 스타샤크 부스트 ★: 당신이 조종하는 각 캐릭터에게 피해 1 (기존 그대로)",
                     $"hero+={g.Identity.Damage - idDmg} ally={ally.Damage}");
+            }
+
+            Section("2026-12-29 — 빌런 간접 공격(샌드맨 I/II · 파이로 46025 · ★부스트 27122)의 방어 선언");
+
+            // ── 7) 샌드맨 (I) 모래 폭격 — 영웅 방어(캡틴 마블 DEF 1, 공격 2+부스트 0=2) → 남은 간접 1점
+            {
+                Game g = IADVillainGame(ui, "sandman", Difficulty.Normal, "down_to_earth", "captain-marvel", 62911);
+                Check(g.Villain != null && g.Villain.Def.Code == "27061", "7) 샌드맨 (I) 시나리오 셋업",
+                    g.Villain == null ? "빌런 없음" : g.Villain.Def.Code);
+                int counters0 = g.SmSandCounters;
+                ui.Prompts.Clear();
+                ui.Chooser = IADChooser("hero", g.Identity);
+                g.VillainActivation();
+                Check(ui.Prompts.Any(p => p.Mode == ChoiceMode.Defense),
+                    "7) 샌드맨 (I) 영웅 방어: 방어 선택 창이 열린다");
+                var assign7 = ui.Prompts.FirstOrDefault(p => p.Mode == ChoiceMode.TargetCharacter);
+                Check(assign7 != null && assign7.Message.Contains("남은 피해 1점"),
+                    "7) 샌드맨 (I) 영웅 방어: 남은 간접 피해 1점만 배정 창 (2-1)",
+                    assign7 == null ? "없음" : assign7.Message);
+                Check(g.Identity.Damage == 1, "7) 샌드맨 (I) 영웅 방어: 간접 피해 1점만 들어온다 (2-1)",
+                    "damage=" + g.Identity.Damage);
+                Check(!g.LastAttackUndefended && g.LastDefendingCharacter == g.Identity,
+                    "7) 샌드맨 (I) 영웅 방어: 방어한 공격으로 기록된다");
+                Check(g.Identity.Exhausted, "7) 샌드맨 (I) 영웅 방어: 기본 방어로 소진");
+                Check(g.SmSandCounters == counters0 + 1,
+                    "7) 샌드맨 (I): 아이덴티티가 피해를 받아 밀려드는 모래 해결",
+                    $"{counters0} → {g.SmSandCounters}");
+            }
+
+            // ── 8) 샌드맨 (I) — 스파이더맨 DEF 3 ≥ 공격 2 → 남은 간접 0점, 배정 창 없음, 밀려드는 모래 없음
+            {
+                Game g = IADVillainGame(ui, "sandman", Difficulty.Normal, "down_to_earth", "spider-man", 62912);
+                int counters0 = g.SmSandCounters;
+                ui.Prompts.Clear();
+                ui.Chooser = IADChooser("hero", g.Identity);
+                g.VillainActivation();
+                Check(ui.Prompts.Any(p => p.Mode == ChoiceMode.Defense),
+                    "8) 샌드맨 (I) 영웅 방어: 방어 선택 창이 열린다");
+                Check(!ui.Prompts.Any(p => p.Mode == ChoiceMode.TargetCharacter),
+                    "8) 샌드맨 (I) 영웅 방어: 남은 피해 0 — 피해 배정 창이 열리지 않는다");
+                Check(g.Identity.Damage == 0, "8) 샌드맨 (I) 영웅 방어: 피해 0 (2-3)",
+                    "damage=" + g.Identity.Damage);
+                Check(!g.LastAttackUndefended && g.Identity.Exhausted,
+                    "8) 샌드맨 (I) 영웅 방어: 방어한 공격 · 기본 방어로 소진");
+                Check(g.SmSandCounters == counters0,
+                    "8) 샌드맨 (I): 피해를 받지 않아 밀려드는 모래 없음",
+                    $"{counters0} → {g.SmSandCounters}");
+            }
+
+            // ── 9) 샌드맨 (I) 무방어 → 공격 2점 전체가 간접 피해로 배정
+            {
+                Game g = IADVillainGame(ui, "sandman", Difficulty.Normal, "down_to_earth", "captain-marvel", 62913);
+                ui.Prompts.Clear();
+                ui.Chooser = IADChooser("none", g.Identity);
+                g.VillainActivation();
+                Check(ui.Prompts.Any(p => p.Mode == ChoiceMode.Defense),
+                    "9) 샌드맨 (I) 무방어: 방어 선택 창이 열린다");
+                var assigns9 = ui.Prompts.Where(p => p.Mode == ChoiceMode.TargetCharacter).ToList();
+                Check(assigns9.Count == 2 && assigns9[0].Message.Contains("남은 피해 2점"),
+                    "9) 샌드맨 (I) 무방어: 공격력 2점 전체가 간접 피해로 배정",
+                    assigns9.Count == 0 ? "배정 창 없음" : assigns9.Count + " / " + assigns9[0].Message);
+                Check(g.Identity.Damage == 2, "9) 샌드맨 (I) 무방어: 간접 피해 2점",
+                    "damage=" + g.Identity.Damage);
+                Check(g.LastAttackUndefended && !g.Identity.Exhausted,
+                    "9) 샌드맨 (I) 무방어: LastAttackUndefended == true · 소진 없음");
+            }
+
+            // ── 10) 샌드맨 (II) 모래 폭격(전문가) — 영웅 방어(캡틴 아메리카 DEF 2, 공격 3) → 남은 간접 1점
+            {
+                Game g = IADVillainGame(ui, "sandman", Difficulty.Expert, "down_to_earth", "captain-america", 62914);
+                Check(g.Villain != null && g.Villain.Def.Code == "27062", "10) 샌드맨 (II) 전문가 셋업",
+                    g.Villain == null ? "빌런 없음" : g.Villain.Def.Code);
+                ui.Prompts.Clear();
+                ui.Chooser = IADChooser("hero", g.Identity);
+                g.VillainActivation();
+                Check(ui.Prompts.Any(p => p.Mode == ChoiceMode.Defense),
+                    "10) 샌드맨 (II) 영웅 방어: 방어 선택 창이 열린다");
+                var assign10 = ui.Prompts.FirstOrDefault(p => p.Mode == ChoiceMode.TargetCharacter);
+                Check(assign10 != null && assign10.Message.Contains("남은 피해 1점"),
+                    "10) 샌드맨 (II) 영웅 방어: 남은 간접 피해 1점만 배정 창 (3-2)",
+                    assign10 == null ? "없음" : assign10.Message);
+                Check(g.Identity.Damage == 1 && !g.LastAttackUndefended && g.Identity.Exhausted,
+                    "10) 샌드맨 (II) 영웅 방어: 간접 1점 · 방어 성립 · 소진",
+                    $"damage={g.Identity.Damage} undef={g.LastAttackUndefended}");
+            }
+
+            // ── 11) 샌드맨 (II) 카드 효과 공격(Encounter.VillainAttacks) — 무방어 → 3점 전체 간접
+            {
+                Game g = IADVillainGame(ui, "sandman", Difficulty.Expert, "down_to_earth", "captain-america", 62915);
+                ui.Prompts.Clear();
+                ui.Chooser = IADChooser("none", g.Identity);
+                g.VillainAttacks("테스트");
+                Check(ui.Prompts.Any(p => p.Mode == ChoiceMode.Defense),
+                    "11) 샌드맨 (II) 카드 효과 공격: 방어 선택 창이 열린다");
+                var assign11 = ui.Prompts.FirstOrDefault(p => p.Mode == ChoiceMode.TargetCharacter);
+                Check(assign11 != null && assign11.Message.Contains("남은 피해 3점"),
+                    "11) 샌드맨 (II) 카드 효과 공격 무방어: 3점 전체 간접 배정",
+                    assign11 == null ? "없음" : assign11.Message);
+                Check(g.Identity.Damage == 3 && g.LastAttackUndefended,
+                    "11) 샌드맨 (II) 카드 효과 공격 무방어: 간접 3점 · 방어되지 않은 공격",
+                    $"damage={g.Identity.Damage} undef={g.LastAttackUndefended}");
+            }
+
+            // ── 12) 파이로(46025) 영웅 방어(캡틴 아메리카 DEF 2, 공격 3) → 남은 간접 1점
+            {
+                Game g = IADGame(ui, "captain-america", 62916);
+                Card pyro = IADMinion(g, "46025");
+                ui.Prompts.Clear();
+                ui.Chooser = IADChooser("hero", g.Identity);
+                g.MinionAttack(pyro);
+                Check(ui.Prompts.Any(p => p.Mode == ChoiceMode.Defense),
+                    "12) 파이로 영웅 방어: 방어 선택 창이 열린다");
+                var assign12 = ui.Prompts.FirstOrDefault(p => p.Mode == ChoiceMode.TargetCharacter);
+                Check(assign12 != null && assign12.Message.Contains("남은 피해 1점"),
+                    "12) 파이로 영웅 방어: 남은 간접 피해 1점만 배정 창 (3-2)",
+                    assign12 == null ? "없음" : assign12.Message);
+                Check(g.Identity.Damage == 1 && !g.LastAttackUndefended && g.Identity.Exhausted,
+                    "12) 파이로 영웅 방어: 간접 1점 · 방어 성립 · 소진",
+                    $"damage={g.Identity.Damage} undef={g.LastAttackUndefended}");
+            }
+
+            // ── 13) 파이로(46025) 무방어 → 공격 3점 전체 간접
+            {
+                Game g = IADGame(ui, "captain-america", 62917);
+                Card pyro = IADMinion(g, "46025");
+                ui.Prompts.Clear();
+                ui.Chooser = IADChooser("none", g.Identity);
+                g.MinionAttack(pyro);
+                Check(ui.Prompts.Any(p => p.Mode == ChoiceMode.Defense),
+                    "13) 파이로 무방어: 방어 선택 창이 열린다");
+                var assigns13 = ui.Prompts.Where(p => p.Mode == ChoiceMode.TargetCharacter).ToList();
+                Check(assigns13.Count == 3 && assigns13[0].Message.Contains("남은 피해 3점"),
+                    "13) 파이로 무방어: 3점 전체 간접 배정",
+                    assigns13.Count == 0 ? "배정 창 없음" : assigns13.Count + " / " + assigns13[0].Message);
+                Check(g.Identity.Damage == 3 && g.LastAttackUndefended && !g.Identity.Exhausted,
+                    "13) 파이로 무방어: 간접 3점 · 방어되지 않은 공격 · 소진 없음",
+                    $"damage={g.Identity.Damage} undef={g.LastAttackUndefended}");
+            }
+
+            // ── 14) ★부스트 27122 전환 — 방어 선언 유지 → DEF 2 차감 후 남은 간접 3점 (방어 되돌림 없음)
+            {
+                Game g = IADGame(ui, "captain-america", 62918);
+                IADStackBoost(g, "27122");   // 부스트 3 + 간접 전환 → 라이노 2+3=5
+                ui.Prompts.Clear();
+                ui.Chooser = IADChooser("hero", g.Identity);
+                g.VillainAttacks("테스트");
+                Check(ui.Prompts.Any(p => p.Mode == ChoiceMode.Defense),
+                    "14) 27122 영웅 방어: 방어 선택 창이 열린다");
+                var assign14 = ui.Prompts.FirstOrDefault(p => p.Mode == ChoiceMode.TargetCharacter);
+                Check(assign14 != null && assign14.Message.Contains("남은 피해 3점"),
+                    "14) 27122 영웅 방어: DEF 2 차감 후 남은 간접 피해 3점 배정 창 (5-2)",
+                    assign14 == null ? "없음" : assign14.Message);
+                Check(g.Identity.Damage == 3, "14) 27122 영웅 방어: 간접 피해 3점",
+                    "damage=" + g.Identity.Damage);
+                Check(g.Identity.Exhausted && !g.LastAttackUndefended && g.LastDefendingCharacter == g.Identity,
+                    "14) 27122 영웅 방어: 방어 선언·소진이 유지된다(되돌리지 않는다)",
+                    $"exhausted={g.Identity.Exhausted} undef={g.LastAttackUndefended}");
+            }
+
+            // ── 15) ★부스트 27122 전환 — 빌런 활성화 경로에서도 방어 선언 유지 → 남은 간접 3점
+            {
+                Game g = IADGame(ui, "captain-america", 62919);
+                IADStackBoost(g, "27122");
+                ui.Prompts.Clear();
+                ui.Chooser = IADChooser("hero", g.Identity);
+                g.VillainActivation();
+                var assign15 = ui.Prompts.FirstOrDefault(p => p.Mode == ChoiceMode.TargetCharacter);
+                Check(assign15 != null && assign15.Message.Contains("남은 피해 3점"),
+                    "15) 27122 활성화 영웅 방어: 남은 간접 피해 3점 배정 창 (5-2)",
+                    assign15 == null ? "없음" : assign15.Message);
+                Check(g.Identity.Damage == 3 && g.Identity.Exhausted && !g.LastAttackUndefended,
+                    "15) 27122 활성화 영웅 방어: 간접 3점 · 방어 유지",
+                    $"damage={g.Identity.Damage} undef={g.LastAttackUndefended}");
+            }
+
+            // ── 16) ★부스트 27122 전환 — 무방어 → 5점 전체 간접
+            {
+                Game g = IADGame(ui, "captain-america", 62920);
+                IADStackBoost(g, "27122");
+                ui.Prompts.Clear();
+                ui.Chooser = IADChooser("none", g.Identity);
+                g.VillainAttacks("테스트");
+                var assign16 = ui.Prompts.FirstOrDefault(p => p.Mode == ChoiceMode.TargetCharacter);
+                Check(assign16 != null && assign16.Message.Contains("남은 피해 5점"),
+                    "16) 27122 무방어: 5점 전체 간접 배정",
+                    assign16 == null ? "없음" : assign16.Message);
+                Check(g.Identity.Damage == 5 && g.LastAttackUndefended && !g.Identity.Exhausted,
+                    "16) 27122 무방어: 간접 5점 · 방어되지 않은 공격 · 소진 없음",
+                    $"damage={g.Identity.Damage} undef={g.LastAttackUndefended}");
             }
         }
     }

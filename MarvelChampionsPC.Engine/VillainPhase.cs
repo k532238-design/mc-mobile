@@ -1097,13 +1097,16 @@ namespace MarvelChampionsPC.Engine
             new Stack<(Card, Func<int>, List<Card>, bool)>();
         /// <summary>다음 DrawBoostCards가 조우 덱 맨 위 대신 쓸, 개시 시점에 뒷면으로 나눠 둔 부스트 카드.</summary>
         private List<Card> _preDealtBoostCards;
-        /// <summary>★부스트(27122)로 이번 공격이 간접 피해가 됐는가 — StrikeTarget에서 전환한다.</summary>
+        /// <summary>★부스트(27122)로 이번 공격이 간접 피해가 됐는가 — StrikeTarget 인터셉트에서 남은 피해만 배정한다.</summary>
         private bool _attackBecameIndirect;
         private int _indirectAttackAmount;
-        /// <summary>2026-12-29 — 간접 피해를 주는 하수인 공격(스타샤크 16137 등)의 방어 흐름.
+        /// <summary>2026-12-29 — 간접 피해를 주는 공격의 방어 흐름.
+        /// 하수인(스타샤크 16137 · 화염방사기 24037 · 라피도 50099 · 신드르 55019 등), 빌런(샌드맨 I/II
+        /// '모래 폭격'), 파이로(46025), 그리고 ★부스트 27122로 간접이 된 공격까지 —
         /// 방어 선언·부스트 공개·방어력 차감은 일반 적 공격(AttackPlayerCore)을 그대로 쓰고,
         /// StrikeTarget에서 남은 피해를 방어자/아이덴티티에게 직접 주지 않고 간접 피해로 배정한다
-        /// (RRG Indirect Damage — 간접 피해는 활성화 4단계, 방어 기회 뒤에 해결된다).</summary>
+        /// (RRG Indirect Damage — 간접 피해는 활성화 4단계, 방어 기회 뒤에 해결된다).
+        /// AttackPlayer 진입/종료에서 저장·복원하므로 이 공격 밖으로 새지 않는다.</summary>
         private bool _indirectAttackToAssign;
         private Card _indirectAttackAssigner;
         /// <summary>2026-12-26 — 부스트 결과창 표시 기준 override. 지연 부스트 등록 시점의
@@ -1339,11 +1342,14 @@ namespace MarvelChampionsPC.Engine
                 {
                     _attackBecameIndirect = true;
                     _indirectAttackAmount = amount;
-                    LastAttackUndefended = true;
+                    // 2026-12-29 — RRG Indirect Damage: "If an enemy's attack deals indirect damage, the
+                    // indirect damage is dealt during step four of the enemy activation (after players have
+                    // the opportunity to defend against the attack)." 부스트는 방어 선언·방어 보정 결정 뒤에
+                    // 공개되므로 이미 선언된 방어(또는 방어 기회)는 그대로 유효하다 — 되돌리지 않는다.
+                    // 기본 방어(DEF)·방지로 줄어든 뒤 남은 피해만 StrikeTarget 인터셉트가 간접 피해로 배정한다.
+                    _indirectAttackToAssign = true;
+                    _indirectAttackAssigner = src;
                     Say($"{(src != null ? src.Name : "적")}: 공격이 간접 피해 {amount}점을 줍니다. (심비오트 괴수 부스트)");
-                    // 정리3 항목13 — 간접 피해는 방어력으로 줄지 않으므로, 이 공격에
-                    // 소모된 방어자 소진·전문 방어(03033) 사용을 되돌린다.
-                    RollbackDefenseCommitment(src);
                 }
             }
         }
@@ -1594,6 +1600,8 @@ namespace MarvelChampionsPC.Engine
         /// 경우와 구분할 수 없어 방어자 본인만 대상으로 한다), 전문 방어는
         /// 버린 더미에 그대로 있을 때만 손으로 돌려준다. 방어자 기록도 지워
         /// 보복·방어한 뒤 라벨 반응이 간접 공격에 붙지 않게 한다.
+        /// 2026-12-29 RRG 정정 — 27122 전환도 방어 선언을 유지하므로 이 메서드는 더 이상
+        /// 호출하지 않는다(전환 뒤에는 DEF·방지로 줄고 남은 피해만 StrikeTarget이 간접으로 배정).
         /// </summary>
         private void RollbackDefenseCommitment(Card attacker)
         {
@@ -1638,18 +1646,31 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
-        /// 전환된 간접 피해를 지금 배정하고 전환 플래그를 소모한다. StrikeTarget을
-        /// 거치지 않고 끝나는 방어 분기(전량 방지·재집결 등)에서 호출해 간접
-        /// 피해가 사라지거나 다음 공격으로 새지 않게 한다.
+        /// StrikeTarget을 거치지 않고 끝나는 방어 분기(전량 방지·재집결 등)에서 간접 전환
+        /// 표시를 정리하고 소모한다. 2026-12-29 — RRG: 방어·방지로 남은 피해가 0인 분기는
+        /// assignAmount=0으로 불러 아무것도 배정하지 않는다(방어는 되돌리지 않는다).
+        /// 재집결처럼 공격이 계속되는 분기만 남은 피해(assignAmount)를 간접으로 배정한다.
+        /// 반환값은 ★부스트 27122 전환이 이 공격에 있었는가(구간16 준 피해 기록 생략 판정).
         /// </summary>
-        private bool ConsumeIndirectConversion(string source, Card attacker)
+        private bool ConsumeIndirectConversion(string source, Card attacker, int assignAmount = 0)
         {
-            if (!_attackBecameIndirect) return false;
+            bool converted = _attackBecameIndirect;
+            bool indirectAttack = _indirectAttackToAssign && ReferenceEquals(attacker, _indirectAttackAssigner);
+            if (!converted && !indirectAttack) return false;
             _attackBecameIndirect = false;
-            RecordGmwAttackStrike(null, 0);   // 구간16 — 간접 피해 배정은 단일 공격 피해가 아니다
-            AssignIndirectAttackDamage(_indirectAttackAmount, source, attacker);
+            _indirectAttackAmount = 0;
+            if (indirectAttack)
+            {
+                _indirectAttackToAssign = false;
+                _indirectAttackAssigner = null;
+            }
+            if (assignAmount > 0)
+            {
+                RecordGmwAttackStrike(null, 0);   // 구간16 — 간접 피해 배정은 단일 공격 피해가 아니다
+                AssignIndirectAttackDamage(assignAmount, source, attacker);
+            }
             Ui.Refresh();
-            return true;
+            return converted;
         }
 
         // ────────────────────────────────────────── 중첩 활성화 부스트 상태 스택 (v3.15.21 결정 9)
@@ -3374,49 +3395,43 @@ namespace MarvelChampionsPC.Engine
             BeginMockingbirdClaimScope();
             try
             {
-            // 샌드맨 (I)(II) '모래 폭격': 공격이 간접 피해를 준다.
-            // (III) '모래 파도'는 간접이 아니라 압살이다(위 overkill 판정).
-            if (IsSandmanScenario && Villain != null &&
-                (Villain.Def.Code == "27061" || Villain.Def.Code == "27062"))
-            {
-                // 모킹버드 예약은 부스트 공개 전에 확정한다(중첩 공격 가로채기 방지).
-                bool mockingbirdPrevent = ConsumeMockingbirdPendingForIndirect(Villain);
-                dmg += RevealPendingAttackBoostAmount(Villain, dmg);   // 구간5B — 간접 공격은 여기서 공개
-                ClearPendingDefenseLabelPreAttack(Villain);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
-                SmSandmanAttack(dmg, vname, mockingbirdPrevent);
-            }
-            // 웨이브5 재검사 C — 27122 ★부스트: 이번 공격은 간접 피해(방어 선언 없음).
-            // 구간5B — 부스트 공개 전에는 알 수 없어, 방어 선언 뒤 공개 지점에서 전환한다.
-            else if (SmBoostIndirectAttack)
-            {
-                SmBoostIndirectAttack = false;
-                // 모킹버드 예약은 부스트 공개 전에 확정한다(중첩 공격 가로채기 방지).
-                bool mockingbirdPrevent = ConsumeMockingbirdPendingForIndirect(Villain);
-                dmg += RevealPendingAttackBoostAmount(Villain, dmg);
-                ClearPendingDefenseLabelPreAttack(Villain);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
-                Say($"{vname}: 공격이 간접 피해 {dmg}점을 줍니다. (심비오트 괴수 부스트)");
-                var indirectSnapshot = SnapshotFriendlyCharacterDamage();
-                if (mockingbirdPrevent)
-                    Say($"모킹버드: 이 공격의 간접 피해 {dmg}점을 전부 방지합니다.");
-                else
-                    AssignIndirectAttackDamage(dmg, vname, Villain);   // 구간22 재검수 E7
-                RecordAttackDamagedCharacters(indirectSnapshot);
-                W113AfterEnemyAttack(Villain);   // Wave 11 구간 C — 간접 공격 뒤 강제 반응
-            }
+            // 2026-12-29 — RRG Indirect Damage: "If an enemy's attack deals indirect damage, the indirect
+            //   damage is dealt during step four of the enemy activation (after players have the opportunity
+            //   to defend against the attack)." 샌드맨 (I)(II) '모래 폭격'(27061·27062) 같은 빌런 간접 공격과
+            //   ★부스트 27122 전환도 방어 선언을 건너뛰거나 방어를 되돌리지 않는다. 일반 빌런 공격과 같은
+            //   방어 흐름(방어 선택 → 부스트 공개 → 기본 방어면 DEF 차감 → 남은 피해만 간접 배정)을 타고,
+            //   AttackPlayerCore가 공격자의 규칙을 보고 _indirectAttackToAssign을 세운다.
+            //   (III) '모래 파도'는 간접이 아니라 압살이다(위 overkill 판정).
             // 웨이브4 재검사 C — 건틀렛(21129)은 활성화 뒤 강제 반응이라 부스트 ★ 해결 뒤에
             //   처리한다(매드 타이탄 부스트로 놓인 스톤도 그때 함께 해결돼야 한다).
-            else
+            MtsDeferGauntlet = true;
+            // 웨이브7 검수 C — 시니스터의 최후 (3B): 활성화 공격도 호프를 향한다(방어 가능).
+            Card w72Target = w111Redirected == null && W72VillainAttackHitsHope() ? W72Hope : null;   // 잔존 근사 23 — 청각 전환이 호프 대상보다 우선
+            if (w72Target != null) Say($"{Josa.Iga(vname)} 호프 서머스를 공격합니다.");
+            // 웨이브5 재검사 C — 27122 ★부스트 전환은 부스트 공개 지점(RevealPendingAttackBoost)에서 판정한다.
+            //   여기까지 남아 있는 값은 부스트가 이미 공개된 레거시 경로일 때만 쓰인다 — 이번 공격만의 표시로 소비하고
+            //   공격이 끝나면 되돌린다.
+            bool preConvertedIndirect = SmBoostIndirectAttack;
+            SmBoostIndirectAttack = false;
+            bool prevIndirectAssign = _indirectAttackToAssign;
+            Card prevIndirectAssigner = _indirectAttackAssigner;
+            if (preConvertedIndirect) { _indirectAttackToAssign = true; _indirectAttackAssigner = Villain; }
+            try { AttackPlayer(dmg, overkill, false, vname, true, Villain, w72Target); }
+            finally
             {
-                MtsDeferGauntlet = true;
-                // 웨이브7 검수 C — 시니스터의 최후 (3B): 활성화 공격도 호프를 향한다(방어 가능).
-                Card w72Target = w111Redirected == null && W72VillainAttackHitsHope() ? W72Hope : null;   // 잔존 근사 23 — 청각 전환이 호프 대상보다 우선
-                if (w72Target != null) Say($"{Josa.Iga(vname)} 호프 서머스를 공격합니다.");
-                try { AttackPlayer(dmg, overkill, false, vname, true, Villain, w72Target); }
-                finally { MtsDeferGauntlet = false; }
-                if (w72Target != null) W72CheckHope();
+                MtsDeferGauntlet = false;
+                _indirectAttackToAssign = prevIndirectAssign;
+                _indirectAttackAssigner = prevIndirectAssigner;
             }
+            if (w72Target != null) W72CheckHope();
             }
             finally { EndMockingbirdClaimScope(); }
+            // 샌드맨 (I)(II) '모래 폭격': 아이덴티티가 이 공격으로 피해를 받았으면 밀려드는 모래.
+            // 모킹버드·방어·간접 배정으로 아이덴티티가 피해를 받지 않았으면 발동하지 않는다.
+            if (IsSandmanScenario && Villain != null &&
+                (Villain.Def.Code == "27061" || Villain.Def.Code == "27062") &&
+                Identity != null && Identity.Damage > before && !GameEnded)
+                SmSurgingSands("모래 폭격");
             // 샌드맨 (III): 아이덴티티가 이 공격으로 피해를 받았으면 밀려드는 모래.
             // 모킹버드로 피해가 방지됐으면 피해를 받지 않았으므로 발동하지 않는다.
             if (IsSandmanScenario && Villain != null && Villain.Def.Code == "27063"
@@ -3805,11 +3820,17 @@ namespace MarvelChampionsPC.Engine
             // 모킹버드(04004) 피해 방지 프레임 — 이 공격의 피해만 막고, 중첩 공격은
             // 자기 프레임을 위에 쌓아 바깥 공격의 방지를 이어받지 않는다.
             var mockingbirdSnap = MockingbirdPreventSnapshot();
+            // 2026-12-29 — 공격 중 세워지는 간접 공격 표시(샌드맨·파이로·★부스트 27122 전환 등)는
+            // 이 공격이 끝나면 돌려놓는다(중첩 공격은 바깥 공격의 표시를 그대로 들고 간다).
+            bool prevIndirectToAssign = _indirectAttackToAssign;
+            Card prevIndirectAssigner = _indirectAttackAssigner;
             AttackDamageFrame damageFrame = PushAttackDamageFrame(attacker);
             MarkAntiRegenTarget(targetedAlly ?? Identity);   // 구간42 E5
             try { AttackPlayerInner(amount, overkill, stunOnDamage, source, allowBackflip, attacker, targetedAlly); }
             finally
             {
+                _indirectAttackToAssign = prevIndirectToAssign;
+                _indirectAttackAssigner = prevIndirectAssigner;
                 PopAttackDamageFrame(damageFrame);
                 // 개시 시점 예약을 이 공격이 이어받았으면 예약은 소진된 것이고,
                 // 아니면 바깥 공격의 예약을 그대로 되돌린다(중첩 공격의 가로채기 방지).
@@ -4222,15 +4243,21 @@ namespace MarvelChampionsPC.Engine
             amount += W81FlamethrowerBonus(src);
             W81LifeDrainOnAttack(src);
             if (GameEnded) { Ui.Refresh(); return; }
-            // Wave 8 — 파이로(46025)의 공격은 간접 피해를 준다(방어 선언 없음).
-            if (src != null && src.Def != null && src.Def.Code == "46025" && !IsTextBlanked(src) && targetedAlly == null)
+            // Wave 8 — 파이로(46025)의 공격은 간접 피해를 준다.
+            // 2026-12-29 — RRG Indirect Damage: "If an enemy's attack deals indirect damage, the indirect damage is
+            //   dealt during step four of the enemy activation (after players have the opportunity to defend
+            //   against the attack)." 파이로(46025) · 샌드맨 (I)(II) '모래 폭격'(27061·27062)처럼 공격 자체가
+            //   간접 피해를 주는 경우도 방어 선언을 건너뛰지 않는다 — 일반 공격과 같은 방어 흐름(방어 선택 →
+            //   부스트 공개 → 기본 방어면 DEF 차감 → 남은 피해만 간접 배정)을 타고, StrikeTarget 인터셉트가
+            //   남은 피해를 AssignIndirectAttackDamage로 배정한다(_indirectAttackToAssign).
+            //   (III) '모래 파도'(27063)는 간접이 아니라 압살이다(위 overkill 판정 — 여기 해당 없음.)
+            bool indirectByAttackRule = targetedAlly == null && src != null && src.Def != null &&
+                ((src.Def.Code == "46025" && !IsTextBlanked(src)) ||
+                 (IsSandmanScenario && src == Villain && (src.Def.Code == "27061" || src.Def.Code == "27062")));
+            if (indirectByAttackRule)
             {
-                amount += RevealPendingAttackBoostAmount(src, amount);   // 구간5B
-                Say($"파이로: 간접 피해 {amount}점");
-                AssignIndirectAttackDamage(amount, "파이로", src);   // 구간22 재검수 E7
-                LastAttackUndefended = true;
-                Ui.Refresh();
-                return;
+                _indirectAttackToAssign = true;
+                _indirectAttackAssigner = src;
             }
             // 구간5B — 모킹버드(04004)는 AttackPlayer의 공격 개시 시점에서 제시하고,
             // 사용해도 공격은 진행되며 피해만 방지된다(2026-12-24 정정).
@@ -4463,8 +4490,8 @@ namespace MarvelChampionsPC.Engine
                 }
             }
 
-            // 정리3 항목13 — 방어 선택 직전 소진 상태를 적어 둔다. 부스트 공개로
-            // 간접 전환이 확정되면 이 공격에 소모된 방어자 소진·전문 방어를 되돌린다.
+            // 정리3 항목13 — 방어 선택 직전 상태를 장부에 연다. 2026-12-29 RRG — ★부스트 27122로 공격이
+            // 간접 피해가 돼도 방어 선언은 그대로 유효하므로 방어 소모를 되돌리지 않는다(장부는 유지).
             DefenseCommitment defenseCommitment = BeginDefenseCommitment(src);
             int pick = Choose(p);
             string mode = pick >= 0 && pick < p.Options.Count ? (string)p.Options[pick].Tag : "none";
@@ -5246,7 +5273,7 @@ namespace MarvelChampionsPC.Engine
                     if (amount <= 0) { ConsumeIndirectConversion(source, src); if (!GameEnded) W73AfterAllyDefended(ally); W95AfterAllyDefended(); Ui.Refresh(); return; }   // 정리3 항목13
                     excess = Math.Max(0, amount - hpLeft);
                     // v2.8 — 재집결(19032): 공격으로 격파되려는 동료를 손으로 되돌린다.
-                    if (amount >= hpLeft && !ally.Tough && Wave3OfferRegroup(ally)) { ConsumeIndirectConversion(source, src); Ui.Refresh(); return; }   // 구간18 P4 · 정리3 항목13
+                    if (amount >= hpLeft && !ally.Tough && Wave3OfferRegroup(ally)) { ConsumeIndirectConversion(source, src, amount); Ui.Refresh(); return; }   // 구간18 P4 · 정리3 항목13
                     // v1.8.2 — 남은 체력이 적어도 표시 숫자는 원래 피해량 그대로
                     int actualAlly = StrikeTarget(ally, amount, source + " (동료 방어)", stunOnDamage, false, src);
                     // v3.0 — 직접 공격(21105): 그 공격으로 동료가 격파되면 어벤져스 타워에 피해 3.
@@ -5363,7 +5390,7 @@ namespace MarvelChampionsPC.Engine
                 // 구간18 P4 — 직접 대상 동료도 재집결 제시(강인함이면 격파 안 되므로 제외).
                 if (amount >= allyHpLeft && !targetedAlly.Tough && Wave3OfferRegroup(targetedAlly))
                 {
-                    ConsumeIndirectConversion(source, src);   // 정리3 항목13
+                    ConsumeIndirectConversion(source, src, amount);   // 정리3 항목13
                     AfterVillainDamagedCharacter(targetedAlly, 0, src);
                     V311AfterUndefendedAttack(src, amount);
                     if (amount > 0) AfterWave1BEnemyAttack(src, amount, true, 0);
@@ -5535,10 +5562,9 @@ namespace MarvelChampionsPC.Engine
             if (target == null) return 0;
             // 구간16 E4·P10 — 진입 damage는 방어력 차감 뒤·방지 전이라 "준 피해"다.
             if (!_gmwStrikeRecordLocked) RecordGmwAttackStrike(target, damage);
-            // 구간5B — ★부스트로 간접 피해가 된 공격은 방어자를 때리지 않고 간접 피해로 배정한다.
-            if (ConsumeIndirectConversion(source, attacker)) return 0;
-            // 2026-12-29 — 간접 피해를 주는 하수인 공격(스타샤크 16137 등): 방어 선언·부스트 공개·방어력 차감까지
-            //   끝난 남은 피해를 방어자/아이덴티티에게 직접 주지 않고 간접 피해로 배정한다.
+            // 2026-12-29 — 간접 피해를 주는 공격(스타샤크 16137 등 하수인 · 샌드맨 I/II 모래 폭격 · 파이로 46025 ·
+            //   ★부스트 27122 전환): 방어 선언·부스트 공개·방어력 차감까지 끝난 남은 피해를 방어자/아이덴티티에게
+            //   직접 주지 않고 간접 피해로 배정한다.
             //   (RRG Indirect Damage — 간접 피해는 활성화 4단계, 방어 기회 뒤에 해결된다.)
             if (_indirectAttackToAssign && ReferenceEquals(attacker, _indirectAttackAssigner))
             {

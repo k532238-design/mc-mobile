@@ -9,6 +9,8 @@ namespace MarvelChampionsPC.EngineTests
     /// 큰 변경 마지막 2건(2026-12-25).
     /// 1) 라벨 판정 능력 단위화 1차 + 카운터 펀치 경호 외 공격 불가 조건.
     /// 2) 간접 전환 시 방어 보정·방어 모드 카드 비용 복원.
+    ///    → 2026-12-29 RRG 정정: ★부스트 27122로 공격이 간접이 돼도 방어 선언은 유지된다.
+    ///    방어 보정·방어 모드 카드는 쓴 채로 남고, DEF·방지로 줄고 남은 피해만 간접으로 배정된다.
     /// </summary>
     public static partial class Program
     {
@@ -181,10 +183,10 @@ namespace MarvelChampionsPC.EngineTests
 
         private static void BigChangeIndirectRestore20261225(StubUi ui)
         {
-            Section("큰 변경 마지막2 — 간접 전환 방어 보정·방어 모드 비용 복원 (2026-12-25)");
+            Section("큰 변경 마지막2 — 간접 전환 시 방어 유지·남은 피해만 간접 (2026-12-29 RRG 정정)");
             ui.MultiChooser = null; ui.PayOverride = null; ui.OptionalDiscardChooser = null;
 
-            // ── 코스믹 플라이트(01017): 전환 시 업그레이드 복원, 간접 전량 배정
+            // ── 코스믹 플라이트(01017): 방어 유지 — 방지 3은 그대로 적용, 남은 2점만 간접 배정, 카드는 버려진 채 남는다
             {
                 Game g = I13Game(ui, 62501);
                 Card flight = CaPlay(g, g.Active, "01017");
@@ -192,10 +194,10 @@ namespace MarvelChampionsPC.EngineTests
                 int dmg0 = g.Identity.Damage;
                 ui.Chooser = LcChooser("flight", null, g.Identity);
                 g.VillainAttacks("테스트");
-                Check(g.Play.Contains(flight) && !g.Discard.Contains(flight),
-                    "간접 전환: 코스믹 플라이트가 플레이 영역으로 복원된다");
-                Check(g.Identity.Damage == dmg0 + 5,
-                    "간접 전환: 코스믹 플라이트 방지 3은 간접 피해에 적용되지 않는다",
+                Check(g.Discard.Contains(flight) && !g.Play.Contains(flight),
+                    "간접 전환: 코스믹 플라이트는 쓴 채로 남는다(되돌리지 않는다)");
+                Check(g.Identity.Damage == dmg0 + 2,
+                    "간접 전환: 코스믹 플라이트 방지 3 후 남은 간접 피해 2점만 배정된다",
                     "damage=" + g.Identity.Damage);
             }
 
@@ -210,7 +212,7 @@ namespace MarvelChampionsPC.EngineTests
                     "대조군: 전환이 없으면 코스믹 플라이트는 소모된 채 남는다");
             }
 
-            // ── 뻔뻔한 방어(32178): 카드·결제 복원, 반격 피해 없음
+            // ── 뻔뻔한 방어(32178): 방어 유지 — 피해 3 방지·빌런에게 피해 3 그대로, 남은 2점만 간접. 카드·결제는 소모된 채 남는다
             {
                 Game g = I13Game(ui, 62503);
                 Card brazen = CaPlay(g, g.Active, "32178");
@@ -219,14 +221,14 @@ namespace MarvelChampionsPC.EngineTests
                 int villainDmg0 = g.Villain.Damage, dmg0 = g.Identity.Damage;
                 ui.Chooser = LcChooser("w6brazen", null, g.Identity);
                 g.VillainAttacks("테스트");
-                Check(g.Play.Contains(brazen) && g.Hand.Contains(res),
-                    "간접 전환: 뻔뻔한 방어 카드와 결제 자원이 복원된다");
-                Check(g.Villain.Damage == villainDmg0 && g.Identity.Damage == dmg0 + 5,
-                    "간접 전환: 뻔뻔한 방어 반격 3은 없고 간접 5점이 배정된다",
+                Check(!g.Play.Contains(brazen) && !g.Hand.Contains(res),
+                    "간접 전환: 뻔뻔한 방어 카드·결제 자원은 소모된 채 남는다(되돌리지 않는다)");
+                Check(g.Villain.Damage == villainDmg0 + 3 && g.Identity.Damage == dmg0 + 2,
+                    "간접 전환: 뻔뻔한 방어로 피해 3 방지·반격 3 그대로, 남은 간접 2점만 배정된다",
                     $"villain={g.Villain.Damage} hero={g.Identity.Damage}");
             }
 
-            // ── 하루 종일(56047): 카드·결제 복원
+            // ── 하루 종일(56047): 방어 유지 — 소진 없이 방어, 기본 방어(DEF 2)로 줄고 남은 3점만 간접. 카드·결제는 소모
             {
                 Game g = I13Game(ui, 62504);
                 Card allDay = I13Hand(g, g.Active, "56047");
@@ -235,9 +237,9 @@ namespace MarvelChampionsPC.EngineTests
                 int dmg0 = g.Identity.Damage;
                 ui.Chooser = LcChooser("w101allday", null, g.Identity);
                 g.VillainAttacks("테스트");
-                Check(g.Hand.Contains(allDay) && g.Hand.Contains(res) &&
-                      g.Identity.Damage == dmg0 + 5 && !g.Identity.Exhausted,
-                    "간접 전환: 하루 종일 카드·결제가 복원되고 간접 5점이 배정된다",
+                Check(!g.Hand.Contains(allDay) && !g.Hand.Contains(res) &&
+                      g.Identity.Damage == dmg0 + 3 && !g.Identity.Exhausted,
+                    "간접 전환: 하루 종일은 소진 없이 방어 유지(DEF 2 차감 → 남은 간접 3점), 카드·결제는 소모 유지",
                     $"damage={g.Identity.Damage}");
             }
 
@@ -255,7 +257,7 @@ namespace MarvelChampionsPC.EngineTests
                     $"damage={g.Identity.Damage}");
             }
 
-            // ── 방어 보정: 스피드 메탈 합금(31012) 소진 복원
+            // ── 방어 보정: 스피드 메탈 합금(31012) — 소진 유지 + 방어 +2 적용 → DEF 2+2=4, 남은 간접 1
             {
                 Game g = I13Game(ui, 62506);
                 Card alloy = CaPlay(g, g.Active, "31012");
@@ -263,12 +265,12 @@ namespace MarvelChampionsPC.EngineTests
                 int dmg0 = g.Identity.Damage;
                 ui.Chooser = LcChooser("hero", "스피드 메탈 합금", g.Identity);
                 g.VillainAttacks("테스트");
-                Check(!alloy.Exhausted && g.Identity.Damage == dmg0 + 5,
-                    "간접 전환: 스피드 메탈 합금 소진이 복원된다",
+                Check(alloy.Exhausted && g.Identity.Damage == dmg0 + 1,
+                    "간접 전환: 스피드 메탈 합금은 소진 유지(+2 방어 적용) → 남은 간접 1점",
                     $"damage={g.Identity.Damage}");
             }
 
-            // ── 방어 보정: 유도 스킬(38014) 카운터 복원(버려졌던 카드 복귀 포함)
+            // ── 방어 보정: 유도 스킬(38014) — 카운터 소모 유지(0이면 버림), 공격 -2 적용(5→3), DEF 2 차감 → 남은 간접 1
             {
                 Game g = I13Game(ui, 62507);
                 Card judo = CaPlay(g, g.Active, "38014");
@@ -277,13 +279,13 @@ namespace MarvelChampionsPC.EngineTests
                 int dmg0 = g.Identity.Damage;
                 ui.Chooser = LcChooser("hero", "유도 스킬", g.Identity);
                 g.VillainAttacks("테스트");
-                Check(g.Play.Contains(judo) && judo.Counters == 1 &&
-                      g.Identity.Damage == dmg0 + 5,
-                    "간접 전환: 유도 스킬이 플레이로 돌아오고 카운터가 복원된다",
+                Check(g.Discard.Contains(judo) && judo.Counters == 0 &&
+                      g.Identity.Damage == dmg0 + 1,
+                    "간접 전환: 유도 스킬 카운터는 소모 유지(-2 공격, 0이면 버림) → 남은 간접 1점",
                     $"counters={judo.Counters} damage={g.Identity.Damage}");
             }
 
-            // ── 방어 보정: 오늘은 안 돼!(38016) 카드·결제 복원, 위협 제거 후속 없음
+            // ── 방어 보정: 오늘은 안 돼!(38016) — 소모 유지, 방어 +2 적용 → DEF 2+2=4, 남은 1 받아 위협 제거 후속 없음
             {
                 Game g = I13Game(ui, 62508);
                 Card notToday = I13Hand(g, g.Active, "38016");
@@ -293,9 +295,9 @@ namespace MarvelChampionsPC.EngineTests
                 int dmg0 = g.Identity.Damage;
                 ui.Chooser = LcChooser("hero", "오늘은 안 돼", g.Identity);
                 g.VillainAttacks("테스트");
-                Check(g.Hand.Contains(notToday) && g.Hand.Contains(res) &&
-                      g.Identity.Damage == dmg0 + 5 && g.Threat == 5,
-                    "간접 전환: 오늘은 안 돼! 카드·결제 복원, 위협 제거 후속 없음",
+                Check(!g.Hand.Contains(notToday) && !g.Hand.Contains(res) &&
+                      g.Identity.Damage == dmg0 + 1 && g.Threat == 5,
+                    "간접 전환: 오늘은 안 돼! 카드·결제는 소모 유지(+2 방어), 피해를 받아 위협 제거 후속 없음",
                     $"damage={g.Identity.Damage} threat={g.Threat}");
             }
 

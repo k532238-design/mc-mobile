@@ -1489,50 +1489,42 @@ namespace MarvelChampionsPC.Engine
             BeginMockingbirdClaimScope();
             try
             {
-            if (IsSandmanScenario && Villain != null
-                && (Villain.Def.Code == "27061" || Villain.Def.Code == "27062"))
+            // 2026-12-29 — RRG Indirect Damage: "If an enemy's attack deals indirect damage, the indirect
+            //   damage is dealt during step four of the enemy activation (after players have the opportunity
+            //   to defend against the attack)." 샌드맨 (I)(II) '모래 폭격'과 ★부스트 27122 전환은 카드 효과 공격도
+            //   일반 빌런 공격과 같은 방어 흐름(방어 선택 → 부스트 공개 → 기본 방어면 DEF 차감 → 남은 피해만
+            //   간접 배정)을 탄다. AttackPlayerCore가 공격자 규칙을 보고 _indirectAttackToAssign을 세운다.
+            // 웨이브7 검수 C — 시니스터의 최후 (3B): 호프를 공격하되 다른 캐릭터가 방어할 수 있다.
+            Card w72Target = w111Redirected == null && W72VillainAttackHitsHope() ? W72Hope : null;
+            if (w72Target != null) Say($"{Josa.Iga(Villain.Name)} 호프 서머스를 공격합니다. (피해 {totalAtk})");
+            // 웨이브5 재검사 C — 27122 ★부스트 전환은 부스트 공개 지점(RevealPendingAttackBoost)에서 판정한다.
+            //   여기까지 남아 있는 값은 부스트가 이미 공개된 레거시 경로일 때만 쓰인다 — 이번 공격만의 표시로 소비하고
+            //   공격이 끝나면 되돌린다.
+            bool preConvertedIndirect = SmBoostIndirectAttack;
+            SmBoostIndirectAttack = false;
+            bool prevIndirectAssign = _indirectAttackToAssign;
+            Card prevIndirectAssigner = _indirectAttackAssigner;
+            if (preConvertedIndirect) { _indirectAttackToAssign = true; _indirectAttackAssigner = Villain; }
+            try { AttackPlayer(totalAtk, overkill || fanaticismOverkill || EnemyAttackHasOverkill(Villain), stunOnDamage, source, true, Villain, w72Target ?? targetedAlly); }
+            finally
             {
-                // 샌드맨 (I)(II) 모래 폭격 — 카드 효과 공격도 간접 피해 + 밀려드는 모래.
-                // 모킹버드 예약은 부스트 공개 전에 확정한다(중첩 공격 가로채기 방지).
-                bool mockingbirdPrevent = ConsumeMockingbirdPendingForIndirect(Villain);
-                totalAtk += RevealPendingAttackBoostAmount(Villain, totalAtk);   // 구간5B
-                ClearPendingDefenseLabelPreAttack(Villain);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
-                SmSandmanAttack(totalAtk, source, mockingbirdPrevent);
+                W72ForceOverkillNextAttack = false;
+                MtsDeferGauntlet = false;
+                _indirectAttackToAssign = prevIndirectAssign;
+                _indirectAttackAssigner = prevIndirectAssigner;
             }
-            else if (w111Redirected == null && W72VillainAttackHitsHope())
-            {
-                // 웨이브7 검수 C — 시니스터의 최후 (3B): 호프를 공격하되 다른 캐릭터가 방어할 수 있다.
-                Say($"{Josa.Iga(Villain.Name)} 호프 서머스를 공격합니다. (피해 {totalAtk})");
-                try { AttackPlayer(totalAtk, overkill || fanaticismOverkill || EnemyAttackHasOverkill(Villain), stunOnDamage, source, true, Villain, W72Hope); }
-                finally { MtsDeferGauntlet = false; }
-                W72CheckHope();
-            }
-            else if (SmBoostIndirectAttack)
-            {
-                SmBoostIndirectAttack = false;
-                // 모킹버드 예약은 부스트 공개 전에 확정한다(중첩 공격 가로채기 방지).
-                bool mockingbirdPrevent = ConsumeMockingbirdPendingForIndirect(Villain);
-                totalAtk += RevealPendingAttackBoostAmount(Villain, totalAtk);   // 구간5B
-                ClearPendingDefenseLabelPreAttack(Villain);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
-                Say($"{Villain.Name}: 공격이 간접 피해 {totalAtk}점을 줍니다. (심비오트 괴수 부스트)");
-                var indirectSnapshot = SnapshotFriendlyCharacterDamage();
-                if (mockingbirdPrevent)
-                    Say($"모킹버드: 이 공격의 간접 피해 {totalAtk}점을 전부 방지합니다.");
-                else
-                    AssignIndirectAttackDamage(totalAtk, source, Villain);   // 구간22 재검수 E7
-                RecordAttackDamagedCharacters(indirectSnapshot);
-                W113AfterEnemyAttack(Villain);   // Wave 11 구간 C — 간접 공격 뒤 강제 반응
-            }
-            else
-            {
-                try { AttackPlayer(totalAtk, overkill || fanaticismOverkill || EnemyAttackHasOverkill(Villain), stunOnDamage, source, true, Villain, targetedAlly); }
-                finally { W72ForceOverkillNextAttack = false; MtsDeferGauntlet = false; }
-                // 샌드맨 (III) 모래 파도 — 아이덴티티가 피해를 받았으면 밀려드는 모래.
-                // 모킹버드로 피해가 방지됐으면 피해를 받지 않았으므로 발동하지 않는다.
-                if (IsSandmanScenario && Villain != null && Villain.Def.Code == "27063"
-                    && Identity != null && Identity.Damage > dmgBefore && !GameEnded)
-                    SmSurgingSands("모래 파도");
-            }
+            if (w72Target != null) W72CheckHope();
+            // 샌드맨 (I)(II) 모래 폭격 — 카드 효과 공격도 간접 피해. 아이덴티티가 이 공격으로 피해를 받았으면 밀려드는 모래.
+            // 모킹버드·방어·간접 배정으로 아이덴티티가 피해를 받지 않았으면 발동하지 않는다.
+            if (IsSandmanScenario && Villain != null &&
+                (Villain.Def.Code == "27061" || Villain.Def.Code == "27062") &&
+                Identity != null && Identity.Damage > dmgBefore && !GameEnded)
+                SmSurgingSands("모래 폭격");
+            // 샌드맨 (III) 모래 파도 — 아이덴티티가 피해를 받았으면 밀려드는 모래.
+            // 모킹버드로 피해가 방지됐으면 피해를 받지 않았으므로 발동하지 않는다.
+            if (IsSandmanScenario && Villain != null && Villain.Def.Code == "27063"
+                && Identity != null && Identity.Damage > dmgBefore && !GameEnded)
+                SmSurgingSands("모래 파도");
             }
             finally { EndMockingbirdClaimScope(); }
             // 광신 — 공격이 끝날 때 분노 카운터 1개 제거.

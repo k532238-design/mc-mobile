@@ -10,6 +10,8 @@ namespace MarvelChampionsPC.EngineTests
     /// 2) 최대 체력 감소 격파의 격파자는 플레이어.
     /// 3) 간접 전환 시 부수 효과가 해결된 방어 카드는 복원하지 않고 효과 유지
     ///    (순수 방어 보정·방어 모드 카드 복원은 종전대로).
+    ///    → 2026-12-29 RRG 정정: ★부스트 27122로 간접이 돼도 방어 선언은 유지 — 방어 카드는 쓰고 DEF·방지로
+    ///    줄고 남은 피해만 간접으로 배정한다(필사의 방어: DEF 2+2=4 → 남은 1점만 간접).
     /// </summary>
     public static partial class Program
     {
@@ -153,8 +155,8 @@ namespace MarvelChampionsPC.EngineTests
                     "결정2 징집 이탈 — 최대 체력 감소 격파, 격파자는 플레이어");
             }
 
-            // ── 3) 간접 전환: 필사의 방어(부수 효과 있는 방어 카드)는 복원하지 않고
-            //       낸 카드·결제를 돌려받지 않는다. 간접 피해는 전량 배정된다.
+            // ── 3) 간접 전환: 필사의 방어(부수 효과 있는 방어 카드)는 쓴 채로 남고, 기본 방어 DEF 2 + +2 = 4로
+            //       공격 5를 1까지 줄인 뒤 남은 1점만 간접 피해로 배정된다(2026-12-29 RRG 정정).
             {
                 Game g = I13Game(ui, 62609);
                 Card desperate = I13Hand(g, g.Active, "09015");   // 필사의 방어
@@ -165,8 +167,8 @@ namespace MarvelChampionsPC.EngineTests
                 g.VillainAttacks("테스트");
                 Check(g.Discard.Contains(desperate) && g.Discard.Contains(res) &&
                       !g.Hand.Contains(desperate) && !g.Hand.Contains(res) &&
-                      g.Identity.Damage == dmg0 + 5,
-                    "결정3 간접 전환 — 필사의 방어 카드·결제 복원 없음, 간접 5점 배정",
+                      g.Identity.Damage == dmg0 + 1,
+                    "결정3 간접 전환 — 필사의 방어 카드·결제는 소모 유지, DEF+2로 줄인 남은 간접 1점 배정",
                     $"damage={g.Identity.Damage}");
             }
         }
