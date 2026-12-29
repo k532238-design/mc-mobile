@@ -546,6 +546,13 @@ namespace MarvelChampionsPC.EngineTests
                 Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
                 return _fail == 0 ? 0 : 1;
             }
+            if (args.Length > 0 && args[0] == "--indirect-defense")
+            {
+                var onlyUi = new StubUi();
+                IndirectAttackDefense20261229(onlyUi);
+                Console.WriteLine($"═══ 테스트 결과: {_pass} 통과 / {_fail} 실패 ═══");
+                return _fail == 0 ? 0 : 1;
+            }
             if (args.Length > 0 && args[0] == "--botsim") return BotSim.Run(args);
             if (args.Length > 0 && args[0] == "--botsim-one") return BotSim.RunOne(args);
 
@@ -4925,6 +4932,7 @@ namespace MarvelChampionsPC.EngineTests
             CleanupStage3Item11_20261225(ui); // 정리 3단계 항목11 헬라 무한 체력(2026-12-25)
             CleanupStage3Item12_20261225(ui); // 정리 3단계 항목12 하늘 높이·사이오닉 환영(2026-12-25)
             CleanupStage3Item13_20261225(ui); // 정리 3단계 항목13 간접 전환 방어 되돌리기(2026-12-25)
+            IndirectAttackDefense20261229(ui); // 스타샤크(16137) 등 간접 피해 하수인 공격의 방어 선언·DEF 차감·남은 피해 간접 배정(2026-12-29)
             CleanupStage3Item14_20261225(ui); // 정리 3단계 항목14 교전 변경 훅(2026-12-25)
             CleanupStage4BundleA_20261225(ui); // 정리 4단계 묶음A 피해 출처 전수(2026-12-25)
             CleanupStage4BundleB_20261225(ui); // 정리 4단계 묶음B 로그 조사 표기(2026-12-25)

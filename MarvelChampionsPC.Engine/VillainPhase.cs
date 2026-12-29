@@ -1100,6 +1100,12 @@ namespace MarvelChampionsPC.Engine
         /// <summary>★부스트(27122)로 이번 공격이 간접 피해가 됐는가 — StrikeTarget에서 전환한다.</summary>
         private bool _attackBecameIndirect;
         private int _indirectAttackAmount;
+        /// <summary>2026-12-29 — 간접 피해를 주는 하수인 공격(스타샤크 16137 등)의 방어 흐름.
+        /// 방어 선언·부스트 공개·방어력 차감은 일반 적 공격(AttackPlayerCore)을 그대로 쓰고,
+        /// StrikeTarget에서 남은 피해를 방어자/아이덴티티에게 직접 주지 않고 간접 피해로 배정한다
+        /// (RRG Indirect Damage — 간접 피해는 활성화 4단계, 방어 기회 뒤에 해결된다).</summary>
+        private bool _indirectAttackToAssign;
+        private Card _indirectAttackAssigner;
         /// <summary>2026-12-26 — 부스트 결과창 표시 기준 override. 지연 부스트 등록 시점의
         /// 기본 공격력으로 표시하면, 방어 선언 전에 에너지 배리어 등으로 방지·감소된
         /// 피해가 결과창에 차감 전 숫자로 뜬다. 공개 시점의 실제 부스트 전 총량을 쓴다.</summary>
@@ -3939,7 +3945,9 @@ namespace MarvelChampionsPC.Engine
             }
             // 24037 화염방사기 — 장착된 하수인의 공격은 간접 피해라 방어 선언이 없다.
             // (활성화 공격은 MinionAttack에서 이미 간접으로 처리하고 돌아오므로 여기 닿지 않는다.)
-            if (targetedAlly == null && (HoodAttackIsIndirect(attacker) || W73BruteAttackIndirect(attacker) || W92AttackIsIndirect(attacker) || W99AttackIsIndirect(attacker)))
+            // 2026-12-29 — MinionAttackCore 간접 피해 경로(_indirectAttackToAssign)는 방어 선언·DEF 차감을
+            //   거쳐 StrikeTarget에서 간접 피해로 배정하므로 이 조기 종료를 건너뛴다.
+            if (!_indirectAttackToAssign && targetedAlly == null && (HoodAttackIsIndirect(attacker) || W73BruteAttackIndirect(attacker) || W92AttackIsIndirect(attacker) || W99AttackIsIndirect(attacker)))
             {
                 LastDefender = null;
                 LastDefenderPlayer = Active;
@@ -5529,6 +5537,27 @@ namespace MarvelChampionsPC.Engine
             if (!_gmwStrikeRecordLocked) RecordGmwAttackStrike(target, damage);
             // 구간5B — ★부스트로 간접 피해가 된 공격은 방어자를 때리지 않고 간접 피해로 배정한다.
             if (ConsumeIndirectConversion(source, attacker)) return 0;
+            // 2026-12-29 — 간접 피해를 주는 하수인 공격(스타샤크 16137 등): 방어 선언·부스트 공개·방어력 차감까지
+            //   끝난 남은 피해를 방어자/아이덴티티에게 직접 주지 않고 간접 피해로 배정한다.
+            //   (RRG Indirect Damage — 간접 피해는 활성화 4단계, 방어 기회 뒤에 해결된다.)
+            if (_indirectAttackToAssign && ReferenceEquals(attacker, _indirectAttackAssigner))
+            {
+                if (damage <= 0) { Ui.Refresh(); return 0; }
+                int indirectTargetBefore = target.Damage;
+                var indirectSnap = SnapshotFriendlyCharacterDamage();
+                Say($"{source}: 공격이 간접 피해 {damage}점을 줍니다.");
+                AssignIndirectAttackDamage(damage, source, attacker);
+                RecordAttackDamagedCharacters(indirectSnap);
+                Card indirectDamaged = null;
+                if (target.Damage > indirectTargetBefore) indirectDamaged = target;
+                else
+                    foreach (KeyValuePair<Card, int> kv in indirectSnap)
+                        if (kv.Key != null && kv.Key.Damage > kv.Value) { indirectDamaged = kv.Key; break; }
+                if (indirectDamaged != null) LastAttackDamagedCharacter = indirectDamaged;
+                Ui.Refresh();
+                // 방어한 캐릭터가 실제로 받은 피해 — "피해를 받지 않았다면" 반응 판정에 쓴다.
+                return Math.Max(0, target.Damage - indirectTargetBefore);
+            }
             bool strikeAnimated = false;
             void AnimateOnce()
             {
@@ -6250,33 +6279,40 @@ namespace MarvelChampionsPC.Engine
                     }
                 }
                 // v2.8 — 스타샤크(16137): 공격이 간접 피해를 준다.
+                // 2026-12-29 — RRG Indirect Damage: "If an enemy's attack deals indirect damage, the indirect
+                // damage is dealt during step four of the enemy activation (after players have the opportunity
+                // to defend against the attack)." 일반 하수인 공격과 똑같이 방어 선언(영웅 기본 방어·동료 방어·
+                // 방어 이벤트) → 부스트 공개 → 피해 계산(영웅 기본 방어면 방어자 DEF만큼 감소)을 AttackPlayerCore
+                // 그대로 타고, StrikeTarget이 남은 피해를 AssignIndirectAttackDamage로 배정한다(_indirectAttackToAssign).
                 if (indirectMinionAttack && !indirectRedirected)
                 {
-                    HoodBeforeMinionAttackedYou(minion);   // 24047 화이트 래빗 강제 난입
-                    if (GameEnded) return;
-                    // 간접 공격은 방어자가 선언되지 않으므로 24065 레커는 공격 +2를 얻는다.
-                    if (minion.Def.Code == "24065" && !IsTextBlanked(minion)) { atk += 2; Say("레커: 방어되지 않은 공격 → 공격력 +2"); }
-                    SmBoostIndirectAttack = false;
-                    LastAttackUndefended = true;   // 구간61 P6 — 간접 공격은 방어자 선언이 없다
-                    atk += RevealPendingAttackBoostAmount(minion, atk);   // 구간5B — 간접 공격은 여기서 공개
-                    ClearPendingDefenseLabelPreAttack(minion);   // 결정5 — 간접 공격은 방어한 뒤 반응 없음
-                    int indirectBefore = Identity != null ? Identity.Damage : 0;
-                    Say($"{(minion.Def.Code == "16137" ? "스타샤크" : minion.Name)}: 공격이 간접 피해 {atk}점을 줍니다.");
-                    var indirectSnapshot = SnapshotFriendlyCharacterDamage();
+                    SmBoostIndirectAttack = false;   // 이번 하수인의 부스트는 방어 선언 뒤 RevealPendingAttackBoost가 공개·재판정한다
                     W65BeginMinionAttack(minion);   // 구간45 E5 — 간접 공격 격파도 공용 플래그에 기록
-                    AssignIndirectAttackDamage(atk, minion.Name, minion);   // 구간22 재검수 E7
-                    RecordAttackDamagedCharacters(indirectSnapshot);
+                    int indirectBefore = Identity != null ? Identity.Damage : 0;
+                    bool indirectAttackedYou;
+                    bool prevIndirectAssign = _indirectAttackToAssign;
+                    Card prevIndirectAssigner = _indirectAttackAssigner;
+                    _indirectAttackToAssign = true;
+                    _indirectAttackAssigner = minion;
+                    try
+                    {
+                        AttackPlayer(atk, EnemyAttackHasOverkill(minion) || bystanderOverkill, stunOnDamage, minion.Name, true, minion, targetedAlly);
+                        indirectAttackedYou = LastAttackTargetedYou;
+                    }
+                    finally
+                    {
+                        _indirectAttackToAssign = prevIndirectAssign;
+                        _indirectAttackAssigner = prevIndirectAssigner;
+                    }
                     bool indirectDealt = Identity != null && Identity.Damage > indirectBefore;
+                    V311UndefendedThisAttack = LastDefender == null;
                     if (w84VillainousAttack) ResolveBoostEffects(indirectDealt);
                     SmMinionActivationProceeded = true;
                     LastMinionAttackMade = true;
                     SmSinisterAssaultAfterAttack(minion, indirectDealt ? Identity : null);
                     W66AfterMinionAttack(minion, indirectDealt, activation, true);   // 39056 매그니토 · 39068 카드 도박꾼
-                    TakeLastRevealedAttackBoostIcons(minion);   // 구간48 E2 — 간접 경로는 atk에 이미 부스트 포함, 기록만 소비
-                    W84AfterMinionAttack(minion, indirectDealt, atk);   // v3.16.11 — 엑소더스(총 공격력)·프렌지(간접 경로)
+                    W84AfterMinionAttack(minion, indirectDealt, atk + TakeLastRevealedAttackBoostIcons(minion));   // v3.16.11 — 엑소더스(총 공격력)·프렌지(간접 경로)
                     if (!GameEnded) W6AfterMinionAttackedResponse(minion, indirectDealt);
-                    if (!GameEnded) W73AfterHarpoonAttackedYou(minion);   // 코드42 검수 — 간접 공격 경로도
-                    if (!GameEnded) HoodAfterMinionAttackedYou(minion, indirectDealt);
                     // 구간4 재검수 — 간접 공격 경로에서도 스콜피온·툼스톤·고블린 기사 강제 반응.
                     if (!GameEnded && minion.Def.Code == "02038" && !IsTextBlanked(minion) && LastAttackDamagedCharacter != null)
                     {
@@ -6297,16 +6333,14 @@ namespace MarvelChampionsPC.Engine
                         DiscardTopEncounterForGoblin("고블린 기사");
                     // 구간11 판단2 — 간접 전환(화염방사기 24037 장착 등)돼도 당신을 공격한 것이므로
                     // 어보미네이션 강제 반응은 발동한다. 동료가 원래 대상이면 발동하지 않는다.
-                    if (!GameEnded && targetedAlly == null) OnWave1BMinionAttackedYou(minion);
+                    if (!GameEnded && indirectAttackedYou) OnWave1BMinionAttackedYou(minion);
                     // 구간36 P5 — 39007은 위 W66AfterMinionAttack에서 이미 처리했다(중복 호출 제거).
+                    // (W101AfterMinionAttack·W115AfterMinionAttack·W73AfterHarpoonAttackedYou·HoodAfterMinionAttackedYou·
+                    //  W111AfterEnemyAttack·W113AfterEnemyAttack은 AttackPlayer가 이미 마쳤으므로 여기서 다시 부르지 않는다.)
                     W72AfterMinionAttack(minion, LastAttackDamagedCharacter);   // 웨이브7 검수 C
                     W83AfterMinionAttack(minion, indirectDealt);   // 웨이브8 검수 — 간접 공격 경로도 강제 반응
                     W65EndMinionAttack(minion);   // 구간45 E5 — 간접 경로 격파 반응·창 닫기
                     W98AfterMinionAttack(minion);   // Wave 9 — 크로스본즈·블리자드 강제 반응(간접 경로)
-                    W101AfterMinionAttack(minion, LastAttackDamagedCharacter);   // Wave 10 — 더 후드·직소 강제 반응(간접 경로)
-                    W115AfterMinionAttack(minion);   // Wave 11 구간 E — 코튼마우스(62029) 추가 공격
-                    W111AfterEnemyAttack(minion);   // Wave 11 — 청각 보정 해제(간접 경로)
-                    W113AfterEnemyAttack(minion);   // Wave 11 구간 C — 간접 공격 뒤 강제 반응
                     W111RestoreHearingRedirect(minion);   // 잔존 근사 23
                     Ui.Refresh();
                     return;
