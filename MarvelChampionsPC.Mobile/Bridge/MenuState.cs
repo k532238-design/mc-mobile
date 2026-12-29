@@ -804,7 +804,12 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 ["text"] = d.Text ?? "",
                 ["traits"] = BoardSnapshot.TraitsKo(d),
                 ["atkBonus"] = BoardSnapshot.AtkBonusOf(d),
-                ["schBonus"] = BoardSnapshot.SchBonusOf(d)
+                ["schBonus"] = BoardSnapshot.SchBonusOf(d),
+                // v3.17.20 — 카드 상세의 아이콘 이름·키워드 설명(덱 빌더·마켓)이 카드 실물 아이콘을 읽게 싣는다.
+                ["hazard"] = CardIcons.Hazard(d),
+                ["crisis"] = CardIcons.Crisis(d) > 0,
+                ["accel"] = CardIcons.Accel(d),
+                ["amplify"] = CardIcons.Amplify(d)
             };
             JsonArray res = new JsonArray();
             if (d.Res != null) foreach (string r in d.Res) res.Add(r);
@@ -1051,6 +1056,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
                                 ["traits"] = BoardSnapshot.TraitsKo(od),
                                 ["atkBonus"] = BoardSnapshot.AtkBonusOf(od),
                                 ["schBonus"] = BoardSnapshot.SchBonusOf(od),
+                                ["hazard"] = CardIcons.Hazard(od),
+                                ["crisis"] = CardIcons.Crisis(od) > 0,
+                                ["accel"] = CardIcons.Accel(od),
+                                ["amplify"] = CardIcons.Amplify(od),
                                 ["refundable"] = refundable
                             });
                         }
@@ -1083,7 +1092,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
                             ["text"] = md != null ? (md.Text ?? "") : "",
                             ["traits"] = BoardSnapshot.TraitsKo(md),
                             ["atkBonus"] = BoardSnapshot.AtkBonusOf(md),
-                            ["schBonus"] = BoardSnapshot.SchBonusOf(md)
+                            ["schBonus"] = BoardSnapshot.SchBonusOf(md),
+                            ["hazard"] = CardIcons.Hazard(md),
+                            ["crisis"] = CardIcons.Crisis(md) > 0,
+                            ["accel"] = CardIcons.Accel(md),
+                            ["amplify"] = CardIcons.Amplify(md)
                         });
                     }
                 }

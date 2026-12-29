@@ -832,7 +832,8 @@ body.noart .fan-card{padding-top:calc(var(--u)*8)}
 .tokn{display:inline-flex;align-items:center;gap:calc(var(--u)*1);font-size:calc(var(--u)*10.5);font-weight:900;color:#FFE7A8}
 .tokn img{width:calc(var(--u)*16);height:calc(var(--u)*16)}
 .syms{display:inline-flex;align-items:center;gap:calc(var(--u)*2)}
-.sym{width:calc(var(--u)*15);height:calc(var(--u)*15);object-fit:contain;filter:drop-shadow(0 1px 2px #000)}
+/* v3.17.20 (2026-12-29) — 사용자 요청: 아이콘 가시성 1.35배(15u→20.25u) · 우측 상단→우측 중간 */
+.sym{width:calc(var(--u)*20.25);height:calc(var(--u)*20.25);object-fit:contain;filter:drop-shadow(0 1px 2px #000)}
 
 /* 빌런 옆: 장착 더미 · 메인 음모 · 부가 음모 */
 .attach,.sidepile{position:relative;width:calc(var(--u)*64);height:calc(var(--u)*72);flex:none;border-radius:calc(var(--u)*6);cursor:pointer}
@@ -867,8 +868,8 @@ body.noart .fan-card{padding-top:calc(var(--u)*8)}
 .fcard .fb .hp{font-size:calc(var(--u)*10.5);font-weight:900;color:#FFD24A;white-space:nowrap}
 .fcard .toks{position:absolute;left:calc(var(--u)*3);top:calc(var(--u)*3);margin:0}
 .fcard .toks .tok{width:calc(var(--u)*15);height:calc(var(--u)*15)}
-.fcard .syms{position:absolute;right:calc(var(--u)*3);top:calc(var(--u)*3)}
-.fcard .syms .sym{width:calc(var(--u)*13);height:calc(var(--u)*13)}
+.fcard .syms{position:absolute;right:calc(var(--u)*3);top:50%;transform:translateY(-50%)}
+.fcard .syms .sym{width:calc(var(--u)*17.55);height:calc(var(--u)*17.55)}
 .fcard.exhausted{filter:grayscale(.72) brightness(.8)}
 .fcard.exhausted::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,#0000 0 6px,#0006 6px 12px)}
 .fcard .guard{display:none}
@@ -1001,7 +1002,8 @@ body.show-zones .zone{outline:1.5px dashed #f4b94288;outline-offset:1px;border-r
 
 /* 겹침 더미 안의 그림은 카드 칸을 꽉 채운다 */
 .attach .mini .art,.sidepile .mini .art{position:absolute;inset:0}
-.attach .mini .syms,.sidepile .mini .syms{position:absolute;right:calc(var(--u)*2);top:calc(var(--u)*2);z-index:2}
+.attach .mini .syms,.sidepile .mini .syms{position:absolute;right:calc(var(--u)*3);top:50%;transform:translateY(-50%);z-index:2}
+.attach .mini .syms .sym{width:calc(var(--u)*16.2);height:calc(var(--u)*16.2)}
 .attach .mini .toks,.sidepile .mini .toks{position:absolute;left:calc(var(--u)*2);top:calc(var(--u)*2);z-index:2;margin:0}
 .sidepile .threat{bottom:calc(var(--u)*-2);right:calc(var(--u)*-4)}
 
@@ -1605,13 +1607,15 @@ body.show-zones .zone{outline:1.5px dashed #f4b94288;outline-offset:1px;border-r
 .hrow .stats .st.thw,.hrow .stats .st.rec{transform:translateY(calc(var(--u)*3))}
 .stats .st.rec{color:#F2C14E!important}
 
-/* 4. 토큰 위치 오른쪽 위로 이동. 음모 심볼(가속·수렁·위기·증폭)은 오른쪽 위,
-   음모 카드의 토큰은 왼쪽 위로 피해 겹침 방지 (2026-12-18 사용자 요청) */
+/* 4. 토큰 위치 오른쪽 위로 이동. 음모 심볼(가속·수렁·위기·증폭)은 v3.17.20부터 오른쪽 중간,
+   음모 카드의 토큰은 왼쪽 위로 피해 겹침 방지 (2026-12-18 사용자 요청, 12-29 위치 이동) */
 .toks{left:auto!important;right:calc(var(--u)*3)!important;top:calc(var(--u)*3)!important;justify-content:flex-end}
-.schemecard .syms,.sidepile .syms,.mv-scheme .syms{position:absolute;right:calc(var(--u)*3)!important;left:auto!important;top:calc(var(--u)*3);z-index:2}
+.schemecard .syms,.sidepile .syms,.mv-scheme .syms{position:absolute;right:calc(var(--u)*3)!important;left:auto!important;top:calc(50% - var(--u)*1)!important;transform:translateY(-50%);z-index:2}
+/* 메인 음모에 밑에 쌓인 카드 배지(우측 아래)가 있으면 아이콘을 그 위로 올린다. */
+.schemecard:has(.underbadge) .syms{top:calc(var(--u)*14)!important}
 .schemecard .toks,.sidepile .toks,.mv-scheme .toks{left:calc(var(--u)*3)!important;right:auto!important;justify-content:flex-start}
 .schemecard .toks,.mv-scheme .toks{position:absolute;top:calc(var(--u)*3);z-index:2;margin:0}
-.schemecard .syms .sym{width:calc(var(--u)*15);height:calc(var(--u)*15)}
+.schemecard .syms .sym{width:calc(var(--u)*16.2);height:calc(var(--u)*16.2)}
 
 /* 5. 환경 카드 (조우덱 밑, 메인 음모 정도 크기) */
 .env-shelf{
@@ -2520,7 +2524,7 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
 .schemecard>img{width:100%;height:111.11%;object-fit:cover;display:block;border-radius:calc(var(--u)*6);border:1px solid #0006}
 .schemecard .syms,.mv-scheme .syms{max-width:calc(100% - var(--u)*6);flex-wrap:wrap;justify-content:flex-end}
 .schemecard .syms .sym,.mv-scheme .syms .sym{
-  width:calc(var(--u)*12);height:calc(var(--u)*12);object-fit:contain;
+  width:calc(var(--u)*16.2);height:calc(var(--u)*16.2);object-fit:contain;
   border:0;border-radius:0;flex:none}
 .symn{display:inline-flex;align-items:center;gap:1px;flex:none}
 .sym-num{font-size:calc(var(--u)*9);font-weight:900;color:#F2C14E;line-height:1;
@@ -3022,3 +3026,26 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
    카드 자체 z-index 30은 더미 stacking context 안에 갇혀 닿지 않았다. */
 body.paying #upgradePile:has(.stackcard.payable),
 body.paying #supportPile:has(.stackcard.payable){position:relative;z-index:45}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v3.17.20 (2026-12-29) — 아이콘 배지: 1.35배 확대·우측 중간 + 모든 카드 종류
+   · 사용자 요청: 아이콘 가시성 1.35배, 우측 상단 → 우측 중간.
+   · 장착 미니(빌런·다빌런)·환경·특수·업그레이드/서포트·펼침 카드에도 같은 배지를 단다.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.env-card .syms,.stackcard .syms,.fan-card .syms{
+  position:absolute;right:calc(var(--u)*3);top:50%;transform:translateY(-50%);z-index:2}
+.env-card .syms .sym{width:calc(var(--u)*20.25);height:calc(var(--u)*20.25)}
+.stackcard .syms .sym{width:calc(var(--u)*17.55);height:calc(var(--u)*17.55)}
+/* 작은 카드(특수·다중 빌런 장착 미니)는 카드가 넘지 않게 비례 축소 */
+.sp-card .syms,.mv-atts .mini .syms{
+  position:absolute;right:calc(var(--u)*2);top:50%;transform:translateY(-50%);z-index:2}
+.sp-card .syms .sym{width:calc(var(--u)*16.2);height:calc(var(--u)*16.2)}
+.mv-atts .mini .syms .sym{width:calc(var(--u)*12);height:calc(var(--u)*12)}
+
+/* 카드 상세의 인쇄 아이콘 이름 줄 — '수렁 · 증폭'처럼 실제 심볼 + 이름 (v3.17.20) */
+.psyms{display:flex;flex-wrap:wrap;align-items:center;gap:calc(var(--u)*5);margin-top:calc(var(--u)*1)}
+.psyms .psym{display:inline-flex;align-items:center;gap:calc(var(--u)*2);
+  font-size:calc(var(--u)*10.5);font-weight:900;color:#C9B1F2;
+  letter-spacing:.02em;line-height:1.2;white-space:nowrap}
+.psyms .psym img{width:calc(var(--u)*13);height:calc(var(--u)*13);object-fit:contain;filter:invert(1)}
+.ptype + .psyms,.mu-traits + .psyms{margin-top:calc(var(--u)*2)}

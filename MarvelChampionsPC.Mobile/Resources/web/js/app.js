@@ -165,9 +165,12 @@
     "관통": /관통을|관통과|관통도|관통,|관통·|관통 중|관통 공격/,
     "돌진": /돌진\.|돌진을 얻|돌진 키워드/
   };
-  function keywordGlossHtml(text) {
-    if (!text) return "";
-    var plain = String(text)
+  function keywordGlossHtml(text, icons) {
+    // v3.17.20 — 카드에 인쇄된 아이콘 이름(수렁·위기·가속·증폭)도 키워드 판정에 넣는다.
+    //  (본문에 그 단어가 없어도 아이콘이 있으면 설명을 붙인다)
+    var extra = (icons && icons.length) ? " " + icons.join(" ") : "";
+    if (!text && !extra) return "";
+    var plain = String(text || "")
       .replace(/\s*<i>\((?:수렁|하자드|해저드) 아이콘:[^)]*\)<\/i>/g, " 수렁")
       .replace(/\s*<i>\(가속 아이콘:[^)]*\)<\/i>/g, " 가속")
       .replace(/\s*<i>\(위기 아이콘:[^)]*\)<\/i>/g, " 위기")
@@ -175,7 +178,7 @@
       .replace(/\{\{(?:accel|acceleration)\}\}|\[(?:accel|acceleration)\]/gi, "가속")
       .replace(/\{\{hazard\}\}|\[(?:hazard|quagmire)\]/gi, "수렁")
       .replace(/\{\{amplify\}\}|\[amplify\]/gi, "증폭")
-      .replace(/<[^>]*>/g, " ");
+      .replace(/<[^>]*>/g, " ") + extra;
     var rows = [];
     KEYWORD_GLOSSARY.forEach(function (row) {
       var pat = KEYWORD_PATTERN[row[0]];
@@ -195,8 +198,9 @@
         '<div class="idhead"><b>' + esc(f.label + " — " + (f.name || "")) + "</b>" +
         (f.stats ? '<span class="idstats"> ' + esc(f.stats) + "</span>" : "") + "</div>" +
         traitsHtml(f, "idtraits") +
+        iconNamesHtml(f) +
         (f.text ? '<div class="idtext">' + richText(f.text) + "</div>" : "") +
-        keywordGlossHtml(f.text) + "</div>";
+        keywordGlossHtml(f.text, cardIconNames(f)) + "</div>";
     }).join("");
   }
   // 종류·성향 줄 — 같으면 하나만(히어로·히어로), 성향이 아닌 값(조우)과
@@ -388,6 +392,26 @@
   function symRow(c) {
     var h = symIcons(c);
     return h ? '<span class="syms">' + h + '</span>' : "";
+  }
+  // v3.17.20 (2026-12-29) — 카드에 인쇄된 아이콘 이름. 카드 상세에 "아이콘 수렁 · 증폭"처럼 쓰고
+  //  하단 키워드 설명(keywordGlossHtml)에도 같은 이름을 넘긴다. 순서는 보드 아이콘(symIcons)과 같다.
+  function cardIconNames(c) {
+    if (!c) return [];
+    var names = [];
+    if (num(c.hazard) > 0) names.push("수렁");
+    if (c.crisis) names.push("위기");
+    if (num(c.accel) > 0) names.push("가속");
+    if (num(c.amplify) > 0) names.push("증폭");
+    return names;
+  }
+  function iconNamesHtml(c) {
+    var names = cardIconNames(c);
+    if (!names.length) return "";
+    var map = { "수렁": "symbols/sym_quagmire", "위기": "symbols/sym_crisis", "가속": "symbols/sym_acceleration", "증폭": "symbols/sym_amplify" };
+    return '<span class="psyms" aria-label="아이콘 ' + esc(names.join(", ")) + '">' +
+      names.map(function (n) {
+        return '<span class="psym"><img class="sym-ico" src="' + uiSrc(map[n]) + '" alt="">' + esc(n) + "</span>";
+      }).join("") + "</span>";
   }
 
   // ── 상태 ──────────────────────────────────────────────────────────────────
@@ -1005,7 +1029,7 @@
     setHtml(row, vs.map(function (v, vi) {
       var atts = (v.attachments || []).map(function (a, i) {
         return '<span class="mini' + (a.exhausted ? " exhausted" : "") + (a.activatable ? " actionable" : "") + '" data-uid="' + esc(a.uid) + '" style="--i:' + i + '">' +
-          art(a, { cls: "art mini-art", name: false, crop: "tight" }) + tokenRow(a) + shieldBar(a) + "</span>";
+          art(a, { cls: "art mini-art", name: false, crop: "tight" }) + symRow(a) + tokenRow(a) + shieldBar(a) + "</span>";
       }).join("");
       var sch = "";
       if (v.scheme) {
@@ -1068,7 +1092,7 @@
     el.style.display = "";
     setHtml(el, list.map(function (c) {
       return '<button class="env-card' + (c.exhausted ? " exhausted" : "") + (c.activatable ? " actionable" : "") + '" data-uid="' + esc(c.uid) + '" aria-label="환경 ' + esc(c.name) + '">' +
-        art(c, { cls: "art", name: false, crop: "scheme" }) + tokenRow(c) + shieldBar(c) + underBadge(c) + "</button>";
+        art(c, { cls: "art", name: false, crop: "scheme" }) + symRow(c) + tokenRow(c) + shieldBar(c) + underBadge(c) + "</button>";
     }).join(""));
   }
   function renderSpecialPile() {
@@ -1080,7 +1104,7 @@
     el.style.display = "";
     setHtml(el, list.map(function (c) {
       return '<button class="sp-card' + (c.exhausted ? " exhausted" : "") + (c.activatable ? " actionable" : "") + '" data-uid="' + esc(c.uid) + '" aria-label="특수 ' + esc(c.name) + '">' +
-        art(c, { cls: "art", name: false, crop: "tight" }) + tokenRow(c) + shieldBar(c) + underBadge(c) + "</button>";
+        art(c, { cls: "art", name: false, crop: "tight" }) + symRow(c) + tokenRow(c) + shieldBar(c) + underBadge(c) + "</button>";
     }).join(""));
   }
 
@@ -1117,7 +1141,7 @@
     var atts = (v && v.attachments) ? v.attachments : [];
     var html = ""; // 장착 장수 배지 제거(2026-12-17 사용자 지시)
     for (var i = 0; i < atts.length; i++) {
-      html += '<span class="mini' + (atts[i].exhausted ? " exhausted" : "") + (atts[i].activatable ? " actionable" : "") + '" data-uid="' + esc(atts[i].uid) + '" style="--i:' + i + '">' + art(atts[i], { cls: "art mini-art", name: false, crop: "tight" }) + tokenRow(atts[i]) + shieldBar(atts[i]) + "</span>";
+      html += '<span class="mini' + (atts[i].exhausted ? " exhausted" : "") + (atts[i].activatable ? " actionable" : "") + '" data-uid="' + esc(atts[i].uid) + '" style="--i:' + i + '">' + art(atts[i], { cls: "art mini-art", name: false, crop: "tight" }) + symRow(atts[i]) + tokenRow(atts[i]) + shieldBar(atts[i]) + "</span>";
     }
     setHtml(pile, html);
     pile.style.setProperty("--n", atts.length);
@@ -1333,7 +1357,7 @@
       d.dataset.uid = c.uid;
       d.style.setProperty("--i", i);
       d.style.zIndex = i + 1;
-      d.innerHTML = art(c, { cls: "art", name: false, crop: "tight" }) + tokenRow(c) + guardMark(c) + shieldBar(c) + underBadge(c);
+      d.innerHTML = art(c, { cls: "art", name: false, crop: "tight" }) + symRow(c) + tokenRow(c) + guardMark(c) + shieldBar(c) + underBadge(c);
       el.appendChild(d);
     }
     el.style.display = items.length ? "" : "none";
@@ -1706,14 +1730,19 @@
       ? '<span class="' + pcls + '"><img src="' + esc(cardSrc(c.code)) + '" alt="" onerror="this.remove()"></span>'
       : '<span class="' + pcls + '"><span class="ico">' + icon(c.icon || "i-cards") + '</span></span>';
     var idHtml = identityDetailHtml(c);
+    var icNames = cardIconNames(c);
     peek.classList.toggle("identity", !!idHtml);
+    // v3.17.20 — 인쇄 아이콘 이름(아이콘 수렁·증폭 …)을 종류·특성 아래에, statBonus(공격 +3 등)는
+    //  왼쪽 그림 아래가 아니라 오른쪽 상세 본문 바로 아래에(기존 폰트 크기 유지), 키워드 설명은 맨 아래.
     peek.innerHTML = '<span class="peekrow">' + image +
       '<span class="pinfo"><b>' + esc(c.name || "") + "</b>" +
       (c.sub && c.sub !== c.type ? '<span class="psub">' + esc(c.sub) + "</span>" : "") +
       (c.type ? '<span class="ptype">' + esc(typeFactionLine(c)) + "</span>" : "") +
       (idHtml ? "" : traitsHtml(c, "ptraits")) +
+      (idHtml ? "" : iconNamesHtml(c)) +
       (idHtml || (c.text ? '<span class="ptext">' + richText(c.text) + "</span>" : "")) +
-      "</span></span>" + statBonusHtml(c) + (idHtml ? "" : keywordGlossHtml(c.text));
+      (idHtml ? "" : statBonusHtml(c)) +
+      "</span></span>" + (idHtml ? "" : keywordGlossHtml(c.text, icNames));
     peek.classList.add("on");
     peek.setAttribute("aria-hidden", "false");
     // 기본: 포인터 우상단 = 상세 좌하단. 화면 밖으로 나가면 맞닿는 모서리를 반전시킨다.
@@ -1745,7 +1774,8 @@
     if (!o || !o.code) return null;
     return (o.uid ? byUid(o.uid) : null) ||
       { code: o.code, name: o.name || stripTags(o.label || "").replace(/\s*\(HP [^)]*\)\s*$/, ""), sub: o.sub || "", type: o.typeName || o.type || "", text: o.text || "", traits: o.traits || "",
-        atkBonus: o.atkBonus || 0, schBonus: o.schBonus || 0 };
+        atkBonus: o.atkBonus || 0, schBonus: o.schBonus || 0,
+        hazard: o.hazard || 0, crisis: !!o.crisis, accel: o.accel || 0, amplify: o.amplify || 0 };
   }
   document.addEventListener("pointerdown", function (e) {
     if (e.button != null && e.button !== 0) return;
@@ -1806,15 +1836,17 @@
       ? '<span class="bimg' + (isSchemeKind(c) ? " scheme" : "") + '"><img src="' + esc(cardSrc(c.code)) + '" alt="" onerror="this.remove()"></span>'
       : '<span class="bimg' + (isSchemeKind(c) ? " scheme" : "") + '"><span class="ico">' + icon(c.icon || "i-cards") + '</span></span>';
     var idHtml = identityDetailHtml(c);
+    var icNames = cardIconNames(c);
     big.innerHTML = image +
       "<div class=\"binfo\"><h3>" + esc(c.name) + "</h3>" +
       (c.sub && c.sub !== c.type ? '<div class="sub">' + esc(c.sub) + "</div>" : "") +
       '<div class="btype">' + esc(typeFactionLine(c)) + "</div>" +
       (idHtml ? "" : traitsHtml(c, "btraits")) +
+      (idHtml ? "" : iconNamesHtml(c)) +
       (idHtml || '<p class="btext">' + richText(c.text || "문구가 없습니다.") + "</p>") +
-      (c.flavor ? '<div class="flavor">' + richText(c.flavor) + "</div>" : "") +
       statBonusHtml(c) +
-      (idHtml ? "" : keywordGlossHtml(c.text)) +
+      (c.flavor ? '<div class="flavor">' + richText(c.flavor) + "</div>" : "") +
+      (idHtml ? "" : keywordGlossHtml(c.text, icNames)) +
       "</div>";
 
     var acts = $("#modalActs");
@@ -1866,7 +1898,7 @@
       var b = document.createElement("button");
       b.className = "fan-card" + (c.exhausted ? " exhausted" : "") + (c.activatable ? " actionable" : "") + (it.usable === false ? " fan-unusable" : "") + (isSchemeKind(c) ? " scheme" : "");
       b.dataset.uid = esc(c.uid);
-      var fanExtra = tokenRow(c) + guardMark(c) + shieldBar(c);
+      var fanExtra = symRow(c) + tokenRow(c) + guardMark(c) + shieldBar(c);
       if (isSchemeKind(c)) {
         var tlabel, tw;
         if (c.kind === "MainScheme" || c.role === "main") {
@@ -2945,12 +2977,17 @@
       traits: p.effectSourceTraits || p.previewTraits || "",
       atkBonus: p.effectSourceAtkBonus || p.previewAtkBonus || 0,
       schBonus: p.effectSourceSchBonus || p.previewSchBonus || 0,
+      hazard: p.effectSourceHazard || p.previewHazard || 0,
+      crisis: !!(p.effectSourceCrisis || p.previewCrisis),
+      accel: p.effectSourceAccel || p.previewAccel || 0,
+      amplify: p.effectSourceAmplify || p.previewAmplify || 0,
       text: p.effectSourceText || p.previewText || "",
       boostText: p.previewBoostText || "" };
     return { code: code, name: p.previewName || p.sourceName || p.title || "",
       sub: p.previewSub || "",
       type: p.previewType || "", traits: p.previewTraits || "", text: p.previewText || "", boostText: p.previewBoostText || "",
-      atkBonus: p.previewAtkBonus || 0, schBonus: p.previewSchBonus || 0 };
+      atkBonus: p.previewAtkBonus || 0, schBonus: p.previewSchBonus || 0,
+      hazard: p.previewHazard || 0, crisis: !!p.previewCrisis, accel: p.previewAccel || 0, amplify: p.previewAmplify || 0 };
   }
   // 조우 공개 멘트 — "조우카드 공개! (1/3)", 수렁/쇄도 추가분은 뒤에 사유를 붙인다.
   function encounterTitle(p) {
@@ -3251,6 +3288,7 @@
         : null;
       promptPeekCard = sourceCardOf(p);
       var encText = (promptPeekCard && promptPeekCard.text) || p.previewText || "";
+      var encNames = cardIconNames(promptPeekCard || {});
       var encScheme = /음모|Scheme/i.test((promptPeekCard && (promptPeekCard.type || promptPeekCard.kind)) || p.previewType || "");
       if (p.previewUid) $("#promptSheet").classList.add("encounter-card");
       opts.innerHTML = p.previewUid
@@ -3263,7 +3301,9 @@
             '<span class="enc-title">' + esc(encounterTitle(p)) + "</span>" +
             (p.title ? '<span class="enc-name">' + esc(p.title) + "</span>" : "") +
             (p.playerLabel ? '<span class="player-label">' + esc(p.playerLabel) + "</span>" : "") +
+            iconNamesHtml(promptPeekCard || {}) +
             (encText ? '<div class="enc-text">' + richTextForm(encText) + "</div>" : "") +
+            keywordGlossHtml(encText, encNames) +
           "</div></div>"
         : "";
     } else if (tapAdvance && (p.effectSourceCode || p.previewUid)) {

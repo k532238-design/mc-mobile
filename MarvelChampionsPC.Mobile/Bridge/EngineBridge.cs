@@ -2258,6 +2258,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["effectSourceTraits"] = BoardSnapshot.TraitsKo(srcDef);
             o["effectSourceAtkBonus"] = BoardSnapshot.AtkBonusOf(srcDef);
             o["effectSourceSchBonus"] = BoardSnapshot.SchBonusOf(srcDef);
+            // v3.17.20 — 공개 창의 아이콘 이름·키워드 설명용 인쇄 아이콘(보드에 아직 없는 카드도 데이터로 읽는다).
+            o["effectSourceHazard"] = CardIcons.Hazard(srcDef);
+            o["effectSourceCrisis"] = CardIcons.Crisis(srcDef) > 0;
+            o["effectSourceAccel"] = CardIcons.Accel(srcDef);
+            o["effectSourceAmplify"] = CardIcons.Amplify(srcDef);
             o["effectSummary"] = Game.Ko(p.EffectSummary ?? "");
             o["playerIndex"] = p.PlayerIndex;
             o["playerLabel"] = p.PlayerLabel ?? "";
@@ -2280,6 +2285,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["previewTraits"] = BoardSnapshot.TraitsKo(previewDef);
             o["previewAtkBonus"] = BoardSnapshot.AtkBonusOf(previewDef);
             o["previewSchBonus"] = BoardSnapshot.SchBonusOf(previewDef);
+            o["previewHazard"] = CardIcons.Hazard(previewDef);
+            o["previewCrisis"] = CardIcons.Crisis(previewDef) > 0;
+            o["previewAccel"] = CardIcons.Accel(previewDef);
+            o["previewAmplify"] = CardIcons.Amplify(previewDef);
             JsonArray opts = new JsonArray();
             for (int i = 0; i < p.Options.Count; i++)
             {
@@ -2324,6 +2333,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 co["traits"] = BoardSnapshot.TraitsKo(def);
                 co["atkBonus"] = BoardSnapshot.AtkBonusOf(def);
                 co["schBonus"] = BoardSnapshot.SchBonusOf(def);
+                co["hazard"] = CardIcons.Hazard(def);
+                co["crisis"] = CardIcons.Crisis(def) > 0;
+                co["accel"] = CardIcons.Accel(def);
+                co["amplify"] = CardIcons.Amplify(def);
                 opts.Add(co);
             }
             o["options"] = opts;
@@ -2463,6 +2476,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 co["traits"] = ro.Card != null ? BoardSnapshot.TraitsKo(ro.Card.Def) : "";
                 co["atkBonus"] = ro.Card != null ? BoardSnapshot.AtkBonusOf(ro.Card.Def) : 0;
                 co["schBonus"] = ro.Card != null ? BoardSnapshot.SchBonusOf(ro.Card.Def) : 0;
+                co["hazard"] = ro.Card != null ? CardIcons.Hazard(ro.Card.Def) : 0;
+                co["crisis"] = ro.Card != null && CardIcons.Crisis(ro.Card.Def) > 0;
+                co["accel"] = ro.Card != null ? CardIcons.Accel(ro.Card.Def) : 0;
+                co["amplify"] = ro.Card != null ? CardIcons.Amplify(ro.Card.Def) : 0;
                 co["typeName"] = ro.Card != null && ro.Card.Def != null ? (ro.Card.Def.TypeName ?? "") : "";
                 co["sub"] = ro.Card != null ? BoardSnapshot.SubOf(ro.Card.Def) : "";
                 co["text"] = ro.Card != null && ro.Card.Def != null ? (ro.Card.Def.Text ?? "") : "";

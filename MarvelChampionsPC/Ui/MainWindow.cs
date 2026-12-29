@@ -5478,6 +5478,21 @@ namespace MarvelChampionsPC.Ui
             subT.Margin = new Thickness(0, 4, 0, 0);
             info.Children.Add(subT);
 
+            // v3.17.20 — 인쇄 아이콘(수렁·위기·가속·증폭)이 있으면 공개 창에도 이름과 키워드 설명을 붙인다.
+            var revealIcons = CardIcons.Names(card.Def);
+            if (card.Def.Code == "40109")
+            {
+                if (_game.W72PurePowerCrisis() && !revealIcons.Contains("위기")) revealIcons.Add("위기");
+                if (_game.W72PurePowerAmplify() > 0 && !revealIcons.Contains("증폭")) revealIcons.Add("증폭");
+            }
+            if (revealIcons.Count > 0)
+            {
+                var iconLine = new TextBlock { Margin = new Thickness(0, 6, 0, 0) };
+                iconLine.Inlines.Add(new Run("아이콘  ") { Foreground = Theme.Dim, FontSize = 13, FontWeight = FontWeights.Bold });
+                iconLine.Inlines.Add(new Run(string.Join(" · ", revealIcons)) { Foreground = Theme.Purple, FontSize = 14, FontWeight = FontWeights.Bold });
+                info.Children.Add(iconLine);
+            }
+
             var effect = new TextBlock { Margin = new Thickness(0, 14, 0, 0), MaxWidth = 400 };
             // 일상/히어로로 나뉜 효과는 이 카드를 받는 플레이어의 지금 폼 쪽만 선명하게,
             // 다른 쪽은 영웅 카드 비활성 폼처럼 흐리게 보여 준다(RichText.Fill 의 폼 구간 처리).
@@ -5491,7 +5506,9 @@ namespace MarvelChampionsPC.Ui
             var fl = RichText.FlavorBlock(card.Def.Flavor, 12.5);
             if (fl != null) info.Children.Add(fl);
 
-            var kb = RichText.KeywordBlock(RichText.KeywordsOf(card.Def.Text), 13);
+            var revealKeys = RichText.KeywordsOf(card.Def.Text);
+            foreach (string rk in revealIcons) if (!revealKeys.Contains(rk)) revealKeys.Add(rk);
+            var kb = RichText.KeywordBlock(revealKeys, 13);
             if (kb != null)
             {
                 var box = new Border

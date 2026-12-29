@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -305,11 +306,31 @@ namespace MarvelChampionsPC.Ui
             RichText.Fill(effect, d.Text, 15.5, Theme.Text, Theme.Gold, CardHover.CurrentForm);
             _info.Children.Add(effect);
 
-            // 장착 카드가 능력치를 올려 주면 눈에 띄게
-            if (card.Host != null && d.Atk > 0)
+            // v3.17.20 (2026-12-29) — 카드에 인쇄된 아이콘(수렁·위기·가속·증폭)이 있으면 상세에 이름을 쓰고,
+            //  아래 키워드 설명에도 같은 이름을 넣는다(모바일 cardpeek·detailmodal 과 같은 규칙).
+            List<string> iconNames = CardIcons.Names(d);
+            if (d.Code == "40109" && CardHover.LiveGame != null)
             {
+                if (CardHover.LiveGame.W72PurePowerCrisis() && !iconNames.Contains("위기")) iconNames.Add("위기");
+                if (CardHover.LiveGame.W72PurePowerAmplify() > 0 && !iconNames.Contains("증폭")) iconNames.Add("증폭");
+            }
+            if (iconNames.Count > 0)
+            {
+                var iconLine = new TextBlock { Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap };
+                iconLine.Inlines.Add(new Run("아이콘  ") { Foreground = Theme.Dim, FontSize = 13, FontWeight = FontWeights.Bold });
+                iconLine.Inlines.Add(new Run(string.Join(" · ", iconNames)) { Foreground = Theme.Purple, FontSize = 14, FontWeight = FontWeights.Bold });
+                _info.Children.Add(iconLine);
+            }
+
+            // 장착 카드가 능력치를 올려 주면 눈에 띄게 — 모바일 statBonusHtml 과 같은 규칙(장착 카드의 인쇄 +N,
+            // 보드에 붙기 전 호버·덱 빌더에서도 보인다. 본문 바로 아래·키워드 설명 위).
+            if (d.Kind == CardType.Attachment && (d.Atk != 0 || d.Sch != 0))
+            {
+                var parts = new List<string>();
+                if (d.Atk != 0) parts.Add((d.Atk > 0 ? "+" : "") + d.Atk + " 공격");
+                if (d.Sch != 0) parts.Add((d.Sch > 0 ? "+" : "") + d.Sch + " 암약");
                 var boost = new TextBlock { Margin = new Thickness(0, 10, 0, 0) };
-                RichText.Fill(boost, "+" + d.Atk + " 공격", 17, Theme.Gold, Theme.Gold, CardHover.CurrentForm);
+                RichText.Fill(boost, string.Join(" · ", parts), 17, Theme.Gold, Theme.Gold, CardHover.CurrentForm);
                 _info.Children.Add(boost);
             }
 
@@ -328,6 +349,7 @@ namespace MarvelChampionsPC.Ui
             }
 
             var keys = RichText.KeywordsOf(d.Text);
+            foreach (string ic in iconNames) if (!keys.Contains(ic)) keys.Add(ic);
             var kb = RichText.KeywordBlock(keys, 13.5);
             if (kb != null)
             {
@@ -390,7 +412,21 @@ namespace MarvelChampionsPC.Ui
             tb.Opacity = !inGame || current ? 1.0 : 0.45;
             _info.Children.Add(tb);
 
+            // v3.17.20 — 폼 카드에 인쇄된 아이콘(아크엔젤 42001c 가속)도 이름과 키워드 설명으로 보여 준다.
+            CardDef fd = null;
+            try { fd = CardDatabase.Get(code); } catch { }
+            List<string> iconNames = fd != null ? CardIcons.Names(fd) : new List<string>();
+            if (iconNames.Count > 0)
+            {
+                var iconLine = new TextBlock { Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+                iconLine.Inlines.Add(new Run("아이콘  ") { Foreground = Theme.Dim, FontSize = 12, FontWeight = FontWeights.Bold });
+                iconLine.Inlines.Add(new Run(string.Join(" · ", iconNames)) { Foreground = Theme.Purple, FontSize = 13, FontWeight = FontWeights.Bold });
+                if (inGame && !current) iconLine.Opacity = 0.45;
+                _info.Children.Add(iconLine);
+            }
+
             var keys = RichText.KeywordsOf(text);
+            foreach (string ic in iconNames) if (!keys.Contains(ic)) keys.Add(ic);
             var kb = RichText.KeywordBlock(keys, 13);
             if (kb != null) _info.Children.Add(kb);
         }

@@ -81,16 +81,19 @@ namespace MarvelChampionsPC.Mobile.Bridge
             o["patrol"] = d != null && d.PatrolKeyword;
             o["unique"] = d != null && d.Unique;
             // v3 — 카드에 인쇄된 심볼(위기·가속·증폭·수렁). 화면은 ui/symbols/*.png 를 얹는다.
-            o["crisis"] = d != null && d.Crisis;
+            // v3.17.20 — 코드 보정으로만 아이콘이 있는 6장(40086·40093·40202 증폭 / 40087·40168a·40168b 위기,
+            // CardIcons)과 조건부 아이콘 40109(순수한 힘)도 화면·상세가 엔진 집계와 같은 카드를 보도록 싣는다.
+            bool iconPurePower = d != null && d.Code == "40109" && g != null;
+            o["crisis"] = d != null && (CardIcons.Crisis(d) > 0 || (iconPurePower && g.W72PurePowerCrisis()));
             // 결정8 — 캉 2B(11008)의 가속 표시는 인쇄 아이콘이 아니라 카드 위에
             // 모인 가속 토큰 수다(다른 음모로 갈 토큰이 강제 난입으로 이곳에 온다).
             o["accel"] = d != null && d.Code == "11008" && g != null && g.Kang2BInPlay
                 ? g.Kang2BAccel
-                : (d != null ? d.Accel : 0) + (g != null && g.IsTowerDefense ? g.TdAccelOf(c) : 0);
+                : CardIcons.Accel(d) + (g != null && g.IsTowerDefense ? g.TdAccelOf(c) : 0);
             // 타워 디펜스 — 이 음모에 놓인 가속 토큰 수(인쇄 아이콘과 별도).
             o["accelTokens"] = g != null && g.IsTowerDefense ? g.TdAccelOf(c) : 0;
-            o["hazard"] = d != null ? d.Hazard : 0;
-            o["amplify"] = d != null ? d.Amplify : 0;
+            o["hazard"] = CardIcons.Hazard(d);
+            o["amplify"] = d != null ? CardIcons.Amplify(d) + (iconPurePower ? g.W72PurePowerAmplify() : 0) : 0;
             o["revealed"] = !c.FaceDown;
             // 보드 카드 클릭 행동(2026-12-18) — 빌런 장착물 히어로 행동 해제,
             // GMW 음모·환경의 첫 번째 플레이어 행동(밀라노) 등. 전에는 플레이어
@@ -193,6 +196,11 @@ namespace MarvelChampionsPC.Mobile.Bridge
                             : $"회복 {fd.Rec} · 손패 {fd.Hand}",
                         ["text"] = fd.Text ?? "",
                         ["traits"] = TraitsKo(fd),
+                        // v3.17.20 — 폼별 인쇄 아이콘(예: 아크엔젤 42001c 가속 1)도 상세에 이름·키워드로 보여 준다.
+                        ["hazard"] = CardIcons.Hazard(fd),
+                        ["crisis"] = CardIcons.Crisis(fd) > 0,
+                        ["accel"] = CardIcons.Accel(fd),
+                        ["amplify"] = CardIcons.Amplify(fd),
                         ["current"] = fd.Code == currentCode
                     });
                 }
@@ -236,6 +244,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 ["stats"] = $"공격 {hd.Atk} · 저지 {hd.Thw} · 방어 {hd.Def} · 손패 {hd.Hand}",
                 ["text"] = hd.Text ?? "",
                 ["traits"] = TraitsKo(hd),
+                ["hazard"] = CardIcons.Hazard(hd),
+                ["crisis"] = CardIcons.Crisis(hd) > 0,
+                ["accel"] = CardIcons.Accel(hd),
+                ["amplify"] = CardIcons.Amplify(hd),
                 ["current"] = heroNow
             };
             JsonObject alterSec = new JsonObject
@@ -247,6 +259,10 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 ["stats"] = $"회복 {ad.Rec} · 손패 {ad.Hand}",
                 ["text"] = ad.Text ?? "",
                 ["traits"] = TraitsKo(ad),
+                ["hazard"] = CardIcons.Hazard(ad),
+                ["crisis"] = CardIcons.Crisis(ad) > 0,
+                ["accel"] = CardIcons.Accel(ad),
+                ["amplify"] = CardIcons.Amplify(ad),
                 ["current"] = !heroNow
             };
             JsonArray a = new JsonArray();

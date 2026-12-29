@@ -822,6 +822,9 @@ namespace MarvelChampionsPC.Ui
             catch { }
         }
 
+        /// <summary>v3.17.20 (2026-12-29) — 카드 위 아이콘 배지 크기 배율(사용자 요청 1.35배).</summary>
+        private const double SymbolScale = 1.35;
+
         /// <summary>가속 · 증폭 · 수렁 · 위기 — 공식 흑백 심볼(사진에서 추출한 sym_*.png)을 카드 위에 직접 띄운다.</summary>
         private void AddSymbols(double size)
         {
@@ -833,28 +836,35 @@ namespace MarvelChampionsPC.Ui
                 d.Kind == CardType.Attachment || d.Kind == CardType.Treachery || d.Kind == CardType.Minion;
 
             // v1.9.10 — 심볼은 카드 상단 오른쪽이 아니라 큰 크기로 그린다.
-            // v3.12.1 — 위치는 수렁과 같은 **왼쪽에서 3/4 지점** 한 묶음(세로 정렬)으로 통일한다.
+            // v3.12.1 — 위치는 수렁과 같은 **왼쪽에서 3/4 지점**(세로 가운데 = 우측 중간) 한 묶음으로 통일한다.
+            // v3.17.20 — 데이터 필드 + 코드 보정(CardIcons — 40086·40093·40202 증폭 / 40087·40168a·40168b 위기)을
+            //  합쳐 읽고, 조건부 40109(순수한 힘)도 현재 판에서 판정한다. 보드·상세가 같은 카드를 보여 준다.
             var icons = new List<string>();
             var tips = new Dictionary<string, string>();
-            if (d.Accel > 0 || text.IndexOf("{{accel}}", StringComparison.Ordinal) >= 0)
+            bool purePower = d.Code == "40109" && CardHover.LiveGame != null;
+            bool purePowerCrisis = purePower && CardHover.LiveGame.W72PurePowerCrisis();
+            bool purePowerAmplify = purePower && CardHover.LiveGame.W72PurePowerAmplify() > 0;
+            if (CardIcons.Accel(d) > 0 || text.IndexOf("{{accel}}", StringComparison.Ordinal) >= 0)
             { icons.Add("sym_acceleration.png"); tips["sym_acceleration.png"] = "가속"; }
-            if (d.Crisis || text.IndexOf("{{crisis}}", StringComparison.Ordinal) >= 0)
+            if (CardIcons.Crisis(d) > 0 || purePowerCrisis || text.IndexOf("{{crisis}}", StringComparison.Ordinal) >= 0)
             { icons.Add("sym_crisis.png"); tips["sym_crisis.png"] = "위기"; }
             // v3.8.2 — 증폭은 인쇄 아이콘 데이터(`amplify`)로도 그린다. v3.8까지는 본문에 '증폭' 글자가
             //  있어야만 떴는데, 실제 카드 본문에는 그 글자가 없어 14장이 모두 아이콘 없이 보였다.
-            if (d.Amplify > 0 ||
+            if (CardIcons.Amplify(d) > 0 || purePowerAmplify ||
                 (encounterSide && (text.IndexOf("증폭", StringComparison.Ordinal) >= 0 || text.IndexOf("Amplify", StringComparison.OrdinalIgnoreCase) >= 0)))
             { icons.Add("sym_amplify.png"); tips["sym_amplify.png"] = "증폭"; }
             // v2.0.1 — 수렁은 cards.json 의 `hazard` 값(또는 {{hazard}} 표기)으로도 표시한다.
             //  전에는 본문에 '수렁'이라는 글자가 있어야만 아이콘이 떴다.
             // v3.7 (1-3) — 수렁은 정중앙이 아니라 왼쪽에서 3/4 지점에 크게 놓는다.
             //  전에는 center 묶음에 들어가 다른 심볼과 함께 가운데에 겹쳤다.
-            if (d.Hazard > 0 || text.IndexOf("{{hazard}}", StringComparison.Ordinal) >= 0 ||
+            if (CardIcons.Hazard(d) > 0 || text.IndexOf("{{hazard}}", StringComparison.Ordinal) >= 0 ||
                 (encounterSide && (text.IndexOf("수렁", StringComparison.Ordinal) >= 0 || text.IndexOf("Quagmire", StringComparison.OrdinalIgnoreCase) >= 0)))
             { icons.Add("sym_quagmire.png"); tips["sym_quagmire.png"] = "수렁"; }
 
             // v3.12.1 — 아이콘 네 종을 수렁과 같은 위치(왼쪽에서 3/4 지점)에 **세로 한 묶음**으로 그린다.
             //   여러 개면 카드 높이에 맞게 크기를 줄여 서로 겹치지 않게 한다.
+            // v3.17.20 — 크기를 1.35배(SymbolScale) 키워 가시성을 올린다. 카드 폭 밖으로 잘리지 않게
+            //   중심이 3/4 지점이나 오른쪽 끝을 넘으면 왼쪽으로 당긴다.
             if (_symbolColumn != null)
             {
                 try { _root.Children.Remove(_symbolColumn); } catch { }
@@ -862,16 +872,18 @@ namespace MarvelChampionsPC.Ui
             }
             if (icons.Count > 0)
             {
-                double iconSize = size;
+                double iconSize = size * SymbolScale;
                 double avail = Math.Max(48, Height * 0.82);
                 double needed = icons.Count * (iconSize + 4);
                 if (needed > avail) iconSize = Math.Max(16, avail / icons.Count - 4);
+                double left = Math.Min(CardWidth * 0.75 - iconSize / 2, CardWidth - iconSize - 4);
+                if (left < 2) left = 2;
                 var col = new StackPanel
                 {
                     Orientation = Orientation.Vertical,
                     HorizontalAlignment = HorizontalAlignment.Left,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(Math.Max(2, CardWidth * 0.75 - iconSize / 2), 0, 0, 0)
+                    Margin = new Thickness(left, 0, 0, 0)
                 };
                 foreach (string f in icons)
                 {

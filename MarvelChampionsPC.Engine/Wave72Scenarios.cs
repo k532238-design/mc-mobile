@@ -777,17 +777,16 @@ namespace MarvelChampionsPC.Engine
         {
             // 웨이브7 검수 C — 40168a·40168b 위기 아이콘이 데이터에 없다(카드 이미지 확인).
             // 구간39 T3 — 40146은 cards.json crisis:1로 옮겨 코드 보정에서 뺐다.
-            return scheme != null && scheme.Def != null &&
-                   (scheme.Def.Code == "40087" ||
-                    scheme.Def.Code == "40168a" || scheme.Def.Code == "40168b");
+            // v3.17.20 — 목록은 CardIcons.FixedCrisis 한 곳(보드 표시·상세도 같은 목록을 읽는다).
+            return scheme != null && CardIcons.FixedCrisis(scheme.Def) > 0;
         }
 
         public int W72SchemeAmplifyDataFix()
         {
             // 웨이브7 감사 B — 40202 압박도 인쇄 증폭 아이콘이 데이터에 없다(실물 이미지 확인).
             // 기존 40086·40093과 같은 코드 보정으로 통일한다(cards.json에 amplify를 넣으면 이중 계산).
-            return SideSchemes.Count(x => x.Def != null &&
-                (x.Def.Code == "40086" || x.Def.Code == "40093" || x.Def.Code == "40202"));
+            // v3.17.20 — 목록은 CardIcons.FixedAmplify 한 곳.
+            return SideSchemes.Count(x => CardIcons.FixedAmplify(x.Def) > 0);
         }
 
         /// <summary>노출된 저거너트(40122b) 강제 반응 — 암약한 뒤 모멘텀 1 + 투구로 뒤집기.</summary>

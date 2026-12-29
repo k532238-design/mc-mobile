@@ -1663,9 +1663,11 @@
     "관통": /관통을|관통과|관통도|관통,|관통·|관통 중|관통 공격/,
     "돌진": /돌진\.|돌진을 얻|돌진 키워드/
   };
-  function keywordGlossHtml(text) {
-    if (!text) return "";
-    var plain = String(text)
+  function keywordGlossHtml(text, icons) {
+    // v3.17.20 — 카드에 인쇄된 아이콘 이름(수렁·위기·가속·증폭)도 키워드 판정에 넣는다.
+    var extra = (icons && icons.length) ? " " + icons.join(" ") : "";
+    if (!text && !extra) return "";
+    var plain = String(text || "")
       .replace(/\s*<i>\((?:수렁|하자드|해저드) 아이콘:[^)]*\)<\/i>/g, " 수렁")
       .replace(/\s*<i>\(가속 아이콘:[^)]*\)<\/i>/g, " 가속")
       .replace(/\s*<i>\(위기 아이콘:[^)]*\)<\/i>/g, " 위기")
@@ -1673,7 +1675,7 @@
       .replace(/\{\{(?:accel|acceleration)\}\}|\[(?:accel|acceleration)\]/gi, "가속")
       .replace(/\{\{hazard\}\}|\[(?:hazard|quagmire)\]/gi, "수렁")
       .replace(/\{\{amplify\}\}|\[amplify\]/gi, "증폭")
-      .replace(/<[^>]*>/g, " ");
+      .replace(/<[^>]*>/g, " ") + extra;
     var rows = [];
     KEYWORD_GLOSSARY.forEach(function (row) {
       var pat = KEYWORD_PATTERN[row[0]];
@@ -1727,6 +1729,26 @@
     return list;
   }
 
+  // v3.17.20 (2026-12-29) — 카드에 인쇄된 아이콘 이름(보드 아이콘과 같은 순서: 수렁·위기·가속·증폭).
+  function cardIconNames(c) {
+    if (!c) return [];
+    var names = [];
+    if (num(c.hazard) > 0) names.push("수렁");
+    if (c.crisis) names.push("위기");
+    if (num(c.accel) > 0) names.push("가속");
+    if (num(c.amplify) > 0) names.push("증폭");
+    return names;
+  }
+  function iconNamesHtml(c) {
+    var names = cardIconNames(c);
+    if (!names.length) return "";
+    var map = { "수렁": "symbols/sym_quagmire", "위기": "symbols/sym_crisis", "가속": "symbols/sym_acceleration", "증폭": "symbols/sym_amplify" };
+    return '<span class="psyms" aria-label="아이콘 ' + esc(names.join(", ")) + '">' +
+      names.map(function (n) {
+        return '<span class="psym"><img class="sym-ico" src="' + uiSrc(map[n]) + '" alt="">' + esc(n) + "</span>";
+      }).join("") + "</span>";
+  }
+
   function showMarketPeek(code) {
     var list = marketAllCards();
     var m = null;
@@ -1737,8 +1759,9 @@
       '<div class="peekinfo"><b>' + esc(m.name) + '</b>' +
       '<span class="mu-sm">' + esc((m.type || "") + " · 유닛 " + num(m.cost)) + '</span>' +
       (m.traits ? '<span class="mu-traits">' + esc(m.traits) + '</span>' : "") +
+      iconNamesHtml(m) +
       (m.text ? '<p class="peektext">' + plainText(m.text) + '</p>' : "") +
-      statBonusHtml(m) + keywordGlossHtml(m.text) +
+      statBonusHtml(m) + keywordGlossHtml(m.text, cardIconNames(m)) +
       '</div></div>';
     // 카드 상세는 닫기 버튼 없이 창을 다시 탭하면 꺼진다(2026-12-17).
     layer.insertAdjacentHTML("beforeend", modalBox(m.name, html, "", "detailmodal"));
@@ -1754,10 +1777,11 @@
       (c.traits ? '<span class="mu-traits">' + esc(c.traits) + '</span>' : "") +
       (c.sub ? '<span class="mu-sm">' + esc(c.sub) + '</span>' : "") +
       ((c.res || []).length ? '<span class="rs">' + c.res.map(dres).join("") + '</span>' : "") +
+      iconNamesHtml(c) +
       (c.text ? '<p class="peektext">' + plainText(c.text) + '</p>' : "") +
       statBonusHtml(c) +
       (c.count ? '<span class="mu-gold">덱에 ' + num(c.count) + '장</span>' : "") +
-      keywordGlossHtml(c.text) +
+      keywordGlossHtml(c.text, cardIconNames(c)) +
       '</div></div>';
     // 카드 상세는 닫기 버튼 없이 창을 다시 탭하면 꺼진다(2026-12-17).
     layer.insertAdjacentHTML("beforeend", modalBox(c.name, html, "", "detailmodal"));
@@ -1793,8 +1817,9 @@
         '<div class="peekinfo"><b>' + esc(m.name) + '</b>' +
         '<span class="mu-sm">' + esc((m.type || "") + " · 유닛 " + num(m.cost)) + '</span>' +
       (m.traits ? '<span class="mu-traits">' + esc(m.traits) + '</span>' : "") +
-        (m.text ? '<p class="peektext">' + plainText(m.text) + '</p>' : "") + '</div></div>' +
-        statBonusHtml(m) + keywordGlossHtml(m.text);
+        iconNamesHtml(m) +
+        (m.text ? '<p class="peektext">' + plainText(m.text) + '</p>' : "") +
+        statBonusHtml(m) + keywordGlossHtml(m.text, cardIconNames(m)) + '</div></div>';
     } else {
       var c = findCard(code);
       if (!c) return;
@@ -1805,8 +1830,9 @@
         (c.traits ? '<span class="mu-traits">' + esc(c.traits) + '</span>' : "") +
       (c.sub ? '<span class="mu-sm">' + esc(c.sub) + '</span>' : "") +
         ((c.res || []).length ? '<span class="rs">' + c.res.map(dres).join("") + '</span>' : "") +
+        iconNamesHtml(c) +
         (c.text ? '<p class="peektext">' + plainText(c.text) + '</p>' : "") +
-        '</div></div>' + statBonusHtml(c) + keywordGlossHtml(c.text);
+        statBonusHtml(c) + keywordGlossHtml(c.text, cardIconNames(c)) + '</div></div>';
     }
     lpHide();
     var el = document.createElement("div");
