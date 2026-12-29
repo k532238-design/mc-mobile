@@ -3204,11 +3204,62 @@ namespace MarvelChampionsPC.Ui
             unitCost.Visibility = Visibility.Collapsed;
             headLeft.Children.Add(unitCost);
             head.Children.Add(headLeft);
+            // 2026-12-29 — 마켓 카드는 누르면 바로 사지 않고 선택만 하고, [닫기] 옆 [구매] 버튼으로 확정한다
+            // (모바일 마켓과 같은 방식). 선택 상태는 이 패널을 다시 그릴 때(구매·닫기·재열기) 초기화된다.
+            string selCode = null, selPlayerKey = null;
+            bool selCan = false;
+            var marketCards = new List<(Border Btn, string Code, string PlayerKey, bool Can)>();
+            Border gmwBuyBtn = null;
+            Action refreshMarketSel = () =>
+            {
+                foreach (var mc in marketCards)
+                {
+                    bool on = selCode != null && mc.Code == selCode && mc.PlayerKey == selPlayerKey;
+                    mc.Btn.BorderBrush = on ? Theme.Gold : (mc.Can ? Theme.Green : Theme.Line);
+                    mc.Btn.BorderThickness = new Thickness(on ? 3 : 2);
+                    mc.Btn.Opacity = on ? 1 : (mc.Can ? 1 : 0.45);
+                }
+                if (gmwBuyBtn != null)
+                {
+                    bool enable = selCode != null && selCan;
+                    gmwBuyBtn.IsEnabled = enable;
+                    gmwBuyBtn.Opacity = enable ? 1 : 0.45;
+                    gmwBuyBtn.Cursor = enable ? Cursors.Hand : Cursors.Arrow;
+                }
+            };
+            gmwBuyBtn = Theme.Button("구매", () =>
+            {
+                if (selCode == null || !selCan) { Audio.Play(SoundKind.Deny); return; }
+                string buyCode = selCode;
+                string buyPlayer = selPlayerKey;
+                if (_progress.GmwBuyMarket(_setup.HeroKey, buyCode, buyPlayer))
+                {
+                    try { ProgressStore.Save(_progress); } catch { }
+                    Audio.Play(SoundKind.DeckAdd);
+                    if (_hover != null) _hover.Hide();
+                    CloseModal(layer);
+                    ShowCampaignPanel(sc);
+                }
+                else Audio.Play(SoundKind.Deny);
+            }, Theme.Gold, 13);
+            gmwBuyBtn.MinWidth = 84;
+            gmwBuyBtn.Margin = new Thickness(0, 0, 8, 0);
+            gmwBuyBtn.IsEnabled = false;
+            gmwBuyBtn.Opacity = 0.45;
+            gmwBuyBtn.Cursor = Cursors.Arrow;
+            gmwBuyBtn.Visibility = Visibility.Collapsed;
+            var headRight = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            headRight.Children.Add(gmwBuyBtn);
             var close = Theme.Button("닫기", () => { if (_hover != null) _hover.Hide(); CloseModal(layer); }, Theme.Line, 13);
-            close.HorizontalAlignment = HorizontalAlignment.Right;
             close.MinWidth = 84;
             close.Margin = new Thickness(0);
-            head.Children.Add(close);
+            headRight.Children.Add(close);
+            head.Children.Add(headRight);
             root.Children.Add(head);
 
             var body = new StackPanel();
@@ -3238,6 +3289,7 @@ namespace MarvelChampionsPC.Ui
                 if (g == null) body.Children.Add(Theme.Txt("진행 기록 없음", 13, Theme.Dim));
                 else
                 {
+                    gmwBuyBtn.Visibility = Visibility.Visible;
                     body.Children.Add(Theme.Txt($"{g.Stage}/5 단계" + (g.Completed ? " · 완료" : ""), 13, Theme.Dim));
                     // 마켓 한도는 캠페인 그룹 전체 각 카드 1장 — 누가 보유했든 구매 목록에서 뺀다.
                     // (보유 표시는 아래에서 자기 것만 보여 준다.)
@@ -3299,19 +3351,22 @@ namespace MarvelChampionsPC.Ui
                             bool canBuy = can;
                             var b = Theme.Button(label, () =>
                             {
-                                // 구매 불가 카드도 비활성화(IsEnabled=false)하지 않는다 — 마우스오버 상세가 막히기 때문.
-                                // 어둡게만 표시하고, 클릭하면 거부음만 낸다.
-                                if (!canBuy) { Audio.Play(SoundKind.Deny); return; }
-                                if (_progress.GmwBuyMarket(_setup.HeroKey, marketCode, buyKey))
+                                // 2026-12-29 — 카드를 누르면 바로 사지 않고 선택만 한다(모바일 마켓과 같음).
+                                // 구매는 헤더 [닫기] 옆 [구매] 버튼으로 확정한다. 구매 불가 카드도
+                                // IsEnabled=false 로 두지 않는다 — 마우스오버 상세가 막히기 때문.
+                                // 어둡게만 표시하고, 선택은 되되 [구매]가 비활성으로 남는다.
+                                if (selCode == marketCode && selPlayerKey == buyKey)
                                 {
-                                    try { ProgressStore.Save(_progress); } catch { }
-                                    Audio.Play(SoundKind.DeckAdd);
-                                    if (_hover != null) _hover.Hide();
-                                    CloseModal(layer);
-                                    ShowCampaignPanel(sc);
+                                    selCode = null; selPlayerKey = null; selCan = false;
                                 }
-                                else Audio.Play(SoundKind.Deny);
+                                else
+                                {
+                                    selCode = marketCode; selPlayerKey = buyKey; selCan = canBuy;
+                                }
+                                Audio.Play(SoundKind.Click);
+                                refreshMarketSel();
                             }, can ? Theme.Green : Theme.Line, 13);
+                            marketCards.Add((b, marketCode, buyKey, canBuy));
                             b.Margin = new Thickness(0, 0, 8, 8);
                             b.MinWidth = 170;
                             b.Opacity = can ? 1 : 0.45;   // 구매 가능만 밝게, 불가는 어둡게(상세는 그대로)

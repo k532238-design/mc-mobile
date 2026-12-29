@@ -58,6 +58,7 @@
     deckHeroPick: false,
     keepScroll: false,
     campaign: null,
+    marketSel: null,       // 마켓에서 고른 카드 { code, player, cost, can } — [구매]로 확정한다(2026-12-29)
     importText: "",
     importStatus: "",
     modal: null,           // campaign / reward / confirm / card / import
@@ -1438,9 +1439,54 @@
     renderCampaign();
   }
 
+  // 마켓 카드 선택(2026-12-29) — 카드를 한 번 누르면 바로 사지 않고 선택만 표시하고,
+  // 모달 아래 [구매] 버튼으로 확정한다(PC ShowCampaignPanel 과 같은 흐름).
+  function marketSeatOf(player) {
+    var c = M.campaign;
+    if (!c) return null;
+    var seats = (c.seats && c.seats.length) ? c.seats
+      : [{ i: 0, units: num(c.units), owned: c.owned || [] }];
+    for (var i = 0; i < seats.length; i++)
+      if (num(seats[i].i) === num(player)) return seats[i];
+    return null;
+  }
+  function marketCardOf(code, player) {
+    var c = M.campaign;
+    if (!c) return null;
+    var list = c.market || [];
+    for (var i = 0; i < list.length; i++)
+      if (list[i].code === code) return { card: list[i], seat: marketSeatOf(player) };
+    return null;
+  }
+  // 선택 표시·[구매] 버튼 활성만 국소 갱신(카드 그림·스크롤 위치를 다시 그리지 않는다).
+  function marketSelPaint() {
+    var m = layer.querySelector(".modal");
+    if (!m) return;
+    var cards = m.querySelectorAll(".market .mktcard");
+    for (var i = 0; i < cards.length; i++) {
+      var btn = cards[i].querySelector(".mktimg[data-act='campselect']");
+      var on = !!btn && !!M.marketSel &&
+        btn.getAttribute("data-code") === M.marketSel.code &&
+        (Number(btn.getAttribute("data-player")) || 0) === M.marketSel.player;
+      cards[i].classList.toggle("sel", on);
+      if (btn) btn.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    var bb = m.querySelector("#mktBuyBtn");
+    if (bb) bb.disabled = !(M.marketSel && M.marketSel.can);
+  }
+
   /// 캠페인 상세 — 단계·모드 + (캠페인별) 마켓·평판·역할.
   function renderCampaign() {
     var c = M.campaign;
+    // 선택 상태가 지금 마켓 목록·유닛과 어긋났으면 정리한다(구매 반영·보유 토글 뒤).
+    if (M.marketSel) {
+      var selInfo = marketCardOf(M.marketSel.code, M.marketSel.player);
+      if (!selInfo || !selInfo.seat) M.marketSel = null;
+      else {
+        M.marketSel.cost = num(selInfo.card.cost);
+        M.marketSel.can = num(selInfo.seat.units) >= num(selInfo.card.cost);
+      }
+    }
     var html = "";
     if (!c || !c.ok) html = '<p>캠페인 정보를 읽지 못했습니다.</p>';
     else {
@@ -1487,9 +1533,11 @@
             (owned.length ? " " + owned.length + "장" : "") + '</button></div>' + ownedHtml +
             '<div class="market">' + ((c.market || []).length ? (c.market || []).map(function (m) {
               var can = num(s.units) >= num(m.cost);
-              return '<div class="mktcard' + (can ? " can" : " dim") + '">' +
-                '<button class="mktimg" data-act="campbuy" data-code="' + esc(m.code) +
-                '" data-player="' + num(s.i) + '" data-can="' + (can ? "1" : "0") + '" data-mktpeek="' + esc(m.code) + '">' +
+              var sel = M.marketSel && M.marketSel.code === m.code && M.marketSel.player === num(s.i);
+              return '<div class="mktcard' + (can ? " can" : " dim") + (sel ? " sel" : "") + '">' +
+                '<button class="mktimg" data-act="campselect" data-code="' + esc(m.code) +
+                '" data-player="' + num(s.i) + '" data-can="' + (can ? "1" : "0") + '" data-cost="' + num(m.cost) +
+                '" data-mktpeek="' + esc(m.code) + '" aria-pressed="' + (sel ? "true" : "false") + '">' +
                 cimg(m.code, "ct") + '</button>' +
                 '<b>' + esc(m.name) + '</b><span>유닛 ' + num(m.cost) + '</span></div>';
             }).join("") : '<span class="mu-sm">살 수 있는 마켓 카드가 없습니다.</span>') + '</div>';
@@ -1527,7 +1575,11 @@
       if (c.note) html += '<p class="mu-sm">' + esc(c.note) + '</p>';
       if (c.detailError) html += '<p class="mu-sm">상세 정보를 읽지 못했습니다: ' + esc(c.detailError) + '</p>';
     }
-    layer.insertAdjacentHTML("beforeend", modalBox("캠페인", html, '<button class="ok" data-act="closemodal">닫기</button>'));
+    // 카드 선택이 없거나 유닛이 부족하면 [구매]는 비활성. 닫기 옆(오른쪽 끝)에 둔다.
+    var buyDis = !(M.marketSel && M.marketSel.can);
+    layer.insertAdjacentHTML("beforeend", modalBox("캠페인", html,
+      '<button data-act="closemodal">닫기</button>' +
+      '<button class="ok mktbuy" id="mktBuyBtn" data-act="campbuy"' + (buyDis ? " disabled" : "") + '>구매</button>'));
   }
 
   // ── 카드 미리보기(덱 빌더 썸네일 탭) ───────────────────────────────────────
@@ -1923,6 +1975,7 @@
 
   function closeModal() {
     M.modal = null;
+    M.marketSel = null;
     var m = $(".modal");
     if (m) m.remove();
   }
@@ -1958,6 +2011,7 @@
     M.inGameOptions = false;
     M.screen = "title";
     M.modal = null;
+    M.marketSel = null;
     root.classList.remove("ingame-options-root");
     root.classList.add("on");
     document.body.classList.add("in-menu");
@@ -1970,6 +2024,7 @@
     lpHide();
     M.open = false;
     M.inGameOptions = false;
+    M.marketSel = null;
     root.classList.remove("on");
     root.classList.remove("ingame-options-root");
     document.body.classList.remove("in-menu");
@@ -2174,7 +2229,10 @@
       if (e.target.closest("button")) return;
       if (tap && (tap.moved || Date.now() - tap.t > 600)) return;   // 스크롤 드래그·길게 누르기
       if (window.MCSound) MCSound.play("Click");
-      closeModal();
+      // 상세 탭 모달만 닫는다 — 2026-12-29: 예전 closeModal() 은 layer 의 첫 .modal(마켓 모달)을
+      // 지워 버려, 상세를 닫으면 마켓이 사라지고 상세가 남았다(두 창이 겹쳤을 때).
+      var dm = e.target.closest(".modal.detailmodal");
+      if (dm) dm.remove();
       e.stopPropagation();
       return;
     }
@@ -2259,11 +2317,13 @@
       case "campaign":
         if (multiView()) { if (window.MCMulti && window.MCMulti.setupToggleCampaign) window.MCMulti.setupToggleCampaign(); break; }
         M.modal = "campaign";
+        M.marketSel = null;
         send({ cmd: "campaign", hero: M.hero, scenario: M.scenario });
         break;
       case "market":
         // 이름 옆 마켓 버튼 — 그 GMW 시나리오 기준으로 마켓(캠페인) 창을 연다.
         M.modal = "campaign";
+        M.marketSel = null;
         send({ cmd: "campaign", hero: M.hero, scenario: el.getAttribute("data-key") || M.scenario });
         break;
       case "next":
@@ -2356,15 +2416,26 @@
         if (st) st.textContent = M.importStatus;
         send({ cmd: "deckImport", input: M.importText });
         break;
-      case "campbuy":
-        if (el.getAttribute("data-can") !== "1") {
-          // 유닛 부족 — 사지 않고 카드 상세만 보여 준다(탭 상세 유지).
-          showMarketPeek(el.getAttribute("data-code"));
-          toast("유닛이 부족합니다.");
-          break;
-        }
-        send({ cmd: "campaignBuy", hero: M.hero, code: el.getAttribute("data-code"), player: Number(el.getAttribute("data-player")) || 0 });
+      case "campselect": {
+        // 카드 탭 = 구매가 아니라 선택(2026-12-29). 같은 카드를 다시 누르면 선택 해제.
+        var scode = el.getAttribute("data-code"), splayer = Number(el.getAttribute("data-player")) || 0;
+        var scan = el.getAttribute("data-can") === "1";
+        var same = !!(M.marketSel && M.marketSel.code === scode && M.marketSel.player === splayer);
+        M.marketSel = same ? null : { code: scode, player: splayer, cost: Number(el.getAttribute("data-cost")) || 0, can: scan };
+        marketSelPaint();
+        if (!same && !scan) toast("유닛이 부족합니다.");
         break;
+      }
+      case "campbuy": {
+        // 모달 아래 [구매] 버튼 — 고른 카드가 있고 살 수 있을 때만 실제로 보낸다.
+        if (!M.marketSel) break;
+        if (!M.marketSel.can) { toast("유닛이 부족합니다."); break; }
+        var bsel = M.marketSel;
+        M.marketSel = null;
+        marketSelPaint();
+        send({ cmd: "campaignBuy", hero: M.hero, code: bsel.code, player: bsel.player });
+        break;
+      }
       case "campowned":
         M.showOwned = M.showOwned === (Number(el.getAttribute("data-player")) || 0) ? -1 : (Number(el.getAttribute("data-player")) || 0);
         renderCampaignRefresh();
@@ -2489,7 +2560,9 @@
         break;
       case "campaign":
         M.campaign = m;
-        if (M.modal === "campaign") { closeModal(); renderCampaign(); }
+        // closeModal 이 M.modal 을 null 로 지우므로, 캠페인 창이 열려 있으면 상태를 되돌려 둔다.
+        // (그래야 구매·환불·역할 변경 응답 뒤에도 다시 그려지고, 구매 완료 때 선택이 초기화된다 — 2026-12-29)
+        if (M.modal === "campaign") { closeModal(); M.modal = "campaign"; renderCampaign(); }
         break;
       case "clipboard":
         applyClipboard(m.text || "", !!(m.force || M.clipForce), M.clipBefore);

@@ -546,7 +546,7 @@
 
 /* ── 롱프레스 카드 상세(포인터 우상단 ↔ 상세창 좌하단, 떼면 사라짐) ──────── */
 .lpdetail{
-  position:fixed;z-index:80;display:flex;gap:calc(var(--u)*10);
+  position:fixed;display:flex;gap:calc(var(--u)*10);
   width:min(calc(var(--u)*322),calc(100vw - 12px));max-height:calc(100vh - 12px);
   padding:calc(var(--u)*10);border:1px solid var(--gold);border-radius:calc(var(--u)*12);
   background:linear-gradient(180deg,#20242F,#141821);
@@ -760,9 +760,16 @@
   padding:0 calc(var(--u)*14);font-size:calc(var(--u)*13)}
 .go{height:calc(var(--u)*34);padding:0 calc(var(--u)*14);font-size:calc(var(--u)*13)}
 
-/* 마켓 카드 이미지 타일 + 보유 카드 + 상세 앞순서 (2026-12-27) */
-.modal.detailmodal{z-index:30}
-.lpdetail{z-index:90}
+/* 마켓 카드 이미지 타일 + 보유 카드 + 상세 앞순서 (2026-12-27, z-index 2026-12-29 정리)
+   theme.css 의 인게임용 `.modal{z-index:95!important}` 가 메뉴 모달에도 걸었다.
+   그래서 예전 `.modal.detailmodal{30}`·`.lpdetail{90}` 은 모두 95 로 덮였고,
+   마켓 모달(95) 위에서 카드를 꾹 누르면 롱프레스 상세가 그 뒤에 깔렸다.
+   메뉴 안에서 !important 로 순서를 못박는다(모두 .menu-root z60 바깥의
+   #netModal 96 · 인게임 #modal 130 · #cardPeek 400 보다 아래 — 서로 충돌 없음):
+   마켓 모달(.modal 95) < 카드 상세 탭 모달(.detailmodal 110) < 롱프레스 상세(.lpdetail 120) */
+.menu-root .modal.detailmodal{z-index:110!important}
+.menu-root .lpdetail{z-index:120!important}
+.modal .box .acts button:disabled{opacity:.38;cursor:default}
 .market .mktcard{display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*2);width:calc(var(--u)*86);text-align:center}
 .market .mktcard .mktimg{padding:0;border:1px solid var(--line);border-radius:calc(var(--u)*6);overflow:hidden;background:#232838;width:calc(var(--u)*86);height:calc(var(--u)*120)}
 .market .mktcard.can .mktimg{border-color:var(--green)}
@@ -773,3 +780,8 @@
 .market .mktcard .refund{border:1px solid var(--red2);color:var(--red2);background:rgba(20,24,34,.9);border-radius:calc(var(--u)*6);font-size:calc(var(--u)*9);font-weight:900;padding:calc(var(--u)*3) calc(var(--u)*8)}
 .seat .ownbtn{margin-left:auto;border:1px solid var(--gold);color:var(--gold);background:rgba(20,24,34,.9);border-radius:calc(var(--u)*6);font-size:calc(var(--u)*9.5);font-weight:900;padding:calc(var(--u)*3) calc(var(--u)*10)}
 .market.ownedgrid{border:1px dashed rgba(242,193,78,.4);border-radius:calc(var(--u)*8);padding:calc(var(--u)*6)}
+/* 마켓 선택 카드(2026-12-29) — 누르면 금색 테두리로 선택 표시, [구매] 버튼으로 확정.
+   .mktcard.can .mktimg(초록) 뒤에 두어 선택 금색이 이기게 한다. */
+.market .mktcard.sel{opacity:1}
+.market .mktcard.sel .mktimg{border-color:var(--gold);box-shadow:0 0 0 calc(var(--u)*2) var(--gold),0 0 calc(var(--u)*14) rgba(242,193,78,.55)}
+.market .mktcard.sel b{color:var(--gold)}
