@@ -1,0 +1,92 @@
+name: Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'MarvelChampionsPC/**'
+      - 'MarvelChampionsPC.Engine/**'
+      - 'MarvelChampionsPC.Mobile/Bridge/**'
+      - 'obfuscar.xml'
+      - '.config/dotnet-tools.json'
+      - '.github/workflows/windows-exe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-exe:
+    name: build .exe (win-x64 single-file)
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Pin .NET 8 for CI
+        run: |
+          '{"sdk":{"version":"8.0.100","rollForward":"latestFeature"}}' | Set-Content -Encoding utf8 global.json
+          dotnet --version
+
+      - name: Restore Obfuscar tool
+        run: dotnet tool restore
+
+      - name: Publish single-file EXE
+        env:
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          dotnet publish MarvelChampionsPC/MarvelChampionsPC.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:IncludeAllContentForSelfExtract=true `
+            -p:DebugType=none -p:DebugSymbols=false `
+            -o publish/win-x64
+
+      - name: Verify EXE (single file, no PDB, assets bundled)
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = "publish/win-x64"
+          $exe = Join-Path $out "MarvelChampionsPC.exe"
+          if (-not (Test-Path $exe)) {
+            Write-Host "빌드 결과 .exe 를 찾지 못했습니다."
+            if (Test-Path $out) { Get-ChildItem $out -Recurse | ForEach-Object { Write-Host $_.FullName } }
+            exit 1
+          }
+          $files = @(Get-ChildItem $out -Recurse -File)
+          foreach ($f in $files) {
+            Write-Host ("  {0} ({1:N0} bytes)" -f $f.FullName.Substring((Resolve-Path $out).Path.Length + 1), $f.Length)
+          }
+          if (@($files | Where-Object { $_.Extension -eq ".pdb" }).Count -gt 0) {
+            Write-Host "publish 산출물에 PDB 가 남아 있습니다."; exit 1
+          }
+          if ($files.Count -ne 1) {
+            Write-Host "단일 EXE 가 아닙니다(산출 파일 $($files.Count)개)."; exit 1
+          }
+          Write-Host "단일 EXE · PDB 없음 확인"
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path $exe).Path)
+          $text = [Text.Encoding]::UTF8.GetString($bytes)
+          $missing = @()
+          foreach ($marker in @("Pretendard-Regular.ttf", "bgm.mp3", "mc_logo_clean.png", "cards.json")) {
+            if ($text.IndexOf($marker) -lt 0) { $missing += $marker }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Host ("EXE 안에서 찾지 못한 에셋(누락 의심): " + ($missing -join ", ")); exit 1
+          }
+          Write-Host "에셋 포함 확인 (Fonts · Sounds · Ui · Engine 리소스)"
+          "exe=publish/win-x64/MarvelChampionsPC.exe" >> $env:GITHUB_ENV
+
+      - name: Upload .exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarvelChampionsPC-Windows-exe
+          path: ${{ env.exe }}
+          if-no-files-found: error
+          retention-days: 30
