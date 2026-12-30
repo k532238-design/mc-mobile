@@ -4052,7 +4052,8 @@
       var isSch = (caption || "").indexOf("암약") >= 0;
       var capCls = isAtk ? "atk" : isSch ? "sch" : "enc";
       $("#revealCap").textContent = "";
-      // PC판 부스트 창처럼 기본값 + 부스트 = 총합을 보여 준다.
+      // 2026-12-30 — 부스트는 한 장씩 순차 누적 공개: baseValue=직전 누적, totalIcons=이번 카드 몫.
+      // 식은 "직전 누적 + 이번 부스트 = 새 누적"(3+0=3 → 3+1=4 → 4+2=6).
       var boostMath = "";
       if (isBoost && boostInfo && boostInfo.baseValue != null && boostInfo.totalIcons != null) {
         var bAtk = boostInfo.boostKind ? boostInfo.boostKind === "attack" : isAtk;

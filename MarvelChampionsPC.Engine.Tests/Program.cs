@@ -1729,8 +1729,12 @@ namespace MarvelChampionsPC.EngineTests
             g.VillainActivation();
             Check(ui.BoostDetails.Count == 2, "클로: 부스트 카드 2장 각각 공개", ui.BoostDetails.Count.ToString());
             Check(ui.BoostDetails.All(x => x.Contains("|Attack|")), "두 장 모두 공격 부스트로 전달");
-            Check(ui.BoostDetails.All(x => x.Split('|')[3] == g.BoostIcons.ToString()),
-                "두 장 모두 같은 총 부스트 합을 보여 준다(다 뽑은 뒤 공개)", string.Join(" / ", ui.BoostDetails));
+            // 2026-12-30 — 순차 누적 공개: 첫 장은 기본 공격에서, 다음 장은 직전 누적에서 이어 더한다.
+            string[] bd1 = ui.BoostDetails[0].Split('|'), bd2 = ui.BoostDetails[1].Split('|');
+            Check(bd1[2] == g.VillainAtk.ToString() && bd2[2] == (int.Parse(bd1[2]) + int.Parse(bd1[3])).ToString(),
+                "부스트 2장 순차 — 둘째 장은 직전 누적으로 시작", string.Join(" / ", ui.BoostDetails));
+            Check(int.Parse(bd2[2]) + int.Parse(bd2[3]) == g.VillainAtk + g.BoostIcons,
+                "마지막 장의 누적 = 기본 공격 + 부스트 합", string.Join(" / ", ui.BoostDetails));
 
             // ────────────────────────────── 30. 캡틴 마블 의무 카드 (01175)
             Section("캡틴 마블 의무 카드 — 가족의 응급상황");

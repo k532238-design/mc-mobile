@@ -4288,6 +4288,8 @@ namespace MarvelChampionsPC.Ui
 
         public void ShowBoost(Card boost, int icons, BoostKind kind, int baseValue, int totalIcons)
         {
+            // 2026-12-30 — 부스트는 한 장씩 순차 누적 공개: baseValue=직전 누적, totalIcons=이번 카드 몫.
+            // 식은 "직전 누적 + 이번 부스트 = 새 누적"(3+0=3 → 3+1=4 → 4+2=6).
             if (boost == null || OverlaysBlocked) return;
             try
             {
@@ -4346,7 +4348,7 @@ namespace MarvelChampionsPC.Ui
                 var title = Theme.Txt(attack ? "공격 부스트!" : "암약 부스트!", 28, accent, true);
                 info.Children.Add(title);
 
-                // 기본값 + 부스트 = 총 결과 — 박스 없이 바로 합산만 보여 준다.
+                // 직전 누적 + 이번 부스트 = 새 누적 — 박스 없이 바로 합산만 보여 준다.
                 var math = new TextBlock { Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, FontFamily = Theme.Font };
                 math.Inlines.Add(new Run((attack ? "공격 " : "암약 ") + baseValue) { Foreground = Theme.Text, FontWeight = FontWeights.Bold });
                 math.Inlines.Add(new Run(" + ") { Foreground = Theme.Dim });

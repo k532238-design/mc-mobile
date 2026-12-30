@@ -427,7 +427,11 @@ namespace MarvelChampionsPC.Engine
         /// <summary>연출이 보이도록 잠깐 화면을 갱신하며 기다린다(테스트 UI는 무시).</summary>
         void Pause(int milliseconds);
 
-        /// <summary>부스트 카드 공개 연출 — 뽑힌 카드와 부스트 아이콘, 이번 활성화의 총 결과를 보여 준다.</summary>
+        /// <summary>
+        /// 부스트 카드 공개 연출 — 한 장씩 순차 누적 합계로 보여 준다(2026-12-30).
+        /// baseValue 는 이 카드 앞까지의 누적(첫 장은 기본값), totalIcons 는 이번 카드가 더하는 몫,
+        /// icons 는 이번 카드의 부스트 아이콘 수다. 결과 = baseValue + totalIcons.
+        /// </summary>
         void ShowBoost(Card boost, int icons, BoostKind kind, int baseValue, int totalIcons);
 
         /// <summary>2페이즈 전환 연출 — 새 빌런 카드와 부가 음모를 상세 카드로 보여 준다.</summary>
@@ -465,7 +469,8 @@ namespace MarvelChampionsPC.Engine
         void FocusPlayer(int index) { }
     }
 
-    /// <summary>여러 장의 부스트 카드를 한 화면에 나란히 보여 줄 수 있는 UI(v1.8.3).</summary>
+    /// <summary>여러 장의 부스트 카드를 한 화면에 나란히 보여 줄 수 있는 UI(v1.8.3).
+    /// 2026-12-30부터 엔진은 부스트를 한 장씩 ShowBoost로 순차 공개한다(이 경로는 쓰지 않는다).</summary>
     public interface IBatchBoostUi
     {
         void ShowBoosts(IList<Card> boosts, BoostKind kind, int baseValue, int totalIcons);

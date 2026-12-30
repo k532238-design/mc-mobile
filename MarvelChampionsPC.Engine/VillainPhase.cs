@@ -1982,6 +1982,9 @@ namespace MarvelChampionsPC.Engine
                     Say($"부스트 아이콘 {bettyCanceled}개를 취소합니다.");
                 }
             }
+            // 2026-12-30 — 순차 누적 공개 표시용: ★부스트로 이번 활성화의 공격력·암약력이 오른 몫(카드별).
+            //  게임 계산에는 쓰지 않고 공개 창의 식(그 카드 공개 시점)에만 쓴다.
+            var boostStarPower = new Dictionary<Card, (int Atk, int Sch)>();
             // v3.13.3 — 태스크마스터(08026) ★부스트: "이번 활성화 동안 빌런은 당신이 조종하는
             //  업그레이드 1장당 암약력 +1, 공격력 +1." 부스트는 피해/위협 계산 전에 공개되므로
             //  여기서 바로 이번 활성화 보정을 걸어 둔다(계산 뒤 ResolveBoostEffects 로는 늦다).
@@ -1998,6 +2001,7 @@ namespace MarvelChampionsPC.Engine
                 }
                 VillainTempAtkBonus += ups;
                 VillainTempSchBonus += ups;
+                boostStarPower[b] = (ups, ups);
                 Say($"태스크마스터(부스트): 이번 활성화 동안 빌런의 암약력·공격력 +{ups} (업그레이드 {ups}장)");
             }
             // 웨이브7 검수 C — 시니스터 병사(40145) ★부스트: 초능력 장착마다 이번 활성화 암약/공격 +1.
@@ -2010,6 +2014,7 @@ namespace MarvelChampionsPC.Engine
                 int n = W72SuperpowerCount;
                 VillainTempAtkBonus += n;
                 VillainTempSchBonus += n;
+                boostStarPower[b] = (n, n);
                 Say($"시니스터 병사(부스트): 초능력 장착 {n}장 — 이번 활성화 동안 미스터 시니스터 암약·공격 +{n}");
             }
             // v3.15.7 — 광폭 돌연변이(04116) ★부스트: "실험 카운터 1개를 놓습니다. 메인 음모의 실험 카운터
@@ -2030,6 +2035,7 @@ namespace MarvelChampionsPC.Engine
                 int tests = MainScheme != null ? MainScheme.Counters : 0;
                 VillainTempAtkBonus += tests;
                 VillainTempSchBonus += tests;
+                boostStarPower[b] = (tests, tests);
                 Say($"광폭 돌연변이(부스트): 실험 카운터 +1 (총 {tests}) → 이번 활성화에 졸라 공격·암약 +{tests}");
             }
             // v3.15.17 — 21106/21107 ★부스트(타워 디펜스): "이번 활성화에 다른 빌런의 암약·공격을
@@ -2060,6 +2066,7 @@ namespace MarvelChampionsPC.Engine
                 if (atk == 0 && sch == 0) continue;
                 VillainTempAtkBonus += atk;
                 VillainTempSchBonus += sch;
+                boostStarPower[b] = (atk, sch);
                 Say($"{b.Name}(부스트): 이번 활성화에 다른 빌런의 암약 +{sch} · 공격 +{atk}");
             }
 
@@ -2297,19 +2304,19 @@ namespace MarvelChampionsPC.Engine
                     ? $"부스트 카드 공개: {boost.Name} (공중 민첩성으로 부스트 아이콘·능력 무시)"
                     : $"부스트 카드 공개: {boost.Name} (부스트 아이콘 +{boost.Def.Boost})");
 
-            // 여러 장이면 창을 여러 개 띄워 나란히 보여 준다 — 총합과 부스트 개수를 한눈에(v1.8.3).
             if (!ignoreBoost) icons = W71OfferLuckyAndGood(icons, kind);   // v3.16 운도 실력(40047) — 공격 활성화에서만
-            if (BoostCards.Count > 1 && Ui is IBatchBoostUi batch)
+            // 2026-12-30 — 부스트·암약 공개는 한 장씩 순차 누적 합계로 보여 준다(PC·모바일 공통).
+            //  첫 장 "직전 누적 + 이번 부스트 = 새 누적" — 기본값에서 시작해 카드가 공개될 때마다
+            //  그 카드 몫만 더한다. ★부스트로 바뀐 아이콘·공격력·암약력은 그 카드 몫에만 들어간다.
+            int[] revealSteps = SequentialBoostSteps(BoostCards, icons, ignoreBoost, boostStarPower, kind);
+            int revealRunning = displayBase;
+            for (int ri = 0; ri < BoostCards.Count; ri++)
             {
-                batch.ShowBoosts(new List<Card>(BoostCards), kind, displayBase, icons);
-            }
-            else
-            {
-                foreach (Card boost in BoostCards)
-                {
-                    Ui.ShowBoost(boost, ignoreBoost ? 0 : boost.Def.Boost, kind, displayBase, icons);
-                    Ui.Pause(380);
-                }
+                Card boost = BoostCards[ri];
+                int step = revealSteps[ri];
+                Ui.ShowBoost(boost, step, kind, revealRunning, step);
+                revealRunning += step;
+                Ui.Pause(380);
             }
 
             BoostCard = BoostCards.Count > 0 ? BoostCards[0] : null;
@@ -2322,6 +2329,66 @@ namespace MarvelChampionsPC.Engine
                 PushFocus(_boostFocus);
             }
             return icons;
+        }
+
+        /// <summary>
+        /// 2026-12-30 — 부스트 카드를 한 장씩 순차 공개할 때 각 카드가 더하는 몫(공개 창 표시 전용).
+        ///  · 인쇄 아이콘에서 그 카드에 취소된 몫을 뺀 것 + 그 카드의 ★ 아이콘 보정
+        ///    + 그 카드의 ★로 늘어난 이번 활성화 공격력(공격)/암약력(암약).
+        ///  · 카드 하나에 붙지 않는 합산 몫(증폭 × 카드 수, 불스아이·다음 진화 +1 등)은
+        ///    남은 차액으로 계산해 공개된 카드에 고르게 나눠 붙인다.
+        ///  · 합은 icons + ★ 공격력·암약력 몫과 같아 마지막 누적이 최종 결과와 만난다.
+        ///  · 게임 계산에는 쓰지 않는다.
+        /// </summary>
+        private int[] SequentialBoostSteps(List<Card> cards, int totalIcons, bool ignoreBoost,
+            Dictionary<Card, (int Atk, int Sch)> starPower, BoostKind kind)
+        {
+            int n = cards.Count;
+            var steps = new int[n];
+            if (n == 0 || ignoreBoost) return steps;
+            int iconsUsed = 0;
+            for (int i = 0; i < n; i++)
+            {
+                Card b = cards[i];
+                int printed = b != null && b.Def != null ? Math.Max(0, b.Def.Boost) : 0;
+                int canceled = Math.Min(printed, BoostIconsCanceledOf(b));
+                int part = Math.Max(0, printed - canceled);
+                if (!BoostAbilityCanceled(b)) part += Math.Max(0, BoostStarIconsOf(b));
+                steps[i] = part;
+                iconsUsed += part;
+            }
+            int rem = totalIcons - iconsUsed;
+            if (rem > 0)
+            {
+                var targets = new List<int>();
+                for (int i = 0; i < n; i++)
+                    if (!BoostAbilityCanceled(cards[i])) targets.Add(i);
+                if (targets.Count == 0)
+                    for (int i = 0; i < n; i++) targets.Add(i);
+                int q = rem / targets.Count, r = rem % targets.Count;
+                for (int k = 0; k < targets.Count; k++) steps[targets[k]] += q + (k < r ? 1 : 0);
+            }
+            else if (rem < 0)
+            {
+                // 스칼렛 위치 문장 등으로 합계가 깎인 드문 경우 — 뒤 카드부터 깎아 합을 맞춘다.
+                int over = -rem;
+                for (int i = n - 1; i >= 0 && over > 0; i--)
+                {
+                    int take = Math.Min(steps[i], over);
+                    steps[i] -= take;
+                    over -= take;
+                }
+            }
+            if (starPower != null)
+                for (int i = 0; i < n; i++)
+                {
+                    Card b = cards[i];
+                    if (b == null || BoostAbilityCanceled(b)) continue;
+                    (int Atk, int Sch) p;
+                    if (starPower.TryGetValue(b, out p))
+                        steps[i] += Math.Max(0, kind == BoostKind.Attack ? p.Atk : p.Sch);
+                }
+            return steps;
         }
 
         /// <summary>

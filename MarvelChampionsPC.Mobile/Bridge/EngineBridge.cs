@@ -2077,7 +2077,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     JsonObject o = new JsonObject();
                     o["t"] = "bigcard";
                     o["caption"] = (kind == BoostKind.Attack ? "공격 부스트" : "암약 부스트");
-                    // PC판 부스트 창처럼 기본값 + 부스트 = 총합을 보여 준다.
+                    // 2026-12-30 — 한 장씩 순차 누적 공개: baseValue=직전 누적, totalIcons=이번 카드 몫, icons=이번 카드 아이콘.
+                    // 앱은 "(공격|암약) baseValue + totalIcons = 합"으로 그린다(3+0=3 → 3+1=4 → 4+2=6).
                     o["boostKind"] = kind == BoostKind.Attack ? "attack" : "scheme";
                     o["baseValue"] = baseValue;
                     o["totalIcons"] = totalIcons;
@@ -2089,7 +2090,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     JsonObject c = BoardSnapshot.Card(boost, S.Game, "boost");
                     if (c != null)
                     {
-                        c["stats"] = new JsonArray { icons + " 아이콘" };
+                        c["stats"] = new JsonArray { icons + " 아이콘" };   // 이번 카드가 더하는 몫(★ 보정 포함)
                         // 부스트 창에는 ★ 부스트 효과만 — 일반 본문은 보여 주지 않는다.
                         c["text"] = star ? (boost.Def.BoostText ?? "") : "";
                         c["boostText"] = c["text"].DeepClone();
