@@ -2640,6 +2640,13 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
 .guard-mark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
   width:68%;max-width:82%;max-height:82%;height:auto;object-fit:contain;
   z-index:5;pointer-events:none;filter:drop-shadow(0 2px 4px #000c)}
+/* 2026-12-30 — 경호와 순찰을 함께 가진 하수인: 두 방패가 겹치지 않게
+   카드 가운데 줄(.guard-marks)에 나란히 두고 각각 절반 크기로 줄인다. */
+.guard-marks{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:96%;height:82%;display:flex;align-items:center;justify-content:center;gap:4%;
+  z-index:5;pointer-events:none}
+.guard-marks .guard-mark{position:static;left:auto;top:auto;transform:none;flex:0 1 auto;
+  width:auto;max-width:46%;max-height:100%;height:auto;object-fit:contain}
 
 /* 카드 상세: 왼쪽 카드는 키워드 설명 영역을 뺀 위 영역 안에서 세로 가운데
    (2026-12-18). 음모처럼 가로 카드라 정보 칸보다 짧으면 위에 붙어 보였다.

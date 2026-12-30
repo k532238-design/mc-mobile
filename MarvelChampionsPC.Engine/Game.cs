@@ -1276,6 +1276,24 @@ namespace MarvelChampionsPC.Engine
                        SideSchemes.Any(s => s.Def != null && s.Def.Code == "32165" && !IsTextBlanked(s)));   // 아콜라이츠
         }
 
+        /// <summary>
+        /// 하수인 한 명이 지금 순찰(Patrol)을 가지는가 — 인쇄 키워드와 동적 부여(제닉스·아이스-테로이드 M·
+        /// 게이트키퍼·퍼플맨 III·호위 차량·경찰 저지선·심비오트 환경)를 모두 모은 단일 판정.
+        /// 규칙 판정(PatrolBlocksMainAgainstActive)과 화면 순찰 마크가 같은 판정을 쓴다.
+        /// 교전 상대·순찰 무시(섀도우캣)는 여기 포함하지 않는다 — 마크는 하수인 자체의 순찰 여부다.
+        /// </summary>
+        public bool MinionHasPatrol(Card m)
+        {
+            if (m == null || m.Def == null || !Minions.Contains(m)) return false;
+            return (m.Def.PatrolKeyword && !IsTextBlanked(m))
+                   || W5FGrantPatrol(m)                 // 제닉스(30032): 인헤리터 하수인
+                   || W66IceTeroidInPlay               // 아이스-테로이드 M(39059): 각 하수인
+                   || W112HasPatrol(m)                 // 퍼플맨 III(60099): [[조종]] 하수인
+                   || W113MinionHasPatrol(m)           // 호위 차량(60130)·경찰 저지선(60185)
+                   || m.Attachments.Any(a => a.Def != null && a.Def.Code == "32044" && !IsTextBlanked(a))   // 게이트키퍼(본문 무효면 순찰 없음)
+                   || (m.Def.Code == "27123" && SmSymbioteEnvironments().Count > 0);
+        }
+
         public bool GuardMinionInPlay
         {
             get

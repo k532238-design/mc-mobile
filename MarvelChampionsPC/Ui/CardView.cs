@@ -718,11 +718,14 @@ namespace MarvelChampionsPC.Ui
             _tokens.Children.Clear();
             _symbolRow.Children.Clear();
             // v1.9.10 — 경호 토큰은 카드 정중앙 묶음에 따로 그린다 — 다시 그릴 때마다 앞의 것을 먼지 없다.
-            if (_guardToken != null)
+            // v3.17.20 (2026-12-30) — 순찰 토큰도 같은 묶음에 그린다(둘이 함께면 나란히).
+            if (_centerMarks != null)
             {
-                try { _center.Children.Remove(_guardToken); } catch { }
-                _guardToken = null;
+                try { _center.Children.Remove(_centerMarks); } catch { }
+                _centerMarks = null;
             }
+            _guardToken = null;
+            _patrolToken = null;
             // v1.9.10 — 토큰 크기를 v1.9.9 의 2배로 키운다(상태·카운터·강인함 모두). 테두리·판은 없앴다.
             double s = Math.Max(48, Math.Min(68, CardWidth * 0.34));
             // 배치 안전망 — 토큰이 3개 이상이면 카드 폭 안에 들어오도록만 줄인다(1~2개는 그대로 2배).
@@ -773,8 +776,15 @@ namespace MarvelChampionsPC.Ui
                 (CardHover.LiveGame != null && CardHover.LiveGame.Minions.Contains(Card)
                     ? CardHover.LiveGame.MinionHasGuard(Card)
                     : Card.Def != null && Card.Def.Guard);
-            if (hasGuard)
-                SafeToken(AddGuardToken);
+            // v3.17.20 (2026-12-30) — 순찰(Patrol)도 경호와 같은 방식으로 표시한다.
+            // 인쇄 키워드뿐 아니라 동적 부여(제닉스·아이스-테로이드 M·게이트키퍼·퍼플맨 III·호위 차량·경찰 저지선·심비오트 환경)까지
+            // 엔진 단일 판정(Game.MinionHasPatrol)으로 보이고, 임무 지역 하수인은 띄우지 않는다.
+            bool hasPatrol = !inMissionArea &&
+                (CardHover.LiveGame != null && CardHover.LiveGame.Minions.Contains(Card)
+                    ? CardHover.LiveGame.MinionHasPatrol(Card)
+                    : Card.Def != null && Card.Def.PatrolKeyword);
+            if (hasGuard || hasPatrol)
+                SafeToken(() => AddCenterMarks(hasGuard, hasPatrol));
 
             // 카운터 — 플레이 영역에 있는 카드에만, 토큰 1개 + 개수 숫자(v1.8.5 의 '개수 표시' 유지).
             // v3.7 (0-6) — 마우스를 올렸을 때 '웹 카운터 1개 남음' 같은 설명 툴팁은 띄우지 않는다.
@@ -801,19 +811,44 @@ namespace MarvelChampionsPC.Ui
 
         /// <summary>
         /// v1.9.10 — 경호(Guard) 토큰은 카드 정중앙에 크게(v1.9.9 의 2배) — 심볼과 같은 가운데 묶음에 세로로 붙인다.
+        /// v3.17.20 (2026-12-30) — 순찰(Patrol) 토큰을 같은 자리에 함께 놓는다. 둘 다 있으면
+        /// 카드 폭 안에 나란히 들어가도록 절반 크기로 줄여 두 방패가 겹쳐 가려지지 않게 한다.
         /// </summary>
-        private void AddGuardToken()
+        private void AddCenterMarks(bool hasGuard, bool hasPatrol)
         {
             double size = Math.Max(92, Math.Min(152, CardWidth * 0.68));
-            Border g = Token("guard", size, "경호", RichText.Describe("경호"));
-            g.HorizontalAlignment = HorizontalAlignment.Center;
-            g.Margin = new Thickness(0, 2, 0, 0);
-            _guardToken = g;
-            _center.Children.Add(g);
+            if (hasGuard && hasPatrol)
+                size = Math.Min(size, Math.Max(40, (CardWidth - 14.0) / 2.0));
+            var row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 2, 0, 0)
+            };
+            if (hasGuard)
+            {
+                Border g = Token("guard", size, "경호", RichText.Describe("경호"));
+                g.HorizontalAlignment = HorizontalAlignment.Center;
+                _guardToken = g;
+                row.Children.Add(g);
+            }
+            if (hasPatrol)
+            {
+                Border p = Token("patrol", size, "순찰", RichText.Describe("순찰"));
+                p.HorizontalAlignment = HorizontalAlignment.Center;
+                _patrolToken = p;
+                row.Children.Add(p);
+            }
+            _centerMarks = row;
+            _center.Children.Add(row);
         }
 
         /// <summary>v1.9.10 — 카드 정중앙 묶음의 경호 토큰(카드마다 하나).</summary>
         private Border _guardToken;
+        /// <summary>v3.17.20 — 카드 정중앙 묶음의 순찰 토큰.</summary>
+        private Border _patrolToken;
+        /// <summary>v3.17.20 — 경호·순찰 토큰을 담는 가운데 줄(하나면 기존처럼 가운데, 둘이면 나란히).</summary>
+        private StackPanel _centerMarks;
 
         /// <summary>v1.9.8 — 토큰 생성 하나를 따로 감싼다(토큰 예외가 카드를 통째로 막지 않게).</summary>
         private void SafeToken(Action build)
@@ -946,7 +981,7 @@ namespace MarvelChampionsPC.Ui
             else
             {
                 // 확정 에셋이 없는 폴더(구버전 덮어쓰기)에서도 화면이 비지 않게만 한다.
-                var fallback = Theme.StatusIcon(kind == "guard" ? "tough" : kind, size * 0.84, Theme.Sky);
+                var fallback = Theme.StatusIcon(kind == "guard" || kind == "patrol" ? "tough" : kind, size * 0.84, Theme.Sky);
                 var host = new Grid { Width = size, Height = size };
                 if (fallback != null) host.Children.Add(fallback);
                 inner = host;

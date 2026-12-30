@@ -321,9 +321,14 @@
   // 경호 아이콘은 작은 토큰 줄이 아니라 카드 한가운데 크게 박는다(2026-12-18
   // 사용자 요청, PC판 CardView 경호 토큰과 같은 방식). 크기는 CSS에서 카드
   // 폭의 68%·높이 82%를 넘지 않게 잡아 카드 밖으로 나가지 않는다.
+  // 2026-12-30 — 순찰 아이콘(tok_patrol)도 같은 자리에 박는다. 둘 다 있으면
+  // .guard-marks 줄로 나란히 두고 반씩 줄여 서로 가려지지 않게 한다.
   function guardMark(c) {
-    if (!c || !c.guard) return "";
-    return '<img class="guard-mark" src="' + uiSrc("tokens/tok_guard") + '" alt="경호" title="경호">';
+    if (!c) return "";
+    var g = c.guard ? '<img class="guard-mark" src="' + uiSrc("tokens/tok_guard") + '" alt="경호" title="경호">' : "";
+    var p = c.patrol ? '<img class="guard-mark" src="' + uiSrc("tokens/tok_patrol") + '" alt="순찰" title="순찰">' : "";
+    if (g && p) return '<span class="guard-marks">' + g + p + '</span>';
+    return g || p;
   }
   // 보호막 바는 피해를 대신 이 카드에 쌓는 진짜 보호막에만 붙인다(2026-12-18
   // 전수조사): 라이노 슈트·염동 방패·자기 방울·얼음 벽류 — 쌓인 피해는
@@ -643,7 +648,7 @@
       sch: num(o.sch), atk: num(o.atk), thw: num(o.thw), def: num(o.def),
       hp: num(o.hp), maxHp: num(o.maxHp || o.hp), damage: num(o.damage),
       threat: num(o.threat), counters: num(o.counters), counterName: o.counterName || "",
-      exhausted: !!o.exhausted, ready: !o.exhausted, guard: !!o.guard, tough: !!o.tough,
+      exhausted: !!o.exhausted, ready: !o.exhausted, guard: !!o.guard, patrol: !!o.patrol, tough: !!o.tough,
       stunned: !!o.stunned, confused: !!o.confused, role: o.role || "", note: o.note || "",
       stats: o.stats || [], playable: o.playable !== false, activatable: !!o.activatable,
       blockReason: o.blockReason || "", attachments: o.attachments || [],

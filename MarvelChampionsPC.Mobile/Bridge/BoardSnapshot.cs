@@ -78,7 +78,13 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 : g != null && g.Minions.Contains(c)
                     ? g.MinionHasGuard(c)
                     : d != null && d.Guard;
-            o["patrol"] = d != null && d.PatrolKeyword;
+            // 순찰 — 경호와 같은 방식. 인쇄 키워드만이 아니라 동적 부여(제닉스·아이스-테로이드 M·
+            // 게이트키퍼·퍼플맨 III·호위 차량·경찰 저지선·심비오트 환경)까지 엔진 단일 판정으로 보낸다.
+            // 임무 지역 하수인은 경호와 마찬가지로 순찰 마크를 띄우지 않는다.
+            o["patrol"] = role == "missionMinion" ? false
+                : g != null && g.Minions.Contains(c)
+                    ? g.MinionHasPatrol(c)
+                    : d != null && d.PatrolKeyword;
             o["unique"] = d != null && d.Unique;
             // v3 — 카드에 인쇄된 심볼(위기·가속·증폭·수렁). 화면은 ui/symbols/*.png 를 얹는다.
             // v3.17.20 — 코드 보정으로만 아이콘이 있는 6장(40086·40093·40202 증폭 / 40087·40168a·40168b 위기,

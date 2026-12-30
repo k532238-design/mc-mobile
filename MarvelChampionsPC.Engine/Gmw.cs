@@ -1923,10 +1923,8 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public bool PatrolBlocksMainAgainstActive()
         {
-            return Minions.Any(m => m != null && m.Def != null && m.EngagedWith == Active &&
-                ((m.Def.PatrolKeyword && !IsTextBlanked(m)) || W5FGrantPatrol(m) || W66IceTeroidInPlay || W112HasPatrol(m) || W113MinionHasPatrol(m) ||   // Wave 11 — 퍼플맨 III [[조종]] 순찰 · 구간 C 호위 차량/경찰 저지선 순찰
-                 m.Attachments.Any(a => a.Def != null && a.Def.Code == "32044" && !IsTextBlanked(a)) ||   // 게이트키퍼(본문 무효면 순찰 없음)
-                 (m.Def.Code == "27123" && SmSymbioteEnvironments().Count > 0)));
+            // 2026-12-30 — 순찰 판정을 Game.MinionHasPatrol 하나로 모은다(화면 순찰 마크와 같은 판정).
+            return Minions.Any(m => m != null && m.Def != null && m.EngagedWith == Active && MinionHasPatrol(m));
         }
 
         /// <summary>
