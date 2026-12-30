@@ -4039,6 +4039,10 @@
     revealBoostId = boostId != null ? boostId : null;
     if (list.length === 1 && !(extra && extra.length)) {
       var c = list[0];
+      // 카드 확인(RevealTaken → t === "reveal") 창은 PC판처럼 카드 그림 + 캡션 + 짧은 이름만 보여 준다.
+      // 아이콘만 세는 카드인데 카드 본문이 크게 뜨면 그 효과가 발동하는 것처럼 헷갈렸다(2026-12-30).
+      // 큰 카드 공개(bigcard: 빌런 단계 전환·음모 진행)는 기존대로 본문을 보여 준다.
+      var isRevealCheck = !!(boostInfo && boostInfo.t === "reveal");
       var isAtk = (caption || "").indexOf("공격") >= 0;
       var isSch = (caption || "").indexOf("암약") >= 0;
       var capCls = isAtk ? "atk" : isSch ? "sch" : "enc";
@@ -4072,7 +4076,7 @@
             }).join(" · ") + '</div>' : '') +
             boostMath +
             (starText ? '<div class="rv-star-head">★ 부스트</div><div class="rv-text">' + richText(starText) + '</div>' : '') +
-            (!isBoost && c.text ? '<div class="rv-text">' + richTextForm(c.text) + '</div>' : '') +
+            (!isBoost && !isRevealCheck && c.text ? '<div class="rv-text">' + richTextForm(c.text) + '</div>' : '') +
           '</div>' +
         '</div>';
     } else {
