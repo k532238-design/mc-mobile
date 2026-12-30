@@ -14,6 +14,15 @@
 <link rel="stylesheet" href="css/multi-lobby.css">
 </head>
 <body>
+<!-- ── 시작 고지(저작권 안내) — 앱을 켤 때 1회 · 스킵 불가 · PC Ui/Splash.cs 와 같은 시안(js/splash.js) ── -->
+<div class="mc-splash" id="mcSplash" role="presentation" aria-hidden="true">
+  <div class="mc-splash-lines" id="mcSplashLines">
+    <div class="mc-splash-line">본 게임은 비영리·비공식 팬게임으로, 원작사 및 권리자와 무관합니다.</div>
+    <div class="mc-splash-line">모든 캐릭터·이미지·상표의 권리는 각 원작사에 있으며,</div>
+    <div class="mc-splash-line">무단 재배포 및 상업적 이용을 금지합니다.</div>
+    <div class="mc-splash-line mc-splash-gap">권리자의 요청이 있을 경우 즉시 공유를 중단합니다.</div>
+  </div>
+</div>
 <!-- ═══════════════════════════════════════════════════════════════════════
      아이콘 심볼 — 그림이 없는 자리(토큰·버튼)에만 쓴다.
      카드·초상화는 실제 그림(cards/ · portraits/)을 쓰고, 토큰·심볼·자원은 ui/*.png 를 쓴다.
@@ -268,6 +277,7 @@
 
 <script src="js/bridge.js"></script>
 <script src="js/sound.js"></script>
+<script src="js/splash.js"></script>
 <script src="js/preview.js"></script>
 <script src="js/board_preview.js"></script>
 <script src="js/menu_preview.js"></script>

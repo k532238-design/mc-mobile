@@ -3108,7 +3108,7 @@ namespace MarvelChampionsPC.Engine
     /// dotnet 호스트로 직접 실행한 경우(dotnet 앱.dll)에는 호스트 폴더가 아니라
     /// 앱 폴더(BaseDirectory)를 쓴다.
     /// </summary>
-    internal static class SavePaths
+    public static class SavePaths
     {
         public static string ExeDirectory
         {

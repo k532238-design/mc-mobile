@@ -273,20 +273,39 @@ namespace MarvelChampionsPC.Ui
             }
             _game.Progress = _progress;
 
+            // v3.17.20 — PC 설정(settings.json) — 실행 파일 옆에서 볼륨·전체화면을 불러와 바로 적용한다.
+            // (전에는 설정을 파일에 남기지 않아 껐다 켜면 볼륨 100%·창모드로 되돌아갔다.)
+            try
+            {
+                SettingsStore.Load();
+                Audio.SetMasterVolume(SettingsStore.Current.Volume / 100.0);
+                if (SettingsStore.Current.Fullscreen) SetFullscreen(true, false);
+            }
+            catch { }
+
+            // 시작 고지(저작권 안내)가 끝날 때까지 입력을 막는다 — 스플래시 완료 뒤 메인 화면·BGM 시작.
+            _splashActive = true;
+
             Loaded += (s, e) =>
             {
                 try
                 {
                     CardHover.Host = _hover;
                     CardHover.Main = _hover;
-                    Audio.StartBgm();
-                    ShowMainMenu();
+                    ShowDisclaimerSplash(() =>
+                    {
+                        ShowMainMenu();
+                        Audio.StartBgm();
+                    });
                 }
                 catch (Exception ex)
                 {
                     MessageBox.Show(this, "시작 중 오류: " + ex.Message, "오류");
                 }
             };
+
+            // 변경 즉시 저장은 각 조작부(볼륨 슬라이더·전체화면 토글)에서 하고, 종료 때 한 번 더 남긴다.
+            Closing += (s, e) => SettingsStore.Save();
 
             PreviewKeyDown += OnKey;
             PreviewMouseRightButtonUp += OnRightClick;
@@ -298,7 +317,16 @@ namespace MarvelChampionsPC.Ui
         /// <summary>전체화면 ↔ 창모드 전환. 창모드로 돌아오면 기본 크기(1540×980)로 화면 가운데에 놓는다.</summary>
         public void ToggleFullscreen()
         {
-            if (!IsFullscreen)
+            SetFullscreen(!IsFullscreen);
+        }
+
+        /// <summary>
+        /// 전체화면 상태를 지정한다(옵션의 토글과 시작 시 복원이 함께 쓴다).
+        /// persist=true 면 바꾼 즉시 settings.json 에 저장한다 — 시작 복원(persist=false)은 다시 쓰지 않는다.
+        /// </summary>
+        private void SetFullscreen(bool on, bool persist = true)
+        {
+            if (on)
             {
                 WindowState = WindowState.Normal;
                 WindowStyle = WindowStyle.None;
@@ -320,6 +348,7 @@ namespace MarvelChampionsPC.Ui
                 Top = work.Top + Math.Max(0, (work.Height - Height) / 2);
                 IsFullscreen = false;
             }
+            if (persist) SettingsStore.SetFullscreen(on);
         }
 
         // ──────────────────────────────────────────── 레이아웃
@@ -5863,6 +5892,8 @@ namespace MarvelChampionsPC.Ui
 
         private void OnKey(object sender, KeyEventArgs e)
         {
+            // 시작 고지(스플래시) 중에는 어떤 키도 받지 않는다 — 스킵 불가(Space·Enter·Esc·Tab 등 전부).
+            if (_splashActive) { e.Handled = true; return; }
             // v3.17.20 — 멀티 화면(로비·방·게스트 보드)이 떠 있으면 멀티 키 처리(Esc/Tab)만 한다.
             if ((_multiLayer != null || _guestBoardLayer != null) && OnMultiKey(e)) return;
             // v2.0.1 — Tab = 매트 전환 오른쪽 화살표(2인). Shift+Tab 은 왼쪽.
@@ -5905,6 +5936,7 @@ namespace MarvelChampionsPC.Ui
         /// <summary>인게임 우클릭 — 공격/저지/타겟팅/결제 등 선택을 한 단계씩 취소한다.</summary>
         private void OnRightClick(object sender, MouseButtonEventArgs e)
         {
+            if (_splashActive) { e.Handled = true; return; }               // 시작 고지 중에는 우클릭도 막는다
             if (_multiLayer != null || _guestBoardLayer != null) return;   // v3.17.20 — 멀티 화면에서는 우클릭을 쓰지 않는다
             if (_menuLayer != null) return;          // 메뉴에서는 우클릭을 쓰지 않는다
             if (_esc.Count > 0) { if (EscapePopup()) { e.Handled = true; return; } }

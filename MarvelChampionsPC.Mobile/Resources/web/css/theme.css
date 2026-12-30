@@ -3049,3 +3049,13 @@ body.paying #supportPile:has(.stackcard.payable){position:relative;z-index:45}
   letter-spacing:.02em;line-height:1.2;white-space:nowrap}
 .psyms .psym img{width:calc(var(--u)*13);height:calc(var(--u)*13);object-fit:contain;filter:invert(1)}
 .ptype + .psyms,.mu-traits + .psyms{margin-top:calc(var(--u)*2)}
+
+/* ── 시작 고지(저작권 안내) 스플래시 — PC Ui/Splash.cs 와 같은 시안 (v3.17.20) ─────────
+   1280×720 기준 · Pretendard Bold 34px · #FAFAFA · 줄 간격 63px(1.853em) · 마지막 줄 앞 13px(.382em).
+   글씨 크기는 가로·세로 중 작은 쪽 비율로 줄어 실행 기기 비율과 무관하게 같은 구도를 유지하고
+   각 줄은 nowrap 이라 줄바꿈이 깨지지 않는다. index.html 최상위 #mcSplash · js/splash.js 가 3.7초 동안 보여 준다. */
+.mc-splash{position:fixed;inset:0;z-index:2147483647;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;cursor:default}
+.mc-splash-lines{position:relative;top:.16em;text-align:center;font-family:"Pretendard",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-weight:700;color:#FAFAFA;font-size:calc(min(100vw / 1280, 100vh / 720) * 34);line-height:1.853;white-space:nowrap}
+/* 시안(1280×720)은 글자 묶음의 세로 중심이 화면 정중앙(360px)보다 5.5px 아래(364.5px)에 있다 — top:.16em(=5.44px)으로 그대로 맞춘다. */
+.mc-splash-line{display:block;white-space:nowrap}
+.mc-splash-gap{margin-top:.382em}

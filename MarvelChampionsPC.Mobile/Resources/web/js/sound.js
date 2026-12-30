@@ -103,6 +103,10 @@
   var bgmSource = null; // 재생 중인 BGM 버퍼 소스
   var bgmWanted = false;
 
+  // 시작 고지(스플래시) 게이트 (v3.17.20) — 고지가 끝나기 전에는 어떤 소리도 내지 않고 BGM 도 시작하지 않는다.
+  //   splash.js 가 로드되자마자 MCSound.beginSplash(), 3.7초 뒤 완전히 사라진 시점에 MCSound.endSplash() 를 부른다.
+  var splashGated = false;
+
   // 복구 상태 (2026-12-29)
   var beatTimer = null;     // 컨텍스트 시계 감시 타이머
   var suspending = false;   // 우리가 건 suspend() 가 아직 안 끝났다 — state 가 running 으로 보여도 resume 이 필요
@@ -267,6 +271,7 @@
   }
 
   function startBgm() {
+    if (splashGated) return;   // 시작 고지 중에는 BGM 시작 금지
     bgmWanted = true;
     if (!ensureCtx() || bgmSource || volume <= 0 || !appActive) return;
     var c = ctx;
@@ -287,6 +292,7 @@
   }
 
   function playBgm() {
+    if (splashGated) return;   // 시작 고지가 끝난 뒤에만 BGM 을 시작한다
     if (volume <= 0) return;
     if (ensureCtx()) startBgm();
     else fallbackBgm();
@@ -399,6 +405,7 @@
   // 첫 터치는 해제, 그 뒤 터치는 계속 복귀 복구용으로 듣는다(capture — 화면 쪽 핸들러가
   // stopPropagation 해도 막히지 않게).
   function onGesture(e) {
+    if (splashGated) return;   // 시작 고지 중 — 입력은 splash.js 가 막고, 여기서도 오디오를 깨우지 않는다
     var type = e && e.type;
     var activating = !(type === "pointerdown" || type === "touchstart");
     if (!unlocked) { unlock(); return; }
@@ -470,6 +477,7 @@
   window.addEventListener("focus", function () { setAppActive(true); });
 
   function play(kind) {
+    if (splashGated) return;   // 시작 고지 중에는 효과음도 내지 않는다
     if (volume <= 0 || !appActive) return;
     var k = FILES[kind] ? kind : "Click";
     var now = Date.now();
@@ -521,7 +529,7 @@
       if (fbBgm && !fbBgm.paused) fbBgm.pause();
       enterStep("watch");
       frozen = false;
-    } else if (unlocked && appActive) {
+    } else if (unlocked && appActive && !splashGated) {
       // 복귀 뒤 멈춘 컨텍스트면 볼륨을 만지는 김에 복구도 건다.
       if (ctx) {
         ensureBeat();
@@ -541,6 +549,17 @@
   window.MCSound = {
     play: play,
     setVolume: setVolume,
+    // 시작 고지(스플래시) 연동 — splash.js 만 부른다. 고지 전에는 소리·BGM 을 모두 막는다.
+    beginSplash: function () {
+      splashGated = true;
+      bgmWanted = false;
+    },
+    endSplash: function () {
+      if (!splashGated) return;
+      splashGated = false;
+      // 고지가 완전히 사라진 뒤에야 BGM 시작 — 아직 첫 제스처 전이면 그 제스처의 unlock() 이 시작한다.
+      if (unlocked && appActive && volume > 0) playBgm();
+    },
     getVolume: function () { return volume; },
     setAppActive: setAppActive,
     onForeground: function () { setAppActive(true); },

@@ -673,6 +673,8 @@ namespace MarvelChampionsPC.Ui
             {
                 Audio.SetMasterVolume(e.NewValue / 100.0);
                 volPct.Text = Math.Round(e.NewValue) + "%";
+                // v3.17.20 — 바꾼 즉시 settings.json 에 저장(다음 실행 때 이 값으로 복원).
+                SettingsStore.SetVolume((int)Math.Round(e.NewValue));
             };
             Grid.SetColumn(vol, 1);
             volRow.Children.Add(vol);
