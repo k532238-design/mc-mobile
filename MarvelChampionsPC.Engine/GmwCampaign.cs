@@ -589,7 +589,10 @@ namespace MarvelChampionsPC.Engine
                             Say($"캠페인: 수집품에 있던 {Josa.QEul(match.Name)} 게임에서 제거합니다.");
                         }
                     }
-                    DrawToMaxHand();
+                    // v3.15.17 — RunScenarioSetup(12~13단계)이 시작 손패 드로우(14단계 DrawRefill)보다
+                    // 먼저 돈다. 셋업 중에는 손패가 비어 있어 여기서 DrawToMaxHand()를 부르면 6장을
+                    // 미리 뽑고 뒤의 DrawRefill이 또 6장을 뽑아 12장이 된다. 손패가 있을 때만 보충한다.
+                    if (Hand.Count > 0) DrawToMaxHand();
                 }
             }
         }
