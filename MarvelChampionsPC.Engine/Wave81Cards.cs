@@ -254,8 +254,10 @@ namespace MarvelChampionsPC.Engine
                 if (Deck.Count == 0) return 0;
                 Card top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
                 if (top == null) return 0;
-                int icons = top.Def != null && top.Def.Res != null ? top.Def.Res.Count : 0;
-                Say($"{source}: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (자원 아이콘 {icons}개)");
+                // 도미노 2배 확정 판정(2026-12-30) — 해로운 효과라도 도미노 본인
+                // 덱(player)에서 버려지면 만능 자원을 무조건 2배로 센다.
+                int icons = W71ResourceIconCount(top, player);
+                Say($"{source}: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (자원: {PrintedResourceLabel(top)} — 자원 아이콘 {icons}개{W71WildDoublingNote(new[] { top }, player)})");
                 Ui.Refresh();
                 return icons;
             }
@@ -297,7 +299,9 @@ namespace MarvelChampionsPC.Engine
         public int W81BurnBoost()
         {
             int icons = W81DiscardTopCountResources("불타라! 부스트", Active);
-            if (icons > 0) Say($"불타라! 부스트: 부스트 아이콘 +{icons}");
+            // 아이콘 검사 문구 명시 — 버린 카드의 자원 아이콘 수가 그대로
+            // 부스트 아이콘 증가분으로 전환됨을 밝힌다.
+            if (icons > 0) Say($"불타라! 부스트: 버린 카드의 자원 아이콘 {icons}개만큼 부스트 아이콘 +{icons} (자원→부스트 전환)");
             return icons;
         }
 
@@ -433,9 +437,10 @@ namespace MarvelChampionsPC.Engine
                 if (Deck.Count == 0) break;
                 Card top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
                 if (top == null) break;
-                Say($"사우론의 눈: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
+                Say($"사우론의 눈: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.{W71WildDoublingNote(new[] { top }, Active)}");
                 if (top.Def == null || top.Def.Res == null) continue;
-                foreach (string res in top.Def.Res)
+                // 도미노 본인 덱이면 [wild] 아이콘을 2개로 세어 효과를 두 번 해결한다.
+                foreach (string res in W71CountedResources(top, Active))
                 {
                     if (GameEnded) break;
                     switch (res)

@@ -6671,16 +6671,20 @@ namespace MarvelChampionsPC.Engine
             bool energy = top.Def.Res.Contains("energy") || top.Def.Res.Contains("wild");
             bool mental = top.Def.Res.Contains("mental") || top.Def.Res.Contains("wild");
 
+            int reps = W71PresenceRepetitions(top, Active, phys || energy || mental);
             // v1.8.6 — 버린 카드 아래에 실제 적용되는 효과를 적어 준다.
             var applied = new List<string>();
-            if (phys) applied.Add("적 하나에게 피해 2");
+            if (phys) applied.Add(Enemies.Any(e => e != null) ? "적 하나에게 피해 2 (대상은 창을 닫은 뒤 선택)" : "적 하나에게 피해 2 — 고를 적이 없어 적용 없음");
             if (energy) applied.Add("모든 캐릭터에게 피해 1");
             if (mental) applied.Add("헐크를 버린다");
-            string effectText = applied.Count > 0 ? string.Join(" + ", applied) : "적용되는 효과 없음";
-            Ui.RevealTaken(new List<Card> { top }, "적용: " + effectText);
+            string effectText = applied.Count > 0 ? string.Join(" + ", applied) + (reps > 1 ? $" (×{reps})" : "") : "적용되는 효과 없음";
+            string wildNote = top.Def.Res.Contains("wild") ? " (만능 — 세 효과 모두)" + W71WildDoublingNote(new[] { top }, Active) : "";
+            Ui.RevealTaken(new List<Card> { top }, $"헐크 강제 반응 — 덱 맨 위 카드 자원 {res}{wildNote} → {effectText}");
             Say($"헐크 — 덱 맨 위 {Josa.Eul(top.Name)} 버립니다. (자원: {res}) → 적용: {effectText}");
-            Ui.Notify("헐크", $"덱 맨 위 {Josa.QEul(top.Name)} 버렸습니다. (자원: {res})", top.Def.Code);
+            // 같은 카드를 Ui.Notify로 다시 알리던 중복 알림은 제거했다(공개 창 캡션에 자원·효과를 모두 적음).
 
+            for (int rep = 0; rep < reps && !GameEnded; rep++)
+            {
             if (phys)
             {
                 Card target = PickEnemy("헐크 — 피해 2", true, true, true, null, true);   // 피해 효과는 공격이 아니다(경호 무시, v1.9.1) · 강제 반응이라 취소 불가(2026-12-24)
@@ -6689,6 +6693,7 @@ namespace MarvelChampionsPC.Engine
                     Say($"헐크: 육체 — {target.Name}에게 피해 2점");
                     DealDamage(target, 2, false, "헐크", true);
                 }
+                else Say("헐크: 육체 — 고를 적이 없어 피해 2를 적용하지 못합니다.");
             }
             if (energy && !GameEnded)
             {
@@ -6715,6 +6720,7 @@ namespace MarvelChampionsPC.Engine
             {
                 Say("헐크: 정신 — 헐크를 버립니다.");
                 if (Play.Contains(hulk)) DiscardFromPlay(hulk, "헐크 (정신)");
+            }
             }
             Ui.Refresh();
         }

@@ -618,7 +618,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             foreach (Card c in gone)
                 foreach (string r in c.Def.Res) types.Add(r);
             int n = types.Count;
-            rt.Say($"비상 계획: 버린 자원 종류 {n}가지 → 종류마다 적 하나에게 피해 1");
+            // 아이콘 검사 문구 명시 — 종류 목록을 적고, [wild]는 다른 종류로
+            // 바꿔 세지 않고 별도 종류(만능)로 셈을 밝힌다.
+            string typeLabel = types.Count == 0 ? "없음"
+                : string.Join("·", types.Select(Game.ResName));
+            rt.Say($"비상 계획: 버린 자원 종류 {n}가지 ({typeLabel}) → 종류마다 적 하나에게 피해 1"
+                + (types.Contains("wild") ? " ([wild]는 별도 종류로 셈)" : ""));
             // 구간16 결정 — 종류마다 1점씩 나눠 준다(같은 적에게 몰아줄 수도 있다).
             for (int i = 0; i < n && !rt.Game.GameEnded; i++)
             {
@@ -1699,7 +1704,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             RequireMix = mix
         };
         req.Options.AddRange(rt.Game.BuildPaymentOptions(null));
-        PaymentResult pay = rt.Game.Ui.Pay(req);
+        PaymentResult pay = rt.Game.Pay(req);
         if (pay == null || pay.Cancelled) return false;
         if (!Game.PaymentMeets(req, pay)) return false;
         rt.Game.ApplyPayment(pay, mix.Length);
@@ -1956,7 +1961,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 Cost = spend
             };
             reqM.Options.AddRange(rt.Game.BuildPaymentOptions(null));
-            PaymentResult payM = rt.Game.Ui.Pay(reqM);
+            PaymentResult payM = rt.Game.Pay(reqM);
             // 구간15 P5 — 결제 검증(다른 밀라노 행동과 동일).
             if (payM == null || payM.Cancelled || !Game.PaymentMeets(reqM, payM)) { milano.Exhausted = false; return; }
             rt.Game.ApplyPayment(payM, spend);
@@ -2012,7 +2017,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 CancelLabel = "취소"
             };
             reqL.Options.AddRange(rt.Game.BuildPaymentOptions(null).Where(o => o.Source != "milano"));
-            PaymentResult payL = rt.Game.Ui.Pay(reqL);
+            PaymentResult payL = rt.Game.Pay(reqL);
             if (payL == null || payL.Cancelled || !Game.PaymentMeets(reqL, payL)) { milano.Exhausted = false; return; }
             rt.Game.ApplyPayment(payL, 2);
             rt.Game.DiscardFromPlay(lawless, "밀라노");

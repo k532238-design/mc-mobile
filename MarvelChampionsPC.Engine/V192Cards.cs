@@ -153,7 +153,7 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = "취소"
             };
             req.Options.AddRange(BuildPaymentOptions(null));
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) { Say(title + ": 취소"); return false; }
             if (!PaymentMeets(req, pay))
             {
@@ -188,7 +188,15 @@ namespace MarvelChampionsPC.Engine
             //   공용 보정과 중복이라 제거했다.
             int n = V192DiscardTopBoost(out c);
             // v3.15.5 — 조우 덱 맨 위에서 어떤 카드가 나왔는지 화면으로 보여 준다(부스트 아이콘을 세는 근거).
-            if (c != null) Ui.RevealTaken(new List<Card> { c }, $"부스트 아이콘 {n}개");
+            if (c != null)
+            {
+                int printed = Math.Max(0, c.Def.Boost);
+                string corr = n != printed ? $" (인쇄 {printed}개에서 보정)" : "";
+                string star = HasStarBoostIcon(c.Def) ? ", ★ 효과는 실행하지 않음" : "";
+                string kindKo = kind == "attack" ? "공격" : kind == "defense" ? "방어" : "저지";
+                // 캡션에 "부스트"를 넣으면 모바일이 실행되지 않는 ★ 효과 본문을 띄우므로 [boost]로 적는다.
+                Ui.RevealTaken(new List<Card> { c }, $"스칼렛 위치 — [boost] 아이콘 {n}개{corr} → {kindKo} +{n}{star}");
+            }
             Say($"스칼렛 위치: {(kind == "attack" ? "공격" : kind == "defense" ? "방어" : "저지")} +{n}");
             return n;
         }

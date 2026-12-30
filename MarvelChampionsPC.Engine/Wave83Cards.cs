@@ -380,15 +380,17 @@ namespace MarvelChampionsPC.Engine
             if (savage != null && savage.Zone == Zone.Play)
             {
                 int before = 0;
+                var goneCards = new List<Card>();
                 for (int i = 0; i < 3; i++)
                 {
                     if (Deck.Count == 0 && !RefillPlayerDeckIfEmpty()) break;
                     if (Deck.Count == 0) break;
                     Card c = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기
                     if (c == null) break;
-                    before += c.Def != null ? c.Def.Res.Count : 0;
+                    goneCards.Add(c);
+                    before += W71ResourceIconCount(c, Active);
                 }
-                Say($"시간 밖의 땅: 세비지 랜드의 특수(덱 맨 위 3장 버리기) — 자원 아이콘 {before}개.");
+                Say($"시간 밖의 땅: 세비지 랜드의 특수(덱 맨 위 3장 버리기) — 자원 아이콘 {before}개{W71WildDoublingNote(goneCards, Active)}.");
                 if (before > 0) AssignDamage(before, "시간 밖의 땅");   // 간접 피해는 캐릭터들에게 나눠 배정한다
             }
             else

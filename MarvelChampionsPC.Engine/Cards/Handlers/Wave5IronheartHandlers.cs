@@ -147,7 +147,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Game g = rt.Game;
             Card top = g.TopEncounterPeek();
             g.Active.SectorScanThisRound = true;
-            if (top != null) rt.Say($"구역 스캔: 이번 라운드가 끝날 때까지 조우 덱 맨 위를 볼 수 있습니다. (지금 맨 위: {top.Name})");
+            if (top != null)
+            {
+                rt.Say($"구역 스캔: 이번 라운드가 끝날 때까지 조우 덱 맨 위를 볼 수 있습니다. (지금 맨 위: {top.Name})");
+                g.Ui.RevealTaken(new List<Card> { top }, "구역 스캔 — 조우 덱 맨 위 카드");
+            }
             else rt.Say("구역 스캔: 조우 덱이 비어 있습니다.");
             rt.Refresh();
         }

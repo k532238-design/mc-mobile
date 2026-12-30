@@ -341,7 +341,11 @@ namespace MarvelChampionsPC.Engine
                     List<Card> gone = DiscardTopCards(x, "짜릿한 사랑");
                     int energy = gone.Sum(c => c.Def != null && c.Def.Res != null
                         ? c.Def.Res.Count(r => r == "energy") : 0);
-                    Say($"짜릿한 사랑: {p.To.Label}가 덱 맨 위 {gone.Count}장을 버립니다. 인쇄 [energy] {energy}개 → 위협 {energy}");
+                    int wildExcluded = gone.Sum(c => c.Def != null && c.Def.Res != null
+                        ? c.Def.Res.Count(r => r == "wild") : 0);
+                    // 아이콘 검사 문구 명시 — [energy]만 세고 [wild]는 세지 않는다.
+                    Say($"짜릿한 사랑: {p.To.Label}가 덱 맨 위 {gone.Count}장을 버립니다. 인쇄 [energy] {energy}개 → 위협 {energy}"
+                        + (wildExcluded > 0 ? $" ([wild] {wildExcluded}개는 [energy]로 세지 않음)" : ""));
                     if (energy > 0) PlaceThreat(scheme, energy, "짜릿한 사랑");
                 }
             }

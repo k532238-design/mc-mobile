@@ -326,7 +326,7 @@ namespace MarvelChampionsPC.Engine
                         Cost = cost
                     };
                     req.Options.AddRange(BuildPaymentOptions(null));
-                    PaymentResult pay = Ui.Pay(req);
+                    PaymentResult pay = Pay(req);
                     if (pay == null || pay.Cancelled) return true;
                     ApplyPayment(pay, cost);
                 }
@@ -895,7 +895,7 @@ namespace MarvelChampionsPC.Engine
                     Cost = cost
                 };
                 req.Options.AddRange(BuildPaymentOptions(c));
-                pay = Ui.Pay(req);
+                pay = Pay(req);
                 if (pay == null || pay.Cancelled) return false;
                 ApplyPayment(pay, cost, c);
             }
@@ -1133,7 +1133,7 @@ namespace MarvelChampionsPC.Engine
                 Card = jarn.Def, Cost = 1, RequireMix = "p", CancelLabel = "취소"
             };
             req.Options.AddRange(phys);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) return;
             ApplyPayment(pay, 1);
             // v3.14.3 — 야른비외른은 소진이 아니라 [physical] 자원을 낼 때마다 쓸 수 있다(공격마다).
@@ -2262,16 +2262,22 @@ namespace MarvelChampionsPC.Engine
                 bool ph = top.Def.Res.Contains("physical") || top.Def.Res.Contains("wild");
                 bool en = top.Def.Res.Contains("energy") || top.Def.Res.Contains("wild");
                 bool me = top.Def.Res.Contains("mental") || top.Def.Res.Contains("wild");
+                int reps = W71PresenceRepetitions(top, Active, ph || en || me);
                 var applied = new List<string>();
                 if (ph) applied.Add("기절");
                 if (en) applied.Add("피해 2");
                 if (me) applied.Add("혼란");
-                string effectText = applied.Count > 0 ? string.Join(" + ", applied) : "적용되는 효과 없음";
-                Ui.RevealTaken(new List<Card> { top }, "적용: " + effectText);
-                Say($"모르도 남작: 덱 맨 위 {Josa.Eul(top.Name)} 버립니다. (자원: {res}) → 적용: {effectText}");
-                if (ph) AddStatus(Identity, Status.Stunned, "기절");
-                if (en) HitIdentity(2, "모르도 남작");
-                if (me) AddStatus(Identity, Status.Confused, "혼란");
+                string effectText = applied.Count > 0 ? string.Join(" + ", applied) + (reps > 1 ? $" (×{reps})" : "") : "적용되는 효과 없음";
+                string wildNote = top.Def.Res.Contains("wild") ? " (만능 — 세 효과 모두)" + W71WildDoublingNote(new[] { top }, Active) : "";
+                string who = Identity != null ? Identity.Name : "당신";
+                Ui.RevealTaken(new List<Card> { top }, $"모르도 남작 난입 — 덱 맨 위 카드 자원 {res}{wildNote} → {who}에게 적용: {effectText}");
+                Say($"모르도 남작: 덱 맨 위 {Josa.Eul(top.Name)} 버립니다. (자원: {res}) → {who}에게 적용: {effectText}");
+                for (int i = 0; i < reps && !GameEnded; i++)
+                {
+                    if (ph) AddStatus(Identity, Status.Stunned, "기절");
+                    if (en) HitIdentity(2, "모르도 남작");
+                    if (me) AddStatus(Identity, Status.Confused, "혼란");
+                }
             }
         }
 
@@ -2304,12 +2310,18 @@ namespace MarvelChampionsPC.Engine
                 if (top != null)
                 {
                     bool phys = top.Def.Res.Contains("physical");   // RRG Wild Resource(p.48): 지불 중이 아닌 만능은 만능 특성만 가진다(09004·09028은 원문에 [wild] 분기가 따로 있다)
-                    Ui.RevealTaken(new List<Card> { top }, "적용: " + (phys ? "피해 2" : "적용되는 효과 없음"));
+                    string res = top.Def.Res.Count == 0 ? "없음" : string.Join("·", top.Def.Res.Select(ResName));
+                    bool wildOnly = top.Def.Res.Contains("wild") && !phys;
+                    string who = Identity != null ? Identity.Name : "당신";
+                    Ui.RevealTaken(new List<Card> { top }, phys
+                        ? $"어보미네이션 — 덱 맨 위 카드 자원 {res} (육체) → {who}에게 피해 2"
+                        : $"어보미네이션 — 덱 맨 위 카드 자원 {res} → 적용되는 효과 없음" + (wildOnly ? " (만능은 육체로 세지 않음)" : ""));
                     if (phys)
                     {
                         Say("어보미네이션: 육체 자원이 버려져 피해 2점!");
                         HitIdentity(2, "어보미네이션");
                     }
+                    else Say("어보미네이션: 육체 자원이 아니라 적용되는 효과가 없습니다." + (wildOnly ? " (만능은 육체로 세지 않음)" : ""));
                 }
             }
         }

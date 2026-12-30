@@ -1192,8 +1192,11 @@ namespace MarvelChampionsPC.Engine
                 LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("18001b", "skilled-tactician"), Identity, Active);
                 HeroAbilityUsed = true;
                 Card top = Deck[0];
-                Ui.RevealTaken(new List<Card> { top }, "덱 맨 위");
-                if (top.Def.Kind == CardType.Event && (HasTrait(top, "Attack") || HasTrait(top, "Thwart")))
+                bool take = top.Def.Kind == CardType.Event && (HasTrait(top, "Attack") || HasTrait(top, "Thwart"));
+                Ui.RevealTaken(new List<Card> { top }, take
+                    ? $"가모라 숙련된 전술가 — 덱 맨 위 '{top.Name}': 공격/저지 이벤트 → 손에 넣음"
+                    : $"가모라 숙련된 전술가 — 덱 맨 위 '{top.Name}': " + (top.Def.Kind == CardType.Event ? "공격/저지 특성이 없는 이벤트" : "이벤트가 아님") + " → 덱 맨 위에 그대로 둠");
+                if (take)
                 {
                     Deck.RemoveAt(0);
                     top.Zone = Zone.Hand;

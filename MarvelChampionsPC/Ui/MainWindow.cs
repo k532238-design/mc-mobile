@@ -5047,11 +5047,26 @@ namespace MarvelChampionsPC.Ui
                 Card c = prompt.Options[i].Tag as Card;
                 if (c != null) _choiceMap[c.Uid] = i;
             }
-            // 화면에 보이는 대상이 없으면 팝업으로 대신한다(멈춤 방지).
-            bool anyVisible = _choiceMap.Keys.Any(k => _views.ContainsKey(k));
-            // v2.0 P4 — 대상이 다른 플레이어의 매트에 있으면 그 매트로 옮겨 직접 고르게 한다(8.1 D-8).
-            if (!anyVisible && IsDuo)
+            // 후보 카드가 전부 보드에서 직접 클릭 가능할 때만 보드 클릭 방식으로 고른다.
+            // 덱·버린 더미·따로 놓은 카드처럼 클릭할 수 없는 후보가 하나라도 섞이면
+            // 그 후보를 영영 고를 수 없으므로 카드 목록 창으로 대신한다(2026-12-30 전수조사 표 3:
+            // 43021 특수 훈련·45169a 실종 뮤턴트 수색·49020 신병 모집의 SetAside 후보,
+            // 매직 히어로 형태에서 덱 맨 위 후보가 _views에 있으나 클릭 핸들러가 없는 경우 포함).
+            // 카드가 아닌 선택지(건너뛰기 등)는 이 판정에 넣지 않는다 — 기존처럼 취소 버튼이 맡는다.
+            bool anyCard = false;
+            bool allClickable = true;
+            foreach (Choice o in prompt.Options)
             {
+                if (o == null || !o.Enabled) continue;
+                Card cc = o.Tag as Card;
+                if (cc == null) continue;
+                anyCard = true;
+                if (!IsPickBoardClickable(cc)) allClickable = false;
+            }
+            if (anyCard && allClickable && IsDuo &&
+                !_choiceMap.Keys.Any(k => _views.ContainsKey(k)))
+            {
+                // v2.0 P4 — 후보가 전부 다른 플레이어의 매트에 있으면 그 매트로 옮겨 직접 고르게 한다(8.1 D-8).
                 int target = -1;
                 foreach (Choice o in prompt.Options)
                 {
@@ -5065,10 +5080,9 @@ namespace MarvelChampionsPC.Ui
                 {
                     _viewIndex = target;
                     Refresh();
-                    anyVisible = _choiceMap.Keys.Any(k => _views.ContainsKey(k));
                 }
             }
-            if (!anyVisible)
+            if (!anyCard || !allClickable)
             {
                 _choice = null;
                 _choiceMap = null;
@@ -5109,6 +5123,32 @@ namespace MarvelChampionsPC.Ui
             _choiceHint.MaxWidth = double.PositiveInfinity;
             foreach (CardView v in _views.Values) v.SetHighlight(HighlightKind.None);
             return result;
+        }
+
+        /// <summary>
+        /// 이 후보를 보드에서 직접 클릭해 고를 수 있는가.
+        /// _views에 있어도 클릭 핸들러(OnCardClicked)가 붙지 않는 표시 전용 뷰가 세 곳 있다 —
+        /// 매직 덱 맨 위(RefreshHero), 인보케이션 덱 맨 위, 덱 밖 특수 카드(SetAside 중
+        /// 플레이어 카드). 이 셋은 보이는 것과 달리 클릭해도 선택이 되지 않으므로 제외한다.
+        /// 나머지 _views 뷰는 전부 OnCardClicked가 붙어 HandleChoiceClick으로 선택된다.
+        /// 듀오에서 다른 플레이어 매트의 손패·플레이 영역·아이덴티티 카드는 선택 중
+        /// 매트 전환(CanSwitchMat)이 가능하므로 클릭 가능으로 본다.
+        /// </summary>
+        private bool IsPickBoardClickable(Card c)
+        {
+            if (c == null) return false;
+            // 보드·손패에 있는 카드만 직접 클릭할 수 있다. 덱·버린 더미·따로 놓은 카드 등은
+            // 표시 전용 뷰가 있어도(아래 세 곳) 클릭 선택이 되지 않는다. 듀오에서 보고 있는
+            // 매트가 행동 플레이어와 다를 때도 이 구역 판정이 표시 전용 뷰를 걸러 낸다.
+            if (c.Zone != Zone.Play && c.Zone != Zone.Hand) return false;
+            if (_bv != null)
+            {
+                if (_bv.HasMagikTop && _bv.MagikTopCard != null && _bv.MagikTopCard.Uid == c.Uid) return false;
+                if (_bv.InvocationTop != null && _bv.InvocationTop.Uid == c.Uid) return false;
+                if (_bv.OutOfDeckPlayerCards.Any(x => x != null && x.Uid == c.Uid)) return false;
+            }
+            if (_views.ContainsKey(c.Uid)) return true;
+            return IsDuo && OwnerIndex(c) >= 0;
         }
 
         /// <summary>v1.9.7 — "1/3 — 남은 피해 2점" 처럼 진행률로 시작하는 문구인가.</summary>

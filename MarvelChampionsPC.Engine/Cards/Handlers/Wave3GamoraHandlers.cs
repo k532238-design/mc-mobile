@@ -282,7 +282,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             }
             else if (revealed.Count > 0)
             {
-                rt.Game.Ui.RevealTaken(revealed, "안젤라 — 강제 반응!");
+                rt.Game.Ui.RevealTaken(revealed, $"안젤라 — 조우 덱 맨 위 {revealed.Count}장에 하수인 없음 → 안젤라를 버립니다 (본 카드는 덱에 섞어 넣음)");
             }
             foreach (Card c in revealed)
             {

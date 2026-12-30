@@ -561,10 +561,10 @@ namespace MarvelChampionsPC.Engine
                     else
                     {
                         var gone = DiscardTopCards(4, "리펄서 블래스트");
-                        int icons = gone.Sum(c => c.Def.Res.Count(r => r == "energy" || r == "wild"));
+                        int icons = gone.Sum(c => W71ResourceTypeCount(c, Active, "energy", "wild"));
                         if (icons > 0)
                         {
-                            Say($"리펄서 블래스트: 버려진 인쇄 [energy]/[wild] 자원 {icons}개만큼 히어로에게 피해 {icons}점을 줍니다.");
+                            Say($"리펄서 블래스트: 버려진 인쇄 [energy]/[wild] 자원 {icons}개{W71WildDoublingNote(gone, Active)}만큼 히어로에게 피해 {icons}점을 줍니다.");
                             DealDamage(Identity, icons, false, "리펄서 블래스트");
                         }
                         else Say("리펄서 블래스트: 버려진 카드에 [energy]/[wild] 자원이 없습니다.");

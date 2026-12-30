@@ -624,17 +624,26 @@ namespace MarvelChampionsPC.Engine
         {
             var discarded = new List<Card>();
             if (count <= 0) return discarded;
+            // 아이콘 검사 문구 명시 — 시작부터 비어 재섞은 덱에서 버리는
+            // 경우와, 버리는 도중 비어 멈추는 경우, 버릴 카드가 아예 없는
+            // 경우를 문구로 구분한다(판정 자체는 종전 그대로).
+            bool refilled = EncounterDeck.Count == 0 && EncounterDiscard.Count > 0;
             if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
+            if (EncounterDeck.Count == 0 && !string.IsNullOrEmpty(source))
+                Say($"{source}: 조우 덱과 버린 더미가 모두 비어 버릴 카드가 없습니다.");
             while (discarded.Count < count && !GameEnded && EncounterDeck.Count > 0)
             {
                 Card top = EncounterDeck[0];
                 EncounterDeck.RemoveAt(0);
                 if (!string.IsNullOrEmpty(source))
-                    Say($"{source}: 조우 덱 맨 위 {Josa.QEul(top.Name)} 버립니다.");
+                    Say($"{source}: {(refilled && discarded.Count == 0 ? "조우 덱이 비어 있어 재섞은 덱" : "조우 덱")} 맨 위 {Josa.QEul(top.Name)} 버립니다.");
                 // 구간53 A2 — 버리는 카드마다 서펜트 솔루션스 강제 반응을 거친다.
                 if (!W97SerpentSolutionsDivert(top)) ToEncounterDiscard(top);
                 discarded.Add(top);
             }
+            if (discarded.Count < count && !GameEnded && EncounterDeck.Count == 0
+                && discarded.Count > 0 && !string.IsNullOrEmpty(source))
+                Say($"{source}: 조우 덱이 도중 비어 {count}장 중 {discarded.Count}장만 버리고 멈춥니다. (재섞은 덱에서 이어 버리지 않음)");
             if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
             return discarded;
         }
@@ -2271,7 +2280,9 @@ namespace MarvelChampionsPC.Engine
             // 전수조사 구간7 — RRG v1.8 PLAYER DECK: 버리는 도중 덱이 비면 재셔플 뒤
             //  새 덱에서 더 버리지 않는다(뽑기는 계속, 버리기는 중단). 덱이 처음부터
             //  비어 있으면 재순환부터 하고 버린다(덱 소진 재순환은 원래 즉시 일어남).
-            if (count > 0 && Deck.Count == 0) RefillPlayerDeckIfEmpty();
+            bool startedEmpty = count > 0 && Deck.Count == 0;
+            if (startedEmpty) RefillPlayerDeckIfEmpty();
+            bool refilled = startedEmpty && Deck.Count > 0;
             var gone = new List<Card>();
             for (int i = 0; i < count && Deck.Count > 0; i++)
             {
@@ -2279,22 +2290,36 @@ namespace MarvelChampionsPC.Engine
                 if (top == null) break;
                 gone.Add(top);
             }
+            // 아이콘 검사 문구 명시 — 시작부터 비어 재섞은 덱에서 버린 경우와
+            // 도중 비어 멈춘 경우, 버릴 카드가 아예 없는 경우를 구분한다.
+            bool stoppedEarly = gone.Count > 0 && gone.Count < count && Deck.Count == 0;
+            string deckNote = (refilled ? " (덱이 비어 있어 재섞은 덱에서 버림)" : "")
+                + (stoppedEarly ? $" (덱이 도중 비어 {count}장 중 {gone.Count}장만 버리고 멈춤 — 재섞은 덱에서 이어 버리지 않음)" : "");
             if (gone.Count > 0 && Deck.Count == 0) RefillPlayerDeckIfEmpty();
-            if (gone.Count == 0) return gone;
-            if (gone.Count == 1) { DiscardTopCardOne(gone[0], reason); return gone; }
+            if (gone.Count == 0)
+            {
+                if (count > 0)
+                    Say($"{(string.IsNullOrEmpty(reason) ? "" : reason + ": ")}덱과 버린 더미가 모두 비어 버릴 카드가 없습니다.");
+                return gone;
+            }
+            if (gone.Count == 1) { DiscardTopCardOne(gone[0], reason, deckNote); return gone; }
             string names = string.Join(", ", gone.Select(c => c.Name));
-            Say($"{(string.IsNullOrEmpty(reason) ? "" : reason + ": ")}덱 맨 위 {gone.Count}장을 버립니다 — {names}");
+            Say($"{(string.IsNullOrEmpty(reason) ? "" : reason + ": ")}덱 맨 위 {gone.Count}장을 버립니다 — {names}{deckNote}");
+            // Notify 그림은 첫 장만 연결되므로, 나머지 카드도 자원 아이콘까지
+            // 본문에 장별로 적어 그림 없이도 검사 근거를 확인할 수 있게 한다.
+            string lines = string.Join("\n", gone.Select(c => $"· {c.Name} (자원: {PrintedResourceLabel(c)})"));
             Ui.Notify("버린 카드",
-                $"덱 맨 위 {gone.Count}장을 버렸습니다." + (string.IsNullOrEmpty(reason) ? "" : " (" + reason + ")") + "\n" + names,
+                $"덱 맨 위 {gone.Count}장을 버렸습니다." + (string.IsNullOrEmpty(reason) ? "" : " (" + reason + ")")
+                + deckNote + "\n" + lines + "\n(그림은 첫 장만 표시됩니다)",
                 gone[0].Def.Code);
             return gone;
         }
 
         /// <summary>이미 덱에서 빼둔 카드 한 장의 알림(묶음 버리기에서 1장만 빠졌을 때).</summary>
-        private void DiscardTopCardOne(Card top, string reason)
+        private void DiscardTopCardOne(Card top, string reason, string deckNote = "")
         {
-            Say($"{(string.IsNullOrEmpty(reason) ? "" : reason + ": ")}{Josa.Eul(top.Name)} 버립니다.");
-            Ui.Notify("버린 카드", Josa.Eul(top.Name) + " 덱 맨 위에서 버렸습니다." + (string.IsNullOrEmpty(reason) ? "" : " (" + reason + ")"), top.Def.Code);
+            Say($"{(string.IsNullOrEmpty(reason) ? "" : reason + ": ")}{Josa.Eul(top.Name)} 버립니다. (자원: {PrintedResourceLabel(top)}){deckNote}");
+            Ui.Notify("버린 카드", Josa.Eul(top.Name) + $" 덱 맨 위에서 버렸습니다. (자원: {PrintedResourceLabel(top)})" + (string.IsNullOrEmpty(reason) ? "" : " (" + reason + ")") + deckNote, top.Def.Code);
         }
 
         /// <summary>

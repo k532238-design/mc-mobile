@@ -747,7 +747,7 @@ namespace MarvelChampionsPC.Engine
                 RequireMix = "ep"
             };
             req.Options.AddRange(opts);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) return;
             ApplyPayment(pay, 2);
             target.Attachments.Remove(mantle);
@@ -1227,7 +1227,7 @@ namespace MarvelChampionsPC.Engine
                 EnergyNeeded = 1
             };
             req.Options.AddRange(opts);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled || !pay.HasType("energy")) return;
             ApplyPayment(pay, 1);
             Card foe = PickEnemy("엑셀시어 — 피해 2");
@@ -1307,7 +1307,8 @@ namespace MarvelChampionsPC.Engine
                     AddStatus(minion, Status.Tough, "강인함");
                     Say("슈퍼 스크럴: [physical] — 강인함 상태 카드를 받습니다.");
                 }
-                if (res.Contains("wild"))
+                int wildReps = W71PresenceRepetitions(top, target, res.Contains("wild"));
+                for (int i = 0; i < wildReps && !GameEnded; i++)
                 {
                     var ups = Play.Where(c => c.Def != null && !c.Def.Permanent &&
                         c.Def.Kind == CardType.Upgrade).ToList(); // 영속 제외
@@ -1317,7 +1318,8 @@ namespace MarvelChampionsPC.Engine
                             : PickCharacter("슈퍼 스크럴 — 버릴 업그레이드", ups, true);
                         if (up != null)
                         {
-                            Say("슈퍼 스크럴: [wild] — " + Josa.Eul(up.Name) + " 버립니다.");
+                            Say("슈퍼 스크럴: [wild] — " + Josa.Eul(up.Name) + " 버립니다."
+                                + W71WildDoublingNote(new[] { top }, target));
                             DiscardFromPlay(up, "슈퍼 스크럴");
                         }
                     }

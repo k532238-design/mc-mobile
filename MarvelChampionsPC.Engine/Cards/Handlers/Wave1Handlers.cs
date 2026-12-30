@@ -409,7 +409,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 CancelLabel = "취소"
             };
             req.Options.AddRange(g.BuildPaymentOptions(null));
-            PaymentResult pay = g.Ui.Pay(req);
+            PaymentResult pay = g.Pay(req);
             if (pay == null || pay.Cancelled || !Game.PaymentMeets(req, pay)) return;
             g.ApplyPayment(pay, 2);
             g.DiscardFromPlay(c, "꽁꽁 묶인");
@@ -453,7 +453,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 CancelLabel = "취소"
             };
             req.Options.AddRange(mental);
-            PaymentResult pay = g.Ui.Pay(req);
+            PaymentResult pay = g.Pay(req);
             if (pay == null || pay.Cancelled || !Game.PaymentMeets(req, pay)) return;
             g.ApplyPayment(pay, 1);
             g.DiscardFromPlay(c, "언론 보도");
@@ -518,7 +518,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             int treach = peek.Count(c => c.Def.Kind == CardType.Treachery);
             g.Say("팔콘: 조우 덱 맨 위 3장 — " + string.Join(", ", peek.Select(p => p.Name)));
             // 본 카드를 창으로 보여 주고 클릭하면 넘어간다(부가 설명 없이 카드만).
-            if (peek.Count > 0) g.Ui.RevealTaken(peek, "팔콘 — 반응!");
+            if (peek.Count > 0) g.Ui.RevealTaken(peek, treach > 0
+                ? $"팔콘 — 조우 덱 맨 위 {peek.Count}장 중 배반 {treach}장 → 음모 하나에서 위협 {treach} 제거"
+                : $"팔콘 — 조우 덱 맨 위 {peek.Count}장 중 배반 0장 → 위협 제거 없음");
             if (treach == 0)
             {
                 g.Say("팔콘: 배반 카드가 없어 위협을 제거하지 못합니다.");

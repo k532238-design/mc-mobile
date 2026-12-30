@@ -93,7 +93,7 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = mandatory ? null : "취소"
             };
             req.Options.AddRange(BuildPaymentOptions(null));
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) { Say(title + ": 취소"); return false; }
             if (pay.Total < cost)
             {
@@ -1137,7 +1137,7 @@ namespace MarvelChampionsPC.Engine
                             CancelLabel = "취소"
                         };
                         req.Options.AddRange(BuildPaymentOptions(null));
-                        PaymentResult pay = Ui.Pay(req);
+                        PaymentResult pay = Pay(req);
                         if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) return true;
                         ApplyPayment(pay, 3);
                         Say("우리는 하나: 이 카드를 버립니다.");
@@ -1166,7 +1166,7 @@ namespace MarvelChampionsPC.Engine
                             CancelLabel = "취소"
                         };
                         req.Options.AddRange(BuildPaymentOptions(null));
-                        PaymentResult pay = Ui.Pay(req);
+                        PaymentResult pay = Pay(req);
                         if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) return true;
                         ApplyPayment(pay, 3);
                     }
@@ -1254,7 +1254,7 @@ namespace MarvelChampionsPC.Engine
                             CancelLabel = "취소"
                         };
                         req.Options.AddRange(BuildPaymentOptions(null));
-                        PaymentResult pay = Ui.Pay(req);
+                        PaymentResult pay = Pay(req);
                         if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) return true;
                         ApplyPayment(pay, 3);
                     }
@@ -1316,7 +1316,7 @@ namespace MarvelChampionsPC.Engine
                     CancelLabel = "취소"
                 };
                 req.Options.AddRange(opts);
-                PaymentResult pay = Ui.Pay(req);
+                PaymentResult pay = Pay(req);
                 if (pay == null || pay.Cancelled) return false;
                 if (!PaymentMeets(req, pay)) continue;
                 ApplyPayment(pay, n);
@@ -1686,13 +1686,22 @@ namespace MarvelChampionsPC.Engine
         public void SmElectroDiscardUntilResource(string reason)
         {
             int cap = Deck.Count + Discard.Count;
+            bool stopped = false;
             for (int i = 0; i < cap && !GameEnded; i++)
             {
                 Card top = TopDiscardCandidate();
                 if (top == null) break;
-                Say($"일렉트로 ({reason}): 덱 위 {Josa.QEul(top.Name)} 버립니다.");
-                if (top.Def.Res != null && (top.Def.Res.Contains("energy") || top.Def.Res.Contains("wild"))) break;
+                Say($"일렉트로 ({reason}): 덱 위 {Josa.QEul(top.Name)} 버립니다. (자원: {PrintedResourceLabel(top)})");
+                if (top.Def.Res != null && (top.Def.Res.Contains("energy") || top.Def.Res.Contains("wild")))
+                {
+                    // 아이콘 검사 문구 명시 — [wild]도 멈추는 조건에 포함됨을 밝힌다.
+                    Say($"일렉트로 ({reason}): [energy]/[wild] 자원 카드가 나와 여기서 멈춥니다. ([wild] 포함)");
+                    stopped = true;
+                    break;
+                }
             }
+            if (!stopped && !GameEnded)
+                Say($"일렉트로 ({reason}): [energy]/[wild] 자원 카드를 찾지 못하고 덱을 다 버렸습니다. ([wild] 포함)");
             Ui.Refresh();
         }
 

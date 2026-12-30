@@ -850,7 +850,7 @@ namespace MarvelChampionsPC.Engine
                 Cost = 2
             };
             req.Options.AddRange(BuildPaymentOptions(null));
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return false;
             var types = W84PaidTypes(pay).Where(t => t != "wild").Distinct().ToList();
             if (pay.Total < 2 || types.Count > 1)
@@ -885,7 +885,7 @@ namespace MarvelChampionsPC.Engine
                 Cost = 1
             };
             req.Options.AddRange(BuildPaymentOptions(null));
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return;
             ApplyPayment(pay, 1);
             LimitUsage.TryConsume(rule, Identity, Active);
@@ -1803,12 +1803,18 @@ namespace MarvelChampionsPC.Engine
                     foreach (string r in d.Def.Res)
                         if ((r == "mental" || r == "physical" || r == "energy") && !types.Contains(r)) types.Add(r);
                 }
+                // 아이콘 검사 문구 명시 — 종류는 한국어로 적고, [wild]는
+                // 어느 종류로도 세지 않음을 밝힌다.
+                bool wildExcluded = discardedCards.Any(d => d != null && d.Def != null
+                    && d.Def.Res != null && d.Def.Res.Contains("wild"));
+                string typeLabel = string.Join("·", types.Select(ResName));
                 if (types.Count > 0)
                 {
                     var ap = new ChoicePrompt
                     {
                         Title = "매그니토의 갑옷",
-                        Message = $"버린 아이콘 {string.Join("·", types)} — 이번 라운드 수치 보정을 받을까요?",
+                        Message = $"버린 아이콘 종류 {typeLabel} — 이번 라운드 수치 보정을 받을까요?"
+                            + (wildExcluded ? " ([wild]는 어느 종류로도 세지 않습니다)" : ""),
                         PreviewCode = "49004",
                         CancelLabel = "넘어간다"
                     };
@@ -1818,9 +1824,12 @@ namespace MarvelChampionsPC.Engine
                         if (types.Contains("mental")) W84MagnetoArmorThw += 1;
                         if (types.Contains("physical")) W84MagnetoArmorAtk += 1;
                         if (types.Contains("energy")) W84MagnetoArmorDef += 1;
-                        Say($"매그니토의 갑옷: 버린 아이콘 {string.Join("·", types)} → 이번 라운드 보정");
+                        Say($"매그니토의 갑옷: 버린 아이콘 종류 {typeLabel} → 이번 라운드 보정"
+                            + (wildExcluded ? " ([wild] 제외)" : ""));
                     }
                 }
+                else if (wildExcluded)
+                    Say("매그니토의 갑옷: 버린 카드에 [wild]만 있어 보정 종류가 없습니다. ([wild]는 어느 종류로도 세지 않음)");
             }
             // 49005 망토 — 선택 반응: 소진해 매그니토 준비
             Card cape = Play.FirstOrDefault(c => c.Def != null && c.Def.Code == "49005" && !c.Exhausted && !IsTextBlanked(c));
@@ -2080,7 +2089,7 @@ namespace MarvelChampionsPC.Engine
             var opts = BuildPaymentOptions(null).Where(o => o.Type == type || o.Type == "wild").ToList();
             if (opts.Count == 0) { Say($"{title}: 낼 {PaymentRules.Describe(type == "energy" ? "e" : "m")} 자원이 없습니다."); return false; }
             req.Options.AddRange(opts);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return false;
             ApplyPayment(pay, 1);
             return true;

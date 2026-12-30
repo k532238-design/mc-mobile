@@ -558,7 +558,7 @@ namespace MarvelChampionsPC.Engine
                 RequireMix = "mm"
             };
             req.Options.AddRange(mental);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return;
             ApplyPayment(pay, need);
             card.Exhausted = true;
@@ -937,7 +937,11 @@ namespace MarvelChampionsPC.Engine
             if (top == null) return false;
             // 인쇄된 [wild] 자원은 말한 종류가 wild일 때만 일치한다.
             bool has = top.Def != null && top.Def.Res.Any(r => r == named);
-            Say($"사이오닉 환영: {Josa.QEul(top.Name)} 버립니다. ({ResName(named)} 자원 {(has ? "있음" : "없음")})");
+            // 아이콘 검사 문구 명시 — 실제 자원 목록을 적고, [wild]는 말한
+            // 종류가 만능일 때만 일치함을 밝힌다.
+            Say($"사이오닉 환영: {Josa.QEul(top.Name)} 버립니다. (자원: {PrintedResourceLabel(top)} — 말한 {ResName(named)} 자원 {(has ? "있음" : "없음")})"
+                + (named != "wild" && top.Def != null && top.Def.Res != null && top.Def.Res.Contains("wild")
+                    ? " ([wild]는 말한 종류로 세지 않음)" : ""));
             if (has) return false;
             // 구간40 A3 — "a friendly character"는 전 플레이어 아이덴티티·동료다.
             var chars = new List<Card>();

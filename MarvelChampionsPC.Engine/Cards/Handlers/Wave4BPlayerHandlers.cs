@@ -347,11 +347,15 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         private void ResolveEnter(CardRuntime rt, Card ally)
         {
             // 웨이브4 재검사(23) — 선택 반응이라 덱을 버리지 않을 수 있다.
-            var q = new ChoicePrompt { Title = "캡틴 마블", Message = "덱 맨 위 4장을 버리고, 기본 [energy] 자원이 있으면 적 하나에게 피해 3점을 줄까요?", PreviewCode = "23013", CancelLabel = "넘어간다" };
+            var q = new ChoicePrompt { Title = "캡틴 마블", Message = "덱 맨 위 4장을 버리고, 기본 [energy] 자원이 있으면 적 하나에게 피해 3점을 줄까요? ([wild]는 [energy]로 세지 않습니다)", PreviewCode = "23013", CancelLabel = "넘어간다" };
             q.Add("버린다");
             if (rt.Choose(q) != 0) return;
             var gone = rt.Game.DiscardTopCards(4, "캡틴 마블");
             int energy = gone.Count(c => HasPrintedEnergy(c));
+            int wildExcluded = gone.Count(c => c.Def != null && c.Def.Res != null && c.Def.Res.Contains("wild"));
+            // 아이콘 검사 문구 명시 — [energy] 인쇄 카드 장수 기준이고 [wild]는 제외한다.
+            rt.Say($"캡틴 마블: 버린 카드 중 기본 [energy] 자원이 있는 카드 {energy}장"
+                + (wildExcluded > 0 ? $" ([wild]가 있는 카드 {wildExcluded}장은 [energy]로 세지 않음)" : ""));
             if (energy <= 0) { rt.Say("캡틴 마블: 기본 [energy] 자원이 없어 효과가 없습니다."); return; }
             Card t = rt.PickEnemy("캡틴 마블 — 피해 3", true, true, true);
             if (t == null) return;
@@ -360,7 +364,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             rt.DealDamage(t, 3, "캡틴 마블", true);
             if (energy > 1 && t != null && rt.Game.EnemyAsSameCharacter(t) != null)
             {
-                rt.Say("캡틴 마블: 기본 [energy] 자원이 2개 이상 → 그 적을 기절시킵니다.");
+                rt.Say("캡틴 마블: 기본 [energy] 자원이 있는 카드가 2장 이상 → 그 적을 기절시킵니다.");
                 rt.AddStatus(t, Status.Stunned, "기절");
             }
         }
@@ -809,7 +813,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             {
                 var req = new PaymentRequest { Title = "비프로스트", CardKo = found.Def.Ko, Message = $"비용 {Josa.Eul(cost)} 지불하세요.", Card = found.Def, PlayingCard = found, Cost = cost };
                 req.Options.AddRange(rt.Game.BuildPaymentOptions(found));
-                PaymentResult pay = rt.Game.Ui.Pay(req);
+                PaymentResult pay = rt.Game.Pay(req);
                 if (pay == null || pay.Cancelled || !Game.PaymentMeets(req, pay)) return;
                 rt.Game.ApplyPayment(pay, cost, found);
             }

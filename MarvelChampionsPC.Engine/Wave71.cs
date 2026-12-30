@@ -710,20 +710,27 @@ namespace MarvelChampionsPC.Engine
         // ══════════════════════════════════════════════ 도미노 — 자원 아이콘 세기
 
         /// <summary>
-        /// 웨이브7 확인 필요 5 — 도미노 본문은 "덱 맨 위에서 버린 카드의 자원을 셀 때"라
-        /// 누구의 덱인지 제한이 없다. 활성 플레이어가 아니어도, 히어로 면 도미노가
-        /// 플레이 중이면 다른 플레이어 덱에서 버린 카드에도 [wild] 2배가 적용된다.
+        /// 도미노 [wild] 2배 확정 판정(2026-12-30) — 원문 "your deck" / 게임 내
+        /// 카드 텍스트 "당신의 덱" 기준, 도미노 본인 덱 맨 위에서 버려질 때만
+        /// 만능 자원을 무조건 2배로 센다(이로운 효과든 해로운 효과든).
+        /// 다른 플레이어 덱·조우 덱 카드는 적용 제외.
         /// </summary>
-        public bool W71DominoWildDoublingActive =>
-            Players.Any(p => p != null && !p.Defeated && p.Form == Form.Hero &&
-                             p.HeroDef != null && p.HeroDef.Code == "40037a" &&
-                             !W71IdentityTextBlankedFor(p));
+        public bool W71DominoWildDoublingActiveFor(PlayerState deckOwner) =>
+            deckOwner != null && !deckOwner.Defeated && deckOwner.Form == Form.Hero &&
+            deckOwner.HeroDef != null && deckOwner.HeroDef.Code == "40037a" &&
+            !W71IdentityTextBlankedFor(deckOwner);
 
-        /// <summary>카드에 인쇄된 자원 아이콘 수. 도미노(히어로 면)는 [wild] 1개를 2개로 센다.</summary>
-        public int W71ResourceIconCount(Card c)
+        /// <summary>현재 처리 중인 플레이어(Active)의 덱 기준 도미노 2배 활성 여부.</summary>
+        public bool W71DominoWildDoublingActive => W71DominoWildDoublingActiveFor(Active);
+
+        /// <summary>
+        /// 카드에 인쇄된 자원 아이콘 수. 덱 소유자가 히어로 면 도미노 본인이면
+        /// [wild] 1개를 2개로 센다. deckOwner가 null이면 2배 없음(조우 덱 등).
+        /// </summary>
+        public int W71ResourceIconCount(Card c, PlayerState deckOwner)
         {
             if (c == null || c.Def == null) return 0;
-            bool domino = W71DominoWildDoublingActive;
+            bool domino = W71DominoWildDoublingActiveFor(deckOwner);
             int n = 0;
             foreach (string r in c.Def.Res)
             {
@@ -733,14 +740,90 @@ namespace MarvelChampionsPC.Engine
             return n;
         }
 
+        /// <summary>Active의 덱에서 버린 카드 기준 자원 아이콘 수.</summary>
+        public int W71ResourceIconCount(Card c) => W71ResourceIconCount(c, Active);
+
+        /// <summary>
+        /// 도미노 2배를 반영한 자원 목록 — 본인 덱에서 버린 카드면 [wild]를
+        /// 두 번 넣는다. 아이콘마다 효과를 해결하는 경로(사우론의 눈 등)가 쓴다.
+        /// </summary>
+        public List<string> W71CountedResources(Card c, PlayerState deckOwner)
+        {
+            var list = new List<string>();
+            if (c == null || c.Def == null || c.Def.Res == null) return list;
+            bool domino = W71DominoWildDoublingActiveFor(deckOwner);
+            foreach (string r in c.Def.Res)
+            {
+                if (string.IsNullOrEmpty(r)) continue;
+                list.Add(r);
+                if (domino && string.Equals(r, "wild", StringComparison.OrdinalIgnoreCase))
+                    list.Add(r);
+            }
+            return list;
+        }
+
+        /// <summary>지정 종류(들)의 자원 아이콘 수 — 도미노 본인 덱이면 [wild] 2배.</summary>
+        public int W71ResourceTypeCount(Card c, PlayerState deckOwner, params string[] types)
+        {
+            if (types == null || types.Length == 0) return 0;
+            return W71CountedResources(c, deckOwner)
+                .Count(r => types.Any(t => string.Equals(r, t, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        /// <summary>도미노 2배로 늘어나는 [wild] 개수(본인 덱이 아니면 0).</summary>
+        public int W71WildExtraCount(Card c, PlayerState deckOwner)
+        {
+            if (c == null || c.Def == null || c.Def.Res == null) return 0;
+            if (!W71DominoWildDoublingActiveFor(deckOwner)) return 0;
+            return c.Def.Res.Count(r => string.Equals(r, "wild", StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// 종류 존재로 발동하는 효과의 반복 횟수 — 기본 1회에 도미노 2배로
+        /// 늘어난 [wild]만큼 더한다(만능 1개면 효과 두 번). 존재하지 않으면 0.
+        /// </summary>
+        public int W71PresenceRepetitions(Card c, PlayerState deckOwner, bool present)
+        {
+            return present ? 1 + W71WildExtraCount(c, deckOwner) : 0;
+        }
+
+        /// <summary>
+        /// 아이콘 검사 문구 명시 — 카드에 인쇄된 자원 아이콘 목록 표기
+        /// (예: "에너지·만능", 없으면 "자원 없음"). [wild]는 "만능"으로 적힌다.
+        /// </summary>
+        public static string PrintedResourceLabel(Card c)
+        {
+            if (c == null || c.Def == null || c.Def.Res == null || c.Def.Res.Count == 0)
+                return "자원 없음";
+            return string.Join("·", c.Def.Res.Where(r => !string.IsNullOrEmpty(r)).Select(ResName));
+        }
+
+        /// <summary>
+        /// 아이콘 검사 문구 명시 — 버린 카드에 [wild]가 있고 도미노 2배가
+        /// 걸리는 상황이면 그 사실을 Say 뒤에 붙일 꼬리말로 돌려준다.
+        /// 2배가 걸리지 않으면 빈 문자열(자원 목록의 "만능" 표기로 충분하다).
+        /// </summary>
+        public string W71WildDoublingNote(IEnumerable<Card> cards) =>
+            W71WildDoublingNote(cards, Active);
+
+        /// <summary>덱 소유자 기준 도미노 2배 꼬리말. 본인 덱이 아니면 빈 문자열.</summary>
+        public string W71WildDoublingNote(IEnumerable<Card> cards, PlayerState deckOwner)
+        {
+            if (cards == null || !W71DominoWildDoublingActiveFor(deckOwner)) return "";
+            int wild = cards.Where(c => c != null && c.Def != null && c.Def.Res != null)
+                .Sum(c => c.Def.Res.Count(r => string.Equals(r, "wild", StringComparison.OrdinalIgnoreCase)));
+            return wild > 0 ? $" (도미노 능력으로 [wild] {wild}개를 각각 2개로 셈)" : "";
+        }
+
         /// <summary>덱 맨 위를 버리고 그 카드의 자원 아이콘 수를 돌려준다(도미노 규칙 반영).</summary>
         public Card W71DiscardTopCounted(string reason, out int icons)
         {
             icons = 0;
             Card top = TopDiscardCandidate();
             if (top == null) return null;
-            icons = W71ResourceIconCount(top);
-            Say($"{reason}: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (자원 아이콘 {icons})");
+            // TopDiscardCandidate는 Active의 덱에서 버리므로 덱 소유자는 Active.
+            icons = W71ResourceIconCount(top, Active);
+            Say($"{reason}: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (자원: {PrintedResourceLabel(top)} — 자원 아이콘 {icons}개{W71WildDoublingNote(new[] { top }, Active)})");
             return top;
         }
 

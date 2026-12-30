@@ -579,7 +579,7 @@ namespace MarvelChampionsPC.Engine
             if (Deck.Count == 0) return;
             Card top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기(거울의 미로·재순환·반응)
             if (top == null) return;
-            Say($"리전: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (자원 {string.Join("·", top.Def.Res)})");
+            Say($"리전: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (자원: {PrintedResourceLabel(top)})");
             bool any = false;
             // 복수 아이콘이 인쇄된 카드는 해당 항목을 각각 한 번씩 해결한다.
             // 피해 효과는 공격이 아니므로 경호를 무시한다.
@@ -600,7 +600,9 @@ namespace MarvelChampionsPC.Engine
                 any = true;
                 if (Play.Contains(ally)) Heal(ally, 2);
             }
-            if (!any) Say("리전: 에너지·정신·육체 인쇄 아이콘이 없어 추가 효과가 없습니다.");
+            // 아이콘 검사 문구 명시 — [wild]만으로는 어느 분기도 발생하지 않는다.
+            if (!any) Say("리전: 에너지·정신·육체 인쇄 아이콘이 없어 추가 효과가 없습니다."
+                + (top.Def.Res != null && top.Def.Res.Contains("wild") ? " ([wild]는 어느 효과로도 세지 않음)" : ""));
             Ui.Refresh();
         }
 

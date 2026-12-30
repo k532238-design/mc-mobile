@@ -197,7 +197,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                         EnergyNeeded = x
                     };
                     req.Options.AddRange(energy);
-                    PaymentResult e = g.Ui.Pay(req);
+                    PaymentResult e = g.Pay(req);
                     if (e != null && !e.Cancelled && e.Total >= x) g.ApplyPayment(e, x);
                     else x = 0;
                 }
@@ -329,8 +329,14 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             Card top = g.EncounterDeck.FirstOrDefault();
             if (top != null)
             {
-                g.Ui.RevealTaken(new List<Card> { top }, "아스트랄 투영 — 조우 덱 맨 위 카드 확인");
-                int extra = g.CountBoostIcons(Math.Max(0, top.Def.Boost), new List<Card> { top });   // 구간14 재검수 A
+                int printed = Math.Max(0, top.Def.Boost);
+                int extra = g.CountBoostIcons(printed, new List<Card> { top });   // 구간14 재검수 A
+                // 캡션에 "부스트"를 넣으면 모바일이 실행되지 않는 ★ 효과 본문을 띄우므로 [boost]로 적는다.
+                string corr = extra != printed ? $" (인쇄 {printed}개에서 보정)" : "";
+                string star = Game.HasStarBoostIcon(top.Def) ? ", ★ 효과는 실행하지 않음" : "";
+                g.Ui.RevealTaken(new List<Card> { top }, extra > 0
+                    ? $"아스트랄 투영 — [boost] 아이콘 {extra}개{corr} → '{sch.Name}' 위협 추가 {extra} 제거 (기본 3 포함 총 {3 + extra}), 카드는 맨 위에 그대로 둠{star}"
+                    : $"아스트랄 투영 — [boost] 아이콘 0개{corr} → 추가 제거 없음 (기본 3만), 카드는 맨 위에 그대로 둠{star}");
                 g.Say($"아스트랄 투영: 조우 덱 맨 위 {top.Name} (부스트 {extra}) — 카드를 맨 위에 그대로 둡니다.");
                 if (extra > 0) g.RemoveThreat(sch, extra, "아스트랄 투영", ThreatRemovalSource.HeroThwart);
                 g.Ui.Refresh();
@@ -360,18 +366,28 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
             bool ph = top.Def.Res.Contains("physical") || top.Def.Res.Contains("wild");
             bool en = top.Def.Res.Contains("energy") || top.Def.Res.Contains("wild");
             bool me = top.Def.Res.Contains("mental") || top.Def.Res.Contains("wild");
+            // 도미노 본인 덱이면 [wild]를 2개로 세어 세 효과를 두 번 해결한다.
+            int reps = g.W71PresenceRepetitions(top, g.Active, ph || en || me);
             // v1.8.6 — 버린 카드에 따라 효과가 달라진다. 버린 카드 아래에 실제 적용되는 효과를 적어 준다.
             var applied = new List<string>();
             if (ph) applied.Add("기절");
             if (en) applied.Add("피해 2");
             if (me) applied.Add("혼란");
-            string effectText = applied.Count > 0 ? string.Join(" + ", applied) : "적용되는 효과 없음";
-            g.Ui.RevealTaken(new List<Card> { top }, "적용: " + effectText);
-            g.Say($"마법 폭발: 덱 맨 위 {Josa.Eul(top.Name)} 버립니다. (자원: {res}) → 적용: {effectText}");
-            if (ph) g.AddStatus(target, Status.Stunned, "기절");
-            if (en) g.DealDamage(target, 2, false, "마법 폭발", true);
-            if (me) g.AddStatus(target, Status.Confused, "혼란");
-            if (!targetAlive) g.Say("마법 폭발: 대상은 이미 격파되어 상태·추가 피해는 적용되지 않습니다.");
+            string effectText = applied.Count > 0 ? string.Join(" + ", applied) + (reps > 1 ? $" (×{reps})" : "") : "적용되는 효과 없음";
+            string wildNote = top.Def.Res.Contains("wild") ? " (만능 — 세 효과 모두)" + g.W71WildDoublingNote(new[] { top }, g.Active) : "";
+            // 대상이 피해 5로 이미 격파됐으면 추가 효과가 적용되지 않으므로 캡션·로그에 그 사실을 적는다.
+            g.Ui.RevealTaken(new List<Card> { top }, targetAlive
+                ? $"마법 폭발 — 자원 {res}{wildNote} → {target.Name}에게 적용: {effectText}"
+                : $"마법 폭발 — 자원 {res}{wildNote}, 대상이 이미 격파되어 추가 효과 적용 없음 (원래 효과: {effectText})");
+            g.Say(targetAlive
+                ? $"마법 폭발: 덱 맨 위 {Josa.Eul(top.Name)} 버립니다. (자원: {res}) → {target.Name}에게 적용: {effectText}"
+                : $"마법 폭발: 덱 맨 위 {Josa.Eul(top.Name)} 버립니다. (자원: {res}) → 대상이 이미 격파되어 추가 효과 없음 (원래 효과: {effectText})");
+            for (int i = 0; i < reps && !g.GameEnded; i++)
+            {
+                if (ph) g.AddStatus(target, Status.Stunned, "기절");
+                if (en) g.DealDamage(target, 2, false, "마법 폭발", true);
+                if (me) g.AddStatus(target, Status.Confused, "혼란");
+            }
             return;
         }
     }
@@ -398,7 +414,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     Cost = cost
                 };
                 req.Options.AddRange(g.BuildPaymentOptions(null));
-                PaymentResult e = g.Ui.Pay(req);
+                PaymentResult e = g.Pay(req);
                 if (e == null || e.Cancelled)
                 {
                     // v1.8.7 — 지불을 취소하면 발동 전으로 완전히 되돌린다.

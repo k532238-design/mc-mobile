@@ -101,6 +101,15 @@ namespace MarvelChampionsPC.EngineTests
             Card wild = g.NewCard("40060");   // 깊이 파기 — [wild] 1
             int icons = g.W71ResourceIconCount(wild);
             Check(icons == 2, "도미노는 [wild] 1개를 2개로 센다", icons.ToString());
+            // 2026-12-30 확정 판정 — 모든 경로에서 본인 덱 [wild] 2배.
+            Check(g.W71CountedResources(wild, g.Active).Count == 2,
+                "도미노: 종류별 효과 경로에서도 [wild]를 2개로 푼다");
+            Check(g.W71ResourceTypeCount(wild, g.Active, "energy", "wild") == 2,
+                "도미노: [energy]/[wild] 합산 경로에서도 [wild] 2배");
+            Check(g.W71PresenceRepetitions(wild, g.Active, true) == 2,
+                "도미노: 종류 존재 효과는 두 번 해결한다");
+            Check(g.W71PresenceRepetitions(wild, g.Active, false) == 0,
+                "도미노: 존재하지 않는 종류 효과는 해결하지 않는다");
 
             // ⑦ 케이블의 '부가 음모 격파 뒤 준비'
             g = NewSetup(ui, "rhino", Difficulty.Normal, "bomb_scare", "cable");

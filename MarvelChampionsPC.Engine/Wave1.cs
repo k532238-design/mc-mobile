@@ -129,7 +129,9 @@ namespace MarvelChampionsPC.Engine
                 }
                 if (Deck.Count == 0 && Discard.Count > 0)
                     RefillPlayerDeckIfEmpty();   // 2026-12-24 — 공용 재순환(해결 중 이벤트 제외)
-                if (discardedList.Count > 0) Ui.RevealTaken(discardedList, "카드 버림!");
+                if (discardedList.Count > 0) Ui.RevealTaken(discardedList, found != null
+                    ? $"십 대의 기운 — 미즈 마블 카드 '{found.Name}'을(를) 찾아 손에 넣음 (버린 카드 {discardedList.Count}장)"
+                    : $"십 대의 기운 — 미즈 마블 카드를 찾지 못함 (버린 카드 {discardedList.Count}장)");
                 if (found == null) Say("십 대의 기운: 미즈 마블 카드를 찾지 못했습니다.");
                 Ui.Refresh();
                 return true;
@@ -382,7 +384,7 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = "취소"
             };
             req.Options.AddRange(opts);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled || pay.Total < 2) return false;
             // v3.15.6 — "서로 다른 종류의 자원 2개": 같은 종류 2개로는 살릴 수 없다.
             //  만능([wild])은 원하는 종류로 낼 수 있으므로, 그것으로 다른 종류를 채울 수 있으면 인정한다.
@@ -1121,7 +1123,7 @@ namespace MarvelChampionsPC.Engine
                         CancelLabel = "취소"
                     };
                     req.Options.AddRange(energy);
-                    PaymentResult pay = Ui.Pay(req);
+                    PaymentResult pay = Pay(req);
                     if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) return false;
                     used = true;
                     ApplyPayment(pay, 1);
@@ -1282,7 +1284,7 @@ namespace MarvelChampionsPC.Engine
                 };
                 // v3.12.1 — 재정: 동료의 인쇄 비용을 내는 것이므로, 성향이 맞으면 "○○의 힘"이 자원 2를 낸다.
                 req.Options.AddRange(BuildPaymentOptions(target));
-                PaymentResult pay = Ui.Pay(req);
+                PaymentResult pay = Pay(req);
                 if (pay == null || pay.Cancelled || !PaymentMeets(req, pay))
                 {
                     Say("메이크 더 콜 취소");

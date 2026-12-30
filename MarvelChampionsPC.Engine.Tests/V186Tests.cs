@@ -76,7 +76,7 @@ namespace MarvelChampionsPC.EngineTests
             g.Deck.Insert(0, topCard);
             g.PlayCard(blast);
             Check(ui.RevealCaptions.Count > 0, "아이템 9: 마법 폭발 — 버린 카드를 카드 확인 창으로 보여 준다");
-            Check(ui.RevealCaptions.Any(c => c.StartsWith("01089|적용:") && c.Contains("혼란")),
+            Check(ui.RevealCaptions.Any(c => c.StartsWith("01089|") && c.Contains("적용: 혼란")),
                 "아이템 9: 버린 카드의 자원(정신)에 따른 적용 효과를 함께 적는다",
                 string.Join(" / ", ui.RevealCaptions));
 

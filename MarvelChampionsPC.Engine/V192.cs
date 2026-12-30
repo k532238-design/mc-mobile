@@ -451,7 +451,7 @@ namespace MarvelChampionsPC.Engine
                     Cost = cost
                 };
                 req.Options.AddRange(BuildPaymentOptions(ev));
-                PaymentResult pay = Ui.Pay(req);
+                PaymentResult pay = Pay(req);
                 if (pay == null || pay.Cancelled) return false;
                 ApplyPayment(pay, cost, ev);
                 paid = pay;
@@ -478,7 +478,7 @@ namespace MarvelChampionsPC.Engine
                     Cost = cost
                 };
                 req.Options.AddRange(BuildPaymentOptions(ev));
-                pay = Ui.Pay(req);
+                pay = Pay(req);
                 if (pay == null || pay.Cancelled) return null;
                 ApplyPayment(pay, cost, ev);
             }
@@ -562,7 +562,47 @@ namespace MarvelChampionsPC.Engine
         /// </summary>
         public int CountBoostIcons(int printedIcons, List<Card> cards)
         {
-            return V192BoostCounting(printedIcons, cards);
+            return CountBoostIcons(printedIcons, cards, true);
+        }
+
+        /// <summary>
+        /// 아이콘 검사 문구 명시(2026-12-30) — 보정 전후 값이 다르면 이유를
+        /// Say로 남긴다. 상시 보정(다음 진화·시간 여행 전술)은 여기서 이름을
+        /// 대고, 그 밖의 차이는 V192BoostCounting 안에서 이미 Say된 스칼렛
+        /// 위치의 문장/혼돈 통제 보정으로 귀속한다(보정원은 이 넷뿐이다).
+        /// announce=false는 호출 쪽이 한 줄로 합쳐 말하는 경우(부스트 영역).
+        /// </summary>
+        internal int CountBoostIcons(int printedIcons, List<Card> cards, bool announce)
+        {
+            int result = V192BoostCounting(printedIcons, cards);
+            if (announce && result != printedIcons)
+                Say($"부스트 아이콘 보정: 보정 전 {printedIcons}개 → 보정 후 {result}개{BoostCorrectionReason(printedIcons, result, cards)}");
+            return result;
+        }
+
+        /// <summary>보정 전후 차이의 이유 표기. 차이가 없으면 빈 문자열.</summary>
+        internal string BoostCorrectionReason(int printedIcons, int result, List<Card> cards)
+        {
+            if (result == printedIcons || cards == null || cards.Count == 0) return "";
+            var reasons = new List<string>();
+            int passiveDelta = 0;
+            // 다음 진화(15024) — 카드마다 +1 (V192BoostCounting과 같은 판정)
+            if (SideSchemes.Any(s => s.Def.Code == "15024" && !IsTextBlanked(s)))
+            {
+                passiveDelta += cards.Count;
+                reasons.Add($"다음 진화(15024)로 카드마다 +1");
+            }
+            // 시간 여행 전술(11028) — 그 카드에 의무 수만큼 + (같은 판정)
+            int obligations = Play.Count(c => c.Def.Kind == CardType.Obligation)
+                + (Identity != null ? Identity.Attachments.Count(c => c.Def.Kind == CardType.Obligation) : 0);
+            if (obligations > 0 && cards.Any(c => c != null && c.Def != null && c.Def.Code == "11028"))
+            {
+                passiveDelta += obligations;
+                reasons.Add($"시간 여행 전술(11028)로 의무 {obligations}장만큼 +{obligations}");
+            }
+            if (result - printedIcons != passiveDelta)
+                reasons.Add("스칼렛 위치의 문장(15009)/혼돈 통제(15001a) 보정 반영");
+            return reasons.Count == 0 ? "" : " (" + string.Join(" · ", reasons) + ")";
         }
 
         /// <summary>
@@ -575,7 +615,14 @@ namespace MarvelChampionsPC.Engine
         {
             var discarded = DiscardTopEncounterCards(count, source);
             if (discarded.Count == 0) return 0;
-            return CountBoostIcons(discarded.Sum(c => Math.Max(0, c.Def.Boost)), discarded);
+            int printed = discarded.Sum(c => Math.Max(0, c.Def.Boost));
+            // 아이콘 검사 문구 명시 — 장별 인쇄 [boost]와 합계를 남기고,
+            // ★ 부스트 능력이 있는 카드가 섞였으면 ★는 세지 않음을 밝힌다.
+            string perCard = string.Join(", ", discarded.Select(c => $"'{c.Name}' [boost] {Math.Max(0, c.Def.Boost)}개"));
+            string starNote = discarded.Any(c => HasStarBoostIcon(c.Def))
+                ? " (★ 부스트 능력은 세지 않고 인쇄 [boost]만 셈)" : "";
+            Say($"{(string.IsNullOrEmpty(source) ? "" : source + ": ")}버린 카드 부스트 아이콘 합계 {printed}개 — {perCard}{starNote}");
+            return CountBoostIcons(printed, discarded);
         }
 
         /// <summary>
@@ -587,8 +634,18 @@ namespace MarvelChampionsPC.Engine
         public int CountBoostAreaIcons(Card card)
         {
             if (card == null || card.Def == null) return 0;
-            int printed = Math.Max(0, card.Def.Boost) + (HasStarBoostIcon(card.Def) ? 1 : 0);
-            return CountBoostIcons(printed, new List<Card> { card });
+            int boost = Math.Max(0, card.Def.Boost);
+            int star = HasStarBoostIcon(card.Def) ? 1 : 0;
+            int printed = boost + star;
+            int result = CountBoostIcons(printed, new List<Card> { card }, false);
+            // 아이콘 검사 문구 명시 — "아이콘"만으로는 ★ 포함 여부를 알 수
+            // 없어, 부스트 영역 합계의 내역([boost]+★)을 항상 Say로 남긴다.
+            // 보정으로 값이 바뀌면 그 이유도 같은 줄에 붙인다.
+            Say($"'{card.Name}' 부스트 영역 아이콘: 인쇄 [boost] {boost}개 + ★ {star}개 = {printed}개 (부스트 아이콘+★ 합계)"
+                + (result != printed
+                    ? $" → 보정 후 {result}개{BoostCorrectionReason(printed, result, new List<Card> { card })}"
+                    : ""));
+            return result;
         }
 
         /// <summary>
@@ -603,16 +660,22 @@ namespace MarvelChampionsPC.Engine
             // 구간14 재검수 A — 시작 시점에 이미 비어 있으면 재섞은 뒤
             // 그 덱에서 1장을 버린다(DiscardTopEncounterCards와 같은 판정).
             // 덱·버린 더미가 모두 비어 있을 때만 버릴 카드가 없다.
+            bool refilled = EncounterDeck.Count == 0 && EncounterDiscard.Count > 0;
             if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
             if (EncounterDeck.Count == 0)
             {
+                // 아이콘 검사 문구 명시 — 버릴 카드가 아예 없는 경우를 구분한다.
+                Say("조우 덱과 버린 더미가 모두 비어 버릴 카드가 없습니다. (부스트 아이콘 0개로 셈)");
                 card = null;
                 return 0;
             }
             card = EncounterDeck[0];
             EncounterDeck.RemoveAt(0);
             int icons = card.Def.Boost;
-            Say($"조우 덱 맨 위 카드 '{card.Name}' — 부스트 아이콘 {icons}개");
+            // 인쇄 [boost]만 세는 경로다 — ★가 있는 카드면 ★ 제외를 밝히고,
+            // 보정으로 값이 바뀌면 CountBoostIcons가 이유를 이어서 Say한다.
+            Say($"{(refilled ? "조우 덱이 비어 있어 재섞은 덱" : "조우 덱")} 맨 위 카드 '{card.Name}' — 인쇄 부스트 아이콘 {icons}개"
+                + (HasStarBoostIcon(card.Def) ? " (★ 부스트 능력은 세지 않음)" : ""));
             ToEncounterDiscard(card);
             if (EncounterDeck.Count == 0) ResetEncounterDeckIfEmpty();
             if (countCorrections && !GameEnded)

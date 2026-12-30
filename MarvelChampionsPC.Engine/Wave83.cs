@@ -1219,8 +1219,8 @@ namespace MarvelChampionsPC.Engine
                         Card top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기
                         if (top != null)
                         {
-                            n = top.Def != null ? top.Def.Res.Count : 0;
-                            Say($"다가오는 것: {Josa.QEul(top.Name)} 버립니다. (자원 아이콘 {n})");
+                            n = W71ResourceIconCount(top, Active);
+                            Say($"다가오는 것: {Josa.QEul(top.Name)} 버립니다. (자원 아이콘 {n}{W71WildDoublingNote(new[] { top }, Active)})");
                         }
                     }
                     W83AddPursuitCounter(n, "다가오는 것");
@@ -1361,16 +1361,25 @@ namespace MarvelChampionsPC.Engine
             if (top == null) return;
             var res = top.Def != null ? top.Def.Res : new List<string>();
             bool wild = res.Contains("wild");
-            Say($"셀레스티얼 {(scheme ? "갑옷" : "무기")}: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. ({string.Join(",", res)})");
+            // 아이콘 검사 문구 명시 — [wild]면 에너지·정신·육체 효과를 모두 적용한다.
+            int reps = W71PresenceRepetitions(top, Active,
+                res.Contains("energy") || res.Contains("mental") || res.Contains("physical") || wild);
+            Say($"셀레스티얼 {(scheme ? "갑옷" : "무기")}: 덱 맨 위 {Josa.QEul(top.Name)} 버립니다. (자원: {PrintedResourceLabel(top)})"
+                + (wild ? " ([wild]라 에너지·정신·육체 효과를 모두 적용)" + W71WildDoublingNote(new[] { top }, Active) : ""));
+            for (int rep = 0; rep < reps && !GameEnded; rep++)
+            {
             if (scheme)
             {
                 if (res.Contains("energy") || wild) Heal(v, 2);
                 if (res.Contains("mental") || wild)
                 {
                     AddStatus(Identity, Status.Confused, "혼란");
-                    v.Attachments.Remove(att);
-                    att.Host = null;
-                    ToEncounterDiscard(att);
+                    if (v.Attachments.Contains(att))
+                    {
+                        v.Attachments.Remove(att);
+                        att.Host = null;
+                        ToEncounterDiscard(att);
+                    }
                 }
                 if (res.Contains("physical") || wild) AddStatus(v, Status.Tough, "강인함");
             }
@@ -1381,10 +1390,14 @@ namespace MarvelChampionsPC.Engine
                 if (res.Contains("physical") || wild)
                 {
                     AddStatus(Identity, Status.Stunned, "기절");
-                    v.Attachments.Remove(att);
-                    att.Host = null;
-                    ToEncounterDiscard(att);
+                    if (v.Attachments.Contains(att))
+                    {
+                        v.Attachments.Remove(att);
+                        att.Host = null;
+                        ToEncounterDiscard(att);
+                    }
                 }
+            }
             }
             Ui.Refresh();
         }
@@ -1616,8 +1629,8 @@ namespace MarvelChampionsPC.Engine
                         if (Deck.Count == 0) return 0;
                         Card top = TopDiscardCandidate();   // 봇 검수(별건) — 공용 덱 위 버리기
                         if (top == null) return 0;
-                        int icons = top.Def != null ? top.Def.Res.Count : 0;
-                        Say($"벨로키랍토르 (강제 난입): {Josa.QEul(top.Name)} 버립니다. 자원 아이콘 {icons}개 → 이번 공격 +{icons}.");
+                        int icons = W71ResourceIconCount(top, Active);
+                        Say($"벨로키랍토르 (강제 난입): {Josa.QEul(top.Name)} 버립니다. 자원 아이콘 {icons}개{W71WildDoublingNote(new[] { top }, Active)} → 이번 공격 +{icons}.");
                         Ui.Refresh();
                         return icons;
                     }
@@ -1777,7 +1790,7 @@ namespace MarvelChampionsPC.Engine
                         Card = gear.Def, Cost = 2, RequireMix = mix, CancelLabel = "취소"
                     };
                     req.Options.AddRange(BuildPaymentOptions(null));
-                    PaymentResult pay = Ui.Pay(req);
+                    PaymentResult pay = Pay(req);
                     if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) continue;
                     ApplyPayment(pay, 2);
                     DiscardFromPlay(gear, gear.Name);

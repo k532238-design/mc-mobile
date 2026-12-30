@@ -58,7 +58,11 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 revealed.Add(c);
             }
             if (revealed.Count > 0 && g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
-            g.Ui.RevealTaken(revealed, "블랙 캣 — 반응!");
+            var mentalCards = revealed.Where(c => c.Def.Res.Contains("mental")).ToList();
+            bool wildOnly = revealed.Any(c => c.Def.Res.Contains("wild") && !c.Def.Res.Contains("mental"));
+            g.Ui.RevealTaken(revealed, mentalCards.Count > 0
+                ? $"블랙 캣 — 덱 맨 위 {revealed.Count}장 중 정신 자원 {mentalCards.Count}장 → 손에 넣음: {string.Join(", ", mentalCards.Select(c => c.Name))}"
+                : $"블랙 캣 — 덱 맨 위 {revealed.Count}장에 정신 자원 없음 → 얻는 카드 없음" + (wildOnly ? " (만능은 정신으로 세지 않음)" : ""));
             foreach (Card c in revealed)
             {
                 if (c.Def.Res.Contains("mental"))
@@ -198,7 +202,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     ConfirmLabel = "확인"
                 };
                 req.Options.AddRange(energy);
-                PaymentResult pay = g.Ui.Pay(req);
+                PaymentResult pay = g.Pay(req);
                 if (pay == null || pay.Cancelled) { g.Say("에너지 채널 취소"); return; }
                 int paid = pay.Total;
                 if (paid <= 0) { g.Say("에너지를 고르지 않아 취소합니다."); return; }
@@ -405,7 +409,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 CancelLabel = "취소"
             };
             req.Options.AddRange(mental);
-            PaymentResult pay = g.Ui.Pay(req);
+            PaymentResult pay = g.Pay(req);
             if (pay == null || pay.Cancelled) return;
             if (!Game.PaymentMeets(req, pay)) { g.Say("정신 자원이 부족합니다."); g.Ui.Sound(SoundKind.Bad); return; }
             g.ApplyPayment(pay, 1);
@@ -443,7 +447,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 CancelLabel = "취소"
             };
             req.Options.AddRange(mental);
-            PaymentResult pay = g.Ui.Pay(req);
+            PaymentResult pay = g.Pay(req);
             if (pay == null || pay.Cancelled) return;
             if (!Game.PaymentMeets(req, pay)) { g.Say("정신 자원이 부족합니다."); g.Ui.Sound(SoundKind.Bad); return; }
             g.ApplyPayment(pay, 1);
@@ -722,7 +726,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                     Card = ess.Def, PlayingCard = ess, Cost = cost
                 };
                 req.Options.AddRange(g.BuildPaymentOptions(ess));
-                PaymentResult pay = g.Ui.Pay(req);
+                PaymentResult pay = g.Pay(req);
                 if (pay == null || pay.Cancelled) return false;
                 if (!Game.PaymentMeets(req, pay)) { g.Ui.Sound(SoundKind.Deny); return false; }
                 g.ApplyPayment(pay, cost, ess);
@@ -892,8 +896,9 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 energy += top.Def.Res.Count(r => r == "energy");
             }
             if (dropped.Count > 0 && g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
-            if (dropped.Count > 0) g.Ui.RevealTaken(dropped, "리펄서 블래스트 — 행동!");   // 덱에서 버린 카드 확인
             int dmg = 1 + energy * 2;
+            int wild = dropped.Sum(c => c.Def.Res.Count(r => r == "wild"));
+            if (dropped.Count > 0) g.Ui.RevealTaken(dropped, $"리펄서 블래스트 — 에너지 아이콘 {energy}개 → {target.Name}에게 피해 {dmg}" + (wild > 0 ? $" (만능 {wild}개는 에너지로 세지 않음)" : ""));   // 덱에서 버린 카드 확인
             g.Say($"리펄서 블래스트: 버린 카드 {string.Join(", ", dropped.Select(c => c.Name))} — [energy] {energy}개 → 피해 {dmg}");
             g.Ui.Animate(AnimKind.HeroStrike, target.Uid, dmg.ToString());
             g.Ui.Pause(280);

@@ -329,7 +329,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 }
                 req.CancelLabel = null;   // 소진 선택지가 없으므로 취소할 수 없다
             }
-            PaymentResult pay = g.Ui.Pay(req);
+            PaymentResult pay = g.Pay(req);
             // 코어 검수 D — 실제 낸 자원도 조합+총량으로 재확인한다.
             // (만능 1개+에너지 1개처럼 2개로 emp를 채운 것처럼 보이는 결제 차단)
             if (pay == null || pay.Cancelled || !PaymentRules.Satisfied("emp", pay.Used) || pay.Total < 3)
@@ -767,6 +767,7 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
         {
             Game g = rt.Game;
             int dmg = 0;
+            int wildExcluded = 0;
             if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
             for (int i = 0; i < 5 && g.Deck.Count > 0; i++)
             {
@@ -774,9 +775,12 @@ namespace MarvelChampionsPC.Engine.Cards.Handlers
                 if (top == null) break;
                 // 원문 "for each printed [energy] resource" — 카드 장수가 아니라 아이콘 개수를 센다.
                 dmg += top.Def.Res.Count(r => r == "energy");
+                wildExcluded += top.Def.Res.Count(r => r == "wild");
             }
             if (g.Deck.Count == 0) g.RefillPlayerDeckIfEmpty();
-            g.Say($"전자기 반동: 버린 카드의 [energy] 자원 {dmg}개 → 피해 {dmg}");
+            // 아이콘 검사 문구 명시 — [energy]만 세고 [wild]는 세지 않는다.
+            g.Say($"전자기 반동: 버린 카드의 인쇄 [energy] 자원 {dmg}개 → 피해 {dmg}"
+                + (wildExcluded > 0 ? $" ([wild] {wildExcluded}개는 [energy]로 세지 않음)" : " ([wild]는 [energy]로 세지 않음)"));
             if (dmg > 0) g.HitIdentity(dmg, treachery.Name);
         }
     }

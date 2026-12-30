@@ -297,8 +297,12 @@ namespace MarvelChampionsPC.Engine
             Card top;
             using (As(rictorOwner)) top = W74DiscardTopOfDeck("릭터");
             if (top == null) return;
-            // 웨이브7 확인 필요 5 — 덱 맨 위에서 버린 카드라 도미노 [wild] 2배가 적용된다.
-            int n = W71ResourceIconCount(top);
+            // 릭터 조종자 덱에서 버린 카드 — 조종자가 도미노 본인일 때만 [wild] 2배.
+            int n = W71ResourceIconCount(top, rictorOwner);
+            // 아이콘 검사 문구 명시 — 자원 목록과 도미노 [wild] 2배 여부를
+            // 피해보다 먼저 말하고, 자원 0개일 때도 개수를 남긴다.
+            Say($"릭터: 버린 카드 '{top.Name}'의 자원 {PrintedResourceLabel(top)} — 자원 아이콘 {n}개{W71WildDoublingNote(new[] { top }, rictorOwner)}"
+                + (n > 0 ? $" → 교전 하수인에게 각각 피해 {n}점" : " → 피해 없음"));
             var targets = Minions.Where(m => m.EngagedWith == rictorOwner).ToList();
             for (int i = 0; i < n; i++)
             {
@@ -308,7 +312,6 @@ namespace MarvelChampionsPC.Engine
                     if (Minions.Contains(m)) DealDamage(m, 1, false, "릭터");
                 }
             }
-            if (n > 0) Say($"릭터: 버린 카드의 자원 {n}개 — 교전 하수인에게 각각 피해 {n}점");
             Ui.Refresh();
         }
 
@@ -1077,7 +1080,7 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = "취소"
             };
             req.Options.AddRange(options);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return;
             ApplyPayment(pay, 1);
             card.Exhausted = true;
@@ -1349,7 +1352,7 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = "취소"
             };
             req.Options.AddRange(options);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return;
             string paidType = W74PaidResourceType(pay);
             int rowPick = W74SlotRow(paidType);
@@ -1408,7 +1411,10 @@ namespace MarvelChampionsPC.Engine
             if (top == null) { Ui.Refresh(); return; }
             // 인쇄 자원이 여러 개면 그중 하나라도 이기면 이긴 것으로 본다.
             bool win = mine.Def.Res.Any(a => top.Def.Res.Any(b => W74RpsBeats(a, b)));
-            Say($"가위바위보: 내 카드 [{string.Join(",", mine.Def.Res)}] vs 버린 카드 [{string.Join(",", top.Def.Res)}] → {(win ? "이겼습니다 — 버린 카드를 손에 넣습니다." : "이기지 못했습니다.")}");
+            // 아이콘 검사 문구 명시 — 만능이 끼면 만능의 승패 규칙을 밝힌다.
+            string wildNote = mine.Def.Res.Contains("wild") || top.Def.Res.Contains("wild")
+                ? " (만능은 다른 자원을 모두 이기지만 만능끼리는 이기지 못함)" : "";
+            Say($"가위바위보: 내 카드 [{PrintedResourceLabel(mine)}] vs 버린 카드 [{PrintedResourceLabel(top)}]{wildNote} → {(win ? "이겼습니다 — 버린 카드를 손에 넣습니다." : "이기지 못했습니다.")}");
             if (win)
             {
                 Discard.Remove(top);
@@ -1476,7 +1482,7 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = "취소"
             };
             req.Options.AddRange(options);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return;
             string paidType = W74PaidResourceType(pay);
             int rowPick = W74SlotRow(paidType);
@@ -1541,7 +1547,7 @@ namespace MarvelChampionsPC.Engine
             var encDiscarded = DiscardTopEncounterCards(1, "전쟁");   // 구간14 재검수 A
             Card enc = encDiscarded.Count > 0 ? encDiscarded[0] : null;
             int selfHarm = enc != null ? CountBoostAreaIcons(enc) : 0;
-            Say($"전쟁: 조우 덱 맨 위를 버립니다{(enc != null ? " — " + enc.Name : "")} — 아이콘 {selfHarm}개만큼 피해");
+            Say($"전쟁: 조우 덱 맨 위를 버립니다{(enc != null ? " — " + enc.Name : "")} — 부스트 아이콘+★ 합계 {selfHarm}개만큼 피해");
             if (selfHarm > 0) DealDamage(Identity, selfHarm, false, "전쟁", true);
             if (GameEnded) { Ui.Refresh(); return; }
             Card mine = W74DiscardTopOfDeck("전쟁");
@@ -1667,7 +1673,7 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = "취소"
             };
             req.Options.AddRange(options);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return;
             ApplyPayment(pay, 2);
             if (card.Host != null) card.Host.Attachments.Remove(card);
@@ -1739,7 +1745,7 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = "취소"
             };
             req.Options.AddRange(options);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return;
             ApplyPayment(pay, 3);
             card.Host.Attachments.Remove(card);

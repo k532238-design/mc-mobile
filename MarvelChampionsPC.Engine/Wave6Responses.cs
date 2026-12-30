@@ -334,8 +334,9 @@ namespace MarvelChampionsPC.Engine
                 case "32123b":   // 파이로 — 덱 위 2장 버리고 인쇄 자원 아이콘만큼 간접 피해
                 {
                     var gone = DiscardTopCards(2, "파이로");
-                    int n = gone.Sum(c => W71ResourceIconCount(c));   // 웨이브7 확인 필요 5 — 도미노 [wild] 2배는 누구의 덱이든 적용
-                    Say($"파이로: 버린 카드의 인쇄 자원 아이콘 {n}개 → 간접 피해 {n}");
+                    // DiscardTopCards는 Active의 덱에서 버린다 — 도미노 본인 덱일 때만 [wild] 2배(해로운 효과도 무조건).
+                    int n = gone.Sum(c => W71ResourceIconCount(c, Active));
+                    Say($"파이로: 버린 카드의 자원 아이콘 {n}개{W71WildDoublingNote(gone, Active)} → 간접 피해 {n}");   // 아이콘 검사 문구 명시 — 도미노 [wild] 2배 표기
                     if (n > 0) AssignDamage(n, "파이로");
                     break;
                 }
@@ -392,8 +393,9 @@ namespace MarvelChampionsPC.Engine
                 case "32075":   // 파이로
                 {
                     var gone = DiscardTopCards(2, "파이로");
-                    int n = gone.Sum(c => W71ResourceIconCount(c));   // 웨이브7 확인 필요 5 — 도미노 [wild] 2배는 누구의 덱이든 적용
-                    Say($"파이로: 버린 카드의 인쇄 자원 아이콘 {n}개 → 간접 피해 {n}");
+                    // DiscardTopCards는 Active의 덱에서 버린다 — 도미노 본인 덱일 때만 [wild] 2배(해로운 효과도 무조건).
+                    int n = gone.Sum(c => W71ResourceIconCount(c, Active));
+                    Say($"파이로: 버린 카드의 자원 아이콘 {n}개{W71WildDoublingNote(gone, Active)} → 간접 피해 {n}");   // 아이콘 검사 문구 명시 — 도미노 [wild] 2배 표기
                     if (n > 0) AssignDamage(n, "파이로");
                     break;
                 }
@@ -690,7 +692,7 @@ namespace MarvelChampionsPC.Engine
                     Card = g.Def, Cost = 3, RequireMix = "emp", CancelLabel = "취소"
                 };
                 req.Options.AddRange(BuildPaymentOptions(null));
-                PaymentResult pay = Ui.Pay(req);
+                PaymentResult pay = Pay(req);
                 if (pay == null || pay.Cancelled || !PaymentMeets(req, pay)) continue;
                 ApplyPayment(pay, 3);
                 DiscardFromPlay(g, g.Name);

@@ -311,18 +311,27 @@ namespace MarvelChampionsPC.Engine
                                            HasTrait(top, "Technique");
                         if (!isTechnique)
                         {
+                            if (top != null)
+                                Ui.RevealTaken(new List<Card> { top },
+                                    $"아이언 피스트의 책 — 버린 더미 맨 위: {top.Name} ([[테크닉]] 아님)");
                             if (!W117Ask("아이언 피스트의 책",
-                                    "버린 더미 맨 위 카드가 [[테크닉]]이 아닙니다. 그래도 소진할까요?",
+                                    top == null
+                                        ? "버린 더미가 비어 있어 [[테크닉]] 카드가 없습니다. 그래도 소진할까요?"
+                                        : $"버린 더미 맨 위 카드 '{top.Name}'은(는) [[테크닉]]이 아닙니다. 그래도 소진할까요?",
                                     "64007", "소진한다"))
                                 return;
                             card.Exhausted = true;
-                            Say("아이언 피스트의 책: 버린 더미 맨 위가 [[테크닉]]이 아니어 효과가 없습니다.");
+                            Say(top == null
+                                ? "아이언 피스트의 책: 버린 더미가 비어 있어 효과가 없습니다."
+                                : $"아이언 피스트의 책: 버린 더미 맨 위 '{top.Name}'은(는) [[테크닉]]이 아니어 효과가 없습니다.");
                             break;
                         }
+                        Ui.RevealTaken(new List<Card> { top },
+                            $"아이언 피스트의 책 — 버린 더미 맨 위: {top.Name} ([[테크닉]])");
                         card.Exhausted = true;
                         Discard.Remove(top);
                         ResetCard(top);
-                        Say("아이언 피스트의 책: 버린 더미 맨 위의 " + Josa.Eul(top.Name) + " 플레이 영역에 놓습니다.");
+                        Say("아이언 피스트의 책: 버린 더미 맨 위의 " + Josa.Eul(top.Name) + " ([[테크닉]]) 플레이 영역에 놓습니다.");
                         W71PutCardIntoPlay(top, "아이언 피스트의 책");
                         break;
                     }

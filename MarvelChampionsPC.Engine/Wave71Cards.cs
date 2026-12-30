@@ -153,8 +153,8 @@ namespace MarvelChampionsPC.Engine
             // 도미노의 [wild] 2배를 반영해 원래 자원을 하나씩 푼다.
             var seq = new List<string>();
             // 웨이브7 검수(40041) — 아마겟돈의 기억으로 본문이 무효면 와일드 2배도 없다.
-            // 웨이브7 확인 필요 5 — 다른 플레이어 덱에서 버린 카드에도 제한 없이 적용된다.
-            bool domino = W71DominoWildDoublingActive;
+            // 도미노 2배 확정 판정 — 본인 덱(Active)에서 버릴 때만 적용.
+            bool domino = W71DominoWildDoublingActiveFor(Active);
             foreach (string r in top.Def.Res)
             {
                 if (string.IsNullOrEmpty(r)) continue;
@@ -170,7 +170,8 @@ namespace MarvelChampionsPC.Engine
                     var pw = new ChoicePrompt
                     {
                         Title = "행운의 여신",
-                        Message = "만능 자원입니다. 효과를 고르세요.",
+                        Message = "만능 자원입니다. 효과를 고르세요."
+                            + (domino ? " (도미노 능력으로 [wild]를 2개로 세므로, 이 선택이 한 번 더 나옵니다.)" : ""),
                         PreviewCode = "40041",
                         Cancelable = false, CancelLabel = null   // 2026-12-24 — 효과 중 하나를 반드시 고른다
                     };
@@ -385,7 +386,7 @@ namespace MarvelChampionsPC.Engine
                 EnergyNeeded = 1
             };
             req.Options.AddRange(energy);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return;
             ApplyPayment(pay, 1);
             card.Exhausted = true;
@@ -615,7 +616,7 @@ namespace MarvelChampionsPC.Engine
                 EnergyNeeded = 1
             };
             req.Options.AddRange(energy);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return;
             ApplyPayment(pay, 1);
             card.Exhausted = true;

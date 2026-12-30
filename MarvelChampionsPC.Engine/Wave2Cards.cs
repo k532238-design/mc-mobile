@@ -81,7 +81,7 @@ namespace MarvelChampionsPC.Engine
                 if (top == null) { Say("이중 요원: 그 덱은 비어 있습니다."); Ui.Sound(SoundKind.Bad); return true; }
                 LimitUsage.TryConsume(Cards.LimitRegistry.ForAbility("04031b", "double-agent"), Identity, Active);
                 Wave2PhaseUsed = true;
-                Ui.RevealTaken(new List<Card> { top }, $"이중 요원 — {deckLabel} 맨 위 카드");
+                Ui.RevealTaken(new List<Card> { top }, $"이중 요원 — {deckLabel} 맨 위 '{top.Name}' (보기만 하고 그대로 둠)");
                 Say($"이중 요원: {deckLabel} 맨 위는 '{top.Name}'입니다.");
                 return true;
             }
@@ -193,7 +193,7 @@ namespace MarvelChampionsPC.Engine
                 Cost = 1
             };
             req.Options.AddRange(BuildPaymentOptions(null));
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled || pay.Total < 1) { Say("애착 무기: 비용을 내지 않아 취소합니다."); return true; }
             ApplyPayment(pay, 1);
             // 웨이브2 재검사 — 비용을 낸 시점에 능력이 개시된 것이므로, 활을 찾지 못해도
@@ -551,7 +551,7 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = "취소"
             };
             req.Options.AddRange(opts);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return;
             if (!PaymentMeets(req, pay)) { Ui.Sound(SoundKind.Deny); return; }
             ApplyPayment(pay, 1);
@@ -1122,7 +1122,7 @@ namespace MarvelChampionsPC.Engine
                 CancelLabel = "취소"
             };
             req.Options.AddRange(opts);
-            PaymentResult pay = Ui.Pay(req);
+            PaymentResult pay = Pay(req);
             if (pay == null || pay.Cancelled) return false;
             if (!PaymentMeets(req, pay)) { Ui.Sound(SoundKind.Deny); return false; }
             ApplyPayment(pay, 1);

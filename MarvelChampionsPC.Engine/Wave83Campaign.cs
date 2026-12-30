@@ -1043,7 +1043,10 @@ namespace MarvelChampionsPC.Engine
                 if (c == null) break;
                 discarded.Add(c);
             }
-            Say($"임무 수행: 덱 맨 위 {discarded.Count}장을 버립니다. (임무 지역 동료 {allies.Count}명)");
+            Say($"임무 수행: 덱 맨 위 {discarded.Count}장을 버립니다. (임무 지역 동료 {allies.Count}명)" +
+                (discarded.Count > 0
+                    ? " — " + string.Join(", ", discarded.Select(W83MissionCardLabel)) : ""));
+            if (discarded.Count > 0) Ui.RevealTaken(discarded, "임무 수행 — 버린 카드");
             // 감독관 임무 반응 — 카드를 버린 뒤, 배정 전에 해결한다.
             var usable = new List<Card>(discarded);
             W83OverseerMissionResponses(discarded, usable, allies);
@@ -1054,9 +1057,17 @@ namespace MarvelChampionsPC.Engine
             // 배정 — 참가를 최대화하는 배정을 찾는다(플레이어 선택의 근사: 최적 배정).
             bool sinister = W83MissionMinions.Any(m => m != null && m.Def != null &&
                 m.Def.Code == "45179a" && m.Damage < m.MaxHp && !IsTextBlanked(m));
-            var participants = W83AssignMissionCards(usable, allies, sinister);
-            Say($"임무 수행: 참가 동료 {participants.Count}명" +
-                (participants.Count > 0 ? " (" + string.Join(", ", participants.Select(a => a.Name)) + ")" : ""));
+            var assignments = W83AssignMissionCards(usable, allies, sinister);
+            var participants = assignments.Select(p => p.Ally).ToList();
+            var unassigned = usable.Where(c => !assignments.Any(p => p.Card == c)).ToList();
+            string assignText = assignments.Count > 0
+                ? string.Join(", ", assignments.Select(p =>
+                    $"{W83MissionCardLabel(p.Card)} → {W83MissionAllyLabel(p.Ally)}"))
+                : "배정 없음";
+            if (unassigned.Count > 0)
+                assignText += " / 미배정: " + string.Join(", ", unassigned.Select(W83MissionCardLabel));
+            Say($"임무 수행: 참가 동료 {participants.Count}명 — {assignText}");
+            Ui.Notify("임무 수행 — 배정 결과", assignText);
             // 피해 풀 — 적이 여럿이면 어느 적부터 줄지 고른다.
             int pool = participants.Sum(a => W83MissionAllyStat(a, true));
             Say($"임무 수행: 공격력 합계 {pool}");
@@ -1139,24 +1150,47 @@ namespace MarvelChampionsPC.Engine
         /// 시니스터 제한: 같은 자원 아이콘을 가진 카드는 동료 한 명에게만 배정할 수 있다
         /// (아이콘 종류마다 배정 1장까지 — 와일드 카드도 와일드 아이콘으로 센다).
         /// </summary>
-        private List<Card> W83AssignMissionCards(List<Card> cards, List<Card> allies, bool sinister)
+        /// <summary>임무 수행 표시용 — 카드 이름과 자원 아이콘(없으면 '자원 없음').</summary>
+        private static string W83MissionCardLabel(Card c)
         {
-            var best = new List<Card>();
-            var candidates = new List<List<Card>>();
+            if (c == null) return "?";
+            var res = c.Def != null && c.Def.Res != null ? c.Def.Res : new List<string>();
+            string icons = res.Count == 0 ? "자원 없음"
+                : string.Join("·", res.Select(r =>
+                {
+                    string ko = CardText.KoName(r);
+                    return ko.Length > 0 ? ko : r;
+                }));
+            return $"{c.Name} ({icons})";
+        }
+
+        /// <summary>임무 동료 표시용 — 필사의 수단(45176)으로 붙은 만능 자원도 함께 적는다.</summary>
+        private string W83MissionAllyLabel(Card ally)
+        {
+            string label = W83MissionCardLabel(ally);
+            bool extraWild = ally != null && ally.Attachments.Any(up =>
+                up.Def != null && up.Def.Code == "45176" && !IsTextBlanked(up));
+            return extraWild ? label.Substring(0, label.Length - 1) + "·만능)" : label;
+        }
+
+        private List<(Card Card, Card Ally)> W83AssignMissionCards(List<Card> cards, List<Card> allies, bool sinister)
+        {
+            var best = new List<(Card Card, Card Ally)>();
+            var candidates = new List<List<(Card Card, Card Ally)>>();
             var usedAlly = new bool[allies.Count];
             var usedIcons = new HashSet<string>();
-            var current = new List<Card>();
+            var current = new List<(Card Card, Card Ally)>();
             void Search(int idx)
             {
                 if (current.Count > best.Count)
                 {
-                    best = new List<Card>(current);
+                    best = new List<(Card Card, Card Ally)>(current);
                     candidates.Clear();
-                    candidates.Add(new List<Card>(current));
+                    candidates.Add(new List<(Card Card, Card Ally)>(current));
                 }
                 else if (current.Count == best.Count && current.Count > 0 && candidates.Count < 8 &&
                          !candidates.Any(c => c.Count == current.Count && current.All(c.Contains)))
-                    candidates.Add(new List<Card>(current));
+                    candidates.Add(new List<(Card Card, Card Ally)>(current));
                 if (idx >= cards.Count) return;
                 // 남은 카드로도 최고 기록에 못 닿으면 가지치기(동률은 후보 수집).
                 if (current.Count + (cards.Count - idx) < best.Count) return;
@@ -1171,7 +1205,7 @@ namespace MarvelChampionsPC.Engine
                         if (!W83ResourceMatches(card, allies[a])) continue;
                         usedAlly[a] = true;
                         foreach (string i in icons) usedIcons.Add(i);
-                        current.Add(allies[a]);
+                        current.Add((card, allies[a]));
                         Search(idx + 1);
                         current.RemoveAt(current.Count - 1);
                         foreach (string i in icons) usedIcons.Remove(i);
@@ -1182,13 +1216,13 @@ namespace MarvelChampionsPC.Engine
             }
             Search(0);
             // 공격/저지 합이 실제로 갈리는 후보만 추려 선택 창을 연다.
-            var distinct = new List<List<Card>>();
+            var distinct = new List<List<(Card Card, Card Ally)>>();
             foreach (var c in candidates)
             {
-                int atk = c.Sum(a => W83MissionAllyStat(a, true));
-                int thw = c.Sum(a => W83MissionAllyStat(a, false));
-                if (!distinct.Any(d => d.Sum(a => W83MissionAllyStat(a, true)) == atk &&
-                                       d.Sum(a => W83MissionAllyStat(a, false)) == thw))
+                int atk = c.Sum(p => W83MissionAllyStat(p.Ally, true));
+                int thw = c.Sum(p => W83MissionAllyStat(p.Ally, false));
+                if (!distinct.Any(d => d.Sum(p => W83MissionAllyStat(p.Ally, true)) == atk &&
+                                       d.Sum(p => W83MissionAllyStat(p.Ally, false)) == thw))
                     distinct.Add(c);
             }
             if (distinct.Count > 1)
@@ -1200,8 +1234,9 @@ namespace MarvelChampionsPC.Engine
                     Cancelable = false, PlayerIndex = Active.Index, PlayerLabel = Active.Label
                 };
                 foreach (var c in distinct)
-                    q.Add(string.Join(", ", c.Select(a => a.Name)) +
-                          $" (공격 합 {c.Sum(a => W83MissionAllyStat(a, true))} · 저지 합 {c.Sum(a => W83MissionAllyStat(a, false))})");
+                    q.Add(string.Join(", ", c.Select(p =>
+                              $"{W83MissionCardLabel(p.Card)} → {W83MissionAllyLabel(p.Ally)}")) +
+                          $" (공격 합 {c.Sum(p => W83MissionAllyStat(p.Ally, true))} · 저지 합 {c.Sum(p => W83MissionAllyStat(p.Ally, false))})");
                 int pick = Choose(q);
                 if (pick >= 0 && pick < distinct.Count) return distinct[pick];
             }
@@ -1264,7 +1299,7 @@ namespace MarvelChampionsPC.Engine
                             if (mental > 0 && W83MissionScheme != null)
                             {
                                 int placedShadow = W83PlaceMissionThreat(W83MissionScheme, mental * 2, "그림자 왕 (임무 반응)");
-                                Say($"그림자 왕 (임무 반응): 정신 자원 {mental} → 임무 음모에 위협 {placedShadow} (총 {W83MissionScheme.Threat}).");
+                                Say($"그림자 왕 (임무 반응): 정신 자원 {mental} ({string.Join(", ", discarded.Where(c => c.Def != null && c.Def.Res != null && c.Def.Res.Contains("mental")).Select(W83MissionCardLabel))}) → 임무 음모에 위협 {placedShadow} (총 {W83MissionScheme.Threat}).");
                             }
                             break;
                         }
@@ -1283,7 +1318,7 @@ namespace MarvelChampionsPC.Engine
                             }
                             if (wilds.Count > 0)
                             {
-                                Say($"어비스 (임무 반응): 와일드 자원 카드 {wilds.Count}장을 뒷면으로 장착합니다. (그 카드는 임무 수행에 쓸 수 없습니다)");
+                                Say($"어비스 (임무 반응): 와일드 자원 카드 {wilds.Count}장 ({string.Join(", ", wilds.Select(W83MissionCardLabel))})을 뒷면으로 장착합니다. (그 카드는 임무 수행에 쓸 수 없습니다)");
                             }
                             break;
                         }
@@ -1291,7 +1326,7 @@ namespace MarvelChampionsPC.Engine
                         {
                             int phys = discarded.Sum(c => c.Def != null && c.Def.Res != null
                                 ? c.Def.Res.Count(r => r == "physical") : 0);
-                            if (phys > 0) { Heal(m, phys * 3); Say($"슈거맨 (임무 반응): 육체 자원 {phys} → 피해 {phys * 3} 치료."); }
+                            if (phys > 0) { Heal(m, phys * 3); Say($"슈거맨 (임무 반응): 육체 자원 {phys} ({string.Join(", ", discarded.Where(c => c.Def != null && c.Def.Res != null && c.Def.Res.Contains("physical")).Select(W83MissionCardLabel))}) → 피해 {phys * 3} 치료."); }
                             break;
                         }
                     case "45183a": // 미하일 라스푸틴 — 버린 에너지 자원 1개마다 임무 동료 1명에게 피해 1
@@ -1307,7 +1342,7 @@ namespace MarvelChampionsPC.Engine
                                 if (t != null) DealDamage(t, 1, false, "미하일 라스푸틴 (임무 반응)");
                                 W83MissionCleanup();
                             }
-                            if (en > 0) Say($"미하일 라스푸틴 (임무 반응): 에너지 자원 {en} → 임무 동료에게 피해.");
+                            if (en > 0) Say($"미하일 라스푸틴 (임무 반응): 에너지 자원 {en} ({string.Join(", ", discarded.Where(c => c.Def != null && c.Def.Res != null && c.Def.Res.Contains("energy")).Select(W83MissionCardLabel))}) → 임무 동료에게 피해.");
                             break;
                         }
                     case "45179a": // 미스터 시니스터 — 배정 제한은 배정 단계에서 적용한다
