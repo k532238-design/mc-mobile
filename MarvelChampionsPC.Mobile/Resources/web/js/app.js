@@ -227,6 +227,21 @@
       (num(c.schBonus) > 0 ? "+" : "") + num(c.schBonus) + "</span>");
     return parts.length ? '<div class="statbonus">' + parts.join(" · ") + "</div>" : "";
   }
+  // ★ 부스트 — 별 부스트 효과(BoostText)가 실제로 있는 카드만 상세에 보여 준다(없으면 아무것도 안 붙인다).
+  // "[star] <b>부스트</b>: …"로 시작하는 카드(엘렉트라·저스티스 조우)는 부스트 문구가 본문(text)에도
+  // 들어 있어 머리말과 겹친다 — 그 카드들은 본문에 이미 있으므로 따로 붙이지 않는다.
+  function boostStarHtml(c, cls) {
+    var bt = String((c && c.boostText) || "").trim();
+    if (!bt) return "";
+    var inText = /^\s*\[star\]\s*<b>\s*부스트\s*<\/b>/i.test(bt);
+    bt = bt.replace(/^\s*\[star\]\s*/i, "").replace(/^\s*<b>\s*부스트\s*<\/b>\s*:?\s*/i, "").trim();
+    if (!bt) return "";
+    if (inText) {
+      var plain = function (s) { return String(s || "").replace(/\[star\]/gi, "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); };
+      if (plain(c.text).indexOf(plain(bt)) >= 0) return "";
+    }
+    return '<div class="' + (cls || "pboost") + '"><b>★ 부스트:</b> ' + richText(bt) + "</div>";
+  }
   function pct(a, b) { return b > 0 ? Math.max(0, Math.min(1, a / b)) : 0; }
   // 부가 음모 위협 표시(v8): 숫자는 현재 위협 분자만, 게이지는 역대 최대치 기준.
   // peak = max(기존 peak, 시작 위협(baseThreat/threatMax), 현재 threat). 저지로 줄어도 peak 유지.
@@ -484,6 +499,7 @@
     pendingAutoPick = null; heldPrompt = null; revealHold = false; revealBoostId = null; heldGameOver = null; revealQueue = [];
     heldPay = null; discardBatch = []; clearTimeout(discardTimer); discardTimer = null; discardPending = false;
     handUp = false; mulliganOpen = false; prevStage = null; peakThreatByUid = {};
+    try { closeAttachedCards(); } catch (e) {}
     try { closeAllSheets(); } catch (e) {}
     try { renderAll(); } catch (e) {}
   };
@@ -1648,7 +1664,15 @@
       aim = null; aimAlly = null; clearHint(); refreshPickDim();   // 손패/필드 카드를 탭하면 조준을 풀고 그 카드를 쓴다
     }
     // 밑에 쌓인/붙은 카드가 있으면 나열 창 먼저 — 능력 사용·조준은 창 안 버튼으로.
-    if (hasUnder(c)) { openUnder(c); return; }
+    // 2026-12-31 — 카드 자신이 쓸 수 있는 행동이 있고(주요 음모의 첫 번째 플레이어 행동 등)
+    // 붙은 카드 중 스스로 발동하는 카드가 없으면, 큰 나들 창 대신 행동 선택 창을 띄우고
+    // 붙은 카드는 그 창 아래 '붙은 카드 확인 N' 버튼으로 본다(사용자 확정 시안).
+    // 붙은 카드 중 발동하는 카드가 있거나(인질·강화 드론) 호스트가 발동할 수 없으면
+    // 종전대로 나들 창을 연다(능력 사용 버튼이 그 창에만 있다).
+    if (hasUnder(c)) {
+      var anyAttAct = underCards(c).some(function (a) { return a && a.activatable; });
+      if (!(c.activatable && !anyAttAct)) { openUnder(c); return; }
+    }
     // 즉시 사용 — 상세/확인 창 없이 바로. 상세는 롱프레스.
     if (c.role === "hand") {
       if (c.playable === false) {
@@ -1732,6 +1756,7 @@
   var LONGPRESS_MS = 350;
   var press = null;          // {uid, x, y, id, timer, shown}
   var suppressClickUntil = 0;
+  var peekClosedAt = 0;      // 롱프레스 상세(.cardpeek)를 닫은 시각(ms)
 
   function showCardPeek(c, clientX, clientY) {
     var board = $(".board");
@@ -1753,6 +1778,7 @@
       (idHtml ? "" : iconNamesHtml(c)) +
       (idHtml || (c.text ? '<span class="ptext">' + richText(c.text) + "</span>" : "")) +
       (idHtml ? "" : statBonusHtml(c)) +
+      (idHtml ? "" : boostStarHtml(c, "pboost")) +
       "</span></span>" + (idHtml ? "" : keywordGlossHtml(c.text, icNames));
     peek.classList.add("on");
     peek.setAttribute("aria-hidden", "false");
@@ -1769,6 +1795,7 @@
     var peek = $("#cardPeek");
     peek.classList.remove("on");
     peek.setAttribute("aria-hidden", "true");
+    peekClosedAt = Date.now();   // 롱프레스 상세를 닫은 시각 — 직후의 클릭을 각 창이 스스로 걸러낸다
   }
   function endPress() {
     if (!press) return;
@@ -1784,7 +1811,7 @@
     var o = (list || []).filter(function (x) { return x && x.i === idx; })[0];
     if (!o || !o.code) return null;
     return (o.uid ? byUid(o.uid) : null) ||
-      { code: o.code, name: o.name || stripTags(o.label || "").replace(/\s*\(HP [^)]*\)\s*$/, ""), sub: o.sub || "", type: o.typeName || o.type || "", text: o.text || "", traits: o.traits || "",
+      { code: o.code, name: o.name || stripTags(o.label || "").replace(/\s*\(HP [^)]*\)\s*$/, ""), sub: o.sub || "", type: o.typeName || o.type || "", text: o.text || "", boostText: o.boostText || "", traits: o.traits || "",
         atkBonus: o.atkBonus || 0, schBonus: o.schBonus || 0,
         hazard: o.hazard || 0, crisis: !!o.crisis, accel: o.accel || 0, amplify: o.amplify || 0 };
   }
@@ -1857,6 +1884,7 @@
       (idHtml || '<p class="btext">' + richText(c.text || "문구가 없습니다.") + "</p>") +
       statBonusHtml(c) +
       (c.flavor ? '<div class="flavor">' + richText(c.flavor) + "</div>" : "") +
+      boostStarHtml(c, "bboost") +
       (idHtml ? "" : keywordGlossHtml(c.text, icNames)) +
       "</div>";
 
@@ -1933,6 +1961,58 @@
   }
   function closeFan() { closeSheet("#fanOverlay"); }
 
+  // ── 붙은 카드 확인 창(2026-12-31) ────────────────────────────────────────
+  // 주요 음모(행성을 지켜라 2B 등)처럼 능력 선택지가 있는 카드를 눌렀을 때, 기존에는
+  // 붙은 카드가 있으면 큰 나들 창(#listSheet 드로어)이 먼저 떠서 '비어 보이는' 창이
+  // 떴다. 이제는 선택지 창(.reaction-side) 맨 아래 ‘붙은 카드 확인 N’ 버튼으로 붙은
+  // 카드(핸드컷 99×107)만 보여 주는 작은 중앙 창을 띄운다.
+  // 덱·버린 더미의 공용 목록 창(openPileList)은 손대지 않는다 — 사용자 지시.
+  function openAttachedCards(uid) {
+    var host = byUid(uid);
+    if (!host) return;
+    var cards = underCards(host);
+    if (!cards.length) { toast("붙은 카드가 없어요."); return; }
+    var m = $("#attModal");
+    if (!m) return;
+    m.innerHTML = '<div class="att-box">' +
+      '<div class="att-head"><span class="att-title">' + esc(host.name) +
+        ' — 붙은 카드 ' + cards.length + '</span>' +
+        '<button type="button" class="att-x" data-att-close aria-label="닫기">' + icon("i-x") + '</button></div>' +
+      '<div class="att-cards">' + cards.map(function (c) {
+        return '<button type="button" class="att-card" data-uid="' + esc(c.uid) +
+          '" aria-label="' + esc(c.name || "") + '">' +
+          art(c, { cls: "art", name: false, crop: "hand" }) + '</button>';
+      }).join("") + '</div></div>';
+    m.classList.add("on");
+    m.setAttribute("aria-hidden", "false");
+  }
+  function closeAttachedCards() {
+    var m = $("#attModal");
+    if (!m || !m.classList.contains("on")) return;
+    m.classList.remove("on");
+    m.setAttribute("aria-hidden", "true");
+    m.innerHTML = "";
+  }
+  // 창 안 탭 — ✕·바깥은 닫기, 카드는 확대 상세(능력 발동·사용 아님). 꾸 누르면 기존 .cardpeek 상세.
+  document.addEventListener("click", function (e) {
+    var m = e.target.closest ? e.target.closest("#attModal") : null;
+    if (!m) return;
+    e.stopPropagation();
+    // 꾹 눌러 상세를 본 뒤의 클릭은 무시한다(상세를 닫으면서 바로 확대 창이 뜨는 것을 막음).
+    // suppressClickUntil 은 먼저 도는 전역 억제 핸들러가 0 으로 되돌리므로, 닫힌 시각으로 직접 본다.
+    if (Date.now() - peekClosedAt < 400) return;
+    if (e.target.closest("[data-att-close]")) { closeAttachedCards(); return; }
+    var cardBtn = e.target.closest(".att-card");
+    if (cardBtn) {
+      var c = byUid(cardBtn.dataset.uid);
+      // 상세 창(#modal, z95)은 이 창(z97)보다 아래라 겹치면 가려진다 — 붙은 카드 창을 닫고 연다.
+      closeAttachedCards();
+      if (c) openCardModal(c);
+      return;
+    }
+    if (e.target === m) closeAttachedCards();
+  }, true);
+
   // ── 시트 공통 ─────────────────────────────────────────────────────────────
   function openSheet(sel) {
     if (sel === "#listSheet" || sel === "#modal" || sel === "#paySheet" || sel === "#promptSheet" || sel === "#gameMenuModal" || sel === "#logModal") { $("#scrim").classList.add("on"); }
@@ -1941,6 +2021,7 @@
     syncBoardPeek();
   }
   function closeSheet(sel) {
+    if (sel === "#promptSheet") closeAttachedCards();   // 선택지 창을 닫으면 붙은 카드 창도 함께 닫는다
     $(sel).classList.remove("on");
     syncBoardPeek();
     var gm = $("#gameMenuModal"), lm = $("#logModal");
@@ -2067,6 +2148,7 @@
     { sel: "#reveal", box: "#revealStack" },
     { sel: ".ingame-options", box: ".ingame-options-box", ingame: true },
     { sel: "#fanOverlay", box: "#fanCards", fan: true },
+    { sel: "#attModal", box: ".att-box" },
     { sel: "#listSheet", box: null }
   ];
   var boardPeek = false;       // 지금 창을 숨기고 보드를 보고 있는가
@@ -3436,6 +3518,14 @@
         if (reactionMsg === srcName || reactionMsg === stripTags(String(p.title || "")).trim())
           reactionMsg = "";
       }
+      // 붙은 카드가 있으면 오른쪽 선택지 맨 아래에 얇은 구분선 하나 + '붙은 카드 확인 N'.
+      // 누르면 붙은 카드만 작은 중앙 창으로 본다(2026-12-31, 사용자 확정 시안).
+      var attCount = underCards(srcCard).length;
+      var attHtml = attCount
+        ? '<div class="reaction-attsep"></div>' +
+          '<button type="button" class="reaction-attbtn" data-att-host="' + esc(srcCard.uid) + '">' +
+            '붙은 카드 확인 <span class="n">' + attCount + '</span></button>'
+        : "";
       opts.innerHTML = '<div class="reaction-layout">' +
         '<div class="reaction-card">' + heroHtml + "</div>" +
         '<div class="reaction-side">' +
@@ -3445,6 +3535,7 @@
           (kindLabel ? '<div class="reaction-kind">' + esc(kindLabel) + "</div>" : "") +
           (reactionMsg ? '<div class="reaction-msg">' + esc(reactionMsg) + "</div>" : "") +
           '<div class="reaction-opts">' + opts.innerHTML + cancelHtml + "</div>" +
+          attHtml +
         "</div></div>";
       }
       // 선택지 하나면 [사용한다]/[넘어간다] 두 버튼으로 즉시 실행.
@@ -3468,6 +3559,13 @@
   }
 
   $("#prOpts").addEventListener("click", function (e) {
+    // 붙은 카드 확인 버튼 — 답하지 않고 붙은 카드만 보여 준다(2026-12-31).
+    var attBtn = e.target.closest ? e.target.closest(".reaction-attbtn") : null;
+    if (attBtn) {
+      e.stopPropagation();
+      openAttachedCards(attBtn.dataset.attHost);
+      return;
+    }
     // 선택지를 고른 탭이 문서 핸들러까지 올라가면, 답을 받아 바로 열린
     // 다음 대상 선택(나눠 제거의 남은 제거량 등)을 빈 공간 취소로 먹을 수
     // 있다(2026-12-21 눈에 띄지 않기·찻주전자 제보). 선택지 탭만 창 안에서 끝낸다.

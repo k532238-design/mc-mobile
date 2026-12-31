@@ -141,6 +141,7 @@ namespace MarvelChampionsPC.Mobile.Bridge
             if (cmd == "campaignBuy") { CampaignBuy(Str(o, "hero"), Str(o, "code"), Int(o, "player")); return; }
             if (cmd == "campaignRefund") { CampaignRefund(Str(o, "hero"), Str(o, "code"), Int(o, "player")); return; }
             if (cmd == "campaignRole") { CampaignRole(Str(o, "hero"), Int(o, "player"), Str(o, "role")); return; }
+            if (cmd == "campaignReset") { CampaignReset(Str(o, "hero"), Str(o, "scenario"), Int(o, "order")); return; }
             if (cmd == "chooseHero") { ChooseHeroReward(Str(o, "pack"), Str(o, "hero")); return; }
             if (cmd == "unlockAll") { UnlockAll(); return; }
             if (cmd == "resetProgress") { ResetProgress(); return; }
@@ -472,6 +473,20 @@ namespace MarvelChampionsPC.Mobile.Bridge
                     return duo
                         ? "이 영웅은 1인 캠페인을 진행 중입니다. 듀오 모드로는 이어서 할 수 없습니다."
                         : "이 영웅은 듀오 캠페인을 진행 중입니다. 1인 모드로는 이어서 할 수 없습니다.";
+                // v3.17.21 (2026-12-31) — 로컬 듀오 캠페인은 1P 기준으로 저장된 듀오 영웅 쌍
+                // (CampaignDuoHeroPair)이 있으면 2P 영웅이 그 짝이어야 한다. 다르면 시작을 막는다
+                // (멀티는 로비가 campHeroAuto 로 자동 고정하고, 로컬 듀오에는 그 잠금이 없었다).
+                if (duo && !multi && !string.IsNullOrEmpty(hero2))
+                {
+                    List<string> pair = null;
+                    try { pair = p.CampaignDuoHeroPair(sc.CampaignKey, hero); } catch { }
+                    if (pair != null && pair.Count == 2 && pair[0] == hero && pair[1] != hero2)
+                    {
+                        HeroDeckInfo ph = MenuState.SafeHero(pair[1]);
+                        return "듀오 캠페인은 1P 기준으로 2P 영웅이 고정되어 있습니다.\n" +
+                               "2P는 '" + (ph != null ? ph.Ko : pair[1]) + "'(으)로 이어서 해야 합니다.";
+                    }
+                }
             }
             else
             {
@@ -963,6 +978,63 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 }
                 catch (Exception ex) { PostError("역할을 저장하지 못했습니다: " + ex.Message); }
                 PostCampaign(hk, Str(LastSetup ?? new JsonObject(), "scenario"));
+            }
+        }
+
+        /// <summary>
+        /// v3.17.21 (2026-12-31) — 캠페인 초기화 / 단계 롤백. PC판 Menu.cs 의 초기화·롤백과 같은
+        /// Progress API 를 쓴다(order = 되돌릴 시나리오 순서, 0·1 이면 캠페인을 처음부터(0단계)로).
+        /// 해당 영웅의 그 캠페인 진행도와 듀오 영웅 쌍(CampaignDuoHeroes)을 함께 지우고,
+        /// 진행도를 저장한 뒤 시나리오 목록을 다시 보내 메뉴를 갱신한다.
+        /// </summary>
+        private void CampaignReset(string heroKey, string scenarioKey, int order)
+        {
+            lock (_menuLock)
+            {
+                Progress p = Progress;
+                string hk = string.IsNullOrEmpty(heroKey) ? MenuState.FirstUnlockedHero(p) : heroKey;
+                ScenarioInfo sc = null;
+                try
+                {
+                    string sk = string.IsNullOrEmpty(scenarioKey)
+                        ? Str(LastSetup ?? new JsonObject(), "scenario") : scenarioKey;
+                    sc = CardDatabase.Scenario(sk);
+                }
+                catch { }
+                bool ok = false;
+                if (sc != null && sc.IsCampaign)
+                {
+                    string campKey = sc.CampaignKey;
+                    int target = order > 0 ? order : 1;   // 1 이면 처음부터
+                    try
+                    {
+                        if (campKey == Progress.GmwCampaignKey) { p.RollbackGmw(hk, target); ok = true; }
+                        else if (campKey == Progress.MtsCampaignKey) { p.RollbackMts(hk, target); ok = true; }
+                        else if (campKey == Progress.SmCampaignKey) { p.RollbackSm(hk, target); ok = true; }
+                        else if (campKey == Progress.W6CampaignKey) { p.RollbackW6(hk, target); ok = true; }
+                        else if (campKey == Progress.NeCampaignKey) { ok = p.NeRollback(hk, target); }
+                        else if (campKey == Progress.AoACampaignKey) { ok = p.AoARollback(hk, target); }
+                        else if (campKey == Progress.AoSCampaignKey) { ok = p.AoSRollback(hk, target); }
+                        else if (campKey == Progress.FneCampaignKey) { ok = p.FneRollback(hk, target); }
+                        else if (campKey == Progress.MojoCampaignKey) { p.RollbackMojo(hk, target); ok = true; }
+                        else { p.RollbackCampaign(hk, target); ok = true; }
+                    }
+                    catch (Exception ex) { PostError("캠페인을 초기화하지 못했습니다: " + ex.Message); }
+                    if (target <= 1)
+                    {
+                        // 듀오 영웅 쌍(CampaignDuoHeroes)도 반드시 지운다 — 롤백 함수 중 일부
+                        // (Ne·AoA·AoS·Fne)는 쌍을 지우지 않으므로 여기서 한 번 더 보장한다.
+                        try { p.ClearCampaignDuoHeroes(campKey, hk); } catch { }
+                    }
+                    if (ok) SaveProgressNow();
+                }
+                JsonObject o = new JsonObject();
+                o["t"] = "campaignReset";
+                o["ok"] = ok;
+                o["hero"] = hk;
+                o["scenario"] = sc != null ? sc.Key : "";
+                Post(o);
+                PostScenarios(hk);
             }
         }
 
@@ -2331,6 +2403,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 co["type"] = def != null ? (def.TypeName ?? "") : "";
                 co["sub"] = BoardSnapshot.SubOf(def);
                 co["text"] = def != null ? (def.Text ?? "") : "";
+                // 2026-12-31 — ★ 부스트 효과(조우 카드의 별 문구)도 롱프레스 상세에 보여 준다.
+                co["boostText"] = def != null ? (def.BoostText ?? "") : "";
                 co["traits"] = BoardSnapshot.TraitsKo(def);
                 co["atkBonus"] = BoardSnapshot.AtkBonusOf(def);
                 co["schBonus"] = BoardSnapshot.SchBonusOf(def);
@@ -2484,6 +2558,8 @@ namespace MarvelChampionsPC.Mobile.Bridge
                 co["typeName"] = ro.Card != null && ro.Card.Def != null ? (ro.Card.Def.TypeName ?? "") : "";
                 co["sub"] = ro.Card != null ? BoardSnapshot.SubOf(ro.Card.Def) : "";
                 co["text"] = ro.Card != null && ro.Card.Def != null ? (ro.Card.Def.Text ?? "") : "";
+                // 2026-12-31 — ★ 부스트 효과도 롱프레스 상세에 보여 준다.
+                co["boostText"] = ro.Card != null && ro.Card.Def != null ? (ro.Card.Def.BoostText ?? "") : "";
                 // 대납은 어느 플레이어의 자원인지 구분해서 보여 준다.
                 co["helpFromIndex"] = ro.HelpFromIndex;
                 co["helpFromLabel"] = ro.HelpFrom != null ? (ro.HelpFrom.Label ?? "") : "";

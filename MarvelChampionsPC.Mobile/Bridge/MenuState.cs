@@ -412,6 +412,9 @@ namespace MarvelChampionsPC.Mobile.Bridge
                         try { camp["done"] = p.IsCampaignCompleted(heroKey, sc.CampaignKey); } catch { camp["done"] = false; }
                         try { camp["duo"] = p.IsCampaignDuo(heroKey, sc.CampaignKey); } catch { camp["duo"] = false; }
                         try { camp["cleared"] = p.IsCampaignStageCleared(heroKey, sc); } catch { camp["cleared"] = false; }
+                        // v3.17.21 (2026-12-31) — 저장된 "실패" 기록(잠금 조건은 아니지만 기록용). 캠페인
+                        // 초기화 버튼을 진행 중·완료·실패한 캠페인에 보여 주는 데 쓴다.
+                        try { camp["failed"] = CampaignFailedFlag(p, heroKey, sc.CampaignKey); } catch { camp["failed"] = false; }
                         try
                         {
                             bool? vx = p.CampaignVillainExpert(heroKey, sc.CampaignKey);
@@ -474,6 +477,23 @@ namespace MarvelChampionsPC.Mobile.Bridge
         private static string Why(Progress p, string heroKey, ScenarioInfo sc)
         {
             return LockReason(p, heroKey, sc);
+        }
+
+        /// <summary>v3.17.21 (2026-12-31) — 캠페인 슬롯에 저장된 실패 기록 읽기(잠금 판정에는 쓰지 않는다).</summary>
+        private static bool CampaignFailedFlag(Progress p, string heroKey, string campaignKey)
+        {
+            if (p == null || string.IsNullOrEmpty(campaignKey)) return false;
+            if (campaignKey == Progress.GmwCampaignKey) { GmwCampaign c = p.FindGmw(heroKey); return c != null && c.Failed; }
+            if (campaignKey == Progress.MtsCampaignKey) { MtsCampaign c = p.FindMts(heroKey); return c != null && c.Failed; }
+            if (campaignKey == Progress.SmCampaignKey) { SmCampaign c = p.FindSm(heroKey); return c != null && c.Failed; }
+            if (campaignKey == Progress.W6CampaignKey) { W6Campaign c = p.FindW6(heroKey); return c != null && c.Failed; }
+            if (campaignKey == Progress.NeCampaignKey) { W72Campaign c = p.FindNe(heroKey); return c != null && c.Failed; }
+            if (campaignKey == Progress.AoACampaignKey) { AoACampaign c = p.FindAoA(heroKey); return c != null && c.Failed; }
+            if (campaignKey == Progress.AoSCampaignKey) { AoSCampaign c = p.FindAoS(heroKey); return c != null && c.Failed; }
+            if (campaignKey == Progress.FneCampaignKey) { FneCampaign c = p.FindFne(heroKey); return c != null && c.Failed; }
+            if (campaignKey == Progress.MojoCampaignKey) { MojoCampaign c = p.FindMojo(heroKey); return c != null && c.Failed; }
+            CampaignSave s = p.FindCampaign(heroKey);
+            return s != null && s.Failed;
         }
 
         /// <summary>잠긴 까닭 한 줄 — PC판 CampaignLockText · UnlockRequirementText 와 같은 문구.</summary>

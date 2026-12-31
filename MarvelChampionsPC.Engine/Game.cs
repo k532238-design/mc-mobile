@@ -1526,6 +1526,11 @@ namespace MarvelChampionsPC.Engine
                 if (!Progress.IsHeroUnlocked(Setup.HeroKey))
                     throw new InvalidOperationException("아직 해금되지 않은 영웅입니다: " + HeroDeck.Ko);
             }
+            // v3.17.21 (2026-12-31) — 듀오 캠페인을 시작만 하고 나갔거나 패배한 뒤(0단계) 남은
+            // Duo 표시·듀오 영웅 쌍은 1인 캠페인 진행을 방해하지 않도록 먼저 지운다. 1단계 이상
+            // 진행한 캠페인이면 그대로 둔다.
+            if (Progress != null && Scenario.IsCampaign)
+                Progress.ClearStaleDuoAttempt(Setup.HeroKey, Scenario.CampaignKey);
             // v3.16.40 — 캠페인 빌런 난이도는 처음 정한 값으로 고정(조우 덱·빌런 단계보다 먼저).
             ApplyCampaignVillainDifficultyLock();
             // v3.1 — 더 후드: 모듈러 세트 9종 중 7종을 골라 1종을 조우 덱에 넣는다(원작 1A 셋업).

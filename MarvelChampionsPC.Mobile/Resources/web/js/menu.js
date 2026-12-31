@@ -541,18 +541,22 @@
     var mv = multiView();
     if (mv) return renderMultiSetup(mv);
     var sc = scenOf(M.scenario);
+    applyCampaignDuoLock(sc);   // 듀오 캠페인 — 1P 기준 2P 영웅 자동 고정(2026-12-31)
 
     var body = '<div class="col-panel" style="width:calc(var(--u)*208)">' +
       '<div class="head">영웅</div>' +
       '<div class="scroll"><div class="hero-grid">' + heroTiles() + '</div></div>' +
       '</div>' +
       '<div class="col-panel" style="flex:1">' +
-      '<div class="head">SCENARIO</div>' +
+      '<div class="head">SCENARIO' + campaignResetBtn(sc) + '</div>' +
       diffRow(sc) +
       '<div class="scroll">' + scenarioList() + '</div>' +
       '</div>' +
       '<div class="col-panel" style="width:calc(var(--u)*206)">' +
-      '<div class="head">' + (sc && sc.cwMain ? '메인 음모 · 모듈러' : '모듈러') + (sc && sc.campaign ? '<button class="barbtn gold" style="margin-left:auto" data-act="campaign">캠페인</button>' : '') + '</div>' +
+      // 2026-12-31 — 모듈러 머리말의 노란 '캠페인' 버튼을 없앴다. GMW 에서는 시나리오 이름 옆
+      // '마켓' 버튼과 똑같은 창이 떠 중복이었고, 나머지 캠페인은 같은 내용이 SCENARIO 화면 아래
+      // 캠페인 초기화 버튼·시나리오 목록으로 이미 보인다(마켓·캠페인 진행 기능은 그대로).
+      '<div class="head">' + (sc && sc.cwMain ? '메인 음모 · 모듈러' : '모듈러') + '</div>' +
       '<div class="scroll">' + mainSchemeList(sc) +
       (sc && sc.cwMain ? '<div class="modhead" style="margin-top:calc(var(--u)*8)"><span class="mu-gold">모듈러</span></div>' : '') +
       moduleList(sc) + '</div>' +
@@ -567,6 +571,33 @@
     scrollSelectedIntoView();
     if (M.modal === "campaign") renderCampaign();
     if (M.modal === "reward") renderReward();
+  }
+
+  // ── 캠페인 초기화 버튼(2026-12-31) — PC판 Menu.cs 의 '캠페인 초기화'(1497·3516·3654) 대응.
+  // 모바일에는 아예 없어서 진행이 꼬였을 때 되돌릴 길이 없었다. 진행 중이거나 완료·실패한
+  // 캠페인 시나리오를 골랐을 때만 SCENARIO 머리말 오른쪽에 작게 보인다.
+  function campaignHasProgress(sc) {
+    if (!sc || !sc.campaign || !sc.camp) return false;
+    return num(sc.camp.stage) > 0 || !!sc.camp.done || !!sc.camp.failed;
+  }
+  function campaignResetBtn(sc) {
+    if (!campaignHasProgress(sc)) return "";
+    return '<button class="campresetbtn" data-act="campaignreset">캠페인 초기화</button>';
+  }
+
+  // ── 듀오 캠페인 2P 고정(2026-12-31) — 멀티 로비(campHeroAuto)처럼 로컬 듀오도 1P 기준으로
+  // 저장된 영웅 쌍(sc.campHeroes = [1P, 2P])으로 2P 를 자동 선택하고 바꿀 수 없게 잠근다.
+  function campaignDuoLock(sc) {
+    if (M.mode !== 2 || !sc || !sc.campaign || !sc.camp) return "";
+    var pair = sc.campHeroes || [];
+    if (pair.length !== 2 || !pair[0] || !pair[1]) return "";
+    if (pair[0] !== M.hero) return "";   // 1P 가 그 슬롯의 영웅일 때만 고정
+    if (num(sc.camp.stage) <= 0 && !sc.camp.duo) return "";   // 시작만 한 흔적은 고정하지 않는다
+    return pair[1];
+  }
+  function applyCampaignDuoLock(sc) {
+    var fixed2 = campaignDuoLock(sc);
+    if (fixed2 && M.hero2 !== fixed2) { M.hero2 = fixed2; M.deckPick[1] = null; }
   }
 
   /// 고른 시나리오가 목록 밖에 있으면 그 줄이 보이도록 스크롤한다.
@@ -630,6 +661,7 @@
   function heroTiles() {
     var list = unlockedHeroes();
     var out = "";
+    var fixed2 = campaignDuoLock(scenOf(M.scenario));
     list.forEach(function (h) {
       var p1 = M.hero === h.key;
       var p2 = M.mode === 2 && M.hero2 === h.key;
@@ -639,8 +671,10 @@
       var tag = (M.mode === 2)
         ? (p1 ? '<span class="ptag p1">1P</span>' : "") + (p2 ? '<span class="ptag p2">2P</span>' : "")
         : "";
+      // 듀오 캠페인 — 2P 영웅은 1P 기준 저장된 찍으로 고정(바꾸려 하면 안내만 한다).
+      if (fixed2 && h.key === fixed2) { cls += " campauto"; tag += '<span class="ml-camp">캠페인</span>'; }
       out += '<button class="' + cls + ' icononly" data-act="hero" data-key="' + esc(h.key) + '" data-heropeek="' + esc(h.key) +
-        '" aria-label="' + esc(h.ko) + '">' + tag +
+        '" aria-label="' + esc(h.ko) + '"' + (fixed2 && h.key === fixed2 ? ' aria-disabled="true"' : '') + '>' + tag +
         '<span class="face">' + pimg(h.code, "pt") + '</span></button>';
     });
     return out || '<span class="note">해금된 영웅이 없습니다.</span>';
@@ -2114,6 +2148,19 @@
 
   function pickHero(key) {
     if (M.mode === 2) {
+      // 듀오 캠페인 — 2P 영웅은 1P 기준으로 고정된 찍만 쓸 수 있다(2026-12-31).
+      var fixed2 = campaignDuoLock(scenOf(M.scenario));
+      if (fixed2) {
+        var target0 = M.pickTurn === 1 ? 1 : 0;
+        if (target0 === 1 && key !== fixed2) {
+          toast("듀오 캠페인은 1P 기준으로 2P 영웅이 고정되어 있습니다.");
+          return;
+        }
+        if (target0 === 0 && key === fixed2) {
+          toast("2P로 고정된 영웅입니다. 다른 영웅을 골라 주세요.");
+          return;
+        }
+      }
       // 듀오 — 탭 대신 '누를 때마다 1P → 2P → 1P …' 순서로 들어간다.
       var target = M.pickTurn === 1 ? 1 : 0;
       var otherKey = target === 0 ? M.hero2 : M.hero;
@@ -2156,6 +2203,7 @@
     M.mainScheme1 = ""; M.mainScheme2 = "";
     ensureMainScheme(s);
     ensureMods(s);
+    applyCampaignDuoLock(s);   // 듀오 캠페인 — 1P 기준 2P 영웅 고정(2026-12-31)
     render();
   }
 
@@ -2345,6 +2393,23 @@
         M.modal = "campaign";
         M.marketSel = null;
         send({ cmd: "campaign", hero: M.hero, scenario: M.scenario });
+        break;
+      case "campaignreset": {
+        // 캠페인 초기화 — PC판과 같이 확인창을 먼저 띄우고, 확인해야 진행도를 되돌린다(2026-12-31).
+        // 모바일에는 이 버튼이 아예 없어 진행이 꼬였을 때 되돌릴 길이 없었다.
+        if (multiView()) { toast("멀티에서는 호스트가 캠페인을 관리합니다."); break; }
+        var rsc = scenOf(M.scenario);
+        if (!campaignHasProgress(rsc)) { toast("초기화할 캠페인 진행이 없습니다."); break; }
+        M.modal = "confirm";
+        renderConfirm("캠페인 초기화",
+          rsc.ko + " 캠페인의 진행도와 듀오 영웅 짝을 지우고 처음 상태로 되돌립니다.\n" +
+          "(캠페인 모드와 빌런 난이도도 처음부터 다시 정합니다. 시나리오 클리어 기록은 남습니다.)",
+          "초기화", "campresetok", true);
+        break;
+      }
+      case "campresetok":
+        closeModal();
+        send({ cmd: "campaignReset", hero: M.hero, scenario: M.scenario, order: 1 });
         break;
       case "market":
         // 이름 옆 마켓 버튼 — 그 GMW 시나리오 기준으로 마켓(캠페인) 창을 연다.
@@ -2583,6 +2648,11 @@
         } else {
           toast(m.message || "담을 수 없습니다.");
         }
+        break;
+      case "campaignReset":
+        // 캠페인 초기화 완료 — 뒤이어 오는 scenarios 응답으로 목록이 갱신된다.
+        closeModal();
+        toast(m.ok ? "캠페인을 초기화했습니다." : "캠페인을 초기화하지 못했습니다.");
         break;
       case "campaign":
         M.campaign = m;

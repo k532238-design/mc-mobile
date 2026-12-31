@@ -2167,6 +2167,61 @@ namespace MarvelChampionsPC.Engine
         }
 
         /// <summary>
+        /// v3.17.21 (2026-12-31) — 캠페인을 시작만 하고 나갔거나 패배해 남은 '듀오 시도 흔적'을 지운다.
+        ///  · 0단계: 듀오 캠페인은 시작하는 순간 Duo.cs 가 Duo 표시와 영웅 쌍을 미리 저장하므로,
+        ///    이기지 못하고 끝난 판의 흔적이 남으면 나중에 '듀오 진행'으로 잘못 보인다. 0단계면 지운다.
+        ///  · 1단계 이상: 진행 중인 캠페인이라 함부로 건드리지 않되, Duo 표시만 있고 짝(저장된 영웅 쌍·
+        ///    상대 플레이어 기록)이 전혀 없으며 파티 체력도 1인분이면 옛 버그로 남은 흔적이므로 지운다.
+        /// 1인 캠페인을 시작할 때 불러 정리한다. 지운 것이 있으면 true.
+        /// </summary>
+        public bool ClearStaleDuoAttempt(string heroKey, string campaignKey)
+        {
+            if (string.IsNullOrEmpty(heroKey) || string.IsNullOrEmpty(campaignKey)) return false;
+            int stage;
+            try { stage = CampaignStageFor(heroKey, campaignKey); } catch { return false; }
+            bool duo;
+            try { duo = IsCampaignDuo(heroKey, campaignKey); } catch { duo = false; }
+            bool stale = stage <= 0;
+            if (!stale && duo)
+            {
+                // 1단계 이상인데 듀오 근거가 없으면(짝 없음 · 파티 체력 1인분) 옛 흔적이다.
+                List<string> pair = null;
+                try { pair = CampaignDuoHeroPair(campaignKey, heroKey); } catch { }
+                stale = pair == null && PartyHpCount(campaignKey, heroKey) <= 1;
+            }
+            if (!stale) return false;
+            bool changed = false;
+            if (Data.CampaignDuoHeroes != null && Data.CampaignDuoHeroes.Remove(CampaignDuoHeroKey(campaignKey, heroKey))) changed = true;
+            if (campaignKey == GmwCampaignKey) { GmwCampaign c = FindGmw(heroKey); if (c != null && c.Duo) { c.Duo = false; changed = true; } }
+            else if (campaignKey == MtsCampaignKey) { MtsCampaign c = FindMts(heroKey); if (c != null && c.Duo) { c.Duo = false; changed = true; } }
+            else if (campaignKey == SmCampaignKey) { SmCampaign c = FindSm(heroKey); if (c != null && c.Duo) { c.Duo = false; changed = true; } }
+            else if (campaignKey == W6CampaignKey) { W6Campaign c = FindW6(heroKey); if (c != null && c.Duo) { c.Duo = false; changed = true; } }
+            else if (campaignKey == NeCampaignKey) { W72Campaign c = FindNe(heroKey); if (c != null && c.Duo) { c.Duo = false; changed = true; } }
+            else if (campaignKey == AoACampaignKey) { AoACampaign c = FindAoA(heroKey); if (c != null && c.Duo) { c.Duo = false; changed = true; } }
+            else if (campaignKey == AoSCampaignKey) { AoSCampaign c = FindAoS(heroKey); if (c != null && c.Duo) { c.Duo = false; changed = true; } }
+            else if (campaignKey == FneCampaignKey) { FneCampaign c = FindFne(heroKey); if (c != null && c.Duo) { c.Duo = false; changed = true; } }
+            else if (campaignKey == MojoCampaignKey) { MojoCampaign c = FindMojo(heroKey); if (c != null && c.Duo) { c.Duo = false; changed = true; } }
+            else { CampaignSave c = FindCampaign(heroKey); if (c != null && c.Duo) { c.Duo = false; changed = true; } }
+            return changed;
+        }
+
+        /// <summary>그 캠페인 슬롯에 기록된 파티 체력 개수(1인·기록 없음 = 0·1).</summary>
+        private int PartyHpCount(string campaignKey, string heroKey)
+        {
+            if (campaignKey == GmwCampaignKey) { GmwCampaign c = FindGmw(heroKey); return c != null && c.PartyHp != null ? c.PartyHp.Count : 0; }
+            if (campaignKey == MtsCampaignKey) { MtsCampaign c = FindMts(heroKey); return c != null && c.PartyHp != null ? c.PartyHp.Count : 0; }
+            if (campaignKey == SmCampaignKey) { SmCampaign c = FindSm(heroKey); return c != null && c.PartyHp != null ? c.PartyHp.Count : 0; }
+            if (campaignKey == W6CampaignKey) { W6Campaign c = FindW6(heroKey); return c != null && c.PartyHp != null ? c.PartyHp.Count : 0; }
+            if (campaignKey == NeCampaignKey) { W72Campaign c = FindNe(heroKey); return c != null && c.PartyHp != null ? c.PartyHp.Count : 0; }
+            if (campaignKey == AoACampaignKey) { AoACampaign c = FindAoA(heroKey); return c != null && c.PartyHp != null ? c.PartyHp.Count : 0; }
+            if (campaignKey == AoSCampaignKey) { AoSCampaign c = FindAoS(heroKey); return c != null && c.PartyHp != null ? c.PartyHp.Count : 0; }
+            if (campaignKey == FneCampaignKey) { FneCampaign c = FindFne(heroKey); return c != null && c.PartyHp != null ? c.PartyHp.Count : 0; }
+            if (campaignKey == MojoCampaignKey) { MojoCampaign c = FindMojo(heroKey); return c != null && c.PartyHp != null ? c.PartyHp.Count : 0; }
+            CampaignSave s = FindCampaign(heroKey);
+            return s != null && s.PartyHp != null ? s.PartyHp.Count : 0;
+        }
+
+        /// <summary>
         /// 멀티 M-5a — 이 호스트 영웅 슬롯의 듀오 캠페인 영웅 쌍 [호스트, 게스트].
         /// 저장된 쌍이 없으면 구세이브 폴백으로 레드 스컬·GMW의 플레이어별 기록
         /// 키에서 게스트 영웅을 추론한다. 솔로로 진행 중인 슬롯에서는 돌려주지 않는다.

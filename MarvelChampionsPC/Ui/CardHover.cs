@@ -337,14 +337,26 @@ namespace MarvelChampionsPC.Ui
             // 플레이버는 카드 효과 바로 밑에 작고 기울임체로
             AddFlavor(d, 14);
 
-            // ★ 부스트로 공개될 때의 효과 — 부스트로 뽑힌 카드에서만 보여 준다(v1.8.3)
-            if (CardHover.ShowBoostSection && !string.IsNullOrEmpty(d.BoostText))
+            // ★ 부스트 — 별 부스트 효과가 실제로 있는 카드(조우 카드 등)는 어느 상세 팝업에서도 보여 준다(2026-12-31).
+            // 부스트로 공개된 카드에서만 보여 주던 v1.8.3 조건을 일반 호버 상세까지 넓혔다(모바일 cardpeek 과 같은 규칙).
+            string boostText = d.BoostText ?? "";
+            // "[star] <b>부스트</b>: …"로 시작하는 카드(엘렉트라·저스티스 조우)는 부스트 문구가 본문에도 들어 있어
+            // 머리말과 겹친다 — 본문에 이미 같은 문구가 있으면 따로 붙이지 않는다(모바일 boostStarHtml 과 같은 판정).
+            if (System.Text.RegularExpressions.Regex.IsMatch(boostText, @"^\s*\[star\]\s*<b>\s*부스트\s*</b>", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            {
+                string stripped = System.Text.RegularExpressions.Regex.Replace(boostText, @"^\s*\[star\]\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                stripped = System.Text.RegularExpressions.Regex.Replace(stripped, @"^\s*<b>\s*부스트\s*</b>\s*:?\s*", "");
+                string Plain(string s) => System.Text.RegularExpressions.Regex.Replace(
+                    System.Text.RegularExpressions.Regex.Replace((s ?? "").Replace("[star]", ""), "<[^>]*>", " "), @"\s+", " ").Trim();
+                if (Plain(d.Text).Contains(Plain(stripped))) boostText = "";
+            }
+            if ((CardHover.ShowBoostSection || Game.HasBoostStarEffect(d)) && !string.IsNullOrEmpty(boostText))
             {
                 var head = Theme.Txt("★ 부스트", 14, Theme.Gold, true);
                 head.Margin = new Thickness(0, 10, 0, 0);
                 _info.Children.Add(head);
                 var bt = new TextBlock { Margin = new Thickness(0, 3, 0, 0) };
-                RichText.Fill(bt, d.BoostText, 14.5, Theme.Text, Theme.Gold, CardHover.CurrentForm);
+                RichText.Fill(bt, boostText, 14.5, Theme.Text, Theme.Gold, CardHover.CurrentForm);
                 _info.Children.Add(bt);
             }
 

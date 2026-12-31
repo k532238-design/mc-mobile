@@ -791,3 +791,14 @@
 .market .mktcard.sel{opacity:1}
 .market .mktcard.sel .mktimg{border-color:var(--gold);box-shadow:0 0 0 calc(var(--u)*2) var(--gold),0 0 calc(var(--u)*14) rgba(242,193,78,.55)}
 .market .mktcard.sel b{color:var(--gold)}
+
+/* ── 캠페인 초기화 버튼(2026-12-31) — PC판 Menu.cs 의 '캠페인 초기화' 대응. SCENARIO 머리말 오른쪽. */
+.head .campresetbtn{margin-left:auto;height:calc(var(--u)*18);padding:0 calc(var(--u)*9);
+  border:1px solid rgba(226,84,92,.75);border-radius:calc(var(--u)*5);
+  background:rgba(226,84,92,.14);color:#FF9A9F;font-size:calc(var(--u)*9.5);font-weight:900;
+  white-space:nowrap}
+.head .campresetbtn:active{background:rgba(226,84,92,.3)}
+/* 듀오 캠페인 2P 고정 영웅 — 바꿀 수 없게 흐리게(배지 .ml-camp 는 multi-lobby.css). */
+.hero-tile.campauto{opacity:.55}
+/* 듀오 캠페인 2P 고정 배지는 '2P' 표와 겹치지 않게 타일 오른쪽 아래에 둔다(2026-12-31). */
+.screen.setup .hero-tile .ml-camp{top:auto;bottom:calc(var(--u)*1);left:auto;right:calc(var(--u)*2)}

@@ -963,7 +963,10 @@ namespace MarvelChampionsPC.Ui
             var modHead = new Grid { Margin = new Thickness(2, 0, 2, 10) };
             modHead.Children.Add(Theme.Txt("모듈러", 15, Theme.Blue, true));
             // v3.7 (3-2 · 5-2) — 캠페인 시나리오면 마켓·평판·기술을 볼 수 있는 창을 연다.
-            if (current != null && current.IsCampaign)
+            // v3.17.21 (2026-12-31) — GMW 는 시나리오 이름 옆 '마켓' 버튼이 같은 캠페인 창을 열어
+            // 버튼이 중복이었고, 사용자가 이 중복 버튼을 지워 달라고 했다. GMW 에서는 머리말
+            // '캠페인' 버튼을 두지 않는다(마켓 버튼·캠페인 진행 기능은 그대로).
+            if (current != null && current.IsCampaign && current.CampaignKey != Progress.GmwCampaignKey)
             {
                 ScenarioInfo campScen = current;
                 var camp = Theme.Button("캠페인", () => ShowCampaignPanel(campScen), Theme.Gold, 13);
@@ -1173,6 +1176,30 @@ namespace MarvelChampionsPC.Ui
             }
             // v2.0 P4 — 듀오는 두 번째 영웅도 해금 상태에 맞추고, 둘이 겹치지 않게 한다.
             if (_duoSetup) EnsureDuoHeroes();
+            // v3.17.21 (2026-12-31) — 진행 중인 듀오 캠페인의 2P 영웅은 1P 기준으로 저장된 짝으로
+            // 고정한다(멀티 로비 campHeroAuto 와 같은 규칙). 다르면 여기서 바로 맞춘다.
+            string lockedDuo2 = LockedDuoCampaignHero2(CardDatabase.Scenario(_setup.ScenarioKey));
+            if (!string.IsNullOrEmpty(lockedDuo2) && _setup.HeroKey2 != lockedDuo2)
+            {
+                _setup.HeroKey2 = lockedDuo2;
+                _duoUseRec[1] = true;
+                _duoSaved[1] = null;
+            }
+        }
+
+        /// <summary>
+        /// v3.17.21 (2026-12-31) — 로컬 듀오 캠페인에서 1P 기준으로 고정되는 2P 영웅.
+        /// 저장된 듀오 영웅 짝(CampaignDuoHeroPair)이 있고 1P 가 그 슬롯의 영웅이면 그 짝을 돌려준다
+        /// (없으면 null). 2P 를 바꾸려 하면 이 값으로 막고 안내한다.
+        /// </summary>
+        private string LockedDuoCampaignHero2(ScenarioInfo sc)
+        {
+            if (!_duoSetup || sc == null || !sc.IsCampaign || _progress == null) return null;
+            if (string.IsNullOrEmpty(_setup.HeroKey)) return null;
+            List<string> pair = null;
+            try { pair = _progress.CampaignDuoHeroPair(sc.CampaignKey, _setup.HeroKey); } catch { }
+            if (pair == null || pair.Count != 2 || pair[0] != _setup.HeroKey || string.IsNullOrEmpty(pair[1])) return null;
+            return pair[1];
         }
 
         /// <summary>왼쪽 영웅 목록 — 컴팩트 카드 이미지만(마우스를 올리면 두 면의 효과 팝업).</summary>
@@ -1259,6 +1286,16 @@ namespace MarvelChampionsPC.Ui
             {
                 if (_duoSetup)
                 {
+                    // v3.17.21 — 듀오 캐페인의 2P 영웅은 1P 기준으로 고정이라 바꿀 수 없다(안내만).
+                    string lockedDuo2 = LockedDuoCampaignHero2(CardDatabase.Scenario(_setup.ScenarioKey));
+                    if (_setupPlayer == 1 && !string.IsNullOrEmpty(lockedDuo2) && h.Key != lockedDuo2)
+                    {
+                        Audio.Play(SoundKind.Deny);
+                        HeroDeckInfo fixedHd = CardDatabase.HeroDeck(lockedDuo2);
+                        ShowInfo("캠페인", "듀오 캠페인은 1P 기준으로 2P 영웅이 고정되어 있습니다.\n\n2P는 '" +
+                            (fixedHd != null ? fixedHd.Ko : lockedDuo2) + "'(으)로 이어서 해야 합니다.");
+                        return;
+                    }
                     // 다른 플레이어의 영웅을 고르면 둘을 맞바꾼다(같은 영웅이 될 수 없다).
                     if (h.Key == opposite)
                     {
@@ -1760,6 +1797,20 @@ namespace MarvelChampionsPC.Ui
                     ? "이 영웅은 1인 캠페인을 진행 중입니다. 듀오 모드로는 이어서 할 수 없습니다."
                     : "이 영웅은 듀오 캠페인을 진행 중입니다. 1인 모드로는 이어서 할 수 없습니다.");
                 return;
+            }
+            // v3.17.21 (2026-12-31) — 듀오 캠페인의 2P 영웅은 1P 기준으로 고정된다.
+            // 저장된 찍과 2P 가 다르면 시작하지 않고 안내한다(모바일 EngineBridge.ValidateSetup 과 같은 규칙).
+            if (sc != null && sc.IsCampaign && _duoSetup)
+            {
+                string lockedDuo2 = LockedDuoCampaignHero2(sc);
+                if (!string.IsNullOrEmpty(lockedDuo2) && _setup.HeroKey2 != lockedDuo2)
+                {
+                    Audio.Play(SoundKind.Deny);
+                    HeroDeckInfo ph = CardDatabase.HeroDeck(lockedDuo2);
+                    ShowInfo("캠페인", "듀오 캠페인은 1P 기준으로 2P 영웅이 고정되어 있습니다.\n\n2P는 '" +
+                        (ph != null ? ph.Ko : lockedDuo2) + "'(으)로 이어서 해야 합니다.");
+                    return;
+                }
             }
             if (sc != null && sc.Pack == "hood" &&
                 (_setup.HoodModules == null || _setup.HoodModules.Count != 7))
@@ -2893,6 +2944,18 @@ namespace MarvelChampionsPC.Ui
                         ? "이 영웅은 1인 캠페인을 진행 중입니다. 듀오 모드로는 이어서 할 수 없습니다."
                         : "이 영웅은 듀오 캠페인을 진행 중입니다. 1인 모드로는 이어서 할 수 없습니다.");
                     return;
+                }
+                // v3.17.21 — 듀오 캠페인은 1P 기준으로 2P 영웅이 고정된다.
+                if (_duoSetup)
+                {
+                    string lockedDuo2 = LockedDuoCampaignHero2(sc);
+                    if (!string.IsNullOrEmpty(lockedDuo2) && _setup.HeroKey2 != lockedDuo2)
+                    {
+                        HeroDeckInfo ph = CardDatabase.HeroDeck(lockedDuo2);
+                        ShowInfo("캠페인", "듀오 캠페인은 1P 기준으로 2P 영웅이 고정되어 있습니다.\n\n2P는 '" +
+                            (ph != null ? ph.Ko : lockedDuo2) + "'(으)로 이어서 해야 합니다.");
+                        return;
+                    }
                 }
             }
             // v2.0 P4 — 듀오: 두 플레이어의 영웅·덱으로 2인 게임을 만든다.
