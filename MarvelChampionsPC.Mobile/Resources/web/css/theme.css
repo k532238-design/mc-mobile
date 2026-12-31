@@ -3075,7 +3075,9 @@ body.paying #supportPile:has(.stackcard.payable){position:relative;z-index:45}
    한 번 탭=금색 포커스(aria-pressed), 두 번 탭=사용, 꾹 누르기=.cardpeek 상세.
    카드가 많아 폭을 넘으면 가로 스크롤(스크롤바는 전역 숨김).
    ═══════════════════════════════════════════════════════════════════════════ */
-#promptSheet.multicard .mcbox{width:fit-content;min-width:calc(var(--u)*300);max-width:min(calc(var(--u)*640),94%);
+/* 창 폭은 카드에 딱 맞춘다(2026-12-31) — 고정 min-width 를 풀어 카드 2장이면 카드 2장+기본
+   패딩만큼만, 카드가 늘면 같이 넓어지고 max-width 를 넘으면(8장 등) 가로 스크롤. */
+#promptSheet.multicard .mcbox{width:fit-content;min-width:0;max-width:min(calc(var(--u)*640),94%);
   padding:calc(var(--u)*14) calc(var(--u)*18) calc(var(--u)*12);gap:calc(var(--u)*10)}
 #promptSheet.multicard .mcbox>.top{justify-content:flex-start}
 #promptSheet.multicard .mcbox>.top h3{color:#f0b84a;white-space:normal;word-break:keep-all}

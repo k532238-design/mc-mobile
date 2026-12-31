@@ -797,6 +797,8 @@ namespace MarvelChampionsPC.Ui
             int result = -1;
             _choiceResult = -1;
             var dim = new Border { Background = Theme.Alpha(Colors.Black, 0.74), IsHitTestVisible = true };
+            // 패널은 MinWidth 없이 내용에 맞춰 커진다(2026-12-31) — 카드 2장이면 카드 2장+패딩만큼만
+            // 감싸고, 카드가 늘면 같이 넓어지다 MaxWidth 를 넘으면 WrapPanel 이 줄을 바꾼다(모바일과 같은 원칙).
             var panel = new Border
             {
                 Background = Theme.Alpha(Theme.PanelBg, 0.99),
