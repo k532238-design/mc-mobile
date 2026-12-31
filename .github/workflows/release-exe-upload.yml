@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build-and-upload:
-    name: build .exe and attach to v3.17.20
+    name: build .exe and attach to v3.17.21
     runs-on: windows-latest
     timeout-minutes: 60
 
@@ -44,7 +44,7 @@ jobs:
             -p:DebugType=none -p:DebugSymbols=false `
             -o publish/win-x64
 
-      - name: Attach EXE to release v3.17.20
+      - name: Attach EXE to release v3.17.21
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -52,6 +52,6 @@ jobs:
           $exe = "publish/win-x64/MarvelChampionsPC.exe"
           if (-not (Test-Path $exe)) { Write-Host "EXE 없음"; exit 1 }
           Get-ChildItem publish/win-x64 -File | ForEach-Object { Write-Host ("{0} ({1:N0} bytes)" -f $_.Name, $_.Length) }
-          $dst = "MarvelChampionsPC-v3.17.20-win-x64.exe"
+          $dst = "MarvelChampionsPC-v3.17.21-win-x64.exe"
           Copy-Item $exe $dst
-          gh release upload v3.17.20 $dst --clobber --repo ${{ github.repository }}
+          gh release upload v3.17.21 $dst --clobber --repo ${{ github.repository }}
