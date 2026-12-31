@@ -500,7 +500,7 @@
     heldPay = null; discardBatch = []; clearTimeout(discardTimer); discardTimer = null; discardPending = false;
     handUp = false; mulliganOpen = false; prevStage = null; peakThreatByUid = {};
     try { closeAttachedCards(); } catch (e) {}
-    try { closeAllSheets(); } catch (e) {}
+    try { closeAllSheets(true); } catch (e) {}
     try { renderAll(); } catch (e) {}
   };
 
@@ -805,6 +805,7 @@
     if (!grid.children.length) grid.innerHTML = '<p class="pileempty">—</p>';
     body.appendChild(grid);
     $("#listSheet").classList.add("pilecards");
+    peekMarkOverlay("#listSheet");
     openSheet("#listSheet");
     $("#listSheet").scrollTop = 0;
   }
@@ -1573,6 +1574,9 @@
 
   // ── 카드 탭 & 빈 공간 취소 ────────────────────────────────────────────────
   document.addEventListener("click", function (e) {
+    // 플레이매트 보기 중(boardPeek)에는 게임 행동으로 이어지지 않는다 —
+    // 손패·더미·창 안 카드 탭은 peekBoardTap 이 읽기 전용으로만 처리한다(2026-12-31).
+    if (boardPeek) { peekBoardTap(e); return; }
     var ub = e.target.closest ? e.target.closest("[data-under-host]") : null;
     if (ub && !targeting && !payReq && !aim) {
       var host = byUid(ub.dataset.underHost);
@@ -1853,8 +1857,28 @@
     e.preventDefault();
     e.stopPropagation();
   }, true);
+  // iOS 롱프레스 돋보기(loupe)·콜아웃 차단(2026-12-31) — 게임 UI 안에서는 텍스트 선택·
+  // 콜아웃·이미지 드래그를 시작하지 않는다. 입력칸과 .allow-select만 선택을 허용한다.
+  // (CSS 의 user-select/touch-callout/user-drag 금지와 겹으로 막는다. touchstart 는
+  //  건드리지 않아 스크롤·기존 롱프레스 타이머·passive 처리와 충돌하지 않는다.)
+  function textSelectable(t) {
+    return !!(t && t.closest && t.closest("input,textarea,select,[contenteditable='true'],.allow-select"));
+  }
+  document.addEventListener("selectstart", function (e) {
+    if (!textSelectable(e.target)) e.preventDefault();
+  });
+  // 롱프레스로 선택이 잡히면 그 자리에서 풀어 준다(돋보기가 뜨기 전에).
+  document.addEventListener("selectionchange", function () {
+    var sel = window.getSelection ? window.getSelection() : null;
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return;
+    var node = sel.anchorNode;
+    var el = node && node.nodeType === 1 ? node : (node && node.parentElement);
+    if (textSelectable(el) || textSelectable(document.activeElement)) return;
+    sel.removeAllRanges();
+  });
   document.addEventListener("contextmenu", function (e) {
-    if (e.target.closest && e.target.closest("[data-uid]")) e.preventDefault();
+    if (textSelectable(e.target)) return;
+    e.preventDefault();
   });
   document.addEventListener("dragstart", function (e) { e.preventDefault(); });
 
@@ -1867,7 +1891,11 @@
   }
 
   // ── 카드 확대 창 — 실제 카드 그림 + 문구 + 행동 ─────────────────────────
-  function openCardModal(c) {
+  // opts.readOnly: 로그에서 카드 상세를 열 때처럼 보기 전용(2026-12-31).
+  // 행동 버튼(사용하기·공격·저지·능력 사용)을 만들지 않고 #modalActs를 숨긴다.
+  function openCardModal(c, opts) {
+    // 플레이매트 보기 중에는 언제 열어도 보기 전용으로 강제한다(2026-12-31).
+    var readOnly = !!(opts && opts.readOnly) || boardPeek;
     var big = $("#bigCard");
     big.classList.toggle("scheme", isSchemeKind(c));
     var image = c.code
@@ -1902,20 +1930,23 @@
       acts.appendChild(b);
     }
 
-    if (c.role === "hand") {
-      addAct(c.playable ? "사용하기" : (c.blockReason || "지금은 낼 수 없음"), !!c.playable, function () {
-        if (resourceShortage(c)) { showResourceAlarm(); return; }
-        closeModal(); API.play(c.uid);
-      });
-    } else if (c.role === "ally") {
-      addAct("공격", !c.exhausted, function () { closeModal(); API.allyAttack(c.uid); });
-      addAct(c.exhausted ? "저지 (소진)" : "저지", !c.exhausted, function () { closeModal(); API.allyThwart(c.uid); }, true);
-    } else if (c.role === "upgrade" || c.role === "support" || c.activatable || c.blockReason) {
-      addAct(c.activatable ? "능력 사용" : (c.blockReason || "지금은 사용할 수 없음"), !!c.activatable, function () { closeModal(); closeFan(); API.activate(c.uid); });
+    if (!readOnly) {
+      if (c.role === "hand") {
+        addAct(c.playable ? "사용하기" : (c.blockReason || "지금은 낼 수 없음"), !!c.playable, function () {
+          if (resourceShortage(c)) { showResourceAlarm(); return; }
+          closeModal(); API.play(c.uid);
+        });
+      } else if (c.role === "ally") {
+        addAct("공격", !c.exhausted, function () { closeModal(); API.allyAttack(c.uid); });
+        addAct(c.exhausted ? "저지 (소진)" : "저지", !c.exhausted, function () { closeModal(); API.allyThwart(c.uid); }, true);
+      } else if (c.role === "upgrade" || c.role === "support" || c.activatable || c.blockReason) {
+        addAct(c.activatable ? "능력 사용" : (c.blockReason || "지금은 사용할 수 없음"), !!c.activatable, function () { closeModal(); closeFan(); API.activate(c.uid); });
+      }
     }
     // 닫기 버튼은 없다(2026-12-17) — 창을 다시 탭하면 꺼진다.
     // 행동 버튼이 없으면 빈 acts 줄이 여백만 차지하므로 숨긴다.
-    acts.style.display = acts.children.length ? "" : "none";
+    acts.style.display = !readOnly && acts.children.length ? "" : "none";
+    peekMarkOverlay("#modal");
     openSheet("#modal");
   }
   function closeModal() { closeSheet("#modal"); }
@@ -1955,6 +1986,7 @@
       b.innerHTML = art(c, { cls: "art", name: false, crop: isSchemeKind(c) ? "scheme" : "tight" }) + fanExtra + underBadge(c);
       wrap.appendChild(b);
     }
+    peekMarkOverlay("#fanOverlay");
     openSheet("#fanOverlay");
     markTargets();
     markPayCards();
@@ -2031,15 +2063,24 @@
       $("#scrim").classList.remove("on", "clear");
     }
   }
-  function closeAllSheets() {
-    // 플레이매트 보기 중 겹친 버린 더미 목록을 닫을 때는 목록·상세만 닫고
-    // 숨겨 둔 선택·지불·조준은 건드리지 않는다(닫으면 보기 상태로 복귀).
-    if (typeof boardPeek !== "undefined" && boardPeek && peekPileOpen) {
-      peekPileOpen = false;
-      ["#listSheet", "#modal"].forEach(function (s2) { var el2 = $(s2); if (el2) el2.classList.remove("on"); });
-      $("#scrim").classList.remove("on", "clear");
-      syncBoardPeek();
+  // forceAll: 겹친 창을 층별로 닫지 않고 한 번에 전부 닫는다(새 게임 시작 직전 등).
+  function closeAllSheets(forceAll) {
+    // 플레이매트 보기 중 겹쳐 연 창(목록·펼침·상세·로그)이 있으면 그것만 닫는다 —
+    // 뒤에 숨겨 둔 선택·지불·조준은 건드리지 않고 보기 상태로 그대로 돌아간다.
+    if (typeof boardPeek !== "undefined" && boardPeek && peekOverlayAny()) {
+      peekOverlayCloseOne();
       return;
+    }
+    // 카드 상세(#modal)·로그(#logModal)·게임 메뉴(#gameMenuModal)는 선택 창·의무 조준
+    // 위에 겹쳐 뜬다(2026-12-31). 이들이 열려 있으면 뒤에서 엔진이 기다리는 선택을
+    // 건드리기 전에 겹친 창 하나만 먼저 닫는다 — 예전에는 로그창의 ✕·바깥 탭이
+    // closeAllSheets()로 들어와, 뒤에 방어 선택·의무 선택이 있으면 조기 return으로
+    // 로그창이 닫히지 않았고(취소 가능한 선택 창이 있으면 그 선택을 취소해 버렸다).
+    if (!forceAll) {
+      if ($("#modal").classList.contains("on")) { closeModal(); return; }
+      var logTop = $("#logModal"), gmenuTop = $("#gameMenuModal");
+      if (logTop && logTop.classList.contains("on")) { closeSheet("#logModal"); return; }
+      if (gmenuTop && gmenuTop.classList.contains("on")) { closeSheet("#gameMenuModal"); return; }
     }
     if ($("#fanOverlay").classList.contains("on")) { closeFan(); return; }
     if (payReq) { cancelPay(); return; }
@@ -2152,9 +2193,52 @@
     { sel: "#listSheet", box: null }
   ];
   var boardPeek = false;       // 지금 창을 숨기고 보드를 보고 있는가
-  var peekPileOpen = false;    // 플레이매트 보기 중 버린 더미 목록을 겹쳐 보고 있는가
+  // 플레이매트 보기 중 위에 겹쳐 보는 읽기 전용 창(2026-12-31) — 목록·펼침·로그·상세.
+  // 이 창들이 열려 있는 동안에도 boardPeek 은 유지되고, 뒤에 숨긴 선택·지불·조준은 그대로다.
+  var peekOpen = {};           // {셀렉터: true} — boardPeek 위에 지금 겹쳐 보이는 창
   var boardPeekSig = "";       // 숨길 때 떠 있던 창 목록(새 창 감지용)
   var boardPeekLastSig = null; // 마지막으로 본 창 목록(열림 애니메이션 뒤 재배치용)
+  // boardPeek 위에 겹쳐 여는 창을 등록한다 — openSheet 보다 먼저 부른다(openSheet 가 곧바로
+  // syncBoardPeek 을 부르므로, 그때 이 창이 '새 창'으로 보여 보기 상태가 풀리지 않게).
+  function peekMarkOverlay(sel) {
+    if (!boardPeek || !sel) return;
+    peekOpen[sel] = true;
+    // 원래 숨겨 두었던 창을 다시 열어 본 경우에도 보기 상태를 끊지 않는다.
+    if (boardPeekSig) boardPeekSig = boardPeekSig.split(",").filter(function (s) { return s && s !== sel; }).join(",");
+  }
+  function peekOverlayAny() {
+    for (var k in peekOpen) if (peekOpen[k]) return true;
+    return false;
+  }
+  // 겹친 창을 위에서부터 하나만 닫는다(상세 → 펼침 → 목록 → 로그). 나머지 보기 상태는 유지.
+  function peekOverlayCloseOne() {
+    var order = ["#modal", "#fanOverlay", "#listSheet", "#logModal"];
+    for (var i = 0; i < order.length; i++) {
+      var sel = order[i], el = $(sel);
+      if (peekOpen[sel] && el && el.classList.contains("on")) {
+        closeSheet(sel);
+        delete peekOpen[sel];
+        syncBoardPeek();
+        return true;
+      }
+    }
+    return false;
+  }
+  // 플레이매트 보기 중 보드 탭 — 게임 상태를 바꾸지 않는 읽기 전용 동작만 한다.
+  // (각자 읽기 전용 핸들러가 있는 영역은 peek 클릭 허용 목록으로 그쪽에 맡긴다.)
+  function peekBoardTap(e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest("#listSheet,#logModal,#modal,#scrim,#upgradePile,#supportPile,#attachPile")) return;
+    if (t.closest("#handDock")) { raiseHand(); return; }        // 손패 누르면 위로 올라온다
+    var el = t.closest("[data-uid]");
+    if (el) {                                                  // 손패·펼침·더미 카드 → 읽기 전용 상세
+      var c = byUid(el.dataset.uid);
+      if (c) openCardModal(c, { readOnly: true });
+      return;
+    }
+    if (t.closest("#fanRow") || t.id === "handUp") lowerHand();  // 올라온 손패 바깥 → 내린다
+  }
   var peekBtn = document.createElement("button");
   peekBtn.type = "button";
   peekBtn.id = "boardPeekBtn";
@@ -2226,34 +2310,43 @@
   function syncBoardPeek() {
     var wins = peekWindowsOn();
     var sig = wins.map(function (x) { return x.w.sel; }).join(",");
-    // 플레이매트 보기 중 버린 더미 목록을 여는 것은 새 선택 창이 아니다 —
-    // 목록 창은 구성 변화에서 빼고, 목록을 닫으면 보기 상태로 그대로 돌아온다.
-    if (peekPileOpen && !$("#listSheet").classList.contains("on")) peekPileOpen = false;
-    var coreSig = peekPileOpen
-      ? wins.filter(function (x) { return x.w.sel !== "#listSheet"; }).map(function (x) { return x.w.sel; }).join(",")
-      : sig;
+    // 겹쳐 보는 창이 닫혔으면 보기 목록에서 지운다.
+    //(목록·펼침·로그·상세는 구성 변화에서 빠지고, 닫으면 보기 상태로 그대로 돌아온다.)
+    Object.keys(peekOpen).forEach(function (sel) {
+      var el = $(sel);
+      if (!el || !el.classList.contains("on")) delete peekOpen[sel];
+    });
+    if (!boardPeek && peekOverlayAny()) peekOpen = {};
+    var coreSig = wins.filter(function (x) { return !peekOpen[x.w.sel]; })
+      .map(function (x) { return x.w.sel; }).join(",");
     if (boardPeek && coreSig !== boardPeekSig) {
       // 숨긴 사이 창 구성이 바뀌었다(새 선택이 떴거나 창이 닫혔다) —
       // 새 창을 못 보고 지나치지 않게 보기를 풀고 창을 되돌린다.
       boardPeek = false;
-      peekPileOpen = false;
+      peekOpen = {};
       peekBtn.setAttribute("aria-pressed", "false");
     }
     // 숨김 클래스는 지금 상태에 맞게 전부 다시 맞춘다(잔류 방지).
     PEEK_WINDOWS.forEach(function (w) {
       var el = $(w.sel);
       if (el) el.classList.toggle("peek-hidden",
-        boardPeek && !(peekPileOpen && w.sel === "#listSheet") && sig.split(",").indexOf(w.sel) >= 0);
+        boardPeek && !peekOpen[w.sel] && sig.split(",").indexOf(w.sel) >= 0);
     });
     var scrim = $("#scrim");
-    if (scrim) scrim.classList.toggle("peek-hidden", boardPeek && !peekPileOpen);
+    if (scrim) scrim.classList.toggle("peek-hidden", boardPeek && !peekOverlayAny());
     if (!wins.length) {
       peekBtn.classList.remove("on");
       boardPeekLastSig = sig;
       return;
     }
     peekBtn.classList.add("on");
-    if (!boardPeek) {
+    if (boardPeek && handUp) {
+      // 플레이매트 보기 중 손패를 올려 보는 동안에는 눈 버튼이 손패 카드를 가리지 않게
+      // 왼쪽 가운데 빈 자리로 비킨다(2026-12-31).
+      var pbL = "6px", pbT = Math.round((window.innerHeight - 36) / 2) + "px";
+      if (peekBtn.style.left !== pbL) peekBtn.style.left = pbL;
+      if (peekBtn.style.top !== pbT) peekBtn.style.top = pbT;
+    } else if (!boardPeek) {
       placePeekBtn(wins[0]);
       if (sig !== boardPeekLastSig) {
         // 열림 애니메이션(popIn 등)이 끝난 뒤 최종 자리로 한 번 더 맞춘다.
@@ -2272,21 +2365,23 @@
     var wins = peekWindowsOn();
     if (!wins.length) return;
     boardPeek = !boardPeek;
-    if (!boardPeek) peekPileOpen = false;
-    if (boardPeek) boardPeekSig = wins.filter(function (x) { return !(peekPileOpen && x.w.sel === "#listSheet"); })
-      .map(function (x) { return x.w.sel; }).join(",");
+    if (!boardPeek) peekOpen = {};
+    if (boardPeek) boardPeekSig = wins.map(function (x) { return x.w.sel; }).join(",");
     peekBtn.setAttribute("aria-pressed", boardPeek ? "true" : "false");
     syncBoardPeek();
   });
   // 숨긴 동안 보드 탭이 카드 사용·대상 선택·취소로 이어지지 않게 막는다.
-  // 꾹 누르기 상세(pointerdown)는 그대로 된다.
+  // 꾹 누르기 상세(pointerdown)는 그대로 된다. 아래 영역만 읽기 전용으로 눌리게 연다(2026-12-31):
+  // 손패(올리기·카드 상세)·로그·더미(펼침)·위에 겹쳐 보는 창(목록·펼침·로그·상세)·스크림.
+  var PEEK_CLICK_OK = "#handDock,#handUp,#logBtn,#logModal,#discardChip,#encounterChip," +
+    "#upgradePile,#supportPile,#attachPile,#sidePile,#envShelf,#facedownShelf,#multiRow,#specialPile," +
+    "#fanOverlay,#listSheet,#modal,#scrim";
   document.addEventListener("click", function (e) {
     if (!boardPeek) return;
     if (e.target.closest && e.target.closest("#boardPeekBtn")) return;
-    // 플레이매트 보기 중에도 버린 더미(내 것·조우)는 눌러 목록을 볼 수 있다.
-    if (e.target.closest && e.target.closest("#discardChip,#encounterChip")) return;
-    // 목록이 겹쳐 떠 있는 동안에는 목록·상세·배경 탭(닫기)만 허용한다.
-    if (peekPileOpen && e.target.closest && e.target.closest("#listSheet,#modal,#scrim")) return;
+    if (e.target.closest && e.target.closest(PEEK_CLICK_OK)) return;
+    // 그 밖의 보드 탭 — 게임 행동으로 이어지지 않게 막고, 올라온 손패만 내린다.
+    if (handUp) lowerHand();
     e.preventDefault();
     e.stopPropagation();
   }, true);
@@ -2310,7 +2405,8 @@
   // ── 손패 열기/닫기 ────────────────────────────────────────────────────────
   $("#handUp").addEventListener("click", function (e) {
     // 자원 결제 중에는 빈 곳을 눌러도 손패를 내리지 않는다(자원 아이콘 유지).
-    if (!payReq && (e.target === this || e.target.id === "fanRow")) lowerHand();
+    // 플레이매트 보기 중에는 올려 본 손패를 내리는 것은 막지 않는다(2026-12-31 — 숨긴 지불은 그대로).
+    if ((!payReq || boardPeek) && (e.target === this || e.target.id === "fanRow")) lowerHand();
   });
 
   // ── 더미/칩 ───────────────────────────────────────────────────────────────
@@ -2350,6 +2446,12 @@
     if (!items.length) { toast(emptyMsg); return; }
     var tappedEl = e && e.target && e.target.closest ? e.target.closest(".stackcard") : null;
     var tapped = tappedEl ? byUid(tappedEl.dataset.uid) : null;
+    if (boardPeek) {
+      // 플레이매트 보기 중 — 발동(능력 사용·소진) 없이 펼침으로만 보여 준다(2026-12-31).
+      if (e && e.target && e.target.closest && e.target.closest("[data-under-host]")) return;
+      openPileFan("", items.slice().reverse(), false);
+      return;
+    }
     if (targeting) {
       if (tapped && targeting.uids[tapped.uid]) { onCardTap(tapped.uid, tappedEl); return; }
       var cands = items.filter(function (c) { return c && targeting.uids[c.uid]; });
@@ -2404,7 +2506,6 @@
     return b;
   }
   function openDiscardList() {
-    if (boardPeek) peekPileOpen = true;
     $("#listTitle").textContent = "버린 카드 " + num(ST.discardCount) + "장";
     $("#listDesc").textContent = "";
     var body = $("#listBody");
@@ -2426,6 +2527,7 @@
       body.appendChild(igrid);
     }
     $("#listSheet").classList.add("pilecards");
+    peekMarkOverlay("#listSheet");
     openSheet("#listSheet");
     $("#listSheet").scrollTop = 0;
   }
@@ -2434,7 +2536,6 @@
   $("#encounterChip").addEventListener("click", function () {
     // 구간28 근사5 — 구역 스캔(29008) 중이면 조우 덱 맨 위 카드를 보여 준다.
     var top = ST.sectorScanTop || [];
-    if (boardPeek) peekPileOpen = true;
     if (top.length) { openPileList("조우 덱 맨 위 (앞면 공개)", top); return; }
     // 버린 조우 카드는 공개 정보라 버린 더미처럼 카드 나열로 보여 준다.
     // 남은 조우 덱은 장수만 제목에 적고 목록은 보이지 않는다.
@@ -2551,16 +2652,18 @@
         '<div class="log-body" id="logBody"></div>' +
       '</div>';
     m.addEventListener("click", function (e) {
-      if (e.target === m || e.target.closest(".log-close")) { closeAllSheets(); return; }
+      // 로그창만 닫는다 — 뒤에 떠 있는 선택 창·의무 조준·지불 상태는 건드리지 않는다.
+      if (e.target === m || e.target.closest(".log-close")) { closeSheet("#logModal"); return; }
       var lk = e.target.closest(".log-card-link");
       if (lk) {
         // 실제로 쓰인 카드 그대로 연다: 판에 있으면 그 인스턴스(uid),
         // 없으면 스냅샷이 실어 보낸 코드별 상세(logCards).
+        // 로그에서 연 상세는 보기 전용 — 행동 버튼(능력 사용·사용하기 등)을 띄우지 않는다(2026-12-31).
         var uid = lk.getAttribute("data-uid");
         var code = lk.getAttribute("data-code");
         var found = uid ? allCards().find(function (x) { return x && x.uid === uid; }) : null;
         if (!found && code && ST.logCards) found = ST.logCards[code];
-        if (found) openCardModal(found);
+        if (found) openCardModal(found, { readOnly: true });
       }
     });
     document.body.appendChild(m);
@@ -2584,6 +2687,7 @@
           (isStage ? esc(stripTags(line)) : formatLogLine(entry)) + '</div>';
       }).join("");
     }
+    peekMarkOverlay("#logModal");
     openSheet("#logModal");
     body.scrollTop = body.scrollHeight;
   });

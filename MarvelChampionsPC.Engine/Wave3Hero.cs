@@ -1428,26 +1428,35 @@ namespace MarvelChampionsPC.Engine
             return offers;
         }
 
-        /// <summary>베놈의 권총(20010) — 기본 능력 하나에 +1 (소진).</summary>
+        /// <summary>베놈의 권총(20010) — 기본 능력 하나에 +1 (소진). 여러 장이면 각각 사용 가능.</summary>
         public int Wave3PistolBoost(int value)
         {
             // 웨이브3 재검사 — 원문은 "Venom's basic powers"라 베놈이 아닌 히어로는 발동하지 않는다.
             if (Form != Form.Hero || !IsVenom) return value;
-            Card gun = Play.FirstOrDefault(c => c.Def.Code == "20010" && !c.Exhausted && !IsTextBlanked(c));
-            if (gun == null) return value;
-            var p = new ChoicePrompt
+            var guns = Play.Where(c => c.Def.Code == "20010" && !c.Exhausted && !IsTextBlanked(c)).ToList();
+            if (guns.Count == 0) return value;
+            for (int i = 0; i < guns.Count; i++)
             {
-                Title = "베놈의 권총",
-                Message = "베놈의 권총을 소진해 이번 기본 능력에 +1을 얻을까요?",
-                PreviewCode = "20010",
-                CancelLabel = "넘어간다"
-            };
-            p.Add("권총을 소진한다 — +1");
-            p.Add("넘어간다");
-            if (Choose(p) != 0) return value;
-            gun.Exhausted = true;
-            Say("베놈의 권총: 이번 사용 +1");
-            return value + 1;
+                Card gun = guns[i];
+                if (gun.Exhausted || IsTextBlanked(gun)) continue;
+                int remain = guns.Skip(i).Count(c => !c.Exhausted && !IsTextBlanked(c));
+                var p = new ChoicePrompt
+                {
+                    Title = "베놈의 권총",
+                    Message = remain > 1
+                        ? $"베놈의 권총을 소진해 이번 기본 능력에 +1을 얻을까요? (사용 가능 {remain}장)"
+                        : "베놈의 권총을 소진해 이번 기본 능력에 +1을 얻을까요?",
+                    PreviewCode = "20010",
+                    CancelLabel = "넘어간다"
+                };
+                p.Add("권총을 소진한다 — +1");
+                p.Add("넘어간다");
+                if (Choose(p) != 0) break;
+                gun.Exhausted = true;
+                value += 1;
+                Say("베놈의 권총: 이번 사용 +1");
+            }
+            return value;
         }
 
         /// <summary>사격 연습(17017) — 무기 업그레이드를 가진 동료의 공격 +2 (카드 버림).</summary>

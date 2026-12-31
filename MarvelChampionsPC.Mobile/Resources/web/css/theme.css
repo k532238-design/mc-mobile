@@ -3144,3 +3144,87 @@ body.paying #supportPile:has(.stackcard.payable){position:relative;z-index:45}
 #attModal .att-card{position:relative;flex:none;width:calc(var(--u)*99);height:calc(var(--u)*107);
   padding:0;overflow:hidden;border-radius:calc(var(--u)*8);border:1px solid #3a4562;background:#101521}
 #attModal .att-card .art{position:absolute;inset:0}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   iOS 롱프레스 돋보기(loupe)·콜아웃 차단 (2026-12-31)
+   · 증상: 손패 카드를 길게 눌러 .cardpeek 상세를 볼 때 WKWebView 기본 돋보기가
+     카드 그림 위에 떴다(2026-12-31 사용자 사진). 기존 `*` 규칙(422행)과
+     `.board img` 규칙(2150행)은 body에 붙는 .cardpeek 창과 그 안의 그림·글자를
+     덮지 못했고 -webkit-user-drag 도 없었다.
+   · html·body·#app·#phone 과 게임 UI 전체(버튼·카드·이미지·.art·.cardpeek·
+     #hand·시트·모달·로그창)에 선택 금지·콜아웃 금지·드래그 금지를 !important 로 못박고,
+     입력칸(input·textarea·select·contenteditable)과 .allow-select 만 선택을 연다.
+   ═══════════════════════════════════════════════════════════════════════════ */
+html,body,#app,#phone,
+#app *,#phone *,
+button,a,img,svg,canvas,.art,.art *,
+.cardpeek,.cardpeek *,
+#hand,#hand *,#handDock,#handDock *,.handup,.handup *,
+#listSheet,#listSheet *,.list-sheet,.list-sheet *,
+#fanOverlay,#fanOverlay *,.fan-overlay,.fan-overlay *,
+#modal,#modal *,.modal,.modal *,
+#promptSheet,#promptSheet *,#paySheet,#paySheet *,.mcsheet,.mcsheet *,
+#logModal,#logModal *,#gameMenuModal,#gameMenuModal *,.center-modal,.center-modal *,
+#attModal,#attModal *{
+  -webkit-user-select:none!important;user-select:none!important;
+  -webkit-touch-callout:none!important;-webkit-user-drag:none!important;
+}
+/* 게임 UI 안의 그 밖의 글자·요소도 모두 선택 금지(입력칸 계열은 :where 안 :not 으로 빼 둔다)
+   :where 는 명시도 0 이라 아래 입력칸 예외 규칙이 항상 이긴다. */
+html *:where(:not(input):not(textarea):not(select):not([contenteditable="true"]):not(.allow-select)){
+  -webkit-user-select:none!important;user-select:none!important;
+  -webkit-touch-callout:none!important;-webkit-user-drag:none!important;
+}
+/* 입력칸·복사 허용 영역만 예외 — 덱 코드·검색·덱 가져오기 입력에 지장 없게
+   (#phone * 규칙(명시도 1,0,0)보다 세게 #phone/#app·시트별 입력칸을 함께 적는다) */
+html input,html textarea,html select,html [contenteditable="true"],
+html .allow-select,html .allow-select *,
+#phone input,#phone textarea,#phone select,#phone [contenteditable="true"],
+#phone .allow-select,#phone .allow-select *,
+#app input,#app textarea,#app select,#app [contenteditable="true"],
+#app .allow-select,#app .allow-select *,
+.mcsheet input,.mcsheet textarea,.mcsheet select,.mcsheet [contenteditable="true"],
+.list-sheet input,.list-sheet textarea,.center-modal input,.center-modal textarea{
+  -webkit-user-select:text!important;user-select:text!important;
+  -webkit-touch-callout:default!important;-webkit-user-drag:auto!important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   지불 중 영웅 자원 강조 (2026-12-31)
+   · 증상: 베놈 '공생체 유대'처럼 영웅 초상화로 자원을 만들 수 있는 결제에서
+     영웅 테두리(.payable/.pay-selected)가 켜져도, 올라온 손패(z46) 뒤에 초상화가
+     반쯤 가려지고 어둡게 깔린 보드에 묻혀 잘 안 보였다(사용자 사진).
+     업그레이드·서포트 더미를 scrim 위로 올리던 규칙(3034행)도 .main(z1)·.hrow(z1)
+     스태킹 컨텍스트에 갇혀 scrim(40)을 넘지 못했다.
+   · 해결: 결제 중(body.paying) 영웅이 지불 후보(#heroBtn.payable/.pay-selected)면
+     .main·.hrow 의 스태킹 컨텍스트를 풀고 영웅 블록을 scrim(40)·손패(46) 위
+     (z56)로 올린다. 손패가 올라와 있으면(#handUp.on) 초상화를 손패 윗선 위로
+     띄워(translateY -66u) 온전히 보이게 하고, 포인터는 초상화(.portwrap)만 받는다
+     (.char 는 pointer-events:none, 가려진 스탯은 숨김) — 손패 카드 탭을 가리지
+     않는다. 색 규칙은 그대로(가능=파랑, 선택=초록), 테두리·글로우만 키운다.
+   ═══════════════════════════════════════════════════════════════════════════ */
+body.paying:has(#heroBtn:is(.payable,.pay-selected)) .main,
+body.paying:has(#heroBtn:is(.payable,.pay-selected)) .hrow,
+body.paying:has(#upgradePile .stackcard.payable) .main,
+body.paying:has(#upgradePile .stackcard.payable) .hrow,
+body.paying:has(#supportPile .stackcard.payable) .main,
+body.paying:has(#supportPile .stackcard.payable) .hrow{z-index:auto}
+body.paying:has(#heroBtn:is(.payable,.pay-selected)) .hrow .char.hero{
+  position:absolute;z-index:56;pointer-events:none;transition:transform .16s ease}
+body.paying .hrow .char.hero .portwrap{pointer-events:auto}
+/* 손패가 올라온 결제에서만 — 초상화를 손패 위로 띄운다(손패 뒤로 가려질 스탯은 숨김) */
+body.paying:has(#handUp.on):has(#heroBtn:is(.payable,.pay-selected)) .hrow .char.hero{
+  transform:translateX(-50%) translateY(calc(var(--u)*-66))}
+body.paying:has(#handUp.on):has(#heroBtn:is(.payable,.pay-selected)) .hrow .char.hero .stats{
+  display:none}
+/* 강조 — 가능(파랑)·선택(초록) 모두 테두리·글로우를 또렷하게 */
+body.paying .hrow .char.hero .portrait.payable{
+  box-shadow:0 0 0 calc(var(--u)*3.5) #4DABF7,0 0 0 calc(var(--u)*7) #0B0E14,
+    0 0 calc(var(--u)*24) #4dabf7f0,0 0 calc(var(--u)*52) #4dabf799,
+    0 calc(var(--u)*10) calc(var(--u)*22) #000c!important}
+body.paying .hrow .char.hero .portrait.pay-selected{
+  box-shadow:0 0 0 calc(var(--u)*4.5) #51CF66,0 0 0 calc(var(--u)*8) #0B0E14,
+    0 0 calc(var(--u)*26) #51cf66ff,0 0 calc(var(--u)*58) #51cf66aa,
+    0 calc(var(--u)*10) calc(var(--u)*22) #000c!important}
+/* 업그레이드·서포트 더미 — scrim(40) 위, 손패(46) 아래로 (기존 규칙 3034 무효 보정) */
+body.paying .heropile:has(.stackcard.payable){z-index:45}
