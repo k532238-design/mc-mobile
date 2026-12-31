@@ -3066,3 +3066,33 @@ body.paying #supportPile:has(.stackcard.payable){position:relative;z-index:45}
 /* 시안(1280×720)은 글자 묶음의 세로 중심이 화면 정중앙(360px)보다 5.5px 아래(364.5px)에 있다 — top:.16em(=5.44px)으로 그대로 맞춘다. */
 .mc-splash-line{display:block;white-space:nowrap}
 .mc-splash-gap{margin-top:.382em}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   다중 카드 선택지 — 핸드컷 가로 나열 (2026-12-31, 사용자 확정 시안 v3)
+   선택 옵션에 카드가 2장 이상 묶인 창(부스트 조정·난입 여러 장·반응 여러 장·
+   레이스 부스트 취소 등): 노란 제목 하나 + 핸드컷(99×107) 카드 가로 나열 +
+   오른쪽 아래 [넘어간다]. 카드 아래 이름·부가 설명 문구 없음.
+   한 번 탭=금색 포커스(aria-pressed), 두 번 탭=사용, 꾹 누르기=.cardpeek 상세.
+   카드가 많아 폭을 넘으면 가로 스크롤(스크롤바는 전역 숨김).
+   ═══════════════════════════════════════════════════════════════════════════ */
+#promptSheet.multicard .mcbox{width:fit-content;min-width:calc(var(--u)*300);max-width:min(calc(var(--u)*640),94%);
+  padding:calc(var(--u)*14) calc(var(--u)*18) calc(var(--u)*12);gap:calc(var(--u)*10)}
+#promptSheet.multicard .mcbox>.top{justify-content:flex-start}
+#promptSheet.multicard .mcbox>.top h3{color:#f0b84a;white-space:normal;word-break:keep-all}
+#promptSheet.multicard .mcbox>.msg{display:none}
+#promptSheet.multicard .opts.multicard{flex-direction:row;flex-wrap:nowrap;justify-content:flex-start;
+  align-items:center;gap:calc(var(--u)*10);overflow-x:auto;overflow-y:hidden;
+  padding:calc(var(--u)*2) calc(var(--u)*2);min-height:0;max-width:100%}
+#promptSheet.multicard .opts.multicard .pr-hccard{position:relative;flex:none;
+  width:calc(var(--u)*99);height:calc(var(--u)*107);min-height:0;padding:0;overflow:hidden;
+  border-radius:calc(var(--u)*8);background:#0d1018;border:calc(var(--u)*2) solid #3a4562;
+  clip-path:none;touch-action:pan-x}
+#promptSheet.multicard .opts.multicard .pr-hccard .art{position:absolute;inset:0}
+#promptSheet.multicard .opts.multicard .pr-hccard[aria-pressed="true"]{border-color:#f0b84a;
+  box-shadow:0 0 0 calc(var(--u)*2) #f0b84a66}
+#promptSheet.multicard .opts.multicard .pr-hccard[disabled]{opacity:.45}
+#promptSheet.multicard .opts.multicard .pr-hccard .k{position:absolute;top:calc(var(--u)*3);right:calc(var(--u)*5);
+  z-index:2;text-shadow:0 1px 3px #000,0 0 4px #000}
+#promptSheet.multicard .mcbox .acts{justify-content:flex-end;margin-top:calc(var(--u)*2);gap:calc(var(--u)*8)}
+#promptSheet.multicard .mcbox .acts .mcl{min-width:calc(var(--u)*104);min-height:calc(var(--u)*34);
+  padding:calc(var(--u)*6) calc(var(--u)*18);font-size:calc(var(--u)*13);font-weight:700}

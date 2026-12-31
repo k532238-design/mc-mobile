@@ -434,6 +434,7 @@
   var promptTapIndex = null;   // 확인만 있는 알람/조우: 화면 터치로 답할 선택지 번호
   var promptPeekCard = null;   // 조우·반응 이미지 롱프레스 상세용 카드
   var promptImmediate = false; // 다중 난입 창: 토글+확인이 아니라 고른 선택지를 즉시 실행
+  var multiCardLastTap = null; // 다중 카드 선택지(핸드컷): {id, i, t} — 같은 카드 두 번째 탭=사용 확정
   var promptTab = null;        // 탭 카드 선택(역할 빌딩)의 지금 탭 {group, sub}
   var payReq = null;
   var paySelOrder = [];   // 선택 순서 보존 — 마지막으로 고른 카드가 버린 더미 맨 위
@@ -3213,6 +3214,20 @@
     // 창 폭은 카드 장수에 맞게 늘어난다(theme.css --cc-n, 최대 화면 가로 76%).
     if (cardChoice) $("#promptSheet .mcbox").style.setProperty("--cc-n", cardOpts.length);
     else $("#promptSheet .mcbox").style.removeProperty("--cc-n");
+    // 다중 카드 선택지(2026-12-31 시안 v3) — 선택 옵션에 카드가 2장 이상 묶인 창
+    // (부스트 조정·난입 여러 장·반응 여러 장·레이스 부스트 취소 등)은 오른쪽 버튼
+    // 목록 대신 핸드컷(99×107) 카드를 가로로 나열한다. 노란 제목 하나만 두고
+    // 우측 '부스트' 같은 중복 라벨·설명 문구는 없다. 한 번 탭=금색 포커스, 같은
+    // 카드를 두 번째 탭(더블탭)=사용 확정, 꾹 누르기=기존 .cardpeek 상세.
+    // 건너뛰기('넘어간다' 등)는 오른쪽 아래 버튼으로 분리한다. 카드가 없거나
+    // 1장짜리 창·손패 버림·기존 카드 선택 그리드·방어 창은 그대로 둔다.
+    var reactionLike = p.mode === "Interrupt" ||
+      /반응|난입|interrupt|response/i.test((p.title || "") + " " + (p.message || "") + " " + (p.sourceName || ""));
+    var multiCard = !isEncounter && !handCards && !cardChoice && !p.tabbedCards && !confirmOnly &&
+      p.mode !== "Defense" && !p.breakTimer && reactionLike && cardOpts.length >= 2 &&
+      cardOpts.length + skipOpts.length === (p.options || []).length;
+    opts.classList.toggle("multicard", multiCard);
+    $("#promptSheet").classList.toggle("multicard", multiCard);
     // 동명 카드 구분 — 라벨이 겹치면 종류를 함께 적는다(그림·롱프레스 상세와 병행).
     var labelCount = {};
     (p.options || []).forEach(function (o) {
@@ -3251,6 +3266,18 @@
           (o.playerIndex >= 0 ? '<span class="k">P' + (o.playerIndex + 1) + "</span>" : "") +
           "</button>";
       }
+      if (multiCard) {
+        // 건너뛰기 선택지('넘어간다' 등)는 아래 .acts 오른쪽 아래 버튼으로 뺀다.
+        if (!o.code) return "";
+        // 카드만 나열한다 — 아래 이름·설명 없음(꾹 누르면 상세, 두 번 탭하면 사용).
+        return '<button type="button" class="mcopt pr-handcard pr-hccard" data-i="' + o.i + '" data-optpeek="' + o.i + '"' +
+          (o.uid ? ' data-uid="' + esc(o.uid) + '"' : "") +
+          (o.enabled ? "" : " disabled") +
+          ' aria-pressed="false" aria-label="' + esc(o.name || stripTags(o.label)) + '">' +
+          art({ code: o.code, name: o.name || o.label }, { cls: "art", name: false, crop: "hand" }) +
+          (o.playerIndex >= 0 ? '<span class="k">P' + (o.playerIndex + 1) + "</span>" : "") +
+          "</button>";
+      }
       // 일반·반응 옵션도 카드 그림(작은 썸네일)과 롱프레스 상세를 붙인다.
       // 단일 반응처럼 왼쪽에 같은 카드가 크게 뜨는 경우는 중복이라 생략한다.
       var thumb = (o.code && !((p.options || []).length === 1 && o.code === p.previewUid))
@@ -3279,7 +3306,7 @@
     }
     var tapAdvance = promptTapIndex != null;
     $("#promptSheet").classList.toggle("tap-advance", tapAdvance);
-    $("#prOk").style.display = (!tapAdvance && (p.allowMulti || noOpts)) ? "" : "none";
+    $("#prOk").style.display = (!tapAdvance && !multiCard && (p.allowMulti || noOpts)) ? "" : "none";
     $("#prOk").textContent = p.tabbedCards ? (p.confirmLabel || "선택완료")
       : handMulti ? (p.emptyConfirmLabel || "넘기기") : "확인";
     $("#prOk").disabled = handMulti && num(p.multiMinPick) > 0;
@@ -3291,6 +3318,20 @@
     });
     $("#prCancel").style.display = (!tapAdvance && !handMulti && p.cancelable && !dupCancel) ? "" : "none";
     $("#prCancel").textContent = p.cancelLabel || "취소";
+    // 다중 카드 선택지의 건너뛰기 선택지('넘어간다' 등)는 오른쪽 아래 버튼으로 분리한다
+    // (라벨은 엔진이 준 선택지 문구 그대로). 다시 그릴 때마다 이전 버튼은 지운다.
+    $$("#promptSheet .acts .pr-hcskip").forEach(function (b) { b.remove(); });
+    if (multiCard && skipOpts.length) {
+      skipOpts.forEach(function (o) {
+        if (!o.enabled) return;
+        var sb = document.createElement("button");
+        sb.type = "button";
+        sb.className = "mcl pr-hcskip";
+        sb.dataset.i = o.i;
+        sb.textContent = stripTags(o.label);
+        $("#promptSheet .acts").appendChild(sb);
+      });
+    }
     if (isEncounter) {
       // 왼쪽 절반은 카드로만 채우고, 오른쪽 절반에 제목/이름/효과 텍스트.
       var found = p.previewUid
@@ -3341,7 +3382,7 @@
             (msg ? '<div class="notice-msg">' + esc(stripTags(msg)) + "</div>" : "") +
           "</div></div>";
       }
-    } else if (!tapAdvance && !handCards && !cardChoice && (!p.allowMulti || multiInterrupt) &&
+    } else if (!tapAdvance && !handCards && !cardChoice && !multiCard && (!p.allowMulti || multiInterrupt) &&
                (p.options || []).length >= 1 && (p.options || []).length <= 6 &&
                (p.previewUid || /반응|난입|interrupt|response/i.test(
                  (p.title || "") + " " + (p.message || "") + " " + (p.sourceName || "")))) {
@@ -3404,7 +3445,7 @@
         if (onlyBtn && (onlyLabel.indexOf("—") >= 0 || (p.sourceName && onlyLabel.indexOf(p.sourceName) >= 0)))
           onlyBtn.textContent = "사용한다";
       }
-    } else if ((p.effectSourceCode || p.previewUid) && !tapAdvance && !cardChoice) {
+    } else if ((p.effectSourceCode || p.previewUid) && !tapAdvance && !cardChoice && !multiCard) {
       // 미리보기 카드를 꾹 누르면 상세 — img는 pointer-events가 없어 감싸는 span이 받는다.
       // 그림과 상세는 같은 카드(effectSourceCode 우선)여야 한다.
       promptPeekCard = sourceCardOf(p);
@@ -3429,6 +3470,28 @@
     var b = e.target.closest(".mcopt");
     if (!b || b.disabled || !prompt) return;
     var i = parseInt(b.dataset.i, 10);
+    if ($("#promptSheet").classList.contains("multicard")) {
+      // 다중 카드 선택지 — 한 번 탭=포커스(금색 테두리), 같은 카드를 500ms 안에
+      // 두 번째 탭(더블탭·더블클릭)=사용 확정. 한 번 탭만으로는 전송하지 않는다.
+      var now = Date.now();
+      var dbl = multiCardLastTap && multiCardLastTap.id === prompt.id &&
+        multiCardLastTap.i === i && now - multiCardLastTap.t < 500;
+      if (!dbl) {
+        multiCardLastTap = { id: prompt.id, i: i, t: now };
+        $$("#prOpts .pr-hccard").forEach(function (x) {
+          x.setAttribute("aria-pressed", x === b ? "true" : "false");
+        });
+        return;
+      }
+      multiCardLastTap = null;
+      var hcId = prompt.id;
+      prompt = null;
+      closeSheet("#promptSheet");
+      clearAimState(); refreshPickDim();
+      refreshHand();
+      API.answer(hcId, i);
+      return;
+    }
     if (prompt.allowMulti && !promptImmediate) {
       var on = b.getAttribute("aria-pressed") === "true";
       if (!on && prompt.tabbedCards && num(prompt.groupPickLimit) > 0) {
@@ -3481,6 +3544,19 @@
     clearAimState(); refreshPickDim();
     refreshHand();
     API.cancel(id);
+  });
+  // 다중 카드 선택지 오른쪽 아래 건너뛰기 버튼 — 그 선택지 번호를 그대로 보낸다.
+  $("#promptSheet .acts").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest(".pr-hcskip") : null;
+    if (!b || b.disabled || !prompt) return;
+    e.stopPropagation();
+    var id = prompt.id;
+    prompt = null;
+    promptTapIndex = null;
+    closeSheet("#promptSheet");
+    clearAimState(); refreshPickDim();
+    refreshHand();
+    API.answer(id, parseInt(b.dataset.i, 10));
   });
   // 조우 알람·확인만 있는 알람: 확인 버튼 없이 화면 어디를 터치해도 넘어간다.
   // (이미지를 꾹 눌러 상세를 본 뒤의 클릭은 롱프레스 억제가 막는다.)

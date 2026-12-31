@@ -749,6 +749,188 @@ namespace MarvelChampionsPC.Ui
             return result;
         }
 
+        // ────────────────────────────────────────── 다중 카드 선택지 창 (2026-12-31)
+
+        /// <summary>
+        /// v3.17.20(2026-12-31) — 이 창이 '다중 카드 선택지'인가: 선택 옵션 중 카드가
+        /// 2장 이상 묶여 있고, 나머지 옵션이 건너뛰기('넘어간다' 등)뿐인 경우.
+        /// 대상: 부스트 조정(스칼렛 위치의 문장·혼돈 통제 순서), 난입·반응 여러 장,
+        /// 레이스 부스트 효과 취소 등. 카드가 없거나 1장짜리 창, 손패 버림(HandCards),
+        /// 역할 빌딩(TabbedCards), 덱 탐색(ForceCardChoice), 방어·조우 공개는 제외한다.
+        /// (모바일 app.js renderPromptSheet의 multiCard 판정과 같은 기준 — PC·모바일 공통)
+        /// </summary>
+        private static bool IsMultiCardChoice(ChoicePrompt prompt)
+        {
+            if (prompt == null) return false;
+            if (prompt.HandCards || prompt.TabbedCards || prompt.ForceCardChoice || prompt.BreakTimer) return false;
+            if (prompt.Mode == ChoiceMode.EncounterReveal || prompt.Mode == ChoiceMode.Defense) return false;
+            int cards = 0;
+            foreach (Choice o in prompt.Options)
+            {
+                if (o == null) continue;
+                CardDef d = DefOf(o) ?? InterruptOptionCard(o);
+                if (d != null) { cards++; continue; }
+                if (o.Enabled && !ChoiceUi.IsSkipChoice(o)) return false;   // 텍스트 선택지가 섞이면 기존 창
+            }
+            return cards >= 2;
+        }
+
+        /// <summary>
+        /// v3.17.20(2026-12-31) — 다중 카드 선택지 창(사용자 확정 시안 v3, 모바일과 같은 UX).
+        /// 노란 제목 하나만 두고 가운데에 핸드컷 카드(CardCrop.Hand, 폭 99)를 가로로 나열한다.
+        /// 카드 아래 이름·부가 설명 문구 없음. 한 번 클릭=금색 포커스(Selected 테두리 강조),
+        /// 같은 카드를 450ms 안에 두 번째 클릭(더블클릭)=그 카드로 확정, 마우스 오버=CardHover
+        /// 상세(기존 카드 선택 창과 같음). 건너뛰기는 오른쪽 아래 [넘어간다] 버튼 하나.
+        /// 기존 프롬프트 창처럼 보드 보기 토글(눈 버튼)을 달고, 클릭은 Pump 로 기다린다.
+        /// </summary>
+        private int ShowMultiCardChoice(ChoicePrompt prompt)
+        {
+            int result = -1;
+            _choiceResult = -1;
+            var dim = new Border { Background = Theme.Alpha(Colors.Black, 0.74), IsHitTestVisible = true };
+            var panel = new Border
+            {
+                Background = Theme.Alpha(Theme.PanelBg, 0.99),
+                BorderBrush = Theme.Gold,
+                BorderThickness = new Thickness(2),
+                CornerRadius = new CornerRadius(16),
+                Padding = new Thickness(20, 16, 20, 14),
+                MaxWidth = 1400,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Effect = Theme.Glow(Theme.Gold, 28, 0.35)
+            };
+            var col = new StackPanel();
+
+            // 노란 제목 하나만 — 우측 '부스트' 같은 중복 라벨·안내 문구는 두지 않는다.
+            string titleText = string.IsNullOrEmpty(prompt.Title) ? ReactionTitle() : prompt.Title;
+            var title = Theme.Txt(titleText, 24, Theme.Gold, true);
+            title.HorizontalAlignment = HorizontalAlignment.Left;
+            title.TextAlignment = TextAlignment.Left;
+            title.TextWrapping = TextWrapping.Wrap;
+            col.Children.Add(title);
+
+            // 핸드컷 카드 가로 나열 — 이름·설명 없이 카드 그림만(넘치면 줄바꿈).
+            var wrap = new WrapPanel { Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
+            var cardByIndex = new Dictionary<int, CardView>();
+            int focused = -1;         // 지금 금색 테두리로 강조된 카드(한 번 클릭=포커스)
+            int lastClickIndex = -1;
+            long lastClickTick = 0;
+            Grid root = null;
+
+            Action<int> finish = idx =>
+            {
+                result = idx;
+                _choiceResult = idx;
+                CloseModal(root);
+                Release();
+            };
+
+            for (int i = 0; i < prompt.Options.Count; i++)
+            {
+                Choice opt = prompt.Options[i];
+                if (opt == null) continue;
+                CardDef def = DefOf(opt) ?? InterruptOptionCard(opt);
+                if (def == null) continue;
+                int idx = i;
+                var cv = new CardView(new Card(def), 99, false, true, CardCrop.Hand)
+                {
+                    Margin = new Thickness(5),
+                    OverlayZoom = true,
+                    Opacity = opt.Enabled ? 1.0 : 0.45,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                cv.Hovered += v =>
+                {
+                    CardHover.CurrentForm = _game != null ? _game.Form : (Form?)null;
+                    CardHover.InGame = true;
+                    CardHover.ShowBoostSection = Game.HasBoostStarEffect(def);
+                    if (CardHover.Host != null) CardHover.Host.Show(v.Card, v);
+                };
+                cv.Unhovered += v =>
+                {
+                    if (CardHover.Host != null) CardHover.Host.Hide();
+                    CardHover.ShowBoostSection = false;
+                };
+                cv.Clicked += v =>
+                {
+                    if (!opt.Enabled) return;
+                    long now = Environment.TickCount64;
+                    // 같은 카드를 450ms 안에 두 번 클릭(더블클릭)하면 그 카드로 확정한다.
+                    if (lastClickIndex == idx && now - lastClickTick <= 450)
+                    {
+                        Audio.Play(SoundKind.CardSnap);
+                        finish(idx);
+                        return;
+                    }
+                    // 한 번 클릭 = 금색 포커스(선택 테두리 강조) — 전송하지 않는다.
+                    lastClickIndex = idx;
+                    lastClickTick = now;
+                    if (focused >= 0 && cardByIndex.ContainsKey(focused) && focused != idx)
+                        cardByIndex[focused].SetHighlight(HighlightKind.None);
+                    focused = idx;
+                    v.SetHighlight(HighlightKind.Selected);
+                    Audio.Play(SoundKind.CardSnap);
+                };
+                cardByIndex[idx] = cv;
+                wrap.Children.Add(cv);
+            }
+            col.Children.Add(wrap);
+
+            // 오른쪽 아래 — 건너뛰기 버튼. 선택지 안에 '넘어간다' 같은 거절 선택지가 있으면
+            // 그 라벨 그대로(그 선택지 번호를 보냄), 없으면 취소(CancelLabel)를 보낸다.
+            var footer = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 10, 0, 0)
+            };
+            bool hasSkipOption = false;
+            for (int i = 0; i < prompt.Options.Count; i++)
+            {
+                Choice o = prompt.Options[i];
+                if (o == null || !o.Enabled) continue;
+                if ((DefOf(o) ?? InterruptOptionCard(o)) != null) continue;
+                if (!ChoiceUi.IsSkipChoice(o)) continue;
+                hasSkipOption = true;
+                int si = i;
+                Border sb = Theme.BigButton(o.Label, () => finish(si), Theme.Line);
+                sb.MinWidth = 104;
+                sb.Margin = new Thickness(4, 0, 0, 0);
+                footer.Children.Add(sb);
+            }
+            if (!hasSkipOption && prompt.Cancelable)
+            {
+                Border cancel = Theme.BigButton(string.IsNullOrEmpty(prompt.CancelLabel) ? "취소" : prompt.CancelLabel,
+                    () => finish(-1), Theme.Line);
+                cancel.MinWidth = 104;
+                footer.Children.Add(cancel);
+            }
+            if (footer.Children.Count > 0) col.Children.Add(footer);
+
+            panel.Child = col;
+            root = new Grid();
+            root.Children.Add(dim);
+            root.Children.Add(panel);
+            _overlay.Children.Add(root);
+            AddPeekToggle(root, panel);
+            BringHoverToFront();
+            PushModal(root, () =>
+            {
+                result = -1;
+                _choiceResult = -1;
+                CloseModal(root);
+                Release();
+            });
+
+            Audio.Play(SoundKind.Reveal);
+            Pump();
+            HideCardDetail();
+            if (_overlay.Children.Contains(root)) _overlay.Children.Remove(root);
+            _esc.RemoveAll(en => en.Layer == root);
+            return result;
+        }
+
         /// <summary>
         /// v3.15.5 — 선택지(버튼·카드 테두리)에 마우스를 올리면 그 카드의 상세 미리보기를 띄운다.
         /// 난입 창의 카드 그림은 클릭을 받는 테두리(cell)가 덮고 있고 CardView 자체는 IsHitTestVisible=false 라

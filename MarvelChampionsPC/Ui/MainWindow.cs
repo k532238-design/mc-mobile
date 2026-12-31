@@ -3728,6 +3728,10 @@ namespace MarvelChampionsPC.Ui
                             break;
                         }
                         if (prompt.AllowMulti && !allCards) { result = ShowInterruptWindow(prompt); break; }
+                        // v3.17.20(2026-12-31) — 선택지가 카드 여러 장으로 묶인 창(부스트 조정·
+                        // 반응 여러 장·레이스 부스트 취소 등)은 버튼 목록 대신 핸드컷 카드
+                        // 가로 나열 창(모바일 시안 v3와 같은 UX). 카드 1장·텍스트 선택지는 기존 창.
+                        if (IsMultiCardChoice(prompt)) { result = ShowMultiCardChoice(prompt); break; }
                         result = ShowReactionChoice(prompt);
                         break;
                     }

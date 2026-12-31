@@ -778,8 +778,13 @@ namespace MarvelChampionsPC.Engine
                     Mode = ChoiceMode.Interrupt,
                     CancelLabel = "넘어간다"
                 };
+                // v3.17.20(2026-12-31) — 다중 카드 선택지 핸드컷 UI: 두 선택지가 가리키는
+                // 카드(스칼렛 위치의 문장 15009 · 혼돈 통제 15001a)를 코드로 연결해
+                // PC·모바일이 버튼 목록 대신 핸드컷 카드 두 장으로 보여 준다.
                 op.Add("문장 먼저 정한다");
+                op.Options[op.Options.Count - 1].CardCode = "15009";
                 op.Add("혼돈 통제 먼저 정한다");
+                op.Options[op.Options.Count - 1].CardCode = "15001a";
                 int oi = Choose(op);
                 if (oi == 0) { offerCrest(); offerChaos(); }
                 else if (oi == 1) { offerChaos(); offerCrest(); }
