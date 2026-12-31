@@ -23,7 +23,7 @@ jobs:
       - name: Read version from AppVersion.cs
         id: ver
         run: |
-          $m = Select-String -Path 'MarvelChampionsPC.Engine/AppVersion.cs' -Pattern 'Display\s*=\s*"([^"]+)"'
+          $m = Select-String -Path 'MarvelChampionsPC.Engine/AppVersion.cs' -Pattern 'const string Display\s*=\s*"([^"]+)"'
           if (-not $m) { throw 'AppVersion.Display not found' }
           $ver = $m.Matches[0].Groups[1].Value
           $tag = "v$ver"
@@ -59,17 +59,18 @@ jobs:
       - name: Attach EXE to release
         env:
           GH_TOKEN: ${{ github.token }}
-          VER: ${{ steps.ver.outputs.version }}
           TAG: ${{ steps.ver.outputs.tag }}
         run: |
           $ErrorActionPreference = "Stop"
+          $tag = $env:TAG
+          if ([string]::IsNullOrWhiteSpace($tag)) { throw "TAG is empty" }
           $exe = "publish/win-x64/MarvelChampionsPC.exe"
           if (-not (Test-Path $exe)) { Write-Host "EXE 없음"; exit 1 }
           Get-ChildItem publish/win-x64 -File | ForEach-Object { Write-Host ("{0} ({1:N0} bytes)" -f $_.Name, $_.Length) }
-          $dst = "MarvelChampionsPC-$TAG-win-x64.exe"
+          $dst = "MarvelChampionsPC-${tag}-win-x64.exe"
           Copy-Item $exe $dst
-          gh release view $TAG --repo ${{ github.repository }} *> $null
+          gh release view "$tag" --repo ${{ github.repository }} *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $TAG --title $TAG --notes "자동 생성된 $TAG 릴리즈" --repo ${{ github.repository }}
+            gh release create "$tag" --title "$tag" --notes "자동 생성된 $tag 릴리즈" --repo ${{ github.repository }}
           }
-          gh release upload $TAG $dst --clobber --repo ${{ github.repository }}
+          gh release upload "$tag" "$dst" --clobber --repo ${{ github.repository }}
