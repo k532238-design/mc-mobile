@@ -3083,6 +3083,10 @@ body.paying #supportPile:has(.stackcard.payable){position:relative;z-index:45}
 #promptSheet.multicard .opts.multicard{flex-direction:row;flex-wrap:nowrap;justify-content:flex-start;
   align-items:center;gap:calc(var(--u)*10);overflow-x:auto;overflow-y:hidden;
   padding:calc(var(--u)*2) calc(var(--u)*2);min-height:0;max-width:100%}
+/* 카드가 적을 때는 가운데 정렬 — 양 끝 auto 마진이라 넘칠 때는 0이 되어 첫 카드가
+   잘리지 않은 채 왼쪽부터 스크롤된다(justify-content:center와 달리 왼쪽 잘림 없음). */
+#promptSheet.multicard .opts.multicard .pr-hccard:first-child{margin-left:auto}
+#promptSheet.multicard .opts.multicard .pr-hccard:last-child{margin-right:auto}
 #promptSheet.multicard .opts.multicard .pr-hccard{position:relative;flex:none;
   width:calc(var(--u)*99);height:calc(var(--u)*107);min-height:0;padding:0;overflow:hidden;
   border-radius:calc(var(--u)*8);background:#0d1018;border:calc(var(--u)*2) solid #3a4562;

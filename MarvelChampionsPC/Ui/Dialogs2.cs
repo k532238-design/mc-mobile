@@ -757,6 +757,8 @@ namespace MarvelChampionsPC.Ui
         /// 대상: 부스트 조정(스칼렛 위치의 문장·혼돈 통제 순서), 난입·반응 여러 장,
         /// 레이스 부스트 효과 취소 등. 카드가 없거나 1장짜리 창, 손패 버림(HandCards),
         /// 역할 빌딩(TabbedCards), 덱 탐색(ForceCardChoice), 방어·조우 공개는 제외한다.
+        /// 같은 카드 코드가 두 번 이상 나오면(한 카드에 선택지가 여러 개) 카드만으로는
+        /// 구별할 수 없으므로 false — 기존 텍스트 버튼 창으로 둔다(2026-12-31).
         /// (모바일 app.js renderPromptSheet의 multiCard 판정과 같은 기준 — PC·모바일 공통)
         /// </summary>
         private static bool IsMultiCardChoice(ChoicePrompt prompt)
@@ -765,11 +767,18 @@ namespace MarvelChampionsPC.Ui
             if (prompt.HandCards || prompt.TabbedCards || prompt.ForceCardChoice || prompt.BreakTimer) return false;
             if (prompt.Mode == ChoiceMode.EncounterReveal || prompt.Mode == ChoiceMode.Defense) return false;
             int cards = 0;
+            var seenCodes = new HashSet<string>(StringComparer.Ordinal);
             foreach (Choice o in prompt.Options)
             {
                 if (o == null) continue;
                 CardDef d = DefOf(o) ?? InterruptOptionCard(o);
-                if (d != null) { cards++; continue; }
+                if (d != null)
+                {
+                    // 동일 카드 코드 중복 — 카드만 보여 주면 구별이 안 되므로 카드 나열을 쓰지 않는다.
+                    if (!string.IsNullOrEmpty(d.Code) && !seenCodes.Add(d.Code)) return false;
+                    cards++;
+                    continue;
+                }
                 if (o.Enabled && !ChoiceUi.IsSkipChoice(o)) return false;   // 텍스트 선택지가 섞이면 기존 창
             }
             return cards >= 2;
@@ -802,9 +811,8 @@ namespace MarvelChampionsPC.Ui
             };
             var col = new StackPanel();
 
-            // 노란 제목 하나만 — 우측 '부스트' 같은 중복 라벨·안내 문구는 두지 않는다.
-            string titleText = string.IsNullOrEmpty(prompt.Title) ? ReactionTitle() : prompt.Title;
-            var title = Theme.Txt(titleText, 24, Theme.Gold, true);
+            // 노란 제목은 "사용할 카드 선택"으로 통일 — 우측 '부스트' 같은 중복 라벨·안내 문구는 두지 않는다.
+            var title = Theme.Txt("사용할 카드 선택", 24, Theme.Gold, true);
             title.HorizontalAlignment = HorizontalAlignment.Left;
             title.TextAlignment = TextAlignment.Left;
             title.TextWrapping = TextWrapping.Wrap;
