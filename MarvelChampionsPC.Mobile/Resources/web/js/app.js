@@ -304,7 +304,12 @@
       '</span>';
   }
   function isSchemeKind(c) {
-    return !!c && (c.kind === "MainScheme" || c.kind === "SideScheme" || c.kind === "PlayerSideScheme");
+    if (!c) return false;
+    // 보드 카드는 kind(영문 enum)가 실려 오지만, 선택지·미리보기 카드(버린 더미·덱 탐색·
+    // 반응 출처)는 종류명(type)만 온다 — 어느 쪽이든 음모(가로형 210×150)로 판정해야
+    // 카드 상세 팝업이 가로 상자(165×118)로 떠서 카드가 잘리지 않는다.
+    if (c.kind) return c.kind === "MainScheme" || c.kind === "SideScheme" || c.kind === "PlayerSideScheme";
+    return /음모|Scheme/i.test(c.type || "");
   }
 
   function tokenRow(c) {
