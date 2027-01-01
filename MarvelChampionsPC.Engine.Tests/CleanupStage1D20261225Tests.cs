@@ -186,16 +186,17 @@ namespace MarvelChampionsPC.EngineTests
                 Check(neverDeclare, "봇 — 일상 행동이 가능해도 선언 선택지는 고르지 않음");
             }
 
-            // ── 카드 뒷면 캐시 편입: 매핑 4,646 · 전부 받기 고유 총수 +2
+            // ── 카드 뒷면 캐시 편입: 매핑 4,647 · 전부 받기 고유 총수 4,278
+            //    (2027-01-01 — 울트론 드론 "drone" 외부 캐시 다운로드 항목 1개 추가)
             {
-                Check(CardImageCache.MappedCount == 4646,
-                    "이미지 소스 매핑 4,646 (카드 4,644 + 뒷면 2)",
+                Check(CardImageCache.MappedCount == 4647,
+                    "이미지 소스 매핑 4,647 (카드 4,644 + 뒷면 2 + 드론 1)",
                     CardImageCache.MappedCount.ToString());
                 Check(CardImageCache.IsHohSource("back_player") &&
                       CardImageCache.IsHohSource("back_encounter"),
                     "카드 뒷면 2종 HoH 소스로 등록");
-                Check(CardImageCache.GetDownloadAllStatus().Total == 4277,
-                    "카드 전부 받기 고유 총수 4,277 (뒷면 2종 포함)",
+                Check(CardImageCache.GetDownloadAllStatus().Total == 4278,
+                    "카드 전부 받기 고유 총수 4,278 (뒷면 2종 + 드론 포함)",
                     CardImageCache.GetDownloadAllStatus().Total.ToString());
             }
             ui.Chooser = p => 0;

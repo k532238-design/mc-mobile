@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """카드 이미지 소스 매핑표(card_image_sources.json) 생성.
 
-cards.json 4,644장 전체 코드와 카드 뒷면 2종(합계 4,646)에 이미지 소스를 배정한다. 앱에는 이미지 파일을
+cards.json 4,644장 전체 코드와 카드 뒷면 2종·울트론 드론 1종(합계 4,647)에 이미지 소스를 배정한다. 앱에는 이미지 파일을
 넣지 않고 이 매핑표만 EmbeddedResource 로 포함하며, 로더가 코드 → URL 을
 풀어 기기 캐시에 내려받는 구조를 전제로 한다.
 
@@ -25,6 +25,8 @@ cards.json 4,644장 전체 코드와 카드 뒷면 2종(합계 4,646)에 이미�
   8. 카드 뒷면 2종(back_player/back_encounter) — cards.json 카드가 아니라
      공용 뒷면 그림이라 수동 항목(CARD_BACKS)으로 같은 표에 넣는다.
      키는 옛 번들 파일명과 같아 PC CardView·모바일 cardSrc 가 그대로 쓴다.
+  9. 수동 추가 이미지(EXTRA_IMAGES) — 울트론 드론(런타임 전용 코드 "drone").
+     cards.json 밖 항목이라 8번과 같이 수동으로 넣는다.
 
 API 는 https://marvelcdb.com/api/public/cards/?encounter=1 을 쓴다.
 encounter=1 이 없으면 플레이어 카드만 오지만, 붙이면 조우 카드까지
@@ -339,6 +341,14 @@ CARD_BACKS = {
     "back_encounter": "https://hallofheroeslcg.com/wp-content/uploads/2021/02/marvel-encounter-back.png",
 }
 
+# cards.json 밖 수동 항목 — 울트론 드론(런타임 전용 카드 코드 "drone", 2027-01-01).
+# 저작권 문제로 번들에 넣지 않고 외부 이미지(1024x1024 WebP, Full Art)를 캐시로 내려받는다.
+# source 는 다른 직결 항목과 같은 "marvelcdb"(HoH 아님 → 흰 테두리 자르기 대상 아님).
+EXTRA_IMAGES = {
+    "drone": {"source": "marvelcdb",
+              "url": "https://static.marvelsnap.pro/art/Drone.webp"},
+}
+
 # HoH 코드명 이미지를 찾을 팩 페이지 슬러그 (사이트맵 기준).
 HOH_PAGES = [
     "core-set-2", "wrecking-crew", "quicksilver", "the-mad-titans-shadow",
@@ -544,6 +554,9 @@ def main():
     # 8. 카드 뒷면 2종 — cards.json 밖 수동 항목이라 미배정 판정과 무관하게 넣는다.
     for code, url in CARD_BACKS.items():
         put(code, {"source": "hoh", "url": url}, "card-back")
+    # 9. 수동 추가 이미지(울트론 드론) — 카드 뒷면과 같은 수동 항목.
+    for code, entry in EXTRA_IMAGES.items():
+        put(code, dict(entry), "extra")
 
     from collections import Counter
     print("소스별:", dict(Counter(v["source"] for v in sources.values())))
@@ -561,13 +574,14 @@ def main():
                 "생성: tools/build_image_sources.py, 검증: tools/verify_image_sources.py"
             ),
             "generated": time.strftime("%Y-%m-%d"),
-            # 카드 4,644장 + 뒷면 2종 = 4,646 (전부 받기 총수와 같다)
-            "card_count": len(codes) + len(CARD_BACKS),
+            # 카드 4,644장 + 뒷면 2종 + 드론 1 = 4,647 (전부 받기 총수와 같다)
+            "card_count": len(codes) + len(CARD_BACKS) + len(EXTRA_IMAGES),
             "source_counts": dict(Counter(v["source"] for v in sources.values())),
             "unassigned": rest,
         },
         "cards": {**{code: sources[code] for code in codes if code in sources},
-                  **{code: sources[code] for code in CARD_BACKS if code in sources}},
+                  **{code: sources[code] for code in CARD_BACKS if code in sources},
+                  **{code: sources[code] for code in EXTRA_IMAGES if code in sources}},
     }
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(doc, f, ensure_ascii=False, indent=1, sort_keys=False)

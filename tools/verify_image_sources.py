@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """카드 이미지 소스 매핑표 전수 검증.
 
-cards.json 4,644장 전체 코드와 카드 뒷면 2종(back_player/back_encounter,
-합계 4,646)이 card_image_sources.json 에 소스를 갖고, 그 소스가 실제로
+cards.json 4,644장 전체 코드와 카드 뒷면 2종(back_player/back_encounter),
+수동 추가 1종(drone, 합계 4,647)이 card_image_sources.json 에 소스를 갖고, 그 소스가 실제로
 살아 있는지 PC/CI 에서 확인한다(폰/PC 재설치 테스트 방지).
 
 검사 항목
@@ -43,6 +43,8 @@ UA = {"User-Agent": "Mozilla/5.0 (MarvelChampionsPC image-source verifier; perso
 # cards.json 밖 수동 항목 — 공용 카드 뒷면 2종(정리1D, HoH 갤러리).
 # 매핑표에만 있는 코드로 실패 처리하지 않고 검증 대상에 포함한다.
 BACK_CODES = ("back_player", "back_encounter")
+# cards.json 밖 수동 추가 이미지 — 울트론 드론(런타임 전용 코드 "drone", 2027-01-01).
+EXTRA_CODES = ("drone",)
 HOST_CONCURRENCY = {"marvelcdb.com": 8, "hallofheroeslcg.com": 2}
 DEFAULT_CONCURRENCY = 4
 
@@ -140,12 +142,12 @@ def main():
     doc = json.load(open(SOURCES_JSON, encoding="utf-8"))
     mapping = doc["cards"]
     card_codes = sorted(cards)
-    codes = card_codes + list(BACK_CODES)   # 검증 대상 = 카드 + 뒷면 2종
+    codes = card_codes + list(BACK_CODES) + list(EXTRA_CODES)   # 검증 대상 = 카드 + 뒷면 2종 + 드론
     if only:
         codes = [c for c in codes if c in set(only)]
 
     unassigned = [c for c in codes if c not in mapping]
-    extra = sorted(set(mapping) - set(cards) - set(BACK_CODES)) if not only else []
+    extra = sorted(set(mapping) - set(cards) - set(BACK_CODES) - set(EXTRA_CODES)) if not only else []
     dist = Counter(mapping[c]["source"] for c in codes if c in mapping)
 
     # 코드 → 최종 소스, URL → 코드 목록
@@ -242,8 +244,9 @@ def main():
     lines.append("|---|---:|")
     lines.append("| 전체 카드 | %d |" % len(card_codes))
     lines.append("| 카드 뒷면 | %d |" % len(BACK_CODES))
+    lines.append("| 수동 추가(드론) | %d |" % len(EXTRA_CODES))
     lines.append("| 검증 대상 합계 | %d |" % (
-        len(codes) if only else len(card_codes) + len(BACK_CODES)))
+        len(codes) if only else len(card_codes) + len(BACK_CODES) + len(EXTRA_CODES)))
     for src in ("marvelcdb", "hoh", "duplicate", "quincarter"):
         if dist.get(src):
             lines.append("| 소스: %s | %d |" % (src, dist[src]))

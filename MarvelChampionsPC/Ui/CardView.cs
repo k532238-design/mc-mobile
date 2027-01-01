@@ -1182,18 +1182,70 @@ namespace MarvelChampionsPC.Ui
                 // 확장자와 실제 바이트가 어긋나도(MarvelCDB .png에 JPEG) WPF 디코더가
                 // 내용으로 판정하게 스트림으로 읽는다.
                 byte[] bytes = File.ReadAllBytes(path);
-                var bmp = new BitmapImage();
-                bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.StreamSource = new MemoryStream(bytes);
-                bmp.EndInit();
-                bmp.Freeze();
+                BitmapSource bmp = IsWebP(path, bytes)
+                    ? DecodeWebP(bytes) ?? DecodeBitmapImage(bytes)   // 코덱 없는 Windows 대비 순수 관리 디코더
+                    : DecodeBitmapImage(bytes);
+                if (bmp == null) return null;
                 if (trimHoh)
                 {
                     BitmapSource trimmed = TrimWhiteBorder(bmp);
                     if (trimmed != null) return trimmed;
                 }
                 return bmp;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>일반 PNG/JPG(GIF 포함) — 기존 WPF BitmapImage 디코더 그대로.</summary>
+        private static BitmapSource DecodeBitmapImage(byte[] bytes)
+        {
+            try
+            {
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.StreamSource = new MemoryStream(bytes);
+                bmp.EndInit();
+                bmp.Freeze();
+                return bmp;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// 2027-01-01 — 파일 확장자가 .webp 이거나 매직 바이트가 RIFF....WEBP 이면 WebP 로 판정.
+        /// 캐시 파일은 바이트로 확장자를 정하므로(드론 = drone.webp) 둘 다 확인한다.
+        /// </summary>
+        private static bool IsWebP(string path, byte[] bytes)
+        {
+            if (path != null && path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)) return true;
+            return bytes != null && bytes.Length >= 12 &&
+                   bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46 &&
+                   bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50;
+        }
+
+        /// <summary>
+        /// 2027-01-01 — WebP(손실 VP8·무손실 VP8L)를 순수 관리 코드 ImageSharp 으로 디코딩해
+        /// WPF BitmapSource 로 만든다. Windows 에 "WebP 이미지 확장" 코덱이 없어도 동작한다.
+        /// 실패하면 null(호출부가 BitmapImage 폴백 → 텍스트 폴백).
+        /// </summary>
+        private static BitmapSource DecodeWebP(byte[] bytes)
+        {
+            try
+            {
+                using (SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Bgra32> img =
+                       SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Bgra32>(bytes))
+                {
+                    int w = img.Width;
+                    int h = img.Height;
+                    if (w <= 0 || h <= 0) return null;
+                    byte[] pixels = new byte[w * h * 4];
+                    img.CopyPixelDataTo(pixels);
+                    BitmapSource bmp = BitmapSource.Create(w, h, 96, 96,
+                        PixelFormats.Bgra32, null, pixels, w * 4);
+                    bmp.Freeze();
+                    return bmp;
+                }
             }
             catch { return null; }
         }
