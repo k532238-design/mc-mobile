@@ -1940,7 +1940,9 @@
         addAct("공격", !c.exhausted, function () { closeModal(); API.allyAttack(c.uid); });
         addAct(c.exhausted ? "저지 (소진)" : "저지", !c.exhausted, function () { closeModal(); API.allyThwart(c.uid); }, true);
       } else if (c.role === "upgrade" || c.role === "support" || c.activatable || c.blockReason) {
-        addAct(c.activatable ? "능력 사용" : (c.blockReason || "지금은 사용할 수 없음"), !!c.activatable, function () { closeModal(); closeFan(); API.activate(c.uid); });
+        // 능력 사용 — 붙은 카드 목록(#listSheet)에서 연 상세라면 목록도 함께 닫는다(2027-01-01).
+        // 목록이 남으면 지불 바·자원 카드 위를 가려 지불할 수 없다.
+        addAct(c.activatable ? "능력 사용" : (c.blockReason || "지금은 사용할 수 없음"), !!c.activatable, function () { closeModal(); closeFan(); closeSheet("#listSheet"); API.activate(c.uid); });
       }
     }
     // 닫기 버튼은 없다(2026-12-17) — 창을 다시 탭하면 꺼진다.
@@ -2095,6 +2097,22 @@
     });
     $("#scrim").classList.remove("on", "clear");
     lowerHand();
+  }
+  // ── 지불이 시작되면 보기 창을 모두 닫는다(2027-01-01 사용자 지시) ──────────
+  // 환경 밑에 붙은 카드 목록(#listSheet)·카드 상세(#modal)·펼침(#fanOverlay)·
+  // 로그(#logModal)·게임 메뉴(#gameMenuModal)·붙은 카드 확인 창(#attModal)은
+  // 지불 바(#payBar, z85)보다 위(z55~97)에 겹쳐 지불 버튼과 자원 카드 탭을 막았다
+  // ("밑에 카드 보는 창이 안 꺼져서 화면을 가려서 지불이 안 된다"). 지불이 시작되면
+  // 지불을 가리는 보기 창을 닫아 보드와 손패가 그대로 보이게 한다.
+  // 선택 창(#promptSheet)은 엔진의 대기(pending)가 하나라 지불과 공존하지 않고,
+  // 닫아 버리면 남은 선택(prompt)을 답할 수 없게 되므로 건드리지 않는다.
+  // 버림·공개 확인 창(#reveal)도 heldPay 로 지불을 미뤄 두므로 대상이 아니다.
+  function closeSheetsForPay() {
+    ["#modal", "#fanOverlay", "#listSheet", "#logModal", "#gameMenuModal"].forEach(function (s) {
+      var el = $(s);
+      if (el && el.classList.contains("on")) closeSheet(s);
+    });
+    closeAttachedCards();
   }
   $("#scrim").addEventListener("click", function () { closeAllSheets(); });
   $("#listClose").addEventListener("click", function () { closeAllSheets(); });
@@ -4051,6 +4069,8 @@
       });
     });
     updatePayTotal();
+    // 지불을 가리던 보기 창(붙은 카드 목록·상세·펼침·로그·메뉴)을 닫고 지불을 띄운다(2027-01-01).
+    closeSheetsForPay();
     bar.classList.add("on");
     document.body.classList.add("paying");
     // 자원 선택이 필요한 프롬프트(카드 비용·의무 자원 소모 등)는 손패를
