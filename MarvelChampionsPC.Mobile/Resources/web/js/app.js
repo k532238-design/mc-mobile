@@ -3944,23 +3944,98 @@
     // 표시하고, 겹친 더미에서는 z-index로 위로 올려 탭할 수 있게 한다.
     refreshPickDim();
   }
-  // 결제 요구 설명 — 무엇을 내야 하는지 한 줄로(PC판 PaymentRequirementLine 대응).
-  function payRequirementText(r) {
-    var parts = [];
-    if (r.requireMix) parts.push(mixText(r.requireMix) + " 각 1개");
-    else if (r.requirePhysical) parts.push("육체 자원 " + Math.max(0, num(r.physicalNeeded)) + "개");
-    else if (r.requireEnergy) parts.push("에너지 자원 " + Math.max(1, num(r.energyNeeded)) + "개");
-    else if (r.openAmount) parts.push("자원 " + Math.max(1, num(r.minAmount)) + "개 이상");
-    else if (num(r.cost) > 0) parts.push("자원 " + num(r.cost) + "개");
-    else parts.push("자원 0개");
+  // ── 결제 요구 표시(2027-01-01 사용자 지시) ─────────────────────────────────
+  // 지불 바 요구 줄을 PC판 PaymentRequirementMarkup 과 같은 규칙으로 바꿨다 —
+  // 혼합 요구(requireMix)·단일 종류 요구(requirePhysical/requireEnergy)는 글자 대신
+  // 자원 아이콘(ui/res/*.png, resIcon)을 ' · '로 이어 보여 준다.
+  // 예전에는 stripTags 가 [energy] 토큰을 '에너지' 글자로 바꾸고, '에너지 + 정신 + 육체
+  // 각 1개' 뒤에 r.message('히어로 행동: 에너지 정신 육체 자원을…')를 한 번 더 붙여
+  // 같은 요구가 두 번 보이고 아이콘도 사라졌다.
+  var PAY_RES_WORD = "(?:\\[(?:energy|mental|physical|wild)\\]|에너지|정신|육체|만능)";
+  var PAY_RES_WORD_RE = new RegExp(PAY_RES_WORD, "i");
+  // 혼합·단일 종류 요구를 아이콘 조각으로. 구조화된 종류 요구가 아니면 null.
+  function payReqIcons(r) {
+    var items = [], names = [];
+    function add(type, n) {
+      for (var i = 0; i < n; i++) { items.push(resIcon(type)); names.push(resName(type)); }
+    }
+    if (r.requireMix) {
+      var mix = String(r.requireMix);
+      for (var i = 0; i < mix.length; i++) {
+        var ch = mix.charAt(i);
+        if (ch === "e") add("energy", 1);
+        else if (ch === "m") add("mental", 1);
+        else if (ch === "p") add("physical", 1);
+        else if (ch === "w") add("wild", 1);
+        else if (ch === "a") { items.push('<span class="pb-any">종류 무관</span>'); names.push("종류 무관"); }
+      }
+      return items.length ? { items: items, plain: mixText(mix).replace(/\s*\+\s*/g, " · ") } : null;
+    }
+    if (r.requirePhysical) {
+      var np = Math.max(0, num(r.physicalNeeded));
+      if (np > 0) { add("physical", np); return { items: items, plain: names.join(" · ") }; }
+    }
+    if (r.requireEnergy) {
+      add("energy", Math.max(1, num(r.energyNeeded), num(r.cost)));
+      return { items: items, plain: names.join(" · ") };
+    }
+    return null;
+  }
+  // r.message 에서 '요구 줄에 이미 아이콘으로 보여 준 비용 문구'를 떼고 효과 설명만 남긴다.
+  //   "[mental] 자원 1개를 소비해 이 카드를 버립니다." → "이 카드를 버립니다."
+  //   "[mental] 자원 1개를 소비합니다."                → "" (요구 줄만 보여 준다)
+  //   "… 자원을 소비하지 않으면 위협 2를 놓습니다."     → "소비하지 않으면 위협 2를 놓습니다."
+  //   "육체 자원 1개를 지불하고 히어로를 준비시킵니다."  → "히어로를 준비시킵니다."
+  function payEffectText(r) {
+    var raw = String(r.message == null ? "" : r.message).trim();
+    if (!raw) return "";
+    // 구조화된 종류 요구가 아니면(일반 비용·개방 금액) 문장을 그대로 둔다 —
+    // 자원 태그 아이콘은 richText 가 그린다.
+    if (!(r.requireMix || r.requirePhysical || r.requireEnergy)) return raw;
+    var vm = /(?:소모|소비|지불)/.exec(raw);
+    if (!vm) return raw;
+    var pre = raw.slice(0, vm.index);
+    if (!PAY_RES_WORD_RE.test(pre) && !/자원/.test(pre)) return raw;
+    // 비용 문구의 시작: 첫 자원 토큰(또는 '자원') 앞까지는 앞 행동 설명(접두어).
+    var sm = PAY_RES_WORD_RE.exec(pre);
+    var prefix = raw.slice(0, sm ? sm.index : pre.lastIndexOf("자원")).trim();
+    var after = raw.slice(vm.index + vm[0].length);
+    // '소비하지 않으면 …' 같은 부정문은 동사부터 그대로 효과 설명으로 남긴다.
+    if (/^\s*(?:하)?지\s*않/.test(after)) {
+      var neg = raw.slice(vm.index).trim();
+      return (prefix ? prefix + " " : "") + neg;
+    }
+    // 동사 활용형(해/하여/하고/합니다/하세요/…)과 이어 주는 기호(→, ,)를 걷어 낸다.
+    var rest = after.replace(/^\s*[가-힣]{0,4}\s*/, "");
+    rest = rest.replace(/^(?:[\s→,·—\-–>:]+|뒤(?:에|에서)?\s*)*/, "").trim();
+    if (!/[가-힣A-Za-z0-9\[\]]/.test(rest)) return "";   // 남은 것이 문장부호뿐이면 요구만
+    return (prefix ? prefix + " " : "") + rest;
+  }
+  // 지불 바 요구 줄 전체 — 아이콘 요구 줄 + (있으면) 효과 설명 줄.
+  function payRequirementHtml(r) {
+    var icons = payReqIcons(r);
+    var reqHtml, reqPlain;
+    if (icons) {
+      reqHtml = icons.items.join(' <span class="pb-dot">·</span> ');
+      reqPlain = icons.plain;
+    } else {
+      var reqText = r.openAmount ? "자원 " + Math.max(1, num(r.minAmount)) + "개 이상"
+        : num(r.cost) > 0 ? "자원 " + num(r.cost) + "개" : "자원 0개";
+      reqHtml = esc(reqText);
+      reqPlain = reqText;
+    }
     // 헬리캐리어 할인은 cost에 이미 반영된 표시 전용 값 — 또 빼지 않는다.
     if (num(r.discountInfo) > 0) {
       var extra = num(r.cost) + num(r.discountInfo) - num(r.printedCost);
-      parts.push("(헬리캐리어 -" + num(r.discountInfo) + (extra > 0 ? ", 비용 +" + extra + " 상쇄" : " 반영") + ")");
+      var dtext = "(헬리캐리어 -" + num(r.discountInfo) + (extra > 0 ? ", 비용 +" + extra + " 상쇄" : " 반영") + ")";
+      reqHtml += ' <span class="pb-disc">' + esc(dtext) + "</span>";
+      reqPlain += " " + dtext;
     }
-    var msg = stripTags(String(r.message || "").trim());
-    if (msg && parts.join(" ").indexOf(msg) < 0) parts.push(msg);
-    return parts.join(" ");
+    var eff = payEffectText(r);
+    var html = '<span class="pb-reqline">' + reqHtml + "</span>";
+    // 효과 설명은 richText 로 그린다 — esc 를 거친 뒤 자원 태그([energy]…)만 아이콘으로.
+    if (eff) html += '<span class="pb-reqeff">' + richText(eff) + "</span>";
+    return { html: html, plain: reqPlain + (eff ? " " + stripTags(eff) : "") };
   }
   function applyPay(r) {
     // 버린 카드 확인 창이 떠 있으면 탭한 뒤에 결제 창을 연다(위에 겹쳐 뜨지 않게).
@@ -3992,9 +4067,10 @@
     // 혼합 요구는 제목에 종류를 붙여 보여 준다(예: 카드명 (에너지 + 정신 + 육체)).
     // 육체/에너지 단일 요구는 아래 개수 표시 앞에 종류가 붙는다(육체 0 / 1).
     var pbTitleText = stripTags(r.cardKo ? r.cardKo : (r.title || "비용 지불"));
-    var pbReqText = payRequirementText(r);
+    var pbReq = payRequirementHtml(r);
+    var pbReqText = pbReq.plain;
     $("#pbTitle").textContent = pbTitleText;
-    $("#pbReq").textContent = pbReqText;
+    $("#pbReq").innerHTML = pbReq.html;
     $("#pbOk").textContent = stripTags(r.confirmLabel || "지불하기");
     // 대안 선택지(취소 문구가 "취소"가 아닌 결제)만 거부 버튼을 보여 준다.
     // 취소 불가(cancelable=false, 음파 폭발에서 소진 선택지가 없을 때 등)는 숨긴다.

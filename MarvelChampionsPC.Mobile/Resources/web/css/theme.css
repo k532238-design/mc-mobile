@@ -2447,6 +2447,19 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
 #payBar .pb-req{display:block;font-size:calc(var(--u)*11);font-weight:700;color:#B9C4D8;
   line-height:1.35;word-break:keep-all}
 #payBar .pb-req:empty{display:none}
+/* 결제 바 요구 줄 아이콘(2027-01-01 사용자 지시) — 혼합·단일 종류 요구는 글자 대신
+   자원 아이콘(ui/res/*.png, img.res)을 ' · '로 이어 보여 준다. 바 폭(152u)에 맞춰
+   아이콘 15u, 가운데 정렬. 효과 설명(.pb-reqeff)은 한 줄 아래 작은 글씨로. */
+#payBar .pb-req .pb-reqline{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;
+  gap:calc(var(--u)*2)}
+#payBar .pb-req .pb-reqline img.res{width:calc(var(--u)*15);height:calc(var(--u)*15);object-fit:contain;flex:none}
+#payBar .pb-req .pb-dot{color:#6E7A92;font-weight:900;line-height:1}
+#payBar .pb-req .pb-any{font-size:calc(var(--u)*10.5);font-weight:800}
+#payBar .pb-req .pb-disc{font-size:calc(var(--u)*10);color:#9FB0CC}
+#payBar .pb-req .pb-reqeff{display:block;margin-top:calc(var(--u)*3);font-size:calc(var(--u)*10.5);
+  font-weight:700;color:#C9D3E6;line-height:1.35}
+#payBar .pb-req .pb-reqeff .inline-ico{width:calc(var(--u)*13);height:calc(var(--u)*13);vertical-align:-2px;margin:0 1px}
+#payBar .pb-req .pb-reqeff b{color:#FFE7A8}
 /* 부스트 기본값 + 부스트 = 총합 / ★ 머리말 */
 .rv-boostmath{font-size:calc(var(--u)*13.5);font-weight:800;color:#fff;line-height:1.3}
 .rv-star-head{font-size:calc(var(--u)*12.5);font-weight:900;color:#FFD24A}
