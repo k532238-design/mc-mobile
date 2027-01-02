@@ -2754,12 +2754,16 @@ body.picking .char:has(.portrait.armed) .hparc{filter:none}
    붙고(app.js가 자리 계산) 누르면 창이 숨겨져 보드가 보인다. 숨긴 동안에도
    버튼 자리는 그대로라 다시 누르면 창이 돌아온다. 보는 중에는 금색으로
    채워 상태를 보여 준다. */
-#boardPeekBtn{position:fixed;z-index:150;width:36px;height:36px;padding:0;
+#boardPeekBtn{position:absolute;z-index:150;width:36px;height:36px;padding:0;
   display:none;place-items:center;border-radius:9px;cursor:pointer;
   background:rgba(15,18,26,.96);border:1.5px solid #F2C14E;color:#F2C14E;
   font-size:20px;box-shadow:0 8px 20px #000a}
 #boardPeekBtn.on{display:grid}
 #boardPeekBtn[aria-pressed="true"]{background:#F2C14E;color:#231A02}
+/* 2027-01-02 — 손패를 올리면(body.hand-up) 눈 버튼이 손패(.handup z46) 밑으로 들어간다.
+   #boardPeekBtn 은 .phone 안(같은 겹침 문맥)에 있고 z-index 44 < 46 이라 올라온 손패 카드가
+   버튼을 가린다. 손패를 내리면(z150) 다시 맨 위로 나와 그대로 누를 수 있다. */
+body.hand-up #boardPeekBtn{z-index:44}
 .peek-hidden{opacity:0!important;pointer-events:none!important}
 
 /* ── 드로우 연출 복제 카드(2026-12-18) ────────────────────────────────────
@@ -3143,9 +3147,11 @@ body.paying #supportPile:has(.stackcard.payable){position:relative;z-index:45}
 #attModal.att-modal{z-index:97;background:rgba(4,7,14,.72)}
 #attModal .att-box{display:flex;flex-direction:column;gap:calc(var(--u)*10);
   width:fit-content;min-width:0;max-width:min(calc(var(--u)*640),94%);
+  max-height:calc(100vh - 32px);overflow-y:auto;scrollbar-width:none;
   padding:calc(var(--u)*12) calc(var(--u)*16) calc(var(--u)*14);
   background:#171d2b;border:1px solid #35415e;border-radius:calc(var(--u)*14);
   box-shadow:0 20px 60px #000a}
+#attModal .att-box::-webkit-scrollbar{display:none;width:0;height:0}
 #attModal .att-head{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*16)}
 #attModal .att-title{font-size:calc(var(--u)*14);font-weight:900;color:#f0b84a;white-space:nowrap}
 #attModal .att-x{width:calc(var(--u)*26);height:calc(var(--u)*26);border-radius:calc(var(--u)*7);

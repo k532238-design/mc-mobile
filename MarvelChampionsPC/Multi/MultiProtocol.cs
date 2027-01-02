@@ -89,7 +89,7 @@ namespace MarvelChampionsPC.Multi
         public const int CodeMin = 4;
         public const int CodeMax = 6;
         public const int Protocol = 1;
-        public const string AppVersionDefault = "3.17.25";
+        public const string AppVersionDefault = "3.17.26";
         public const int PingIntervalSec = 20;
         public const int HostGraceFallbackSec = 300;
         public const int ReconnectBaseMs = 400;

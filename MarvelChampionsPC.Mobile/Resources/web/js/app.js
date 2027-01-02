@@ -809,33 +809,16 @@
     openSheet("#listSheet");
     $("#listSheet").scrollTop = 0;
   }
+  // 붙은/밑에 놓인 카드 보기 — 2027-01-02 통합: 예전에는 오른쪽 큰 목록 창(#listSheet,
+  // openPileList)을 열었는데, 붙은 카드 보기 3곳(배지 탭·카드 직접 탭·더미 한 장 탭)을
+  // 모두 작은 중앙 창(#attModal, openAttachedCards)으로 모은다. #listSheet 는 덱·버린
+  // 더미·조우 덱·승리·수집품 전용으로만 남긴다.
   function openUnder(host) {
-    var cards = underCards(host);
-    if (!cards.length) return;
+    if (!underCards(host).length) return;
     closeFan();
-    var acts = [];
-    if (host.role === "ally" && !host.exhausted)
-      acts.push({ label: "공격·저지 조준", fn: function () { startAllyAim(host); } });
-    if (host.activatable)
-      acts.push({ label: "능력 사용", fn: function () {
-        clearAimState(); refreshPickDim();
-        if (host.role === "upgrade" || host.role === "support") activateFieldCard(host);
-        else API.activate(host.uid);
-      } });
-    // UI 버튼 전수 점검(2026-12-26) — 음모·환경·메인 음모에 붙은 행동 장착물
-    // (인질 07005·강화 드론 01142 등)은 이 나열 창에서 카드 탭이 상세만 열어
-    // 발동할 방법이 없었다. 발동 가능한 장착 카드마다 사용 버튼을 단다.
-    cards.forEach(function (a) {
-      if (!a || !a.activatable) return;
-      acts.push({ label: a.name + " 능력 사용", fn: function () {
-        clearAimState(); refreshPickDim();
-        API.activate(a.uid);
-      } });
-    });
-    acts.push({ label: host.name + " 상세", fn: function () { openCardModal(host); } });
-    var tucked = tuckedCards(host).length;
-    openPileList(host.name + (tucked ? " 밑에 놓인 카드" : "에 붙은 카드") +
-      " (" + cards.length + "장)", cards, acts);
+    // 2027-01-02 — 창 아래 행동 버튼 줄을 없앴다(사용자 지시). 창에는 제목·카드만 두고,
+    // 카드를 짧게 누르면 그 카드의 능력 사용(발동 불가면 확대 상세), 꾹 누르면 .cardpeek 상세.
+    openAttachedCards(host.uid);
   }
   function indexOfHand(uid) {
     for (var i = 0; i < ST.hand.length; i++) if (ST.hand[i].uid === uid) return i;
@@ -1488,6 +1471,8 @@
     handUp = true;
     $("#handUp").classList.add("on");
     $("#handDock").classList.add("down");
+    // 눈 버튼(#boardPeekBtn)이 올라온 손패 카드 밑으로 들어가게 한다(2027-01-02).
+    document.body.classList.add("hand-up");
     renderHandUp();
     markTargets();
     markPayCards();
@@ -1496,6 +1481,7 @@
     handUp = false;
     $("#handUp").classList.remove("on");
     $("#handDock").classList.remove("down");
+    document.body.classList.remove("hand-up");
   }
 
   // 대상 선택 중 손패 위치 — 손패에서 고르는 선택(TargetHand, 손패 후보가
@@ -1667,12 +1653,13 @@
       }
       aim = null; aimAlly = null; clearHint(); refreshPickDim();   // 손패/필드 카드를 탭하면 조준을 풀고 그 카드를 쓴다
     }
-    // 밑에 쌓인/붙은 카드가 있으면 나열 창 먼저 — 능력 사용·조준은 창 안 버튼으로.
+    // 밑에 쌓인/붙은 카드가 있으면 붙은 카드 창 먼저 — 능력 사용·조준은 창 안 버튼으로.
     // 2026-12-31 — 카드 자신이 쓸 수 있는 행동이 있고(주요 음모의 첫 번째 플레이어 행동 등)
-    // 붙은 카드 중 스스로 발동하는 카드가 없으면, 큰 나들 창 대신 행동 선택 창을 띄우고
+    // 붙은 카드 중 스스로 발동하는 카드가 없으면, 붙은 카드 창 대신 행동 선택 창을 띄우고
     // 붙은 카드는 그 창 아래 '붙은 카드 확인 N' 버튼으로 본다(사용자 확정 시안).
     // 붙은 카드 중 발동하는 카드가 있거나(인질·강화 드론) 호스트가 발동할 수 없으면
-    // 종전대로 나들 창을 연다(능력 사용 버튼이 그 창에만 있다).
+    // openUnder 로 붙은 카드 창(#attModal, 2027-01-02 #listSheet 에서 통합)을 연다
+    // (능력 사용 버튼이 그 창에만 있다).
     if (hasUnder(c)) {
       var anyAttAct = underCards(c).some(function (a) { return a && a.activatable; });
       if (!(c.activatable && !anyAttAct)) { openUnder(c); return; }
@@ -1995,12 +1982,13 @@
   }
   function closeFan() { closeSheet("#fanOverlay"); }
 
-  // ── 붙은 카드 확인 창(2026-12-31) ────────────────────────────────────────
-  // 주요 음모(행성을 지켜라 2B 등)처럼 능력 선택지가 있는 카드를 눌렀을 때, 기존에는
-  // 붙은 카드가 있으면 큰 나들 창(#listSheet 드로어)이 먼저 떠서 '비어 보이는' 창이
-  // 떴다. 이제는 선택지 창(.reaction-side) 맨 아래 ‘붙은 카드 확인 N’ 버튼으로 붙은
-  // 카드(핸드컷 99×107)만 보여 주는 작은 중앙 창을 띄운다.
-  // 덱·버린 더미의 공용 목록 창(openPileList)은 손대지 않는다 — 사용자 지시.
+  // ── 붙은/밑에 놓인 카드 창(#attModal, 2026-12-31 → 2027-01-02 통합) ──────
+  // 주요 음모(행성을 지켜라 2B 등)처럼 능력 선택지가 있는 카드를 눌렀을 때 기존에는
+  // 큰 나들 창(#listSheet 드로어)이 먼저 떠서 '비어 보이는' 창이 떴다. 선택지 창
+  // (.reaction-side) 맨 아래 ‘붙은 카드 확인 N’ 버튼이 이 작은 중앙 창을 띄운다.
+  // 2027-01-02 부터 openUnder(배지 탭·카드 직접 탭·더미 한 장 탭)도 같은 창을 쓰고,
+  // 창에는 제목과 카드만 둔다(아래 버튼 줄 없음 — 사용자 지시).
+  // 덱·버린 더미·조우 덱·승리·수집품의 목록 창(#listSheet)만 종전 그대로다.
   function openAttachedCards(uid) {
     var host = byUid(uid);
     if (!host) return;
@@ -2008,9 +1996,10 @@
     if (!cards.length) { toast("붙은 카드가 없어요."); return; }
     var m = $("#attModal");
     if (!m) return;
+    var tucked = tuckedCards(host).length > 0;
     m.innerHTML = '<div class="att-box">' +
       '<div class="att-head"><span class="att-title">' + esc(host.name) +
-        ' — 붙은 카드 ' + cards.length + '</span>' +
+        ' — ' + (tucked ? "밑에 놓인 카드 " : "붙은 카드 ") + cards.length + '</span>' +
         '<button type="button" class="att-x" data-att-close aria-label="닫기">' + icon("i-x") + '</button></div>' +
       '<div class="att-cards">' + cards.map(function (c) {
         return '<button type="button" class="att-card" data-uid="' + esc(c.uid) +
@@ -2027,21 +2016,25 @@
     m.setAttribute("aria-hidden", "true");
     m.innerHTML = "";
   }
-  // 창 안 탭 — ✕·바깥은 닫기, 카드는 확대 상세(능력 발동·사용 아님). 꾸 누르면 기존 .cardpeek 상세.
+  // 창 안 탭 — ✕·바깥은 닫기, 카드는 짧게 누르면 그 카드의 능력 사용(발동 가능한 카드만),
+  // 발동할 수 없으면 확대 상세(#modal). 꾹 누르면 기존 .cardpeek 상세(pointerdown 롱프레스).
+  // (캡처 단계 핸들러가 stopPropagation 으로 이벤트를 여기서 끝내므로 버튼마다 따로 달지 않고 여기서 처리한다.)
   document.addEventListener("click", function (e) {
     var m = e.target.closest ? e.target.closest("#attModal") : null;
     if (!m) return;
     e.stopPropagation();
-    // 꾹 눌러 상세를 본 뒤의 클릭은 무시한다(상세를 닫으면서 바로 확대 창이 뜨는 것을 막음).
+    // 꾹 눌러 상세를 본 뒤의 클릭은 무시한다(상세를 닫으면서 바로 확대 창·능력 사용으로 이어지는 것을 막음).
     // suppressClickUntil 은 먼저 도는 전역 억제 핸들러가 0 으로 되돌리므로, 닫힌 시각으로 직접 본다.
     if (Date.now() - peekClosedAt < 400) return;
     if (e.target.closest("[data-att-close]")) { closeAttachedCards(); return; }
     var cardBtn = e.target.closest(".att-card");
     if (cardBtn) {
       var c = byUid(cardBtn.dataset.uid);
-      // 상세 창(#modal, z95)은 이 창(z97)보다 아래라 겹치면 가려진다 — 붙은 카드 창을 닫고 연다.
+      // 상세 창(#modal, z130)이 이 창(z97)보다 위다 — 붙은 카드 창을 먼저 닫는다.
       closeAttachedCards();
-      if (c) openCardModal(c);
+      if (!c) return;
+      if (c.activatable) { clearAimState(); refreshPickDim(); API.activate(c.uid); }
+      else openCardModal(c);
       return;
     }
     if (e.target === m) closeAttachedCards();
@@ -2083,6 +2076,8 @@
       var logTop = $("#logModal"), gmenuTop = $("#gameMenuModal");
       if (logTop && logTop.classList.contains("on")) { closeSheet("#logModal"); return; }
       if (gmenuTop && gmenuTop.classList.contains("on")) { closeSheet("#gameMenuModal"); return; }
+      // 붙은/밑에 놓인 카드 창(#attModal, z97) — 열려 있으면 그것만 먼저 닫는다(2027-01-02).
+      if ($("#attModal").classList.contains("on")) { closeAttachedCards(); return; }
     }
     if ($("#fanOverlay").classList.contains("on")) { closeFan(); return; }
     if (payReq) { cancelPay(); return; }
@@ -2263,7 +2258,12 @@
   peekBtn.setAttribute("aria-label", "플레이매트 보기");
   peekBtn.setAttribute("aria-pressed", "false");
   peekBtn.innerHTML = icon("i-eye");
-  document.body.appendChild(peekBtn);
+  // 2027-01-02 — 손패(.handup, z46) 밑으로 들어가게 z-index 를 낮추려면 같은 겹침 문맥 안에
+  // 있어야 한다. #boardPeekBtn 을 .phone 안(position:absolute — .phone 이 position:relative 라
+  // 기준이 분명하고, container-type 으로 겹침 문맥이 생기는 브라우저에서도 손패와 같은 문맥이
+  // 된다)으로 옮기고 자리 계산도 .phone 기준으로 바꾼다. body.hand-up 일 때 z-index 를
+  // 손패(46) 밑(44)으로 낮춘다.
+  (document.querySelector(".phone") || document.body).appendChild(peekBtn);
 
   function peekWindowsOn() {
     var out = [];
@@ -2301,7 +2301,16 @@
   function placePeekBtn(top) {
     var r = peekBoxRect(top);
     var size = 36, gap = 6, edge = 4;
+    // #boardPeekBtn 이 .phone 안(position:absolute)이라 좌표를 .phone 기준으로 바꾼다.
+    // 앱·가로 전체화면에서는 .phone 이 화면과 같아 값이 그대로다(2027-01-02).
     var W = window.innerWidth, H = window.innerHeight;
+    var phone = document.querySelector(".phone");
+    if (phone) {
+      var pr = phone.getBoundingClientRect();
+      var ox = pr.left + phone.clientLeft, oy = pr.top + phone.clientTop;
+      W = phone.clientWidth; H = phone.clientHeight;
+      r = { left: r.left - ox, right: r.right - ox, top: r.top - oy, bottom: r.bottom - oy };
+    }
     function clampX(x) { return Math.max(edge, Math.min(x, W - size - edge)); }
     function clampY(y) { return Math.max(edge, Math.min(y, H - size - edge)); }
     // 창 바깥에 붙이는 자리만 순서대로 본다: 아래 왼쪽 → 위 왼쪽 →
@@ -2358,13 +2367,10 @@
       return;
     }
     peekBtn.classList.add("on");
-    if (boardPeek && handUp) {
-      // 플레이매트 보기 중 손패를 올려 보는 동안에는 눈 버튼이 손패 카드를 가리지 않게
-      // 왼쪽 가운데 빈 자리로 비킨다(2026-12-31).
-      var pbL = "6px", pbT = Math.round((window.innerHeight - 36) / 2) + "px";
-      if (peekBtn.style.left !== pbL) peekBtn.style.left = pbL;
-      if (peekBtn.style.top !== pbT) peekBtn.style.top = pbT;
-    } else if (!boardPeek) {
+    // 2027-01-02 — 보기 중에 손패를 올려도(handUp) 눈 버튼은 놓인 자리 그대로 둔다.
+    // (예전에는 boardPeek && handUp 일 때 왼쪽 가운데(pbL=6px)로 옮겨서, 손패만 올려도
+    //  버튼이 제자리에서 날아갔다 — 사용자 제보. 손을 내려도 왼쪽 가운데에 남았다.)
+    if (!boardPeek) {
       placePeekBtn(wins[0]);
       if (sig !== boardPeekLastSig) {
         // 열림 애니메이션(popIn 등)이 끝난 뒤 최종 자리로 한 번 더 맞춘다.
@@ -4412,6 +4418,12 @@
       .replace(/\s*\(\s*[^)]*(?:->|→)[^)]*\)/g, "")
       .trim();
   }
+  // bigcard 의 extra(부가 음모 등 — 코드·이름·종류만 실려 온다)를 단일 카드 창이 쓰는
+  // 카드 모양으로 맞춘다. 종류(type)로 가로 음모 여부(isSchemeKind)를 판정한다.
+  function revealExtraCard(e) {
+    return { uid: "", code: e.code || "", name: e.name || "", sub: e.type || "", type: e.type || "",
+             kind: "", icon: e.icon || "", color: e.color || "", text: "", stats: [] };
+  }
   function showReveal(cards, caption, extra, boostId, boostInfo, hold) {
     // 부스트는 엔진이 탭 확인(boostAck)을 기다리며 멈춰 있다. 띄울 수 없는
     // 상황이면 즉시 확인을 보내 엔진이 영원히 기다리지 않게 한다.
@@ -4427,10 +4439,24 @@
     }
     var stack = $("#revealStack");
     var list = (cards || []).filter(function (c) { return !!c; });
-    if (!list.length && !(extra && extra.length)) { if (boostId != null) API.boostAck(boostId); return; }
+    var extras = (extra || []).filter(function (e) { return !!e; });
+    if (!list.length && !extras.length) { if (boostId != null) API.boostAck(boostId); return; }
+    // 2027-01-02 — 여러 장(단계 전환의 빌런+부가 음모, 다중 공개)은 한 창에 우겨 넣지 않는다.
+    // 첫 장은 아래 단일 카드 창(.reveal-pc)으로 보여 주고, 나머지는 탭할 때마다
+    // 기존 revealQueue 흐름으로 1장씩 이어서 보여 준다(빌런 → 탭 → 부가 음모 → 탭 → 닫힘).
+    // 예전에는 .revealcard.full + .reveal .mini2(흰 카드 바탕·캡션 잘림)를 한 줄에 붙이고
+    // 캐션을 화면 위 알약(#revealCap)으로 띄우는 바람에 포트레이트를 덮었다.
+    if (list.length + extras.length > 1) {
+      var seq = list.concat(extras.map(revealExtraCard));
+      for (var qi = seq.length - 1; qi >= 1; qi--)
+        revealQueue.unshift({ cards: [seq[qi]], caption: caption, extra: null, boostId: null, boostInfo: boostInfo, hold: hold });
+      list = [seq[0]];
+    } else if (!list.length) {
+      list = [revealExtraCard(extras[0])];
+    }
     revealHold = true;   // 모든 공개/확인 창은 탭할 때까지 유지 — 저절로 넘어가지 않는다
     revealBoostId = boostId != null ? boostId : null;
-    if (list.length === 1 && !(extra && extra.length)) {
+    if (list.length === 1) {
       var c = list[0];
       // 카드 확인(RevealTaken → t === "reveal") 창은 PC판처럼 카드 그림 + 캡션 + 짧은 이름만 보여 준다.
       // 아이콘만 세는 카드인데 카드 본문이 크게 뜨면 그 효과가 발동하는 것처럼 헷갈렸다(2026-12-30).
@@ -4473,19 +4499,6 @@
             (!isBoost && !isRevealCheck && c.text ? '<div class="rv-text">' + richTextForm(c.text) + '</div>' : '') +
           '</div>' +
         '</div>';
-    } else {
-      $("#revealCap").textContent = stripTags(caption || "");
-      stack.innerHTML = list.map(function (c) {
-        return '<div class="revealcard full' + (isSchemeKind(c) ? " scheme" : "") + '">' + art(c, { cls: "art", name: false, crop: "full" }) + '</div>';
-      }).join("");
-      if (extra && extra.length) {
-        stack.innerHTML += extra.map(function (e) {
-          return '<div class="revealcard mini2"><span class="art" style="background:' + e.color + '">' +
-            '<span class="ico">' + icon(e.icon) + "</span>" +
-            (e.code ? '<img src="' + esc(cardSrc(e.code)) + '" alt="" onerror="this.remove()">' : "") +
-            '</span><span class="rc-name">' + esc(e.name) + "</span></div>";
-        }).join("");
-      }
     }
     openSheet("#reveal");
     // 부스트 공개 창은 엔진이 Reveal 효과음을 보내지 않는다(PC판 ShowBoost/ShowBoosts 는 직접 울림) —
@@ -4533,6 +4546,12 @@
   });
 
   // ── 연출 ──────────────────────────────────────────────────────────────────
+  // 엔진이 연출 인자(text)에 싣는 카드 코드인가 — 카드 코드는 영문·숫자뿐이다
+  // ("drone", "01121" …). 사람이 읽는 문구(한글)와 구분한다(2027-01-02 Defeat 코드 노출 수정).
+  function isCardCodeText(text) {
+    var s = String(text || "").trim();
+    return !!s && /^[A-Za-z0-9_\-./]+$/.test(s);
+  }
   function playAnim(m) {
     var kind = m.kind || "";
     if (kind === "Transform") { banner(m.text || "", ""); setTimeout(hideBanner, 450); return; }
@@ -4545,8 +4564,16 @@
       showShuffleFx(kind === "EncounterShuffle");
       return;
     }
-    if (kind === "Damage" || kind === "ToughBreak" || kind === "Defeat" || kind === "Status") {
-      // 피해(Damage)만 빨간 별모양 배지로. 강인함(ToughBreak)·상태·격파 문구는 기존 글자 팝업 그대로.
+    if (kind === "Defeat") {
+      // 격파 — 엔진은 text 에 격파된 카드의 코드(Def.Code: "drone", "01121" 등)를 싣는다
+      // (PC판 부서짐 연출이 카드 그림을 고르는 용도 — 엔진 Defeat 호출부 6곳 모두 카드 코드).
+      // 그대로 flash 에 넘기면 노란 글씨로 카드 코드가 노출된다(2027-01-02 제보).
+      // 카드 코드가 아닌 실제 표시 문구일 때만 글자를 띄운다.
+      flash(m.target, isCardCodeText(m.text) ? "" : (m.text || ""), { plain: true });
+      return;
+    }
+    if (kind === "Damage" || kind === "ToughBreak" || kind === "Status") {
+      // 피해(Damage)만 빨간 별모양 배지로. 강인함(ToughBreak)·상태 문구는 기존 글자 팝업 그대로.
       flash(m.target, m.text, kind !== "Damage" ? { plain: true } : null);
       // 기절/혼란으로 활성화가 취소되면 화면 가운데에도 크게 띄운다(2026-12-18).
       if (kind === "Status" && /^(기절|혼란)!$/.test(m.text || "")) {
